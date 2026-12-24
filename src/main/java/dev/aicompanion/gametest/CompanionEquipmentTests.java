@@ -159,11 +159,11 @@ public final class CompanionEquipmentTests {
             helper.assertTrue("companion equip armor auto".equals(dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег")),
                     "Not the whole set: " + phrase + " -> " + dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег"));
         for (String phrase : new String[] {"оденься в броню", "надень весь комплект"})
-            helper.assertTrue("companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase)), "Not the whole set: " + phrase);
+            helper.assertTrue("companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase, "Олег")), "Not the whole set: " + phrase);
         // Review: negations, questions, taking off, a named piece or material, armor for someone else stay off this path.
         for (String phrase : new String[] {"возьми всё", "не надевай броню", "не надо надевать броню", "сними броню, не надевай её",
                 "ты надеваешь всё?", "надень железную броню", "всё, надевай шлем", "надень броню на лошадь", "одень меня во всё"})
-            helper.assertTrue(!"companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase)), "Wrongly the whole set: " + phrase);
+            helper.assertTrue(!"companion equip armor auto".equals(CompanionEquipmentCommands.parse(phrase, "Олег")), "Wrongly the whole set: " + phrase);
         CompanionEntity upgrade = companion(helper);
         upgrade.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
         upgrade.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.ELYTRA));
@@ -204,19 +204,40 @@ public final class CompanionEquipmentTests {
 
     @GameTest(template = "empty")
     public static void localEquipmentPhrasesAndModelSlots(GameTestHelper helper) {
-        helper.assertTrue("companion equip sword mainhand".equals(CompanionEquipmentCommands.parse("Хорошо, возьми меч в руки")), "Screenshot phrase not handled locally");
-        helper.assertTrue("companion equip helmet head".equals(CompanionEquipmentCommands.parse("Надень шлем")), "Helmet phrase failed");
-        helper.assertTrue("companion equip minecraft:diamond_sword mainhand".equals(CompanionEquipmentCommands.parse("Возьми алмазный меч")), "Specific material was ignored");
-        helper.assertTrue("companion unequip mainhand".equals(CompanionEquipmentCommands.parse("Убери меч")), "Unequip phrase failed");
-        helper.assertTrue(CompanionEquipmentCommands.parse("Сможешь использовать этот меч?") == null, "Question must not equip an item");
-        helper.assertTrue(CompanionEquipmentCommands.parse("Не используй меч") == null, "Negation incorrectly equips weapon");
-        helper.assertTrue(CompanionEquipmentCommands.parse("Возьми меч и защищай меня") == null, "Compound command was partially swallowed");
+        helper.assertTrue("companion equip sword mainhand".equals(CompanionEquipmentCommands.parse("Хорошо, возьми меч в руки", "Олег")), "Screenshot phrase not handled locally");
+        helper.assertTrue("companion equip helmet head".equals(CompanionEquipmentCommands.parse("Надень шлем", "Олег")), "Helmet phrase failed");
+        helper.assertTrue("companion equip minecraft:diamond_sword mainhand".equals(CompanionEquipmentCommands.parse("Возьми алмазный меч", "Олег")), "Specific material was ignored");
+        helper.assertTrue("companion unequip mainhand".equals(CompanionEquipmentCommands.parse("Убери меч", "Олег")), "Unequip phrase failed");
+        helper.assertTrue(CompanionEquipmentCommands.parse("Сможешь использовать этот меч?", "Олег") == null, "Question must not equip an item");
+        helper.assertTrue(CompanionEquipmentCommands.parse("Не используй меч", "Олег") == null, "Negation incorrectly equips weapon");
+        helper.assertTrue(CompanionEquipmentCommands.parse("Возьми меч и защищай меня", "Олег") == null, "Compound command was partially swallowed");
         var actions = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"equip_item\",\"item\":\"minecraft:shield\",\"slot\":\"offhand\"}]"));
         helper.assertTrue("offhand".equals(actions.getFirst().slot()), "Offhand plan lost slot");
         boolean rejected = false;
         try { CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"equip_item\",\"item\":\"minecraft:shield\",\"slot\":\"unknown\"}]")); }
         catch (IllegalStateException expected) { rejected = true; }
         helper.assertTrue(rejected, "Unknown slot accepted");
+        helper.succeed();
+    }
+
+    /** A chest, a second step or a second thing in the phrase is a plan of the model's; the bare order for one thing stays instant. */
+    @GameTest(template = "empty")
+    public static void aToolOrderWithAChestOrASecondStepGoesToTheModel(GameTestHelper helper) {
+        java.util.function.UnaryOperator<String> route = phrase -> dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег");
+        StringBuilder wrong = new StringBuilder();
+        for (String phrase : new String[] {"Возьми кирку из сундука", "достань меч из сундука", "возьми щит из бочки", "убери меч в сундук", "Убери топор в сундук",
+                "возьми топор, сруби дерево", "Возьми топор сруби дерево", "возьми лопату, накопай песка", "Возьми кирку, накопай железа",
+                "Возьми кирку, добудь камень", "Олег, возьми меч, убей зомби", "убери меч, возьми кирку", "возьми меч, надень шлем", "возьми меч, щит",
+                "надень броню из сундука", "надень броню, иди домой", "надень броню, возьми меч", "убери факел из рук в сундук"})
+            if (route.apply(phrase) != null) wrong.append(phrase).append(" -> ").append(route.apply(phrase)).append("; ");
+        helper.assertTrue(wrong.isEmpty(), "Not the model's: " + wrong);
+        String[][] local = {{"возьми железную кирку", "companion equip minecraft:iron_pickaxe mainhand"}, {"возьми кирку из железа", "companion equip minecraft:iron_pickaxe mainhand"},
+                {"Олег, возьми-ка свой каменный топор, пожалуйста!", "companion equip minecraft:stone_axe mainhand"}, {"возьми меч, крипер!", "companion equip sword mainhand"}, {"возьми меч, там зомби", "companion equip sword mainhand"},
+                {"ну давай, Олег, достань меч из сумки", "companion equip sword mainhand"}, {"возьми щит в левую руку", "companion equip shield offhand"},
+                {"возьми топор в левую руку", "companion equip axe offhand"}, {"убери меч в инвентарь", "companion unequip mainhand"},
+                {"убери всё из рук", "companion unequip mainhand"}, {"сними с себя шлем", "companion unequip head"}, {"надень всё, что у тебя есть", "companion equip armor auto"},
+                {"надень лучшую броню, Олег", "companion equip armor auto"}};
+        for (String[] row : local) helper.assertValueEqual(route.apply(row[0]), row[1], row[0]);
         helper.succeed();
     }
 

@@ -1,19 +1,37 @@
 package dev.aicompanion.client;
 
-/** Small local grammar for explicit requests; compound requests are left to the model. */
+import dev.aicompanion.entity.CompanionMarkerNames;
+
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.regex.Pattern;
+
+/** Small local grammar for explicit requests; whatever says more than one thing taken or put away is left to the model. */
 public final class CompanionEquipmentCommands {
+    /** What is taken in hand, put on or put away. */
+    private static final Pattern THING = Pattern.compile("(кирк|топор|меч|лопат|мотыг|щит|шлем|нагрудник|понож|ботин)\\p{L}*|(?:сет|брон|комплект|доспех)\\p{L}*");
+    /** The words an order about one thing may hold besides it, his name and {@link CompanionEatCommands#FILLERS}. */
+    private static final Pattern KNOWN = Pattern.compile("(?:убери|сними|спрячь|возьми|достань|используй|экипируй|наден|надева|одень|одева)\\p{L}*|надеть|одеть"
+            // What it is made of and which one it is.
+            + "|(?:деревян|камен|желез|золот|алмаз|незерит|кожан|кольчуж|зачарован)\\p{L}*(?:ый|ий|ой|ую|ая|ое|ые)|железа|золота|алмаза|алмазов|незерита"
+            + "|(?:лучш|хорош|нов|сво|тво|сам)\\p{L}+|эт(?:от|у|а|и|о)|его|ее|их|все|всю|весь|вот|оружие|инструмент|предмет|вещь"
+            // Where on him: his hands, his body, his bag.
+            + "|в|во|на|из|с|со|(?:рук|голов|ног|груд|сумк|инвентар|рюкзак)\\p{L}*|(?:лев|прав)(?:ую|ой|ая)|вторую|себ[яе]|собой"
+            + "|у|тебя|тебе|есть|как(?:ая|ой|ие)|котор\\p{L}+"
+            // Words around the order: «хорошо, возьми меч», «возьми меч, крипер!».
+            + "|олежа|брат|ладно|ок|окей|ok|спасибо|слушай|так|теперь|тогда|срочно|просто|опять|снова|обратно|осторожно|там|тут|сзади|зомби|(?:крипер|скелет|паук|моб|монстр|враг)[ыи]?");
+
     private CompanionEquipmentCommands() { }
 
-    public static String parse(String text) {
+    public static String parse(String text, String companionName) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        if (normalized.contains(" и ")) return null;
-        // «Сними, пожалуйста, чары с меча» is the grindstone (the model reads that order), not the sword out of his hand.
-        if (normalized.matches("(?sU).*\\b(?:чары|зачаровани\\p{L}*)\\b.*")) return null;
-        if (normalized.matches("(?sU).*\\bне\\s+(используй|возьми|экипируй|надень|одень|достань).*")) return null;
+        if (!oneThing(normalized, companionName)) return null;
         if (wholeSet(normalized)) return "companion equip armor auto";
         boolean remove = normalized.matches("(?s).*(убери|сними|спрячь).*");
         boolean equip = normalized.matches("(?s).*(возьми|достань|экипируй|надень|одень|используй).*");
-        if (!remove && !equip) return null;
+        // Neither, or both: «убери меч, возьми кирку».
+        if (remove == equip) return null;
         String category = normalized.contains("кирк") ? "pickaxe" : normalized.contains("топор") ? "axe"
                 : normalized.contains("меч") ? "sword" : normalized.contains("лопат") ? "shovel"
                 : normalized.contains("мотыг") ? "hoe" : normalized.contains("щит") ? "shield"
@@ -35,6 +53,21 @@ public final class CompanionEquipmentCommands {
                 : normalized.contains("кожан") ? "leather" : normalized.contains("кольчуж") ? "chainmail" : null;
         String item = material == null || "shield".equals(category) ? category : "minecraft:" + material + "_" + category;
         return "companion equip " + item + " " + slot;
+    }
+
+    /**
+     * True when every word is understood and one thing at most is named. A chest, another order, a second thing, a negation or an
+     * enchantment («из сундука», «сруби дерево», «меч, щит», «чары с меча») is more than taking one thing in hand, and it would be lost.
+     */
+    private static boolean oneThing(String normalized, String companionName) {
+        List<String> name = CompanionMarkerNames.tokens(companionName);
+        Set<String> things = new HashSet<>();
+        for (String word : CompanionMarkerNames.tokens(normalized)) {
+            var thing = THING.matcher(word);
+            if (thing.matches()) things.add(thing.group(1) == null ? "set" : thing.group(1));
+            else if (!KNOWN.matcher(word).matches() && !CompanionEatCommands.FILLERS.contains(word) && !name.contains(word)) return false;
+        }
+        return things.size() <= 1;
     }
 
     /**
