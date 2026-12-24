@@ -60,7 +60,7 @@ final class CompanionExpedition {
     private Stage stage = Stage.LOCATE;
     private boolean active, hadStone, unheld, joining, atFoot, towardOrigin, surfaceOnly, wetTurn;
     private long stepEnd, nextLightClimb;
-    /** The surface entrance of the mine whose way up ended closed: kept over the steps (not cleared by {@link #reset}) until a climb gets out, so no climb walks into the same trap again. */
+    /** The surface entrance of the mine whose way up ended closed: kept over the steps (not cleared by {@link #reset}) until a climb gets out, so only a stop that came again climbs into the same trap. */
     private BlockPos noWayUpFrom;
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
     private boolean joinedBelow;
@@ -500,13 +500,13 @@ final class CompanionExpedition {
     /**
      * Nothing left to restart from under the ground: up the recorded way to the surface, where a mine starts at an entrance of the ground there.
      * False when there is no way up or the surface starts are used up; on the surface already, the new mine starts at once.
-     * {@code anyway}: a stop that came again, with no recorded way the whole way to the entrance is opened or cut.
+     * {@code anyway}: a stop that came again, with no recorded way the whole way to the entrance is opened or cut, and a climb that ended closed is no reason not to try: it may have been elsewhere.
      */
     private boolean leaveForSurface(ServerLevel level, String why, boolean anyway) {
         CompanionMineSite mine = w.mine;
         if (!mine.exists() || mine.origin() == null || fresh >= MAX_FRESH) return false;
         if (owner.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH) return startOnSurface(level);
-        if (noWayUp()) return false;
+        if (!anyway && noWayUp()) return false;
         if (anyway) climb.beginAnyway(why, owner.blockPosition());
         else climb.begin(why, owner.blockPosition());
         if (!climb.walking()) { climb.reset(); return false; }

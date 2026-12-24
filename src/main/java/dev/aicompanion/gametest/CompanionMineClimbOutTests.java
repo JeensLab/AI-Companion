@@ -52,6 +52,15 @@ public final class CompanionMineClimbOutTests {
     private static final int TOP_STEPS = 10, CORRIDOR_Y = 12, CORRIDOR_Z = 14, RAMP_X = 3, START_X = 18, BACK_DOWN_FEET = 14, ENTRANCE_X = 5, CHASM_FROM = 9, CHASM_TO = 11, CHASM_DEPTH = 3;
     /** Wear of the iron pickaxe past what is kept for ore. */
     private static final int IRON_WORN = 191;
+    /**
+     * The cave of the empty bag: his old stairs come down ten stands, a passage two high leads off their foot into the cave, and he stands in the middle of its
+     * floor four under that foot, air for four cells on every side. The passage is three cells, or so long that the foot is farther than a short staircase reaches.
+     */
+    private static final int OLD_STEPS = 10, UNDER_FOOT = 4, NEAR_PASSAGE = 3, FAR_STAIRS_X = 12, FAR_PASSAGE = 25;
+    /** What the staircases of a climb are said with: the short one to his old stairs, the one to the surface. */
+    private static final String TO_WAY = "прокапываю к ней ступени", NEW_STAIRS = "прокапываю новую";
+    /** The slots of the two pickaxes and the torches of {@link #roofedPit}; restarts that leave no rescue to dig him out; how far up a step out of the pit's floor is no climb. */
+    private static final int STONE_SLOT = 0, IRON_SLOT = 1, TORCH_SLOT = 3, SPENT_RESTARTS = 4, NO_CLIMB = 1;
 
     private CompanionMineClimbOutTests() { }
 
@@ -217,6 +226,134 @@ public final class CompanionMineClimbOutTests {
         climb(h, c, start, result -> {
             int x = rel(h, c.blockPosition()).getX();
             h.assertTrue(result.success() && x <= ENTRANCE_X + 2, "He said «" + result.message() + "» at x " + x + ", short of the stairs at x " + (ENTRANCE_X + 1) + " | " + report(c));
+        });
+    }
+
+    /**
+     * Ticket 187, runs p161rb/restart (seed 7) and h2b/void-4 (seed 20261031): a cave under his old stairs, their foot four blocks up across the air, and a stone and
+     * an iron pickaxe in the bag but not one block. The floors to the foot had nothing to be laid of, no stone was to be cut where he stood (air round him, a crack
+     * behind the wall), and every order ended at once: «в пути наверх нет пола, а блоков, чтобы его настелить, нет». The wall is rock: he cuts a few steps up to the foot.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void cutsStepsToHisOldStairsOutOfACaveWithNoBlockInTheBag(GameTestHelper h) { outOfTheCave(h, CENTER, NEAR_PASSAGE, TO_WAY, NEW_STAIRS); }
+
+    /** As above, his old stairs at the far end of a long passage, no short staircase in reach of them: he cuts one up to the surface. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void cutsAStaircaseToTheSurfaceOutOfACaveWithNoBlockInTheBag(GameTestHelper h) { outOfTheCave(h, FAR_STAIRS_X, FAR_PASSAGE, NEW_STAIRS, TO_WAY); }
+
+    /** The climb out of the cave with no block in the bag: on the surface, by the staircase said as {@code way} and not by the one said as {@code other}. */
+    private static void outOfTheCave(GameTestHelper h, int stairsX, int passage, String way, String other) {
+        mountain(h, false);
+        List<BlockPos> stairs = CompanionShaftPlan.stands(new BlockPos(stairsX, GROUND + 1, CENTER), Direction.NORTH, OLD_STEPS);
+        for (BlockPos step : stairs) for (BlockPos cell : CompanionShaftPlan.column(step)) h.setBlock(cell, Blocks.AIR);
+        BlockPos foot = stairs.get(OLD_STEPS), stand = foot.east(passage + 1 + CAVE_HALF).below(UNDER_FOOT);
+        for (int k = 1; k <= passage; k++) for (int y = 0; y <= 1; y++) h.setBlock(foot.east(k).above(y), Blocks.AIR);
+        for (int x = -CAVE_HALF; x <= CAVE_HALF; x++) for (int z = -CAVE_HALF; z <= CAVE_HALF; z++) for (int y = 0; y <= UNDER_FOOT + 2; y++) h.setBlock(stand.offset(x, y, z), Blocks.AIR);
+        for (int z = -CAVE_HALF; z <= CAVE_HALF; z++) h.setBlock(stand.offset(-CAVE_HALF - 2, 0, z), Blocks.AIR);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItem(STONE_SLOT, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(IRON_SLOT, new ItemStack(Items.IRON_PICKAXE));
+        CompanionMineSite site = c.mineSite();
+        site.start(h.absolutePos(stairs.get(0)), Direction.NORTH);
+        for (BlockPos step : stairs.subList(1, stairs.size())) site.reached(h.absolutePos(step));
+        BlockPos at = h.absolutePos(stand);
+        site.restart(at, Direction.NORTH);
+        site.buried(true);
+        c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        StringBuilder said = new StringBuilder();
+        h.onEachTick(() -> said.append(c.getLastTaskResult()).append('\n'));
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
+        climb(h, c, at, result -> {
+            h.assertTrue(result.success() && c.getBlockY() >= surface, "He said «" + result.message() + "» at height " + c.getBlockY() + ", below the surface at " + surface + " | " + report(c));
+            h.assertTrue(said.toString().contains(way) && !said.toString().contains(other), "Not by the staircase «" + way + "» | " + report(c));
+        });
+    }
+
+    /**
+     * Ticket 187, runs full136/void-4 (seed 20261031), p161ra/restart and full866/water (seed 7) and eight more: one climb ended «путь наверх закрыт», the mine was
+     * remembered as one with no way up, and at the second repeat of a stop the way due, up whatever it takes, was refused by that alone, in every place of the mine,
+     * order after order. Here the climb was closed for want of a pickaxe, and he has been given one since: he climbs and gets out.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void theSecondRepeatOfAStopClimbsThoughAClimbBeforeItEndedClosed(GameTestHelper h) {
+        CompanionEntity c = roofedPit(h, false);
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
+        afterAClosedClimb(h, c, () -> {
+            for (int stop = 0; stop <= CompanionMineSite.STOP_WAYS; stop++) c.mineSite().stopped(c.blockPosition(), 1);
+            h.assertTrue(c.mineSite().stopRepeats() == CompanionMineSite.STOP_WAYS, "The stop is not at its second repeat: " + c.mineSite().stopRepeats());
+        }, said -> {
+            h.assertTrue(!said.contains("Спускаюсь по лестнице"), "At the second repeat of the stop he goes on down, not up | " + report(c));
+            h.assertTrue(c.isWorking() || c.isGatheringTask() || c.getBlockY() >= surface, "The order ended under the ground | " + report(c));
+            if (c.getBlockY() >= surface) h.succeed();
+        });
+    }
+
+    /** The guard beside it: after the same closed climb want of light is no reason to walk up into the same trap again, he digs on in the dark. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void wantOfLightDoesNotClimbAfterAClimbThatEndedClosed(GameTestHelper h) {
+        CompanionEntity c = roofedPit(h, false);
+        int up = c.getBlockY() + NO_CLIMB;
+        afterAClosedClimb(h, c, () -> c.setItem(TORCH_SLOT, ItemStack.EMPTY), said -> {
+            h.assertTrue(c.getBlockY() <= up, "Out of torches he climbs where a climb has just ended closed | " + report(c));
+            if (said.contains("пути наверх нет: копаю дальше в темноте")) h.succeed();
+        });
+    }
+
+    /** Nor is a stop that came for the first time: with every side refused and the restarts spent the order ends where he stands. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aFirstStopDoesNotClimbAfterAClimbThatEndedClosed(GameTestHelper h) {
+        CompanionEntity c = roofedPit(h, false);
+        int up = c.getBlockY() + NO_CLIMB;
+        afterAClosedClimb(h, c, () -> {
+            CompanionMineSite site = c.mineSite();
+            BlockPos entrance = site.entrance(), foot = c.blockPosition();
+            // An order gives the restarts back unless a step before it has just opened nothing.
+            site.newStep(h.getLevel().getGameTime());
+            for (int i = 0; i < SPENT_RESTARTS; i++) {
+                site.restart(entrance, Direction.NORTH);
+                site.buried(true);
+            }
+            site.reached(foot);
+            for (Direction d : Direction.Plane.HORIZONTAL) for (BlockPos stand : List.of(entrance, foot)) site.refuse(stand, d);
+        }, said -> {
+            h.assertTrue(c.getBlockY() <= up, "The first stop leaves for the surface where a climb has just ended closed | " + report(c));
+            if (!c.isWorking() && !c.isGatheringTask()) h.succeed();
+        });
+    }
+
+    /**
+     * Sent up out of the pit with no pickaxe he ends the climb «путь наверх закрыт», and the mine is remembered as one with no way up. Then he is given his
+     * pickaxes back, {@code twist} sets the stop or the bag, and the order for a diamond is given; {@code watch} sees every tick of it, with all he has said since.
+     */
+    private static void afterAClosedClimb(GameTestHelper h, CompanionEntity c, Runnable twist, java.util.function.Consumer<String> watch) {
+        c.setItem(IRON_SLOT, ItemStack.EMPTY);
+        BlockPos stand = c.mineSite().stands().get(0);
+        long[] id = {0};
+        boolean[] ordered = {false};
+        StringBuilder said = new StringBuilder();
+        h.onEachTick(() -> {
+            if (ordered[0]) {
+                watch.accept(said.append(c.getLastTaskResult()).append('\n').toString());
+                return;
+            }
+            if (id[0] == 0) {
+                // The sky light of a freshly built mountain lags behind it.
+                if (h.getLevel().canSeeSky(stand.above())) return;
+                h.assertTrue(c.startWork("dig_for_diamonds", SURFACE, 1).success(), "The climb was not accepted: " + c.getLastTaskResult());
+                id[0] = c.activeWorkId();
+                return;
+            }
+            if (c.isWorking() || c.isGatheringTask()) return;
+            CompanionActionResult result = c.workResult(id[0]);
+            h.assertTrue(result != null && result.message().contains("путь наверх закрыт"), "The climb without a pickaxe did not end closed: " + result + " | " + report(c));
+            c.setItem(STONE_SLOT, new ItemStack(Items.STONE_PICKAXE));
+            c.setItem(IRON_SLOT, new ItemStack(Items.IRON_PICKAXE));
+            twist.run();
+            h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "The order was not accepted: " + c.getLastTaskResult());
+            ordered[0] = true;
         });
     }
 
