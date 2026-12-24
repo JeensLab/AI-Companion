@@ -19,12 +19,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** What the one who comes back does about his things at the death place: only a healed body goes for them. */
+/** What the one who comes back does about his things at the death place: only a healed body goes for them; and a long fight on the way of a goal. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionAgendaDeathTests {
     /** Above the health at which a goal pauses for danger (6), below the fit health he goes for his things with. */
     private static final float HURT = 10;
+
+    /** Foes that fall one after another, and the ticks he needs for each: more than the minute of danger together, less than it one by one. */
+    private static final int FOES = 5, FOE_TICKS = 300;
 
     private CompanionAgendaDeathTests() { }
 
@@ -37,6 +40,10 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_long_fight") public static void afterLongFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_long_fight_switch") public static void afterSwitchFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_swept_foe") public static void afterSweptFoe(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -351,6 +358,87 @@ public final class CompanionAgendaDeathTests {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
             h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped on the surface: " + (goal == null ? null : goal.reason()));
             h.assertTrue(lowest[0] <= stand.getY() - 6, "He did not go down: lowest " + lowest[0] + ", started at " + stand.getY());
+        });
+    }
+
+    /**
+     * A crowd he cuts down one by one is a fight he wins, however long (series b1712b and n166c, mobs): the minute counts from the last foe
+     * that fell, and after the fight the goal goes on by itself. A foe that never falls: CompanionAgendaTests.dangerThatNeverPassesBlocksTheGoal.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_long_fight", timeoutTicks = 2400)
+    public static void aLongFightWithFoesFallingDoesNotStopTheGoal(GameTestHelper h) { longFight(h, 0); }
+
+    /** The same when he turns to the next one before the one he fought falls: that one's death still counts. */
+    @GameTest(template = "tall_tree", batch = "agenda_long_fight_switch", timeoutTicks = 2400)
+    public static void aFoeLeftJustBeforeItFallsStillCounts(GameTestHelper h) { longFight(h, 40); }
+
+    /** Turning from one living foe to another and back is no progress: the minute runs out as with one. */
+    @GameTest(template = "tall_tree", batch = "agenda_two_foes", timeoutTicks = 1600)
+    public static void turningBetweenLivingFoesDoesNotHoldOffTheStop(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        var first = standingFoe(h, 25);
+        var second = standingFoe(h, 23);
+        h.onEachTick(() -> c.setTarget(h.getTick() / 100 % 2 == 0 ? first : second));
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.BLOCKED, "The goal still waits: " + (goal == null ? null : goal.state()));
+            h.assertTrue(goal.reason().contains("опасность не отступает"), "Stopped for another reason: " + goal.reason());
+        });
+    }
+
+    /** A foe that falls by his hand and was never the one he was on (his sweep, or between two looks) starts the minute over too. */
+    @GameTest(template = "tall_tree", batch = "agenda_swept_foe", timeoutTicks = 1800)
+    public static void aFoeHeKilledInPassingCounts(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        var held = standingFoe(h, 25);
+        h.onEachTick(() -> {
+            c.setTarget(held);
+            if (h.getTick() != 900) return;
+            var passed = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 23, 1, 25);
+            passed.setNoAi(true);
+            passed.hurt(c.damageSources().mobAttack(c), 1000);
+            h.assertTrue(!passed.isAlive(), "The foe did not fall");
+        });
+        h.runAtTickTime(1600, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.PAUSED_DANGER, "Stopped in spite of the kill: " + (goal == null ? null : goal.reason()));
+            h.succeed();
+        });
+    }
+
+    private static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
+        var foe = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, 1, 25);
+        foe.setNoAi(true);
+        foe.setInvulnerable(true);
+        return foe;
+    }
+
+    /** {@link #FOES} foes, each falls after {@link #FOE_TICKS}; he turns to the next {@code early} ticks before that. */
+    private static void longFight(GameTestHelper h, int early) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        net.minecraft.world.entity.monster.Zombie[] foe = {null, null}; int[] fallen = {0}; boolean[] paused = {false};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped after " + fallen[0] + " foes: " + (goal == null ? null : goal.reason()));
+            paused[0] |= goal.state() == CompanionAgenda.State.PAUSED_DANGER;
+            if (fallen[0] == FOES) return;
+            if (foe[0] == null) foe[0] = standingFoe(h, 25);
+            long left = (long) FOE_TICKS * (fallen[0] + 1) - h.getTick();
+            if (left <= early && foe[1] == null && fallen[0] < FOES - 1) foe[1] = standingFoe(h, 23);
+            c.setTarget(foe[1] != null ? foe[1] : foe[0]);
+            if (left > 0) return;
+            foe[0].kill(); foe[0] = foe[1]; foe[1] = null; fallen[0]++;
+            if (foe[0] == null) c.setTarget(null);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(fallen[0] == FOES && paused[0], "No long fight: " + fallen[0] + " foes, paused " + paused[0]);
+            h.assertTrue(CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID()).state() == CompanionAgenda.State.ACTIVE, "The goal does not go on after the fight");
         });
     }
 
