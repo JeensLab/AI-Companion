@@ -49,7 +49,8 @@ public final class CompanionGiveOrderTests {
             Map.entry("chicken", "Сырая курица"), Map.entry("cooked_chicken", "Жареная курица"), Map.entry("oak_door", "Дубовая дверь"),
             Map.entry("white_wool", "Белая шерсть"),
             Map.entry("totem_of_undying", "Тотем бессмертия"), Map.entry("netherite_scrap", "Незеритовый лом"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("map", "Чистая карта"), Map.entry("filled_map", "Карта"),
-            Map.entry("ender_eye", "Око Эндера"), Map.entry("ender_pearl", "Эндер-жемчуг"), Map.entry("diamond_pickaxe", "Алмазная кирка"), Map.entry("compass", "Компас"), Map.entry("clock", "Часы"));
+            Map.entry("ender_eye", "Око Эндера"), Map.entry("ender_pearl", "Эндер-жемчуг"), Map.entry("diamond_pickaxe", "Алмазная кирка"), Map.entry("compass", "Компас"), Map.entry("clock", "Часы"),
+            Map.entry("gold_ingot", "Золотой слиток"), Map.entry("ghast_tear", "Слеза гаста"), Map.entry("melon_seeds", "Семена арбуза"));
     /** Said at once to a hand-over that waits: it promises no thing, for nobody has looked into the bag yet. */
     private static final String WAITS = "Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.";
 
@@ -126,6 +127,10 @@ public final class CompanionGiveOrderTests {
                 {"дай железные сапоги", "1 minecraft:iron_boots"},
                 // The thing's own name with the hyphen left out or the words turned round is still one of it.
                 {"дай эндер-жемчуг", "1 minecraft:ender_pearl"}, {"дай эндер жемчуг", "1 minecraft:ender_pearl"}, {"дай слиток железный", "1 minecraft:iron_ingot"},
+                // The main word of the name says how many, whatever form the others take.
+                {"дай жемчуг эндера", "1 minecraft:ender_pearl"}, {"дай слиток золота", "1 minecraft:gold_ingot"}, {"дай слезу гаста", "1 minecraft:ghast_tear"},
+                {"дай жемчуга эндера", "64 minecraft:ender_pearl"}, {"дай слитки золота", "64 minecraft:gold_ingot"}, {"дай слёзы гаста", "64 minecraft:ghast_tear"},
+                {"дай семена арбуза", "64 minecraft:melon_seeds"},
                 // Names that end as an instrumental does.
                 {"дай тотем бессмертия", "1 minecraft:totem_of_undying"}, {"дай незеритовый лом", "1 minecraft:netherite_scrap"}, {"дай железный шлем", "1 minecraft:iron_helmet"},
                 // What is poured or counted by the handful comes by the handful, whatever form of the word was said.

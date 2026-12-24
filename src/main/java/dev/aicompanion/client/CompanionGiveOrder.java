@@ -40,6 +40,8 @@ final class CompanionGiveOrder {
     private static final Pattern CAST = Pattern.compile("(?U)\\b(?:кинь|брось|кинуть|бросить|кинешь|бросишь)(?:те)?\\b");
     /** «Факел», «палку», «жареную курицу»: one of them was asked for. */
     private static final Pattern ONE = Pattern.compile("(?U)[ую]\\b");
+    /** An adjective of a thing's name, and a main word that is a name of many («доски», «прутья», «семена»). */
+    private static final Pattern LIKE = Pattern.compile("(?U)(?:[ыи]й|ой|[ая]я|[оеы]е|ие|[иы]йся|[ая]яся|ееся|иеся)$"), OF_MANY = Pattern.compile("(?U)(?:[ыи]|ья|семена)$");
     /** Poured or counted by the handful: «дай землю», «дай стекло» is no one block. */
     private static final Set<Item> BY_THE_HANDFUL = Set.of(Items.DIRT, Items.SAND, Items.RED_SAND, Items.GRAVEL, Items.STONE, Items.GLASS,
             Items.GUNPOWDER, Items.SUGAR, Items.LEATHER, Items.PAPER, Items.REDSTONE, Items.WHEAT);
@@ -86,9 +88,8 @@ final class CompanionGiveOrder {
         return WITH.matcher(noun).results().anyMatch(word -> !own.contains(word.group()));
     }
 
-    /** The words of a name in one order for all: «эндер жемчуг» is «Эндер-жемчуг», «слиток железный» «Железный слиток». */
     private static List<String> words(String name) {
-        return java.util.Arrays.stream(name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').split("[ -]")).sorted().toList();
+        return java.util.Arrays.stream(name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').split("[ -]")).toList();
     }
 
     private static String squeezed(String text) { return text.replaceAll("\\s+", " ").trim(); }
@@ -108,9 +109,16 @@ final class CompanionGiveOrder {
         // «Часы» have no singular.
         if (one.getMaxStackSize() == 1 || item == Items.CLOCK) return 1;
         if (BY_THE_HANDFUL.contains(item) || one.is(ItemTags.COALS) || one.is(ItemTags.STONE_TOOL_MATERIALS)) return most;
-        String name = names.apply(item);
-        // Its own name in the singular («алмаз»; «кирпичи» is a name too, but of many).
-        return ONE.matcher(noun).find() || words(noun).equals(words(name)) && !name.endsWith("ы") && !name.endsWith("и") ? 1 : most;
+        // The main word of its name said as the name has it, whatever form and place the others take: «слиток золота», «жемчуг эндера». «Кирпичи» is a name too, but of many.
+        String main = mainWord(names.apply(item));
+        return ONE.matcher(noun).find() || words(noun).contains(main) && !OF_MANY.matcher(main).find() ? 1 : most;
+    }
+
+    /** What the thing is, without what it is like: «слиток» of «Золотой слиток», «факел» of «Факел души», «жемчуг» of «Эндер-жемчуг». */
+    private static String mainWord(String name) {
+        String[] all = name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').split(" ");
+        String main = java.util.Arrays.stream(all).filter(word -> !LIKE.matcher(word).find()).findFirst().orElse(all[all.length - 1]);
+        return main.substring(main.lastIndexOf('-') + 1);
     }
 
     /** «Пару ботинок» is one item of the game, «пару факелов» two. */
