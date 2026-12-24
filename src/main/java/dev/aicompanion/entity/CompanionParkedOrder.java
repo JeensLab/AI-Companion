@@ -13,6 +13,7 @@ import net.minecraft.nbt.CompoundTag;
  * interrupted ends as always; what is left is server work without a task of its own.
  * <p>The same order in a plan of several steps puts the rest of the plan aside instead (deferred plan): it waits for «продолжай», with the
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
+ * The orders that only waited in the queue behind the dig or the plan wait for «продолжай» the same way.
  */
 final class CompanionParkedOrder {
     /** {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig. */
@@ -22,6 +23,8 @@ final class CompanionParkedOrder {
     private static final int MAX_REMAINING = 64;
     /** Ticks after the park before he resumes: the urgent order that caused it is on its way to the server (up to a second in play) and must find him free of the dig. */
     private static final int PARK_GRACE_TICKS = 60;
+    /** Ticks before the orders in line are told as put aside: the rest of the plan before them comes up to a second later (its next poll). */
+    private static final int LINE_ANNOUNCE_TICKS = 40;
     private final CompanionEntity owner;
     private Parked parked;
     /** The work this order was resumed as, whose end he tells; 0 when none. */
@@ -33,6 +36,9 @@ final class CompanionParkedOrder {
     /** The rest of a plan put aside, and its world; null when none. */
     private List<PlannedAction> plan;
     private String planDimension;
+    /** {@link #plan} as it was when orders that had only waited in the queue became its last {@link #inLine} steps: a rest that comes later goes before them. */
+    private List<PlannedAction> lined;
+    private int inLine;
     /** Game time of the «Отложил: …» line, a second after the last rest came, so the rests of one cancel are said once; 0 when none. */
     private long announceAt;
     /** Counts the stops and the player's work orders: a rest of a plan that arrives after one of them is stale. */
@@ -120,8 +126,18 @@ final class CompanionParkedOrder {
         return state == CompanionGoals.State.ACTIVE || state == CompanionGoals.State.PAUSED_COMBAT;
     }
 
-    /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
+    /** He takes the dig up again: the orders that waited behind it are not replaced by it, as they are by a new order of the player. */
     CompanionActionResult resume() {
+        if (forPlan) return takeUp(); // a dig of the plan itself: taken up alone, it takes the place of the plan
+        List<PlannedAction> behind = plan;
+        plan = null;
+        CompanionActionResult result = takeUp();
+        plan = behind;
+        return result;
+    }
+
+    /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
+    private CompanionActionResult takeUp() {
         if (parked == null) return collectOrphan(true, "");
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         Parked rest = parked;
@@ -172,6 +188,41 @@ final class CompanionParkedOrder {
 
     long epoch() { return epoch; }
 
+    /** The orders that waited in the queue when an urgent one came, in their turn. */
+    void deferLine(List<PlannedAction> orders) {
+        if (!enabled) return;
+        addLine(orders);
+        planDimension = dimension();
+        announceAt = owner.level().getGameTime() + LINE_ANNOUNCE_TICKS;
+    }
+
+    /** {@link #deferPlan}, ahead of the orders that only waited behind the plan. */
+    void deferCut(List<PlannedAction> rest, long token) {
+        if (plan == null || plan != lined) { deferPlan(rest, token); return; }
+        int before = plan.size() - inLine;
+        List<PlannedAction> orders = plan.subList(before, plan.size());
+        plan = before == 0 ? null : plan.subList(0, before);
+        deferPlan(rest, token);
+        addLine(orders);
+    }
+
+    private void addLine(List<PlannedAction> orders) {
+        List<PlannedAction> steps = new ArrayList<>(plan == null ? List.of() : plan);
+        steps.addAll(orders);
+        plan = lined = List.copyOf(steps);
+        inLine = orders.size();
+    }
+
+    /** A dig put aside on its own leads the orders that waited behind it, also when he has taken it up again himself; {@link #takePlan} gives it its count. */
+    private void digFirst(List<PlannedAction> steps) {
+        boolean digging = resumedTask != 0 && resumedTask == owner.activeWorkId() && park(true);
+        if (!digging && (parked == null || forPlan)) return;
+        forPlan = true;
+        steps.addFirst(digStep());
+    }
+
+    private PlannedAction digStep() { return new PlannedAction(parked.action(), 0, parked.remaining(), parked.item(), "auto", parked.location()); }
+
     /**
      * The rest of a plan an urgent order cut ({@code token}: {@link #epoch()} when the cancel reached the server); kept for «продолжай».
      * The same cancel may cut several plans (one at its furnace, one on the slot): their rests are kept one after another.
@@ -202,6 +253,7 @@ final class CompanionParkedOrder {
         owner.autonomy().playerOrder("goal_resume");
         List<PlannedAction> steps = new ArrayList<>(plan);
         plan = null;
+        digFirst(steps);
         if (parked != null && forPlan) {
             // The first step of the dig's kind: smelts to collect, or the rest of another plan the same «стой» cut, may come before it.
             int at = 0;
@@ -237,18 +289,16 @@ final class CompanionParkedOrder {
         return List.copyOf(steps);
     }
 
-    /** Any work order but the walk to the player replaces the rest: said once, not kept for later. */
+    /** Any work order but the walk to the player and a fight replaces the rest: said once, in one line, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
-        if (plan != null) {
-            owner.autonomySay("Отложенное поручение отменяю.", false);
-            plan = null;
-        }
-        if (parked == null) return;
-        owner.autonomySay("Отложенную " + name(parked, false) + " отменяю.", false);
+        List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);
+        if (parked != null && (plan == null || !forPlan)) gone.addFirst(digStep());
+        plan = null;
         parked = null;
+        if (!gone.isEmpty()) owner.autonomySay("Отложенное отменяю: " + CompanionDialogue.describeAll(gone) + ".", false);
     }
 
     /** The raw material of a «всё» smelt step, or of the collection that stands for one (in its slot); null for any other step. */
