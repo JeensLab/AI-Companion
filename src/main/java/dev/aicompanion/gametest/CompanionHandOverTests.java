@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -87,8 +88,9 @@ public final class CompanionHandOverTests {
     }
 
     /**
-     * «Дай два алмаза» with one in the bag (issue 479): the one is thrown, and the line says it is one of two; logs of any wood the same. Both
-     * thrown (a renamed one is a stack of its own) or no number of the player's («еда» is ordered as 64) — nothing is added.
+     * «Дай два алмаза» with one in the bag (issue 479): the one is thrown, and the player hears that there are no more. Said once and with no
+     * number: «дай алмазы» and «дай еды» are planned as 64, which is not the player's. Nothing is added when all asked for are thrown (a renamed
+     * diamond is a stack of its own), for «всё», and where the line about his bow has said what arrows are left.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void aShortHandOverSaysItIsShort(GameTestHelper h) {
@@ -101,17 +103,19 @@ public final class CompanionHandOverTests {
         CompanionEvents.getOwnedCompanion(player);
         ItemStack renamed = new ItemStack(Items.DIAMOND);
         renamed.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Мой"));
-        var bags = List.of(List.of(new ItemStack(Items.DIAMOND)), List.of(new ItemStack(Items.DIAMOND), renamed),
-                List.of(new ItemStack(Items.BREAD, 3)), List.of(new ItemStack(Items.OAK_LOG), new ItemStack(Items.BIRCH_LOG, 2)));
-        var orders = List.of(new PlannedAction("give_items", 0, 2, "minecraft:diamond"), new PlannedAction("give_items", 0, 2, "minecraft:diamond"),
-                new PlannedAction("give_items", 0, 64, "food"), new PlannedAction("give_items", 0, 10, "logs"));
+        // The first four are short.
+        var bags = List.of(List.of(new ItemStack(Items.DIAMOND)), List.of(new ItemStack(Items.DIAMOND, 3)), List.of(new ItemStack(Items.BREAD, 3)),
+                List.of(new ItemStack(Items.OAK_LOG), new ItemStack(Items.BIRCH_LOG, 2)),
+                List.of(new ItemStack(Items.DIAMOND), renamed), List.of(new ItemStack(Items.BREAD, 3)), List.of(new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 2)));
+        var orders = List.of(give(2, "minecraft:diamond"), give(64, "minecraft:diamond"), give(64, "food"), give(10, "logs"),
+                give(2, "minecraft:diamond"), give(PlannedAction.ALL_CARRIED, "minecraft:bread"), give(5, "minecraft:arrow"));
         var told = new java.util.ArrayList<String>();
         int[] given = {0};
         h.onEachTick(() -> {
             if (companion.isWorking() || told.size() == orders.size()) return;
             if (given[0] > told.size()) {
                 h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
-                told.add(companion.getLastTaskResult());
+                told.add(CompanionDialogue.summarize(List.of(orders.get(told.size())), companion.getLastTaskResult()));
                 if (told.size() == orders.size()) return;
             }
             int next = given[0]++;
@@ -123,11 +127,15 @@ public final class CompanionHandOverTests {
             h.assertTrue(told.size() == orders.size(), "Still giving: " + told);
             int diamonds = player.getInventory().countItem(Items.DIAMOND) + h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6),
                     e -> e.getItem().is(Items.DIAMOND)).stream().mapToInt(e -> e.getItem().getCount()).sum();
-            h.assertTrue(diamonds == 3 && count(companion, Items.DIAMOND) == 0, diamonds + " of 3 diamonds thrown, in the bag " + count(companion, Items.DIAMOND));
-            h.assertTrue(told.get(0).contains("1 из 2") && told.get(3).contains("3 из 10"), "Given short and nothing says so: " + told);
-            h.assertTrue(!told.get(1).contains(" из ") && !told.get(2).contains(" из "), "Called short: " + told);
+            h.assertTrue(diamonds == 6 && count(companion, Items.DIAMOND) == 0, diamonds + " of 6 diamonds thrown, in the bag " + count(companion, Items.DIAMOND));
+            for (int i = 0; i < orders.size(); i++) {
+                int said = told.get(i).split("Больше в сумке нет\\.", -1).length - 1;
+                h.assertTrue(said == (i < 4 ? 1 : 0) && !told.get(i).contains(" из "), "Hand-over " + i + " says it " + said + " times: " + told);
+            }
         });
     }
+
+    private static PlannedAction give(int count, String item) { return new PlannedAction("give_items", 0, count, item); }
 
     /**
      * Game 27.10: two helmets made in a mine, the player 54 blocks off on the surface; the single direct path found no way and the
