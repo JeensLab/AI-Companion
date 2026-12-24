@@ -13,8 +13,14 @@ public final class CompanionPlanGenerations {
     public long get() { return current; }
     /** The player's own order replaces the plans. */
     public synchronized long incrementAndGet() { return ordered = ++current; }
-    /** {@code replace} does it for a plan of the model's. */
-    public void byModel(Runnable replace) {
+    /**
+     * {@code replace} does it for a plan of the model's that starts with a priority order, {@code first}. Not for the answer to a message sent
+     * before another such plan replaced the others: what he is at is the request before it then, and this one was promised to be done next, so
+     * its plan goes behind. A «стоп» does not wait.
+     * ponytail: a correction («нет, лучше иди за мной») waits its turn too; to let it cut in, tell it from a «потом…» by the words of the message.
+     */
+    public void byModel(long asked, String first, Runnable replace) {
+        if (asked != current && !"stop".equals(first)) return;
         long before = ordered;
         replace.run();
         ordered = before;

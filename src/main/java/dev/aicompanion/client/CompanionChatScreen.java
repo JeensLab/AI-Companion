@@ -147,7 +147,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionMemoryFlow.companionSaid("model", replyText);
                 CompanionDiagnostics.event(trace, "companion_reply", "source", "model", "text", replyText);
                 CompanionAmbientClient.replyDelivered(replyText);
-                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
+                if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), planGeneration, trace)) {
                     long executionGeneration = CompanionActionExecutor.currentPlanGeneration(); // since the message was sent its own priority order (refusedAway) or an earlier message's may have replaced the plans
                     CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
@@ -720,7 +720,7 @@ public final class CompanionChatScreen extends Screen {
             String replyText = modelText(reply);
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
-            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), trace)) {
+            if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), planGeneration, trace)) {
                 long executionGeneration = CompanionActionExecutor.currentPlanGeneration();
                 CompanionActionExecutor.execute(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
@@ -764,10 +764,10 @@ public final class CompanionChatScreen extends Screen {
         return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
     }
 
-    /** The same for the model's plan that starts with a priority order. */
-    private static boolean refusedAway(List<PlannedAction> actions, String trace) {
+    /** The same for the model's plan that starts with a priority order; {@code asked}: the plan generation the message was sent in. */
+    private static boolean refusedAway(List<PlannedAction> actions, long asked, String trace) {
         if (!CompanionLocalCommands.priorityOrder(actions)) return false;
-        return said(CompanionActionExecutor.interruptByModel(actions, trace, CompanionLocalCommands.priorityReason(actions)), trace);
+        return said(CompanionActionExecutor.interruptByModel(actions, asked, trace, CompanionLocalCommands.priorityReason(actions)), trace);
     }
 
     private static boolean said(String refusal, String trace) {

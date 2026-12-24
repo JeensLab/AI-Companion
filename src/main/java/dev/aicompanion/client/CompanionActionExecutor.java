@@ -119,9 +119,9 @@ public final class CompanionActionExecutor {
     static String interrupt(List<PlannedAction> actions, String trace, String reason) {
         return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
     }
-    /** The same for the model's plan: the messages sent after the one it answers stay to be answered. */
-    static String interruptByModel(List<PlannedAction> actions, String trace, String reason) {
-        return link.interrupt(actions, () -> planGeneration.byModel(() -> cancelPendingPlans(trace, reason)));
+    /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
+    static String interruptByModel(List<PlannedAction> actions, long asked, String trace, String reason) {
+        return link.interrupt(actions, () -> planGeneration.byModel(asked, actions.getFirst().type(), () -> cancelPendingPlans(trace, reason)));
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
