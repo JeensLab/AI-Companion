@@ -83,8 +83,8 @@ final class CompanionDoneClaim {
             + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|скаж|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
     /** With «?» these ask whether it has to be done («мне нужна печь?»); «можешь сделать печь?» is still an order. */
     private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны))(?![а-я])");
-    /** A reply with any of these explains why not: nothing in it is a claim. */
-    private static final Pattern REFUSAL = Pattern.compile("(?<![а-я])(?:нет|нету|нечего|нечем|некуда|негде|не (?:хвата|могу|смог|умею|буду|дам|отдам|получ|наш|вижу|пойду)[а-я]*|пуст[оаы]?|кончил[а-я]*|закончил[а-я]*|сломал[а-я]*|остал[а-я]*|жалко)(?![а-я])");
+    /** A reply with any of these explains why not, or tells where the thing already is («печь стоит у дома, я поставил»): nothing in it is a claim. */
+    private static final Pattern REFUSAL = Pattern.compile("(?<![а-я])(?:нет|нету|нечего|нечем|некуда|негде|не (?:хвата|могу|смог|умею|буду|дам|отдам|получ|наш|вижу|пойду)[а-я]*|пуст[оаы]?|кончил[а-я]*|закончил[а-я]*|сломал[а-я]*|остал[а-я]*|жалко|сто[ия]т|леж[ая]т|лежит|забира[а-я]*)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
     private static final Pattern NOT_NOW = Pattern.compile("(?<![а-я])(?:не|ни|уже|вчера|утром|вечером|ночью|днем|раньше|давно|тогда|прошл[а-я]+|последн[а-я]+|назад|всю|весь|почти|скоро|будет|ты|вы|сам|сама|меня|раз|если|когда|бы|пока|потом|чтобы|карман)(?![а-я])");
 
@@ -98,7 +98,8 @@ final class CompanionDoneClaim {
 
     static boolean without(String order, String reply, String name) {
         if (order.length() > LONGEST || reply.length() > LONGEST) return false;
-        String asked = CompanionChatAddress.withoutLeadingName(order, name);
+        // «Дай хлеба, Олег»: set off by a comma it is the address, «дай хлеба Олегу» is not.
+        String asked = CompanionChatAddress.withoutLeadingName(order, name).replaceFirst("(?iu)\\s*,\\s*" + Pattern.quote(name.trim()) + "\\s*[.!]*\\s*$", "");
         if (calledOff(asked)) return false;
         List<Deed> done = new ArrayList<>();
         Set<Integer> wanted = ordered(asked, done);
