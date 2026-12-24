@@ -75,6 +75,16 @@ public final class CompanionTaskTests {
         h.assertTrue(q.snapshot().getLast().status()==CompanionTaskQueue.Status.BLOCKED,"Failure shown as completion");
         h.succeed();
     }
+    /** A plan made stale from outside before its first step did nothing: it is not «Завершено», though its report has no «План остановлен:» (issue #479). */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void aPlanCutBeforeItsStepIsNotCompleted(GameTestHelper h) {
+        var link = new CompanionParkLink(); link.bind(h.getLevel().getServer(), java.util.UUID.randomUUID());
+        var report = link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stale-plan", () -> true);
+        var status = link.tasks().getFirst().status();
+        link.close();
+        h.assertTrue(report.isDone() && status == CompanionTaskQueue.Status.BLOCKED, "The cut plan is " + status + ": " + report.getNow("still running"));
+        h.succeed();
+    }
     @GameTest(template="tall_tree", timeoutTicks=100)
     public static void boardIsLiveAndRejectsStaleOrForeignCancellation(GameTestHelper h) {
         var c=h.spawn(AICompanionMod.COMPANION.get(),16,1,16);var p=h.makeMockServerPlayerInLevel();
@@ -90,6 +100,20 @@ public final class CompanionTaskTests {
         var other=h.makeMockServerPlayerInLevel();
         CompanionTaskBoard.control(other,current,"cancel_work");h.assertTrue(c.activeWorkId()==work,"Foreign player cancelled work");
         CompanionTaskBoard.control(p,current,"cancel_work");h.assertTrue(c.activeWorkId()==0,"Physical work continued after cancel");
+        h.succeed();
+    }
+    /** The running task ends between the urgent mark and the cancel: the one in line does not begin with a plan that is already stale (it is put aside). */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void theLineDoesNotBeginBetweenTheUrgentMarkAndTheCancel(GameTestHelper h) {
+        var q = new CompanionTaskQueue(); var gate = new CompletableFuture<CompanionTaskQueue.Result>();
+        List<String> order = new ArrayList<>();
+        q.submit(action("active"), t -> gate);
+        q.submit(action("line"), t -> {order.add("line");return CompletableFuture.completedFuture(ok());});
+        q.markUrgent(false); gate.complete(ok());
+        h.assertTrue(order.isEmpty(), "The order in line began on a stale plan");
+        q.cancelAll(false, false, true);
+        q.submit(action("urgent"), t -> {order.add("urgent");return CompletableFuture.completedFuture(ok());});
+        h.assertTrue(order.equals(List.of("urgent")), "The urgent order did not get the slot: "+order);
         h.succeed();
     }
     @GameTest(template="tall_tree", timeoutTicks=100)
