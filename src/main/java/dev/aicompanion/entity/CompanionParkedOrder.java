@@ -72,8 +72,7 @@ final class CompanionParkedOrder {
         if (rest == null) return false;
         String line = "Отложил " + work.jobName() + " — вернусь после.";
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
-        work.completedId = work.taskId;
-        work.completedResult = CompanionActionResult.cancelled(line);
+        work.results.record(work.taskId, CompanionActionResult.cancelled(line));
         owner.noteDeed(line, false);
         parked = rest;
         this.forPlan = forPlan;
