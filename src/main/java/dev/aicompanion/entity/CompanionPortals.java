@@ -14,7 +14,10 @@ import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
 
 /**
  * After the player through a portal, on foot and never by teleport: when he leaves this world by a Nether or an End portal, a companion
@@ -31,12 +34,18 @@ final class CompanionPortals {
     private static final int WALKS_FROM = 64, PATIENCE_TICKS = 20 * 60, RETRY_TICKS = 20;
     /** From this close to the place before the portal he walks straight in, past the end of any route: a portal is no place a route stands on. */
     private static final double STEP_IN_FROM = 2.5, BEFORE_THE_PLANE = 1.5;
+    /** Higher over his feet than he jumps, the place is walked to: a stronghold's ring hangs two blocks over the floor, its steps on one side. */
+    private static final double JUMPS_UP = 1.25;
     /** An End portal this near at «зайди в портал» with no Nether portal about: the order is answered about the End. */
     private static final int END_NEAR = 12;
 
     private final CompanionEntity c;
     private BlockPos playerSeen, portal, entry, lastHere;
     private long giveUpAt, retryAt;
+    /** Round an End portal: the cells he can stand in beside it, each with the block of it he steps into from there. None for a Nether portal. */
+    private Map<BlockPos, BlockPos> rim = Map.of();
+    /** Which cell of the rim his way comes to is still to be asked. */
+    private boolean choosing;
     /** Sent by the player's order: the walk goes on with the player still here. */
     private boolean ordered;
 
@@ -86,7 +95,10 @@ final class CompanionPortals {
         // Fresh from a crossing the game keeps him from the portal for as long as he stands in it; a walk into one is no bounce.
         c.setPortalCooldown(0);
         portal = taken;
-        entry = entry(level, taken);
+        rim = level.getBlockState(taken).is(Blocks.END_PORTAL) ? rim(level, taken) : Map.of();
+        choosing = !rim.isEmpty();
+        if (choosing) stepFrom(rim.keySet().stream().min(Comparator.comparingDouble(cell -> cell.distSqr(taken))).orElseThrow());
+        else entry = entry(level, taken);
         giveUpAt = level.getGameTime() + PATIENCE_TICKS;
         retryAt = 0;
     }
@@ -145,18 +157,13 @@ final class CompanionPortals {
 
     private static boolean isPortal(BlockState state) { return state.is(Blocks.NETHER_PORTAL) || state.is(Blocks.END_PORTAL); }
 
-    /**
-     * The nearest portal block round the place, at the foot of its column: the cell he can step into. An End portal lies flat, one taking all
-     * who step in anywhere, and is a wall to his routes: of its cells the one nearest to him, or he stops short of a cell deep in it.
-     */
-    private BlockPos portalNear(ServerLevel level, BlockPos seen) {
+    /** The nearest portal block round the place, at the foot of its column: the cell he can step into. */
+    private static BlockPos portalNear(ServerLevel level, BlockPos seen) {
         BlockPos best = null;
         double distance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(seen.offset(-PORTAL_SEEN_WITHIN, -PORTAL_SEEN_WITHIN, -PORTAL_SEEN_WITHIN), seen.offset(PORTAL_SEEN_WITHIN, PORTAL_SEEN_WITHIN, PORTAL_SEEN_WITHIN))) {
-            if (!level.hasChunkAt(pos) || !isPortal(level.getBlockState(pos))) continue;
-            double away = pos.distSqr(level.getBlockState(pos).is(Blocks.END_PORTAL) ? c.blockPosition() : seen);
-            if (away >= distance) continue;
-            distance = away;
+            if (!level.hasChunkAt(pos) || !isPortal(level.getBlockState(pos)) || pos.distSqr(seen) >= distance) continue;
+            distance = pos.distSqr(seen);
             best = pos.immutable();
         }
         return best == null ? null : foot(level, best);
@@ -168,7 +175,27 @@ final class CompanionPortals {
         return foot;
     }
 
-    /** A Nether portal is entered from before or behind its plane, not past the end of its frame; an End portal from anywhere round its rim. */
+    /**
+     * An End portal lies flat, one taking all who step in anywhere, and is a wall to his routes: he comes to its rim, on the ground beside it or on
+     * the frame. Not every side can be come to (a stronghold's ring has steps on one), so his way chooses, not the straight distance.
+     */
+    private Map<BlockPos, BlockPos> rim(ServerLevel level, BlockPos taken) {
+        Map<BlockPos, BlockPos> cells = new HashMap<>();
+        for (BlockPos pos : BlockPos.betweenClosed(taken.offset(-PORTAL_SEEN_WITHIN, 0, -PORTAL_SEEN_WITHIN), taken.offset(PORTAL_SEEN_WITHIN, 0, PORTAL_SEEN_WITHIN))) {
+            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(Blocks.END_PORTAL)) continue;
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos beside = pos.relative(side);
+                if (level.getBlockState(beside).is(Blocks.END_PORTAL)) continue;
+                BlockPos stand = CompanionMiningNavigation.standable(c, beside) ? beside : beside.above();
+                if (CompanionMiningNavigation.standable(c, stand)) cells.put(stand, pos.immutable());
+            }
+        }
+        return cells;
+    }
+
+    private void stepFrom(BlockPos cell) { entry = cell; portal = rim.get(cell); }
+
+    /** A Nether portal is entered from before or behind its plane, not past the end of its frame; an End portal with no rim to stand on, from anywhere. */
     private BlockPos entry(ServerLevel level, BlockPos taken) {
         BlockState state = level.getBlockState(taken);
         if (!state.is(Blocks.NETHER_PORTAL)) return taken;
@@ -184,16 +211,24 @@ final class CompanionPortals {
         if (portal == null) return;
         Vec3 inside = Vec3.atBottomCenterOf(portal), before = Vec3.atBottomCenterOf(entry), here = c.position();
         double near = entry.equals(portal) ? STEP_IN_FROM : BEFORE_THE_PLANE;
-        if (Math.hypot(before.x - here.x, before.z - here.z) <= near && Math.abs(before.y - here.y) <= STEP_IN_FROM) {
+        if (Math.hypot(before.x - here.x, before.z - here.z) <= near && before.y - here.y <= JUMPS_UP && here.y - before.y <= STEP_IN_FROM) {
             c.getNavigation().stop();
             c.getMoveControl().setWantedPosition(inside.x, inside.y, inside.z, 1D);
             if (c.horizontalCollision && c.onGround()) c.getJumpControl().jump();
             return;
         }
         if (c.level().getGameTime() < retryAt || !c.onGround() && !c.isInWater()) return;
+        if (choosing) {
+            CompanionRoute.Reach way = c.work.route.cells(rim.keySet(), 0);
+            if (way.busy()) return;
+            choosing = false;
+            // None from here (too far off yet): towards the player's side of it, and asked again where that walk ends.
+            if (way.found()) stepFrom(way.path().getTarget());
+        }
         if (c.work.route.follow(entry, 1.5, true) != CompanionTravel.Step.WALKING) {
             c.travel().reset();
             retryAt = c.level().getGameTime() + RETRY_TICKS;
+            choosing = !rim.isEmpty();
         }
     }
 

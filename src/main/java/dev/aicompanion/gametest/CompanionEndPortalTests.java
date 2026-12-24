@@ -41,6 +41,8 @@ public final class CompanionEndPortalTests {
     private static final int X = 66, Z = 62;
     /** The floor of the arenas with the End's exit, whose player and Oleg are CompanionPortalTests' (they stand on it). */
     private static final int GROUND = 5;
+    /** The corner of a stronghold's portal room in such an arena: its door at the least z, the steps and the ring behind them. */
+    private static final int ROOM_X = 10, ROOM_Z = 8;
 
     /** The room of a stronghold: the frames hang two blocks over a pool of lava. Twelve eyes: every frame gets one, the portal opens. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
@@ -374,10 +376,32 @@ public final class CompanionEndPortalTests {
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
     public static void heStepsIntoTheFountainAfterThePlayer(GameTestHelper h) {
         fountain(h);
-        CompanionEntity companion = CompanionPortalTests.spawn(h, 21, 16);
+        goesAfter(h, 21, 16, new BlockPos(17, GROUND + 1, 16));
+    }
+
+    /** The player stepped in from the far side of the fountain: he goes in from his own, not round to that one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
+    public static void heStepsIntoTheFountainFromTheOtherSide(GameTestHelper h) {
+        fountain(h);
+        goesAfter(h, 12, 16, new BlockPos(18, GROUND + 1, 16));
+    }
+
+    /**
+     * A stronghold's portal room, the game's own: the ring hangs two blocks over the floor, with steps on one side of it only. The player stepped in
+     * off a frame at the back, Oleg stands on the floor right behind it: he goes round to the steps and in from them.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
+    public static void intoAStrongholdsPortalHeGoesUpItsSteps(GameTestHelper h) {
+        portalRoom(h);
+        goesAfter(h, ROOM_X + 5, ROOM_Z + 13, new BlockPos(ROOM_X + 5, GROUND + 4, ROOM_Z + 11));
+    }
+
+    /** The player is taken by the portal from his last cell; Oleg, standing at x, z, comes to the End after him. */
+    private static void goesAfter(GameTestHelper h, int x, int z, BlockPos last) {
+        CompanionEntity companion = CompanionPortalTests.spawn(h, x, z);
         UUID id = companion.getUUID();
         var end = h.getLevel().getServer().getLevel(Level.END);
-        CompanionPortalTests.leaveFor(h, CompanionPortalTests.stepInto(h, companion, new BlockPos(17, GROUND + 1, 16)), end, 100, 50, 0);
+        CompanionPortalTests.leaveFor(h, CompanionPortalTests.stepInto(h, companion, last), end, 100, 50, 0);
         h.succeedWhen(() -> h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + h.relativePos(companion.blockPosition())));
     }
 
@@ -430,6 +454,21 @@ public final class CompanionEndPortalTests {
         new net.minecraft.world.level.levelgen.feature.EndPodiumFeature(true).place(net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration.NONE,
                 h.getLevel(), h.getLevel().getChunkSource().getGenerator(), h.getLevel().getRandom(), h.absolutePos(new BlockPos(16, GROUND, 16)));
         h.assertBlockPresent(Blocks.END_PORTAL, new BlockPos(18, GROUND, 16));
+    }
+
+    /** The portal of the room open: an eye in every frame, the spawner broken. */
+    private static void portalRoom(GameTestHelper h) {
+        BlockPos corner = h.absolutePos(new BlockPos(ROOM_X, GROUND, ROOM_Z));
+        var box = net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(corner, corner.offset(10, 7, 15));
+        new net.minecraft.world.level.levelgen.structure.structures.StrongholdPieces.PortalRoom(0, box, Direction.SOUTH).postProcess(h.getLevel(), h.getLevel().structureManager(),
+                h.getLevel().getChunkSource().getGenerator(), h.getLevel().getRandom(), box, new net.minecraft.world.level.ChunkPos(corner), corner);
+        h.setBlock(new BlockPos(ROOM_X + 5, GROUND + 3, ROOM_Z + 6), Blocks.AIR);
+        for (int x = 3; x <= 7; x++) for (int z = 8; z <= 12; z++) {
+            BlockPos pos = new BlockPos(ROOM_X + x, GROUND + 3, ROOM_Z + z);
+            if (h.getBlockState(pos).is(Blocks.END_PORTAL_FRAME)) h.setBlock(pos, h.getBlockState(pos).setValue(EndPortalFrameBlock.HAS_EYE, true));
+            else if (x > 3 && x < 7 && z > 8 && z < 12) h.setBlock(pos, Blocks.END_PORTAL);
+        }
+        h.assertBlockPresent(Blocks.END_PORTAL_FRAME, new BlockPos(ROOM_X + 5, GROUND + 3, ROOM_Z + 12));
     }
 
     /**
