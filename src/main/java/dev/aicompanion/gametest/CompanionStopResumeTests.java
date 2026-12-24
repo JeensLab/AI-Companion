@@ -286,7 +286,7 @@ public final class CompanionStopResumeTests {
     }
 
     /** Every line he says over his head from now on. */
-    private static List<String> spoken(GameTestHelper h, CompanionEntity companion) {
+    static List<String> spoken(GameTestHelper h, CompanionEntity companion) {
         List<String> lines = new java.util.ArrayList<>();
         int[] serial = {companion.autonomyLineSerial()};
         h.onEachTick(() -> {
