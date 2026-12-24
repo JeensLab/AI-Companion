@@ -125,6 +125,35 @@ public final class CompanionSpeechTests {
         h.succeed();
     }
 
+    /** «Добудь 20 мяса и пожарь» as two hunts: nine pigs around ended the first one short, the second is no furnace, and the meat stayed raw. */
+    @GameTest(template = "empty")
+    public static void aBigHuntIsOneStepBeforeTheFurnace(GameTestHelper h) {
+        var full = new PlannedAction("hunt_animals", 0, 16, "any");
+        var cook = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:meat");
+        for (var said : java.util.Map.of("добудь 20 мяса и пожарь", List.of(full, new PlannedAction("hunt_animals", 0, 4, "any"), cook),
+                "добудь стак мяса и пожарь", List.of(full, full, full, full, cook), "добудь 20 коров и пожарь мясо", List.of(full, cook)).entrySet()) {
+            var reply = CompanionPlanRequirements.apply(said.getKey(), new CompanionReply("Иду.", said.getValue()));
+            var plan = reply.actions();
+            h.assertTrue(plan.equals(List.of(full, cook)) && CompanionDialogue.continueAfterPartialGather(plan.getFirst(), plan.subList(1, plan.size()), false, "Добыл 9 свиней из 16."),
+                    "A small herd leaves the meat raw: " + said.getKey() + " became " + plan);
+            h.assertTrue(reply.text().equals("Иду. За один заказ осилю 16 животных."), "Shortened without a word: " + reply.text());
+        }
+        h.succeed();
+    }
+
+    /** «Накопай кремня и сложи всё в сундук» became 64 flints, hours of digging: only a number the player said lifts the limits. */
+    @GameTest(template = "empty")
+    public static void wordsWithoutANumberKeepTheSmallLimits(GameTestHelper h) {
+        var flint = new PlannedAction("gather_loose", 0, 2, "minecraft:flint");
+        amount(h, "накопай кремня и сложи всё в сундук", 16, flint, new PlannedAction("store_items", 0, 1, "resources"));
+        for (String phrase : List.of("набери много кремня для стрел", "набери побольше кремня для стрел", "накопай ещё кремня, стрелы кончились")) amount(h, phrase, 16, flint);
+        amount(h, "добудь 24 кремня", 24, flint);
+        // Two different numbers: the sum stays the model's.
+        var step = new PlannedAction("gather_loose", 0, 8, "minecraft:flint");
+        amount(h, "добудь 24 кремня, через 10 минут уходим", 24, step, step, step);
+        h.succeed();
+    }
+
     /** «Накопай камня на 2 печки» dug two blocks: any number of the sentence was taken for the amount. */
     @GameTest(template = "empty")
     public static void aNumberOfSomethingElseIsNotTheAmount(GameTestHelper h) {

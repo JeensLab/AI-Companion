@@ -277,9 +277,11 @@ public final class CompanionPlanRequirements {
         boolean flint = CompanionPlanCodec.FLINT.equals(first.item());
         int chunk = type.equals("mine_ore") ? dev.aicompanion.entity.CompanionWork.MAX_ORE : game ? dev.aicompanion.entity.CompanionWork.MAX_GAME
                 : type.equals("gather_wood") ? CompanionPlanCodec.WOOD_STEP : flint ? CompanionPlanCodec.FLINT_STEP : 64;
-        // An amount the player said is cut only by the steps of one plan; the smaller limits are for what the model made up.
-        int most = said.count() != 0 ? (CompanionPlanCodec.MAX_STEPS - decoded.actions().size() + gathering.size()) * chunk
-                : type.equals("mine_ore") ? 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE : game ? dev.aicompanion.entity.CompanionWork.MAX_GAME : flint ? 2 * CompanionPlanCodec.FLINT_STEP : 64;
+        // A number the player said is cut only by the steps of one plan; «много», «ещё» and what the model made up have the smaller limits.
+        // A hunt stays one step: a herd smaller than a step ends the plan at a second hunt, and the meat never gets to the furnace.
+        int most = game ? dev.aicompanion.entity.CompanionWork.MAX_GAME
+                : said.count() > 0 || said.count() == CompanionNumbers.UNCLEAR ? (CompanionPlanCodec.MAX_STEPS - decoded.actions().size() + gathering.size()) * chunk
+                : type.equals("mine_ore") ? 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE : flint ? 2 * CompanionPlanCodec.FLINT_STEP : 64;
         int wanted = type.equals("gather_wood") && said.trees(text) ? said.count() * CompanionNumbers.LOGS_A_TREE
                 : said.count() > 0 ? said.count()
                 : said.count() == CompanionNumbers.AS_MANY ? (type.equals("mine_ore") || game ? (game ? dev.aicompanion.entity.CompanionWork.MAX_GAME : dev.aicompanion.entity.CompanionWork.MAX_ORE) : stoneLike ? 64 : 32)
@@ -300,7 +302,7 @@ public final class CompanionPlanRequirements {
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) return decoded;
         if (result.equals(decoded.actions()) && !cut) return decoded;
-        String told = cut ? (decoded.text() + " За один заказ осилю " + total + ".").strip() : decoded.text();
+        String told = cut ? (decoded.text() + " За один заказ осилю " + total + (game ? " животных." : ".")).strip() : decoded.text();
         return new CompanionReply(told, List.copyOf(result), decoded.repeat());
     }
 
