@@ -414,7 +414,8 @@ public final class CompanionFurnaceBatches {
 
     /**
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
-     * or interrupted. A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
+     * or interrupted; under a long goal an interruption (a fight, the player's request) is no failure, the goal comes back for the batch after it.
+     * A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
      * until the queue settles it: the player's cancel releases it, any other end orphans it (a reload or his death orphans it anyway).
      * A round of «всё» a finished work leaves half loaded means that work failed: it is kept, to be collected.
      */
@@ -424,7 +425,7 @@ public final class CompanionFurnaceBatches {
         if (batch == null || batch.lots.stream().noneMatch(CompanionWork.Lot::open)) return;
         if (batch.ownCollect) {
             batch.orphan = true;
-            batch.failures++;
+            if (finished || !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
         } else if (finished && round == null) {
             CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_batch_released", "entity", owner.getUUID(), "batch", batch.id, "reason", "collection_finished");
             return;
