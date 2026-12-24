@@ -35,6 +35,8 @@ public final class CompanionElevenLabsVoiceTests {
                         && upload.contains("name=\"file_format\"\r\n\r\npcm_s16le_16\r\n")
                         && upload.endsWith("\r\n\r\nAB\r\n--" + boundary + "--\r\n"),
                 "Multipart fields or PCM framing changed");
+        h.assertTrue(upload.contains("name=\"tag_audio_events\"\r\n\r\nfalse\r\n"),
+                "A cough comes back as «(кашель)» and goes to the model as the player's words");
         h.assertTrue(ElevenLabsVoiceClient.transcript("{\"text\":\"  Добудь 5 брёвен  \"}").equals("Добудь 5 брёвен"),
                 "Transcript was not returned to the dialogue as text");
         // A malformed header value keeps this client-path check offline even if the duration guard regresses.
@@ -63,6 +65,31 @@ public final class CompanionElevenLabsVoiceTests {
         h.assertTrue(sound.format().getSampleRate() == 24_000 && sound.format().getChannels() == 1
                         && sound.format().getSampleSizeInBits() == 16 && Arrays.equals(sound.bytes(), samples),
                 "Minecraft's WAV decoder lost the PCM format or samples");
+        h.succeed();
+    }
+
+    /** Without it he answered in text and stayed mute, and only the journal knew why. */
+    @GameTest(template = "empty")
+    public static void aSilentCloudVoiceSaysWhyOnceForTheSameSettings(GameTestHelper h) {
+        var hint = new CloudVoiceHint();
+        var noId = ElevenLabsVoiceClient.synthesize("Привет", "test-key", "", "").handle((wav, failure) -> failure).join();
+        String first = hint.take(noId, "a");
+        h.assertTrue(first != null && first.startsWith("Олег молчит") && first.contains("Укажи ID голоса ElevenLabs"), "An empty voice ID: " + first);
+        h.assertTrue(hint.take(noId, "a") == null, "The same reason was said again");
+        h.assertTrue(hint.take(noId, "b") != null, "The settings were changed and it still fails: nothing was said");
+        h.assertTrue(hint.take(new java.util.concurrent.CompletionException(new java.net.http.HttpTimeoutException("request timed out")), "a") != null,
+                "A service that does not answer was passed over in silence");
+        try {
+            CloudVoiceHint.requireVoice("Inworld", 401);
+            h.fail("A refused synthesis passed for a voice");
+        } catch (IllegalStateException refused) {
+            String told = hint.take(refused, "a");
+            h.assertTrue(told != null && told.contains("Inworld") && told.contains("HTTP 401") && told.contains("ключ") && told.contains("остаток"),
+                    "A rejected key or an empty account: " + told);
+        }
+        for (Throwable quiet : new Throwable[]{null, new java.util.concurrent.CancellationException("stopped"), new NullPointerException("audioContent")}) {
+            h.assertTrue(hint.take(quiet, "a") == null, "Not a reason for the player: " + quiet);
+        }
         h.succeed();
     }
 

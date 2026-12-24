@@ -1120,9 +1120,11 @@ public final class CompanionChatScreen extends Screen {
         if (Minecraft.getInstance().screen instanceof CompanionChatScreen chat) chat.scrollOffset = 0;
     }
 
+    /** The answer to a typed message, also in the game chat: he was asked there, or his window is closed by now. */
     private static void replaceThinkingLine(Component replacement) {
         dropThinkingLine();
         addLine(replacement);
+        Minecraft.getInstance().gui.getChat().addMessage(replacement);
     }
 
     /**
