@@ -15,6 +15,9 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -23,6 +26,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.List;
 import java.util.UUID;
 
 /** One companion after a death: the player's respawn does not forget him, and his own return does not kill him again. */
@@ -313,6 +317,73 @@ public final class CompanionOneAfterDeathTests {
                 .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "Never came back into harmless water"))
                 .thenExecuteFor(20, () -> assertUnhurt(h, owned(h, owner)))
                 .thenSucceed();
+    }
+
+    /** Killed before he could pick up the diamond he had just mined: the one who comes back fetches it with what fell out of the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void takesWhatTheDeadOneHadJustMined(GameTestHelper h) { harvestAfterDeath(h, 5); }
+
+    /** The same with an empty bag: the diamond alone is worth the way back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void goesBackForTheHarvestAlone(GameTestHelper h) { harvestAfterDeath(h, 0); }
+
+    private static void harvestAfterDeath(GameTestHelper h, int ingots) {
+        ServerPlayer owner = ownerOnBedrock(h);
+        CompanionEntity dead = companionOf(h, owner, new BlockPos(20, 1, 20));
+        if (ingots > 0) dead.setItem(0, new ItemStack(Items.IRON_INGOT, ingots));
+        dead.dropHarvest(h.absolutePos(new BlockPos(25, 1, 20)), List.of(new ItemStack(Items.DIAMOND), new ItemStack(Items.COBBLESTONE)));
+        dead.kill();
+        // The cobblestone is not worth a walk, but it is no longer the dead one's harvest, which nobody else takes up.
+        var lying = h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds());
+        h.assertTrue(lying.stream().anyMatch(item -> item.getItem().is(Items.COBBLESTONE)), "No cobblestone was mined: " + lying);
+        h.assertTrue(lying.stream().noneMatch(item -> item.getPersistentData().contains("aicompanion:harvester")), "The dead one's tag stays on what he mined");
+        fallen(h, owner);
+        h.succeedWhen(() -> carries(h, owned(h, owner), new ItemStack(Items.DIAMOND), new ItemStack(Items.IRON_INGOT, ingots)));
+    }
+
+    /**
+     * He dies again on the way to his things: a goal had put them on his pickup list, as his harvest, and they stayed the dead one's for
+     * ever («не берётся»). The next one fetches them.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void takesHisThingsAfterDyingOnTheWayToThem(GameTestHelper h) {
+        ServerPlayer owner = ownerOnBedrock(h);
+        CompanionEntity first = companionOf(h, owner, new BlockPos(25, 1, 25));
+        first.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        first.kill();
+        fallen(h, owner);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(owned(h, owner) != null, "He did not come back"))
+                .thenExecute(() -> {
+                    CompanionEntity second = owned(h, owner);
+                    // What a goal does with the things of a death (CompanionAgenda.recover).
+                    second.claimDrops(h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds(), item -> item.getPersistentData().hasUUID(CompanionBag.BELONGINGS)));
+                    h.assertTrue(second.hasPendingLoot(), "The things did not go on his pickup list");
+                    second.kill();
+                    fallen(h, owner);
+                })
+                .thenWaitUntil(() -> carries(h, owned(h, owner), new ItemStack(Items.DIAMOND, 3)))
+                .thenSucceed();
+    }
+
+    private static void carries(GameTestHelper h, CompanionEntity back, ItemStack... all) {
+        h.assertTrue(back != null, "He did not come back");
+        String state = back.getStoredItemsSummary() + ", said «" + back.deathTrip.lastLine() + "», lying: "
+                + h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds()).stream().map(item -> item.getItem().toString()).toList();
+        for (ItemStack stack : all) h.assertTrue(stack.isEmpty() || back.countItem(stack.getItem()) == stack.getCount(), stack + " is not with him: " + state);
+        h.assertTrue(back.deathTrip.lastLine().equals("Забрал свои вещи."), "The walk ended otherwise: " + state);
+    }
+
+    private static ServerPlayer ownerOnBedrock(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        return owner(h, 8.5, 1, 8.5);
+    }
+
+    private static CompanionEntity companionOf(GameTestHelper h, ServerPlayer owner, BlockPos at) {
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), at);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID(KEYS[0], companion.getUUID());
+        return companion;
     }
 
     /** One block of water, the western half of it under stone. */
