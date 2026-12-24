@@ -286,11 +286,8 @@ public final class CompanionBuildPlacement {
         CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
         if (companion == null || companion.level() != player.level()) return null;
         CompanionHouse house = companion.work.building();
-        if (house != null && site.equals(activeSite(player)) && !house.steps.isEmpty()) {
-            var needs = house.order.remainingMaterials();
-            var brings = house.materials.plan(player.serverLevel(), needs).lacking().keySet();
-            return companion.work.buildPlans.rows(site, needs, brings);
-        }
+        if (house != null && site.equals(activeSite(player)) && !house.steps.isEmpty())
+            return companion.work.buildPlans.remaining(player.serverLevel(), site, house);
         var summary = summary(player, site.name());
         return summary == null ? null : summary.rows();
     }
