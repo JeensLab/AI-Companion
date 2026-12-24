@@ -586,17 +586,16 @@ public final class CompanionSingleRouteTests {
         });
     }
 
-    /** Until this tick of the test the companion's cells of the next tick are spent before it can ask: every search is told «busy». */
-    private static void forceBusy(GameTestHelper h, CompanionEntity c, int untilTick) {
-        h.onEachTick(() -> {
-            if (h.getTick() > untilTick) return;
-            try {
-                var nav = c.getNavigation();
-                var tickOf = nav.getClass().getDeclaredField("tickOf"); tickOf.setAccessible(true);
-                var tickCells = nav.getClass().getDeclaredField("tickCells"); tickCells.setAccessible(true);
-                tickOf.setLong(nav, c.level().getGameTime() + 1); tickCells.setLong(nav, dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS);
-            } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
-        });
+    private static void forceBusy(GameTestHelper h, CompanionEntity c, int untilTick) { h.onEachTick(() -> { if (h.getTick() <= untilTick) spendCells(c); }); }
+
+    /** The companion's cells of the next tick are spent before it can ask: every search is told «busy». */
+    static void spendCells(CompanionEntity c) {
+        try {
+            var nav = c.getNavigation();
+            var tickOf = nav.getClass().getDeclaredField("tickOf"); tickOf.setAccessible(true);
+            var tickCells = nav.getClass().getDeclaredField("tickCells"); tickCells.setAccessible(true);
+            tickOf.setLong(nav, c.level().getGameTime() + 1); tickCells.setLong(nav, dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     private static boolean noWayTo(CompanionEntity c, BlockPos target) {

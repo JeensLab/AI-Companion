@@ -247,6 +247,8 @@ final class CompanionHandOver {
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
         level.playSound(null, w.owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .4F, .8F);
+        // Fewer than asked for: said with no number (that of the plan is often not the player's), unless it was «всё» or the line about the bow says what is left.
+        if (given < w.requestedCount && w.requestedCount != CompanionWholeStock.EVERY && bowNote(shown).isEmpty()) kept += " Больше в сумке нет.";
         if (w.sample != null) {
             String message = "Вот, держи «" + CompanionWork.itemName(w.requestedItem) + "» ×" + given + ".";
             if (given < w.requestedCount) message += spawnRefused ? " Остальное не удалось бросить, оно у меня."
