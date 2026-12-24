@@ -149,6 +149,30 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /** His own deeds on, he digs below his workplace: that a block may go is looked into once while he swings at it, and anew when a block near him changes. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theWayBackIsLookedForOnceWhileHeSwingsAtABlock(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 6, 31, Blocks.STONE);
+        // A pit three deep, a stair up its west side.
+        box(h, 14, 4, 16, 18, 6, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(15, 4, 16), Blocks.STONE);
+        box(h, 14, 4, 16, 14, 5, 16, Blocks.STONE);
+        CompanionEntity c = spawn(h, 10, 7, 16);
+        BlockPos swung = h.absolutePos(new BlockPos(19, 5, 16));
+        h.runAtTickTime(10, () -> c.autonomy().setEnabled(true));
+        h.runAtTickTime(20, () -> { BlockPos at = h.absolutePos(new BlockPos(17, 4, 16)); c.setPos(at.getX() + .5, at.getY(), at.getZ() + .5); });
+        h.runAtTickTime(30, () -> {
+            h.assertTrue(c.autonomy().protectsReturn() && CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung), "The block may not go with the stair whole");
+            var kept = c.autonomy().returnKept;
+            h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung) && c.autonomy().returnKept == kept, "The way back is looked for again at the next swing");
+            h.setBlock(new BlockPos(15, 4, 16), Blocks.AIR);
+            h.assertTrue(!CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung) || c.autonomy().returnKept != kept, "The stair is gone and the old answer stands");
+            c.autonomy().setEnabled(false);
+            h.succeed();
+        });
+    }
+
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);
