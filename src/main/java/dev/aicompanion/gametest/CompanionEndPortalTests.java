@@ -12,8 +12,10 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.EndPortalFrameBlock;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -21,10 +23,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
 
 /**
  * «Открой портал Края»: he puts eyes of ender of his own into the empty frames of an End portal near him, as a player does,
  * standing outside the ring. The ring is built here block by block (no stronghold in the flat world of a GameTest).
+ * And the End's own exit, open once the dragon is dead: he goes in only after the player.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -34,6 +39,8 @@ public final class CompanionEndPortalTests {
      * widest arena: he looks for frames 32 blocks round, and the rings of the tests beside this one are farther off than that.
      */
     private static final int X = 66, Z = 62;
+    /** The floor of the arenas with the End's exit, whose player and Oleg are CompanionPortalTests' (they stand on it). */
+    private static final int GROUND = 5;
 
     /** The room of a stronghold: the frames hang two blocks over a pool of lava. Twelve eyes: every frame gets one, the portal opens. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
@@ -351,6 +358,78 @@ public final class CompanionEndPortalTests {
             h.assertTrue(husk[0] != null, "The silverfish that bit him is not hit back");
             h.assertTrue(husk[0].getHealth() < husk[0].getMaxHealth(), "The husk by the player is not met: his target " + companion.getTarget());
         });
+    }
+
+    /** The dragon is dead and the fountain full of portal, level with the ground: to the player on its far rim he goes round it, not through. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
+    public static void heWalksRoundTheOpenFountainToThePlayer(GameTestHelper h) {
+        fountain(h);
+        CompanionEntity companion = CompanionPortalTests.spawn(h, 10, 16);
+        Player owner = CompanionPortalTests.stepInto(h, companion, new BlockPos(19, GROUND + 1, 16));
+        h.onEachTick(() -> h.assertTrue(h.getLevel().getEntity(companion.getUUID()) == companion, "He went into the portal, last at " + h.relativePos(companion.blockPosition())));
+        h.succeedWhen(() -> h.assertTrue(companion.distanceTo(owner) <= 4.5, "Not by the player: " + h.relativePos(companion.blockPosition())));
+    }
+
+    /** The player ran in and was last seen deep in the fountain, a wall to his routes: he steps in from the rim on his own side. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
+    public static void heStepsIntoTheFountainAfterThePlayer(GameTestHelper h) {
+        fountain(h);
+        CompanionEntity companion = CompanionPortalTests.spawn(h, 21, 16);
+        UUID id = companion.getUUID();
+        var end = h.getLevel().getServer().getLevel(Level.END);
+        CompanionPortalTests.leaveFor(h, CompanionPortalTests.stepInto(h, companion, new BlockPos(17, GROUND + 1, 16)), end, 100, 50, 0);
+        h.succeedWhen(() -> h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at " + h.relativePos(companion.blockPosition())));
+    }
+
+    /** Out of the End the player wakes at his bed and Oleg comes out at the world's spawn point: with the two far apart he says so. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "portal")
+    public static void outOfTheEndHeTellsThatHeComesOutElsewhere(GameTestHelper h) { outOfTheEnd(h, true); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "portal")
+    public static void outOfTheEndToABedByTheSpawnPointHeSaysNoMore(GameTestHelper h) { outOfTheEnd(h, false); }
+
+    private static void outOfTheEnd(GameTestHelper h, boolean farBed) {
+        var server = h.getLevel().getServer();
+        var end = server.getLevel(Level.END);
+        BlockPos portal = h.absolutePos(new BlockPos(16, 0, 16)).atY(200);
+        // Made here and kept: a test server's ticks outrun a fresh chunk, and he would stand in it unticked (CompanionPortalTests.prepareLanding).
+        var chunk = new net.minecraft.world.level.ChunkPos(portal);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) end.getChunk(chunk.x + x, chunk.z + z);
+        end.getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.PORTAL, chunk, 3, portal);
+        for (BlockPos pos : BlockPos.betweenClosed(portal.offset(-7, -1, -7), portal.offset(7, -1, 7))) end.setBlockAndUpdate(pos, Blocks.BEDROCK.defaultBlockState());
+        end.setBlockAndUpdate(portal, Blocks.END_PORTAL.defaultBlockState());
+        CompanionEntity companion = CompanionPortalTests.spawn(h, 6, 16);
+        UUID id = companion.getUUID();
+        var owner = server.getPlayerList().getPlayer(companion.getOwnerId());
+        owner.setRespawnPosition(Level.OVERWORLD, farBed ? h.absolutePos(new BlockPos(20, GROUND + 1, 20)) : server.overworld().getSharedSpawnPos(), 0, true, false);
+        owner.teleportTo(end, portal.getX() + 5.5, portal.getY(), portal.getZ() + .5, 0, 0);
+        companion.teleportTo(end, portal.getX() + 6.5, portal.getY(), portal.getZ() + .5, Set.of(), 0, 0);
+        long[] leftAt = {0};
+        h.onEachTick(() -> {
+            if (leftAt[0] == 0 && end.getEntity(id) instanceof CompanionEntity there && there.tickCount > 5) {
+                leftAt[0] = h.getTick();
+                owner.teleportTo(portal.getX() + 1.5, portal.getY(), portal.getZ() + .5);
+            }
+            if (leftAt[0] > 0 && h.getTick() == leftAt[0] + 3) owner.teleportTo(h.getLevel(), h.absolutePos(BlockPos.ZERO).getX(), 100, h.absolutePos(BlockPos.ZERO).getZ(), 0, 0);
+        });
+        h.succeedWhen(() -> {
+            var heard = new ArrayList<String>();
+            for (Object packet : ((io.netty.channel.embedded.EmbeddedChannel) owner.connection.getConnection().channel()).outboundMessages())
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) heard.add(chat.content().getString());
+            var line = heard.stream().filter(one -> one.contains("Иду за тобой через портал.")).findFirst();
+            h.assertTrue(line.isPresent(), "He did not set off, the player left at tick " + leftAt[0]);
+            h.assertTrue(line.get().contains("на точке появления мира") == farBed && line.get().contains("/companion summon") == farBed, "Said " + line.get());
+            if (end.getEntity(id) instanceof CompanionEntity there) there.discard();
+        });
+    }
+
+    /** The End's exit as the dead dragon leaves it, round x 16, z 16: the game's own, its portal level with the ground. Walls round the arena. */
+    private static void fountain(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 8; y++)
+            h.setBlock(new BlockPos(x, y, z), y <= GROUND || x == 0 || x == 31 || z == 0 || z == 31 ? Blocks.BEDROCK : Blocks.AIR);
+        new net.minecraft.world.level.levelgen.feature.EndPodiumFeature(true).place(net.minecraft.world.level.levelgen.feature.configurations.FeatureConfiguration.NONE,
+                h.getLevel(), h.getLevel().getChunkSource().getGenerator(), h.getLevel().getRandom(), h.absolutePos(new BlockPos(16, GROUND, 16)));
+        h.assertBlockPresent(Blocks.END_PORTAL, new BlockPos(18, GROUND, 16));
     }
 
     /**

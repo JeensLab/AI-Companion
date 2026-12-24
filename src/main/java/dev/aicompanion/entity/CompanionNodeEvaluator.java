@@ -15,15 +15,16 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     /** The ground by the dragon at the portal, walls likewise while he is out of it; null: none. */
     private CompanionDragonRam ram;
     /**
-     * A lit Nether portal is a wall for his own ways, but for the cells he stands in (a way out of the portal he came through). Strolling
-     * by the player he stepped into the one he had just built and was in the Nether (in game 08.11). He goes in only after the player
-     * or by order, and then the last step is straight in, past the end of any route (CompanionPortals).
+     * A lit portal is a wall for his own ways, but for the cells he stands in (a way out of the portal he came through). Strolling
+     * by the player he stepped into the one he had just built and was in the Nether (in game 08.11); the End's exit, once the dragon is
+     * dead, is a pit of portal level with the ground. He goes in only after the player or by order, and then the last step is straight
+     * in, past the end of any route (CompanionPortals).
      */
     @Override
     public net.minecraft.world.level.pathfinder.PathType getPathType(net.minecraft.world.level.pathfinder.PathfindingContext context, int x, int y, int z) {
         var cell = new net.minecraft.core.BlockPos(x, y, z);
         var state = context.getBlockState(cell);
-        if (state.is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL) && !mob.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)))
+        if (state.is(net.minecraft.tags.BlockTags.PORTALS) && !mob.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)))
             return net.minecraft.world.level.pathfinder.PathType.BLOCKED;
         var type = super.getPathType(context, x, y, z);
         if (type == net.minecraft.world.level.pathfinder.PathType.RAIL) return underRail(context, state, x, y, z);

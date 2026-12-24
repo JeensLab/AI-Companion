@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.village.poi.PoiManager;
 import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherPortalBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,7 +20,8 @@ import java.util.EnumSet;
  * After the player through a portal, on foot and never by teleport: when he leaves this world by a Nether or an End portal, a companion
  * who follows him walks to that portal and steps in, and the game takes him over as any mob. A player's order in hand goes first, «стой»
  * holds; what he says is sent to the player, who is no longer near enough to hear him. Not saved: a world closed on the way leaves him
- * where he stood, for /companion summon. The portal he came by is no part of it: the game sets him beside the player's way out.
+ * where he stood, for /companion summon. The portal he came by is no part of it: the game sets him beside the player's way out, but for
+ * the End's exit, which takes the player to his bed and anyone else to the world's spawn point: he says so as he sets off.
  * «Зайди в портал» sends him the same way into the nearest Nether portal, with the player staying where he is.
  */
 final class CompanionPortals {
@@ -123,7 +125,15 @@ final class CompanionPortals {
         // As on «иди за мной»: what he did here stays here, a long goal waits for «продолжай».
         c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow"); CompanionAgenda.playerOrder(owner, c, "follow");
         walkTo(level, taken);
-        tell(owner, "Иду за тобой через портал.");
+        tell(owner, "Иду за тобой через портал." + (comesOutElsewhere(level, owner)
+                ? " Но выйду на точке появления мира, а не рядом с тобой: позови через /companion summon." : ""));
+    }
+
+    /** Out of the End, with the player's bed (or anchor) far from the world's spawn point or in another world. */
+    private static boolean comesOutElsewhere(ServerLevel level, ServerPlayer owner) {
+        BlockPos bed = owner.getRespawnPosition();
+        return level.dimension() == Level.END && bed != null && (owner.getRespawnDimension() != Level.OVERWORLD
+                || !bed.closerThan(level.getServer().overworld().getSharedSpawnPos(), WALKS_FROM));
     }
 
     private void giveUp(ServerPlayer owner) {
@@ -135,13 +145,18 @@ final class CompanionPortals {
 
     private static boolean isPortal(BlockState state) { return state.is(Blocks.NETHER_PORTAL) || state.is(Blocks.END_PORTAL); }
 
-    /** The nearest portal block round the place, at the foot of its column: the cell he can step into. */
-    private static BlockPos portalNear(ServerLevel level, BlockPos seen) {
+    /**
+     * The nearest portal block round the place, at the foot of its column: the cell he can step into. An End portal lies flat, one taking all
+     * who step in anywhere, and is a wall to his routes: of its cells the one nearest to him, or he stops short of a cell deep in it.
+     */
+    private BlockPos portalNear(ServerLevel level, BlockPos seen) {
         BlockPos best = null;
         double distance = Double.MAX_VALUE;
         for (BlockPos pos : BlockPos.betweenClosed(seen.offset(-PORTAL_SEEN_WITHIN, -PORTAL_SEEN_WITHIN, -PORTAL_SEEN_WITHIN), seen.offset(PORTAL_SEEN_WITHIN, PORTAL_SEEN_WITHIN, PORTAL_SEEN_WITHIN))) {
-            if (!level.hasChunkAt(pos) || !isPortal(level.getBlockState(pos)) || pos.distSqr(seen) >= distance) continue;
-            distance = pos.distSqr(seen);
+            if (!level.hasChunkAt(pos) || !isPortal(level.getBlockState(pos))) continue;
+            double away = pos.distSqr(level.getBlockState(pos).is(Blocks.END_PORTAL) ? c.blockPosition() : seen);
+            if (away >= distance) continue;
+            distance = away;
             best = pos.immutable();
         }
         return best == null ? null : foot(level, best);

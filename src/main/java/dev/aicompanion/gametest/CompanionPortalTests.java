@@ -677,7 +677,7 @@ public final class CompanionPortalTests {
         return com.google.gson.JsonParser.parseString("{\"content\":null,\"tool_calls\":[{\"function\":{\"name\":\"queue_companion_plan\",\"arguments\":\"{\\\"steps\\\":" + steps + "}\"}}]}").getAsJsonObject();
     }
 
-    private static CompanionEntity spawn(GameTestHelper h, int x, int z) {
+    static CompanionEntity spawn(GameTestHelper h, int x, int z) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
         var owner = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(new BlockPos(x + 1, GROUND + 1, z + 1));
@@ -690,7 +690,7 @@ public final class CompanionPortalTests {
     }
 
     /** The player moved next to the portal cell, as he stands the last tick before the game takes him. */
-    private static Player stepInto(GameTestHelper h, CompanionEntity companion, BlockPos cell) {
+    static Player stepInto(GameTestHelper h, CompanionEntity companion, BlockPos cell) {
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         BlockPos at = h.absolutePos(cell);
         owner.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
@@ -698,7 +698,7 @@ public final class CompanionPortalTests {
     }
 
     /** Two ticks on, so Oleg has seen him there; then the crossing, as the game makes it for a player. */
-    private static void leaveFor(GameTestHelper h, Player owner, ServerLevel to, double x, double y, double z) {
+    static void leaveFor(GameTestHelper h, Player owner, ServerLevel to, double x, double y, double z) {
         h.runAfterDelay(2, () -> ((net.minecraft.server.level.ServerPlayer) owner).teleportTo(to, x, y, z, 0, 0));
     }
 }
