@@ -58,7 +58,11 @@ final class CompanionQuarry {
                     }
                     if (stone == 0 || cells.isEmpty() || cells.size() > 3 * MAX_DEPTH) continue;
                     if (owner.autonomy().running() && !CompanionMiningNavigation.preservesAutonomousReturn(owner, cells.getFirst())) continue;
-                    if (owner.work.route.toCells(java.util.Set.of(start)) != null) return new Plan(List.copyOf(cells), start.immutable(), java.util.Set.copyOf(supports), stone);
+                    int busy = owner.work.route.busyAnswers();
+                    boolean way = owner.work.route.toCells(java.util.Set.of(start)) != null;
+                    // This tick's cells are spent: every start after this one would only be told the same. The caller asks again next tick.
+                    if (!way && owner.work.route.busyAnswers() != busy) return null;
+                    if (way) return new Plan(List.copyOf(cells), start.immutable(), java.util.Set.copyOf(supports), stone);
                 }
             }
         }
