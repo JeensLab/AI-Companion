@@ -192,11 +192,14 @@ public final class CompanionMineAllTests {
         List<BlockPos> ores = face(h, 2, 2, 11, 21);
         ores.addAll(face(h, 3, 3, 11, 21));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        // His own from before is no part of what the order brought.
+        int before = 5;
+        companion.setItem(3, new ItemStack(Items.RAW_IRON, before));
         var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         CompanionEntity[] current = {companion};
         int[] stage = {0};
         h.onEachTick(() -> {
-            if (stage[0] != 0 || count(companion, Items.RAW_IRON) < 2) return;
+            if (stage[0] != 0 || count(companion, Items.RAW_IRON) < before + 2) return;
             stage[0] = 1;
             CompanionEvents.executeAction(player, "come", "", 1);
             CompoundTag data = new CompoundTag();
@@ -216,9 +219,10 @@ public final class CompanionMineAllTests {
             h.assertTrue(stage[0] >= 0, "The order for all was not saved as one: " + companion.getLastTaskResult());
             h.assertTrue(stage[0] == 2, "Not reloaded yet");
             done(h, current[0]);
-            h.assertTrue(count(current[0], Items.RAW_IRON) == ores.size(), count(current[0], Items.RAW_IRON) + " of " + ores.size() + " | " + current[0].getLastTaskResult());
+            h.assertTrue(count(current[0], Items.RAW_IRON) == before + ores.size(), count(current[0], Items.RAW_IRON) + " of " + (before + ores.size()) + " | " + current[0].getLastTaskResult());
             // The blocks mined before the save are counted with the rest.
             h.assertTrue(current[0].getLastTaskResult().startsWith("Добыл " + ores.size() + " блок"), "Count: " + current[0].getLastTaskResult());
+            h.assertTrue(current[0].getLastTaskResult().contains("прибавилось " + ores.size() + " «"), "Gain: " + current[0].getLastTaskResult());
         });
     }
 
