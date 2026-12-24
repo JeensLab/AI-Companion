@@ -730,8 +730,10 @@ public final class CompanionObtainTests {
         CompanionEntity companion = spawn(h);
         h.setBlock(new BlockPos(15, GROUND + 1, 18), Blocks.COBBLESTONE);
         for (int x = 4; x <= 27; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.STONE);
-        for (BlockPos tree : List.of(new BlockPos(18, GROUND + 1, 6), new BlockPos(21, GROUND + 1, 7)))
-            for (int up = 0; up < 3; up++) h.setBlock(tree.above(up), Blocks.OAK_LOG);
+        for (BlockPos tree : List.of(new BlockPos(8, GROUND + 1, 6), new BlockPos(11, GROUND + 1, 5),
+                new BlockPos(14, GROUND + 1, 5), new BlockPos(17, GROUND + 1, 5), new BlockPos(20, GROUND + 1, 6),
+                new BlockPos(12, GROUND + 1, 8)))
+            h.setBlock(tree, Blocks.OAK_LOG);
         var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":8}]");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
