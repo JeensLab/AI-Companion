@@ -377,7 +377,7 @@ public final class OpenRouterClient {
             if (wordsRefused(userText, forcePlan, reply)) {
                 throw new IllegalStateException("Модель ответила текстом, но не передала команды для твоей просьбы. План не запущен; повтори запрос.");
             }
-            if (!promiseWithoutPlan(userText, forcePlan, reply)) return CompletableFuture.completedFuture(reply);
+            if (!promiseWithoutPlan(userText, forcePlan, reply, CompanionIdentity.cleanName(OpenRouterConfig.COMPANION_NAME.get()))) return CompletableFuture.completedFuture(reply);
             CompanionReply honest = new CompanionReply(NOT_UNDERSTOOD, List.of());
             // A server without tools cannot be made to plan, and a slow first answer leaves no time for a second one: he says so at once.
             boolean late = System.nanoTime() - started > PROMISE_RETRY_WITHIN.toNanos();
@@ -456,11 +456,11 @@ public final class OpenRouterClient {
      * for nothing (no «?», no question word first, no story), in a reply that is no question or offer itself. A request that
      * already required the plan is {@link #wordsRefused} instead. A deed said to be done already is {@link CompanionDoneClaim}.
      */
-    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply) {
+    public static boolean promiseWithoutPlan(String userText, boolean forcePlan, CompanionReply reply, String name) {
         if (forcePlan || !reply.actions().isEmpty()) return false;
         String asked = userText.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replace(',', ' ');
         if (asked.matches(QUESTION_START) || asked.matches(TALK_ASKED)) return false;
-        if (CompanionDoneClaim.without(userText, reply.text())) return true;
+        if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
         if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
         return !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();

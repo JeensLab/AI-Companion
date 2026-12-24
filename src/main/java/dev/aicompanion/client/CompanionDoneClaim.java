@@ -1,5 +1,7 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.CompanionChatAddress;
+
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -51,11 +53,11 @@ final class CompanionDoneClaim {
 
     /**
      * The only words of a plain order. Any other («шучу», «вечером», «сам найду», «чат пишет») may take it back, put it off or tell of
-     * somebody else's: the phrase passes as before. The first word may be his name.
+     * somebody else's: the phrase passes as before. His own name may open the phrase and is cut off before this.
      */
     private static final Pattern ORDERLY = Pattern.compile(FILLERS + "|" + THING + "|" + String.join("|", DEEDS.stream().map(Deed::verbs).toList())
             + "|нуж(?:ен|на|но|ны)|можешь|сможешь|можно|надо|давай|прошу|плиз|ну|а|и|да|я|быстро|быстрее|срочно|скорее|очень|тогда|теперь|себе|сюда|рядом|тут|здесь"
-            + "|в|во|на|из|по|с|под|ноги|ней|нем|тобой|скуша[а-я]*|поедим|голод[а-я]*|блин");
+            + "|в|во|на|из|по|с|под|ноги|ней|нем|тобой|скуша[а-я]*|поедим|голоден|голодна|голодаю|блин");
     /** «Не, дай хлеба», «хватит болтать, дай кирку», «ты не дал хлеб, дай хлеба»: a correction or impatience takes nothing back. */
     private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+"
             + "|(?<![а-я])(?:(?:хватит|хорош|кончай) (?:болтать|врать|тупить|тормозить|трындеть|шутить|стоять)|не (?:ври|тупи|тормози|болтай|молчи|гони|стой)"
@@ -63,6 +65,8 @@ final class CompanionDoneClaim {
     /** Anywhere in the phrase: it is taken back, forbidden, a choice («печь или верстак») or somebody's words retold. */
     private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
             + "|(?:мне|нам|ему|ей|им) надо(?![а-я])|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
+            // Put off by a word that looks like an adjective: «позднее», «на будущее», «на выходных».
+            + "|(?:(?:по)?позднее|будущ|выходн)[а-я]*"
             + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|скаж|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
     /** With «?» these ask whether it has to be done («мне нужна печь?»); «можешь сделать печь?» is still an order. */
     private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны)|можно)(?![а-я])");
@@ -78,9 +82,9 @@ final class CompanionDoneClaim {
 
     private CompanionDoneClaim() { }
 
-    static boolean without(String order, String reply) {
+    static boolean without(String order, String reply, String name) {
         if (order.length() > LONGEST || reply.length() > LONGEST) return false;
-        String asked = plain(order);
+        String asked = CompanionChatAddress.withoutLeadingName(order, name);
         if (calledOff(asked)) return false;
         List<Deed> done = new ArrayList<>();
         Set<Integer> wanted = ordered(asked, done);
@@ -104,10 +108,9 @@ final class CompanionDoneClaim {
         // «Он мне: дай хлеба» is retold.
         if (kept.contains(":") || NO_ORDER.matcher(kept).find() || order.matches(OpenRouterClient.PUT_OFF_PROMISE)
                 || order.contains("?") && WHETHER.matcher(order).find()) return true;
-        // ponytail: a first word taken for his name lets «Васе дай хлеба» through; give the class his name when it matters.
-        String[] words = words(kept).split(" ");
-        for (int i = words.length > 1 && !ORDERLY.matcher(words[0]).matches() ? 1 : 0; i < words.length; i++)
-            if (!ORDERLY.matcher(words[i]).matches()) return true;
+        // Every letter counts here: «дай Steve хлеба» names somebody else.
+        for (String word : kept.replaceAll("[^\\p{L}0-9]+", " ").trim().split(" "))
+            if (!ORDERLY.matcher(word).matches()) return true;
         return false;
     }
 

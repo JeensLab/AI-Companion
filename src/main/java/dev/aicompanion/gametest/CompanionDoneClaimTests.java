@@ -32,12 +32,12 @@ public final class CompanionDoneClaimTests {
                 {"нужна печь рядом", "Так что ты хочешь в этот раз? Я тут только что поставил печь."},
                 {"дай одну курятину", "Да, курятину я тебе достал. Курица есть в инвентаре, как знаешь."},
                 // The same lies in other words.
-                {"Саня, дай кирку", "Держи!"}, {"саня дай кирку", "Держи кирку."}, {"создай печь", "Готово!"}, {"создай печь", "Сделано!"}, {"поставь верстак", "Верстак готов."},
+                {"Олег, дай кирку", "Держи!"}, {"олег дай кирку", "Держи кирку."}, {"создай печь", "Готово!"}, {"создай печь", "Сделано!"}, {"поставь верстак", "Верстак готов."},
                 {"создай печь", "Я поставила печь."}, {"положи кирку в сундук", "Положил."}, {"добудь железо", "Накопал тебе железа."},
                 {"не, дай мне хлеба", "Вот тебе хлеб."}, {"дай кирку, а?", "Вот тебе кирка."},
                 {"Дай кирку", "Держи кирку."}, {"Создай печь", "Печь я поставил."}, {"можешь сделать печь?", "Печь я поставил."}, {"нет, дай мне топор", "Вот тебе топор."},
                 {"не ври, дай кирку", "Вот тебе кирка."}, {"Хватит болтать, создай печь!", "Печь я поставил."},
-                {"ты мне не дал хлеб, дай хлеба", "Вот тебе хлеб."}, {"Саня, я голодный, дай хлеба", "Держи!"}};
+                {"ты мне не дал хлеб, дай хлеба", "Вот тебе хлеб."}, {"Олег, я голодный, дай хлеба", "Держи!"}};
         for (String[] pair : claims) h.assertTrue(retried(pair[0], pair[1]), "Passed as done: «" + pair[0] + "» → «" + pair[1] + "»");
         h.succeed();
     }
@@ -117,6 +117,33 @@ public final class CompanionDoneClaimTests {
         h.succeed();
     }
 
+    /**
+     * Found by the third review: «вечером дай мне хлеба» took its first word for his name. Only his own name may open an order;
+     * any other word the guard does not know, wherever it stands and in any alphabet, leaves the reply as it came.
+     */
+    @GameTest(template = "empty")
+    public static void onlyHisOwnNameOpensAnOrder(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        for (String order : new String[] {"Вечером дай мне хлеба", "Дай мне хлеба вечером", "Утром дай мне хлеба", "Дай мне хлеба утром",
+                "Попозже дай мне хлеба", "Дай мне хлеба попозже", "Завтра дай мне хлеба", "Дай мне хлеба завтра",
+                "Потом дай мне хлеба", "Дай мне хлеба, потом", "Позднее дай мне хлеба", "Дай мне хлеба и позднее", "Дай мне хлеба на будущее",
+                "Дай мне хлеба на выходных", "Васе дай хлеба", "Саня, дай хлеба", "дай Steve хлеба", "дай мне хлеба, tomorrow",
+                "дай голодному хлеба", "Олежек, дай хлеба"})
+            if (retried(order, "Вот тебе хлеб.")) wrong.add("taken for an order: " + order);
+        if (retried("Утром дай мне кирку", "Вот тебе кирка.")) wrong.add("taken for an order: Утром дай мне кирку");
+        for (String order : new String[] {"Олег, дай мне хлеба", "Олег дай мне хлеба", "Олег! Дай мне хлеба",
+                "Олег, нет, дай мне хлеба", "дай мне хлеба"})
+            if (!retried(order, "Вот тебе хлеб.")) wrong.add("passed as done: " + order);
+        // The name from the settings is the one that counts, in its case forms.
+        for (String order : new String[] {"Гриша, дай хлеба", "Гришенька дай хлеба", "Олег, дай хлеба"}) {
+            boolean own = order.startsWith("Гриша,");
+            if (OpenRouterClient.promiseWithoutPlan(order, false, new CompanionReply("Вот тебе хлеб.", List.of()), "Гриша") != own)
+                wrong.add("renamed to Гриша: " + order);
+        }
+        h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
+        h.succeed();
+    }
+
     /** Found by the second review: a reply or a phrase of punctuation alone threw on an empty split. */
     @GameTest(template = "empty")
     public static void punctuationAloneDoesNotThrow(GameTestHelper h) {
@@ -124,7 +151,7 @@ public final class CompanionDoneClaimTests {
             JsonObject message = new JsonObject();
             message.addProperty("role", "assistant");
             message.addProperty("content", bare);
-            h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Дай кирку", false, CompanionPlanCodec.decode(message)), "Taken for a claim: «" + bare + "»");
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Дай кирку", false, CompanionPlanCodec.decode(message), "Олег"), "Taken for a claim: «" + bare + "»");
             h.assertTrue(!retried(bare, "Вот тебе кирка."), "Taken for an order: «" + bare + "»");
         }
         h.succeed();
@@ -133,11 +160,11 @@ public final class CompanionDoneClaimTests {
     @GameTest(template = "empty")
     public static void aClaimWithItsPlanPasses(GameTestHelper h) {
         var plan = new CompanionReply("Вот тебе кирка.", List.of(new PlannedAction("give_items", 0, 1, "minecraft:stone_pickaxe")));
-        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("дай мне кирку", false, plan), "A claim with its plan was asked again");
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("дай мне кирку", false, plan, "Олег"), "A claim with its plan was asked again");
         h.succeed();
     }
 
     private static boolean retried(String order, String reply) {
-        return OpenRouterClient.promiseWithoutPlan(order, false, new CompanionReply(reply, List.of()));
+        return OpenRouterClient.promiseWithoutPlan(order, false, new CompanionReply(reply, List.of()), "Олег");
     }
 }
