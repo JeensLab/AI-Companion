@@ -28,6 +28,13 @@ public final class CompanionChatAddress {
         return Pattern.compile(BEFORE + forms(who) + AFTER).matcher(normalize(message)).find();
     }
 
+    /** {@code message} without {@code name}, in any of its forms, where it opens the phrase; lower case, ё as е. */
+    public static String withoutLeadingName(String message, String name) {
+        String who = normalize(name).strip();
+        String text = normalize(message);
+        return who.isEmpty() ? text : text.replaceFirst("^\\s*" + forms(who) + AFTER + "[\\s,!.—–-]*", "");
+    }
+
     /** Whether the listener forwards this line: the switch must be on and the line must address him. */
     public static boolean shouldForward(String message, String name, boolean listen) {
         return listen && addresses(message, name);

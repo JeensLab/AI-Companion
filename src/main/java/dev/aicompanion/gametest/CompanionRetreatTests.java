@@ -12,9 +12,11 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.projectile.Arrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -50,7 +52,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 public final class CompanionRetreatTests {
     private static final int DIAMOND_FEET = 2, TUNNEL_HEAD = DIAMOND_FEET + 1;
     private static final int RESUME_TIMEOUT = 9000, SCAN_EVERY = 5, PLUG_STANDS = 2, LOW_HEALTH = 5, FAR = 8, TUNNEL = 6, FOE_BEYOND = 3;
-    private static final int NEAR_ENTRANCE_SQ = 9, RETARGET_EVERY = 20, SURFACE_DISTANCE = 22, SWORD_SLOT = 6;
+    private static final int NEAR_ENTRANCE_SQ = 9, REST_HEALTH = 8, RETARGET_EVERY = 20, SURFACE_DISTANCE = 22, SWORD_SLOT = 6;
     private static final int SURFACE_FOE = 9, TARGET_DROPS = 2, SURFACE_TICKS = 400, SHOOTER_BEYOND = 8;
     private static final int CHAMBER_X0 = 26, CHAMBER_X1 = 30, CHAMBER_Z0 = 3, CHAMBER_Z1 = 7, STRIP_Z = 1, STRIP_X0 = 22, STRIP_X1 = 25;
     private static final float RECOVERED = 18;
@@ -262,6 +264,94 @@ public final class CompanionRetreatTests {
             if (mine.plug() != null && blocked(h, mine.plug())) { h.succeed(); return; }
             h.assertTrue(c.isWorking() || c.isGatheringTask(), "The order ended with no plug on his first step: he did not go up by his way | he at " + rel(h, c.blockPosition()).toShortString()
                     + ", health " + c.getHealth() + " | " + report(c));
+        });
+    }
+
+    /**
+     * He rests at the entrance at eight health, his plug under him, and a skeleton with a bow stands ten blocks off in the open: each second it
+     * sees him its arrow hits him. The retreat goes for no foe out of his reach, so he goes out of its sight, behind the wall two blocks off,
+     * and rests on there.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    public static void shotWhileHeRestsAfterTheRetreatHeGoesBehindAWall(GameTestHelper h) { shotAtRest(h, true, false); }
+
+    /**
+     * The same with no wall and he a step down his stairs. Past the plug the next step would hide him, but that is the mine he has shut himself out of
+     * (ticket 159): he goes for the skeleton, as anywhere off a trip.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    public static void shotWhileHeRestsInTheOpenHeGoesForTheSkeleton(GameTestHelper h) { shotAtRest(h, false, false); }
+
+    /** The same with the skeleton under the plug, on the third step of his closed stairs, and he walled in at their head: he does not go down to it (ticket 159). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = RESUME_TIMEOUT)
+    public static void shotFromTheStairsHeHasClosedHeDoesNotGoDownThem(GameTestHelper h) { shotAtRest(h, false, true); }
+
+    private static void shotAtRest(GameTestHelper h, boolean wall, boolean under) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setItem(2, ItemStack.EMPTY);
+        c.setItem(SWORD_SLOT, new ItemStack(Items.IRON_SWORD));
+        carveMine(h, c, TUNNEL);
+        if (wall) for (int z = CENTER - 2; z <= CENTER + 2; z++) for (int y = GROUND + 1; y <= GROUND + 4; y++) h.setBlock(new BlockPos(CENTER + 3, y, z), Blocks.STONE);
+        start(h, c, 16);
+        CompanionMineSite mine = c.mineSite();
+        boolean[] hurt = {false};
+        Mob[] skeleton = {null};
+        long[] restSince = {-1}, shotSince = {-1}, hiddenSince = {-1};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (!hurt[0]) {
+                if (rel(h, c.blockPosition()).getY() > GROUND - 3) return;
+                c.setHealth(LOW_HEALTH);
+                hurt[0] = true;
+                return;
+            }
+            String state = " | he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", target " + c.getTarget() + ", stage " + c.expeditionStage() + " | " + report(c);
+            h.assertTrue(c.isAlive() && "RETREAT".equals(c.expeditionStage()), "The retreat is over, the scene proves nothing" + state);
+            if (mine.plug() == null) return;
+            // The bread and the wound of the whole rest: it ends neither by hunger nor by health.
+            if (restSince[0] < 0) c.setItem(2, new ItemStack(Items.BREAD, 8));
+            c.setHealth(REST_HEALTH);
+            if (restSince[0] < 0) {
+                if (!c.blockPosition().equals(mine.entrance())) return;
+                restSince[0] = tick;
+                skeleton[0] = h.spawn(EntityType.SKELETON, under ? rel(h, CompanionShaftPlan.stand(mine.entrance(), mine.stairDirection(), 3)) : new BlockPos(CENTER - 10, GROUND + 1, CENTER));
+                // Walled in at the head of the stairs: nothing hides him from there, and the arrows do not throw him out of its sight.
+                if (under) for (Direction side : Direction.Plane.HORIZONTAL) for (int k = 0; k <= 2; k++) for (int up = 0; up <= 2; up++) {
+                    BlockPos cell = mine.entrance().relative(mine.stairDirection(), k).relative(side).above(up);
+                    if (side.getAxis() != mine.stairDirection().getAxis() || k == 0 && side != mine.stairDirection()) h.getLevel().setBlock(cell, Blocks.STONE.defaultBlockState(), 2 | 16);
+                }
+                skeleton[0].setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+                skeleton[0].setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                skeleton[0].getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                return;
+            }
+            // By now he has come to a stand at the entrance: a step down, and no arrow throws him off it.
+            if (!wall && !under && tick == restSince[0] + 19) {
+                BlockPos step = CompanionShaftPlan.stand(mine.entrance(), mine.stairDirection(), 1);
+                c.teleportTo(step.getX() + .5, step.getY(), step.getZ() + .5);
+                c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+            }
+            h.assertTrue(c.getBlockY() > mine.plug().getY(), "He went into the stairs he had closed" + state);
+            boolean seen = skeleton[0].hasLineOfSight(c);
+            if (seen) hiddenSince[0] = -1;
+            else if (hiddenSince[0] < 0) hiddenSince[0] = tick;
+            // Its own aim misses too often for a test: with no target of its own it does not shoot, the arrows are dealt here.
+            if (seen && tick >= restSince[0] + 20 && (tick - restSince[0]) % 20 == 0) {
+                Arrow arrow = new Arrow(h.getLevel(), skeleton[0], new ItemStack(Items.ARROW), null);
+                // Flying at him: a still one would knock him any way at random.
+                arrow.setDeltaMovement(c.getEyePosition().subtract(skeleton[0].getEyePosition()).normalize());
+                c.hurt(h.getLevel().damageSources().arrow(arrow, skeleton[0]), 1);
+                if (shotSince[0] < 0) shotSince[0] = tick;
+            }
+            if (shotSince[0] < 0) return;
+            // He stands it out up there: the plug keeps him from the mine as it keeps the mine from him.
+            if (under) { if (tick - shotSince[0] >= 140) h.succeed(); return; }
+            boolean struck = skeleton[0].getHealth() < skeleton[0].getMaxHealth();
+            if (wall) h.assertTrue(!struck, "He went for the skeleton past the wall he could hide behind" + state);
+            if (wall ? hiddenSince[0] >= 0 && tick - hiddenSince[0] >= 40 : struck) { h.succeed(); return; }
+            h.assertTrue(tick - shotSince[0] < (wall ? 140 : 160), (tick - shotSince[0]) + " ticks after the first arrow he is " + (seen ? "still in the skeleton's sight" : "out of its sight since " + hiddenSince[0])
+                    + " and has not struck it" + state);
         });
     }
 

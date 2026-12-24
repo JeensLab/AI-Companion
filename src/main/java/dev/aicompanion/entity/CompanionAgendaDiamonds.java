@@ -115,15 +115,18 @@ final class CompanionAgendaDiamonds {
 
     /** The diamonds go apart from the bag, for the meeting (CompanionPlayersThings); the goal is done with them. */
     private static void keep(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
-        ItemStack taken = c.work.items.takeCarried(Items.DIAMOND, diamonds);
-        int total = taken.getCount();
-        c.playersThings.keep(taken, null);
-        int kept = total - taken.getCount();
-        if (!taken.isEmpty()) c.storeLoot(taken);
+        int kept = 0;
+        // One taking is of identical stacks only: a renamed diamond is taken by the next.
+        for (ItemStack taken; !(taken = c.work.items.takeCarried(Items.DIAMOND, diamonds - kept)).isEmpty(); ) {
+            int total = taken.getCount();
+            c.playersThings.keep(taken, null);
+            kept += total - taken.getCount();
+            if (!taken.isEmpty()) { c.storeLoot(taken); break; }
+        }
         if (kept == 0) { CompanionAgenda.block(data, owner, goal, c, "не получилось отдать алмазы: " + goal.reason); return; }
         goal.handed += kept;
-        // What did not fit stays in the bag: the next second keeps it too, or stops the goal when nothing more can be kept.
-        if (taken.isEmpty()) goal.record(CompanionAgenda.HAND_OVER, 0, c.level().getGameTime(), c.getUUID(), MEETING);
+        // What did not fit stays in the bag, and the goal is not done yet.
+        if (kept == diamonds) goal.record(CompanionAgenda.HAND_OVER, 0, c.level().getGameTime(), c.getUUID(), MEETING);
         data.setDirty();
     }
 
