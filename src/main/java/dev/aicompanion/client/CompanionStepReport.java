@@ -32,6 +32,17 @@ final class CompanionStepReport {
     /** All the logs felled; 0 when no line names any. */
     static int felled(String report) { return sum(Pattern.compile("(?iu)срубил (\\d+)").matcher(report).results()); }
 
+    static String logs(int count) {
+        int last = count % 10, tens = count % 100;
+        return count + (last == 1 && tens != 11 ? " бревно" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " бревна" : " брёвен");
+    }
+
+    /** «Набрал 37 брёвен из 48. »: what an order of wood gave before the trees ran out; empty when that was nothing or all. */
+    static String woodCutShort(List<PlannedAction> actions, String report) {
+        int got = felled(report), wanted = actions.stream().filter(step -> "gather_wood".equals(step.type())).mapToInt(PlannedAction::count).sum();
+        return got == 0 || got >= wanted ? "" : "Набрал " + logs(got) + " из " + wanted + ". ";
+    }
+
     /** «2 коровы и 3 свиньи»: each kind once with its whole number; empty when nothing was taken. */
     static String hunted(String report) {
         Map<CompanionGame.Kind, Integer> taken = new LinkedHashMap<>(); // null: animals of several kinds

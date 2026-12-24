@@ -41,6 +41,12 @@ public final class CompanionFinalPhraseTests {
     public static void woodCutInStepsIsCountedWhole(GameTestHelper h) {
         String step = "Закончил сбор: срубил 16 брёвен (цель была 16). Текущее дерево закончил. У меня в сумке: 16 Oak Log.";
         says(h, plan("gather_wood 48"), String.join("\n", step, step, step.replace("срубил 16", "срубил 17")), "Набрал 49 брёвен. Возвращаюсь.");
+        says(h, plan("gather_wood 32"), String.join("\n", step, step.replace("срубил 16", "срубил 17")), "Набрал 33 бревна. Возвращаюсь.");
+        String all = "Доступного дерева больше не нашёл. Давай поищем в другом месте.", none = "План остановлен: Сбор завершён: в пределах 48 блоков не нашёл доступных деревьев.";
+        says(h, plan("gather_wood 48"), String.join("\n", step, step, "План остановлен: Сбор завершён раньше цели: срубил 5 из 16 брёвен; рядом больше нет доступных брёвен. У меня в сумке: 37 Oak Log."),
+                "Набрал 37 брёвен из 48. " + all);
+        says(h, plan("gather_wood 48"), String.join("\n", step, none), "Набрал 16 брёвен из 48. " + all);
+        says(h, plan("gather_wood 16"), none, all);
         h.succeed();
     }
 

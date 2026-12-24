@@ -674,7 +674,7 @@ public final class CompanionDialogue {
             // A craft inside a chain that names what it lacked says so; a bare «не хватает материалов» stays the general line.
             if (CRAFT_LACK.matcher(failure).find()) return speakable(failure);
             if (failure.contains("недостаточно") || failure.contains("не хватает") || failure.contains("Не хватает")) return "На всё пока не хватает материалов.";
-            if (failure.contains("дерев") || failure.contains("брёвен")) return "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
+            if (failure.contains("дерев") || failure.contains("брёвен")) return CompanionStepReport.woodCutShort(actions, report) + "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
             // The farm's own words carry what is missing and why: no water, no seeds, no ripe crops.
             if (actions.stream().anyMatch(action -> "farm_crops".equals(action.type()) || "harvest_crops".equals(action.type()) || "use_bone_meal".equals(action.type()))) return speakable(failure);
             // The engine's own words for a reason that has no kind, if short, as in failedParts (game 29.10: «Не нашёл ровную свободную
@@ -724,7 +724,7 @@ public final class CompanionDialogue {
         if (actions.stream().anyMatch(action -> "mine_ore".equals(action.type()))) return CompanionOreReport.ofAll(report);
         if (actions.stream().anyMatch(action -> "gather_wood".equals(action.type()))) {
             int logs = CompanionStepReport.felled(report);
-            return logs > 0 ? "Набрал " + logs + " брёвен. Возвращаюсь." : "С деревом закончил, возвращаюсь.";
+            return logs > 0 ? "Набрал " + CompanionStepReport.logs(logs) + ". Возвращаюсь." : "С деревом закончил, возвращаюсь.";
         }
         if (actions.stream().anyMatch(action -> "gather_dirt".equals(action.type()))) return "Землю накопал, возвращаюсь.";
         if (actions.stream().anyMatch(action -> "gather_loose".equals(action.type()))) {
