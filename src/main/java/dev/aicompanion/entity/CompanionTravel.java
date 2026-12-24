@@ -160,7 +160,7 @@ final class CompanionTravel {
         if (next == WAIT) {
             searchOnly = over;
             if (over) {
-                Path part = waiting == null ? null : waiting.partialFrom(owner.position());
+                Path part = waiting == null ? null : nav().partial(waiting);
                 if (part != null && part.getNodeCount() > 1 && endDistance(part) + 3 <= distance) { leg = part; legPartial = true; searchOnly = false; CompanionMiningNavigation.walk(owner, leg, pace); }
             }
             return Step.WALKING;
