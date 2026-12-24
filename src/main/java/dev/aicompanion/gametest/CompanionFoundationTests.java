@@ -376,6 +376,18 @@ public final class CompanionFoundationTests {
         });
     }
 
+    /** A surface raised a block over snowy ground: the gap beneath it is filled through the snow, as over bare ground. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void theGapUnderARaisedSurfaceIsCountedThroughSnow(GameTestHelper h) {
+        setup(h);
+        var plan = new Plan(h.absolutePos(BASE.above(2)), 4, 3, Material.DIRT);
+        int bare = CompanionFoundation.estimate(h.getLevel(), plan);
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.setBlock(BASE.offset(x, 1, z), Blocks.SNOW);
+        int snowy = CompanionFoundation.estimate(h.getLevel(), plan);
+        h.assertTrue(bare == 24 && snowy == bare, "Blocks over bare ground: " + bare + ", over snow: " + snowy);
+        h.succeed();
+    }
+
     /**
      * It snows all the while: a hole that is to be filled gets a layer too, and the fill goes over it, as a block a player puts on snow. The
      * snow that lies on the finished surface is swept only once, or the order would never end.

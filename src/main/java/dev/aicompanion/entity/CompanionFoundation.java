@@ -174,7 +174,7 @@ public final class CompanionFoundation {
         for (int below = 1; below <= MAX_GRADE + 1; below++) {
             var pos = top.below(below);
             if (sturdy(level, pos)) return below - 1;
-            if (!usable(level, pos) || !level.isEmptyBlock(pos)) break;
+            if (!usable(level, pos) || !level.isEmptyBlock(pos) && !snowfall(level, pos)) break;
         }
         return 0;
     }

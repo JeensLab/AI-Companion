@@ -463,7 +463,7 @@ final class CompanionGhostPlacement {
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
         HitResult hit = player.pick(LOOK_DISTANCE, 1F, foundationSelected());
-        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
+        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = CompanionBuildPlacement.aimed(minecraft.level, block.getBlockPos());
         else if (spot == null) {
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
             BlockPos column = BlockPos.containing(ahead);

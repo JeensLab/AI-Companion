@@ -12,11 +12,15 @@ import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -155,6 +159,25 @@ public final class CompanionBuildRoomTests {
             done(h, companion);
             complete(h, companion, "oak");
         });
+    }
+
+    /** The ghost is aimed through what a block replaces: its floor is sunk into the ground under snow or grass, and water is still built over. */
+    @GameTest(template = "tall_tree", timeoutTicks = 40)
+    public static void aGhostAimedAtSnowOrGrassGoesIntoTheGround(GameTestHelper h) {
+        var ground = new BlockPos(18, GROUND, 14);
+        h.setBlock(ground, Blocks.GRASS_BLOCK);
+        for (int up = 1; up <= 6; up++) h.setBlock(ground.above(up), Blocks.AIR);
+        for (var cover : List.of(Blocks.AIR, Blocks.SNOW, Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.OAK_PLANKS, Blocks.WATER)) {
+            h.setBlock(ground.above(), cover);
+            if (cover == Blocks.TALL_GRASS) h.setBlock(ground.above(2), cover.defaultBlockState().setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
+            Vec3 eye = h.absolutePos(ground.above(5)).getCenter();
+            var look = h.getLevel().clip(new ClipContext(eye, eye.subtract(0, 8, 0), ClipContext.Block.OUTLINE, ClipContext.Fluid.ANY, CollisionContext.empty()));
+            var goal = cover == Blocks.OAK_PLANKS || cover == Blocks.WATER ? ground.above() : ground;
+            var aimed = CompanionBuildPlacement.aimed(h.getLevel(), look.getBlockPos());
+            h.assertTrue(aimed.equals(h.absolutePos(goal)), "Aimed at " + cover + ": " + h.relativePos(aimed) + " instead of " + goal);
+            for (int up = 2; up >= 1; up--) h.setBlock(ground.above(up), Blocks.AIR);
+        }
+        h.succeed();
     }
 
     /** What is still missing is got before he waits for an occupied cell: the wait is only for when there is nothing else to do. */
