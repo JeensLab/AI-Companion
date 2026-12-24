@@ -108,4 +108,50 @@ public final class CompanionHousePlaceTests {
         h.assertTrue(oleg.startWork("build_house", LOG_HOUSE, 1).success(), "Order rejected");
         h.succeedWhen(() -> h.assertTrue(oleg.work.items.countCarried(Items.SPRUCE_LOG) > 0, "No spruce cut: " + oleg.getLastTaskResult()));
     }
+
+    // ---- the search for a place
+
+    private static final int MIDDLE = 64;
+    /**
+     * A plain with a terrace two blocks high on it, flat and with no way up, from {@code from} to {@code to} along x (a row of three cells to the
+     * east of him stays open): the first places the plain house is tried at lie up there. With the search radius of the game the plain is more than
+     * one search goes through, so what one found says nothing of the next place.
+     */
+    private static CompanionEntity terrace(GameTestHelper h, int from, int to, int halfWidth) {
+        for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        for (int x = from; x <= to; x++) for (int z = MIDDLE - halfWidth; z <= MIDDLE + halfWidth; z++) for (int y = 1; y <= 2; y++)
+            if (x < MIDDLE - 1 || Math.abs(z - MIDDLE) > 1) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        return companion(h, new BlockPos(MIDDLE, 1, MIDDLE), new BlockPos(MIDDLE + 2, 1, MIDDLE), 64);
+    }
+    private static void orderPlainHouse(GameTestHelper h, CompanionEntity oleg) { h.assertTrue(oleg.startWork("build_house", "", 1).success(), "House work rejected"); }
+    private static void onThePlain(GameTestHelper h, CompanionEntity oleg) {
+        BlockPos base = oleg.work.house.base;
+        h.assertTrue(base != null, "No place for the house yet: " + oleg.getLastTaskResult());
+        h.assertTrue(h.relativePos(base).getY() == 1, "The house is to stand on the terrace: " + h.relativePos(base));
+    }
+
+    /** The way to one place takes several ticks to search: till it is known no other is looked at (each is a scan of three hundred cells and a search begun). */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void whileTheWayToOnePlaceIsSearchedNoOtherIsLookedAt(GameTestHelper h) {
+        CompanionEntity oleg = terrace(h, MIDDLE - 20, MIDDLE - 3, 20);
+        int[] seen = {oleg.work.route.busyAnswers(), 0};
+        h.onEachTick(() -> {
+            int now = oleg.work.route.busyAnswers();
+            seen[1] = Math.max(seen[1], now - seen[0]); seen[0] = now;
+        });
+        orderPlainHouse(h, oleg);
+        h.succeedWhen(() -> {
+            onThePlain(h, oleg);
+            h.assertTrue(seen[1] > 0, "The premise: no search took longer than its tick");
+            h.assertTrue(seen[1] == 1, "Places he asked the way to in one tick with a search still running: " + seen[1]);
+        });
+    }
+
+    /** Thirty flat places with no way to them come first, each a whole search: the answers are not forgotten before the last of them is known, and he gets to the plain beyond. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void placesWithNoWayToThemAreNotTriedOverAndOver(GameTestHelper h) {
+        CompanionEntity oleg = terrace(h, MIDDLE - 24, MIDDLE + 4, 24);
+        orderPlainHouse(h, oleg);
+        h.succeedWhen(() -> onThePlain(h, oleg));
+    }
 }

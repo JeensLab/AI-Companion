@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -25,10 +26,15 @@ final class CompanionHouseSite {
     private final CompanionEntity owner;
     private final boolean template;
     private final CompanionSiteClearing clearing;
+    /** The corners of this search a finished route search found no way to: the navigation forgets it in two seconds, and a row of them would be tried round and round. */
+    private final Set<BlockPos> noWay = new HashSet<>();
 
     CompanionHouseSite(CompanionHouse house, CompanionEntity owner, boolean template, CompanionSiteClearing clearing) {
         this.house = house; this.owner = owner; this.template = template; this.clearing = clearing;
     }
+
+    /** A new order looks at every place again. */
+    void reset() { noWay.clear(); }
 
     /** The corner of a site for a building of that size, or null (also when this tick's route cells went elsewhere: asked again). */
     BlockPos find(ServerLevel level, int width, int depth, int height) {
@@ -132,12 +138,16 @@ final class CompanionHouseSite {
 
     private BlockPos search(ServerLevel level, int width, int depth, int height, boolean digging, Predicate<BlockPos> players) {
         BlockPos center = owner.blockPosition();
+        int busy = owner.work.route.busyAnswers();
         for (int radius = 6; radius <= Math.min(24, owner.getSearchRadius()); radius += 2) {
             for (int dx = -radius; dx <= radius; dx += 2) for (int dz = -radius; dz <= radius; dz += 2) {
                 if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
                 for (int dy : new int[]{0, -1, 1, -2, 2, -3}) {
                     BlockPos corner = center.offset(dx - width / 2, dy, dz - depth / 2);
+                    if (noWay.contains(corner)) continue;
                     if (clear(level, corner, width, depth, height, digging, players)) return corner;
+                    // The way to this one is still being searched, and the cells of the tick are spent: the others wait for the answer.
+                    if (owner.work.route.busyAnswers() != busy) return null;
                 }
             }
         }
@@ -155,6 +165,9 @@ final class CompanionHouseSite {
         if (!level.getEntities(owner, new AABB(Vec3.atLowerCornerOf(corner.offset(-1, 0, -1)), Vec3.atLowerCornerOf(corner.offset(width + 1, height, depth + 1))), entity -> entity.isAlive()).isEmpty()) return false;
         // The floor of a template building is sunk, so the ground to walk on beside it is one block above its corner.
         int stand = template ? 1 : 0;
-        return owner.work.route.toCells(Set.of(corner.offset(width / 2, stand, -1), corner.offset(-1, stand, depth / 2), corner.offset(width, stand, depth / 2))) != null;
+        int busy = owner.work.route.busyAnswers();
+        if (owner.work.route.toCells(Set.of(corner.offset(width / 2, stand, -1), corner.offset(-1, stand, depth / 2), corner.offset(width, stand, depth / 2))) != null) return true;
+        if (owner.work.route.busyAnswers() == busy) noWay.add(corner);
+        return false;
     }
 }
