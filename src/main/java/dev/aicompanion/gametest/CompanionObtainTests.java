@@ -140,6 +140,9 @@ public final class CompanionObtainTests {
         // The other way round: cobblestone in the bag, or dug, is no blackstone.
         var black = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:blackstone_stairs", 4);
         h.assertTrue(black.refused(), "Blackstone out of cobblestone: " + black);
+        // In the Nether the digging brings blackstone, so there it is dug.
+        var nether = CompanionObtain.plan(h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER), bag, true, "minecraft:blackstone_stairs", 4);
+        h.assertTrue(!nether.refused() && stone(nether) == 6, "Blackstone in the Nether: " + nether);
         var furnace = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.COBBLED_DEEPSLATE, 5), new ItemStack(Items.COBBLESTONE, 3)), true, "minecraft:furnace", 1);
         var polished = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:polished_deepslate", 4);
         h.assertTrue(types(furnace).equals(List.of("craft_item")) && types(polished).equals(List.of("craft_item")), "Had it all: " + furnace + " " + polished);

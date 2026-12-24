@@ -290,6 +290,7 @@ public final class CompanionObtain {
         if (ofPlanks != null) return sawn(key, ofPlanks, count, depth);
         if (ofLogs != null) return addSplit("gather_wood", CompanionWoodKeys.log(ofLogs).toString(), count, 64);
         key = CompanionWoodKeys.block(key);
+        if (key.equals("minecraft:blackstone") && level.dimension() == net.minecraft.world.level.Level.NETHER) key = STONE;   // what the digging brings there
         switch (key) {
             case LOGS -> { return addSplit("gather_wood", "", count, 64); }
             // ponytail: under y=0 the digging brings cobbled deepslate, so an order for cobblestone alone is given up after two tries with
