@@ -25,7 +25,9 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -253,6 +255,116 @@ public final class CompanionHuntTests {
             h.assertTrue(result.success() && count(companion, Items.BEEF) >= 1, result.message());
             h.assertTrue(penned.stream().allMatch(Animal::isAlive), "A cow in the closed pen died");
         });
+    }
+
+    /**
+     * The same pen with a gate, as every pen a player walks into has: since shut gates are a way through for him the fence kept nobody, and he
+     * walked in and slaughtered the grown animals. The cows in the open, farther away, are the game; the gate stays shut.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void cowsInAPenWithAGateAreLeftForTheOnesInTheOpen(GameTestHelper h) {
+        ground(h);
+        takesTheOnesInTheOpen(h, pen(h), PEN_GATE, EntityType.COW, Items.BEEF);
+    }
+
+    /** The floor of the pen is dug a block down, the fence and the gate stand on the rim: from inside it is the rim that is in the way, the fence is over it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void cowsInADugPenAreLeftForTheOnesInTheOpen(GameTestHelper h) {
+        ground(h);
+        for (int x = 19; x <= 21; x++) for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.AIR);
+        takesTheOnesInTheOpen(h, pen(h), PEN_GATE, EntityType.COW, Items.BEEF);
+    }
+
+    /** The fence and the gate stand on a curb of slabs: the step is low, and it is over the step that the fence stops them, the one on the step by the gate too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void chickensInAPenOnACurbOfSlabsAreLeftForTheOnesInTheOpen(GameTestHelper h) {
+        ground(h);
+        for (int x = 18; x <= 22; x++) for (int z = 13; z <= 19; z++) if (x == 18 || x == 22 || z == 13 || z == 19) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.OAK_SLAB);
+        pen(h, PEN_GATE.above()).forEach(Animal::discard);
+        takesTheOnesInTheOpen(h, chickens(h, new Vec3(18.85, 1.5, 16.5), new Vec3(20.5, 1, 17.5)), PEN_GATE.above(), EntityType.CHICKEN, Items.CHICKEN);
+    }
+
+    /**
+     * Chickens are narrow enough for the crowd in the coop to press them with their middle into the cell of the fence itself: by a side of it, in a
+     * corner, by the gate. One hops beside it. All of them are shut in like the ones in the middle.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void chickensPressedToTheFenceOfTheirPenAreLeftForTheOnesInTheOpen(GameTestHelper h) {
+        ground(h);
+        pen(h).forEach(Animal::discard);
+        takesTheOnesInTheOpen(h, chickens(h, new Vec3(18.85, 1, 14.5), new Vec3(18.85, 1, 13.85), new Vec3(18.85, 1, 16.5),
+                new Vec3(19.3, 2.1, 15.5), new Vec3(20.5, 1, 17.5)), PEN_GATE, EntityType.CHICKEN, Items.CHICKEN);
+    }
+
+    /** Chickens that stay where they are put, the height counted from the ground. */
+    private static List<Animal> chickens(GameTestHelper h, Vec3... at) {
+        List<Animal> chickens = java.util.Arrays.stream(at).<Animal>map(place -> h.spawn(EntityType.CHICKEN, place.add(0, GROUND, 0))).toList();
+        chickens.forEach(chicken -> chicken.setNoAi(true));
+        return chickens;
+    }
+
+    /** Three grown ones in the open, farther away than the pen: one of them is taken, nobody in the pen, and its gate stays shut. */
+    private static void takesTheOnesInTheOpen(GameTestHelper h, List<Animal> penned, BlockPos gate, EntityType<? extends Animal> type, Item meat) {
+        for (int i = 0; i < 3; i++) h.spawn(type, 5 + i * 2, GROUND + 1, 26);
+        CompanionEntity companion = spawn(h, 14, 16);
+        boolean[] opened = {false};
+        h.onEachTick(() -> opened[0] |= h.getBlockState(gate).getValue(FenceGateBlock.OPEN));
+        long id = order(h, companion, net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(meat).toString(), 1);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(penned.stream().allMatch(Animal::isAlive) && !opened[0], "He went for the pen: gate opened " + opened[0] + ", dead "
+                    + penned.stream().filter(animal -> !animal.isAlive()).map(animal -> h.relativeVec(animal.position()).toString()).toList() + ", " + result.message());
+            h.assertTrue(result.success() && count(companion, meat) >= 1, result.message());
+        });
+    }
+
+    /** Only penned cows about: a food run leaves them and says so; the player opens the gate, and the same order takes them. */
+    @GameTest(template = "tall_tree", batch = "hunt_penned", timeoutTicks = 1800)
+    public static void onlyPennedCowsAreTakenOnceTheGateIsOpen(GameTestHelper h) {
+        ground(h);
+        List<Animal> penned = pen(h);
+        CompanionEntity companion = spawn(h, 14, 16);
+        long[] id = {order(h, companion, "food", 1)};
+        boolean[] told = {false};
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            if (!told[0]) {
+                if (!penned.stream().allMatch(Animal::isAlive)) h.fail("He slaughtered the penned cows: " + result.message());
+                h.assertTrue(!result.success() && result.message().contains("В загоне 3"), result.message());
+                String said = dev.aicompanion.client.CompanionDialogue.summarize(plan("any", 1), "План остановлен: " + result.message());
+                h.assertTrue(said.equals("Никого не добыл — остальные в загоне. Открой калитку, если их можно брать."), "Said: " + said);
+                told[0] = true;
+                h.setBlock(PEN_GATE, h.getBlockState(PEN_GATE).setValue(FenceGateBlock.OPEN, true));
+                id[0] = order(h, companion, "food", 1);
+                h.fail("The second order has just begun");
+            }
+            h.assertTrue(result.success() && count(companion, Items.BEEF) >= 1, "The gate stands open: " + result.message());
+        });
+    }
+
+    /** He stands in the player's own fenced yard, its gate shut: the cows outside are in nobody's pen. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void cowsOutsideTheYardHeStandsInAreGame(GameTestHelper h) {
+        ground(h);
+        for (Animal cow : pen(h)) cow.discard();
+        for (int i = 0; i < 3; i++) h.spawn(EntityType.COW, 8, GROUND + 1, 12 + i * 4);
+        CompanionEntity companion = spawn(h, 20, 16);
+        long id = order(h, companion, "minecraft:cow", 1);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && count(companion, Items.BEEF) >= 1, result.message());
+        });
+    }
+
+    private static final BlockPos PEN_GATE = new BlockPos(18, GROUND + 1, 16);
+
+    /** Three grown cows in a ring of fences, its gate facing west. */
+    private static List<Animal> pen(GameTestHelper h) { return pen(h, PEN_GATE); }
+    private static List<Animal> pen(GameTestHelper h, BlockPos gate) {
+        for (int x = 18; x <= 22; x++) for (int z = 13; z <= 19; z++)
+            if (x == 18 || x == 22 || z == 13 || z == 19) h.setBlock(new BlockPos(x, gate.getY(), z), Blocks.OAK_FENCE);
+        h.setBlock(gate, Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, net.minecraft.core.Direction.WEST));
+        return List.of(h.spawn(EntityType.COW, 20, GROUND + 1, 15), h.spawn(EntityType.COW, 20, GROUND + 1, 17), h.spawn(EntityType.COW, 21, GROUND + 1, 16));
     }
 
     /** A deep trench: the chickens across it are nearer by the straight line, the ones on his side on foot. */

@@ -58,6 +58,7 @@ public final class AICompanionMod {
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onEntityJoin);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionPetBonds::onTarget);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onClone);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onEntityLeave);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, CompanionEvents::onPetDeath);

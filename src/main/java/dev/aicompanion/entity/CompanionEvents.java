@@ -341,11 +341,7 @@ public final class CompanionEvents {
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
-        if ("recall_death".equals(action)) {
-            if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
-                return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
-            return CompanionPlayerDeaths.recall(player, "explain".equals(item)).answer();
-        }
+        if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
         net.minecraft.core.GlobalPos deathPlace = null;
         if ("guide_death".equals(action) || "offer_death_guide".equals(action)) {
             if (!"auto".equals(slot) || !"near_player".equals(location))
@@ -359,6 +355,8 @@ public final class CompanionEvents {
         // Said from another world than his: only what needs no player near him is done.
         CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
         if (away != null) return away;
+        // An order to attack in a danger he weighs too great is held once with his line (CompanionDanger). A plan's first step was weighed before it took the place of the long goal (CompanionServerPlanPort.begin). The client has already cancelled or parked his queue for it (priorityOrder, cancelsPlans): only the order's effects on the server stop here.
+        if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action, item, count); if (held != null) return held; }
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
