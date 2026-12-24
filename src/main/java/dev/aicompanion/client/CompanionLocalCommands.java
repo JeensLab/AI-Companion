@@ -175,6 +175,8 @@ public final class CompanionLocalCommands {
         }
         String smeltAll = CompanionWorkCommands.smeltAll(text, companionName);
         if (smeltAll != null) return smeltAll;
+        String mineAll = CompanionWorkCommands.mineAll(text, companionName);
+        if (mineAll != null) return mineAll;
         PlannedAction workAction = CompanionWorkCommands.parse(text, companionName);
         if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
                 // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
@@ -195,6 +197,9 @@ public final class CompanionLocalCommands {
         // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
+        // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
+        String made = CompanionCraftOrder.route(text, companionName, names);
+        if (made != null) return made;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -206,6 +211,8 @@ public final class CompanionLocalCommands {
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
+        // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
+        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled);
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -301,7 +308,7 @@ public final class CompanionLocalCommands {
      * True when the words left after the place name are no second step: nothing, or only the words that soften the
      * order. Anything else — «потом домой», «и домой», «возьми кирку» — is a plan with steps, and the model makes it.
      */
-    private static boolean oneStep(String leftover) {
+    static boolean oneStep(String leftover) {
         for (String word : CompanionMarkerNames.tokens(leftover)) if (!SOFTENERS.contains(word)) return false;
         return true;
     }
@@ -342,6 +349,8 @@ public final class CompanionLocalCommands {
 
     /** The plan a local command runs: its step, and for «принеси воды» the hand-over of what it got after it. */
     public static java.util.List<PlannedAction> actions(String command) {
+        // The yes to his proposal to leave (CompanionDangerAnswer): the guard ends and he follows, even if he was standing.
+        if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
         if (command.startsWith("companion place guard "))
             return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
@@ -349,11 +358,14 @@ public final class CompanionLocalCommands {
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);
+        // No number said (CompanionCraftOrder): the craft is one, and the hand-over is of all it makes.
+        boolean whole = give && action.count() == PlannedAction.JUST_MADE;
+        if (whole) action = new PlannedAction(action.type(), 0, 1, action.item(), action.slot(), action.location());
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
-        // «Сплавь всё железо и золото» names several things in one command: a step each.
-        if ("smelt_items".equals(action.type()) && action.item().contains(",")) return eachItem(action);
+        // «Сплавь всё железо и золото», «добудь всю руду» name several things in one command: a step each.
+        if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(",")) return eachItem(action);
         java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
         // A leaf order of several stacks («добудь 500 листвы») is taken as growing targets of a stack each, as the model's plan
         // is split: the bag is checked against the whole count, and no order is refused for being longer than a stack (19.11).
@@ -364,7 +376,8 @@ public final class CompanionLocalCommands {
         // «Добудь листву» ends with the shears in his hand: the gather puts the tool away after every cut, the leaves stay in the bag.
         if ("obtain_item".equals(action.type()) && dev.aicompanion.entity.CompanionLeaves.isFamily(action.item()))
             steps.add(new PlannedAction("equip_item", 0, 1, "minecraft:shears", "mainhand"));
-        if (give) steps.add(new PlannedAction("give_items", 0, action.count(), action.item()));
+        if (give) steps.add(new PlannedAction("give_items", 0, whole ? PlannedAction.JUST_MADE : action.count(), action.item(),
+                "craft_item".equals(action.type()) ? PlannedAction.FOR_PLAYER : "auto"));
         return java.util.List.copyOf(steps);
     }
 

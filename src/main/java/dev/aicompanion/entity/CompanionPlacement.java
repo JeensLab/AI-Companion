@@ -64,7 +64,7 @@ final class CompanionPlacement {
     /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return walksToBench(atBench) ? null : craftItemResult(requestedItemId, requestedCount, atBench);
+        return walksToBench(atBench) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
     }
 
     /**
@@ -134,7 +134,8 @@ final class CompanionPlacement {
             var table = Blocks.CRAFTING_TABLE.defaultBlockState(); var sound = table.getSoundType();
             serverLevel.playSound(null, tablePosition, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, .7F, 1F);
         }
-        c.bag.madeAt.put(requestedItemId, c.level().getGameTime());
+        c.madeAt.put(requestedItemId, c.level().getGameTime());
+        c.forPlayer.crafted(requestedItemId, bag, plan.inventory());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
     }

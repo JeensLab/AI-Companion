@@ -26,8 +26,6 @@ final class CompanionBag {
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;
-    final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
-    static final long REPEAT_WINDOW = 20 * 120;
 
     CompanionBag(CompanionEntity c) { this.c = c; }
 
@@ -488,19 +486,6 @@ final class CompanionBag {
         for (int slot = 0; slot < c.getContainerSize(); slot++) carried.add(c.getItem(slot));
         carried.add(c.getMainHandItem()); carried.add(c.getOffhandItem());
         return carried;
-    }
-CompanionActionResult alreadyMade(CompanionEntity c, String itemId) {
-        var id = ResourceLocation.tryParse(itemId);
-        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
-        var item = BuiltInRegistries.ITEM.get(id);
-        if (new ItemStack(item).getMaxStackSize() != 1) return null;
-        long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
-        if (c.level().getGameTime() - at > REPEAT_WINDOW) return null;
-        boolean carried = c.getMainHandItem().is(item) || c.getOffhandItem().is(item);
-        for (ItemStack stack : c.companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
-        return c.recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
-                + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }
     CompanionReach.Available availableFor(CompanionEntity c, String item) {
         if (!(c.level() instanceof ServerLevel level)) return null;

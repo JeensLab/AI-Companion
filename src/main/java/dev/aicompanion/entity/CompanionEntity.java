@@ -226,7 +226,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean parkWork(boolean forPlan) { return parked.park(forPlan); }
     /** Server thread: the mark a rest of a plan put aside later must still find (CompanionParkedOrder#epoch). */
     public long planDeferToken() { return parked.epoch(); }
-    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferPlan(rest, token); }
+    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferCut(rest, token); }
     public java.util.List<dev.aicompanion.client.PlannedAction> takeDeferredPlan() { return parked.takePlan(); }
     /** Whether an urgent order of the player puts the dig aside (the setting); off, it stops the dig as before. */
     public boolean urgentOrder() { return parked.enabled(); }
@@ -381,6 +381,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     java.util.List<BlockPos> knownCraftingTables() { places.discoverTables(); refreshPlaces(); return places.tables(true); }
     boolean hasKnownCraftingTable() { return !places.tables(false).isEmpty(); }
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
+    final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
+    /** What he crafted for the player and has not handed over yet. */
+    final CompanionForPlayer forPlayer = new CompanionForPlayer(this);
+    static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 
     /** Benches set down away from the base during work; the work order picks them up again. Not saved: a reload leaves them standing. */
@@ -996,7 +1000,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return bag.obtainPlan(item, count, newOnly); }
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds); }
     public boolean hasBlockItem(String item) { return bag.hasBlockItem(item); }
-    public CompanionActionResult alreadyMade(String itemId) { return bag.alreadyMade(this, itemId); }
     /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
     public void beginObtain(String item) { bag.beginObtain(item); }
     public void beginObtain(String item, boolean newOnly) { bag.beginObtain(item, newOnly); }
@@ -1008,6 +1011,23 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
     /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
     public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
+    public CompanionActionResult alreadyMade(String itemId) {
+        var id = ResourceLocation.tryParse(itemId);
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
+        var item = BuiltInRegistries.ITEM.get(id);
+        if (new ItemStack(item).getMaxStackSize() != 1) return null;
+        long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
+        if (level().getGameTime() - at > REPEAT_WINDOW) return null;
+        boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
+        for (ItemStack stack : companionInventory) carried |= stack.is(item);
+        if (!carried || forPlayer.kept(itemId) >= carriedCount(itemId)) return null;
+        return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
+                + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
+    }
+    /** Of those he crafted for the player: how many he still owes them (CompanionForPlayer), {@code unknown} when none was crafted by an order. */
+    public int leftForPlayer(String itemId, int unknown) { return forPlayer.left(itemId, unknown); }
+    public int owed(String itemId) { return forPlayer.owed(itemId); }
+    @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
     /** How many of the item the bag really holds: a block that makes it counts for what it gives (a redstone block is nine). */
     public int carriedOfDrop(String item) { return bag.carriedOfDropOf(this, item); }
@@ -1231,7 +1251,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // expedition is its own fight, wherever the player is: dropped here, it was his target again in the same tick, every tick.
         var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
-        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed()) setTarget(null);
+        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
@@ -1291,7 +1311,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
-            lastHurtTick = tickCount;
+            lastHurtTick = tickCount; combat.danger.landed(source);
             CompanionHappeningEvents.playerHit(this, source);
             // A touch from the player turns his eyes to him (CompanionGaze, owner 29.10).
             if (!level().isClientSide && source.getEntity() instanceof ServerPlayer player && player.getUUID().equals(ownerId)) gazeTalk();
@@ -1399,10 +1419,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public boolean canAttackType(net.minecraft.world.entity.EntityType<?> type) { return true; }
 
     /**
-     * A silverfish come by lava is let go by every goal of the game that holds a target: they ask this every tick they keep one
-     * (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off (CompanionCombat.wakesLava).
+     * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
+     * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
 
     /** A last guard: whatever goal picked them, the player and his pets are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
