@@ -1,8 +1,6 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
-import dev.aicompanion.entity.CompanionBoatCrossing;
-import dev.aicompanion.entity.CompanionBoatSeats;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionOrderSight;
@@ -186,12 +184,12 @@ public final class CompanionBoatRideTests {
                     h.assertTrue(seen.getControllingPassenger() == scene.oleg, scene.state());
                 })
                 .thenExecute(() -> h.assertTrue(scene.player.startRiding(seen), "The player could not board"))
-                .thenWaitUntil(() -> h.assertTrue(CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
+                .thenWaitUntil(() -> h.assertTrue(dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
                 .thenExecute(() -> {
                     scene.player.setYRot(-90);
-                    var sky = CompanionBoatCrossing.retarget(scene.player, "ride:landmark", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, -90).slot());
+                    var sky = dev.aicompanion.entity.CompanionBoatCrossing.retarget(scene.player, "ride:landmark", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, -90).slot());
                     h.assertTrue(sky != null && !sky.success() && sky.message().contains("посередине экрана"), "Over his view of the sky the player is told to aim: " + sky);
-                    var aimed = CompanionBoatCrossing.retarget(scene.player, "ride:sight", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, 0).slot());
+                    var aimed = dev.aicompanion.entity.CompanionBoatCrossing.retarget(scene.player, "ride:sight", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, 0).slot());
                     h.assertTrue(aimed != null && aimed.success(), "The course in his view was refused");
                 })
                 .thenWaitUntil(() -> h.assertTrue(scene.relative(seen).z >= 28 && Math.abs(scene.relative(seen).x - 8.5) < 1.5
