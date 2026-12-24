@@ -299,15 +299,67 @@ public final class CompanionPortalTests {
 
     /** An order in hand when the player goes: «я закончу» is said once, and only what will happen. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
-    public static void busyWithAnOrderHeSaysHeWillFinishIt(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь"); }
+    public static void busyWithAnOrderHeSaysHeWillFinishIt(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь", new BlockPos(15, GROUND + 1, 16)); }
+
+    /** The same when the player went by a way he cannot take (another mod's portal, a command). */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
+    public static void busyWithThePlayerGoneAnotherWayHeSaysTheSame(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь", new BlockPos(3, GROUND + 1, 26)); }
 
     /** With «Работа вдали от игрока» off nothing holds him: he must not promise to finish. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
-    public static void busyWithNoWorkFarAwayHeSaysItMayBreakOff(GameTestHelper h) { leftAtWork(h, false, "начатое может прерваться"); }
+    public static void busyWithNoWorkFarAwayHeSaysItMayBreakOff(GameTestHelper h) { leftAtWork(h, false, "начатое может прерваться", new BlockPos(15, GROUND + 1, 16)); }
 
-    private static void leftAtWork(GameTestHelper h, boolean worksAway, String words) {
+    private static void leftAtWork(GameTestHelper h, boolean worksAway, String words, BlockPos leftFrom) {
         ground(h);
         netherPortal(h);
+        Heard heard = heard(h);
+        CompanionEntity companion = heard.companion;
+        var owner = heard.owner;
+        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
+        h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
+        companion.setItem(1, new ItemStack(Items.COAL, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner, "smelt_items", "minecraft:raw_iron", 2).success(), "Smelt order not accepted");
+        h.runAfterDelay(2, () -> stepInto(h, companion, leftFrom));
+        h.runAfterDelay(4, () -> owner.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAtTickTime(100, () -> h.succeedIf(() -> h.assertTrue(heard.lines(words) == 1, "Said " + heard.lines())));
+    }
+
+    /**
+     * Gone with no portal of the game's by the place he left from: another mod's portal, whose block the game does not know, or a command.
+     * Oleg, who was following, cannot walk after him; he says that he stayed and how to call him, once.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void goneByAWayHeCannotTakeHeSaysHeStayed(GameTestHelper h) { goneWithNoPortalBy(h, true, 1); }
+
+    /** Told to wait, he stays as he was told: there is nothing to say. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void toldToWaitHeSaysNothingOfIt(GameTestHelper h) { goneWithNoPortalBy(h, false, 0); }
+
+    private static void goneWithNoPortalBy(GameTestHelper h, boolean following, int lines) {
+        ground(h);
+        netherPortal(h);
+        Heard heard = heard(h);
+        heard.companion.setFollowing(following);
+        leaveFor(h, stepInto(h, heard.companion, new BlockPos(3, GROUND + 1, 26)), h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(100, () -> h.succeedIf(() -> {
+            h.assertTrue(heard.lines("/companion summon") == lines && heard.lines("Я остался в прежнем мире") == lines, "Said " + heard.lines());
+            h.assertTrue(h.getLevel().getEntity(heard.companion.getUUID()) == heard.companion, "He left");
+        }));
+    }
+
+    /** Oleg and his player, whose chat the test reads. */
+    private record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
+        java.util.List<String> lines() {
+            var lines = new java.util.ArrayList<String>();
+            for (Object packet : channel.outboundMessages())
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) lines.add(chat.content().getString());
+            return lines;
+        }
+        long lines(String words) { return lines().stream().filter(line -> line.contains(words)).count(); }
+    }
+
+    private static Heard heard(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 6, GROUND + 1, 16);
         var server = h.getLevel().getServer();
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
@@ -320,20 +372,8 @@ public final class CompanionPortalTests {
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         companion.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
-        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
         CompanionEvents.getOwnedCompanion(owner);
-        h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
-        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
-        companion.setItem(1, new ItemStack(Items.COAL, 1));
-        h.assertTrue(CompanionEvents.executeAction(owner, "smelt_items", "minecraft:raw_iron", 2).success(), "Smelt order not accepted");
-        h.runAfterDelay(2, () -> stepInto(h, companion, new BlockPos(15, GROUND + 1, 16)));
-        h.runAfterDelay(4, () -> owner.teleportTo(server.getLevel(Level.NETHER), 0, 100, 0, 0, 0));
-        h.runAtTickTime(100, () -> {
-            var heard = new java.util.ArrayList<String>();
-            for (Object packet : channel.outboundMessages())
-                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) heard.add(chat.content().getString());
-            h.succeedIf(() -> h.assertTrue(heard.stream().filter(line -> line.contains(words)).count() == 1, "Said " + heard));
-        });
+        return new Heard(companion, owner, channel);
     }
 
     /**
