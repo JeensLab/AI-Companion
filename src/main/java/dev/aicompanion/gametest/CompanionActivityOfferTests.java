@@ -63,7 +63,7 @@ public final class CompanionActivityOfferTests {
     public static void onlyDirectRepliesConsumeConsentAndItCannotBeReused(GameTestHelper h) {
         var session = new CompanionActivityOfferSession();
         for (String yes : new String[]{"да", "Да!", "ага", "угу", "Согласна", "Ну давай тогда", "да да", "Конечно, Олег!",
-                "хочу", "Да, хочу!", "Олег, давай", "олег ну давай", "хорошо", "ок", "Окей, давай", "ладно", "можно", "да, пожалуйста", "давай, сходи", "сходи",
+                "хочу", "Да, хочу!", "Олег, давай", "олег ну давай", "хорошо", "ок", "Окей, давай", "ладно", "Ну ладно", "Ладно, давай", "Да, конечно", "можно", "да, пожалуйста", "давай, сходи", "сходи",
                 "да, отнеси, пожалуйста", "Конечно, собери", "Хорошо, Олег."}) {
             session.offered(100);
             h.assertTrue(session.answer(CompanionActivityOfferSession.withoutName(yes, "Олег"), 101) == Answer.AGREED, "Missed consent: " + yes);
@@ -74,7 +74,8 @@ public final class CompanionActivityOfferTests {
             h.assertTrue(session.answer(no, 104) == Answer.REFUSED, "Missed decline: " + no);
         }
         for (String other : new String[]{"да?", "давай рыбачить", "давай домой", "собери морковь", "стоп", "да, а где мы?",
-                "Олег", "да, Олег?", "хочу домой", "хорошо, иди сюда", "давай собери морковь", "да, принеси 5 досок", "собери", "принеси", "хочу, но не сейчас", "Олегу давай"}) {
+                "Олег", "да, Олег?", "хочу домой", "хорошо, иди сюда", "давай собери морковь", "да, принеси 5 досок", "собери", "принеси", "хочу, но не сейчас", "Олегу давай",
+                "да ладно", "Ну да ладно", "Да ладно, Олег", "Олег, да ладно тогда", "ага, да ладно", "Ага, конечно", "Ну ага, конечно, Олег"}) {
             session.offered(105);
             h.assertTrue(session.answer(CompanionActivityOfferSession.withoutName(other, "Олег"), 106) == Answer.UNRELATED, "Unrelated speech became consent: " + other);
             h.assertTrue(session.answer("да", 107) == Answer.UNRELATED, "Old offer survived a different request");

@@ -7,10 +7,10 @@ public final class CompanionActivityOfferSession {
     private static final String YES = "(?:да|ага|угу|конечно|соглас(?:ен|на)|хочу|давай|хорошо|ладно|ок|окей|можно)";
     /**
      * The whole reply is consent: such words in any number, and after one of them what he offered to do. «Собери» or «принеси» on its own
-     * stays the order it is without an offer.
+     * stays the order it is without an offer. «Да ладно» and «ага, конечно» are made of them too, but often mean «no».
      */
     private static final Pattern AGREED = Pattern.compile(
-            "(?:" + YES + "(?: " + YES + ")*(?: (?:сходи|отнеси|собери|принеси|узнай))?|сходи)(?: тогда)?(?: пожалуйста)?");
+            "(?!.*(?:да ладно|(?:ага|угу) конечно))(?:" + YES + "(?: " + YES + ")*(?: (?:сходи|отнеси|собери|принеси|узнай))?|сходи)(?: тогда)?(?: пожалуйста)?");
     public static final int ANSWER_TICKS = 20 * 60;
     private static final int RETRY_TICKS = 20 * 30;
     private long dueAt, answerUntil = -1;
