@@ -297,6 +297,52 @@ public final class CompanionBoatRideTests {
                 .thenSucceed();
     }
 
+    /** Over with the player, who gets out and calls him on while he is breaking his raft: he takes it along and comes. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1000, batch = "boat_company_called_on")
+    public static void calledOnWhileHeBreaksHisRaftHeTakesItAlong(GameTestHelper h) {
+        var scene = new CompanionBoatCrossingTests.Crossing(h, true, false);
+        scene.player.setYRot(-90);
+        scene.order("Давай переплывём на лодке");
+        Boat[] raft = {null};
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.getVehicle() instanceof Boat && scene.oleg.autonomyLine().contains("Садись вторым"), scene.state()))
+                .thenExecute(() -> {
+                    raft[0] = (Boat) scene.oleg.getVehicle();
+                    h.assertTrue(scene.player.startRiding(raft[0]), "The player could not get in");
+                })
+                .thenWaitUntil(() -> h.assertTrue(CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
+                .thenExecute(() -> h.assertTrue(scene.ready(true).success(), "Could not confirm the crossing"))
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.autonomyLine().startsWith("Мы у цели."), scene.state()))
+                .thenExecute(scene::dock)
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.autonomyLine().contains("Приплыли"), scene.state()))
+                .thenExecute(scene.player::stopRiding)
+                .thenWaitUntil(() -> h.assertTrue("На берегу. Забираю лодку.".equals(scene.oleg.getLastTaskResult()), scene.state()))
+                .thenExecute(() -> {
+                    h.assertTrue(raft[0].isAlive(), "The raft was broken before the order");
+                    CompanionEvents.executeAction(scene.player, "follow", "", 1);
+                })
+                .thenWaitUntil(() -> withHisRaft(h, scene, raft[0]))
+                .thenSucceed();
+    }
+
+    /** Stopped on the far bank with his raft broken and not yet in his bag: he picks it up and stays there as told. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 900, batch = "boat_company_stopped_picking")
+    public static void stoppedWithHisRaftBrokenHePicksItUp(GameTestHelper h) {
+        var scene = new CompanionBoatCrossingTests.Crossing(h, true, false);
+        scene.order("Олег, переплыви сам на лодке на восток.");
+        Boat[] raft = {null};
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.getVehicle() instanceof Boat, scene.state()))
+                .thenExecute(() -> raft[0] = (Boat) scene.oleg.getVehicle())
+                .thenWaitUntil(() -> h.assertTrue(raft[0].isRemoved(), scene.state()))
+                .thenExecute(() -> {
+                    h.assertTrue(scene.oleg.countItem(Items.BAMBOO_RAFT) == 0, "The raft was in his bag before the order");
+                    CompanionEvents.executeAction(scene.player, "stop", "", 1);
+                })
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.countItem(Items.BAMBOO_RAFT) == 1 && !scene.oleg.isFollowing(), scene.state()))
+                .thenSucceed();
+    }
+
     /** A cow got into the free seat on the way over: he still breaks his raft on the far bank and takes it along. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 650, batch = "boat_company_cow")
     public static void aCowInTheFreeSeatDoesNotCostHimHisRaft(GameTestHelper h) {

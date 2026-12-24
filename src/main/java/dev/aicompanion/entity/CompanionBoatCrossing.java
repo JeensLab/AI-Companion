@@ -745,7 +745,8 @@ public final class CompanionBoatCrossing {
         return landmark == null ? NO_WAY : "У ориентира не нашёл безопасного берега.";
     }
 
-    private void leftBoat() { work.finish(false, "Вышел на берег, но лодку забрать не удалось."); }
+    /** Given up, with no landing left: cancel does not start it over. */
+    private void leftBoat() { landing = null; work.finish(false, "Вышел на берег, но лодку забрать не удалось."); }
 
     private boolean valid(ServerLevel level) {
         if (!owner.boatCrossing()) {
@@ -767,6 +768,8 @@ public final class CompanionBoatCrossing {
 
     void cancel() {
         if (drop != null) drop.getPersistentData().remove(RECOVERY);
+        // Ashore, called off while he takes his boat out of the water: it is taken along all the same.
+        if (landing != null && !borrowed) { owner.boatClutch.takeOver(boat, drop); return; }
         if (!(owner.level() instanceof ServerLevel level) || boat == null || !riding(boat) || boat.getControllingPassenger() != owner) return;
         brake(boat);
         if (!owner.isAlive() || passengerRide && !docking) return;

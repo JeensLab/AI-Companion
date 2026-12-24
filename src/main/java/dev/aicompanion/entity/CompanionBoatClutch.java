@@ -148,6 +148,16 @@ final class CompanionBoatClutch {
         hits = 0;
     }
 
+    /** The same boat with its breaking begun by the crossing (CompanionBoatCrossing.recover): hit on, or, broken already, picked up. */
+    void takeOver(Boat own, ItemEntity broken) {
+        if (own != null) { takeBack(own); return; }
+        if (broken == null || !broken.isAlive()) return;
+        if (boat != null || drop != null) leave("again");
+        c.loot.disclaim(broken);
+        drop = broken;
+        at = c.level().getGameTime();
+    }
+
     /** His boat: a moment in it, then out and hit till it breaks. Gone, taken by someone or out of his reach, it is not his to take. */
     private void settle(ServerLevel level) {
         long now = level.getGameTime();
