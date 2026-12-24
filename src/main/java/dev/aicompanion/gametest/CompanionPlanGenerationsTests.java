@@ -1,10 +1,13 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionAfterStop;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionPlanGenerations;
+import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import java.util.List;
@@ -215,6 +218,57 @@ public final class CompanionPlanGenerationsTests {
             h.assertTrue(dropped.size() == 1 && dropped.getFirst().contains("загон") && dropped.getFirst().contains("кам"), "Not all that is dropped is named: " + lines);
             link.close();
         });
+    }
+
+    /**
+     * «Стоп. А теперь надень шлем» at the stone, with a long goal behind it. The order replaces the plans, so said at once it would drop the stop with them
+     * and the goal would come back by itself: it goes on when the stop is carried out. The dig is over, the goal is held, the helmet is on.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void theOrderAfterAStopGoesOnWhenHeHasStopped(GameTestHelper h) {
+        CompanionEntity companion = away(h);
+        var server = h.getLevel().getServer();
+        companion.setItem(11, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 6; z < 14; z++) h.setBlock(new BlockPos(9, 1, z), Blocks.STONE);
+        h.assertTrue(CompanionEvents.executeAction(server.getPlayerList().getPlayer(companion.getOwnerId()), "pursue_goal", "gear_up", 1).success(), "No long goal");
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(server, companion.getOwnerId());
+        CompanionPlanGenerations plans = new CompanionPlanGenerations();
+        var dig = link.submit(List.of(new PlannedAction("gather_stone", 0, 6)), "gametest-after-stop", () -> plans.get() != 0);
+        long[] stopped = {-1, -1};
+        boolean[] told = {false};
+        h.succeedWhen(() -> {
+            if (!told[0]) {
+                h.assertTrue(companion.carriedCount("minecraft:cobblestone") >= 1, "Not digging yet: " + companion.getLastTaskResult());
+                var said = CompanionAfterStop.split("Олег, стоп. А теперь надень шлем", "Олег");
+                h.assertTrue(said != null, "The order after the stop is not heard");
+                told[0] = true;
+                ordered(link, plans, said.stop());
+                link.stopped().whenComplete((report, error) -> { stopped[0] = h.getTick(); stopped[1] = stones(h); ordered(link, plans, said.order()); });
+            }
+            h.assertTrue(link.tasks().stream().anyMatch(task -> task.steps().getFirst().type().equals("equip_item") && task.status() == CompanionTaskQueue.Status.COMPLETED)
+                    && companion.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "The helmet is not on: " + link.tasks());
+            h.assertTrue(link.tasks().stream().anyMatch(task -> task.steps().getFirst().type().equals("stop") && task.status() == CompanionTaskQueue.Status.COMPLETED), "The stop was dropped for the order after it: " + link.tasks());
+            h.assertTrue(CompanionAgenda.goal(server, companion.getOwnerId()).state() == CompanionAgenda.State.HELD, "The goal comes back by itself after a «стоп»: " + CompanionAgenda.goal(server, companion.getOwnerId()).state());
+            h.assertTrue(h.getTick() - stopped[0] >= 40, "Whether he digs on");
+            h.assertTrue(dig.isDone() && stones(h) == stopped[1] && stopped[1] >= 3, "He digs on after the stop: " + stopped[1] + " stones, then " + stones(h));
+            link.close();
+        });
+    }
+
+    private static int stones(GameTestHelper h) {
+        int left = 0;
+        for (int z = 6; z < 14; z++) if (h.getBlockState(new BlockPos(9, 1, z)).is(Blocks.STONE)) left++;
+        return left;
+    }
+
+    /** A direct order as the chat takes it: one that replaces the plans drops them first (CompanionChatScreen, CompanionActionExecutor). */
+    private static void ordered(CompanionParkLink link, CompanionPlanGenerations plans, String phrase) {
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        List<PlannedAction> plan = CompanionLocalCommands.actions(command);
+        if (CompanionLocalCommands.cancelsPlans(command)) link.interrupt(plan, () -> { plans.incrementAndGet(); link.cancelAll(false); });
+        long generation = plans.get();
+        link.submit(plan, "gametest-after-stop", () -> generation != plans.get());
     }
 
     private static void secondAnswer(GameTestHelper h, CompanionEntity companion, List<PlannedAction> second, BooleanSupplier secondDone) {

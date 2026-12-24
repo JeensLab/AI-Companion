@@ -124,6 +124,16 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /**
+     * The order said in one breath after a «стоп» goes on when the stop is carried out: at once, an order that replaces the plans would drop the stop
+     * before it reached the server. Not after a newer order or in another world.
+     */
+    static void afterStop(Runnable next) {
+        long generation = planGeneration.get();
+        var client = Minecraft.getInstance();
+        // Queued once more on the client: his answer to the stop comes from the same completion and is said first.
+        link.stopped().whenComplete((report, error) -> client.execute(() -> client.tell(() -> { if (generation == planGeneration.get()) next.run(); })));
+    }
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
     static String interrupt(List<PlannedAction> actions, String trace, String reason) {
         return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));

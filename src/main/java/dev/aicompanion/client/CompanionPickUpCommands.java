@@ -124,6 +124,11 @@ public final class CompanionPickUpCommands {
                 + "Что из этого он имел в виду? Ответь только одним id из списка, без пояснений и без другого текста.";
     }
 
+    /** «Курица (2), Гнилая плоть (1)»: what lies here, in the names the game shows the player. */
+    static String lying(List<CompanionPickUp.Drop> drops) {
+        return String.join(", ", drops.stream().map(drop -> drop.name() + " (" + drop.count() + ")").toList());
+    }
+
     /** The action for the model's answer: only a drop of the list, or null when it named none of them. */
     public static PlannedAction chosen(Ask ask, List<CompanionPickUp.Drop> drops, String answer) {
         if (answer == null || answer.isBlank()) return null;

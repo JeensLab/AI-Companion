@@ -90,6 +90,7 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
+        if (stopThenOrder(text, trace, sampleInHand(), aimedBlock(), CompanionActionExecutor.askedNow())) return;
         // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
         boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
         if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
@@ -505,7 +506,7 @@ public final class CompanionChatScreen extends Screen {
             if (answerDropped(sent, promised, text, trace)) return;
             PlannedAction action = error == null ? CompanionPickUpCommands.chosen(ask, drops, answer) : null;
             if (action == null) {
-                String line = "Не понял, что подобрать: «" + ask.noun() + "». Лежит рядом: " + lying(drops) + ".";
+                String line = "Не понял, что подобрать: «" + ask.noun() + "». Лежит рядом: " + CompanionPickUpCommands.lying(drops) + ".";
                 OpenRouterClient.recordLocalExchange(text, line);
                 addVoiceReply(line, trace, "local_pickup_meaning");
                 return;
@@ -522,16 +523,6 @@ public final class CompanionChatScreen extends Screen {
         var found = minecraft.level.getEntitiesOfClass(CompanionEntity.class, minecraft.player.getBoundingBox().inflate(128.0D),
                 entity -> minecraft.player.getUUID().equals(entity.getOwnerId()));
         return found.isEmpty() ? null : found.getFirst();
-    }
-
-    /** «Курица (2), Гнилая плоть (1)»: what lies here, in the names the game shows the player. */
-    private static String lying(List<CompanionPickUp.Drop> drops) {
-        StringBuilder line = new StringBuilder();
-        for (CompanionPickUp.Drop drop : drops) {
-            if (line.length() > 0) line.append(", ");
-            line.append(drop.name()).append(" (").append(drop.count()).append(')');
-        }
-        return line.toString();
     }
 
     /** The model's plan for a «подбери» phrase was rejected: the pickup is taken locally, with its own honest answer. */
@@ -599,7 +590,7 @@ public final class CompanionChatScreen extends Screen {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
-                sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
+                if (!stopThenOrder(text, trace, sample, aimed, askedAt)) sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
             }
         }));
     }
@@ -670,6 +661,15 @@ public final class CompanionChatScreen extends Screen {
         CompanionActionExecutor.execute(actions, generation, trace).whenComplete((report, error) -> Minecraft.getInstance().execute(() -> {
             if (generation == CompanionActionExecutor.currentPlanGeneration()) finishActions(actions, report, error, true, trace);
         }));
+        return true;
+    }
+
+    /** «Стоп. А теперь добудь камень»: he stops as at the bare word, and once he has, the order goes on as the next phrase; its line is in the chat already. */
+    private static boolean stopThenOrder(String text, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
+        var said = CompanionAfterStop.split(text, companionName());
+        if (said == null) return false;
+        sendVoiceMessage(said.stop(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths);
+        CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
         return true;
     }
 

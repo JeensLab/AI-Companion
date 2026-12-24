@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionIdentity;
+import dev.aicompanion.client.CompanionAfterStop;
 import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlaceSpeech;
@@ -168,6 +169,53 @@ public final class CompanionWholePhraseTests {
         for (String said : List.of("добудь ресурсы", "Олег, собери мне ещё ресурсов, пожалуйста", "ну накопай каких-нибудь ресурсов", "надо собрать ресурсы", "собери!"))
             if (!CompanionWorkCommands.asksToCollectWithoutItem(said, "Олег") || CompanionLocalCommands.route(said, "Олег") != null) wrong.add(said);
         h.assertTrue(wrong.isEmpty(), "Asked back wrongly, or not asked: " + wrong);
+        h.succeed();
+    }
+
+    /** «Стоп. А теперь добудь камень, создай печь» (stream of 20.12): what is asked after the stop goes on as the next phrase, to its command or to the model. */
+    @GameTest(template = "empty")
+    public static void anOrderAfterAStopIsHeard(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String[] row : new String[][]{
+                // {phrase, the order after the stop, its command or null for the model}
+                {"Олег стоп. А теперь добудь камень, создай печь", "добудь камень, создай печь", null}, {"стоп. А теперь добудь 5 камня", "добудь 5 камня", "companion work gather_stone 5 resources"},
+                {"стоп а теперь добудь камень", "добудь камень", "companion work gather_stone 8 resources"}, {"Стоп, теперь иди за мной", "иди за мной", "companion follow"},
+                {"Стоп, лучше построй дом", "построй дом", "companion work build_house 1 resources"}, {"Остановись, а потом сделай меч", "потом сделай меч", null},
+                {"Олег, стоп! Олег, надень шлем", "Олег, надень шлем", "companion equip helmet head"}, {"СТОП. ТЕПЕРЬ СНИМИ ШЛЕМ", "СНИМИ ШЛЕМ", "companion unequip head"},
+                {"Отмена. Принеси воды", "Принеси воды", "companion work obtain_item 1 minecraft:water_bucket give"}, {"Хватит копать, теперь защищай меня", "защищай меня", "companion guard"},
+                {"Стоп. Хватит. Иди ко мне!", "Иди ко мне!", "companion summon"}, {"Положи топор. Возьми кирку", "Возьми кирку", "companion equip pickaxe mainhand"},
+                {"Стоп! Копай камень, пока не скажу стоп", "Копай камень, пока не скажу стоп", null}, {"Стоп. Добудь камень. Потом сделай печь", "Добудь камень. Потом сделай печь", null},
+                {"Стоп. Ты что делаешь? Иди сюда", "Иди сюда", null}, {"Стоп. Не копай тут, иди сюда", "Не копай тут, иди сюда", null},
+                {"Стоп. Я сказал, камень добудь, а не дерево", "Я сказал, камень добудь, а не дерево", null}, {"Стоп. Мне пять досок сделай", "Мне пять досок сделай", null},
+                {"Стоп, а теперь давай построим дом", "давай построим дом", null}, {"Стоп. Теперь надо добыть железо", "надо добыть железо", null},
+                {"Стоп. А теперь можешь принести воды?", "можешь принести воды?", null}, {"Стоп. Дай мне кирку", "Дай мне кирку", null},
+                {"Стоп. Жди меня здесь", "Жди меня здесь", "companion stay"}, {"Стоп. Займись делом", "Займись делом", "companion autonomy on"},
+                {"Копай. Стоп. Копай. Теперь стоп. А теперь иди за мной", "иди за мной", "companion follow"}}) {
+            var said = CompanionAfterStop.split(row[0], "Олег");
+            if (said == null || !said.order().equals(row[1]) || !Objects.equals(CompanionLocalCommands.route(said.order(), "Олег"), row[2])
+                    || !"companion stop".equals(CompanionLocalCommands.route(said.stop(), "Олег"))) wrong.add(row[0] + " → " + said);
+        }
+        h.assertTrue(wrong.isEmpty(), "The order after the stop is lost or not the one said: " + wrong);
+        h.succeed();
+    }
+
+    /** With no clear order in the words after it a «стоп» only stops; and a phrase that is no «стоп» is not cut in two. */
+    @GameTest(template = "empty")
+    public static void aStopInDoubtOnlyStops(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String said : List.of("стоп", "Олег, стоп!", "Стоп. Стоп. Стоп.", "стоп, не копай", "Стоп. Не копай", "остановись, хватит", "Остановись. Хватит.", "стоп, ты что делаешь",
+                "Стоп. Ты что делаешь?", "Стоп. А почему ты дальше не слушаешь?", "Стоп. Куда ты копаешь?", "Стоп. Стой!", "Стоп. Подожди, дай подумать", "Стоп. Дай я сам",
+                "Стоп. Дай мне пару минут", "Стоп. Больше не копай", "Стоп. Не надо ничего строить", "Стоп, лучше не надо", "Стоп. Теперь не копай здесь", "Стоп. Перестань строить",
+                "Стоп. Потом докопаешь", "Стоп, потом продолжим", "Стоп. Продолжай", "Стоп. Теперь моя очередь копать", "Стоп. Теперь я буду строить", "Стоп. Давай я буду копать",
+                "Стоп. Теперь надо подумать", "Стоп. Давай поговорим", "Стоп. Надо было копать там", "Стоп. Кто сказал копай?", "Стоп. Я не говорил копай", "Стоп. Мы пошли не туда",
+                "Стоп. Ты построил криво", "Стоп. Как построить дом?", "Стоп. Лучше бы ты копал", "Стоп. Сделай паузу", "Стоп. Брось это", "Стоп. Держись", "Стоп. Спасибо", "Стоп. Тут крипер!",
+                // The last word is a stop again, and a comma alone parts no new order from it.
+                "Стоп. Копай. Стоп!", "Стоп. Построй дом. Отмена", "Стоп. А теперь хватит копать", "Добудь камень, стоп", "Стоп, добудь камень"))
+            if (CompanionAfterStop.split(said, "Олег") != null || !"companion stop".equals(CompanionLocalCommands.route(said, "Олег"))) wrong.add(said + " → " + CompanionAfterStop.split(said, "Олег"));
+        for (String said : List.of("Добудь камень. А теперь построй дом", "копай, пока не скажу стоп. Потом построй дом", "Веди на север, пока не скажу стоп. Потом иди домой",
+                "Отмени цель. Построй дом", "Не останавливайся. Копай дальше", "иди сюда, теперь стой"))
+            if (CompanionAfterStop.split(said, "Олег") != null) wrong.add(said + " → " + CompanionAfterStop.split(said, "Олег"));
+        h.assertTrue(wrong.isEmpty(), "Taken for a stop and a new order: " + wrong);
         h.succeed();
     }
 
