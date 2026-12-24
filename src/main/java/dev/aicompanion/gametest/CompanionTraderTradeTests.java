@@ -19,6 +19,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static dev.aicompanion.gametest.CompanionTraderTests.GROUND;
@@ -362,7 +364,8 @@ public final class CompanionTraderTradeTests {
     public static void theConsentForAFreshVillagerIsThePlayersOwnYes(GameTestHelper h) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"trade_items\",\"item\":\"arrow\",\"consent\":true}]"));
         var decoded = new dev.aicompanion.client.CompanionReply("Ага, схожу обменяюсь.", plan);
-        for (String asked : new String[]{"купи стрел у лучника", "нет, не надо", "да не, не меняй"}) {
+        for (String asked : new String[]{"купи стрел у лучника", "нет, не надо", "да не, не меняй", "Олег, купи стрел", "Олег, нет", "Олег, не меняй", "иди купи стрел",
+                "давай купим стрел", "Олег, давай купим стрел у лучника", "Олег, можно купить стрел?", "хорошо бы купить стрел", "да ладно", "ладно, потом"}) {
             var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(asked, decoded).actions().getFirst().item());
             h.assertTrue(order != null && !order.consent(), "Consent kept on «" + asked + "»: " + order);
         }
@@ -370,6 +373,21 @@ public final class CompanionTraderTradeTests {
             var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(yes, decoded).actions().getFirst().item());
             h.assertTrue(order != null && order.consent() && order.get().equals("minecraft:arrow"), "Consent dropped on «" + yes + "»: " + order);
         }
+        h.succeed();
+    }
+
+    /** The ordinary chat reaches him only with his name in the line: «Олег, да» to «Меняем?» was no yes, and he asked the same again and again. */
+    @GameTest(template = "empty")
+    public static void aYesToAFreshVillagerIsHeardWithHisNameToo(GameTestHelper h) {
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"trade_items\",\"item\":\"arrow\",\"consent\":true}]"));
+        var decoded = new dev.aicompanion.client.CompanionReply("Ага, схожу обменяюсь.", plan);
+        List<String> lost = new ArrayList<>();
+        for (String yes : new String[]{"Олег, да", "Олег да", "Да, Олег!", "Олег, давай", "давай, Олег", "Олег, меняй", "ну давай", "ну да", "ладно", "договорились",
+                "Давай, купи!", "ладно, меняйся", "Олег, ну хорошо, меняем", "да, купи стрел"}) {
+            var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(yes, decoded).actions().getFirst().item());
+            if (order == null || !order.consent()) lost.add(yes);
+        }
+        h.assertTrue(lost.isEmpty(), "No yes to him: " + lost);
         h.succeed();
     }
 

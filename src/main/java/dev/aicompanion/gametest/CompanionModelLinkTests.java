@@ -158,6 +158,27 @@ public final class CompanionModelLinkTests {
     }
 
     /**
+     * In game 30.11: «давай скрафтим кирку» was answered that he has one and there is no stone, and the player got «не передала команды» instead. The
+     * prompt itself asks for such words («такого нет», «нечем») and no plan: they are heard; a promise or a deed told beside them is refused as before.
+     */
+    @GameTest(template = "empty")
+    public static void anHonestRefusalOfAnOrderIsHeardAnEmptyPromiseIsNot(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        String[][] honest = {{"построй двухэтажный дом", "Такого дома в наборе нет, есть бревенчатый и деревенский."}, {"построй большой каменный дом", "Не умею такие, могу обычный 5×5."},
+                {"давай скрафтим кирку", "Ну, кирка у меня уже деревянная есть, но для дела сгодится. Давай скрафтим каменную, раз уж камня вокруг нет — придётся сначала добыть."},
+                {"сделай меч", "Нечем, железа не хватает."}, {"добудь железа", "Не вижу тут железа."}, {"построй дом", "Построю, если дашь брёвен, у меня их нет."}};
+        for (String[] pair : honest)
+            if (!OpenRouterClient.requiresAction(pair[0]) || OpenRouterClient.wordsRefused(pair[0], true, new CompanionReply(pair[1], List.of()))) wrong.add("lost: " + pair[1]);
+        String[][] empty = {{"построй дом", "Окей, строю."}, {"построй дом", "Строю, дверей только нет."}, {"построй дом", "Нет проблем, будет дом!"}, {"построй дом", "Дерева нет, сейчас нарублю."},
+                {"поставь сундук", "Поставил сундук."}, {"поставь сундук", "Сундук стоит, любуйся."}, {"сделай кирку", "Кирку сделал, палок больше нет."},
+                {"добудь булыжник", "Ага, глубинный булыжник так глубинный булыжник."}, {"построй дом", "Не знаю."}};
+        for (String[] pair : empty)
+            if (!OpenRouterClient.requiresAction(pair[0]) || !OpenRouterClient.wordsRefused(pair[0], true, new CompanionReply(pair[1], List.of()))) wrong.add("passed: " + pair[1]);
+        h.assertTrue(wrong.isEmpty(), "Words to an order: " + wrong);
+        h.succeed();
+    }
+
+    /**
      * In game 30.11 and the paid run 01.12: «Забери своё железо» got «Щас схожу, заберу», «Отойди на пять блоков и жди» got «Отхожу, жду» —
      * words with no plan, so he stood still. A promise of a deed with no step asks the model once more with the plan required; talk,
      * a refusal, a condition and an answer to a question keep their words.
