@@ -112,7 +112,7 @@ final class CompanionHouseMaterials {
      * carries and the trees he would cut within his search, is replaced by the species he has most of, the same for every part. A leftover (three
      * planks, a sapling, one small tree) decides nothing. A species whose round came back empty counts as having no trees. Once a block of wood
      * stands the choice is kept.
-     * ponytail: all is counted in planks, a part that is no log as one. Ceiling: a wood that covers the count by a hair may fall a few stairs
+     * ponytail: all is counted in planks, a part that is no log as one, and a door as the six its craft takes. Ceiling: a wood that covers the count by a hair may fall a few stairs
      * short, which the player is told as ever. Upgrade: ask the recipes.
      */
     void chooseWoods(ServerLevel level, List<CompanionTemplates.Cell> cells) {
@@ -123,7 +123,7 @@ final class CompanionHouseMaterials {
         for (var cell : cells) {
             String path = BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).getPath(), wood = species(path);
             if (wood == null) continue;
-            need.merge(wood, cell.state().is(BlockTags.LOGS) ? LOG_PLANKS : 1, Integer::sum);
+            need.merge(wood, cell.state().is(BlockTags.LOGS) ? LOG_PLANKS : planks(path), Integer::sum);
             parts.add(path.replace(wood, ""));
         }
         List<ItemStack> carried = bag();
@@ -131,7 +131,7 @@ final class CompanionHouseMaterials {
         for (ItemStack stack : carried) {
             String path = path(stack.getItem()), wood = species(path);
             if (wood != null && (stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS) || parts.contains(path.replace(wood, ""))))
-                have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? LOG_PLANKS : 1), Integer::sum);
+                have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? LOG_PLANKS : planks(path)), Integer::sum);
         }
         String best = null;
         int most = 0;
@@ -146,6 +146,8 @@ final class CompanionHouseMaterials {
             if (amount < Math.min(wanted.getValue(), MAX_LOGS * LOG_PLANKS) && amount < most) woods.put(wanted.getKey(), best);
         }
     }
+
+    private static int planks(String part) { return part.endsWith("_door") ? 6 : 1; }
 
     /**
      * How many logs of the species the gathering would cut within his search (at most {@link #MAX_LOGS}): not a player's log walls or the logs of the

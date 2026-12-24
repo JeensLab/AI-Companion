@@ -62,11 +62,12 @@ public final class CompanionHousePlaceTests {
         for (int x = 2; x < 32; x += 5) for (int z : new int[]{2, 25, 30}) tree(h, x, z, "spruce", 4);
     }
     /** What stands in place of the oak of the log house with these things in his bag; "oak" when it stays. */
-    private static String woodWith(GameTestHelper h, CompanionEntity oleg, List<ItemStack> bag) {
+    private static String woodWith(GameTestHelper h, CompanionEntity oleg, List<ItemStack> bag) { return woodWith(h, oleg, bag, LOG_HOUSE, "oak"); }
+    private static String woodWith(GameTestHelper h, CompanionEntity oleg, List<ItemStack> bag, String house, String wanted) {
         for (int slot = 0; slot < oleg.getContainerSize() - 2; slot++) oleg.setItem(slot, slot < bag.size() ? bag.get(slot).copy() : ItemStack.EMPTY);
         var materials = new CompanionHouseMaterials(oleg);
-        materials.chooseWoods(h.getLevel(), CompanionTemplates.load(h.getLevel(), CompanionVillageBuildings.find(LOG_HOUSE), Rotation.NONE).cells());
-        return materials.save().contains("oak") ? materials.save().getString("oak") : "oak";
+        materials.chooseWoods(h.getLevel(), CompanionTemplates.load(h.getLevel(), CompanionVillageBuildings.find(house), Rotation.NONE).cells());
+        return materials.save().contains(wanted) ? materials.save().getString(wanted) : wanted;
     }
 
     /**
@@ -96,6 +97,18 @@ public final class CompanionHousePlaceTests {
         h.assertTrue(woodWith(h, oleg, planks).equals("spruce"), "Three oak planks decided the wood of the house");
         tree(h, 24, 14, "oak", 5);
         h.assertTrue(woodWith(h, oleg, List.of()).equals("spruce"), "One small oak decided the wood of the house");
+        h.succeed();
+    }
+
+    /** The starter home is of oak but for its one spruce door, and a door takes six planks: with fewer left in his bag he makes it of the oak that grows here. */
+    @GameTest(template = "tall_tree")
+    public static void aLeftoverTooSmallForADoorDoesNotKeepItsWood(GameTestHelper h) {
+        CompanionEntity oleg = arena(h);
+        for (int x = 2; x < 32; x += 5) for (int z : new int[]{2, 25, 30}) tree(h, x, z, "oak", 4);
+        for (int count : new int[]{0, 1, 5, 6}) h.assertTrue(woodWith(h, oleg, List.of(new ItemStack(Items.SPRUCE_PLANKS, count)), "стартовый дом", "spruce").equals(count < 6 ? "oak" : "spruce"),
+                count + " spruce planks in the bag: the door is of the wrong wood");
+        h.assertTrue(woodWith(h, oleg, List.of(new ItemStack(Items.SPRUCE_LOG)), "стартовый дом", "spruce").equals("oak"), "One spruce log is no door");
+        h.assertTrue(woodWith(h, oleg, List.of(new ItemStack(Items.SPRUCE_DOOR)), "стартовый дом", "spruce").equals("spruce"), "He has the very door and makes another");
         h.succeed();
     }
 
