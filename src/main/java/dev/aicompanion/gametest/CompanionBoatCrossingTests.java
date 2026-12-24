@@ -942,7 +942,7 @@ public final class CompanionBoatCrossingTests {
         scene.lookAt(new Vec3(45.5, 2.86, 10.5));
         String save = CompanionLocalCommands.route("Поставь метку «дальний причал» по прицелу", "Олег");
         h.assertTrue("companion place point дальний причал".equals(save), "The mark command was not recognized: " + save);
-        var marker = CompanionMarkerBoard.addPointed(scene.player, "дальний причал", "auto");
+        var marker = CompanionMarkerBoard.addPointed(scene.player, "дальний причал");
         h.assertTrue(marker.place() != null && marker.place().x() - h.absolutePos(BlockPos.ZERO).getX() >= 38,
                 "The marker was saved at the player rather than at the aiming point: " + marker.message());
         Boat boat = h.spawn(EntityType.BOAT, new Vec3(8.5, 2.75, 10.5));
