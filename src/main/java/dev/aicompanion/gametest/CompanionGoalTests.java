@@ -187,6 +187,20 @@ public final class CompanionGoalTests {
         });
     }
 
+    /** An order that stands still holds up every long goal: the refusal and a «продолжай» with no tries left both say how to let go of it, and the refusal promises nothing. */
+    @GameTest(template="tall_tree",timeoutTicks=650)
+    public static void aStandingOrderSaysHowToLetGoOfIt(GameTestHelper h) {
+        var f=fixture(h); for(int i=0;i<f.c.getContainerSize();i++) f.c.setItem(i,new ItemStack(Items.BEDROCK,64));
+        f.start();h.succeedWhen(()->{
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED,"The order does not stand: "+f.c.goals().status());
+            var refused=CompanionEvents.executeAction(f.p,"pursue_goal","gear_up",1);
+            h.assertTrue(refused.status()==CompanionActionResult.Status.BLOCKED && refused.message().contains("отмени цель") && !refused.message().contains("возьмусь"),"The refusal over a standing order: "+refused.message());
+            var resumed=CompanionEvents.executeAction(f.p,"goal_resume","",1);
+            h.assertTrue(f.c.goals().failures()==3,"Tries left after "+f.c.goals().failures());
+            h.assertTrue(!resumed.success() && resumed.message().contains("отмени цель"),"«Продолжай» with no tries left: "+resumed.message());
+        });
+    }
+
     @GameTest(template="tall_tree",timeoutTicks=2800)
     public static void unreachableDeliveryNeverLosesOrDuplicatesPicks(GameTestHelper h) {
         var f=fixture(h); picks(f);
