@@ -12,7 +12,7 @@ import java.util.Set;
 public final class CompanionEatCommands {
     private static final Set<String> VERBS = Set.of("поешь", "съешь", "перекуси", "похавай", "покушай");
     /** Words that only soften or address the request; any other word makes it more than a bare «поешь». */
-    private static final Set<String> FILLERS = Set.of("пожалуйста", "пожалуста", "плиз", "ну", "эй", "давай", "ка", "бро", "братан", "друг", "дружище", "быстро", "быстрее",
+    static final Set<String> FILLERS = Set.of("пожалуйста", "пожалуста", "плиз", "ну", "эй", "давай", "ка", "бро", "братан", "друг", "дружище", "быстро", "быстрее",
             "скорее", "уже", "сейчас", "что", "чего", "нибудь", "то", "хоть", "немного", "чуть", "чутка", "сам");
     /** Right after the verb these make it a thing eaten, not a meal: «съешь его». */
     private static final Set<String> OBJECTS = Set.of("его", "ее", "их", "это", "этого", "эту", "этот", "эти", "тебя");
