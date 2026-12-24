@@ -206,6 +206,8 @@ final class CompanionCover extends Goal {
     /** His bow takes it, his blade reaches it (from the eyes, as far as a block's width: a blaze three blocks over his head is not), or his way leads to it. */
     private boolean reaches(LivingEntity from) {
         if (c.archery.wouldShoot(from) || c.isWithinMeleeAttackRange(from)) return true;
+        // Resting after a retreat he hides from one he could walk to as well: he goes for it only where nothing hides him (CompanionExpeditionFight.metAtRest).
+        if (c.work.expedition.fight.resting()) return false;
         long now = c.level().getGameTime();
         Beyond known = beyond.get(from);
         if (known != null && now < known.until && from.blockPosition().distSqr(known.at) <= BEYOND_SHIFT) return false;
@@ -242,7 +244,8 @@ final class CompanionCover extends Goal {
     private Set<BlockPos> scan(ServerLevel level, List<LivingEntity> from, List<Vec3> eyes, BlockPos at) {
         List<BlockPos> standable = new ArrayList<>();
         for (BlockPos cell : BlockPos.betweenClosed(at.offset(-ACROSS, -UPDOWN, -ACROSS), at.offset(ACROSS, UPDOWN, ACROSS)))
-            if (CompanionExtinguish.standable(level, cell)) standable.add(cell.immutable());
+            // Not below the plug over his stairs: the first steps past it are open to the sky and hide him, but they are the mine he has shut himself out of (ticket 159).
+            if (CompanionExtinguish.standable(level, cell) && !CompanionExpeditionRetreat.shutOut(c, cell)) standable.add(cell.immutable());
         standable.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         // The cells on his side of the walls first: the hidden cells nearest to him may be a pocket under the floor or a ledge beyond a wall,
         // and the way is searched to the nearest few only. Not found there (a way by a ladder, a long drop, a door), all of them are tried.

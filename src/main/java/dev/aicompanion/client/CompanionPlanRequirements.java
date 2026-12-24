@@ -91,8 +91,8 @@ public final class CompanionPlanRequirements {
         String objects = placementObjects(text);
         for (String[] block : new String[][]{{"сундук", "minecraft:chest"}, {"печ", "minecraft:furnace"}, {"верстак", "minecraft:crafting_table"}}) {
             if (objects.contains(block[0]) && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
-                int beforeStorage = 0;
-                while (beforeStorage < result.size() && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
+                int beforeStorage = 0, end = endOf(result);
+                while (beforeStorage < end && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
                 result.add(beforeStorage, new PlannedAction("place_block", 0, 1, block[1], "auto", location));
             }
         }
@@ -100,12 +100,17 @@ public final class CompanionPlanRequirements {
             String filter = text.matches("(?sU).*\\b(все|свои)\\b.*") ? "all" : "resources";
             result.removeIf(step -> step.type().equals("store_items") && !CompanionContainers.NAMEABLE.contains(step.location()));
             if (result.stream().noneMatch(step -> step.type().equals("store_items")))
-                result.add(new PlannedAction("store_items", 0, 1, filter, "auto", location));
+                result.add(endOf(result), new PlannedAction("store_items", 0, 1, filter, "auto", location));
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");
         // A repeat the model asked for survives the rewritten wording: the same count, spoken with the new steps.
         if (result.equals(decoded.actions())) return decoded;
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
+    }
+
+    /** Where a step the wording adds goes: at the end, but before the walk into a portal, which any later order would stop. */
+    private static int endOf(List<PlannedAction> steps) {
+        return !steps.isEmpty() && "enter_portal".equals(steps.getLast().type()) ? steps.size() - 1 : steps.size();
     }
 
     private static CompanionReply protectPetTrip(String text, CompanionReply decoded) {
@@ -173,7 +178,7 @@ public final class CompanionPlanRequirements {
             int made = java.util.stream.IntStream.range(0, result.size()).filter(at -> result.get(at).type().equals("craft_item") && result.get(at).item().equals(item)).max().orElse(-1);
             // «Сделай мне меч и отдай всё»: the sword goes with the whole bag given after it, not by a step of its own that finds nothing left.
             if (result.stream().noneMatch(step -> step.type().equals("give_items") && (step.item().equals(item) || "all".equals(step.item()) && result.indexOf(step) > made)))
-                result.add(new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
+                result.add(endOf(result), new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
         }
         if (result.equals(decoded.actions())) return decoded;
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");

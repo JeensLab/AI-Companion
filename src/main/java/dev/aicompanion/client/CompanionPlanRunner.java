@@ -43,6 +43,8 @@ public final class CompanionPlanRunner {
     public static final Set<String> WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
             "build_house", "craft_item", "place_block", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
+    /** Whether a plan of this one step is put aside whole for a call of the model's plan: work, but not a dig that puts itself aside (CompanionParkedOrder). */
+    static boolean keptAlone(String type) { return isWork(type) && !GATHER.contains(type) && !"mine_ore".equals(type); }
     private static final Set<String> GATHER = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone");
     /** Steps that may run while a parked batch cooks, unless they produce its input (CompanionParkHold decides that). */
     private static final Set<String> RUN_AHEAD = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone", "mine_ore", "hunt_animals");
@@ -92,15 +94,23 @@ public final class CompanionPlanRunner {
     public record Expansion(List<PlannedAction> steps, String refusal) { }
     /** busy: an earlier order is still finishing. progress: physical pickups for gather steps, -1 if not measured. */
     public record State(boolean busy, int progress) { }
-    /** started: the server accepted the order, so the result comes from real work. */
-    public record Attempt(CompanionActionResult result, boolean started) { }
+    /**
+     * started: the server accepted the order, so the result comes from real work. goesOn: the work a «подбери» fell back on; its failure
+     * does not stop the plan, but the order is not done.
+     */
+    public record Attempt(CompanionActionResult result, boolean started, boolean goesOn) {
+        public Attempt(CompanionActionResult result, boolean started) { this(result, started, false); }
+    }
     public enum Decision { CONTINUE, RETRY, STOP, PARK }
     public record Verdict(Decision decision, PlannedAction retry, String reason) { }
     /**
      * cancelled: the plan ended by its own cancel, not by what the steps did. rest: what a cancel left of a plan of several steps (from
      * the first one not confirmed done), for an urgent order to put aside; empty otherwise.
      */
-    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest) { }
+    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest, boolean failed) {
+        /** Whether the order is done, for the task list: never read from the words of the report. */
+        public boolean completed() { return !failed && !cancelled; }
+    }
 
     private CompanionPlanRunner() { }
 
@@ -113,6 +123,7 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
+        if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
@@ -348,6 +359,7 @@ public final class CompanionPlanRunner {
             }
             return switch (verdict.decision()) {
                 case CONTINUE -> {
+                    run.failed |= attempt.goesOn() && !result.success();
                     run.reports.add(result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
@@ -374,6 +386,7 @@ public final class CompanionPlanRunner {
                         // Stopped by something else than the plan's own cancel: nobody collects the batch for this report, so it names it.
                         if (run.pending != null && cancelledStop && !port.cancelled()) leftInFurnace(run);
                         run.cancelled |= cancelledStop;
+                        run.failed = true;
                         run.reports.add("План остановлен: " + result.message());
                         return index + 1;
                     });
@@ -467,6 +480,7 @@ public final class CompanionPlanRunner {
                     "continuePlan", goesOn, "decision", verdict.decision(), "reason", verdict.reason(), "status", result.status(),
                     "message", result.message(), "progressBefore", pending.before.progress(), "progressAfter", now.progress(), "completionCheck", "engine_result");
             run.reports.set(pending.slot, goesOn || planStopped ? result.message() : "План остановлен: " + result.message());
+            run.failed |= !goesOn;
             if (!goesOn && "cancelled".equals(verdict.reason())) run.cancelled = true;
             return goesOn;
         }));
@@ -590,6 +604,7 @@ public final class CompanionPlanRunner {
         if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning))) why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
         if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
+        run.failed = true;
         run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
         return step(run, from, goesOn ? run.plan.get(from) : null, false);
     }
@@ -686,6 +701,8 @@ public final class CompanionPlanRunner {
         /** «Всё» smelts of this plan that found nothing of theirs carried. */
         int absent;
         boolean cancelled;
+        /** A step stopped the plan, a part was given up or a fallback work failed: set where the report is told so. */
+        boolean failed;
         /** The obtain_item being run, where its unfinished steps end in the plan, and what the replan after the last step must know. */
         PlannedAction obtain;
         /** The lines of a leaf order's partial gathers, kept for the report in case the replan gives the order up. */
@@ -738,7 +755,7 @@ public final class CompanionPlanRunner {
             List<String> lines = new ArrayList<>(reports.stream().filter(Objects::nonNull).toList());
             if (!skipped.isEmpty()) CompanionDiagnostics.event(port.trace(), "step_skipped", "actions", skipped, "reason", "previous_step_failed");
             if (!skipped.isEmpty()) lines.add(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(skipped));
-            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of());
+            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed);
         }
     }
 }

@@ -100,6 +100,7 @@ public final class CompanionPlanCodec {
         }
         if (actions.size() > MAX_STEPS) throw invalid();
         requireStandalone(actions);
+        requirePortalLast(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
         String decent = CompanionDecency.clean(reply);
