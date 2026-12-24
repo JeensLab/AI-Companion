@@ -8,6 +8,8 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.TrapDoorBlock;
@@ -185,6 +187,48 @@ public final class CompanionWalkJamTests {
         for (int x = 8; x <= 12; x++) for (int z = MIDDLE - 2; z <= MIDDLE + 2; z++) fire(h, x, z);
         CompanionEntity c = comes(h, 10, 24);
         h.runAtTickTime(60, () -> h.assertTrue(!c.getInBlockState().is(Blocks.FIRE), "Still in the fire, at " + at(h, c)));
+    }
+
+    /** An empty cart still rolling picks him up beside the player: when the player walks off, he gets out and follows on foot. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void leavesAnEmptyCartThatPickedHimUp(GameTestHelper h) {
+        lane(h, 13);
+        AbstractMinecart cart = cart(h, 6);
+        CompanionEntity c = spawn(h, 8);
+        ServerPlayer player = stands(h, c, 10);
+        c.setFollowing(true);
+        cart.setDeltaMovement(.3, 0, 0);
+        boolean[] seated = {false};
+        h.onEachTick(() -> {
+            if (seated[0] || c.getVehicle() != cart) return;
+            seated[0] = true;
+            put(h, player, new Vec3(6.5, FEET, 2.5));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(seated[0], "The cart did not pick him up");
+            h.assertTrue(!c.isPassenger() && c.distanceToSqr(player) <= 20, "Sits in the cart or did not come: " + c.getVehicle() + ", at " + at(h, c));
+        });
+    }
+
+    /** The player rides a cart of his own ahead of him on the same line: he keeps his seat, however far that is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void keepsHisSeatInACartWhileThePlayerRidesOne(GameTestHelper h) {
+        lane(h, 1);
+        CompanionEntity c = spawn(h, 6);
+        ServerPlayer player = stands(h, c, 24);
+        c.setFollowing(true);
+        player.startRiding(cart(h, 24));
+        h.assertTrue(c.startRiding(cart(h, 6)), "Not seated in the cart");
+        h.onEachTick(() -> {
+            h.assertTrue(c.isPassenger(), "Got out of the cart, the player riding his own, at " + at(h, c));
+            if (h.getTick() >= 100) h.succeed();
+        });
+    }
+
+    /** A cart at rest on a line of rails along the lane. */
+    private static AbstractMinecart cart(GameTestHelper h, int x) {
+        for (int i = 2; i <= 28; i++) h.setBlock(new BlockPos(i, FEET, MIDDLE), Blocks.RAIL);
+        return h.spawn(EntityType.MINECART, new BlockPos(x, FEET, MIDDLE));
     }
 
     /** Bedrock with a lane from x 2 to x 28 cut in it, four high and so many blocks to each side of the middle. */
