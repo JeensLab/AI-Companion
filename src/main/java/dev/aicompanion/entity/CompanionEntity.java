@@ -1021,7 +1021,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
         if (level().getGameTime() - at > REPEAT_WINDOW) return false;
         return java.util.stream.Stream.concat(java.util.stream.Stream.of(getMainHandItem(), getOffhandItem()), companionInventory.stream())
-                .anyMatch(stack -> stack.is(item) && !(unused && stack.isDamaged()));
+                .anyMatch(stack -> stack.is(item) && !(unused && (stack.isDamaged() || placement.another(stack))));
     }
     public int carriedCount(String item) { return bag.carriedCount(item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }

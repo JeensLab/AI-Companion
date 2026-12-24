@@ -99,15 +99,16 @@ final class CompanionHandOver {
     }
 
     /**
-     * The order the gift is counted off in: the whole and plain ones first, so the new tool goes and his own worn one stays. The hands are
-     * last, but not for a tool he has just made: the craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
+     * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
+     * enchantment or things inside last (CompanionPlacement.another). The hands are after the bag, but not for a tool he has just made: the
+     * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
      */
     private int[] giftOrder() {
         int size = w.owner.getContainerSize();
         return java.util.stream.IntStream.range(0, giftSlots()).boxed().sorted(java.util.Comparator.comparingInt(index -> {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            if (index >= size && !justMade(stack)) return Integer.MAX_VALUE;
-            return stack.getDamageValue() + (stack.isEnchanted() ? 1 << 20 : 0);
+            if (!giftMatches(stack) || index >= size && !justMade(stack)) return Integer.MAX_VALUE;
+            return stack.getDamageValue() + (w.owner.placement.another(stack) ? 1 << 20 : 0);
         })).mapToInt(Integer::intValue).toArray();
     }
 
@@ -266,6 +267,7 @@ final class CompanionHandOver {
         }
         // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
         w.owner.madeAt.remove(w.requestedItem);
+        w.owner.placement.crafted.remove(w.requestedItem);
         w.owner.orderedForPlayer.remove(w.requestedItem);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);

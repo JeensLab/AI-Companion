@@ -8,13 +8,16 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.component.ItemContainerContents;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -40,7 +43,7 @@ public final class CompanionCraftOrderTests {
             Map.entry("music_disc_5", "Пластинка"), Map.entry("music_disc_13", "Пластинка"),
             Map.entry("iron_ingot", "Железный слиток"), Map.entry("firework_rocket", "Фейерверк"), Map.entry("red_dye", "Красный краситель"),
             Map.entry("light_gray_carpet", "Светло-серый ковёр"), Map.entry("light_gray_stained_glass", "Светло-серое стекло"),
-            Map.entry("light_gray_dye", "Светло-серый краситель"));
+            Map.entry("light_gray_dye", "Светло-серый краситель"), Map.entry("shulker_box", "Шалкеровый ящик"));
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"));
@@ -145,6 +148,44 @@ public final class CompanionCraftOrderTests {
     @GameTest(template = "large_search", timeoutTicks = 800)
     public static void theNewToolIsHandedOverNotHisWornOne(GameTestHelper h) {
         run(h, "сделай мне каменную кирку", Items.STONE_PICKAXE, 1, 1, worn(Items.STONE_PICKAXE), new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
+    }
+
+    /** His own named bucket lies first in the bag: the player gets the new one, by its components and not by its kind (third review of #495). */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void theNewBucketIsHandedOverNotHisNamedOne(GameTestHelper h) {
+        run(h, "Сделай мне ведро", Items.BUCKET, 1, 1, named(Items.BUCKET), new ItemStack(Items.IRON_INGOT, 3));
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void allTheNewTorchesAreHandedOverAndNotHisNamedOne(GameTestHelper h) {
+        run(h, "Сделай мне факелы", Items.TORCH, 1, 4, named(Items.TORCH), new ItemStack(Items.COAL), new ItemStack(Items.STICK));
+    }
+
+    /** The full box of the same colour is his: it would go with all that is in it. */
+    @GameTest(template = "large_search", timeoutTicks = 800)
+    public static void theNewShulkerBoxIsHandedOverNotHisFullOne(GameTestHelper h) {
+        ItemStack full = new ItemStack(Items.SHULKER_BOX);
+        full.set(DataComponents.CONTAINER, ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIAMOND, 5))));
+        run(h, "Сделай мне шалкеровый ящик", Items.SHULKER_BOX, 1, 1, full, new ItemStack(Items.CHEST), new ItemStack(Items.SHULKER_SHELL, 2));
+    }
+
+    /** The sword made for the player got worn before the hand-over: his own whole named one does not pass for it when the order is said again. */
+    @GameTest(template = "large_search", timeoutTicks = 1600)
+    public static void hisNamedSwordDoesNotPassForTheOneMadeForThePlayer(GameTestHelper h) {
+        Scene s = scene(h, TABLE, named(Items.IRON_SWORD), new ItemStack(Items.IRON_INGOT, 4), new ItemStack(Items.STICK, 2));
+        CompanionEntity c = s.c();
+        var order = CompanionLocalCommands.actions(route("сделай мне железный меч"));
+        var future = play(h, c, order, () -> count(c, Items.IRON_SWORD) >= 2).thenCompose(stopped -> {
+            for (int slot = -1; slot < c.getContainerSize(); slot++) {
+                ItemStack stack = slot < 0 ? c.getMainHandItem() : c.getItem(slot);
+                if (stack.is(Items.IRON_SWORD) && !stack.has(DataComponents.CUSTOM_NAME)) stack.setDamageValue(50);
+            }
+            return play(h, c, order, () -> false);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            check(h, s, Items.IRON_SWORD, 2, 1, future.join().report());
+        });
     }
 
     /** The first sword is given away, so the second order right after it makes another and does not take his own. */
@@ -297,6 +338,12 @@ public final class CompanionCraftOrderTests {
         return stack;
     }
 
+    private static ItemStack named(Item item) {
+        ItemStack stack = new ItemStack(item);
+        stack.set(DataComponents.CUSTOM_NAME, Component.literal("Старый"));
+        return stack;
+    }
+
     private static final BlockPos TABLE = new BlockPos(5, 1, 6);
     private static final List<PlannedAction> GO_ON = List.of(new PlannedAction("goal_resume", 0, 1, ""));
 
@@ -352,6 +399,8 @@ public final class CompanionCraftOrderTests {
         var gifts = java.util.stream.Stream.concat(s.owner().getInventory().items.stream(), h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
                 s.owner().getBoundingBox().inflate(6)).stream().map(net.minecraft.world.entity.item.ItemEntity::getItem)).filter(stack -> stack.is(made)).toList();
         h.assertTrue(gifts.stream().noneMatch(ItemStack::isDamaged), "The player got his worn one: " + report);
+        h.assertTrue(gifts.stream().noneMatch(stack -> stack.has(DataComponents.CUSTOM_NAME) || !stack.getOrDefault(DataComponents.CONTAINER, ItemContainerContents.EMPTY).equals(ItemContainerContents.EMPTY)),
+                "The player got his own named or full one: " + gifts + ", " + report);
         h.assertTrue(count(s.c(), made) == kept, "Bag: " + s.c().getStoredItemsSummary() + ", " + report);
         int got = gifts.stream().mapToInt(ItemStack::getCount).sum();
         h.assertTrue(got == given, "The player got " + got + " of " + given + ": " + report);
