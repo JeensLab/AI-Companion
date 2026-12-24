@@ -44,7 +44,7 @@ final class CompanionBoatClutch {
             "Лодочный клатч, как у спидранеров.");
 
     private final CompanionEntity c;
-    /** The boat of his last clutch, until it is broken or left; then the boat it dropped, until it is in his bag or left. */
+    /** The boat of his last clutch, or the one he rowed (takeBack), until it is broken or left; then the boat it dropped, until it is in his bag or left. */
     private Boat boat;
     private ItemEntity drop;
     /** When he sat down in it, then when he last hit it, then when it broke; and how many hits it has had. */

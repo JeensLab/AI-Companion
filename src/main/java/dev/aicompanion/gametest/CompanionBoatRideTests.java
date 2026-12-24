@@ -282,6 +282,21 @@ public final class CompanionBoatRideTests {
                 .thenSucceed();
     }
 
+    /** Stopped before he has put off from the bank, he steps back onto it, takes his raft out of the water and stays there as told. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500, batch = "boat_company_stopped")
+    public static void stoppedByTheBankHeTakesHisOwnRaftOutOfTheWater(GameTestHelper h) {
+        var scene = new CompanionBoatCrossingTests.Crossing(h, true, false);
+        scene.order("Олег, переплыви сам на лодке на восток.");
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.getVehicle() instanceof Boat, scene.state()))
+                .thenExecute(() -> {
+                    CompanionEvents.executeAction(scene.player, "stop", "", 1);
+                    h.assertTrue(!scene.oleg.isPassenger(), "He did not step out onto the bank: " + scene.state());
+                })
+                .thenWaitUntil(() -> h.assertTrue(scene.oleg.countItem(Items.BAMBOO_RAFT) == 1 && !scene.oleg.isFollowing(), scene.state()))
+                .thenSucceed();
+    }
+
     /** A cow got into the free seat on the way over: he still breaks his raft on the far bank and takes it along. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 650, batch = "boat_company_cow")
     public static void aCowInTheFreeSeatDoesNotCostHimHisRaft(GameTestHelper h) {
