@@ -350,6 +350,48 @@ public final class CompanionFoundationTests {
         });
     }
 
+    /** A cover of snow and no shovel in the bag: he clears it by hand, as a player would. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "foundation_snow")
+    public static void aCoverOfSnowNeedsNoShovel(GameTestHelper h) {
+        var setup = setup(h);
+        for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.setBlock(BASE.offset(x, 1, z), Blocks.SNOW);
+        h.setBlock(HOLE.above(), Blocks.AIR);
+        h.setBlock(HOLE, Blocks.AIR);
+        h.setBlock(HOLE, Blocks.SNOW);
+        h.setBlock(BASE.offset(0, 1, 2), Blocks.SNOW_BLOCK);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+            for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) h.assertBlockPresent(Blocks.AIR, BASE.offset(x, 1, z));
+        });
+    }
+
+    /**
+     * It snows all the while: a hole that is to be filled gets a layer too, and the fill goes over it, as a block a player puts on snow. The
+     * snow that lies on the finished surface is swept only once, or the order would never end.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "foundation_snowfall")
+    public static void snowThatFallsWhileHeWorksIsBuiltOver(GameTestHelper h) {
+        var setup = setup(h);
+        h.setBlock(HOLE, Blocks.AIR);
+        setup.companion().setItem(0, new ItemStack(Items.DIRT));
+        var order = CompanionBuildPlacement.startFoundation(setup.player(), new Plan(h.absolutePos(BASE), 4, 3, Material.DIRT), null);
+        h.assertTrue(order.workId() != 0, "Foundation was refused: " + order.refusal());
+        h.onEachTick(() -> {
+            for (int x = 0; x < 4; x++) for (int z = 0; z < 3; z++) {
+                var pos = BASE.offset(x, h.getBlockState(BASE.offset(x, 0, z)).is(Blocks.DIRT) ? 1 : 0, z);
+                if (h.getBlockState(pos).isAir()) h.setBlock(pos, Blocks.SNOW);
+            }
+        });
+        h.succeedWhen(() -> {
+            assertFinished(h, setup, order);
+            h.assertBlockPresent(Blocks.DIRT, HOLE);
+        });
+    }
+
     private static void assertFinished(GameTestHelper h, Setup setup, CompanionBuildPlacement.FoundationOrder order) {
         var result = CompanionBuildPlacement.foundationResult(setup.player(), order.workId());
         h.assertTrue(result != null && result.success(), result == null ? setup.companion().getLastTaskResult() : result.message());

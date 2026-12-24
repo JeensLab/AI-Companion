@@ -160,8 +160,13 @@ public final class CompanionFoundation {
         return level.getBlockState(pos).is(Blocks.WATER);
     }
 
+    /** One layer of snow, as the weather lays it: any block goes over it. */
+    private static boolean snowfall(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos) == Blocks.SNOW.defaultBlockState();
+    }
+
     private static boolean fillable(ServerLevel level, BlockPos pos) {
-        return usable(level, pos) && (level.isEmptyBlock(pos) || water(level, pos));
+        return usable(level, pos) && (level.isEmptyBlock(pos) || water(level, pos) || snowfall(level, pos));
     }
 
     /** Fill shallow holes where there is a bed. Deeper gaps can be spanned by the surface itself. */
@@ -293,7 +298,8 @@ public final class CompanionFoundation {
         if (!cutting && fill.isEmpty()) {
             Survey remaining = survey(level, plan, headroom);
             if (remaining.refusal() != null) work.finish(false, remaining.refusal());
-            else if (!remaining.clear().isEmpty() || !remaining.fill().isEmpty()) use(remaining);
+            // Snow that fell on the surface meanwhile is no work left, or he would sweep it for as long as it falls.
+            else if (!remaining.fill().isEmpty() || !remaining.clear().stream().allMatch(pos -> snowfall(level, pos))) use(remaining);
             else {
                 remember(level);
                 work.finish(true, "Фундамент " + plan.width() + "×" + plan.depth() + " готов. Место: " + plan.corner().toShortString() + ".");

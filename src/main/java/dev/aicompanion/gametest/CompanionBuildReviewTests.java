@@ -398,4 +398,46 @@ public final class CompanionBuildReviewTests {
             h.assertTrue(countBlocks(h, Blocks.DIRT) == 0 && count(companion, Items.DIRT) == 24, "Scaffolding dirt: " + count(companion, Items.DIRT) + " in the bag, " + countBlocks(h, Blocks.DIRT) + " in the world");
         });
     }
+
+    /** Snow covers the site and falls again on the half-built house, and he has no shovel: he clears both by hand, as a player would. */
+    @GameTest(template = "tall_tree", timeoutTicks = 9000)
+    public static void snowOnTheSiteAndOnTheWallsNeedsNoShovel(GameTestHelper h) {
+        CompanionEntity companion = groundedSetup(h);
+        ServerPlayer player = playerOf(h);
+        CompanionBuildPlacement.clientReady(player);
+        fill(companion, placeReference(h, VILLAGE_HOUSE_TEMPLATE));
+        spareDirt(companion);
+        companion.setItem(companion.getContainerSize() - 2, ItemStack.EMPTY);
+        BlockPos corner = h.absolutePos(new BlockPos(18, GROUND, 14));
+        for (BlockPos rel : BlockPos.betweenClosed(new BlockPos(14, GROUND + 1, 10), new BlockPos(30, GROUND + 12, 28))) h.setBlock(rel, Blocks.AIR);
+        h.assertTrue(snowfall(h) > 200, "The premise: the ground is covered with snow");
+        h.assertTrue(companion.startWork("build_house", VILLAGE_HOUSE, 1).success(), "Order rejected");
+        h.runAfterDelay(20, () -> {
+            String refused = CompanionBuildPlacement.confirm(player, VILLAGE_HOUSE, 0, corner);
+            h.assertTrue(refused == null, "Confirmation refused: " + refused);
+        });
+        boolean[] fell = {false};
+        h.onEachTick(() -> {
+            if (fell[0] || h.getTick() % 20 != 0 || java.util.BitSet.valueOf(saved(companion).getCompound("TemplateBuild").getLongArray("Placed")).cardinality() < 50) return;
+            fell[0] = snowfall(h) > 0;
+        });
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+            h.assertTrue(fell[0], "No snow fell on the half-built house");
+            assertLooksLikeReference(h, corner);
+        });
+    }
+    /** A layer of snow round the site and on what stands there, as the weather lays it: on the highest block of each column that holds one. Returns how many. */
+    private static int snowfall(GameTestHelper h) {
+        int laid = 0;
+        for (int x = 14; x <= 30; x++) for (int z = 10; z <= 28; z++) {
+            // The arena has a lid, so its height map is of no use.
+            BlockPos top = new BlockPos(x, GROUND + 12, z);
+            while (h.getBlockState(top.below()).isAir()) top = top.below();
+            if (!Blocks.SNOW.defaultBlockState().canSurvive(h.getLevel(), h.absolutePos(top))) continue;
+            h.setBlock(top, Blocks.SNOW); laid++;
+        }
+        return laid;
+    }
 }
