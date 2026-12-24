@@ -183,6 +183,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
+    boolean resumedRest() { return resumedRest; }
 
     @Override public boolean parkable() { return task != null || goal; }
     @Override public void own(long batchId) { if (task != null) task.own(batchId); }
@@ -497,6 +498,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("smelt_items".equals(action.type()) && action.count() == PlannedAction.WHOLE_STOCK) return 0;
         if ("survey_terrain".equals(action.type())) return 12;
         if ("row_boat".equals(action.type())) return dev.aicompanion.entity.CompanionBoatCrossing.planLimitSeconds(action.item());
+        // All the ore in sight has no number to time by: the server's deadline is renewed by every block mined, as for a build.
+        if ("mine_ore".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
         if ("build_house".equals(action.type())) return 0;
         // A field of all the seeds in the bag is the same: every planted tile renews the server's deadline.
