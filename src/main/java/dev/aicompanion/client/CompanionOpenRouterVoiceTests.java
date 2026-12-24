@@ -47,7 +47,7 @@ public final class CompanionOpenRouterVoiceTests {
         byte[] wav = Base64.getDecoder().decode(audio.get("data").getAsString());
         h.assertTrue(audio.get("format").getAsString().equals("wav") && new String(wav, 0, 4).equals("RIFF")
                         && wav.length == 44 + 4, "The recording was not sent as one WAV");
-        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"  Олег, иди за мной.\\n\"}}]}")
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"  Олег, иди за мной.\\n\"}}]}", "")
                 .equals("Олег, иди за мной."), "Transcript was not returned to the dialogue as text");
         h.succeed();
     }
@@ -57,14 +57,14 @@ public final class CompanionOpenRouterVoiceTests {
     public static void openRouterSilenceAndBrokenRepliesNeverBecomeThePlayersWords(GameTestHelper h) {
         for (String silence : new String[]{"-", "Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
             String reply = "{\"choices\":[{\"message\":{\"content\":\"" + silence + "\"}}]}";
-            h.assertTrue(OpenRouterSttClient.transcript(reply).isEmpty(), "A description of silence was heard as words: " + silence);
+            h.assertTrue(OpenRouterSttClient.transcript(reply, "").isEmpty(), "A description of silence was heard as words: " + silence);
         }
-        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}")
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}", "")
                 .equals("Пошли в шахту (за железом)"), "A phrase with brackets inside was dropped");
         for (String broken : new String[]{"{\"error\":{\"message\":\"Provider returned error\",\"code\":502}}", "{\"choices\":[]}",
                 "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\"}]}}]}", "not json"}) {
             try {
-                OpenRouterSttClient.transcript(broken);
+                OpenRouterSttClient.transcript(broken, "");
                 h.fail("A broken reply was accepted: " + broken);
             } catch (IllegalStateException expected) {
                 h.assertTrue(expected.getMessage().startsWith("OpenRouter"), "The player got a raw parser message: " + expected.getMessage());
