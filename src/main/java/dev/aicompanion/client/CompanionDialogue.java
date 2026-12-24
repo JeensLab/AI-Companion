@@ -20,9 +20,6 @@ public final class CompanionDialogue {
     }
 
     private static final Pattern ID = Pattern.compile("\\b([a-z0-9_.-]+):([a-z0-9/._-]+)");
-    /** «добыл 2 коровы», «Добыл 1 свинью из 3», «3 животных»: the hunt's own count, not the blocks of stone or ore in the same report. */
-    private static final Pattern HUNTED = Pattern.compile("(?iu)добыл (\\d+ (?:" + java.util.Arrays.stream(dev.aicompanion.entity.CompanionGame.Kind.values())
-            .flatMap(kind -> java.util.stream.Stream.of(kind.one, kind.few, kind.many)).collect(java.util.stream.Collectors.joining("|")) + "|животное|животных))(?![а-яё])");
 
     /** «minecraft:crafting_table» becomes «Верстак»: a friend says the name, not the ID (game log 22.10). */
     static String names(String text) {
@@ -663,7 +660,7 @@ public final class CompanionDialogue {
             if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
             // «Всю руду» names no kind: the last one that gave nothing is not the whole answer.
             if (CompanionOreReport.toldByKind(actions, report) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
-            String partial = partialGather(actions, failure);
+            String partial = partialGather(actions, report, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
             if (failure.contains("сумке нет места") || failure.contains("сумка заполнена")) return "Бля, сумка забита. Нужно освободить место.";
@@ -711,9 +708,9 @@ public final class CompanionDialogue {
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
         if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()))) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
-            var got = HUNTED.matcher(report);
+            String got = CompanionStepReport.hunted(report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
-            return (got.find() ? "Готово, добыл " + got.group(1) : "С охотой закончил") + (cooked ? " и пожарил мясо." : ".");
+            return (got.isEmpty() ? "С охотой закончил" : "Готово, добыл " + got) + (cooked ? " и пожарил мясо." : ".");
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
             // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
@@ -721,20 +718,11 @@ public final class CompanionDialogue {
             var said = Pattern.compile("\\d+ ушло на растопку\\.|У меня нет (?:«[^»]*» для печи|сырого мяса, жарить нечего)\\.").matcher(report);
             return "Готово, переплавил и забрал из печи." + said.results().map(found -> " " + found.group()).distinct().collect(java.util.stream.Collectors.joining());
         }
-        var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
-        if (ore.isPresent()) {
-            if (actions.stream().anyMatch(CompanionOreReport::forAll)) return CompanionOreReport.ofAll(report);
-            // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.
-            int blocks = Pattern.compile("Добыл (\\d+) блок").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();
-            var kind = dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item());
-            String what = kind == null ? "руды" : kind.genitive;
-            String still = report.contains("Наверх пока не выбрался") ? " Я пока внизу, в своём ходе." : "";
-            if (blocks <= 0) return "С рудой закончил." + still;
-            return (blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + blocks(blocks) + " руды.") + still;
-        }
+        // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.
+        if (actions.stream().anyMatch(action -> "mine_ore".equals(action.type()))) return CompanionOreReport.ofAll(report);
         if (actions.stream().anyMatch(action -> "gather_wood".equals(action.type()))) {
-            var count = Pattern.compile("(?iu)срубил (\\d+)").matcher(report);
-            return count.find() ? "Набрал " + count.group(1) + " брёвен. Возвращаюсь." : "С деревом закончил, возвращаюсь.";
+            int logs = CompanionStepReport.felled(report);
+            return logs > 0 ? "Набрал " + logs + " брёвен. Возвращаюсь." : "С деревом закончил, возвращаюсь.";
         }
         if (actions.stream().anyMatch(action -> "gather_dirt".equals(action.type()))) return "Землю накопал, возвращаюсь.";
         if (actions.stream().anyMatch(action -> "gather_loose".equals(action.type()))) {
@@ -774,13 +762,14 @@ public final class CompanionDialogue {
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";
     }
 
-    private static String partialGather(List<PlannedAction> actions, String last) {
-        var hunt = HUNTED.matcher(last);
-        boolean hunted = hunt.find();
-        if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type())) && (hunted || last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED))) {
+    private static String partialGather(List<PlannedAction> actions, String report, String failure) {
+        String last = CompanionStepReport.whole(actions, report, failure);
+        if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))
+                && (last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED) || !CompanionStepReport.hunted(last).isEmpty())) {
+            String got = CompanionStepReport.hunted(report);
             String why = last.contains("детёныш") ? "остальные — детёныши"
                     : last.contains("чьи-то") ? "остальные чьи-то, с именем или на поводке" : last.contains("не нашёл пути") ? "до остальных не добраться" : "больше рядом не нашёл";
-            return hunted ? "Добыл только " + hunt.group(1) + " — " + why + "." : "Никого не добыл — " + why + ".";
+            return got.isEmpty() ? "Никого не добыл — " + why + "." : "Добыл только " + got + " — " + why + ".";
         }
         // Broken but not picked up (CompanionOreMining.finishOre): never «накопал».
         if (last.contains("Выпавшее не достал")) return "Руду сломал, но выпавшее не достал.";
@@ -811,10 +800,10 @@ public final class CompanionDialogue {
                     .filter(value -> last.contains("«" + value.oreName + "»")).findFirst()
                     .orElse(ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item()) : null);
             String what = kind == null ? "руды" : kind.genitive;
-            String why = CompanionOreReport.why(last, kind);
-            if (!got.equals("0")) return "Накопал только " + got + " из " + wanted + " — " + why + ".";
+            String why = CompanionOreReport.why(last, kind), other = CompanionStepReport.otherOre(actions, report, kind);
+            if (!got.equals("0")) return (other.isEmpty() ? "Накопал только " : other + ", а " + what + " только ") + got + " из " + wanted + " — " + why + ".";
             // Nothing got: «у остальной» of a spring would speak of an «остальное» there is none of.
-            return why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + why.replace("у остальной рядом родник, а", "рядом родник, а") + ".";
+            return (other.isEmpty() ? "" : other + ". ") + (why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + why.replace("у остальной рядом родник, а", "рядом родник, а") + ".");
         }
         if (actions.stream().anyMatch(action -> "gather_stone".equals(action.type())) && last.contains("камн"))
             return got.equals("0") ? "Камня не добыл — не нашёл, как безопасно к нему подобраться." : "Накопал только " + got + " из " + wanted + " камня — больше безопасного камня рядом не нашёл.";

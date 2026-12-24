@@ -1,0 +1,74 @@
+package dev.aicompanion.client;
+
+import dev.aicompanion.entity.CompanionGame;
+import dev.aicompanion.entity.CompanionOre;
+
+import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.MatchResult;
+import java.util.regex.Pattern;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
+
+/** What the lines of several steps say together (ticket 222): a large order runs in steps of 16, each with a line of its own, and one order may name two kinds. */
+final class CompanionStepReport {
+    /** «добыл 2 коровы», «Добыл 1 свинью из 3», «3 животных»: the hunt's own count, not the blocks of stone or ore in the same report. */
+    private static final Pattern HUNTED = Pattern.compile("(?iu)добыл (\\d+) (" + Arrays.stream(CompanionGame.Kind.values())
+            .flatMap(kind -> Stream.of(kind.one, kind.few, kind.many)).collect(Collectors.joining("|")) + "|животное|животных)(?![а-яё])");
+    /** «Добыл 16 блоков «железная руда»», «Добыл 5 из 8 блоков «железная руда»», «выпало 8 кремня», «Выпало 3 из 8 кремня». */
+    private static final Pattern DUG = Pattern.compile("(?iu)(?:добыл|выпало) (\\d+)(?: из (\\d+))? (?:блок\\p{L}* «([^»]+)»|кремня)");
+    private static final String FLINT = "кремня";
+
+    private CompanionStepReport() { }
+
+    /** All the logs felled; 0 when no line names any. */
+    static int felled(String report) { return sum(Pattern.compile("(?iu)срубил (\\d+)").matcher(report).results()); }
+
+    /** «2 коровы и 3 свиньи»: each kind once with its whole number; empty when nothing was taken. */
+    static String hunted(String report) {
+        Map<CompanionGame.Kind, Integer> taken = new LinkedHashMap<>(); // null: animals of several kinds
+        HUNTED.matcher(report).results().forEach(line -> taken.merge(kind(line.group(2)), Integer.parseInt(line.group(1)), Integer::sum));
+        return taken.entrySet().stream().map(of -> of.getKey() != null ? of.getKey().count(of.getValue())
+                : of.getValue() + (of.getValue() % 10 == 1 && of.getValue() % 100 != 11 ? " животное" : " животных")).collect(Collectors.joining(" и "));
+    }
+
+    private static CompanionGame.Kind kind(String word) {
+        return Arrays.stream(CompanionGame.Kind.values()).filter(kind -> Stream.of(kind.one, kind.few, kind.many).anyMatch(word::equalsIgnoreCase)).findFirst().orElse(null);
+    }
+
+    /**
+     * The line of the step that fell short, with the numbers of the whole order in place of its own: «Добыл 5 из 8» of the third step of forty is
+     * «Добыл 37 из 40». As it is when the order is that one step.
+     */
+    static String whole(List<PlannedAction> actions, String report, String line) {
+        var cut = DUG.matcher(line);
+        if (!cut.find() || cut.group(2) == null) return line;
+        String thing = thing(cut.toMatchResult());
+        var steps = actions.stream().filter(step -> thing.equals(thing(step))).toList();
+        int got = dug(report, thing), wanted = steps.stream().mapToInt(PlannedAction::count).sum();
+        return steps.size() < 2 || got >= wanted ? line : line.substring(0, cut.start(1)) + got + " из " + wanted + line.substring(cut.end(2));
+    }
+
+    /** «Накопал железа: 5 блоков руды»: what the order's other kinds gave before {@code failed} fell short; empty when there is none. */
+    static String otherOre(List<PlannedAction> actions, String report, CompanionOre.Kind failed) {
+        var others = actions.stream().filter(step -> "mine_ore".equals(step.type())).map(step -> CompanionOre.Kind.of(step.item())).distinct()
+                .filter(kind -> kind != null && kind != failed && dug(report, kind.oreName) > 0).toList();
+        return others.isEmpty() ? "" : "Накопал " + others.stream().map(kind -> kind.genitive).collect(Collectors.joining(" и ")) + ": "
+                + CompanionDialogue.blocks(others.stream().mapToInt(kind -> dug(report, kind.oreName)).sum()) + " руды";
+    }
+
+    private static int dug(String report, String thing) { return sum(DUG.matcher(report).results().filter(line -> thing.equals(thing(line)))); }
+
+    private static String thing(MatchResult line) { return line.group(3) == null ? FLINT : line.group(3); }
+
+    /** What the step's line calls the thing it digs; empty for a step of another work. */
+    private static String thing(PlannedAction step) {
+        if ("gather_loose".equals(step.type()) && CompanionPlanCodec.FLINT.equals(step.item())) return FLINT;
+        var ore = "mine_ore".equals(step.type()) ? CompanionOre.Kind.of(step.item()) : null;
+        return ore == null ? "" : ore.oreName;
+    }
+
+    private static int sum(Stream<MatchResult> lines) { return lines.mapToInt(line -> Integer.parseInt(line.group(1))).sum(); }
+}
