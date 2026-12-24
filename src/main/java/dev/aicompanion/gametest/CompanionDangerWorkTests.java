@@ -479,6 +479,47 @@ public final class CompanionDangerWorkTests {
         });
     }
 
+    /** «Защищай меня» refused in danger while he gathers wood for the long goal: nothing came of the order, so the goal goes on by itself (review of 24.12). */
+    @GameTest(template = "marathon_cave", batch = "danger_agenda_run", timeoutTicks = 4000)
+    public static void aRefusedGuardOrderLeavesTheLongGoalGoing(GameTestHelper h) {
+        var r = CompanionDiamondGoalTests.bare(h);
+        CompanionEntity c = r.c();
+        for (int x = 6; x < 27; x += 5) for (int y = 1; y < 5; y++) h.setBlock(new BlockPos(x, y, 26), Blocks.OAK_LOG);
+        CompanionDanger.configure(c, true);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        var link = new dev.aicompanion.client.CompanionParkLink();
+        link.bind(h.getLevel().getServer(), r.p().getUUID());
+        java.util.List<Zombie> zombies = new java.util.ArrayList<>();
+        long[] at = {-1};
+        String[] said = {""};
+        h.onEachTick(() -> {
+            if (at[0] < 0) {
+                if (!c.isWorking() || !c.expeditionStage().isEmpty()) return;
+                at[0] = h.getTick();
+                for (int k = 0; k < 6; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, h.absolutePos(new BlockPos(12 + k, 1, 8)));
+                    zombie.setTarget(c);
+                    zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                    zombies.add(zombie);
+                }
+                return;
+            }
+            long since = h.getTick() - at[0];
+            if (since == 5) {
+                h.assertTrue(CompanionDanger.dangerous(c), "SETUP: the crowd is no danger");
+                link.submit(dev.aicompanion.client.CompanionLocalCommands.actions("companion guard"), "gametest-guard-in-a-goal", () -> false).whenComplete((text, error) -> said[0] = text);
+            }
+            if (since == 60) {
+                h.assertTrue(said[0].contains("План остановлен") && !c.isProtecting(), "SETUP: the guard was not refused: " + said[0]);
+                zombies.forEach(net.minecraft.world.entity.Entity::discard);
+            }
+            if (since < 60) return;
+            var state = CompanionDiamondGoalTests.state(h, r);
+            h.assertTrue(state != dev.aicompanion.entity.CompanionAgenda.State.HELD && state != dev.aicompanion.entity.CompanionAgenda.State.INTERRUPTED, "The refused order stopped the goal: " + state);
+            if (since > 400 && c.isWorking()) { link.close(); h.succeed(); }
+        });
+    }
+
     private static int standing(GameTestHelper h, BlockPos foot) {
         int logs = 0;
         for (int y = 0; y < TRUNK; y++) if (h.getBlockState(foot.above(y)).is(Blocks.OAK_LOG)) logs++;

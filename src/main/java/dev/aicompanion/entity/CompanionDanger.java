@@ -111,6 +111,9 @@ public final class CompanionDanger {
      * five seconds count to the player's phrase, not to the moment a model's plan arrives.
      */
     private static long sentTick = -1;
+    /** The order being dispatched was weighed when its request began ({@link #weigh}): once is enough. */
+    private static boolean weighed;
+    private static final java.util.Set<String> ATTACKS = java.util.Set.of("hunt_mobs", "hunt_drop", "protect");
     private static final java.util.Set<String> STOPS = java.util.Set.of("stop", "wait", "follow", "come", "enter_room", "stop_protect");
 
     CompanionDanger(CompanionEntity c) { this.c = c; }
@@ -133,7 +136,16 @@ public final class CompanionDanger {
      * The plan port, round each step it dispatches: the game time the player asked at, -1 when not known (then the order's arrival counts).
      * Two clocks: the asked tick is the client's world time, the line's tick the server's; they differ by a tick or two (more when the server lags), and there is no margin: the client's yes (CompanionDangerAnswer) is judged by the same two numbers.
      */
-    public static void sentAt(long tick) { sentTick = tick; }
+    public static void sentAt(long tick) { sentTick = tick; weighed = false; }
+
+    /**
+     * The plan port, before a request with this first step takes the place of what he does: the refusal, with the long goal and the mine trip still
+     * going, or null. The step's own dispatch does not ask again ({@link #alreadyWeighed}).
+     */
+    public static CompanionActionResult weigh(CompanionEntity companion, String kind, String item, int count) {
+        return ATTACKS.contains(kind) ? companion.combat.danger.holds(kind, item, count) : null;
+    }
+    public static void alreadyWeighed() { weighed = true; }
 
     /** The two latest replies of the player, by the game time he spoke at (the client notes each: CompanionDangerAnswer.confirm), or {@code NO_REPLY}. Client state in a server class, one for the whole game (a LAN guest has no plans of his own). */
     private static final long NO_REPLY = Long.MIN_VALUE / 2;
@@ -330,8 +342,10 @@ public final class CompanionDanger {
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
         if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
-        if (!kind.equals("hunt_mobs") && !kind.equals("hunt_drop") && !kind.equals("protect")) return null;
+        if (weighed || !ATTACKS.contains(kind)) return null;
         long now = c.level().getGameTime();
+        // On a mine trip an order is obeyed as with the setting off, also when it has ended the trip.
+        if (c.work.expedition.active()) { obeying = true; lastFoe = now; return null; }
         looked = Long.MIN_VALUE / 2;
         look(now);
         // The look the order asks for is the freshest: no foe left in sight, or none that outweighs him, and a danger held from before is over.

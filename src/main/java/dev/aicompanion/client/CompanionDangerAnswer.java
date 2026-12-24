@@ -89,7 +89,7 @@ public final class CompanionDangerAnswer {
      * plan ({@link #whenHeard}) says so. An urgent order puts the dig aside and comes back to it, so nothing is said then.
      */
     public static synchronized void orderCancelled(boolean busy, String reason) {
-        stoppedWork = busy && !CompanionLocalCommands.URGENT_ORDER.equals(reason) && !CompanionLocalCommands.PLAYER_CANCEL.equals(reason); // his own «отмена» needs no telling
+        stoppedWork = busy && !reason.startsWith("urgent_") && !CompanionLocalCommands.PLAYER_CANCEL.equals(reason); // his own «отмена» needs no telling
     }
 
     private static String withStopped(String report) {

@@ -67,6 +67,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private boolean dispatched;
     /** Whether the request's first move already told the agenda (CompanionAgenda.requestStarted). Server thread only. */
     private boolean began;
+    /** The plan's first step, weighed with that call and let through (CompanionDanger.weigh), or the answer it was refused with. Both are for the first dispatch only; another step sent first (the drop an obtain_item unfolds to) is weighed at its own. */
+    private PlannedAction weighed;
+    private CompanionActionResult refused;
     /** A long goal's own steps (CompanionAgenda): his own work, not orders of the player, and its smelts park as his own batches. */
     private final boolean goal;
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
@@ -276,6 +279,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private CompletableFuture<Attempt> dispatchStep(PlannedAction action, boolean standBy, GuideWait wait) {
         return onServer(player -> {
             if (cancelled()) return new Dispatch(CompanionActionResult.cancelled("План отменён."), 0, 0);
+            CompanionActionResult no = refused;
+            refused = null;
+            if (no != null) return new Dispatch(no, 0, player.level().getGameTime());
             CompanionEntity before = CompanionEvents.getOwnedCompanion(player);
             if ("guide_death".equals(action.type())) {
                 if (!player.isAlive() || wait != null && (wait.player() != player || wait.level() != player.serverLevel()))
@@ -296,6 +302,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             try {
                 // The moment the player asked, for the five seconds of a held attack order (CompanionDanger.holds).
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
+                if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
+                weighed = null;
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem() : action.item(), action.count(), action.slot(), trace, action.location());
@@ -612,6 +620,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if (cancelled()) return;
         CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
         if (companion == null) return;
+        // An attack order he refuses takes nothing away: it is weighed before the long goal or the mine trip gives way to it (CompanionDanger).
+        PlannedAction first = plan.getFirst();
+        try {
+            dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
+            refused = dev.aicompanion.entity.CompanionDanger.weigh(companion, first.type(), first.item(), first.count());
+        } finally { dev.aicompanion.entity.CompanionDanger.sentAt(-1); }
+        if (refused != null) return;
+        weighed = first;
         try {
             dev.aicompanion.entity.CompanionAgenda.requestStarted(player, companion, plan.stream().map(PlannedAction::type).toList());
         } catch (RuntimeException exception) {

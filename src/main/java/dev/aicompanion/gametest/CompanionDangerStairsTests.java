@@ -159,6 +159,55 @@ public final class CompanionDangerStairsTests {
     @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
     public static void onATripACrowdOnHisStairsBelowHimIsFoughtByTheTripsOwnRules(GameTestHelper h) { crowdOnHisStairs(h, HIGH_UP, false); }
 
+    /** «Защищай меня» and «атакуй» said in chat on a trip: the request ends the trip, and he obeys as with the setting off (review of 24.12). */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void aGuardOrderOnATripIsObeyed(GameTestHelper h) { orderOnATrip(h, "companion guard"); }
+
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void anAttackOrderOnATripIsObeyed(GameTestHelper h) { orderOnATrip(h, "companion work hunt_mobs 1 resources"); }
+
+    private static void orderOnATrip(GameTestHelper h, String command) {
+        var r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
+        CompanionEntity c = r.c();
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        CompanionDanger.configure(c, true);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        var link = new dev.aicompanion.client.CompanionParkLink();
+        link.bind(h.getLevel().getServer(), r.p().getUUID());
+        List<Zombie> zombies = new java.util.ArrayList<>();
+        long[] at = {-1};
+        String[] said = {null};
+        h.onEachTick(() -> {
+            String stage = c.expeditionStage();
+            if (at[0] < 0) {
+                h.assertTrue(h.getTick() < TIMEOUT / 2, "SETUP: the descent never began");
+                if (stage.isEmpty() || stage.equals("LOCATE")) return;
+                at[0] = h.getTick();
+                c.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, TIMEOUT, 4));
+                int i = stairs.size() - 1 - NEAR_FOOT;
+                CompanionMineFightTests.place(c, stairs.get(i));
+                for (int k = 3; k < 9; k++) {
+                    Zombie zombie = CompanionMineFightTests.zombie(h, stairs.get(i - k));
+                    zombie.setTarget(c);
+                    zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+                    zombies.add(zombie);
+                }
+                return;
+            }
+            long since = h.getTick() - at[0];
+            if (since == GIVE_WAY) {
+                h.assertTrue(!stage.isEmpty(), "SETUP: the trip is over before the order");
+                link.submit(dev.aicompanion.client.CompanionLocalCommands.actions(command), "gametest-order-on-a-trip", () -> false).whenComplete((text, error) -> said[0] = text + (error == null ? "" : " ERROR " + error));
+            }
+            if (since < GIVE_WAY + WATCH) return;
+            h.assertTrue(said[0] == null || !said[0].contains("План остановлен"), "The order was refused: " + said[0]);
+            h.assertTrue(c.isProtecting() && !CompanionDanger.dangerous(c) && CompanionDangerTests.hurt(zombies), "He does not fight: guarding=" + c.isProtecting() + ", holds off=" + CompanionDanger.dangerous(c)
+                    + ", said " + said[0] + ", " + CompanionMineArena.report(c));
+            link.close();
+            h.succeed();
+        });
+    }
+
     /** He {@code fromFoot} steps above the foot of his stairs, the crowd from the second step {@code above} or below him on. No blow takes health off him, so the crowd alone is in question and not a wound. */
     private static void crowdOnHisStairs(GameTestHelper h, int fromFoot, boolean above) {
         mountain(h, false);
