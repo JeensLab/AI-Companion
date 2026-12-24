@@ -96,17 +96,21 @@ final class CompanionHandOver {
     }
 
     /**
-     * The order the gift is counted off in: the whole and plain ones first, so the new tool goes and his own worn one stays; an enchanted
-     * or a named one is the last of the bag. The hands come after the bag, but not for a tool he has just made: the craft puts it in his
-     * hand (CompanionWorkCrafting), and it is the one asked for.
+     * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
+     * enchantment or things inside last (CompanionForPlayer.another). The hands are after the bag, but not for a tool he has just made: the
+     * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
      */
     private int[] giftOrder() {
-        int size = w.owner.getContainerSize();
-        return java.util.stream.IntStream.range(0, giftSlots()).boxed().sorted(java.util.Comparator.comparingInt(index -> {
+        int size = w.owner.getContainerSize(), slots = giftSlots();
+        long[] keys = new long[slots];
+        for (int index = 0; index < slots; index++) {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            if (index >= size && !justMade(stack)) return Integer.MAX_VALUE;
-            return stack.getDamageValue() + (stack.isEnchanted() || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME) ? 1 << 20 : 0);
-        })).mapToInt(Integer::intValue).toArray();
+            int key = !giftMatches(stack) || index >= size && !justMade(stack) ? Integer.MAX_VALUE
+                    : stack.getDamageValue() + (w.owner.forPlayer.another(stack) ? 1 << 20 : 0);
+            keys[index] = (long) key << 32 | index;
+        }
+        java.util.Arrays.sort(keys);
+        return java.util.Arrays.stream(keys).mapToInt(key -> (int) key).toArray();
     }
 
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
@@ -280,15 +284,13 @@ final class CompanionHandOver {
             if (bundled()) templateOf(gift).shrink(gift.getCount());
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
-        // Given away, the next «сделай» is a real one: his own thing of the kind is not the one just made (CompanionEntity.alreadyMade).
-        for (ItemStack gift : tossed) {
-            w.owner.madeAt.remove(id(gift));
-            w.owner.orderedForPlayer.remove(id(gift));
-        }
+        for (ItemStack gift : tossed) w.owner.forPlayer.given(id(gift)); // the order may name only its kind
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
         level.playSound(null, w.owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .4F, .8F);
+        // Fewer than asked for: said with no number (that of the plan is often not the player's), unless it was «всё» or the line about the bow says what is left.
+        if (given < w.requestedCount && w.requestedCount != CompanionWholeStock.EVERY && bowNote(shown).isEmpty()) kept += " Больше в сумке нет.";
         if (w.sample != null) {
             String message = "Вот, держи «" + CompanionWork.itemName(w.requestedItem) + "» ×" + given + ".";
             if (given < w.requestedCount) message += spawnRefused ? " Остальное не удалось бросить, оно у меня."
@@ -297,11 +299,8 @@ final class CompanionHandOver {
                     .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(), null, null)));
             return;
         }
-        String bow = bowNote(shown);
-        // Fewer than asked for: said, unless it was «всё» or the line about the arrows has said what is left.
-        String fewer = w.requestedCount != CompanionWholeStock.EVERY && given < w.requestedCount && bow.isEmpty() ? " Больше в сумке нет." : "";
         w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
-                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + sorts(tossed) + " — подбери у ног." + bow + kept + fewer)
+                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + sorts(tossed) + " — подбери у ног." + bowNote(shown) + kept)
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
     }

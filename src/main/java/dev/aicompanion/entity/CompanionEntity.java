@@ -382,8 +382,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean hasKnownCraftingTable() { return !places.tables(false).isEmpty(); }
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
     final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
-    /** Things last ordered for the player by name, each with when the one before that order was made (see {@link #owed}). */
-    final java.util.Map<String, Long> orderedForPlayer = new java.util.HashMap<>();
+    /** What he crafted for the player and has not handed over yet. */
+    final CompanionForPlayer forPlayer = new CompanionForPlayer(this);
     static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 
@@ -997,32 +997,23 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
-    /** A second single thing right after the first is not made; for the player, only the one made for them and still not given counts. */
-    public CompanionActionResult alreadyMade(String itemId, boolean forPlayer) {
-        if (forPlayer ? !owed(itemId) : !hasJustMade(itemId, false)) return null;
-        String name = "«" + new ItemStack(BuiltInRegistries.ITEM.get(ResourceLocation.parse(itemId))).getHoverName().getString() + "»";
-        return recordActionResult(CompanionActionResult.ok(forPlayer ? name + " для тебя уже сделал, она у меня."
-                : name + " я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
-    }
-    /** A craft is about to start: what it makes is for the player or for himself. */
-    void craftOrdered(String itemId, boolean forPlayer) {
-        if (forPlayer) orderedForPlayer.put(itemId, madeAt.get(itemId));
-        else orderedForPlayer.remove(itemId);
-    }
-    /** Made since an order for the player, still unused and with him: the next such order hands it over. */
-    public boolean owed(String itemId) {
-        return orderedForPlayer.containsKey(itemId) && !java.util.Objects.equals(madeAt.get(itemId), orderedForPlayer.get(itemId)) && hasJustMade(itemId, true);
-    }
-    private boolean hasJustMade(String itemId, boolean unused) {
+    public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
-        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return false;
+        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
         var item = BuiltInRegistries.ITEM.get(id);
-        if (new ItemStack(item).getMaxStackSize() != 1) return false;
+        if (new ItemStack(item).getMaxStackSize() != 1) return null;
         long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
-        if (level().getGameTime() - at > REPEAT_WINDOW) return false;
-        return java.util.stream.Stream.concat(java.util.stream.Stream.of(getMainHandItem(), getOffhandItem()), companionInventory.stream())
-                .anyMatch(stack -> stack.is(item) && !(unused && stack.isDamaged()));
+        if (level().getGameTime() - at > REPEAT_WINDOW) return null;
+        boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
+        for (ItemStack stack : companionInventory) carried |= stack.is(item);
+        if (!carried || forPlayer.kept(itemId) >= carriedCount(itemId)) return null;
+        return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
+                + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }
+    /** Of those he crafted for the player: how many he still owes them (CompanionForPlayer), {@code unknown} when none was crafted by an order. */
+    public int leftForPlayer(String itemId, int unknown) { return forPlayer.left(itemId, unknown); }
+    public int owed(String itemId) { return forPlayer.owed(itemId); }
+    @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }
