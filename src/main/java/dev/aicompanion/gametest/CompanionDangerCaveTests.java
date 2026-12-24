@@ -30,7 +30,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerCaveTests {
-    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, ON_STAIRS = 6, HURT = 15, TWO_LOOKS = 20, BACK_TICKS = 900;
+    private static final int PASSAGE_LENGTH = 4, PASSAGE_OFFSET = 2, PASSAGE_HEIGHT = 2, CROWD = 3, FIGHT_CROWD = 4, STRIKE_TICKS = 100, OVERWHELMING_CROWD = 6, RETREAT_TICKS = 60, OFF_HIS_STAIRS = 7, CLIMB_TICKS = 240, UP = 3, STEPS_CUT = 5, WALL_AT = 3, WALL_TO = 4, CROWD_BEHIND = 9, STRAIGHT_BACK = 120, CROWD_AHEAD = 2, LATE = 120, COLUMN_TICKS = 100, WOUNDED = 4, SINGED = 10, CROWD_OUT_OF_REACH = 5, HIDE_AT = 20, HIDDEN = 140, ALARM_TICKS = 100, LEDGE_OFF = 4, ON_STAIRS = 6, HURT = 15, TWO_LOOKS = 20, BACK_TICKS = 900;
     private static final double WEAK_BLOW = 1, SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
 
     /**
@@ -179,13 +179,23 @@ public final class CompanionDangerCaveTests {
     public static void offHisStairsBehindAWallAnOverwhelmingCrowdSendsHimRoundItAndUp(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND); }
 
     /**
+     * The same with one of them his target from the start, as in the middle of a fight: one in his reach is nearer a higher step of the stairs than he is, though it stands behind him.
+     * Off his way that is no foe in his way: he took it for one, struck back and stood in their midst up to twenty seconds after the word that he goes. Straight round the wall the way
+     * is a hundred ticks; on that code 110 to 235, over the limit in 30 copies of 32 (24.12). In the scene above his target is chance.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCrowdHeIsFightingBehindAWallIsLeftNotFought(GameTestHelper h) { crowdOffHisStairs(h, true, CROWD_BEHIND, true); }
+
+    /**
      * The crowd stands between him and his stairs: with no way back through its midst there is no retreat at all. Ending the trip there left him to step off deeper into
      * the cave (mine run mobs, seed 20261031, dead there): the trip goes on and he fights as on any trip.
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void anOverwhelmingCrowdBetweenHimAndHisStairsIsFoughtAsOnAnyTrip(GameTestHelper h) { crowdOffHisStairs(h, false, CROWD_AHEAD); }
 
-    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt) {
+    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt) { crowdOffHisStairs(h, wall, crowdAt, false); }
+
+    private static void crowdOffHisStairs(GameTestHelper h, boolean wall, int crowdAt, boolean fighting) {
         mountain(h, false);
         CompanionEntity c = CompanionMineFightTests.armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
@@ -221,6 +231,7 @@ public final class CompanionDangerCaveTests {
                 if (wall || crowdAt == CROWD_AHEAD) CompanionDanger.dangerous(c);
             }
             for (Zombie zombie : zombies) if (zombie.isAlive() && zombie.getTarget() == null) zombie.setTarget(c);
+            if (fighting && c.getTarget() == null) zombies.stream().filter(Zombie::isAlive).min(java.util.Comparator.comparingDouble(c::distanceToSqr)).ifPresent(c::setTarget);
             String trace = " | stage " + stage + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", task " + c.getLastTaskResult() + " | " + report(c);
             h.assertTrue(c.isAlive(), "Died" + trace);
             if (crowdAt == CROWD_AHEAD) {
@@ -232,7 +243,8 @@ public final class CompanionDangerCaveTests {
             // On a step of his, not on a column of his own blocks.
             if ("RETREAT".equals(stage) && c.getY() >= foot.getY() + UP && stairs.contains(c.blockPosition())) { h.succeed(); return; }
             h.assertTrue(!stage.isEmpty(), "The trip ended in the midst of the crowd" + trace);
-            h.assertTrue(h.getTick() - woke[0] <= CLIMB_TICKS, "He is not up his stairs in " + CLIMB_TICKS + " ticks" + trace);
+            int limit = fighting ? STRAIGHT_BACK : CLIMB_TICKS;
+            h.assertTrue(h.getTick() - woke[0] <= limit, "He is not up his stairs in " + limit + " ticks" + trace);
         });
     }
 

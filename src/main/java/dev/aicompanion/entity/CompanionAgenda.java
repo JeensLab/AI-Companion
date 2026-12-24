@@ -634,8 +634,7 @@ public final class CompanionAgenda {
         }
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
-        // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
-        boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(CompanionFacts.of(c), goal.fallback, book.milestones()));
+        boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(CompanionFacts.of(c), goal.fallback, book.milestones())); // a step that moved the bag (ingots smelted, ore mined, meat hunted) is no failure
         if (CompanionAgendaWaits.forCrowd(data, owner, goal, milestone, c, outcome, error, progressed)) return;
         goal.hungryWaits = 0; goal.crowdWaits = 0;
         int[] counter = goal.counter(milestone.key());

@@ -32,6 +32,9 @@ public final class CompanionDangerBlowsTests {
     private static final float WOUNDED = 8;
     /** The tick a blow is made to land in the first moments of the back-off, and how long the man is watched for a corner from it (CompanionDanger.BLOW_GRACE is twenty ticks from the back-off's start). */
     private static final int BLOW_AT = 6, FIRST_MOMENTS = 18;
+    /** The player's crowd stands this far from him; he has looked by this tick, and the player is no longer spared as one who has just come in (sixty ticks); and this long after the strike he is at them. */
+    private static final double PLAYERS_CROWD_AT = 8;
+    private static final int LOOKED = 65, JOINED = 100;
 
     /**
      * Three zombies (18 against a stone sword's 16) in the open, with the player far off: a blow that lands on him once he backs off shows the back-off
@@ -328,5 +331,87 @@ public final class CompanionDangerBlowsTests {
             h.assertTrue(c.getHealth() < WOUNDED, "No zombie struck him: the scene proves nothing");
             h.assertTrue(CompanionDangerTests.hurt(zombies), "He did not strike back: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
+    }
+
+    /**
+     * Three zombies (18) against a stone sword and no armour (16): dangerous, but not hopeless (that begins at 32). Before a blow he holds off; once one of them has struck the
+     * player he goes for them, and goes on when they have turned on him.
+     */
+    @GameTest(template = "empty", batch = "danger_player", timeoutTicks = 460)
+    public static void aCrowdThatStrikesThePlayerIsFoughtThoughItOutweighsHim(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        var zombies = CompanionDangerTests.crowd(h, c, 3, PLAYERS_CROWD_AT, CompanionDangerTests.Mode.GOALLESS);
+        // Weak blows and foes that outlive the scene: only his choice is in question.
+        zombies.forEach(zombie -> { zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HIGH_HEALTH); zombie.setHealth(HIGH_HEALTH); zombie.setTarget(rig.player()); });
+        h.runAfterDelay(LOOKED, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "Three zombies are no danger to him: the scene proves nothing: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(!CompanionDangerTests.hurt(zombies), "He struck before any of them struck the player");
+            strikePlayer(h, rig.player(), zombies.getFirst());
+        });
+        h.runAfterDelay(LOOKED + JOINED, () -> {
+            h.assertTrue(CompanionDangerTests.hurt(zombies), "He left the player to them: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDanger.scales(c)[1] > CompanionDanger.scales(c)[0], "The crowd no longer outweighs him");
+            zombies.forEach(zombie -> { zombie.setHealth(HIGH_HEALTH); zombie.setTarget(c); });
+        });
+        // The player was struck longer ago than the goal remembers; now one of them strikes him.
+        h.runAfterDelay(LOOKED + JOINED + 120, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "He gave the fight up once they turned on him: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            zombies.forEach(zombie -> zombie.setHealth(HIGH_HEALTH));
+            c.hurt(h.getLevel().damageSources().mobAttack(zombies.getFirst()), WEAK_BLOW);
+        });
+        h.runAfterDelay(LOOKED + JOINED + 180, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "Struck, he gave the fight up: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.assertTrue(CompanionDangerTests.hurt(zombies), "Struck, he did not strike back");
+            h.succeed();
+        });
+    }
+
+    /** Six zombies (36 against 16) are more than twice what he can take: he does not go for them even for the player. */
+    @GameTest(template = "empty", batch = "danger_player", timeoutTicks = 260)
+    public static void aHopelessCrowdThatStrikesThePlayerIsStillLeft(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        var zombies = CompanionDangerTests.crowd(h, c, 6, PLAYERS_CROWD_AT, CompanionDangerTests.Mode.GOALLESS);
+        zombies.forEach(zombie -> zombie.setTarget(rig.player()));
+        h.runAfterDelay(LOOKED, () -> strikePlayer(h, rig.player(), zombies.getFirst()));
+        h.runAfterDelay(LOOKED + JOINED, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c) && !CompanionDangerTests.hurt(zombies), "He went for a hopeless crowd: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            h.succeed();
+        });
+    }
+
+    /** «За мной» calls him off: the strike before it no longer brings him in, the next one does. */
+    @GameTest(template = "empty", batch = "danger_player", timeoutTicks = 260)
+    public static void calledOffHeLeavesThePlayersFightUntilThePlayerIsStruckAgain(GameTestHelper h) {
+        var rig = CompanionDangerTests.rig(h, true);
+        var c = rig.companion();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+        var zombies = CompanionDangerTests.crowd(h, c, 3, PLAYERS_CROWD_AT, CompanionDangerTests.Mode.GOALLESS);
+        zombies.forEach(zombie -> { zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(HIGH_HEALTH); zombie.setHealth(HIGH_HEALTH); zombie.setTarget(rig.player()); });
+        h.runAfterDelay(LOOKED, () -> strikePlayer(h, rig.player(), zombies.getFirst()));
+        h.runAfterDelay(LOOKED + 1, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "The strike did not bring him in");
+            dev.aicompanion.entity.CompanionEvents.executeAction(rig.player(), "follow", "", 1);
+            h.assertTrue(CompanionDanger.dangerous(c), "Called off, he still goes for them");
+        });
+        h.runAfterDelay(LOOKED + 30, () -> {
+            h.assertTrue(CompanionDanger.dangerous(c), "The strike from before the call brought him in again");
+            rig.player().invulnerableTime = 0;
+            strikePlayer(h, rig.player(), zombies.getLast());
+        });
+        h.runAfterDelay(LOOKED + 31, () -> {
+            h.assertTrue(!CompanionDanger.dangerous(c), "A new strike did not bring him in");
+            h.succeed();
+        });
+    }
+
+    /** One blow of one health from this zombie, recorded by the game as any mob's blow is. */
+    private static void strikePlayer(GameTestHelper h, net.minecraft.server.level.ServerPlayer player, Zombie zombie) {
+        player.setGameMode(net.minecraft.world.level.GameType.SURVIVAL);
+        player.hurt(h.getLevel().damageSources().mobAttack(zombie), WEAK_BLOW);
+        h.assertTrue(player.getLastHurtByMob() == zombie, "The blow did not land on the player: the scene proves nothing");
     }
 }

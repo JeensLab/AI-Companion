@@ -245,6 +245,9 @@ final class CompanionExpeditionRetreat {
     /** The retreat goes down his stairs, to shut himself in: a foe farther down his way is the one in his way, not one farther up. */
     boolean sheltering() { return sheltering; }
 
+    /** On foot to his way, not on it yet. */
+    boolean walkingBack() { return phase == Phase.BACK; }
+
     /** What he did and how it ended, for the report. */
     String text() {
         StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : crowd ? "остановился" : "остановился отдохнуть").append(": ").append(reason).append('.');

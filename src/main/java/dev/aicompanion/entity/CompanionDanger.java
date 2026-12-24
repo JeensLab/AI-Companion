@@ -24,7 +24,8 @@ import java.util.Set;
  * trip, only from a crowd twice his gear (the reserve at full health), by the trip's own retreat (CompanionExpeditionDanger); below that, on a trip, he fights as with no danger sense. One climb from a crowd is all one place gets: on a trip within {@code FLED_REACH} of where he went up from one he neither goes up from a crowd again nor holds off (a wound still sends him up), and with no way up he stands up to the crowd the same way until nobody has been near for {@code CALM_TICKS}. A standing guard order stays in force: guarding, he does not hold off but proposes
  * once per fight to leave, and the player's yes ends the guard (CompanionDangerAnswer). An order to attack (hunt_mobs, hunt_drop, protect) in danger is held once with a line of his
  * own; the same order again within five seconds of that line (the same kind: a held guard is not asked again by a hunt), or one already on foot (a hunt, for monsters or for a drop),
- * is obeyed until the fight is over: ten seconds with no foe in sight. Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
+ * is obeyed until the fight is over: ten seconds with no foe in sight. A foe in sight that strikes the player brings him in to the end of the fight, dangerous or not, unless it is hopeless:
+ * the foes in sight weigh twice his reserve ({@link #standsUp}). Cornered (nowhere to step back to) he fights. Only mobs in his line of sight count: what is behind a wall is no danger
  * to him yet (what he hears is ticket 85). A back-off that does not get him clear is no way out: a foe on him that has struck him with its hand corners him, but only a blow {@code BLOW_GRACE} ticks or more after the back-off began (the blow of a foe that stood on him as it began says nothing: a wounded man in good gear outruns it), and so do shots: while he backs off, a foe in sight that hits him with a ranged attack (an arrow,
  * a potion, a fireball: it need not be near) twice, the second {@code SHOT_GRACE} ticks or more after the first, with no pause of more than {@code SHOT_SERIES} ticks between two hits, shows that the back-off does not take him out of its fire
  * (the first hit alone never corners him, and a back-off that starts again after a pause does not start the count again; a hit the shield took is no hit). A corner lasts while a foe is on him or a shot keeps coming, for fifteen seconds and five at most.
@@ -51,8 +52,10 @@ public final class CompanionDanger {
     /** A foe this near is on him: with no step back left from it, or one that has struck him since the back-off began (the game keeps a damage source forty ticks), he is cornered, and stays so while it is on him, up to {@code RENEW_TICKS} since the corner began. */
     private static final double ON_HIM = 3;
     private static final int RENEW_TICKS = 15 * 20;
-    /** A crowd this many times his gear is the only one that sends him off a mine trip, and no blow, stall or shot corners him against it. */
+    /** A crowd this many times his gear is the only one that sends him off a mine trip, and no blow, stall or shot corners him against it; this many times his reserve, he does not stand up for the player either. */
     private static final double OVERWHELMING = 2;
+    /** The player's own record of who struck him is asked about for this long, as the goal that answers for him does (CompanionCombat.OwnerDefenseGoal). */
+    private static final int PLAYER_STRUCK = 100;
     /** With no way up ({@link #standFast}): this long with nobody near ends the fight. */
     private static final int CALM_TICKS = 100;
     /** This near a place he has gone up from a crowd at, a trip does not go up from one again ({@link #fledFrom}). */
@@ -103,8 +106,10 @@ public final class CompanionDanger {
     private Mob shotBy;
     /** Where he stood at each retreat from a crowd under the ground ({@link #fledFrom}); not saved. */
     private final List<BlockPos> climbs = new ArrayList<>();
-    /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight. */
-    private boolean obeying, proposed;
+    /** Obeying an order to attack until the fight is over; the guard's proposal to flee made in this fight; a foe has struck the player in it ({@link #standsUp}). */
+    private boolean obeying, proposed, playerStruck;
+    /** The game time the player last called him off the fight at: only a strike after it brings him in again. */
+    private long calledOff = Long.MIN_VALUE / 2;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
     private long saidBackOff = Long.MIN_VALUE / 2;
     private static final int BACK_OFF_PAUSE = 20 * 20;
@@ -121,7 +126,7 @@ public final class CompanionDanger {
     public static void configure(CompanionEntity companion, boolean on) {
         CompanionDanger danger = companion.combat.danger;
         danger.on = on;
-        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = danger.stood = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; danger.climbs.clear(); }
+        if (!on) { danger.foes = List.of(); danger.obeying = danger.proposed = danger.playerStruck = danger.stood = false; danger.holdUntil = danger.askedAt = Long.MIN_VALUE / 2; danger.askedOrder = ""; danger.shotFirst = danger.shotLast = danger.shotAt = Integer.MIN_VALUE / 2; danger.shotBy = null; danger.climbs.clear(); }
     }
 
     /** Whether he holds back from a fight now, by a look made this tick (the GameTests and the orders; the goals use the look of the last half second). */
@@ -165,9 +170,23 @@ public final class CompanionDanger {
         long now = c.level().getGameTime();
         boolean hot = look(now);
         // A standing guard stays (he proposes to flee instead, in look); swimming there is no stepping back, he fights or swims as ever; on a trip the retreat or climb has its own rules, the locating of the mine has no alarm to go up on, and below an overwhelming crowd the trip's wound rule stands.
-        if (!hot || obeying || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater() || stands()) return false;
+        if (!hot || obeying || standsUp() || now < corneredUntil || c.work.fightsByOrder() || c.isProtecting() || c.isUnderWater() || stands()) return false;
         var trip = c.work.expedition;
         return !(trip.retreating() || trip.climbing() || trip.active() && ("LOCATE".equals(trip.stageName()) || !overwhelming()));
+    }
+
+    /**
+     * The player is struck by one of the foes in sight: to the end of that fight he does not hold off, whoever the rest have turned on since, but for a hopeless one, twice his reserve. Wounds
+     * count here: he goes behind the player when he is down to his last, and comes back when he has eaten or the crowd is thinner.
+     */
+    private boolean standsUp() { return playerStruck && weight < OVERWHELMING * reserve; }
+
+    /** A foe of the last look has struck the player within {@link #PLAYER_STRUCK} ticks. */
+    private boolean strikesPlayer() {
+        var player = c.getOwnerPlayer();
+        if (player == null || player.level() != c.level() || !(player.getLastHurtByMob() instanceof Mob foe) || !foes.contains(foe)) return false;
+        int ago = player.tickCount - player.getLastHurtByMobTimestamp();
+        return ago < PLAYER_STRUCK && c.level().getGameTime() - ago > calledOff;
     }
 
     /**
@@ -297,7 +316,7 @@ public final class CompanionDanger {
             looks++;
             foes = c.level() instanceof ServerLevel level ? see(level) : List.of();
             // Ten seconds with no foe in sight since the last one end the fight he was ordered into; the next one is a new fight.
-            if (now - lastFoe > FIGHT_OVER) obeying = proposed = false;
+            if (now - lastFoe > FIGHT_OVER) obeying = proposed = playerStruck = false;
             if (!foes.isEmpty() || !crowd.isEmpty()) {
                 gear = gear();
                 reserve = gear * Math.min(1, c.getHealth() / c.getMaxHealth() / HEALTHY);
@@ -307,6 +326,10 @@ public final class CompanionDanger {
                 lastFoe = now;
                 weight = 0;
                 for (Mob foe : foes) weight += weight(foe);
+                if (!playerStruck && strikesPlayer()) {
+                    playerStruck = true;
+                    CompanionDiagnostics.event("", "danger_player_struck", "weight", weight, "reserve", reserve, "stands_up", standsUp());
+                }
                 // A corner lasts while a foe is on him: the five seconds run from the last look that found one, so he is not sent off again with the foe at his side.
                 // Not against a crowd he cannot take (a warden he never strikes would hold him there) and not for ever: after RENEW_TICKS the back-off is tried again.
                 if (now < corneredUntil && now - corneredSince < RENEW_TICKS && !overwhelming() && (shotByFoe() || onHim())) corneredUntil = now + CORNERED_TICKS;
@@ -380,8 +403,8 @@ public final class CompanionDanger {
     CompanionActionResult holds(String kind, String item, int count) {
         String order = "hunt_drop".equals(kind) ? kind + " " + count + " " + item : kind;
         if (!on) return null;
-        // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too.
-        if (STOPS.contains(kind)) { obeying = false; askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
+        // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
+        if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
         if (!kind.equals("hunt_mobs") && !kind.equals("hunt_drop") && !kind.equals("protect")) return null;
         long now = c.level().getGameTime();
         looked = Long.MIN_VALUE / 2;
