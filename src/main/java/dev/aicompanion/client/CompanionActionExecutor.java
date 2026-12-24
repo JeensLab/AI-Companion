@@ -30,14 +30,16 @@ public final class CompanionActionExecutor {
         }
         return true;
     }
+    /** «Прервать дело»: a placed house is only paused, as by its board; the site is given up by «Отменить» alone. */
+    static void interruptTask(CompanionTaskQueue.View task) {
+        if (task.site() == null) { cancelTask(task.id()); return; }
+        CompanionGoOnMark.heard();
+        CompanionBuildSites.pause(task.site());
+    }
     /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
     static void stopBuild(Site site, boolean cancel) {
         for (var task : tasks()) {
-            if (task.steps().size() != 1) continue;
-            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
-                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
-            var step = task.steps().getFirst();
-            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (!task.open() || !site.equals(task.site())) continue;
             if (cancel) link.cancel(task.id());
             else link.pauseBuild(task.id());
             return;
