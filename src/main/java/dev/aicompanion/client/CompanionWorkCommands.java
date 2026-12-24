@@ -90,8 +90,14 @@ public final class CompanionWorkCommands {
     /** A line of a ban of our own, of either work. */
     static boolean answers(String text) { return SMELT.answers(text) || ORE.answers(text); }
 
-    /** Where diamonds lie or that he sees them. «В шахте» is not one: they are searched for down there. */
-    private static final Pattern IN_SIGHT = Pattern.compile("рядом|поблизости|вокруг|в округе|тут|здесь|видишь|увидишь|видно|со стен|в этой|в пещере|в стене");
+    private static final String HERE = "(?:рядом|поблизости|вокруг|в округе|тут|здесь|со стен|в этой|в пещере|в стене)";
+    /**
+     * Diamonds said to lie here or to be seen: the word of it comes right after them and what is listed with them, a comma only
+     * before «что видишь». Anywhere else («ты тут?», «не стой тут», «уголь тут не трогай») it may be about something else. «В
+     * шахте» is not one: they are searched for down there.
+     */
+    private static final Pattern DIAMONDS_IN_SIGHT = Pattern.compile("алмаз\\p{L}*(?: руд\\p{L})?(?: и (?:вс\\p{L}+ )?\\p{L}+(?: руду)?)*(?: все)?"
+            + "(?: " + HERE + "|,? (?:что|сколько|как\\p{L}+|котор\\p{L}+)(?: ты)?(?: (?:там|найдешь|есть))? (?:" + HERE + "|видишь|увидишь|видно))");
 
     /** «Добудь всю руду», understood whole: all of each kind named, without the model; null for any other phrase. */
     static String mineAll(String text, String name) {
@@ -100,7 +106,8 @@ public final class CompanionWorkCommands {
         String lower = text.toLowerCase(java.util.Locale.ROOT);
         // Diamonds named themselves, not by «руду», are the search of them down the mine, read as before; «все алмазы рядом» is
         // the ore in sight.
-        if (items.contains("minecraft:diamond_ore") && lower.contains("алмаз") && !IN_SIGHT.matcher(lower).find()) return null;
+        if (items.contains("minecraft:diamond_ore") && lower.contains("алмаз") && !DIAMONDS_IN_SIGHT.matcher(lower.replace('ё', 'е')).find())
+            return null;
         // «Всю руду, кроме железа»: gold, diamonds and the like take an iron pickaxe, and he would dig iron for it. In a phrase
         // understood whole, iron said and not taken is iron left out.
         if (!items.contains("minecraft:iron_ore") && lower.contains("желез")
