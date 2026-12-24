@@ -39,7 +39,6 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private record Binding(MinecraftServer server, UUID playerId) { }
     /** How long a companion who is not in the world keeps his batches held and his collection waiting: five minutes of server ticks. */
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
-    private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
     private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
 
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
@@ -112,7 +111,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public long newest() { return queue.newest(); }
     public boolean cancel(long id) { return queue.cancel(id); }
-    void pauseBuild(long id) { queue.pauseBuild(id); }
+    public void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
     public void cancelAll(boolean clearHistory) { queue.cancelAll(clearHistory, false); }
     /** {@code byPlayer}: the player's cancel, which releases the smelts the tasks held; otherwise they are orphaned. */
@@ -235,7 +234,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         Map<String, Set<String>> known = recipes;
         if (steps.isEmpty() || now.isEmpty()) return false;
         // The recipes are read within a second of the first batch; until then a craft may need the product, so it waits.
-        if (known == null) return RECIPE_BOUND.contains(steps.getFirst().type()) || CompanionParkHold.held(steps, now);
+        if (known == null) return CompanionParkHold.RECIPE_BOUND.contains(steps.getFirst().type()) || CompanionParkHold.held(steps, now);
         return CompanionParkHold.held(steps, now, item -> known.getOrDefault(item, Set.of()));
     }
 
@@ -265,9 +264,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         batches.forEach(batch -> live.add(batch.id()));
         notes.keySet().retainAll(live);
         // A further round of «всё» holds only what would take its raw material or more of its product than the bag has: the chain is no short wait.
-        // Furnaces in another dimension hold nothing: he cannot get to them, and the wait would have no end.
-        parked = batches.stream().filter(batch -> !batch.orphan() && batch.here())
-                .map(batch -> new Parked(batch.input(), batch.output(), batch.further(), batch.inBag())).toList();
+        parked = CompanionParkHold.of(batches);
         if (!parked.isEmpty() && recipes == null) recipes = recipesOf(current);
         // A «дай» that waits for the further rounds is said so, once: otherwise the order seems not heard.
         for (var task : queue.snapshot()) {
