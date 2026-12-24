@@ -270,6 +270,7 @@ final class CompanionHandOver {
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
         w.owner.forPlayer.given(w.requestedItem);
+        CompanionAgendaDiamonds.givenByWord(w.owner, player.getUUID(), w.taskId, tossed.stream().filter(stack -> stack.is(Items.DIAMOND)).mapToInt(ItemStack::getCount).sum());
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

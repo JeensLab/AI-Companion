@@ -404,6 +404,30 @@ public final class CompanionDiamondGoalFlowTests {
         });
     }
 
+    /** The two he has are thrown to the player at his word, not taken from the bag: the goal asks for one more all the same, and each diamond is counted once. */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
+    public static void aPartGivenAtThePlayersWordIsNotMinedAgain(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS + 1);
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), r.p().getUUID(), "diamonds-by-word", () -> false);
+        var order = CompanionPlanRunner.run(List.of(new PlannedAction("give_items", 0, 64, "minecraft:diamond")), port);
+        boolean[] third = {false};
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, order done " + order.isDone() + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(!c.mineSite().exists(), "He went to mine for diamonds the player already has | " + report(h, r));
+            if (third[0] || !order.isDone()) return;
+            third[0] = true;
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS && stillWanted(h, r) == 1, "With " + givenToPlayer(h, r) + " given at his word the goal still wants " + stillWanted(h, r));
+            // The third one, as if mined meanwhile.
+            c.setItem(c.getContainerSize() - 1, new ItemStack(Items.DIAMOND));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS + 1 && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
     /** Two taken while he already digs for the third: the step under way counts what it dug, so the third one ends it and he digs for no more. */
     @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = 3000)
     public static void whatIsTakenWhileHeDigsDoesNotLengthenTheDig(GameTestHelper h) {

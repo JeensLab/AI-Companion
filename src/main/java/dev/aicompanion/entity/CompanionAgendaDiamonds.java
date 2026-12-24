@@ -92,6 +92,14 @@ public final class CompanionAgendaDiamonds {
         data.setDirty();
     }
 
+    /** Diamonds an order of the owner («дай алмазы», «отдай всё») threw to him, not the goal's own hand-over: counted as those he takes out of the bag, and only once. */
+    static void givenByWord(CompanionEntity c, UUID owner, long work, int given) {
+        if (given == 0 || CompanionAgenda.running(owner)) return;
+        takenByHand(c, owner, given);
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(owner);
+        if (goal != null) goal.lastThrow = work;
+    }
+
     /** What the end of the goal says about where the diamonds are, when they are not in the player's hands. */
     static String where(Goal goal) {
         String way = goal.delivery();
