@@ -149,12 +149,17 @@ final class CompanionBag {
                 remaining.shrink(moved);
             }
         }
-        refreshInventorySummary();
+        // Nothing went in (a stack at his feet the full bag has no room for is offered every tick): the summaries stand.
+        if (remaining.getCount() != stack.getCount()) refreshInventorySummary();
         stack.setCount(remaining.getCount());
         return remaining.isEmpty();
     }
 
+    /** Summaries built so far: counted for the GameTest of a full bag's tick, read by nothing else. */
+    static int summaries;
+
     void refreshInventorySummary() {
+        summaries++;
         c.getEntityData().set(CompanionEntity.DATA_INVENTORY_SUMMARY, buildInventorySummary());
         java.util.Map<String, Integer> items = new java.util.LinkedHashMap<>();
         for (ItemStack stack : c.companionInventory) {

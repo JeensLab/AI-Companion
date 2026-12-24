@@ -34,6 +34,7 @@ public final class CompanionChatScreen extends Screen {
     private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
+    private CompanionChatRows rows;
     private static DiscussedDeaths discussedDeaths;
     private static long deathConversationTurn;
     private EditBox input;
@@ -49,6 +50,7 @@ public final class CompanionChatScreen extends Screen {
 
     @Override
     protected void init() {
+        rows = new CompanionChatRows(); // a resize or reloaded resources (another font) wraps it anew
         int panelWidth = Math.min(420, this.width - 32);
         int left = (this.width - panelWidth) / 2;
         int inputY = this.height - 42;
@@ -1177,10 +1179,7 @@ public final class CompanionChatScreen extends Screen {
         graphics.drawCenteredString(font, title, this.width / 2, 14, 0xFFFFFF);
 
         int y = bottom - 8;
-        List<FormattedCharSequence> wrappedLines = new ArrayList<>();
-        for (Component line : conversation) {
-            wrappedLines.addAll(font.split(line, panelWidth));
-        }
+        List<FormattedCharSequence> wrappedLines = rows.of(conversation, panelWidth, font::split);
         int visibleRows = Math.max(1, (bottom - top - 8) / font.lineHeight);
         int end = Math.max(0, wrappedLines.size() - scrollOffset);
         int start = Math.max(0, end - visibleRows);
@@ -1194,7 +1193,7 @@ public final class CompanionChatScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int wrappedRows = conversation.stream().mapToInt(line -> font.split(line, Math.min(420, width - 32)).size()).sum();
+        int wrappedRows = rows.of(conversation, Math.min(420, width - 32), font::split).size();
         int visibleRows = Math.max(1, (height - 122) / font.lineHeight);
         int maximum = Math.max(0, wrappedRows - visibleRows);
         scrollOffset = Math.max(0, Math.min(maximum, scrollOffset + (int) Math.signum(scrollY) * 3));

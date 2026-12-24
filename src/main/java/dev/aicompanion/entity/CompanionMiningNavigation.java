@@ -340,9 +340,23 @@ final class CompanionMiningNavigation {
         return walksFrom(owner, from, at -> at.getY() >= toY, removed, filled, false);
     }
 
+    /**
+     * {@link #canWalkBackUp(CompanionEntity, BlockPos, int)} for many cells of one place: with no way up from this one, every cell the
+     * walk came to is added to {@code dead}, having none either. Not when it was a limit of the look that ended the walk.
+     */
+    static boolean walksBackUp(CompanionEntity owner, BlockPos from, int toY, Set<BlockPos> dead) {
+        return walksFrom(owner, from, at -> at.getY() >= toY, null, null, false, dead);
+    }
+
     private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled,
                                      boolean enterRemoved) {
+        return walksFrom(owner, from, goal, removed, filled, enterRemoved, null);
+    }
+
+    private static boolean walksFrom(CompanionEntity owner, BlockPos from, java.util.function.Predicate<BlockPos> goal, BlockPos removed, BlockPos filled,
+                                     boolean enterRemoved, Set<BlockPos> dead) {
         if (goal.test(from)) return true;
+        boolean cut = false;
         java.util.ArrayDeque<BlockPos> open = new java.util.ArrayDeque<>();
         Set<BlockPos> seen = new HashSet<>();
         open.add(from.immutable()); seen.add(from.immutable());
@@ -351,7 +365,8 @@ final class CompanionMiningNavigation {
             if (goal.test(at)) return true;
             for (Direction side : Direction.Plane.HORIZONTAL) for (int dy = 1; dy >= -3; dy--) {
                 BlockPos next = at.relative(side).above(dy);
-                if (Math.abs(next.getX() - from.getX()) > 24 || Math.abs(next.getZ() - from.getZ()) > 24 || seen.contains(next)) continue;
+                if (Math.abs(next.getX() - from.getX()) > 24 || Math.abs(next.getZ() - from.getZ()) > 24) { cut = true; continue; }
+                if (seen.contains(next)) continue;
                 // Up a step needs the head room over the cell he steps from; down, the cells he passes on the way down.
                 if (dy == 1 && (at.above(2).equals(filled) || solid(owner, at.above(2), removed))) continue;
                 if (dy < 0) {
@@ -364,6 +379,7 @@ final class CompanionMiningNavigation {
                         && (standable(owner, next) || enterRemoved && next.equals(removed))) { seen.add(next); open.addLast(next); break; }
             }
         }
+        if (dead != null && !cut && open.isEmpty()) dead.addAll(seen);
         return false;
     }
 
@@ -395,11 +411,36 @@ final class CompanionMiningNavigation {
      * {@link CompanionFootwork#stands} refuses the same cells.
      */
     static double standHeight(CompanionEntity owner, BlockPos pos) {
+        return owner != looking ? measureStand(owner, pos) : known.computeIfAbsent(pos.asLong(), cell -> measureStand(owner, pos));
+    }
+
+    /** Whose look over many blocks goes on (null: nobody's), and the stand heights it has asked for so far. */
+    private static CompanionEntity looking;
+    private static it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap known;
+
+    /**
+     * Works this out with every cell measured once: ten thousand leaves about him ask after the same cells a hundred times over.
+     * On the server's thread, and nothing in it changes a block.
+     */
+    static <T> T oneLook(CompanionEntity owner, java.util.function.Supplier<T> look) {
+        if (looking == owner) return look.get();
+        looking = owner;
+        known = new it.unimi.dsi.fastutil.longs.Long2DoubleOpenHashMap();
+        try { return look.get(); } finally { looking = null; known = null; }
+    }
+
+    /** Cells measured so far: counted for the GameTest of what an order costs, read by nothing else. */
+    static int measured;
+
+    private static double measureStand(CompanionEntity owner, BlockPos pos) {
+        measured++;
         var level = owner.level();
-        if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below()) || !level.getWorldBorder().isWithinBounds(pos)
-                || CompanionLava.at(level, pos) || !level.getFluidState(pos.above()).isEmpty()) return NO_STAND;
-        double feet = NO_STAND;
+        if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below())) return NO_STAND;
         BlockState own = level.getBlockState(pos);
+        // Air over air, most of the cells asked about under a crown: nothing to stand on, whatever else is true of it.
+        if (own.isAir() && level.getBlockState(pos.below()).isAir()) return NO_STAND;
+        if (!level.getWorldBorder().isWithinBounds(pos) || CompanionLava.at(level, pos) || !level.getFluidState(pos.above()).isEmpty()) return NO_STAND;
+        double feet = NO_STAND;
         double ownTop = own.getCollisionShape(level, pos).max(Direction.Axis.Y);
         if (ownTop > 0 && ownTop < 1) {
             // A step inside the cell: one the body takes without a jump (a bottom slab, a carpet, a layer of snow) or the
