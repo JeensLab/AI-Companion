@@ -293,13 +293,19 @@ public final class CompanionDanger {
     }
 
     /**
-     * The same on his own way up, he at the cell {@code at} of it: those of the crowd on the cells above his, one coming off the next step over his head among them. One in his own cell, beside
-     * his way or behind him is in nobody's way, though on stairs that turn it may be nearer their top in a straight line.
+     * The same on his own way up, its cell {@code at} the nearest to him: those of the crowd on the cells above his, one coming off the next step over his head among them. One in his own cell, beside
+     * his way or behind him is in nobody's way, though on stairs that turn it may be nearer their top in a straight line. Where he is not on that cell himself (beside his stairs, or on a step he has
+     * cut and not yet written down, which CompanionExpedition does on his arrival), he has yet to get to it, and those on it are before him too (run q457 mobs-10).
      */
     boolean cutOff(List<BlockPos> way, int at) {
-        List<BlockPos> above = way.subList(at + 1, way.size());
+        BlockPos here = c.blockPosition();
+        int next = way.get(at).equals(here) ? at + 1 : at;
+        List<BlockPos> behind = way.subList(0, next), above = way.subList(next, way.size());
         double ahead = 0;
-        for (Mob foe : foes) if (foe.isAlive() && !foe.blockPosition().equals(way.get(at)) && CompanionExpeditionRecord.nearest(above, foe.blockPosition(), 1) >= 0) ahead += weight(foe);
+        for (Mob foe : foes) {
+            BlockPos cell = foe.blockPosition();
+            if (foe.isAlive() && !cell.equals(here) && !behind.contains(cell) && CompanionExpeditionRecord.nearest(above, cell, 1) >= 0) ahead += weight(foe);
+        }
         return ahead > reserve;
     }
 

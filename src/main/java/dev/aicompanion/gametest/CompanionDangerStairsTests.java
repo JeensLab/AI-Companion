@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionShaftPlan;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -38,8 +39,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerStairsTests {
     private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, WATCH = 5 * 20, CROWD = 12, MOST_LOOKS = 15, BLOWS = 5, GIVE_WAY = 10,
-            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8, RETREAT_TICKS = 60, CLIMB_TICKS = 240, UP = 3;
-    private static final float WOUNDED = 4, WEAK_BLOW = 1, FEEBLE_BLOW = .2F, ZOMBIE_HEALTH = 8;
+            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8, RETREAT_TICKS = 60, CLIMB_TICKS = 240, UP = 3, ON_THE_END = 4, TUNNEL = 4, ANSWER_AT_ONCE = 10;
+    private static final float WOUNDED = 4, WEAK_BLOW = 1, FEEBLE_BLOW = .2F, ZOMBIE_HEALTH = 8, CROWD_WOUND = 8;
     private static final double SLOW_ZOMBIE = .2;
 
     private CompanionDangerStairsTests() { }
@@ -165,6 +166,88 @@ public final class CompanionDangerStairsTests {
     public static void oneZombieAboveHimOnHisStairsDoesNotBarTheWayUpFromACrowdBelow(GameTestHelper h) { crowdOnHisStairs(h, HIGH_UP, 1, OVERWHELMING - 1, true); }
 
     /**
+     * The crowd above him once more, he on a step he has cut and not yet written down: a step is written down when he has arrived on it, which a fight puts off, and that is where he stood in
+     * run q457 mobs-10. Most of them stand on the last step of the record: the next one over him, not his own.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void anOverwhelmingCrowdOverAStepNotYetWrittenDownIsFoughtAsOnAnyTrip(GameTestHelper h) { crowdBeforeAManPastTheEnd(h, 0); }
+
+    /** The same at the dead end of his tunnel, a cell farther than the record. */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void anOverwhelmingCrowdInHisTunnelBeforeACellNotYetWrittenDownIsFoughtAsOnAnyTrip(GameTestHelper h) { crowdBeforeAManPastTheEnd(h, TUNNEL); }
+
+    /** Beside his way, in the second lane of his tunnel, the same crowd in the cells of it behind him: the way before him is free, and he gets to his stairs. (They do not walk: whether they catch him is not the question.) */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void anOverwhelmingCrowdBehindAManInTheOtherLaneOfHisTunnelSendsHimUp(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, TUNNEL);
+        BlockPos on = stairs.getLast().west(TUNNEL / 2), his = on.north();
+        // The second lane from him on to the tunnel's end, so that he sees them.
+        for (int k = 0; k <= TUNNEL / 2; k++) for (BlockPos cell : List.of(his.west(k), his.west(k).above())) h.getLevel().setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+        var crowd = new java.util.ArrayList<BlockPos>();
+        for (int k = 0; k < OVERWHELMING; k++) crowd.add(on.west(k < ON_THE_END ? 1 : 2));
+        crowdOnHisWay(h, c, stairs, his, crowd, true, true);
+    }
+
+    private static void crowdBeforeAManPastTheEnd(GameTestHelper h, int tunnel) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> stairs = carveMine(h, c, tunnel), way = pastTheEnd(h, c, stairs, tunnel);
+        var crowd = new java.util.ArrayList<BlockPos>();
+        for (int k = 0; k < OVERWHELMING; k++) crowd.add(way.get(k < ON_THE_END ? 1 : 2));
+        crowdOnHisWay(h, c, stairs, way.getFirst(), crowd, false, false);
+    }
+
+    /** A step or a cell of a tunnel cut past the end of his recorded way, rock behind it; returns it, the end of the record and the cell before that. */
+    private static List<BlockPos> pastTheEnd(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs, int tunnel) {
+        int last = stairs.size() - 1;
+        if (tunnel > 0) {
+            BlockPos end = stairs.get(last).west(tunnel);
+            for (BlockPos cell : List.of(end.west(), end.west().above())) h.getLevel().setBlockAndUpdate(cell, Blocks.AIR.defaultBlockState());
+            return List.of(end.west(), end, end.east());
+        }
+        c.mineSite().truncate(last - 2);
+        for (BlockPos cell : CompanionShaftPlan.column(stairs.get(last))) h.getLevel().setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
+        return List.of(stairs.get(last - 1), stairs.get(last - 2), stairs.get(last - 3));
+    }
+
+    /**
+     * Wounded on such a step, the danger sense off, two zombies on the step over him within his reach: the way up is through them, so on the retreat too a blow of theirs is struck back at once. For the
+     * twenty ticks the retreat is given to bring him nearer his way he held his blade instead (run q457 mobs-10: six health lost in thirteen ticks). There the crowd held him down on the step; here
+     * he cannot jump, and the blow is dealt by the test, so that it falls within those ticks.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_core", timeoutTicks = TIMEOUT)
+    public static void aWoundedManOnAStepNotYetWrittenDownStrikesBackAtTheZombiesOverHim(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = CompanionMineFightTests.armed(h);
+        List<BlockPos> way = pastTheEnd(h, c, carveMine(h, c, 0), 0);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD) || c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, ItemStack.EMPTY);
+        c.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0);
+        c.setHealth(CROWD_WOUND);
+        CompanionMineFightTests.place(c, way.getFirst());
+        var zombies = new java.util.ArrayList<Zombie>();
+        for (int k = 0; k < 2; k++) zombies.add(CompanionDangerCaveTests.weakZombie(h, way.get(1)));
+        zombies.forEach(CompanionDangerCaveTests::stand);
+        start(h, c, 1);
+        long[] retreat = {-1}, blow = {-1};
+        h.onEachTick(() -> {
+            String trace = CompanionDangerCaveTests.where(h, c);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (retreat[0] < 0 && "RETREAT".equals(c.expeditionStage())) retreat[0] = h.getTick();
+            h.assertTrue(retreat[0] >= 0 || h.getTick() < RETREAT_TICKS, "SETUP: no retreat" + trace);
+            // The blow that sent him up does not count: this one is after it.
+            if (retreat[0] < 0 || h.getTick() < retreat[0] + 2) return;
+            if (blow[0] < 0 && c.hurt(c.damageSources().mobAttack(zombies.getFirst()), WEAK_BLOW)) {
+                blow[0] = h.getTick();
+                h.assertTrue(!CompanionDangerTests.hurt(zombies) && c.blockPosition().equals(way.getFirst()), "SETUP: he struck before the blow, or is off his step" + trace);
+            }
+            if (CompanionDangerTests.hurt(zombies)) { h.succeed(); return; }
+            h.assertTrue(blow[0] < 0 || h.getTick() - blow[0] <= ANSWER_AT_ONCE, "A blow on the retreat was not struck back in " + ANSWER_AT_ONCE + " ticks" + trace);
+        });
+    }
+
+    /**
      * He {@code fromFoot} steps above the foot of his stairs, {@code above} zombies on the steps from the second above him up and {@code below} from the second below him down, all of them set on
      * him. No blow takes health off him, so the crowd alone is in question and not a wound. {@code up}: he goes up his stairs from them; otherwise there is no retreat and he strikes.
      */
@@ -172,10 +255,21 @@ public final class CompanionDangerStairsTests {
         mountain(h, false);
         CompanionEntity c = CompanionMineFightTests.armed(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
+        int at = stairs.size() - 1 - fromFoot;
+        var crowd = new java.util.ArrayList<BlockPos>();
+        for (int k = 2; k < above + 2; k++) crowd.add(stairs.get(at - k));
+        for (int k = 2; k < below + 2; k++) crowd.add(stairs.get(at + k));
+        crowdOnHisWay(h, c, stairs, stairs.get(at), crowd, above == 1, up);
+    }
+
+    /** He at {@code his} cell, a zombie at each cell of the {@code crowd}; {@code still}: they do not walk, but for one alone above him. */
+    private static void crowdOnHisWay(GameTestHelper h, CompanionEntity c, List<BlockPos> stairs, BlockPos his, List<BlockPos> crowd, boolean still, boolean up) {
+        boolean one = crowd.stream().filter(cell -> cell.getY() > his.getY()).count() == 1;
+        // Beside his stairs he has to get to them, on them up them.
+        int rise = stairs.contains(his) ? UP : 0;
         // No blocks for a column (CompanionHighGround), which once begun is finished and holds the turn.
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).getItem() instanceof net.minecraft.world.item.BlockItem) c.setItem(slot, ItemStack.EMPTY);
         CompanionDanger.configure(c, true);
-        int at = stairs.size() - 1 - fromFoot;
         var zombies = new java.util.ArrayList<Zombie>();
         long[] woke = {-1};
         boolean[] retreated = {false};
@@ -188,15 +282,14 @@ public final class CompanionDangerStairsTests {
                 if (stage.isEmpty() || stage.equals("LOCATE")) return;
                 woke[0] = h.getTick();
                 CompanionDangerCaveTests.proof(c);
-                CompanionMineFightTests.place(c, stairs.get(at));
-                for (int k = 2; k < above + 2; k++) zombies.add(CompanionDangerCaveTests.weakZombie(h, stairs.get(at - k)));
-                for (int k = 2; k < below + 2; k++) zombies.add(CompanionDangerCaveTests.weakZombie(h, stairs.get(at + k)));
+                CompanionMineFightTests.place(c, his);
+                for (BlockPos cell : crowd) zombies.add(CompanionDangerCaveTests.weakZombie(h, cell));
                 for (Zombie zombie : zombies) {
                     zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(SLOW_ZOMBIE);
                     // A crowd stays whole; the one alone in his way he can strike down.
-                    if (above == 1 && zombie == zombies.getFirst()) continue;
+                    if (one && zombie.getY() > his.getY()) continue;
                     CompanionDangerCaveTests.unkillable(zombie);
-                    if (above == 1) CompanionDangerCaveTests.stand(zombie);
+                    if (still) CompanionDangerCaveTests.stand(zombie);
                 }
                 CompanionDanger.dangerous(c);
                 double[] scales = CompanionDanger.scales(c);
@@ -216,7 +309,7 @@ public final class CompanionDangerStairsTests {
             }
             h.assertTrue(retreated[0] || since <= RETREAT_TICKS, "No retreat in " + RETREAT_TICKS + " ticks" + CompanionDangerCaveTests.where(h, c));
             // On a step of his, not thrown up by a blow.
-            if (retreated[0] && c.getY() >= stairs.get(at).getY() + UP && stairs.contains(c.blockPosition())) { h.succeed(); return; }
+            if (retreated[0] && c.getY() >= his.getY() + rise && stairs.contains(c.blockPosition())) { h.succeed(); return; }
             h.assertTrue(since <= CLIMB_TICKS, "He is not up his stairs in " + CLIMB_TICKS + " ticks" + CompanionDangerCaveTests.where(h, c));
         });
     }
