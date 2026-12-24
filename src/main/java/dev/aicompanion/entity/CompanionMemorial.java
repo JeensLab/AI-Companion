@@ -33,6 +33,8 @@ final class CompanionMemorial extends SavedData {
 
     boolean isDead(UUID companion) { return dead.contains(companion); }
     boolean awaitsReturn(UUID owner) { return returnAt.containsKey(owner); }
+    /** Nobody saw him die. */
+    boolean awaitsLost(UUID owner) { return awaitsReturn(owner) && memories.getOrDefault(owner, new CompoundTag()).getBoolean(CompanionLost.KEY); }
     boolean mayReturn(UUID owner, long now) { return returnAt.containsKey(owner) && now >= returnAt.get(owner); }
     Set<UUID> waitingOwners() { return Set.copyOf(returnAt.keySet()); }
 

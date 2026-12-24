@@ -30,6 +30,7 @@ public final class CompanionChunks {
             left = !companion.isAlive() || level != now || !chunk.equals(companion.getRootVehicle().chunkPosition());
             unloading = null;
         }
+        void hold(UUID id) { if (left) level.getChunkSource().addRegionTicket(TYPE, chunk, 0, id); }
     }
     /**
      * Where the disk has him: the chunk he was loaded from or last saved in. The game writes a chunk anew as it unloads, and him where he
@@ -47,7 +48,10 @@ public final class CompanionChunks {
             if (any.getEntity(companion.getUUID()) instanceof CompanionEntity one && one != companion && one.isAlive()) { event.setCanceled(true); return; }
         SEEN.add(companion.getUUID());
         if (companion.getOwnerId() == null) return;
-        SAVED.putIfAbsent(companion.getUUID(), new Place(level, companion));
+        Place saved = event.loadedFromDisk() ? null : SAVED.get(companion.getUUID());
+        if (saved == null) SAVED.put(companion.getUUID(), new Place(level, companion));
+        // Through a portal, his player maybe with him: nothing else holds the chunk he has left, and the next pass may be too late.
+        else { saved.look(level, companion); saved.hold(companion.getUUID()); }
         // At once, not with the next pass: left behind a portal in the last second before the world is closed, he is looked for there.
         remember(companion, level);
     }
@@ -127,7 +131,7 @@ public final class CompanionChunks {
             if (!seen && !places.isEmpty()) CompanionLost.check(player, id, places);
         }
         SAVED.values().removeIf(place -> place.unloading != null && place.unloading.isRemoved());
-        SAVED.forEach((id, place) -> { if (place.left) place.level.getChunkSource().addRegionTicket(TYPE, place.chunk, 0, id); });
+        SAVED.forEach((id, place) -> place.hold(id));
     }
     private static boolean enabled(ServerPlayer player) {
         var data = player.getPersistentData();

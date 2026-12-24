@@ -29,6 +29,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** The player's companion is never gone for good with a game that died before a save, and there are not two of him after it. */
@@ -188,6 +189,41 @@ public final class CompanionLostTests {
     }
 
     /**
+     * Through a portal nothing holds the chunk he has left: with his player gone too, or with «Работа вдали» off, it may be unloaded
+     * within the second between two passes. The batch: see below.
+     */
+    @GameTest(template = "tall_tree", batch = "oleg_unloaded", timeoutTicks = 6000)
+    public static void behindAPortalTheChunkOfHisLastSaveWaitsToo(GameTestHelper h) {
+        ServerLevel level = h.getLevel(), nether = level.getServer().getLevel(Level.NETHER);
+        BlockPos far = h.absolutePos(new BlockPos(16, 1, 16)).west(4800);
+        ChunkPos saved = new ChunkPos(far);
+        for (ServerLevel any : List.of(level, nether)) any.setChunkForced(saved.x, saved.z, true);
+        CompanionEntity companion = AICompanionMod.COMPANION.get().create(level);
+        companion.setNoAi(true);
+        companion.setNoGravity(true);
+        companion.setOwnerId(UUID.randomUUID());
+        companion.setPos(Vec3.atCenterOf(far));
+        UUID id = companion.getUUID();
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(level.areEntitiesLoaded(saved.toLong()) && nether.areEntitiesLoaded(saved.toLong()), "The far chunks did not load"))
+                .thenExecute(() -> level.addFreshEntity(companion))
+                // Right after a pass: the next one is a second away.
+                .thenWaitUntil(() -> h.assertTrue(level.getServer().getTickCount() % 20 == 1, "Not the tick after a pass"))
+                .thenExecute(() -> {
+                    level.setChunkForced(saved.x, saved.z, false);
+                    companion.teleportTo(nether, far.getX() + .5, 130, far.getZ() + .5, Set.of(), 0, 0);
+                    h.assertTrue(nether.getEntity(id) != null, "He is not in the Nether");
+                })
+                .thenExecuteFor(200, () -> h.assertTrue(level.areEntitiesLoaded(saved.toLong()) || !saved.equals(CompanionChunks.savedIn(id)),
+                        "The chunk with his only saved copy was unloaded"))
+                .thenExecute(() -> {
+                    nether.getEntity(id).discard();
+                    nether.setChunkForced(saved.x, saved.z, false);
+                })
+                .thenSucceed();
+    }
+
+    /**
      * He walks away from the chunk of the last save without his player, and the chunk he has come to is unloaded and written with him. The
      * older copy of him may not wait on the disk for the next save: a game that dies before it would have two of him, each with his things.
      * A batch of its own: the save another scene plays would let the older copy go.
@@ -243,6 +279,20 @@ public final class CompanionLostTests {
         } catch (IOException e) {
             return new CompanionLastChunks(); // never written
         }
+    }
+
+    /** «Где ты?» while there is nowhere to put him: nobody saw him die. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void lostHeDoesNotSayHeIsDead(GameTestHelper h) {
+        ServerPlayer owner = owner(h);
+        CompanionMemorial memorial = CompanionMemorial.get(owner.server);
+        CompoundTag memory = new CompoundTag();
+        memory.putBoolean(CompanionLost.KEY, true);
+        memorial.lost(owner.getUUID(), UUID.randomUUID(), memory, h.getLevel().getGameTime() + 100_000);
+        String said = CompanionEvents.executeAction(owner, "where_going", "here", 1).message();
+        memorial.returned(owner.getUUID());
+        h.assertTrue(said.equals("Я пропал из мира, скоро вернусь к тебе."), "Lost: " + said);
+        h.succeed();
     }
 
     /** The game tells a second copy of one entity within a world only: an older copy of him in the Nether is not let in either. */
