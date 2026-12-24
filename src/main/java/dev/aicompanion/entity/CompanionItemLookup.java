@@ -178,6 +178,46 @@ public final class CompanionItemLookup {
     }
 
     /**
+     * The items whose whole name is the phrase and nothing more, in any case, number or order of the words: «вёдра» is «Ведро»,
+     * «каменных кирки» «Каменная кирка». Stricter than {@link #resolve}, which takes the nearest name there is: «компот» is no
+     * «Компас» here, and «красивый сундук» no «Сундук». A name said letter for letter is that thing alone: «кирпичи» are the
+     * block, though «Кирпич» is a form of the same word.
+     */
+    public static List<Item> exactly(String phrase, Function<Item, String> names) {
+        List<String> said = words(phrase);
+        List<Item> found = new ArrayList<>(), verbatim = new ArrayList<>();
+        if (said.isEmpty()) return found;
+        for (Item item : BuiltInRegistries.ITEM) {
+            String name = item == Items.AIR ? null : names.apply(item);
+            if (name == null) continue;
+            List<String> parts = words(name);
+            if (parts.size() != said.size()) continue;
+            if (parts.equals(said)) verbatim.add(item);
+            for (String word : said)
+                for (int at = 0; at < parts.size(); at++) if (sameWord(word, parts.get(at))) { parts.remove(at); break; }
+            if (parts.isEmpty()) found.add(item);
+        }
+        return verbatim.isEmpty() ? found : verbatim;
+    }
+
+    /**
+     * One word in two of its forms: a common stem («меча», «мечей»), the vowel that runs away before the last consonant left out
+     * («палок» and «палка», «вёдер» and «ведро»). No looser: by the consonants alone «кирка» was «Крюк» and «маска» «Миска».
+     */
+    private static boolean sameWord(String one, String other) {
+        for (String form : shortStems(one)) for (String of : shortStems(other))
+            if (form.equals(of) || withoutRunaway(form).equals(withoutRunaway(of))) return true;
+        return false;
+    }
+
+    /** The stems for a whole name: three letters are enough («луки»), and «железный» gives way to «железных» too. */
+    private static List<String> shortStems(String word) { return stems(word.endsWith("ый") ? word.substring(0, word.length() - 2) + "ые" : word, 3); }
+
+    private static String withoutRunaway(String stem) {
+        return stem.replace("ь", "").replaceFirst("(?<=[^аеиоуыэюя])[ое](?=[^аеиоуыэюя]$)", "");
+    }
+
+    /**
      * The item tag the phrase names as a kind, or null when it names one thing: «забор» is every fence, «ступеньки» every
      * stair, «шерсть» every wool, so an order for the kind takes any of them that stands. The tag is the game's own — the one
      * whose members the phrase names together — never a list here.
@@ -323,13 +363,15 @@ public final class CompanionItemLookup {
             "ий", "ия", "ию", "ии", "ом", "ем", "а", "я", "у", "ю", "ы", "и", "е", "о", "ь"};
 
     /** The forms of a word: itself, and what is left when one of its Russian endings is taken off. */
-    static List<String> stems(String word) {
+    static List<String> stems(String word) { return stems(word, 4); }
+
+    private static List<String> stems(String word, int least) {
         List<String> forms = new ArrayList<>();
         forms.add(word);
         for (String ending : ENDINGS) {
             if (!word.endsWith(ending)) continue;
             String stem = word.substring(0, word.length() - ending.length());
-            if (stem.length() >= 4) forms.add(stem);
+            if (stem.length() >= least) forms.add(stem);
             break;
         }
         return forms;

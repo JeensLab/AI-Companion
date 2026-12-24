@@ -248,4 +248,86 @@ public final class CompanionWholePhraseTests {
         }
         h.succeed();
     }
+
+    /** The router's question about a marker's name instead of an order. */
+    private static boolean asks(String route) { return route != null && route.startsWith(CompanionLocalCommands.PLACE_QUESTION); }
+
+    private static void routes(GameTestHelper h, List<String> markers, String wanted, String... phrases) {
+        for (String said : phrases) {
+            String route = CompanionLocalCommands.route(said, "Олег", RU, markers, true);
+            h.assertTrue(java.util.Objects.equals(wanted, route), "«" + said + "» with " + markers + " → " + route + ", wanted " + wanted);
+        }
+    }
+
+    /** «Запомни, меня зовут Вася» saved a marker «меня зовут вася»: only a word that points at the spot makes a marker. */
+    @GameTest(template = "empty")
+    public static void aFactToRememberIsNoMarker(GameTestHelper h) {
+        List<String> none = List.of();
+        routes(h, none, null, "запомни, меня зовут Вася", "Запомни: не трогай мои сундуки", "запомни, что я живу у моря", "Запомни, я люблю кошек",
+                "запомни: следуй за мной только ночью", "запомни это: я люблю кошек", "запомни это место, мне тут нравится", "запомни это место и пойдём дальше");
+        for (String said : List.of("запомни это место", "Отметь это место на карте", "отметь на карте это место", "Запомни это место, пожалуйста",
+                "запомни, пожалуйста, это место", "запомни это место, Олег")) {
+            var place = CompanionPlaceSpeech.parse(said, "Олег", none, true);
+            h.assertTrue(place.kind() == CompanionPlaceSpeech.Kind.EMPTY_NAME, "«" + said + "»: " + place);
+            h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, none, true)), "Not asked for the name: " + said);
+        }
+        routes(h, none, "companion place remember дача", "запомни это место, дача", "запомни это дача", "Олег, отметь это место на карте, дача",
+                "запомни, пожалуйста, это место, дача", "запомни, здесь дача", "запомни место: дача", "запомни это место как дача, пожалуйста");
+        h.succeed();
+    }
+
+    /** «Сходи в лес, наруби дров» was answered with a question about a marker «лес, наруби дров», and nothing was done. */
+    @GameTest(template = "empty")
+    public static void anErrandInAPlaceIsNoMarkerQuestion(GameTestHelper h) {
+        List<String> none = List.of(), well = List.of("колодец");
+        for (List<String> markers : List.of(none, well)) {
+            routes(h, markers, null, "Сходи в лес, наруби дров", "сходи в лес наруби дров", "иди в лес и добудь дерево", "сходи в шахту за железом",
+                    "сходи в лес, жди там", "сходи в лес, пожалуйста, наруби дров", "иди в дом, жди там", "отнеси еду к озеру и возвращайся");
+            routes(h, markers, "companion follow", "Пойдём со мной в шахту", "иди за мной в шахту", "Пошли со мной к озеру, Олег!");
+            routes(h, markers, "companion goal resume", "Вернись к работе", "возвращайся к своим делам", "Олег, вернись к работе, пожалуйста");
+            for (String said : List.of("иди к озеру", "иди к озеру, пожалуйста", "иди к озеру, Олег", "иди к северной ферме"))
+                h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, markers, true)), "An unknown name is no longer asked about: " + said);
+        }
+        routes(h, well, "companion place go колодец", "иди к колодцу", "иди к колодцу, пожалуйста", "иди к колодцу, Олег");
+        // A condition waits for something: no resume on the spot.
+        routes(h, none, null, "вернись к работе, когда поешь");
+        routes(h, List.of("работа"), "companion place go работа", "вернись к работе");
+        h.succeed();
+    }
+
+    /** «Отнеси вещи в сундук» was answered «Меток пока нет», while «сложи вещи в сундук» stored them. */
+    @GameTest(template = "empty")
+    public static void carryingIntoAChestStoresTheThings(GameTestHelper h) {
+        List<String> none = List.of(), well = List.of("колодец");
+        for (List<String> markers : List.of(none, well)) {
+            routes(h, markers, "companion work store_items 1 resources", "Отнеси вещи в сундук", "Олег, отнеси вещи в сундук, пожалуйста", "занеси ресурсы в сундук");
+            routes(h, markers, "companion work store_items 1 all", "Перенеси всё в сундук");
+            routes(h, markers, "companion work store_items 0 resources minecraft:barrel", "Занеси ресурсы в бочку");
+            routes(h, markers, null, "Отнеси железо в печь", "отнеси вещи в мой сундук", "отнеси вещи к сундуку", "отнеси вещи в сундук, жди там",
+                    "отнеси вещи в сундук и иди домой");
+            h.assertTrue(asks(CompanionLocalCommands.route("отнеси вещи к озеру", "Олег", RU, markers, true)), "An unknown place is no longer asked about");
+        }
+        routes(h, List.of("сундук"), "companion place carry сундук", "отнеси вещи в сундук");
+        h.succeed();
+    }
+
+    /** «Забудь, я сам» was answered about markers, and «забудь, дачу потом достроим» took the marker «дача» off the list. */
+    @GameTest(template = "empty")
+    public static void droppingTheSubjectLeavesTheMarkersAlone(GameTestHelper h) {
+        List<String> none = List.of(), dacha = List.of("дача", "колодец");
+        for (List<String> markers : List.of(none, dacha))
+            routes(h, markers, null, "Забудь, я сам", "забудь я сам", "Забудь", "забудь это", "Забудь, неважно", "Забудь, дачу потом достроим",
+                    "забудь, дом я сам дострою", "Забудь, всё", "забудь, пожалуйста, всё", "забудь всё, Олег",
+                    "Забудь. Неважно.", "Забудь! Всё.", "Забудь. Дачу потом достроим.");
+        routes(h, dacha, "companion place forget дача", "забудь дачу", "забудь, дачу", "забудь мою дачу", "забудь дачу, Олег", "забудь дачу, пожалуйста", "забудь дачу, ладно?",
+                "забудь метку дачу", "удали метку дача");
+        routes(h, dacha, "companion place forget колодец", "забудь этот колодец", "забудь наш колодец");
+        routes(h, dacha, "companion place forget дачу и колодец", "забудь дачу и колодец");
+        h.assertTrue(CompanionPlaceSpeech.parse("забудь второй остров", "Олег", List.of("остров", "второй остров"), true).kind()
+                == CompanionPlaceSpeech.Kind.AMBIGUOUS, "Two markers fit one place: the question is gone");
+        // An unknown name, and a saved one with more beside it: a question, and the marker stays.
+        for (String said : List.of("забудь озеро", "забудь дом", "забудь наш дом", "забудь дачу достроим завтра", "забудь старую дачу"))
+            h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, dacha, true)), "No question for: " + said);
+        h.succeed();
+    }
 }

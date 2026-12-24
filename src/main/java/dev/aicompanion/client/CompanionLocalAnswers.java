@@ -69,10 +69,20 @@ public final class CompanionLocalAnswers {
                                 boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
                                 boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
                                 boolean cameraEnabled) {
+        return answer(action, text, trace, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
+                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, true);
+    }
+
+    public static String answer(String action, String text, String trace, boolean caveExitEnabled, boolean sampleOrderEnabled,
+                                boolean breakTargetEnabled, boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled,
+                                boolean activityOffersEnabled, boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled,
+                                boolean foundationEnabled, boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled,
+                                boolean cameraEnabled, boolean dangerSenseEnabled) {
         if (action == null || !action.startsWith("companion abilities")) return null;
         return record(text, trace, CompanionAbilities.answer(action, java.util.concurrent.ThreadLocalRandom.current(), caveExitEnabled, sampleOrderEnabled,
                 breakTargetEnabled, deathPlacesEnabled, horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled,
-                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled));
+                playerBlocksEnabled, siteChestEnabled, foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, dangerSenseEnabled));
     }
 
     /** The same reply from a given source, so a test can hold the draw still. */
