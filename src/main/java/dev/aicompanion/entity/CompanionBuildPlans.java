@@ -81,9 +81,12 @@ public final class CompanionBuildPlans {
     }
 
     /** An incidental path light must not turn into an obstruction when a planned building resumes. */
-    boolean occupied(BlockPos pos) {
+    boolean occupied(BlockPos pos) { return occupied(pos, 1, 1, 1); }
+
+    /** The same of a box: what is built in it would leave the planned building unfinished for good. */
+    boolean occupied(BlockPos corner, int width, int height, int depth) {
         for (var location : plans.keySet())
-            if (location.dimension().equals(dimension()) && location.site().contains(pos)) return true;
+            if (location.dimension().equals(dimension()) && location.site().intersects(corner, width, height, depth)) return true;
         return false;
     }
 

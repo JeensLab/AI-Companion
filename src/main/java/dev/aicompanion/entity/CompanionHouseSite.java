@@ -162,6 +162,8 @@ final class CompanionHouseSite {
             if (!level.hasChunkAt(floor) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || !level.getFluidState(floor).isEmpty()) return false;
             for (int y = 0; y < height; y++) if (!replaceable(level, corner.offset(x, y, z))) return false;
         }
+        // Not on the plot of a building the player set down, nor right beside it (its floor is sunk a block into the ground).
+        if (owner.work.buildPlans.occupied(corner.offset(-1, -1, -1), width + 2, height + 1, depth + 2)) return false;
         if (!level.getEntities(owner, new AABB(Vec3.atLowerCornerOf(corner.offset(-1, 0, -1)), Vec3.atLowerCornerOf(corner.offset(width + 1, height, depth + 1))), entity -> entity.isAlive()).isEmpty()) return false;
         // The floor of a template building is sunk, so the ground to walk on beside it is one block above its corner.
         int stand = template ? 1 : 0;

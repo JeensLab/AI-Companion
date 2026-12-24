@@ -154,4 +154,26 @@ public final class CompanionHousePlaceTests {
         orderPlainHouse(h, oleg);
         h.succeedWhen(() -> onThePlain(h, oleg));
     }
+
+    // ---- several buildings
+
+    /** The plot of a building set down with the ghost is taken, though nothing stands on it yet: the plain house goes elsewhere. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void thePlainHouseKeepsOffThePlotOfAPlannedBuilding(GameTestHelper h) {
+        CompanionEntity oleg = arena(h);
+        Site[] planned = {null};
+        h.runAfterDelay(5, () -> {
+            BlockPos free = oleg.work.house.site.find(h.getLevel(), 5, 5, 6);
+            h.assertTrue(free != null, "The premise: no place for the plain house");
+            // The floor of a building of the catalogue is sunk into the ground.
+            planned[0] = new Site("компактный дом", free.below(), 0);
+            oleg.work.buildPlans.confirm(planned[0]);
+            h.assertTrue(oleg.startWork("build_house", "", 1).success(), "House work rejected");
+        });
+        h.succeedWhen(() -> {
+            BlockPos base = oleg.work.house.base;
+            h.assertTrue(base != null, "No place for the house yet: " + oleg.getLastTaskResult());
+            h.assertTrue(!planned[0].intersects(base.offset(-1, -1, -1), 7, 7, 7), "The house is to stand on the plot of the planned building: " + base + " and " + planned[0]);
+        });
+    }
 }
