@@ -347,13 +347,13 @@ public final class CompanionDangerCaveTests {
         return true;
     }
 
-    private static Zombie weakZombie(GameTestHelper h, BlockPos at) {
+    static Zombie weakZombie(GameTestHelper h, BlockPos at) {
         Zombie zombie = CompanionMineFightTests.zombie(h, at);
         zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
         return zombie;
     }
 
-    private static String where(GameTestHelper h, CompanionEntity c) {
+    static String where(GameTestHelper h, CompanionEntity c) {
         return " | stage " + c.expeditionStage() + ", he at " + rel(h, c.blockPosition()).toShortString() + ", health " + c.getHealth() + ", scales " + java.util.Arrays.toString(CompanionDanger.scales(c)) + " | " + report(c);
     }
 
@@ -685,18 +685,18 @@ public final class CompanionDangerCaveTests {
     }
 
     /** No blow and no fire takes health off him: the wound's own retreat stays out of a scene. */
-    private static void proof(CompanionEntity c) {
+    static void proof(CompanionEntity c) {
         c.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, TIMEOUT, 4));
     }
 
-    private static Zombie unkillable(Zombie zombie) {
+    static Zombie unkillable(Zombie zombie) {
         zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
         zombie.setHealth((float) UNKILLABLE);
         return zombie;
     }
 
     /** A zombie with its mind (the fight passes over one without) that does not walk. */
-    private static void stand(Zombie zombie) {
+    static void stand(Zombie zombie) {
         zombie.getAttribute(Attributes.MOVEMENT_SPEED).removeModifiers();
         zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
     }

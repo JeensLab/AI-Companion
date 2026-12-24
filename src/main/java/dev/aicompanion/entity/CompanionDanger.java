@@ -293,6 +293,17 @@ public final class CompanionDanger {
     }
 
     /**
+     * The same on his own way up, he at the cell {@code at} of it: those of the crowd on the cells above his, one coming off the next step over his head among them. One in his own cell, beside
+     * his way or behind him is in nobody's way, though on stairs that turn it may be nearer their top in a straight line.
+     */
+    boolean cutOff(List<BlockPos> way, int at) {
+        List<BlockPos> above = way.subList(at + 1, way.size());
+        double ahead = 0;
+        for (Mob foe : foes) if (foe.isAlive() && !foe.blockPosition().equals(way.get(at)) && CompanionExpeditionRecord.nearest(above, foe.blockPosition(), 1) >= 0) ahead += weight(foe);
+        return ahead > reserve;
+    }
+
+    /**
      * A foe he holds off from that keeps its distance and goes for nobody is no target of his: it stayed one for as long as it was in sight, and the
      * long goal stood «in danger» with it (series w44on, seed 314159, come: skeletons in the shade of a wood, four and a half minutes by the player).
      */

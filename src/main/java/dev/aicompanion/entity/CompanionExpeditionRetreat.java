@@ -77,14 +77,14 @@ final class CompanionExpeditionRetreat {
     }
 
     /**
-     * Asked at the alarm of a crowd, before anything of the trip is dropped: is there anywhere to go up to from here? On his stairs below their top, or a way on foot
-     * to them that is not through the crowd. In the open there always is: the trip ends and he steps off.
+     * Asked at the alarm of a crowd, before anything of the trip is dropped: is there anywhere to go up to from here? On his stairs below their top, with no crowd he
+     * cannot take on the steps above him, or a way on foot to them that is not through the crowd. In the open there always is: the trip ends and he steps off.
      */
     boolean wayUp() {
         if (inTheOpen()) return true;
         List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
         int at = CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
-        return at >= 0 ? at < way.size() - 1 : back.leads(way);
+        return at >= 0 ? at < way.size() - 1 && !owner.combat.danger.cutOff(way, at) : back.leads(way);
     }
 
     /** On the surface, or out under the sky of a mine begun again under the ground. */
