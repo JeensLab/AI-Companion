@@ -4,14 +4,21 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.TrapDoorBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * What stopped him on the way to the player though the way was there, or let him walk where he should not (ticket 226): rails, an open trapdoor
@@ -51,10 +58,105 @@ public final class CompanionWalkJamTests {
         });
     }
 
+    /** A gate in a wall, in it an open trapdoor with its plate on his side: he takes the gap at the side of the wall. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void goesRoundAnOpenTrapdoorAcrossHisWay(GameTestHelper h) {
+        lane(h, 4);
+        wall(h, 14, MIDDLE - 4);
+        h.setBlock(new BlockPos(14, FEET, MIDDLE), plate(Direction.EAST));
+        comes(h, 4, 24);
+    }
+
+    /**
+     * With no gap: shut by a plate he meets as he comes in or has at his head, open past one at his side and over one on the far edge of its cell. Over a
+     * pit a block deep he neither jumps nor climbs past one on either edge.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void knowsWhichEdgeAnOpenTrapdoorShuts(GameTestHelper h) {
+        lane(h, 4);
+        wall(h, 14, -1);
+        record Gate(String name, BlockState feet, BlockState head, boolean way) { }
+        BlockState air = Blocks.AIR.defaultBlockState();
+        int pits = 5;
+        Gate[] gates = {
+            new Gate("across, on his side", plate(Direction.EAST), air, false),
+            new Gate("across at his head, on his side", air, plate(Direction.EAST), false),
+            new Gate("two high on the far edge", plate(Direction.WEST), plate(Direction.WEST), false),
+            new Gate("two high along his way", plate(Direction.NORTH), plate(Direction.NORTH), true),
+            new Gate("on the far edge", plate(Direction.WEST), air, true),
+            new Gate("over a pit, on his side", plate(Direction.EAST), air, false),
+            new Gate("over a pit, on the far edge", plate(Direction.WEST), air, false),
+            new Gate("over a pit, along his way", plate(Direction.NORTH), air, true)};
+        CompanionEntity c = spawn(h, 10);
+        BlockPos goal = h.absolutePos(new BlockPos(18, FEET, MIDDLE));
+        List<String> wrong = new ArrayList<>();
+        int[] at = {-1};
+        h.onEachTick(() -> {
+            // The search answers null while it is still going on: asked again every tick until it has an answer.
+            Path path = at[0] < 0 ? null : c.getNavigation().createPath(goal, 1);
+            if (at[0] >= 0 && path == null) return;
+            if (at[0] >= 0 && path.canReach() != gates[at[0]].way) wrong.add(gates[at[0]].name);
+            if (++at[0] == gates.length) {
+                h.assertTrue(wrong.isEmpty(), "Judged wrong, a plate " + wrong);
+                h.succeed();
+                return;
+            }
+            if (at[0] == pits) h.setBlock(new BlockPos(14, FEET - 1, MIDDLE), Blocks.AIR);
+            h.setBlock(new BlockPos(14, FEET, MIDDLE), gates[at[0]].feet);
+            h.setBlock(new BlockPos(14, FEET + 1, MIDDLE), gates[at[0]].head);
+        });
+    }
+
+    /** Between plates two high at his side and over one on the far edge of its cell: he walks it, not only finds it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void walksPastAnOpenTrapdoorThatDoesNotStandAcross(GameTestHelper h) {
+        lane(h, 0);
+        for (int y = FEET; y <= FEET + 1; y++) for (int x : new int[] {9, 10}) h.setBlock(new BlockPos(x, y, MIDDLE), plate(x == 9 ? Direction.NORTH : Direction.SOUTH));
+        h.setBlock(new BlockPos(16, FEET, MIDDLE), plate(Direction.WEST));
+        comes(h, 4, 24);
+    }
+
+    /** Into the cell of an open trapdoor from the corner by its plate: he goes round by its open side, not over the corner into the plate. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void doesNotCutTheCornerByAPlate(GameTestHelper h) {
+        lane(h, 4);
+        h.setBlock(new BlockPos(14, FEET, MIDDLE), plate(Direction.EAST));
+        CompanionEntity c = spawn(h, 13);
+        // Nearer the corner than the middle of his cell, as a walk leaves him: from the middle he slides along the plate's end and in.
+        Vec3 corner = h.absoluteVec(new Vec3(13.5, FEET, MIDDLE - .15));
+        c.moveTo(corner.x, corner.y, corner.z);
+        BlockPos goal = h.absolutePos(new BlockPos(14, FEET, MIDDLE));
+        h.onEachTick(() -> {
+            if (!c.getNavigation().isDone() && !c.getNavigation().isStuck()) return;
+            Path path = c.getNavigation().createPath(goal, 0);
+            if (path != null) c.getNavigation().moveTo(path, 1);
+        });
+        h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the cell of the trapdoor, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
+    }
+
     /** Bedrock with a lane from x 2 to x 28 cut in it, four high and so many blocks to each side of the middle. */
     private static void lane(GameTestHelper h, int side) {
         box(h, 0, 0, 0, 31, FEET + 5, 31, Blocks.BEDROCK);
         box(h, 2, FEET, MIDDLE - side, 28, FEET + 3, MIDDLE + side, Blocks.AIR);
+    }
+
+    /** Across the lane at x with a gate two high in the middle, over it open to the ceiling, and a gap at z (none: -1). */
+    private static void wall(GameTestHelper h, int x, int gap) {
+        for (int z = MIDDLE - 4; z <= MIDDLE + 4; z++) if (z != MIDDLE && z != gap) box(h, x, FEET, z, x, FEET + 3, z, Blocks.BEDROCK);
+    }
+
+    /** An open trapdoor: its plate, a block high, stands on the edge of its cell opposite the side it faces. */
+    private static BlockState plate(Direction facing) {
+        return Blocks.OAK_TRAPDOOR.defaultBlockState().setValue(TrapDoorBlock.OPEN, true).setValue(TrapDoorBlock.FACING, facing);
+    }
+
+    /** Along the lane to the player by «ко мне». */
+    private static CompanionEntity comes(GameTestHelper h, int from, int to) {
+        CompanionEntity c = spawn(h, from);
+        ServerPlayer player = stands(h, c, to);
+        h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
+        h.succeedWhen(() -> h.assertTrue(!c.isWorking() && c.didLastTaskSucceed() && c.distanceToSqr(player) <= 25, "Not come: " + c.getLastTaskResult() + ", at " + at(h, c)));
+        return c;
     }
 
     private static CompanionEntity spawn(GameTestHelper h, int x) {

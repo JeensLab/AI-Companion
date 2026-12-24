@@ -31,8 +31,10 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         if (type != net.minecraft.world.level.pathfinder.PathType.OPEN && context.getPathTypeFromState(x, y - 1, z) == net.minecraft.world.level.pathfinder.PathType.RAIL
                 && context.getPathTypeFromState(x, y, z) == net.minecraft.world.level.pathfinder.PathType.OPEN) return net.minecraft.world.level.pathfinder.PathType.OPEN;
         if (type == net.minecraft.world.level.pathfinder.PathType.DOOR_IRON_CLOSED) return ironDoor(context, cell, state, type);
+        boolean hatch = type == net.minecraft.world.level.pathfinder.PathType.TRAPDOOR && openHatch(context, cell);
+        if (hatch) plates.add(net.minecraft.world.level.ChunkPos.asLong(x, z));
         if (type == net.minecraft.world.level.pathfinder.PathType.DANGER_TRAPDOOR && openHatch(context, cell.below())
-                || type == net.minecraft.world.level.pathfinder.PathType.TRAPDOOR && openHatch(context, cell) && !holds(context, cell.below())) return net.minecraft.world.level.pathfinder.PathType.OPEN;
+                || hatch && !holds(context, cell.below())) return net.minecraft.world.level.pathfinder.PathType.OPEN;
         // A shut wooden gate he may open by hand is a way through, as a shut wooden door is (idea BDGLW, #105): the game judges
         // it a fence, so his search went round the garden. A gate a redstone signal decides stays a fence: he is not to touch it.
         boolean gates = !(mob instanceof CompanionEntity companion) || companion.fenceGates();
@@ -68,6 +70,17 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
             default -> true;
         };
     }
+    /** The columns (x, z) of the open trapdoors met so far, whose plates may stand across a step: nearly no search meets one, and only by these is a block asked for. */
+    private final it.unimi.dsi.fastutil.longs.LongSet plates = new it.unimi.dsi.fastutil.longs.LongOpenHashSet();
+    boolean metPlates() { return !plates.isEmpty(); }
+    /** The cell holds an open trapdoor whose plate, a block high, stands on the edge he comes in by when he walks this way: the one opposite its FACING. */
+    boolean plate(int x, int y, int z, net.minecraft.core.Direction way) {
+        if (!plates.contains(net.minecraft.world.level.ChunkPos.asLong(x, z))) return false;
+        var state = currentContext.getBlockState(new net.minecraft.core.BlockPos(x, y, z));
+        return state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock && state.getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN)
+                && state.getValue(net.minecraft.world.level.block.TrapDoorBlock.FACING) == way;
+    }
+    boolean openHatch(int x, int y, int z) { return openHatch(currentContext, new net.minecraft.core.BlockPos(x, y, z)); }
     /** What the search knows of each shut iron door cell it came to (CompanionIronDoors.verdict), by the cell of its lower half; one search's. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CompanionIronDoors.Verdict> ironDoors = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
     /**
@@ -163,6 +176,7 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         landings.clear();
         dugs.clear();
         ironDoors.clear();
+        plates.clear();
     }
     /** The landing node of the cell {@code plain} is. */
     Node landing(Node plain) {

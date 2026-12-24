@@ -74,7 +74,7 @@ final class CompanionMoves {
         }
         for (Direction d : Direction.Plane.HORIZONTAL) {
             Direction e = d.getClockWise();
-            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()])) continue;
+            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()]) || eval.metPlates() && cornerPlate(x, y, z, d, e)) continue;
             Node to = fall(from, accept(x + d.getStepX() + e.getStepX(), y, z + d.getStepZ() + e.getStepZ(), up, floor, d, here, floats));
             if (to != null && to.type != PathType.WALKABLE_DOOR && to.costMalus >= 0 && (to.y <= y || roomOverDiagonal(from, d, e, to))) sink.offer(to, cost(from, to));
         }
@@ -159,9 +159,9 @@ final class CompanionMoves {
         if (eval.typeAt(from.x, from.y + 2, from.z) != PathType.OPEN) return;
         for (int gap = 1; gap <= JUMP_WIDTH; gap++) {
             int x = from.x + d.getStepX() * gap, z = from.z + d.getStepZ() * gap;
-            if (!safePit(x, from.y, z)) return;
+            if (!safePit(x, from.y, z) || plateAcross(x, from.y, z, d)) return;
             int lx = x + d.getStepX(), lz = z + d.getStepZ();
-            if (eval.typeAt(lx, from.y, lz) != PathType.WALKABLE || eval.floorAt(lx, from.y, lz) != floor) continue;
+            if (eval.typeAt(lx, from.y, lz) != PathType.WALKABLE || eval.floorAt(lx, from.y, lz) != floor || plateAcross(lx, from.y, lz, d)) continue;
             // He comes down on the landing cell with his head still high in the arc: a block there cuts the jump short, into the pit.
             if (eval.typeAt(lx, from.y + 2, lz) != PathType.OPEN || eval.typeAt(lx, from.y + 3, lz) != PathType.OPEN) continue;
             Node to = cell(lx, from.y, lz, 0, floor, d);
@@ -211,6 +211,11 @@ final class CompanionMoves {
     private Node cell(int x, int y, int z, int up, double floor, Direction d) {
         if (eval.floorAt(x, y, z) - floor > Math.max(1.125, mob.maxUpStep())) return null;
         PathType type = eval.typeAt(x, y, z);
+        if (eval.metPlates()) {
+            if (plateBetween(x, y + 1, z, d)) return null;
+            // One at his feet he gets over only out of a cell with an open trapdoor of its own: the move control jumps where a block in his cell reaches above his feet.
+            if (plateBetween(x, y, z, d)) return up > 0 && eval.openHatch(x - d.getStepX(), y, z - d.getStepZ()) ? climb(x, y, z, up, floor, d) : null;
+        }
         float malus = eval.malusAt(type, x, y, z);
         // The game calls a cell with a block of partial shape open (an azalea's leaves are a plate over a stem); a cell his body does not fit in is a wall.
         boolean filled = malus >= 0 && filled(type, x, y, z);
@@ -222,6 +227,22 @@ final class CompanionMoves {
         }
         // The companion floats: water is swum in at the level it is met; air is fallen through.
         return type == PathType.OPEN ? drop(x, y, z) : node;
+    }
+
+    /**
+     * The plate of an open trapdoor at this height on the edge between the cell and the one he comes from this way, in either of the two: a
+     * block high, it stops his body though neither cell is filled (ticket 226: he pushed against it in silence).
+     */
+    private boolean plateBetween(int x, int y, int z, Direction d) { return eval.plate(x, y, z, d) || eval.plate(x - d.getStepX(), y, z - d.getStepZ(), d.getOpposite()); }
+
+    /** One across his body. */
+    private boolean plateAcross(int x, int y, int z, Direction d) { return eval.metPlates() && (plateBetween(x, y, z, d) || plateBetween(x, y + 1, z, d)); }
+
+    /** One on any of the four edges that meet at the corner he passes in a diagonal step, as high as his head in one up. */
+    private boolean cornerPlate(int x, int y, int z, Direction d, Direction e) {
+        int ax = x + d.getStepX(), az = z + d.getStepZ(), bx = x + e.getStepX(), bz = z + e.getStepZ(), tx = ax + e.getStepX(), tz = az + e.getStepZ();
+        for (int h = y; h <= y + 2; h++) if (plateBetween(ax, h, az, d) || plateBetween(bx, h, bz, e) || plateBetween(tx, h, tz, d) || plateBetween(tx, h, tz, e)) return true;
+        return false;
     }
 
     /**
