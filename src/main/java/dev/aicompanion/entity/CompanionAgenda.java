@@ -268,9 +268,9 @@ public final class CompanionAgenda {
         UUID owner = player.getUUID();
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         Goal goal = data.active(owner);
-        if (goal == null || !goal.state.outstanding()) {
+        if (goal == null || !goal.state.outstanding() || !goal.state.suppressesDeeds() && c.goals().stands()) {
             Goal deferred = data.deferred(owner);
-            // A working long goal is cancelled first; with only a deferred one left, an outstanding pickaxe order takes the cancel, as it takes «продолжай».
+            // A working long goal is cancelled first. A pickaxe order that stands and asks for these words goes before a held goal, and any outstanding one before a deferred goal.
             if (deferred == null || c.goals().outstanding()) return null;
             return dropDeferred(data, owner, c, deferred);
         }
@@ -422,7 +422,7 @@ public final class CompanionAgenda {
             data.setDirty();
         }
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
-        if (goal.state == State.ACTIVE && c.level() == player.level()) CompanionAgendaDiamonds.tickClock(goal);
+        if (goal.state == State.ACTIVE && c.level() == player.level() && player.isAlive()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;

@@ -52,7 +52,9 @@ public final class CompanionGoals {
     public int resultCount() { return results.size(); }
     public boolean outstanding() { return state != null && state != State.COMPLETED && state != State.CANCELLED; }
     /** Said beside a refusal over this order: standing still it holds up every long goal, and only «отмени цель» lets go of it. */
-    String wayOut() { return state == State.ACTIVE || state == State.PAUSED_COMBAT ? "" : " Скажи «отмени цель», если кирки больше не нужны."; }
+    String wayOut() { return stands() ? " Скажи «отмени цель», если кирки больше не нужны." : ""; }
+    /** Outstanding, and it will not go on by itself. */
+    boolean stands() { return outstanding() && state != State.ACTIVE && state != State.PAUSED_COMBAT; }
     public boolean ownsWork(long work) { return workId > 0 && workId == work && outstanding(); }
 
     public CompanionActionResult accept(ServerPlayer player) {

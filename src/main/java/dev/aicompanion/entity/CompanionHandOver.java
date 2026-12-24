@@ -154,6 +154,7 @@ final class CompanionHandOver {
         if (!player.isAlive()) {
             if (w.owner.travel().goal() != null) w.owner.travel().reset();
             w.owner.getNavigation().stop();
+            w.owner.movementIntent(null);
             w.orderProgressPosition = null;
             w.owner.workStatus("Жду, пока ты вернёшься.");
             return;

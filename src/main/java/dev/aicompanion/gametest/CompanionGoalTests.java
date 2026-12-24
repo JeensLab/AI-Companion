@@ -187,10 +187,11 @@ public final class CompanionGoalTests {
         });
     }
 
-    /** An order that stands still holds up every long goal: the refusal and a «продолжай» with no tries left both say how to let go of it, and the refusal promises nothing. */
+    /** An order that stands still holds up every long goal: the refusal and a «продолжай» with no tries left both say how to let go of it, the refusal promises nothing, and those words cancel the order, not the long goal held beside it. */
     @GameTest(template="tall_tree",timeoutTicks=650)
     public static void aStandingOrderSaysHowToLetGoOfIt(GameTestHelper h) {
         var f=fixture(h); for(int i=0;i<f.c.getContainerSize();i++) f.c.setItem(i,new ItemStack(Items.BEDROCK,64));
+        h.assertTrue(CompanionEvents.executeAction(f.p,"pursue_goal","gear_up",1).success(),"The long goal was refused");f.order("stop");
         f.start();h.succeedWhen(()->{
             h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED,"The order does not stand: "+f.c.goals().status());
             var refused=CompanionEvents.executeAction(f.p,"pursue_goal","gear_up",1);
@@ -198,6 +199,9 @@ public final class CompanionGoalTests {
             var resumed=CompanionEvents.executeAction(f.p,"goal_resume","",1);
             h.assertTrue(f.c.goals().failures()==3,"Tries left after "+f.c.goals().failures());
             h.assertTrue(!resumed.success() && resumed.message().contains("отмени цель"),"«Продолжай» with no tries left: "+resumed.message());
+            f.order("goal_cancel");
+            var goal=CompanionAgendaData.get(h.getLevel().getServer()).active(f.p.getUUID());
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.CANCELLED && goal!=null && goal.state()==CompanionAgenda.State.HELD,"«Отмени цель» took the wrong one: the order "+f.c.goals().state()+", the goal "+(goal==null?"none":goal.state()));
         });
     }
 
