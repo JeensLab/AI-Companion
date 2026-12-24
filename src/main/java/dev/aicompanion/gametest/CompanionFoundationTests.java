@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionFoundationOrder;
 import dev.aicompanion.client.CompanionLocalAnswers;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionTaskQueue.Status;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBuildPlacement;
@@ -238,6 +239,8 @@ public final class CompanionFoundationTests {
         var step = order.step();
         h.assertTrue(order.equals(CompanionFoundationOrder.read(step.item(), step.slot(), step.location())), "Queued footprint changed");
         h.assertTrue(CompanionDialogue.describe(step).equals("Фундамент 3×2 · Земля"), "Wrong task title");
+        h.assertTrue(CompanionServerPlanPort.limitSeconds(step) == 0, "The plan would cut off a foundation that is still being laid after "
+                + CompanionServerPlanPort.limitSeconds(step) + " s");
         var ghost = CompanionFoundation.preview(plan.width(), plan.depth(), plan.material());
         h.assertTrue(ghost.sizeY() == 1 && ghost.blocks().size() == 6
                 && ghost.blocks().stream().allMatch(block -> block.rel().getY() == 0 && block.state().is(Blocks.DIRT)),
