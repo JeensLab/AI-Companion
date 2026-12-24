@@ -175,6 +175,8 @@ public final class CompanionLocalCommands {
         }
         String smeltAll = CompanionWorkCommands.smeltAll(text, companionName);
         if (smeltAll != null) return smeltAll;
+        String mineAll = CompanionWorkCommands.mineAll(text, companionName);
+        if (mineAll != null) return mineAll;
         PlannedAction workAction = CompanionWorkCommands.parse(text, companionName);
         if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
                 // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
@@ -360,8 +362,8 @@ public final class CompanionLocalCommands {
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
-        // «Сплавь всё железо и золото» names several things in one command: a step each.
-        if ("smelt_items".equals(action.type()) && action.item().contains(",")) return eachItem(action);
+        // «Сплавь всё железо и золото», «добудь всю руду» name several things in one command: a step each.
+        if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(",")) return eachItem(action);
         java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
         // A leaf order of several stacks («добудь 500 листвы») is taken as growing targets of a stack each, as the model's plan
         // is split: the bag is checked against the whole count, and no order is refused for being longer than a stack (19.11).
