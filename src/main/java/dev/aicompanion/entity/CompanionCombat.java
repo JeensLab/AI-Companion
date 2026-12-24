@@ -11,8 +11,10 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
 import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Drowned;
+import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.monster.RangedAttackMob;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.monster.hoglin.Hoglin;
 import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.player.Player;
@@ -292,9 +294,12 @@ final class CompanionCombat {
         @Override public void stop() { if (c.getTarget() == attacker) c.setTarget(null); attacker = null; c.combat.defended = null; }
     }
 
-    /** A hoglin attacks on sight like any monster, but the game's classes make it an Animal. */
+    /**
+     * A hoglin attacks on sight like any monster, but the game's classes make it an Animal, and a slime and a magma cube plain mobs. The smallest
+     * green slime deals no damage and is left alone, the smallest magma cube burns as the big ones do.
+     */
     static boolean hostile(net.minecraft.world.entity.Entity entity) {
-        return entity instanceof Monster || entity instanceof Hoglin;
+        return entity instanceof Monster || entity instanceof Hoglin || entity instanceof MagmaCube || entity instanceof Slime slime && !slime.isTiny();
     }
 
     /**
