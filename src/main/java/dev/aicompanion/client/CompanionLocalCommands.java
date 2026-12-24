@@ -362,7 +362,8 @@ public final class CompanionLocalCommands {
         // «Добудь листву» ends with the shears in his hand: the gather puts the tool away after every cut, the leaves stay in the bag.
         if ("obtain_item".equals(action.type()) && dev.aicompanion.entity.CompanionLeaves.isFamily(action.item()))
             steps.add(new PlannedAction("equip_item", 0, 1, "minecraft:shears", "mainhand"));
-        if (give) steps.add(new PlannedAction("give_items", 0, whole ? PlannedAction.JUST_MADE : action.count(), action.item()));
+        if (give) steps.add(new PlannedAction("give_items", 0, whole ? PlannedAction.JUST_MADE : action.count(), action.item(),
+                "craft_item".equals(action.type()) ? PlannedAction.FOR_PLAYER : "auto"));
         return java.util.List.copyOf(steps);
     }
 

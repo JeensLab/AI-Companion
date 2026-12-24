@@ -560,14 +560,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /**
      * A cancel can land right after the work parked its batch, or while it collected one: the result is still read once. A parked one
-     * must not become nobody's; a collection cancelled on its way tells where the product stayed.
+     * must not become nobody's; a collection cancelled on its way tells where the product stayed; a work already finished is done, and
+     * the rest of a plan starts after it (CompanionPlanRunner).
      */
     private CompletableFuture<CompanionActionResult> parkedBeforeCancel(long workId) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             CompanionActionResult result = companion == null ? null : companion.workResult(workId);
             if (result != null && result.status() == CompanionActionResult.Status.PARKED) parkedSeen(result);
-            return result != null && (result.status() == CompanionActionResult.Status.PARKED || result.status() == CompanionActionResult.Status.CANCELLED)
+            return result != null && (result.status() == CompanionActionResult.Status.PARKED || result.status() == CompanionActionResult.Status.CANCELLED || result.status() == CompanionActionResult.Status.SUCCESS)
                     ? result : CompanionActionResult.cancelled("План отменён.");
         }).exceptionally(error -> CompanionActionResult.cancelled("План отменён."));
     }

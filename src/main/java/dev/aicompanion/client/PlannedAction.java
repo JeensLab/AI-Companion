@@ -10,6 +10,11 @@ public record PlannedAction(String type, int seconds, int count, String item, St
      * Local orders only: CompanionPlanCodec takes no count below zero.
      */
     public static final int JUST_MADE = -1;
+    /**
+     * The slot of the give_items step of a craft by name («сделай мне меч»), and of its craft as it is dispatched: a thing made for
+     * the player is no repeat of «I have just made it» (CompanionEntity.alreadyMade), which is about an order of his own.
+     */
+    public static final String FOR_PLAYER = "for_player";
     PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
