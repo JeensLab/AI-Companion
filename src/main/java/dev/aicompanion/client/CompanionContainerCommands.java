@@ -116,6 +116,19 @@ final class CompanionContainerCommands {
         return "store_items".equals(step.type()) && ("near_player".equals(step.location()) || "minecraft:chest".equals(step.location()));
     }
 
+    /** After the name, «и» or a comma can join two items or start another order. */
+    private static String itemsAfterName(String rest, long remaining) {
+        Matcher joint = CONTINUATION.matcher(rest);
+        while (joint.find()) {
+            String separator = joint.group().strip();
+            if (--remaining <= 0 || !(separator.equals("и") || separator.equals(","))) return rest.substring(0, joint.start()).strip();
+            String next = rest.substring(joint.end()).stripLeading();
+            if (DEPOSIT.matcher(next).lookingAt() || CompanionWholeStockOrder.order(next.split("\\s+", 2)[0]))
+                return rest.substring(0, joint.start()).strip();
+        }
+        return rest.strip();
+    }
+
     /** Only the player's words can narrow a validated chest order. Preserve the other steps in their original order. */
     static CompanionReply storeAtMarker(String text, CompanionReply decoded) {
         Matcher marked = MARKED_CHEST.matcher(text);
@@ -140,7 +153,7 @@ final class CompanionContainerCommands {
             if (what.isEmpty()) {
                 Matcher quoted = QUOTED.matcher(tail);
                 String rest = tail.substring(quoted.find() ? quoted.end() : name.length());
-                what = CONTINUATION.split(rest, 2)[0].strip();
+                what = itemsAfterName(rest, deposits - items.size());
             }
             items.addAll(List.of(what.split("(?U)\\s+и\\s+|,\\s*")));
             start = marked.end();

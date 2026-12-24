@@ -888,6 +888,27 @@ public final class CompanionPlaceMarkerTests {
     }
 
     @GameTest(template = "empty")
+    public static void aMarkedChestKeepsEveryItemAfterTheName(GameTestHelper h) {
+        var before = CompanionMarkerView.snapshot();
+        try {
+            CompanionMarkerView.deliver(List.of("склад", "склад 2"), true);
+            var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                    [{"action":"store_items","item":"stone"},{"action":"store_items","item":"logs","count":3},
+                     {"action":"give_items","item":"minecraft:iron_ingot","count":2}]
+                    """)));
+            for (String tail : List.of("склад 2 камень и 3 бревна", "«склад 2» камень, три бревна")) {
+                var steps = CompanionPlanRequirements.apply("Сложи в сундук у метки " + tail + " и отдай мне 2 железа", plan).actions();
+                h.assertTrue(steps.size() == 3 && steps.get(0).count() == PlannedAction.ALL_CARRIED && steps.get(1).count() == 3
+                        && steps.get(0).location().equals("marker:склад 2") && steps.get(1).location().equals("marker:склад 2")
+                        && steps.get(2).equals(plan.actions().get(2)), "Lost the second quantity after the marker: " + steps);
+            }
+        } finally {
+            CompanionMarkerView.deliver(before.names(), before.enabled());
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void aStopBeforeAMarkedChestStillStops(GameTestHelper h) {
         h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Стоп, не складывай вещи в сундук у метки склад", "Олег", List.of("склад"), true)),
                 "A deposit hid the stop");
