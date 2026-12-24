@@ -6,6 +6,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.EyeOfEnder;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -118,8 +119,54 @@ public final class CompanionEyeCourseTests {
         });
     }
 
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500)
+    public static void hisEyeInTheWaterIsRecoveredBeforeHeWalksOn(GameTestHelper h) {
+        eyeByRiver(h, true);
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500)
+    public static void hisEyeAcrossTheRiverIsRecoveredBeforeHeWalksOn(GameTestHelper h) {
+        eyeByRiver(h, false);
+    }
+
+    /** His only eye lands on the riverbed or on the opposite bank. Keep the real throw, take the game's random break out of the scene. */
+    private static void eyeByRiver(GameTestHelper h, boolean submerged) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        for (int x = START_X - 6; x <= START_X + 18; x++) for (int z = LINE - 12; z <= LINE + 12; z++)
+            for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), x >= START_X + 3 && x <= START_X + 11 ? Blocks.WATER : Blocks.STONE);
+        c.setPos(c.getX(), c.getY() + 3, c.getZ());
+        player.teleportTo(player.getX(), c.getY(), player.getZ());
+        c.setItem(0, new ItemStack(Items.ENDER_EYE));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        ItemEntity[] drop = {null};
+        boolean[] swam = {false};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            if (c.isInWater()) swam[0] = true;
+            if (drop[0] != null) return;
+            for (EyeOfEnder eye : h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40), e -> e.tickCount > 20)) {
+                BlockPos at = h.absolutePos(new BlockPos(START_X + (submerged ? 10 : 13), submerged ? 2 : 5, LINE));
+                eye.setPos(at.getX() + .5, at.getY() + .1, at.getZ() + .5);
+                drop[0] = new ItemEntity(h.getLevel(), eye.getX(), eye.getY(), eye.getZ(), eye.getItem().copyWithCount(1), 0, 0, 0);
+                h.getLevel().addFreshEntity(drop[0]);
+                eye.discard();
+                break;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(drop[0] != null, "No throw");
+            if (c.workResult(id) != null) h.fail("Walk ended before pickup: " + c.workResult(id).message());
+            h.assertTrue(swam[0] && drop[0].isRemoved() && c.work.items.countCarried(Items.ENDER_EYE) == 1,
+                    "Eye not recovered by swimming: " + c.blockPosition() + " " + drop[0].position());
+            h.assertTrue(c.activeWorkId() == id && c.getX() > h.absolutePos(new BlockPos(START_X + 15, 5, LINE)).getX(),
+                    "Did not resume the same walk after pickup: " + c.blockPosition());
+        });
+    }
+
     /**
-     * His only eye falls on the leaves of a tree, six blocks over his head: he does not go up for it (nor into water, nor down a pit:
+     * His only eye falls on the leaves of a tree, six blocks over his head: he does not go up for it (nor down a pit:
      * in game he went down a cave after one), it is not claimed as his pickup, and he says he could not take it.
      */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800)

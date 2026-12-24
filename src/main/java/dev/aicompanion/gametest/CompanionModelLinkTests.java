@@ -168,7 +168,7 @@ public final class CompanionModelLinkTests {
                 {"мне палка нужна", "Сейчас сделаю."}, {"верстак нужен", "К верстаку иду!"}, {"отойди", "Отошёл."},
                 {"принеси угля", "Ща принесу, погоди."}, {"иди сюда", "Будет сделано."}};
         for (String[] pair : promises)
-            h.assertTrue(OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
+            h.assertTrue(OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of()), "Олег"),
                     "A promise with no plan reached the player: " + pair[1]);
         String[][] words = {{"Расскажи про Незер", "Незер — огненный мир, там лава и гасты."}, {"забери железо", "Не пойду, там лава."},
                 {"построй дом", "Сделаю, если дашь брёвен."}, {"что делаешь", "Рублю деревья, как ты просил."},
@@ -178,11 +178,11 @@ public final class CompanionModelLinkTests {
                 {"ты что делаешь", "Скоро дострою."}, {"а куда идёшь", "Иду к тебе."}, {"принеси железо", "Не сейчас, потом схожу."},
                 {"принеси железо", "Как рассветёт — схожу."}, {"принеси железо", "Не\nпойду."}};
         for (String[] pair : words)
-            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of())),
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(pair[0], false, new CompanionReply(pair[1], List.of()), "Олег"),
                     "Words were taken for an empty promise: " + pair[1]);
         var plan = new CompanionReply("Щас схожу, заберу.", List.of(new PlannedAction("follow_player", 0, 1, "")));
-        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", false, plan), "A promise with its plan was asked again");
-        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", true, new CompanionReply("Щас схожу.", List.of())),
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", false, plan, "Олег"), "A promise with its plan was asked again");
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Забери своё железо", true, new CompanionReply("Щас схожу.", List.of()), "Олег"),
                 "A request that already required the plan was asked again");
         h.succeed();
     }
