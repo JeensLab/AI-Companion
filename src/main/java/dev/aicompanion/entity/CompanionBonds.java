@@ -18,8 +18,9 @@ import java.util.random.RandomGenerator;
 
 /**
  * Memory, bond and happenings per OWNER, kept with the world: the companion is unloaded or replaced (a new UUID after death)
- * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies and never create
- * data; every change goes through a method here, which marks the data dirty.
+ * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies, all but
+ * storedMemory and storedHappenings, which are the data itself and are only read, and never create data; every change goes
+ * through a method here, which marks the data dirty.
  */
 public final class CompanionBonds extends SavedData {
     private static final Factory<CompanionBonds> FACTORY = new Factory<>(CompanionBonds::new, CompanionBonds::load, null);
