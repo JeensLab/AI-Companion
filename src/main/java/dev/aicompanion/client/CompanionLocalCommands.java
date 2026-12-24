@@ -204,6 +204,8 @@ public final class CompanionLocalCommands {
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
+        // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
+        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled);
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -299,7 +301,7 @@ public final class CompanionLocalCommands {
      * True when the words left after the place name are no second step: nothing, or only the words that soften the
      * order. Anything else — «потом домой», «и домой», «возьми кирку» — is a plan with steps, and the model makes it.
      */
-    private static boolean oneStep(String leftover) {
+    static boolean oneStep(String leftover) {
         for (String word : CompanionMarkerNames.tokens(leftover)) if (!SOFTENERS.contains(word)) return false;
         return true;
     }
