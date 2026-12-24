@@ -74,7 +74,10 @@ final class CompanionSearch {
     private State state = State.RUNNING;
     private Found result;
     private Found partial;
-    private int partialOf = -1;
+    private int partialOf;
+    private Node closest;
+    private BlockPos closestTarget;
+    private double closestDistance = Double.MAX_VALUE;
     /** Where it began and when (game ticks), and when it ended. */
     final Vec3 origin;
     final BlockPos originBlock;
@@ -175,13 +178,16 @@ final class CompanionSearch {
     /** None arrives: the way to the cell nearest to a target, as the game gave it. */
     private Found nearest() {
         if (nearestNode != null) return build(nearestNode, targets.iterator().next(), false);
-        Node best = start; BlockPos aim = targets.iterator().next(); double least = Double.MAX_VALUE;
-        for (Node node : closed) for (BlockPos t : targets) {
+        // Closed nodes keep their path. On each poll only the new slice can improve the previous best.
+        for (int i = partialOf; i < closed.size(); i++) {
+            Node node = closed.get(i);
             if (!walkedTo(node)) continue;
-            double distance = node.distanceToSqr(t);
-            if (distance < least) { least = distance; best = node; aim = t; }
+            for (BlockPos t : targets) {
+                double distance = node.distanceToSqr(t);
+                if (distance < closestDistance) { closestDistance = distance; closest = node; closestTarget = t; }
+            }
         }
-        return build(best, aim, false);
+        return closest == null ? build(start, targets.iterator().next(), false) : build(closest, closestTarget, false);
     }
 
     /** The finished search's path as it leads from {@code at}: the whole route or the way to the nearest cell, from the cell of it he is at. */
@@ -190,7 +196,7 @@ final class CompanionSearch {
     /** The way to the cell nearest to a target among those expanded so far, from where he is; null if he is not on it. Walkable while the search goes on. */
     Path partialFrom(Vec3 at) {
         if (state != State.RUNNING) return from(at);
-        if (partialOf != closed.size()) { partialOf = closed.size(); partial = nearest(); }
+        if (partial == null || partialOf != closed.size()) { partial = nearest(); partialOf = closed.size(); }
         return trimmed(partial, at, false);
     }
 
