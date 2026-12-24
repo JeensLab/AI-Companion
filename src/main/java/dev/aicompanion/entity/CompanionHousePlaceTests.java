@@ -95,6 +95,12 @@ public final class CompanionHousePlaceTests {
         oleg.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         h.assertTrue(woodWith(h, oleg, List.of(new ItemStack(Items.OAK_SAPLING))).equals("spruce"), "An oak sapling decided the wood of the house");
         h.assertTrue(woodWith(h, oleg, planks).equals("spruce"), "Three oak planks decided the wood of the house");
+        // Things of oak the house does not take are no logs, stairs and planks of it, and planks are no logs.
+        for (Item spare : List.of(Items.OAK_DOOR, Items.OAK_STAIRS, Items.OAK_FENCE, Items.OAK_PLANKS)) {
+            List<ItemStack> bag = new ArrayList<>();
+            for (int i = 0; i < 4; i++) bag.add(new ItemStack(spare, spare.getDefaultMaxStackSize()));
+            h.assertTrue(woodWith(h, oleg, bag).equals("spruce"), "Four stacks of " + spare + " decided the wood of a house that takes logs");
+        }
         tree(h, 24, 14, "oak", 5);
         h.assertTrue(woodWith(h, oleg, List.of()).equals("spruce"), "One small oak decided the wood of the house");
         h.succeed();
@@ -114,10 +120,16 @@ public final class CompanionHousePlaceTests {
 
     /** The same ordered: with three oak planks in the bag he goes for the spruces round him instead of ending the order for want of oak. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
-    public static void withThreeOakPlanksInTheBagHeCutsTheSprucesForTheHouse(GameTestHelper h) {
+    public static void withThreeOakPlanksInTheBagHeCutsTheSprucesForTheHouse(GameTestHelper h) { cutsTheSpruces(h, new ItemStack(Items.OAK_PLANKS, 3)); }
+
+    /** The same with a stack of oak doors: the house takes one of them, and the rest is no wood for it (review of #521). */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void withAStackOfOakDoorsInTheBagHeCutsTheSprucesForTheHouse(GameTestHelper h) { cutsTheSpruces(h, new ItemStack(Items.OAK_DOOR, 64)); }
+
+    private static void cutsTheSpruces(GameTestHelper h, ItemStack leftover) {
         CompanionEntity oleg = arena(h);
         spruces(h);
-        oleg.setItem(0, new ItemStack(Items.OAK_PLANKS, 3)); oleg.setItem(1, new ItemStack(Items.IRON_AXE));
+        oleg.setItem(0, leftover); oleg.setItem(1, new ItemStack(Items.IRON_AXE));
         h.assertTrue(oleg.startWork("build_house", LOG_HOUSE, 1).success(), "Order rejected");
         h.succeedWhen(() -> h.assertTrue(oleg.work.items.countCarried(Items.SPRUCE_LOG) > 0, "No spruce cut: " + oleg.getLastTaskResult()));
     }

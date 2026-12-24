@@ -5,8 +5,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.tags.BlockTags;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -39,6 +37,10 @@ final class CompanionHouseMaterials {
     private static final int MAX_KINDS = 4, MAX_ROUNDS = 60;
     /** A log is worth four planks, and more trees than this are not counted ({@link #cuttable}). */
     private static final int LOG_PLANKS = 4, MAX_LOGS = 64;
+    /** The planks a craft of a part takes, sticks included, and how many it gives (for bark, logs); any other part takes one for one. */
+    private static final Map<String, int[]> CRAFTS = Map.of("_door", new int[]{6, 3}, "_stairs", new int[]{6, 4}, "_slab", new int[]{3, 6}, "_fence", new int[]{5, 3},
+            "_fence_gate", new int[]{4, 1}, "_trapdoor", new int[]{6, 2}, "_pressure_plate", new int[]{2, 1}, "_sign", new int[]{7, 3}, "_wood", new int[]{4, 3}, "stripped__wood", new int[]{4, 3});
+    private static final int[] ONE_FOR_ONE = {1, 1};
 
     /** What to get: {@code logs:<species>}, {@code stone}, {@code dirt} or the id of a loose block, and how many. */
     record Gather(String raw, int count) { }
@@ -109,45 +111,75 @@ final class CompanionHouseMaterials {
 
     /**
      * The species the building is made of, before its first block: each one the template wants that does not suffice for its parts, by what he
-     * carries and the trees he would cut within his search, is replaced by the species he has most of, the same for every part. A leftover (three
-     * planks, a sapling, one small tree) decides nothing. A species whose round came back empty counts as having no trees. Once a block of wood
-     * stands the choice is kept.
-     * ponytail: all is counted in planks, a part that is no log as one, and a door as the six its craft takes. Ceiling: a wood that covers the count by a hair may fall a few stairs
-     * short, which the player is told as ever. Upgrade: ask the recipes.
+     * carries and the trees he would cut within his search, is replaced by the species he is short of least, the same for every part. A leftover
+     * (three planks, a sapling, a stack of doors, one small tree) decides nothing. A species whose round came back empty counts as having no trees.
+     * Once a block of wood stands the choice is kept.
      */
     void chooseWoods(ServerLevel level, List<CompanionTemplates.Cell> cells) {
         decided = true; woods.clear();
-        Map<String, Integer> need = new LinkedHashMap<>(), have = new HashMap<>();
-        // The parts by their name without the species: a boat or a sapling is no part of a house.
-        Set<String> parts = new HashSet<>();
-        for (var cell : cells) {
-            String path = BuiltInRegistries.BLOCK.getKey(cell.state().getBlock()).getPath(), wood = species(path);
-            if (wood == null) continue;
-            need.merge(wood, cell.state().is(BlockTags.LOGS) ? LOG_PLANKS : planks(path), Integer::sum);
-            parts.add(path.replace(wood, ""));
-        }
+        // By species, then by the name of the part without it.
+        Map<String, Map<String, Integer>> need = new LinkedHashMap<>(), have = new HashMap<>();
+        for (var cell : cells) count(need, cell.state().getBlock().asItem(), 1);
         List<ItemStack> carried = bag();
         carried.add(owner.getMainHandItem()); carried.add(owner.getOffhandItem());
-        for (ItemStack stack : carried) {
-            String path = path(stack.getItem()), wood = species(path);
-            if (wood != null && (stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS) || parts.contains(path.replace(wood, ""))))
-                have.merge(wood, stack.getCount() * (stack.is(ItemTags.LOGS) ? LOG_PLANKS : planks(path)), Integer::sum);
-        }
-        String best = null;
-        int most = 0;
-        for (String wood : WOODS) {
-            int around = exhausted.contains("logs:" + wood) ? 0 : cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT)));
-            int amount = have.merge(wood, around * LOG_PLANKS, Integer::sum);
-            if (amount > most) { most = amount; best = wood; }
-        }
-        // A wood whose trees reach the limit of the count grows all round him: it is enough for any house.
+        for (ItemStack stack : carried) count(have, stack.getItem(), stack.getCount());
+        Map<String, Integer> scarce = new HashMap<>(), trees = new HashMap<>();
+        int fewest = 0;
         for (var wanted : need.entrySet()) {
-            int amount = have.get(wanted.getKey());
-            if (amount < Math.min(wanted.getValue(), MAX_LOGS * LOG_PLANKS) && amount < most) woods.put(wanted.getKey(), best);
+            int lacks = lacking(wanted.getValue(), have.getOrDefault(wanted.getKey(), Map.of()), trees.computeIfAbsent(wanted.getKey(), wood -> grown(level, wood)));
+            if (lacks == 0) continue;
+            fewest += lacks;
+            wanted.getValue().forEach((part, count) -> scarce.merge(part, count, Integer::sum));
+            woods.put(wanted.getKey(), wanted.getKey());
         }
+        if (scarce.isEmpty()) return;
+        String best = null;
+        for (String wood : WOODS) {
+            Map<String, Integer> parts = new HashMap<>(scarce);
+            // The template's own parts of that species are to come out of it too.
+            if (!woods.containsKey(wood)) need.getOrDefault(wood, Map.of()).forEach((part, count) -> parts.merge(part, count, Integer::sum));
+            int lacks = lacking(parts, have.getOrDefault(wood, Map.of()), trees.computeIfAbsent(wood, any -> grown(level, any)));
+            if (lacks < fewest) { fewest = lacks; best = wood; }
+        }
+        if (best == null) { woods.clear(); return; }
+        String chosen = best;
+        woods.replaceAll((wanted, any) -> chosen);
+        woods.remove(chosen);
     }
 
-    private static int planks(String part) { return part.endsWith("_door") ? 6 : 1; }
+    private static void count(Map<String, Map<String, Integer>> woods, Item item, int count) {
+        String path = path(item), wood = species(path);
+        if (wood != null) woods.computeIfAbsent(wood, any -> new HashMap<>()).merge(path.replace(wood, ""), count, Integer::sum);
+    }
+
+    private int grown(ServerLevel level, String wood) {
+        return exhausted.contains("logs:" + wood) ? 0 : cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT)));
+    }
+
+    /**
+     * What is missing for these parts of one species, in planks, with what he carries of it and the logs that grow near. A part he carries stands for itself and
+     * no other; the logs go to the parts that are logs first, the rest of them and the planks into what is crafted. Planks are never logs again.
+     */
+    private static int lacking(Map<String, Integer> parts, Map<String, Integer> carried, int grown) {
+        // A wood whose trees reach the limit of the count grows all round him: it is enough for any house.
+        if (grown >= MAX_LOGS) return 0;
+        Map<String, Integer> left = new HashMap<>(carried);
+        int asLogs = 0, planks = 0;
+        for (var part : parts.entrySet()) {
+            int ready = Math.min(left.getOrDefault(part.getKey(), 0), part.getValue()), missing = part.getValue() - ready;
+            left.merge(part.getKey(), -ready, Integer::sum);
+            int[] craft = CRAFTS.getOrDefault(part.getKey(), ONE_FOR_ONE);
+            int takes = (missing + craft[1] - 1) / craft[1] * craft[0];
+            if (log(part.getKey())) asLogs += takes; else planks += takes;
+        }
+        int logs = grown + left.getOrDefault("_log", 0) - asLogs, noLogs = Math.max(0, -logs);
+        logs = Math.max(0, logs);
+        // Stripped logs and bark make planks, but no plain log.
+        for (var part : left.entrySet()) if (log(part.getKey()) && !part.getKey().equals("_log")) logs += part.getValue();
+        return noLogs * LOG_PLANKS + Math.max(0, planks - left.getOrDefault("_planks", 0) - logs * LOG_PLANKS);
+    }
+
+    private static boolean log(String part) { return part.endsWith("_log") || part.endsWith("_wood"); }
 
     /**
      * How many logs of the species the gathering would cut within his search (at most {@link #MAX_LOGS}): not a player's log walls or the logs of the
