@@ -429,17 +429,25 @@ public final class CompanionCrafting {
     }
 
     private static ItemStack takeMatching(List<ItemStack> bag, Ingredient ingredient, Item item) {
-        for (ItemStack stack : bag) if (!stack.isEmpty() && stack.is(item) && ingredient.test(stack)) return stack.split(1);
+        for (ItemStack stack : bag) if (plain(stack, item) && ingredient.test(stack)) return stack.split(1);
         return ItemStack.EMPTY;
     }
 
     private static boolean take(List<ItemStack> bag, Item item) {
-        for (ItemStack stack : bag) if (stack.is(item) && !stack.isEmpty()) { stack.shrink(1); return true; }
+        for (ItemStack stack : bag) if (plain(stack, item)) { stack.shrink(1); return true; }
         return false;
     }
 
     private static int count(List<ItemStack> bag, Item item) {
-        return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+        return bag.stream().filter(stack -> plain(stack, item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /**
+     * One of the item the craft may spend: an enchanted or named bow is not made into a dispenser, as the game's recipe book does not take it.
+     * A worn one is: that is what players put into dispensers.
+     */
+    private static boolean plain(ItemStack stack, Item item) {
+        return !stack.isEmpty() && stack.is(item) && !stack.isEnchanted() && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
     }
 
     private static boolean store(List<ItemStack> bag, ItemStack offered) {

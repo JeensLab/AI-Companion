@@ -37,7 +37,7 @@ public final class CompanionChatScreen extends Screen {
     private static DiscussedDeaths discussedDeaths;
     private static long deathConversationTurn;
     private EditBox input;
-    private int scrollOffset;
+    private int scrollOffset, ticks;
 
     public CompanionChatScreen() {
         super(Component.literal(companionName()));
@@ -64,6 +64,10 @@ public final class CompanionChatScreen extends Screen {
         setInitialFocus(input);
     }
 
+    @Override public void tick() { if (++ticks % 10 == 0) CompanionNavigation.refreshInventoryTab(this); }
+
+    boolean typing() { return input != null && !input.getValue().isBlank(); }
+
     private void sendMessage() {
         String text = input.getValue().trim();
         if (text.isEmpty()) return;
@@ -85,6 +89,7 @@ public final class CompanionChatScreen extends Screen {
     private static void processPlayerMessage(String text) {
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "player_message", "source", "text", "text", text);
+        String again = answerToDanger(text, -1);
         CompanionAmbientClient.playerMessage(text);
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
@@ -94,7 +99,7 @@ public final class CompanionChatScreen extends Screen {
         if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
         if (!answer && CompanionActivityClient.answer(text, trace)) return;
         if (!answer && trySampleOrder(text, trace, sampleInHand())) return;
-        String action = answer ? null : companionAction(text);
+        String action = answer ? null : companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -177,7 +182,18 @@ public final class CompanionChatScreen extends Screen {
         }));
     }
 
-    private static String companionAction(String text) {
+    /**
+     * Every reply of the player meets his held order first, before any other taker of it (a sample, an activity, a death offer, a pet, the boat): only the bare «да»
+     * asks the order again (the command returned, taken at {@link #companionAction}); anything else takes the held order away (CompanionDangerAnswer.confirm).
+     * {@code askedTick}: the game time the player spoke at (a voice transcript arrives later), -1 for now.
+     */
+    private static String answerToDanger(String text, long askedTick) {
+        var level = Minecraft.getInstance().level;
+        return CompanionDangerAnswer.confirm(text, askedTick >= 0 ? askedTick : level == null ? 0 : level.getGameTime(), companionName());
+    }
+
+    /** {@code again}: what {@link #answerToDanger} returned. */
+    private static String companionAction(String text, String again) {
         var client = Minecraft.getInstance();
         deathConversationTurn++;
         var context = discussedDeaths != null && client.player != null && client.level != null
@@ -205,7 +221,7 @@ public final class CompanionChatScreen extends Screen {
         discussedDeaths = null;
         if (death != null) return death;
         var speaker = CompanionVoiceAudio.speaker();
-        boolean companionAtHelm = false;
+        boolean companionAtHelm = false, guitarOut = speaker != null && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING;
         if (speaker != null) {
             if (dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(speaker, Minecraft.getInstance().player)) {
                 String answer = CompanionHeadingCommands.boardingAnswer(text, companionName());
@@ -227,18 +243,20 @@ public final class CompanionChatScreen extends Screen {
                     case BAIT, BAIT_PERMISSION -> CompanionWorkCommands.petAnswer(text, kind, companionName(), speaker.awaitsPetSearchPermission());
                 };
                 if (question == CompanionPet.Question.HABITAT_PERMISSION && answer.isEmpty()) {
-                    String local = CompanionLocalCommands.route(text, companionName());
+                    String local = CompanionLocalCommands.route(text, companionName(), guitarOut);
                     if (local != null && !local.startsWith("companion work walk_heading ")) return local;
                     answer = "clarify";
                 }
                 if (!answer.isEmpty()) return "companion pet_reply " + speaker.getUUID() + " " + kind.name() + " " + workId + " " + answer;
             }
         }
+        // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
+        if (again != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
             case OTHER -> dev.aicompanion.CompanionFishingInvitation.asksAboutTrip(text)
-                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName());
+                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName(), guitarOut);
         };
         return companionAtHelm && "companion stop".equals(command)
                 && !CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason(text, command))
@@ -581,7 +599,8 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(), text)) {
+                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(),
+                        dev.aicompanion.CompanionActivityOfferSession.withoutName(text, companionName()))) {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
@@ -662,6 +681,7 @@ public final class CompanionChatScreen extends Screen {
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
                                          PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
+        String again = answerToDanger(text, askedAt == null ? -1 : askedAt.tick());
         // A transcript may arrive after the offer it answered was replaced or consumed.
         if (heardContext != discussedDeaths
                 && (answersDeathOffer(text, heardContext) || answersDeathOffer(text, discussedDeaths))) return;
@@ -670,7 +690,7 @@ public final class CompanionChatScreen extends Screen {
         if (!answer && trySampleCraftReply(text, trace, craftQuestion)) return;
         if (!answer && CompanionActivityClient.answer(text, trace)) return;
         if (!answer && trySampleOrder(text, trace, sample)) return;
-        String action = answer ? null : companionAction(text);
+        String action = answer ? null : companionAction(text, again);
         long deathTurn = deathConversationTurn;
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return;
@@ -797,12 +817,8 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static boolean clarifyResources(String text, String trace) {
-        String value = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        boolean bare = CompanionWorkCommands.asksToCollectWithoutItem(text, companionName());
-        if (!bare && (!value.matches("(?s).*(добудь|собери|накопай|добывай|добыть|собрать).*ресурс.*")
-                || value.matches("(?s).*(дерев|бревн|камень|камня|камен|булыж|земл).*"))) return false;
+        if (!CompanionWorkCommands.asksToCollectWithoutItem(text, companionName())) return false;
         String answer = "Что добыть и сколько — дерево, землю или камень?";
-        if (value.matches("(?s).*(моб|монстр).*")) answer += " С монстрами рядом тоже могу разобраться.";
         CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "unspecified_resource");
         OpenRouterClient.recordLocalExchange(text, answer); addVoiceReply(answer, trace, "clarification"); return true;
     }
@@ -1068,7 +1084,7 @@ public final class CompanionChatScreen extends Screen {
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
                 OpenRouterConfig.BUILD_PLAYER_BLOCKS.get(), OpenRouterConfig.BUILD_SITE_CHEST.get(), OpenRouterConfig.BUILD_FOUNDATION.get(),
                 OpenRouterConfig.CHOP_HELP.get(), OpenRouterConfig.BUILD_WAY.get(), OpenRouterConfig.IRON_DOORS.get(),
-                OpenRouterConfig.COMPANION_CAMERA.get());
+                OpenRouterConfig.COMPANION_CAMERA.get(), OpenRouterConfig.DANGER_SENSE.get());
         if (answer == null) return false;
         addVoiceReply(answer, trace, "local_abilities");
         return true;
@@ -1125,9 +1141,11 @@ public final class CompanionChatScreen extends Screen {
         if (Minecraft.getInstance().screen instanceof CompanionChatScreen chat) chat.scrollOffset = 0;
     }
 
+    /** The answer to a typed message, also in the game chat: he was asked there, or his window is closed by now. */
     private static void replaceThinkingLine(Component replacement) {
         dropThinkingLine();
         addLine(replacement);
+        Minecraft.getInstance().gui.getChat().addMessage(replacement);
     }
 
     /**
@@ -1186,9 +1204,17 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
+    /** A clicked button takes the focus after its press; the next letters are for the field, as in the normal chat. */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean taken = super.mouseClicked(mouseX, mouseY, button);
+        setFocused(input);
+        return taken;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             sendMessage();
             return true;
         }

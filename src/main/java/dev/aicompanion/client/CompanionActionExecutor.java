@@ -34,14 +34,16 @@ public final class CompanionActionExecutor {
         }
         return true;
     }
+    /** «Прервать дело»: a placed house is only paused, as by its board; the site is given up by «Отменить» alone. */
+    static void interruptTask(CompanionTaskQueue.View task) {
+        if (task.site() == null) { cancelTask(task.id()); return; }
+        CompanionGoOnMark.heard();
+        CompanionBuildSites.pause(task.site());
+    }
     /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
     static void stopBuild(Site site, boolean cancel) {
         for (var task : tasks()) {
-            if (task.steps().size() != 1) continue;
-            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
-                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
-            var step = task.steps().getFirst();
-            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (!task.open() || !site.equals(task.site())) continue;
             if (cancel) link.cancel(task.id());
             else link.pauseBuild(task.id());
             return;
@@ -66,7 +68,7 @@ public final class CompanionActionExecutor {
      */
     public static CompanionAskedPoint askedNow() {
         Minecraft client = Minecraft.getInstance();
-        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position());
+        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position(), client.level.getGameTime());
     }
 
     /** {@code asked}: see {@link #askedNow()}. */
@@ -83,7 +85,8 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked));
+        // The report is what the player hears: a step this plan had refused with his line (CompanionServerPlanPort) can be answered with a «да» from now (CompanionDangerAnswer).
+        return CompanionDangerAnswer.whenHeard(trace, ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
@@ -137,6 +140,7 @@ public final class CompanionActionExecutor {
         boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
         if (urgent) link.markUrgent(call);
         planGeneration.incrementAndGet();
+        CompanionDangerAnswer.orderCancelled(link.busy(), reason);
         CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), urgent);
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
