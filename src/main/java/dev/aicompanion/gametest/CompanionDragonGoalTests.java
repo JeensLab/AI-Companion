@@ -312,6 +312,10 @@ public final class CompanionDragonGoalTests {
                 s.order("follow");
                 h.assertTrue(s.state().equals(TOGETHER), "«За мной» held the goal: " + s.told());
                 step[0] = 2;
+            } else if (step[0] == 1 && s.state().equals(TOGETHER) && s.count(Items.BOW) > 0) {
+                // Beside the bench the bow is made between two looks of this scene: the goal is back at its wait with the meat left as it was.
+                h.assertTrue(s.count(Items.COOKED_BEEF) == 10, "Went for food too: " + s.told());
+                step[0] = 2;
             }
         });
         h.succeedWhen(() -> {
