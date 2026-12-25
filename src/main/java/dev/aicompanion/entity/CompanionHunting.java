@@ -120,6 +120,9 @@ final class CompanionHunting {
         w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю. Убил: " + w.huntKills + "."));
     }
 
+    /** Such a hit is not long past: whatever ends the hunt now, it is part of why. */
+    boolean underFireLately() { return fireLast != 0 && w.owner.tickCount - fireLast <= UNDER_FIRE; }
+
     /** Where he steps back to; a new spot only when this one is reached or out of the way. */
     private BlockPos stepTo;
 

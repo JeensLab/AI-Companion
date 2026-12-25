@@ -288,6 +288,9 @@ final class CompanionMobDrops {
 
     private void end(CompanionActionResult result) {
         c.setTarget(null);
+        // Stepped back beyond his search radius or out of sight of them, «не нашёл» alone would not say why.
+        if (!result.success() && w.hunting.underFireLately())
+            result = new CompanionActionResult(false, result.message() + " По мне били оттуда, куда мне не дойти и не достать.", result.status());
         w.finish(result);
     }
 }

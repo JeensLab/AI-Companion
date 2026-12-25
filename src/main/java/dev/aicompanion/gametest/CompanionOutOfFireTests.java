@@ -46,6 +46,8 @@ public final class CompanionOutOfFireTests {
         for (int x = 15; x <= 21; x++) for (int z = 1; z < 31; z++) for (int y = 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), y <= 1 ? Blocks.LAVA : Blocks.AIR);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(1, new ItemStack(Items.BREAD, 16));
+        // As in the game, where he looks far about him; within 16 (the test world's) a few steps back already leave the blazes out of it.
+        c.setSearchRadius(64);
         List<Mob> blazes = new ArrayList<>();
         for (int i = 0; i < 3; i++) blazes.add(h.spawn(EntityType.BLAZE, 25, GROUND + 1, 10 + i * 6));
         double line = h.absolutePos(new BlockPos(24, GROUND, 16)).getX(), his = h.absolutePos(new BlockPos(12, GROUND, 16)).getX();
@@ -60,9 +62,8 @@ public final class CompanionOutOfFireTests {
             }
             if (run.isDone()) {
                 String report = run.join().report();
-                // Burnt down first, the hunt says it was beaten; standing still past its stall, that it cannot get to them: as honest ends.
-                h.assertTrue(report.contains("не дойти и не достать") || report.contains("сильно побили")
-                        || report.contains("Не смог добраться"), "Ended for another reason: " + report);
+                // hunt_mobs may also end by its stall first, standing where he does not walk at them: as honest an end.
+                h.assertTrue(report.contains("не дойти и не достать") || report.contains("Не смог добраться"), "Ended for another reason: " + report);
                 h.assertTrue(c.isAlive() && bread(c) >= 8, "Bread left " + bread(c) + ": " + report);
                 h.succeed();
             }
