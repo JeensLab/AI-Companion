@@ -55,7 +55,8 @@ public final class CompanionFacts {
         for (EquipmentSlot slot : ARMOR) if (usable(c.getItemBySlot(slot))) worn.put(slot, c.getItemBySlot(slot).getItem());
         if (usable(c.getOffhandItem())) worn.put(EquipmentSlot.OFFHAND, c.getOffhandItem().getItem());
         var end = c.getServer() == null ? null : c.getServer().getLevel(Level.END);
-        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().hasPreviouslyKilledDragon();
+        // Dead now, not once: a dragon summoned again is alive, though one was killed before it.
+        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
         // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
         boolean belowMine = c.level().dimension() == Level.OVERWORLD && c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above())
                 && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried());
