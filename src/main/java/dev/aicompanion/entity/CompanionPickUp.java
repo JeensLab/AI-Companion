@@ -292,7 +292,7 @@ public final class CompanionPickUp {
     static List<ItemEntity> find(ServerLevel level, BlockPos center, int radius, Meaning meaning, int limit, java.util.UUID playerId) {
         List<ItemEntity> found = new ArrayList<>();
         for (ItemEntity drop : level.getEntitiesOfClass(ItemEntity.class, new AABB(center).inflate(radius))) {
-            if (!within(drop, center, radius) || !pickable(drop, playerId) || !meaning.is(drop.getItem())) continue;
+            if (!within(drop, center, radius) || !pickable(drop, playerId, meaning != ANY && !meaning.leaving()) || !meaning.is(drop.getItem())) continue;
             found.add(drop);
         }
         found.sort(Comparator.comparingDouble(drop -> drop.distanceToSqr(center.getCenter())));
@@ -398,11 +398,14 @@ public final class CompanionPickUp {
     }
 
     /** A drop the order may take: alive, not empty, not a gift, not junk he let go and not aimed at somebody else. */
-    static boolean pickable(ItemEntity drop, java.util.UUID playerId) {
+    static boolean pickable(ItemEntity drop, java.util.UUID playerId) { return pickable(drop, playerId, false); }
+
+    /** {@code named}: the order names the thing, so junk he let go is taken too. */
+    private static boolean pickable(ItemEntity drop, java.util.UUID playerId, boolean named) {
         if (!drop.isAlive() || drop.getItem().isEmpty()) return false;
         if (drop.getPersistentData().getBoolean("aicompanion:gift")) return false;
-        // Junk he let go to free a slot: the loose pickup leaves it, so the order must leave it too.
-        if (drop.getPersistentData().getBoolean(CompanionBag.JUNK)) return false;
+        // Junk he let go to free a slot: the loose pickup leaves it, and so does «подбери всё».
+        if (!named && drop.getPersistentData().getBoolean(CompanionBag.JUNK)) return false;
         return drop.getTarget() == null || drop.getTarget().equals(playerId);
     }
 

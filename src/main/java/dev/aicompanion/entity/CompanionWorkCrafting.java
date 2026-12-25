@@ -27,6 +27,7 @@ final class CompanionWorkCrafting {
         if (CompanionTools.equip(w.owner, ItemTags.SHOVELS, Blocks.DIRT.defaultBlockState())) { startDigging(); return; }
         if (approachCraftingTable()) return;
         if (!w.items.moveHandMaterialsToBag()) return;
+        for (String material : new String[]{"stone", "wooden"}) w.owner.freeCell.forCraft("minecraft:" + material + "_shovel", 1, w.owner.hasCraftingTableNearby());
         if (CompanionTools.craft(w.owner, "shovel", Blocks.DIRT.defaultBlockState(), ItemTags.SHOVELS)) startDigging();
         // Only here: the craft may free the slot, while a walk for wood with no room for the dig is a wasted one.
         else if (w.owner.gathering.bagFull(w.ground)) w.finish(false, w.ground.bagFullReport(0, w.requestedCount));
@@ -48,7 +49,7 @@ final class CompanionWorkCrafting {
         if (remainder == 0) { w.finish(true, "Нужные пригодные кирки уже есть."); return; }
         if (remainder > 0) w.requestedCount = remainder;
         if (++w.craftAttempts > 6) { w.finish(false, "Для этой вещи пока не хватает доступных материалов."); return; }
-        CompanionFreeCell.forCraft(w.owner, w.requestedItem, w.requestedCount, w.owner.hasCraftingTableNearby());
+        w.owner.freeCell.forCraft(w.requestedItem, w.requestedCount, w.owner.hasCraftingTableNearby());
         CompanionActionResult result = w.owner.forPlayer.making(() -> w.owner.craftFromBag(w.requestedItem, w.requestedCount));
         if (result.success()) {
             String report = result.message().split(" В сумке:")[0];
@@ -83,6 +84,7 @@ final class CompanionWorkCrafting {
         if (best.isEmpty()) {
             if (approachCraftingTable()) return;
             if (!w.items.moveHandMaterialsToBag()) return;
+            for (String material : new String[]{"stone", "wooden"}) w.owner.freeCell.forCraft("minecraft:" + material + "_pickaxe", 1, w.owner.hasCraftingTableNearby());
             // A worn-out pickaxe with mined cobblestone in the bag is replaced by the better stone one.
             String replacement = w.items.countStoneMaterials() - w.buildingStone() >= 3 && w.items.keepingOrderStone(() -> w.owner.craftFromBag("minecraft:stone_pickaxe", 1).success())
                     ? "minecraft:stone_pickaxe" : "minecraft:wooden_pickaxe";

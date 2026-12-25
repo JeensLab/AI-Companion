@@ -138,7 +138,7 @@ final class CompanionFurnaces {
             w.stoneSearch = null; w.stoneCandidates = null; w.rejected.clear(); w.dryAnchor = null; w.resetTarget();
             return;
         }
-        CompanionFreeCell.forCraft(w.owner, "minecraft:furnace", 1, w.owner.hasCraftingTableNearby());
+        w.owner.freeCell.forCraft("minecraft:furnace", 1, w.owner.hasCraftingTableNearby());
         CompanionActionResult crafted = w.owner.craftFromBag("minecraft:furnace", 1);
         if (!crafted.success()) {
             if (crafted.message().contains("места") || crafted.message().contains("безопасное место")) w.finish(false, crafted.message());

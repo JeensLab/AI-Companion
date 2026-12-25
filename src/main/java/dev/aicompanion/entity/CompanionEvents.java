@@ -458,7 +458,7 @@ public final class CompanionEvents {
                 CompanionActionResult repeat = count == 1 && !goalDispatch && !anew && !more ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 companion.forPlayer.order(anew || more ? item : null, anew);
-                if (!companion.hasActiveWorkOrder()) CompanionFreeCell.forCraft(companion, item, count, companion.hasCraftingTableNearby() || companion.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP));
+                companion.freeCell.forOrder(item, count, companion.hasCraftingTableNearby() || companion.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP));
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
@@ -559,6 +559,7 @@ public final class CompanionEvents {
             case "autonomy" -> companion.autonomy().setEnabled("on".equals(item));
             default -> CompanionActionResult.failed("Неподдерживаемое действие: " + action);
         };
+        if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
         String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());

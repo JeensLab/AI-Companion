@@ -207,7 +207,7 @@ final class CompanionExpeditionDig {
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
-                if (!owner.carriedForPlayer(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
+                if (!owner.carriedForPlayer(owner.getItem(i)) && !owner.freeCell.ordered(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
             }
         }
         return slot;
@@ -253,7 +253,7 @@ final class CompanionExpeditionDig {
             item.setThrower(owner);
             item.setDeltaMovement(0, RESTING, 0);
             item.setPickUpDelay(SETTLED);
-            item.getPersistentData().putBoolean(CompanionBag.JUNK, true);
+            item.getPersistentData().putBoolean(CompanionBag.JUNK, owner.freeCell.on());
             level.addFreshEntity(item);
         }
     }

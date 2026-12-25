@@ -235,6 +235,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
+    final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */

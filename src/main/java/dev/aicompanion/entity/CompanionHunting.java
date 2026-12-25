@@ -151,15 +151,17 @@ final class CompanionHunting {
      * so the meat goes into one furnace. Calves and somebody's animals (named, leashed, shut in a pen) are spared, and the report says so.
      */
     void hunt(ServerLevel level) {
-        // Room first, also for the meat of the last one still lying: a tick for the pickup to take it (#270).
-        if (CompanionFreeCell.forGame(w.owner)) return;
         if (w.gameKills >= w.gameWanted) { w.finish(true, gameReport(true)); return; }
-        if (!CompanionFreeCell.fitsMeat(w.owner, w.game)) {
+        // Room before the blow, and for the meat of the last one still lying: a tick for the pickup to take it (#270).
+        if (w.owner.freeCell.forGame(w.game)) return;
+        if (java.util.Arrays.stream(CompanionGame.Kind.values()).noneMatch(kind -> (w.game == null || kind == w.game) && w.owner.freeCell.fits(kind, w.gameForFood))) {
             w.owner.setTarget(null);
-            w.finish(w.gameForFood && w.gameKills > 0, gameReport(false) + " Сумка полна, мясу некуда лечь — больше никого не трогаю. Освободи ячейку.");
+            w.finish(w.gameForFood && w.gameKills > 0, gameReport(false) + " Сумка полна, " + (w.gameForFood ? "мясу" : "добыче") + " некуда лечь — больше никого не трогаю. Освободи ячейку.");
             return;
         }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
+        // The cell its drops were to go to is taken since: another kind is chosen.
+        if (current != null && !w.owner.freeCell.fits(CompanionGame.Kind.of(current), w.gameForFood)) current = null;
         if (current == null) {
             if (w.owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal animal && !CompanionCombat.hostile(animal)) w.owner.setTarget(null);
             // Vanilla builds no route at all while he is in the air: that is no evidence against any animal.
@@ -241,7 +243,7 @@ final class CompanionHunting {
                 new AABB(w.owner.autonomy().running() ? w.gameAnchor : w.owner.blockPosition()).inflate(radius, 12, radius), animal -> {
                     var kind = CompanionGame.Kind.of(animal);
                     return kind != null && (w.game == null || kind == w.game) && !w.gameSkipped.containsKey(animal.getUUID()) && !penned.contains(animal.getUUID())
-                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind);
+                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind) && w.owner.freeCell.fits(kind, w.gameForFood);
                 });
         // A food run accepts every kind. An unreachable member of the previous herd must not hide reachable food.
         // Keep the herd preference only for the ordinary «any» hunt.
