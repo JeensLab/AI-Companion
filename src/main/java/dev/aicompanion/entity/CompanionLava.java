@@ -291,9 +291,10 @@ final class CompanionLava {
                     BlockState state = level.getBlockState(pos.setY(y));
                     if (state.isAir()) continue;
                     if (state.getFluidState().is(FluidTags.LAVA)) { deadly = true; continue columns; }
-                    if (!state.getFluidState().isEmpty() || state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
+                    boolean near = feet - y < CompanionMoves.LAND_DROP;
+                    if (!state.getFluidState().isEmpty() || near && state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
                     if (state.getCollisionShape(level, pos).isEmpty()) continue;
-                    if (feet - y < CompanionMoves.LAND_DROP) return false;
+                    if (near) return false;
                     if (feet - y - CompanionMoves.LAND_DROP >= c.getHealth()) deadly = true;
                     continue columns;
                 }
