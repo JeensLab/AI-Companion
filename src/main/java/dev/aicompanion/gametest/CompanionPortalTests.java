@@ -351,7 +351,7 @@ public final class CompanionPortalTests {
     }
 
     /** Oleg and his player, whose chat the test reads. */
-    private record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
+    record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
         java.util.List<String> lines() {
             var lines = new java.util.ArrayList<String>();
             for (Object packet : channel.outboundMessages())
@@ -361,7 +361,7 @@ public final class CompanionPortalTests {
         long lines(String words) { return lines().stream().filter(line -> line.contains(words)).count(); }
     }
 
-    private static Heard heard(GameTestHelper h) {
+    static Heard heard(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 6, GROUND + 1, 16);
         var server = h.getLevel().getServer();
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
@@ -664,13 +664,14 @@ public final class CompanionPortalTests {
 
     @GameTest(template = "empty", timeoutTicks = 20)
     public static void thePhrasesThatSendHimIn(GameTestHelper h) {
-        for (String phrase : new String[] {"Олег, зайди в портал", "зайди в этот портал", "иди в портал", "войди в портал", "пройди через портал", "заходи в незер", "зайди в портал, жди там"}) {
+        for (String phrase : new String[] {"Олег, зайди в портал", "зайди в этот портал", "иди в портал", "войди в портал", "пройди через портал", "зайди в портал, жди там"}) {
             String routed = CompanionLocalCommands.route(phrase, "Олег");
             h.assertTrue("companion enter_portal".equals(routed), "«" + phrase + "» went to " + routed);
             h.assertTrue("enter_portal".equals(CompanionLocalCommands.action(routed).type()), "«" + phrase + "» is another step");
         }
-        for (String phrase : new String[] {"не заходи в портал", "что такое портал", "построй портал", "зайди в портал и жди"})
-            h.assertTrue(!"companion enter_portal".equals(CompanionLocalCommands.route(phrase, "Олег")), "«" + phrase + "» sent him in");
+        for (String phrase : new String[] {"не заходи в портал", "что такое портал", "построй портал", "зайди в портал и жди", "не заходи в край", "не заходи первым в незер", "зайди в край деревни"})
+            h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"), "«" + phrase + "» sent him in");
+        h.assertValueEqual(CompanionLocalCommands.route("заходи в незер", "Олег"), "companion enter_portal nether", "«заходи в незер»");
         h.assertTrue(CompanionPlanCodec.ACTIONS.contains("enter_portal"), "The model cannot ask for it");
         h.assertTrue(CompanionPlanCodec.decode(plan("[{\\\"action\\\":\\\"come\\\"},{\\\"action\\\":\\\"enter_portal\\\"}]")).actions().size() == 2, "The last step was refused");
         boolean refused = false;
@@ -736,7 +737,7 @@ public final class CompanionPortalTests {
         return answer;
     }
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 8; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : border ? Blocks.BEDROCK : Blocks.AIR);

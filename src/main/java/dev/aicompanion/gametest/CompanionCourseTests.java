@@ -447,7 +447,7 @@ public final class CompanionCourseTests {
                 {"давай пошли в сторону севера", "companion work walk_heading 0 north"},
                 {"веди на юг, пока не найдем деревню", "companion work walk_heading 0 south:village"},
                 {"веди на север, пока не скажу стоп", "companion work walk_heading 0 north"},
-                {"Олег, веди к крепости", "companion work walk_heading 0 stronghold"},
+                {"Олег, веди к крепости", "companion work walk_heading 0 fortress_here"},
                 {"отведи меня к крепости края", "companion work walk_heading 0 stronghold"},
                 {"брось око", "companion work walk_heading 0 stronghold"},
                 {"кинь око края", "companion work walk_heading 0 stronghold"},

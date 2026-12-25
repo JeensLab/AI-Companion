@@ -165,12 +165,12 @@ public final class CompanionAgendaTests {
     }
 
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 200)
-    public static void activeGoalHoldsDeedsRefusesPickaxesAndNamesWhatHeCannot(GameTestHelper h) {
+    public static void activeGoalHoldsDeedsRefusesPickaxesAndNamesWhatIsDoneTogether(GameTestHelper h) {
         var f = fixture(h); f.start("defeat_ender_dragon", 0);
         h.assertTrue(CompanionAgenda.suppressesDeeds(f.c), "An active goal lets his own deeds run");
         h.assertTrue(CompanionEvents.executeAction(f.p, "goal_pickaxes", "", 1).status() == CompanionActionResult.Status.BLOCKED, "Pickaxe order started over a long goal");
         var said = CompanionEvents.executeAction(f.p, "goal_status", "", 1).message();
-        h.assertTrue(said.contains("победа над драконом") && said.contains("Пока не умею") && said.contains("портал"), "Status hides what he cannot do: " + said);
+        h.assertTrue(said.contains("победа над драконом") && said.contains("Вместе с тобой: поход в Незер") && said.contains("портал"), "Status hides what they do together: " + said);
         h.succeed();
     }
 
@@ -268,23 +268,24 @@ public final class CompanionAgendaTests {
     }
 
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 300)
-    public static void blockedGoalStaysCancellableAndYieldsToPickaxes(GameTestHelper h) {
+    public static void waitingGoalStaysCancellableAndYieldsToPickaxes(GameTestHelper h) {
         var f = fixture(h); diamondsDone(f);
         f.c.setItem(2, new ItemStack(Items.COBBLESTONE, 64)); f.c.setItem(3, new ItemStack(Items.COOKED_BEEF, 16)); f.c.setItem(4, new ItemStack(Items.STICK, 4));
         f.c.setItem(5, new ItemStack(Items.FLINT_AND_STEEL)); f.c.setItem(6, new ItemStack(Items.WATER_BUCKET));
+        f.c.setItem(7, new ItemStack(Items.BOW)); f.c.setItem(8, new ItemStack(Items.ARROW, 64));
         // A lit portal near the player meets the portal stage, and the ten obsidian that went into it.
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         f.start("defeat_ender_dragon", 0);
-        String cannot = f.goal().book().milestones().stream().filter(milestone -> !milestone.supported()).findFirst().orElseThrow().label(false);
+        String together = f.goal().book().milestones().stream().filter(milestone -> !milestone.supported()).findFirst().orElseThrow().label(false);
         boolean[] done = {false};
         h.onEachTick(() -> {
-            if (done[0] || f.goal().state() != CompanionAgenda.State.BLOCKED) return;
+            if (done[0] || f.goal().state() != CompanionAgenda.State.TOGETHER) return;
             done[0] = true;
-            h.assertTrue(f.goal().reason().contains(cannot), "The stop does not name «" + cannot + "»: " + f.goal().reason());
+            h.assertTrue(f.order("goal_status").message().contains("Дальше вместе: " + together), "The wait does not name «" + together + "»: " + f.order("goal_status").message());
             var pickaxes = CompanionEvents.executeAction(f.p, "goal_pickaxes", "", 1);
-            h.assertTrue(pickaxes.status() == CompanionActionResult.Status.ACCEPTED, "A blocked goal held the pickaxe order: " + pickaxes.message());
+            h.assertTrue(pickaxes.status() == CompanionActionResult.Status.ACCEPTED, "A waiting goal held the pickaxe order: " + pickaxes.message());
             CompanionEvents.executeAction(f.p, "goal_resume", "", 1);
-            h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED && f.c.goals().outstanding(), "«Продолжай» woke the long goal beside the pickaxe order");
+            h.assertTrue(f.goal().state() == CompanionAgenda.State.TOGETHER && f.c.goals().outstanding(), "«Продолжай» woke the long goal beside the pickaxe order");
             CompanionEvents.executeAction(f.p, "goal_cancel", "", 1);
             h.assertTrue(f.goal().state() == CompanionAgenda.State.CANCELLED && f.c.goals().outstanding(), "The first cancel did not end the long goal");
             CompanionEvents.executeAction(f.p, "goal_cancel", "", 1);
@@ -617,26 +618,27 @@ public final class CompanionAgendaTests {
         });
     }
 
-    /** A goal that stands blocked («нужна твоя помощь») shuts nothing: the batch he parks after that is collected by his own deed. */
+    /** A goal that waits for the player shuts nothing: the batch he parks after that is collected by his own deed. */
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 3000)
-    public static void blockedGoalDoesNotFreezeDeeds(GameTestHelper h) {
+    public static void waitingGoalDoesNotFreezeDeeds(GameTestHelper h) {
         var f = fixture(h); diamondsDone(f);
         f.c.setItem(2, new ItemStack(Items.COBBLESTONE, 64)); f.c.setItem(3, new ItemStack(Items.COOKED_BEEF, 16)); f.c.setItem(4, new ItemStack(Items.STICK, 4));
         f.c.setItem(7, new ItemStack(Items.FLINT_AND_STEEL)); f.c.setItem(8, new ItemStack(Items.WATER_BUCKET));
+        f.c.setItem(9, new ItemStack(Items.BOW)); f.c.setItem(10, new ItemStack(Items.ARROW, 64));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         f.start("defeat_ender_dragon", 0);
         boolean[] seen = {false, false};
         h.onEachTick(() -> {
             if (seen[0]) { seen[1] |= f.c.autonomy().running(); return; }
-            if (f.goal().state() != CompanionAgenda.State.BLOCKED) return;
+            if (f.goal().state() != CompanionAgenda.State.TOGETHER) return;
             parkOrphan(f);
             seen[0] = true;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(seen[0], "The goal never blocked");
+            h.assertTrue(seen[0], "The goal never came to its wait");
             h.assertTrue(seen[1], "The batch was not collected by a deed of his own");
-            h.assertTrue(count(f.c, Items.IRON_INGOT) == 4 && f.c.batches().summaries().isEmpty(), "The blocked goal froze his deeds: " + f.c.getStoredItemsSummary() + " " + f.goal().state());
-            h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED, "The goal is not blocked any more: " + f.goal().state() + " " + f.goal().reason());
+            h.assertTrue(count(f.c, Items.IRON_INGOT) == 4 && f.c.batches().summaries().isEmpty(), "The waiting goal froze his deeds: " + f.c.getStoredItemsSummary() + " " + f.goal().state());
+            h.assertTrue(f.goal().state() == CompanionAgenda.State.TOGETHER, "The goal does not wait any more: " + f.goal().state() + " " + f.goal().reason());
             CompanionPortalBuildTests.putOut(h);
         });
     }
