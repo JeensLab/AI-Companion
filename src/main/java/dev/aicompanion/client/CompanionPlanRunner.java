@@ -89,6 +89,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Boolean> checkpoint() { return CompletableFuture.completedFuture(false); }
         /** «Продолжай»: the rest of a plan an urgent order put aside, taken from the companion; empty when none waits. */
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
+        /** A hand-over the server turned away while he is at other work: it is tried again after that work. */
+        default void handOverWaits() {}
     }
     /** steps end with verify_item, so the order succeeds only by the bag. */
     public record Expansion(List<PlannedAction> steps, String refusal) { }
@@ -255,7 +257,9 @@ public final class CompanionPlanRunner {
         int number = index + 1;
         // Pillar descent, loot pickup and similar tails of the previous step end before the next order.
         boolean settle = isWork(action.type()) && (index > 0 || retried);
-        return (settle ? idle(port, action, IDLE_WAIT_SECONDS) : port.state(action)).thenCompose(before -> {
+        // A hand-over turned away was put off till later («Закончу дело — посмотрю»): it waits for the end of that work, however long; a cancel ends it.
+        int wait = retried && "give_items".equals(action.type()) ? Integer.MAX_VALUE : IDLE_WAIT_SECONDS;
+        return (settle ? idle(port, action, wait) : port.state(action)).thenCompose(before -> {
             CompanionDiagnostics.event(port.trace(), "step_started", "step", number, "action", action, "attempt", retried ? 2 : 1);
             // A craft the plan hands to the player, the one inside its obtain_item chain too.
             PlannedAction sent = "craft_item".equals(action.type()) && run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))
@@ -299,6 +303,7 @@ public final class CompanionPlanRunner {
                 });
             }
             CompanionActionResult result = attempt.result();
+            if ("companion_busy".equals(verdict.reason()) && "give_items".equals(action.type())) port.handOverWaits();
             rememberHelp(run, result.message());
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;

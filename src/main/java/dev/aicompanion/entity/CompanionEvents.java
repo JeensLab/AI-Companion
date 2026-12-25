@@ -43,7 +43,7 @@ public final class CompanionEvents {
     }
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
+        if (event.getEntity() instanceof ServerPlayer player) { CompanionLost.find(player); resolveCanonical(player, true); }
     }
 
     /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
@@ -65,7 +65,7 @@ public final class CompanionEvents {
         ServerPlayer owner = server.getPlayerList().getPlayer(companion.getOwnerId());
         if (owner == null) return;
         var data = owner.getPersistentData();
-        if (!data.hasUUID(CANONICAL_COMPANION)) {
+        if (CompanionLost.found(owner, companion) || !data.hasUUID(CANONICAL_COMPANION)) {
             data.putUUID(CANONICAL_COMPANION, companion.getUUID());
         } else if (!data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) {
             UUID canonicalId = data.getUUID(CANONICAL_COMPANION);
@@ -144,7 +144,7 @@ public final class CompanionEvents {
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся после гибели, когда рядом с тобой будет где встать."
+                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся, когда рядом с тобой будет где встать."
                             : "Компаньон сейчас выгружен из мира; он не создан повторно."
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
