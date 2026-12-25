@@ -93,6 +93,19 @@ public final class CompanionPlanRecoveryTests {
         });
     }
 
+    /** What he made for the player is used up before the hand-over: the order stops there and is not counted as done. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void nothingLeftToHandOverIsNoOrderDone(GameTestHelper h) {
+        var port = new ScriptedPort();
+        port.add(CompanionActionResult.ok("Факелы готовы."), true, 0);
+        var future = CompanionPlanRunner.run(List.of(new PlannedAction("craft_item", 0, 4, "minecraft:torch"),
+                new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, "minecraft:torch")), port);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Runner did not finish");
+            h.assertTrue(port.calls.size() == 1 && future.join().report().contains("План остановлен: ") && !future.join().completed(), port.calls + " " + future.join());
+        });
+    }
+
     @GameTest(template = "empty", timeoutTicks = 100)
     public static void planRecoveryBudgetIsBounded(GameTestHelper h) {
         var plan = List.of(new PlannedAction("gather_dirt", 0, 4), new PlannedAction("gather_dirt", 0, 4), new PlannedAction("gather_dirt", 0, 4));

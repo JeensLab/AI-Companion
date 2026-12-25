@@ -1,0 +1,8 @@
+gradle.projectsEvaluated {
+    def mod = rootProject
+    mod.sourceSets.main.java.srcDir(mod.file('scripts/chat-voice'))
+    mod.neoForge.runs.client {
+        gameDirectory = mod.file("build/chat-voice-${mod.property('chatVoiceRun')}")
+        systemProperty 'aicompanion.chatVoiceProbe', 'true'
+    }
+}

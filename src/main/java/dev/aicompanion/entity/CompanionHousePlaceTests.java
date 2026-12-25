@@ -1,6 +1,10 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionBuildPlacement.Site;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -23,6 +27,8 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicReference;
 
 /** What a house is made of and where it stands: the choice of its wood, the search for its place, the plots of several buildings and what the player put on them (tickets 228 and 191). */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -178,6 +184,75 @@ public final class CompanionHousePlaceTests {
         CompanionEntity oleg = terrace(h, MIDDLE - 24, MIDDLE + 4, 24);
         orderPlainHouse(h, oleg);
         h.succeedWhen(() -> onThePlain(h, oleg));
+    }
+
+    // ---- the plain house ordered once more
+
+    /** The plain house as it is once he has finished it: its blocks (where the world is loaded) and his record of it. Returns its entrance. */
+    private static BlockPos finishedPlainHouse(GameTestHelper h, CompanionEntity oleg, BlockPos base) {
+        var house = oleg.work.house;
+        house.base = base; house.steps = CompanionPlankHouse.blueprint(base, "oak"); house.placed.set(0, house.steps.size());
+        if (h.getLevel().hasChunkAt(base)) for (var step : house.steps) {
+            h.getLevel().setBlock(step.pos(), step.state(), 3);
+            if (step.second() != null) h.getLevel().setBlock(step.second(), step.secondState(), 3);
+        }
+        return base.offset(2, 1, 0);
+    }
+    private static long blocks(GameTestHelper h) {
+        return BlockPos.betweenClosedStream(new BlockPos(0, 2, 0), new BlockPos(31, 13, 31)).filter(pos -> !h.getBlockState(pos).isAir()).count();
+    }
+
+    /** Ordered again far from the house that stands, glass of the player's in its wall: a refusal that names its place and other houses, heard as it is, and the plan ends there. So it is when the house is not loaded. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aSecondPlainHouseIsRefusedWithThePlaceOfTheFirst(GameTestHelper h) {
+        CompanionEntity oleg = arena(h);
+        BlockPos base = h.absolutePos(new BlockPos(3, 2, 3)), entrance = finishedPlainHouse(h, oleg, base), away = h.absolutePos(new BlockPos(26, 2, 26));
+        oleg.teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
+        oleg.getOwnerPlayer().teleportTo(away.getX() - 1.5, away.getY(), away.getZ() + .5);
+        oleg.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        h.getLevel().setBlockAndUpdate(base.offset(0, 1, 2), Blocks.GLASS.defaultBlockState());
+        long before = blocks(h);
+        var plan = List.of(new PlannedAction("build_house", 0, 1), new PlannedAction("wait", 1, 1));
+        var run = new AtomicReference<CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.runAfterDelay(5, () -> run.set(CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), oleg.getOwnerId(), "second-house", () -> false))));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.get() != null && run.get().isDone(), "Not answered yet: " + oleg.getLastTaskResult());
+            var outcome = run.get().join();
+            String heard = CompanionDialogue.summarize(plan, outcome.report());
+            h.assertTrue(heard.startsWith("Простой дом 5×5 у нас уже стоит") && heard.contains(entrance.toShortString()) && heard.endsWith("стартовый дом, еловый дом на двоих, дом-мастерская."), "Heard: " + heard);
+            h.assertTrue(!outcome.completed() && outcome.skipped().equals(plan.subList(1, 2)), "The refusal passed for a house built: " + outcome);
+            h.assertTrue(oleg.work.items.countCarried(Items.OAK_LOG) == 32 && blocks(h) == before, "Wood spent or blocks set down");
+            h.assertTrue(base.equals(oleg.work.house.base) && !oleg.work.house.blocksLeft(), "The first house is forgotten");
+            BlockPos unloaded = finishedPlainHouse(h, oleg, base.east(1_000_000));
+            var told = oleg.startWork("build_house", "", 1);
+            h.assertTrue(!told.success() && told.message().contains(unloaded.toShortString()), "The house that is not loaded: " + told.message());
+        });
+    }
+
+    /** Two blocks of a wall are gone, a stone of the player's in place of one: he puts the other back, leaves the stone alone and tells of a repair. A hole the player mended himself is no stone of his. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aDamagedPlainHouseIsRepairedAndToldSo(GameTestHelper h) {
+        CompanionEntity oleg = arena(h);
+        var level = h.getLevel();
+        BlockPos base = h.absolutePos(new BlockPos(20, 2, 14)), gone = base.offset(0, 1, 2), taken = base.offset(0, 1, 3);
+        finishedPlainHouse(h, oleg, base);
+        level.removeBlock(gone, false); level.setBlockAndUpdate(taken, Blocks.COBBLESTONE.defaultBlockState());
+        oleg.setItem(0, new ItemStack(Items.OAK_PLANKS, 2));
+        orderPlainHouse(h, oleg);
+        boolean[] mended = {false};
+        h.succeedWhen(() -> {
+            String told = oleg.getLastTaskResult();
+            h.assertTrue(!oleg.isWorking(), "Still at work: " + told);
+            h.assertTrue(level.getBlockState(gone).is(Blocks.OAK_PLANKS) && level.getBlockState(taken).is(Blocks.COBBLESTONE), "Not put back, or the stone taken: " + told);
+            h.assertTrue(oleg.didLastTaskSucceed() && oleg.work.items.countCarried(Items.OAK_PLANKS) == 1, "Planks from nowhere or no success: " + told);
+            if (mended[0]) return;
+            String heard = CompanionDialogue.summarize(List.of(new PlannedAction("build_house", 0, 1)), told);
+            h.assertTrue(told.startsWith("Починил дом 5×5") && heard.equals("Починил дом 5×5: чего не хватало, вернул на место."), "Told: " + told + " Heard: " + heard);
+            // A hole he knew of, mended by the player with the same block: taken for built, not for another's.
+            mended[0] = true; oleg.work.house.placed.clear(0);
+            orderPlainHouse(h, oleg);
+            h.fail("Ordered again");
+        });
     }
 
     // ---- several buildings
