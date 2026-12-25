@@ -1091,7 +1091,7 @@ public final class CompanionWork {
         return rememberedChest.toShortString();
     }
 
-    boolean reportsResult() { return job != Job.SLEEP || !owner.sleep.preparingAutomatically(); }
+    boolean reportsResult() { return !(job == Job.SLEEP && owner.sleep.preparingAutomatically() || job == Job.COME && owner.roomShelter.comingIn()); } // begun on his own without a word, ended without one
     public void save(CompoundTag tag) {
         tag.putBoolean("WorkActive", isActive());
         tag.putLong("WorkSequence", taskId);
