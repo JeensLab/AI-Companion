@@ -863,8 +863,10 @@ public final class CompanionObtainTests {
         coverOutside(h);
         for (int x = 9; x <= 11; x++) for (int z = 18; z <= 21; z++) for (int y = GROUND + 1 - (z - 17); y <= GROUND + 6; y++)
             h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-        for (int x = 8; x <= 14; x++) for (int z = 22; z <= 28; z++) for (int y = 1; y <= GROUND + 6; y++)
+        for (int x = 8; x <= 15; x++) for (int z = 22; z <= 28; z++) for (int y = 1; y <= GROUND + 6; y++)
             h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 8; x <= 15; x++) for (int z = 22; z <= 28; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.SANDSTONE);
+        for (int x = 8; x <= 15; x++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, 28), Blocks.STONE);
         CompanionEntity companion = spawn(h);
         companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         List<BlockPos> wall = new java.util.ArrayList<>();
