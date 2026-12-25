@@ -70,7 +70,7 @@ public final class CompanionStrongholdTests {
         });
     }
 
-    /** The world saved and loaded with him half way down and no eye left: the same order goes on from there. */
+    /** The world saved and loaded with him half way down and no eye left: «продолжай» goes on from there. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
     public static void reloadedOnTheStairsHeGoesOnWithoutAnEye(GameTestHelper h) {
         CompanionEntity[] c = {ready(h, 1)};
@@ -93,7 +93,7 @@ public final class CompanionStrongholdTests {
             next.work.course.under.place = old.work.course.under.place;
             next.work.course.under.arena = old.work.course.under.arena;
             c[0] = next;
-            var again = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
             h.assertTrue(again.success(), "Not accepted after the load: " + again.message() + " at " + at(h, next).toShortString());
             id[0] = next.activeWorkId();
         });
@@ -131,6 +131,76 @@ public final class CompanionStrongholdTests {
             h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
             h.assertTrue(c.isAlive(), "Died on the way");
         });
+    }
+
+    /** Ordered with him in the portal's room already: said at once, not stood out. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
+    public static void orderedInThePortalRoomHeSaysSo(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        BlockPos in = h.absolutePos(new BlockPos(53, FLOOR + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        long id = lead(h, c, "stronghold");
+        h.runAfterDelay(20, () -> {
+            arrived(h, c, id);
+            h.succeed();
+        });
+    }
+
+    /** No hall leads to the portal's room, which lies lower: stairs through the rock to it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void aPortalRoomWithNoHallToItIsDugTo(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        var portal = c.work.course.under.arena.get(2);
+        for (int x = 18; x <= 45; x++) for (int z = LINE - 4; z <= LINE + 4; z++) for (int y = FLOOR; y <= FLOOR + 5; y++) set(h, x, y, z, Blocks.STONE);
+        for (int z = LINE - 1; z <= LINE + 1; z++) for (int y = FLOOR + 1; y <= FLOOR + 4; y++) set(h, 46, y, z, Blocks.STONE_BRICKS);
+        var hall = room(h, 18, 30, false, 18);
+        c.work.course.under.arena = List.of(hall, portal);
+        BlockPos in = h.absolutePos(new BlockPos(24, 19, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** A lake over the place, he stands on the far shore: the stairs begin where he stands, he is not sent back over the water. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void fromTheShoreOfALakeOverThePlaceHeDigsThere(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = 10; x <= 38; x++) for (int z = Z0 + 1; z < Z1; z++) for (int y = TOP - 2; y <= TOP; y++) set(h, x, y, z, Blocks.WATER);
+        BlockPos in = h.absolutePos(new BlockPos(63, TOP + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        c.work.course.memory.found(h.getLevel(), c.work.course.under.place, true);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** The portal's room far off, its ground not loaded: said so, not «no way to it». */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
+    public static void aPortalRoomNotLoadedYetIsSaidSo(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        BlockPos far = h.absolutePos(new BlockPos(5000, FLOOR, LINE));
+        var portal = new CompanionStronghold.Room(BoundingBox.fromCorners(far, far.offset(10, 5, 10)), false, true);
+        c.work.course.under.arena = List.of(c.work.course.under.arena.get(0), portal);
+        BlockPos in = h.absolutePos(new BlockPos(24, FLOOR + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("не прогрузилась"), result.message());
+        });
+    }
+
+    /** Looking over the floor of a room by the edge of what is loaded loads nothing beyond it. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void aRoomByTheEdgeOfTheLoadedGroundLoadsNothing(GameTestHelper h) {
+        var level = h.getLevel();
+        BlockPos base = h.absolutePos(BlockPos.ZERO);
+        int cx = (base.getX() >> 4) + 4000, cz = base.getZ() >> 4;
+        level.getChunk(cx, cz);
+        h.assertTrue(level.getChunkSource().getChunkNow(cx + 1, cz) == null, "The next chunk was loaded already");
+        int x = (cx << 4) + 15;
+        CompanionStronghold.floors(level, new CompanionStronghold.Room(new BoundingBox(x - 6, -62, (cz << 4) + 4, x + 1, -55, (cz << 4) + 10), false, false));
+        h.assertTrue(level.getChunkSource().getChunkNow(cx + 1, cz) == null, "Looking over the room loaded the next chunk");
+        h.succeed();
     }
 
     /** A player's cellar under his feet: round it, not a block of it gone. */
@@ -218,13 +288,15 @@ public final class CompanionStrongholdTests {
         return List.of(room(h, 18, 30, false), room(h, 31, 45, false), room(h, 46, 60, true));
     }
 
-    private static CompanionStronghold.Room room(GameTestHelper h, int x0, int x1, boolean portal) {
-        for (int x = x0; x <= x1; x++) for (int z = LINE - 4; z <= LINE + 4; z++) for (int y = FLOOR; y <= FLOOR + 5; y++) {
-            boolean wall = x == x0 || x == x1 || z == LINE - 4 || z == LINE + 4 || y == FLOOR || y == FLOOR + 5, door = z == LINE && y > FLOOR && y <= FLOOR + 3;
+    private static CompanionStronghold.Room room(GameTestHelper h, int x0, int x1, boolean portal) { return room(h, x0, x1, portal, FLOOR); }
+
+    private static CompanionStronghold.Room room(GameTestHelper h, int x0, int x1, boolean portal, int floor) {
+        for (int x = x0; x <= x1; x++) for (int z = LINE - 4; z <= LINE + 4; z++) for (int y = floor; y <= floor + 5; y++) {
+            boolean wall = x == x0 || x == x1 || z == LINE - 4 || z == LINE + 4 || y == floor || y == floor + 5, door = z == LINE && y > floor && y <= floor + 3;
             boolean end = door && (x == x0 && x0 != 18 || x == x1 && x1 != 60);
             h.setBlock(new BlockPos(x, y, z), wall && !end ? Blocks.STONE_BRICKS : Blocks.AIR);
         }
-        return new CompanionStronghold.Room(BoundingBox.fromCorners(h.absolutePos(new BlockPos(x0, FLOOR, LINE - 4)), h.absolutePos(new BlockPos(x1, FLOOR + 5, LINE + 4))), false, portal);
+        return new CompanionStronghold.Room(BoundingBox.fromCorners(h.absolutePos(new BlockPos(x0, floor, LINE - 4)), h.absolutePos(new BlockPos(x1, floor + 5, LINE + 4))), false, portal);
     }
 
     /** The hill over bedrock; he stands on it over the first room, the player behind him. */

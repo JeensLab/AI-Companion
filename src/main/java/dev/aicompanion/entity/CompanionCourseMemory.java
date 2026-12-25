@@ -33,7 +33,7 @@ final class CompanionCourseMemory {
     /** A walk is over: kept unless it came to its end. {@code left}: blocks still to walk, 0 for no count. */
     void over(String item, int left) {
         var result = w.results.lastId() == w.taskId ? w.results.last() : null;
-        if (result == null || result.success()) return;
+        if (result != null && result.success()) return;
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
@@ -73,6 +73,7 @@ final class CompanionCourseMemory {
 
     /** Saved with the companion: down on the stairs with his last eye spent, a loaded save must still know where they lead. */
     void save(CompoundTag tag) {
+        w.course.keep();
         CompoundTag kept = new CompoundTag();
         if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); }
         if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }

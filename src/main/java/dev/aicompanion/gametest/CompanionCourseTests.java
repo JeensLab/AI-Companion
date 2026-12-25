@@ -481,7 +481,7 @@ public final class CompanionCourseTests {
             String routed = CompanionLocalCommands.route(pair[0], "Олег");
             h.assertTrue(pair[1].equals(routed), "«" + pair[0] + "» routed as " + routed);
         }
-        for (String other : new String[]{"иди на север и добудь дерево", "веди на юг, пока не найдем дракона", "что на севере", "найди портал", "где комната портала", "не веди к порталу края"}) {
+        for (String other : new String[]{"иди на север и добудь дерево", "веди на юг, пока не найдем дракона", "что на севере", "найди портал", "где комната портала", "не веди к порталу края", "пошли в портал края", "пойдем в портал края", "идем в портал края"}) {
             String routed = CompanionLocalCommands.route(other, "Олег");
             h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + other + "» routed as " + routed);
         }

@@ -236,8 +236,13 @@ public final class CompanionCourse {
     }
 
     void cancel() {
-        if (heading != null || goal != null || sites.active()) memory.over(item, blocks > 0 && goal == null ? Math.max(1, (int) Math.round(blocks - best)) : 0);
+        keep();
         heading = null; point = villageApproach = null; goal = null; sites.end(); under.end();
+    }
+
+    /** The walk under way, for «продолжай» after «стой» or a loaded save. */
+    void keep() {
+        if (heading != null || goal != null || sites.active()) memory.over(item, blocks > 0 && goal == null ? Math.max(1, (int) Math.round(blocks - best)) : 0);
     }
 
     String jobName() { return sites.active() ? "путь " + sites.site.to : goal != null ? "путь к крепости Края" : heading == null ? "путь" : "путь на " + heading.name; }
@@ -298,7 +303,7 @@ public final class CompanionCourse {
         var owner = w.owner;
         // He watches it, as a player does: four seconds, then it falls or breaks.
         if (eyes.flying != null) { owner.getLookControl().setLookAt(eyes.flying, 30, 30); lastAdvance = now; return true; }
-        if (over && thrown > 0) { under.over(level, goal, true, "Крепость под нами: око ушло в землю."); return true; }
+        if (over && thrown > 0) { under.over(level, goal, "Крепость под нами: око ушло в землю."); return true; }
         // His eye that fell is picked up before he walks on.
         if (eyes.picking) { lastAdvance = now; return true; }
         boolean eye = w.items.countCarried(Items.ENDER_EYE) > 0;
@@ -314,7 +319,7 @@ public final class CompanionCourse {
         }
         if (!eye || memory.sunk(level, goal)) {
             if (thrown == 0) w.finish(false, "Нет ока Края: дай мне или скажи сделать.");
-            else under.over(level, goal, false, eye ? "Крепость под нами." : "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
+            else under.over(level, goal, eye ? "Крепость под нами." : "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
             return true;
         }
         over = far <= OVER;
