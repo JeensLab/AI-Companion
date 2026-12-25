@@ -30,7 +30,7 @@ public final class CompanionHaulHomeTests {
     @GameTest(template = "empty", timeoutTicks = 10)
     public static void carryHomePhrasesNeedNoModel(GameTestHelper h) {
         for (String said : new String[] {"отнеси ресурсы домой", "отнеси всё домой", "Олег, отнеси добычу домой", "сложи всё дома",
-                "разгрузись дома", "отнеси домой всё это, пожалуйста", "унеси лут домой", "сходи домой разгрузись", "разложи вещи по домашним сундукам", "отнеси-ка ресурсы домой", "отнеси весь лут домой", "унеси весь хлам домой",
+                "разгрузись дома", "отнеси домой всё это, пожалуйста", "унеси лут домой", "сходи домой разгрузись", "отнеси-ка ресурсы домой", "отнеси весь лут домой", "унеси весь хлам домой",
                 "отнеси ресурсы домой в сундук", "сложи ресурсы дома в сундук", "отнеси ресурсы домой и возвращайся", "сходи домой и сложи ресурсы", "а теперь отнеси всё домой",
                 "Олег, отнеси, пожалуйста, ресурсы домой", "отнеси эти ресурсы домой"})
             plan(h, said, "resources");
@@ -41,7 +41,7 @@ public final class CompanionHaulHomeTests {
         plan(h, "отнеси алмазы домой", "minecraft:diamond");
         for (String said : new String[] {"не неси ресурсы домой", "отнеси ресурсы домой?", "Вася, отнеси всё домой", "отнеси всё домой и ложись спать",
                 "отнеси меня домой", "иди домой", "разгрузись", "сложи всё в сундук", "отнеси кирку домой", "отнеси это домой", "положи это дома",
-                "отнеси мои вещи домой", "отнеси эти вещи домой", "отнеси всё и возвращайся домой"}) {
+                "отнеси мои вещи домой", "отнеси эти вещи домой", "отнеси всё и возвращайся домой", "разложи вещи по домашним сундукам", "разложи всё по сундукам дома"}) {
             String command = CompanionLocalCommands.route(said, "Олег");
             h.assertTrue(command == null || !command.endsWith(" home"), said + " → " + command);
         }
@@ -161,6 +161,76 @@ public final class CompanionHaulHomeTests {
         }).thenSucceed();
     }
 
+    /** The home the player named is in another world: a chest of his here is only a guess at home, and nothing goes there. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void aChestOfTheirsHereIsNoHomeWhileTheMarkerIsAway(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        placedByPlayer(h, owner(h, c), cell(STAND + 4, Z));
+        dev.aicompanion.entity.CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "дом", net.minecraft.world.level.Level.NETHER, h.absolutePos(cell(STAND, Z)), 1);
+        c.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        var result = c.startWork("store_items", "resources", 1, "home");
+        h.assertTrue(!result.success() && result.message().contains("в другом измерении"), result.message());
+        h.assertTrue(carried(c, Items.DIAMOND) == 3, "The loot moved");
+        h.succeed();
+    }
+
+    /** Twelve blocks from the home: an unknown chest is left alone and said so, one the player set down is the home's. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aChestOfTheirsTwelveBlocksOffIsTheHomes(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 16, Z));
+        Container unknown = chest(h, STAND + 16, Z - 11);
+        c.setItem(0, new ItemStack(Items.DIAMOND, 3));
+        order(h, c);
+        boolean[] set = {false};
+        h.onEachTick(() -> {
+            if (set[0] || c.isWorking() || c.isGatheringTask()) return;
+            h.assertTrue(c.getLastTaskResult().contains("нет нашего сундука") && unknown.isEmpty(), c.getLastTaskResult());
+            set[0] = true;
+            placedByPlayer(h, owner(h, c), cell(STAND + 28, Z));
+            order(h, c);
+        });
+        h.succeedWhen(() -> h.assertTrue(set[0] && count((Container) h.getBlockEntity(cell(STAND + 28, Z)), Items.DIAMOND) == 3,
+                "Not stored: " + c.getLastTaskResult()));
+    }
+
+    /** A chest that would only take what the goal holds back is not opened and crossed off: it is still there for the rest. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aChestForTheHeldThingsIsNotCrossedOff(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 8, Z));
+        Container obsidian = chest(h, STAND + 4, Z), wood = chest(h, STAND + 12, Z);
+        obsidian.setItem(0, new ItemStack(Items.OBSIDIAN, 1));
+        for (int slot = 0; slot < wood.getContainerSize() - 1; slot++) wood.setItem(slot, new ItemStack(Items.OAK_LOG, 64));
+        c.setItem(0, new ItemStack(Items.OBSIDIAN, 10));
+        c.setItem(1, new ItemStack(Items.OAK_LOG, 20));
+        c.setItem(2, new ItemStack(Items.OAK_PLANKS, 5));
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, "defeat_ender_dragon", 0);
+        h.assertTrue(goal.success(), goal.message());
+        order(h, c);
+        h.succeedWhen(() -> h.assertTrue(!c.isWorking() && carried(c, Items.OAK_PLANKS) == 0 && count(obsidian, Items.OAK_PLANKS) == 5
+                && count(wood, Items.OAK_LOG) == 26 * 64 + 4 && carried(c, Items.OBSIDIAN) == 10, "Not put away: " + c.getStoredItemsSummary() + " / " + c.getLastTaskResult()));
+    }
+
+    /** Made for the player, and the order comes after the two minutes that keep it from being used: it stays all the same. */
+    @GameTest(template = "large_search", timeoutTicks = 4000)
+    public static void whatWasMadeForThePlayerStaysAfterTwoMinutes(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 6, Z));
+        Container own = chest(h, STAND + 9, Z);
+        c.setItem(0, new ItemStack(Items.COAL, 1));
+        c.setItem(1, new ItemStack(Items.STICK, 1));
+        c.setItem(2, new ItemStack(Items.TORCH, 20));
+        var made = CompanionEvents.executeAction(owner(h, c), "craft_item", "minecraft:torch", 4, PlannedAction.FOR_PLAYER);
+        h.assertTrue(made.success(), made.message());
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(!c.isWorking() && carried(c, Items.TORCH) == 24, "Not made: " + c.getStoredItemsSummary()))
+                .thenIdle(2500).thenExecute(() -> order(h, c))
+                .thenWaitUntil(() -> {
+                    h.assertTrue(!c.isWorking() && !own.isEmpty(), "Not stored: " + c.getLastTaskResult());
+                    h.assertTrue(carried(c, Items.TORCH) == 20 && count(own, Items.TORCH) == 4, "Torches: " + carried(c, Items.TORCH) + " " + c.getLastTaskResult());
+                }).thenSucceed();
+    }
+
     /** The whole order from 40 blocks off: home by groups, the kit and a stock stay, a chest away from home is left alone, and back. */
     @GameTest(template = "large_search", timeoutTicks = 2400)
     public static void lootGoesToTheChestsOfTheHomeAndHeComesBack(GameTestHelper h) {
@@ -201,7 +271,7 @@ public final class CompanionHaulHomeTests {
         nameHome(h, c, cell(STAND + 6, Z));
         c.setItem(0, new ItemStack(Items.DIAMOND, 3));
         c.setItem(1, new ItemStack(Items.OAK_PLANKS, 16));
-        String[] why = {"нет сундука", "Сундуки дома забиты", "слишком далеко", "нести нечего"};
+        String[] why = {"нет нашего сундука", "Сундуки дома забиты", "слишком далеко", "нести нечего"};
         int[] stage = {0};
         order(h, c);
         h.onEachTick(() -> {
@@ -277,6 +347,13 @@ public final class CompanionHaulHomeTests {
     private static void order(GameTestHelper h, CompanionEntity c) {
         var step = actions("отнеси всё домой").getFirst();
         CompanionEvents.executeAction(owner(h, c), step.type(), step.item(), step.count(), "auto", "", step.location());
+    }
+
+    private static void placedByPlayer(GameTestHelper h, ServerPlayer player, BlockPos cell) {
+        h.setBlock(cell, Blocks.CHEST);
+        net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                net.neoforged.neoforge.common.util.BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell)),
+                Blocks.GRASS_BLOCK.defaultBlockState(), player));
     }
 
     private static void nameHome(GameTestHelper h, CompanionEntity c, BlockPos at) {

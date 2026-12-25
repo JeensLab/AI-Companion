@@ -94,8 +94,9 @@ final class CompanionChests {
         if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
-        if (homeOnly && w.job == CompanionWork.Job.STORE && w.transferred == 0 && eligibleCount() > 0 && CompanionHaulHome.onTheWay(w)) return;
-        if (w.job == CompanionWork.Job.STORE && (eligibleCount() == 0 || storeQuota() <= 0)) {
+        int toStore = w.job == CompanionWork.Job.STORE ? eligibleCount() : 0;
+        if (homeOnly && w.job == CompanionWork.Job.STORE && w.transferred == 0 && toStore > 0 && CompanionHaulHome.onTheWay(w)) return;
+        if (w.job == CompanionWork.Job.STORE && (toStore == 0 || storeQuota() <= 0)) {
             w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." : "Лишних вещей для " + name() + " сейчас нет.");
             return;
         }
@@ -337,7 +338,7 @@ final class CompanionChests {
         BlockPos center = w.owner.blockPosition();
         boolean storing = w.job == CompanionWork.Job.STORE && w.owner.ownPlacesOnly() && w.owner.autonomy.storesInPlayersChests();
         List<ItemStack> movable = storing ? movableStacks() : List.of();
-        for (BlockPos pos : homeOnly ? blockEntitiesNear(level, homePos, CompanionHaulHome.CHESTS) : blockEntitiesNear(level)) {
+        for (BlockPos pos : homeOnly ? blockEntitiesNear(level, homePos, CompanionHomeTrip.HOME_RADIUS) : blockEntitiesNear(level)) {
             if (awayFromHome(pos)) continue;
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
             if (w.owner.ownPlacesOnly() && !w.owner.leashAllows(pos)) continue;
@@ -446,7 +447,7 @@ final class CompanionChests {
     }
 
     /** A store order of the diamond goal leaves every chest that is not of the home alone, however near. */
-    private boolean awayFromHome(BlockPos pos) { return homeOnly && pos.distSqr(homePos) > CompanionHaulHome.CHESTS * CompanionHaulHome.CHESTS; }
+    private boolean awayFromHome(BlockPos pos) { return homeOnly && !CompanionHaulHome.ofTheHome(w, pos); }
 
     /** Whether a store order would put anything of his bag into this chest now (the reserves counted down). */
     private boolean takesSomething(Container chest) {
@@ -474,10 +475,10 @@ final class CompanionChests {
     /** Slots of his bag that a store order would put away now, the reserves counted down in slot order. */
     private List<Integer> movableSlots() {
         List<Integer> slots = new ArrayList<>();
-        int[] reserves = reserves(w.requestedItem);
+        int[] keeps = keeps();
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
             ItemStack stack = w.owner.getItem(slot);
-            if (eligible(stack) && stack.getCount() - kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem)) > 0) slots.add(slot);
+            if (eligible(stack) && stack.getCount() > keeps[slot]) slots.add(slot);
         }
         return slots;
     }

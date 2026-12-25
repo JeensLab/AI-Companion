@@ -17,7 +17,7 @@ public final class CompanionHaulCommands {
             + "|(?<stone>(?:(?:все|весь) )?(?:камень|булыжник))|(?<dirt>(?:всю )?землю)|(?<iron>(?:все )?железо)|(?<diamonds>(?:все )?алмазы)))";
     private static final String GO = "(?:(?:сходи|иди|пойди|сбегай)(?: и)? )?";
     private static final Pattern CARRY = Pattern.compile(GO + "(?:отнеси|отнесите|занеси|унеси|оттащи|утащи|перенеси|неси)" + THINGS + "?");
-    private static final Pattern STORE = Pattern.compile(GO + "(?:сложи|положи|выгрузи|разложи|сгрузи|скинь)" + THINGS);
+    private static final Pattern STORE = Pattern.compile(GO + "(?:сложи|положи|выгрузи|сгрузи|скинь)" + THINGS);
     private static final Pattern UNLOAD = Pattern.compile("(?:(?:иди|сходи|сбегай)(?: и)? )?разгрузись");
 
     private CompanionHaulCommands() { }

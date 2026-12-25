@@ -19,8 +19,17 @@ import java.util.function.Predicate;
 final class CompanionHaulHome {
     private CompanionHaulHome() { }
 
-    /** The chests of the home stand this near its point: one farther off may be a neighbour's. */
-    static final int CHESTS = 8;
+    /** An unknown chest is the home's this near its point; farther off it may be a neighbour's. */
+    private static final int ANY_CHEST = 8;
+
+    /** A chest of the home: near its point any one, up to the home's radius one that he or the player set down. */
+    static boolean ofTheHome(CompanionWork w, BlockPos pos) {
+        double far = pos.distSqr(w.chests.homePos);
+        if (far <= ANY_CHEST * ANY_CHEST) return true;
+        if (far > CompanionHomeTrip.HOME_RADIUS * CompanionHomeTrip.HOME_RADIUS || !(w.owner.level() instanceof ServerLevel level)) return false;
+        return w.owner.placedByMe(pos) || w.owner.getOwnerId() != null
+                && CompanionPlayerBuilds.get(level.getServer()).chests(w.owner.getOwnerId(), level).contains(pos);
+    }
 
     /** A haul of the loot at large; a thing named is stored as said. */
     static boolean haul(CompanionWork w) { return w.chests.homeOnly && CompanionWork.SURPLUS.equals(w.requestedItem); }
@@ -45,7 +54,8 @@ final class CompanionHaulHome {
             ItemStack stack = c.getItem(slot);
             if (stack.isEmpty() || !seen.add(stack.getItem())) continue;
             Item item = stack.getItem();
-            int made = c.forPlayer.kept(BuiltInRegistries.ITEM.getKey(item).toString());
+            // However long ago it was made: the walk home may outlast the memory that keeps it from being eaten.
+            int made = c.forPlayer.left(BuiltInRegistries.ITEM.getKey(item).toString(), 0);
             // On top of what stays anyway: the player's torches are not his own stock of them.
             for (int i = slot; i < keeps.length && made > 0; i++) if (c.getItem(i).is(item)) {
                 int more = Math.min(made, c.getItem(i).getCount() - keeps[i]);
@@ -94,12 +104,13 @@ final class CompanionHaulHome {
     /** No chest of the home takes what is left: said why, and the things stay with him. */
     static void noRoom(CompanionWork w, ServerLevel level) {
         boolean any = false, shut = false;
-        for (BlockPos pos : w.chests.blockEntitiesNear(level, w.chests.homePos, CHESTS)) {
+        for (BlockPos pos : w.chests.blockEntitiesNear(level, w.chests.homePos, CompanionHomeTrip.HOME_RADIUS)) {
+            if (!ofTheHome(w, pos)) continue;
             if (CompanionContainers.chestAt(level, pos) != null) any = true;
             else if (CompanionContainers.shutChest(level, pos) != null) shut = true;
         }
         String why = w.chests.unreachable != null ? "До сундука дома не подобраться." : shut ? "Сундук дома не открыть: крышку что-то держит."
-                : any ? "Сундуки дома забиты." : "Дома нет сундука.";
-        w.finish(w.transferred > 0, (w.transferred > 0 ? "Сложил " + w.transferred + " предметов дома. " + why + " Остальное у меня." : why + " Вещи у меня.") + goalNote(w));
+                : any ? "Сундуки дома забиты." : "В " + CompanionHomeTrip.HOME_RADIUS + " блоках от дома нет нашего сундука.";
+        w.finish(w.transferred > 0, w.transferred > 0 ? "Сложил " + w.transferred + " предметов дома. " + why + " Остальное у меня." + goalNote(w) : why + " Вещи у меня.");
     }
 }
