@@ -105,14 +105,15 @@ final class CompanionFirstThrough {
     }
 
     /**
-     * Beside where he came out, not on it: the player comes out in the portal or on the very middle of the End's platform. Of the four cells the one with
-     * the most floor about it, so that a shove does not take him over an edge; none fit (a portal over lava), he stays where he is.
+     * Beside where he came out, not on it: the player comes out in the portal or on the very middle of the End's platform. Of the four sides, level with
+     * him or a step down or up, the cell with the most floor about it, so that a shove does not take him over an edge; none fit (a portal by a lava sea),
+     * he stays where he is.
      */
     private BlockPos aside(ServerLevel level) {
         BlockPos here = c.blockPosition(), best = here;
         int most = -1;
-        for (Direction way : Direction.Plane.HORIZONTAL) {
-            BlockPos cell = here.relative(way);
+        for (int up : new int[] {0, -1, 1}) for (Direction way : Direction.Plane.HORIZONTAL) {
+            BlockPos cell = here.relative(way).above(up);
             if (!fit(level, cell)) continue;
             int floor = 0;
             for (Direction side : Direction.Plane.HORIZONTAL) if (fit(level, cell.relative(side))) floor++;

@@ -123,11 +123,15 @@ public final class CompanionFirstThroughTests {
         });
     }
 
-    /** By the Nether's portal: out of it, a step aside, and «стой» sent over from this world ends the waiting; he stays put then, following no more. */
+    /**
+     * By the Nether's portal, the ground about it a block lower: out of it and a step aside; «стой» sent over from this world ends the waiting, and he
+     * stays put then, following no more.
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "first_nether")
     public static void heWaitsByTheNethersPortalUntilTheNextOrder(GameTestHelper h) {
         Scene s = scene(h, 6, 16);
         netherPortal(h);
+        farPortal(h);
         s.order("");
         boolean[] told = {false};
         h.succeedWhen(() -> {
@@ -136,7 +140,7 @@ public final class CompanionFirstThroughTests {
             h.assertTrue(there.level().dimension() == Level.NETHER && s.heard("Я в Незере, у портала. Заходи!") == 1, "Said " + s.lines());
             if (!told[0]) {
                 h.assertTrue(waits(there) && there.isFollowing(), "He does not wait");
-                h.assertTrue(!there.getInBlockState().is(Blocks.NETHER_PORTAL), "He stands in the portal: " + there.position());
+                h.assertTrue(there.onGround() && !there.getInBlockState().is(Blocks.NETHER_PORTAL), "He stands in the portal: " + there.position());
                 h.assertTrue(CompanionEvents.executeAction(s.owner, "wait", "", 1).success(), "«Стой» was refused");
                 told[0] = true;
             }
@@ -244,6 +248,18 @@ public final class CompanionFirstThroughTests {
             if (x == 14 || x == 17 || y == GROUND + 1 || y == GROUND + 5) h.setBlock(new BlockPos(x, y, 16), Blocks.OBSIDIAN);
         h.setBlock(new BlockPos(15, GROUND + 2, 16), Blocks.FIRE);
         h.assertBlockPresent(Blocks.NETHER_PORTAL, new BlockPos(16, GROUND + 4, 16));
+    }
+
+    /** The one he comes out of, on a floor of its own over the Nether's: what the game would find there itself may be a ledge by a lava sea. */
+    private static void farPortal(GameTestHelper h) {
+        ServerLevel nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos from = h.absolutePos(new BlockPos(15, GROUND + 2, 16)), foot = new BlockPos(Math.floorDiv(from.getX(), 8), 80, Math.floorDiv(from.getZ(), 8));
+        for (BlockPos pos : BlockPos.betweenClosed(foot.offset(-4, -2, -4), foot.offset(5, 6, 4)))
+            nether.setBlock(pos, (pos.getY() == foot.getY() - 2 ? Blocks.NETHERRACK : Blocks.AIR).defaultBlockState(), 2);
+        for (int x = -1; x <= 2; x++) for (int y = -1; y <= 3; y++)
+            if (x == -1 || x == 2 || y == -1 || y == 3) nether.setBlock(foot.offset(x, y, 0), Blocks.OBSIDIAN.defaultBlockState(), 2);
+        nether.setBlockAndUpdate(foot, Blocks.FIRE.defaultBlockState());
+        h.assertTrue(nether.getBlockState(foot.above(2)).is(Blocks.NETHER_PORTAL), "The far portal is not lit");
     }
 
     /** The game's own room with its portal open: an eye in every frame, the spawner broken. */
