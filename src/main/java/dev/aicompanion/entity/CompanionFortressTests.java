@@ -247,6 +247,45 @@ public final class CompanionFortressTests {
         h.succeed();
     }
 
+    /** The ground where the next points lie is still loading: he stands and waits for it, not off to a side and not «no way». */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void heWaitsForTheGroundAheadAndDoesNotGoAside(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.work.course.sites.arena = List.of(piece(h, 90, 96, LINE - 3, LINE + 3));
+        int loaded = h.absolutePos(new BlockPos(30, 2, 0)).getX();
+        c.work.course.sites.unloaded = at -> at.getX() >= loaded;
+        BlockPos from = c.blockPosition();
+        long id = lead(h, c);
+        h.startSequence().thenExecuteAfter(120, () -> {
+            h.assertTrue(c.isWorking(), "Gave up: " + c.getLastTaskResult());
+            h.assertTrue(c.blockPosition().distManhattan(from) <= 2, "Went off before the ground ahead was there: " + c.blockPosition().subtract(from));
+            c.work.course.sites.unloaded = at -> false;
+        }).thenWaitUntil(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.success() && result.message().contains("Пришли"), result.message());
+        }).thenSucceed();
+    }
+
+    /** Ground that never loads (past how far the server sees) is waited for a minute, then told as it is. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void groundThatNeverLoadsIsToldAfterAMinute(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        for (int i = -3; i <= 3; i++) for (int y = 2; y <= 4; y++) {
+            h.setBlock(new BlockPos(START_X - 3, y, LINE + i), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + 3, y, LINE + i), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + i, y, LINE - 3), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + i, y, LINE + 3), Blocks.BEDROCK);
+        }
+        c.work.course.sites.arena = List.of(piece(h, 90, 96, LINE - 3, LINE + 3));
+        int loaded = h.absolutePos(new BlockPos(60, 2, 0)).getX();
+        c.work.course.sites.unloaded = at -> at.getX() >= loaded;
+        long id = lead(h, c);
+        h.startSequence().thenExecuteAfter(120, () -> h.assertTrue(c.isWorking(), "Gave up: " + c.getLastTaskResult())).thenWaitUntil(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("не прогрузилась") && h.getTick() >= 1100, h.getTick() + " " + result.message());
+        }).thenSucceed();
+    }
+
     private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), block);
     }
