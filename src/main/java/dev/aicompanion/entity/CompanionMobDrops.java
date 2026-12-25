@@ -171,11 +171,18 @@ final class CompanionMobDrops {
      */
     private static List<Mob> targets(CompanionEntity c, ServerLevel level, List<EntityType<?>> kinds, Set<UUID> passed, Set<UUID> engaged) {
         if (kinds.isEmpty() || level.dimension() == Level.END) return List.of();
-        return level.getEntitiesOfClass(Mob.class, around(c), mob -> !passed.contains(mob.getUUID()) && fought(c, kinds, mob)
+        return level.getEntitiesOfClass(Mob.class, around(c), mob -> !passed.contains(mob.getUUID()) && fought(c, kinds, mob) && about(c, mob)
                 // Under the hill only a fish or a squid of the sea about him (or one struck, gone under a ledge), never the cave.
                 && (mob.getBlockY() < c.getBlockY() - DEPTH ? swims(mob) && (engaged.contains(mob.getUUID()) || open(level, mob))
                 : engaged.contains(mob.getUUID()) || c.hasLineOfSight(mob) || swims(mob) && open(level, mob)
                 || mob.getBlockY() >= level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, mob.getBlockX(), mob.getBlockZ()) - 1));
+    }
+
+    /** Within his search radius across: what is chosen by it is not passed over by it the same tick (the corners of the box looked through are farther). */
+    private static boolean about(CompanionEntity c, Mob mob) {
+        int radius = c.getSearchRadius();
+        double dx = mob.getX() - c.getX(), dz = mob.getZ() - c.getZ();
+        return dx * dx + dz * dz <= radius * radius;
     }
 
     /** Where a mob is looked for: within his search radius, DEPTH above and below his feet and SEA deeper for what swims (open). */
@@ -327,9 +334,7 @@ final class CompanionMobDrops {
             else c.getMoveControl().setWantedPosition(c.getX(), c.getY(), c.getZ(), 1);
         }
         // Out of his search radius across, as it is looked for (around): a cod down by the floor of the sea is farther from his eyes.
-        int radius = c.getSearchRadius();
-        double dx = mob.getX() - c.getX(), dz = mob.getZ() - c.getZ();
-        boolean gone = !fought(c, kinds, mob) || dx * dx + dz * dz > radius * radius;
+        boolean gone = !fought(c, kinds, mob) || !about(c, mob);
         if (now - since <= (swims(mob) && c.isInWater() ? SWIM_STALL : STALL) && !gone) return;
         passed.add(mob.getUUID()); chased = null;
         c.setTarget(null);
