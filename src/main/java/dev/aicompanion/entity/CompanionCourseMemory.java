@@ -3,7 +3,6 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.level.Level;
 
 /**
@@ -49,12 +48,4 @@ final class CompanionCourseMemory {
 
     boolean knows(ServerLevel level, BlockPos found) { return found.equals(place) && level.dimension() == placeWorld; }
     boolean sunk(ServerLevel level, BlockPos found) { return sunk && knows(level, found); }
-
-    /** His eye fell where he does not go for it (up a tree, down a pit) or did not get to: said once, the player may take it. */
-    void eyeLeft(ItemEntity eye) {
-        var owner = w.owner;
-        int up = eye.blockPosition().getY() - owner.blockPosition().getY();
-        String where = up > 1 ? "наверху, блоков на " + up + " выше меня" : up < -1 ? "внизу, блоков на " + -up + " ниже меня" : "вон там";
-        owner.autonomySay("Моё око упало " + where + ": мне не достать. Подбери, пригодится.", false);
-    }
 }

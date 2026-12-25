@@ -77,8 +77,15 @@ final class CompanionStronghold {
         return true;
     }
 
+    /** The walk has come over the place: stairs down to it, else it is over here. {@code sunk}: an eye went into the ground. */
+    void over(ServerLevel level, BlockPos place, boolean sunk, String said) {
+        if (sunk) course.memory.found(level, place, true);
+        String cannot = descend(level, place);
+        if (cannot != null) course.w.finish(true, said + cannot);
+    }
+
     /** Over the place an eye showed: the stairs down begin. Null, or what to add to «Крепость под нами» when they cannot. */
-    String descend(ServerLevel level, BlockPos place) {
+    private String descend(ServerLevel level, BlockPos place) {
         var w = course.w;
         if (!course.sites.on()) return "";
         rooms = roomsFrom(level, place);
