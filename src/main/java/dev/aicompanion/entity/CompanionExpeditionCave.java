@@ -191,10 +191,7 @@ final class CompanionExpeditionCave {
     private boolean detect(ServerLevel level, List<BlockPos> planCells, BlockPos at) {
         sealed.remove(at);
         w.mine.unsealed(at);
-        Set<BlockPos> mine = CompanionMineSite.mineCells(w.mine);
-        mine.addAll(planCells);
-        mine.addAll(dig.minedOre);
-        mine.addAll(dig.ownAir);
+        Set<BlockPos> mine = dig.mineAir(planCells);
         mine.add(at);
         // The stairs a restart forgot are his own air, no cave; the plugs still go only where the mine of the record touches the cave.
         Set<BlockPos> own = new HashSet<>(mine);
