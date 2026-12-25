@@ -195,8 +195,8 @@ public final class CompanionEyeCourseTests {
     public static void stoppedOnTheWayHeGoesOnWithoutThrowingAnew(GameTestHelper h) {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
-        BlockPos place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
-        CompanionCourse.stronghold = (level, from) -> place;
+        // One place whereever it is asked from, as in the game; on this companion, the finder is shared by the scenes running at once.
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
         c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
         long[] id = {c.activeWorkId()};

@@ -74,25 +74,28 @@ public final class CompanionStrongholdTests {
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
     public static void reloadedOnTheStairsHeGoesOnWithoutAnEye(GameTestHelper h) {
         CompanionEntity[] c = {ready(h, 1)};
-        long[] id = {lead(h, c[0], "stronghold")};
+        ServerPlayer player = owner(h, c[0]);
+        var order = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        h.assertTrue(order.success(), "Not accepted: " + order.message());
+        long[] id = {c[0].activeWorkId()};
         boolean[] reloaded = {false};
         h.onEachTick(() -> {
+            player.teleportTo(c[0].getX(), c[0].getY(), c[0].getZ());
             if (reloaded[0] || at(h, c[0]).getY() > TOP - 8) return;
             reloaded[0] = true;
             var tag = c[0].saveWithoutId(new net.minecraft.nbt.CompoundTag());
-            var player = owner(h, c[0]);
-            c[0].discard();
+            var old = c[0];
+            old.discard();
             var next = AICompanionMod.COMPANION.get().create(h.getLevel());
             next.load(tag);
             h.getLevel().addFreshEntity(next);
             player.getPersistentData().putUUID("aicompanion:canonical_companion", next.getUUID());
-            next.work.course.under.place = c[0].work.course.under.place;
-            next.work.course.under.arena = c[0].work.course.under.arena;
+            next.work.course.under.place = old.work.course.under.place;
+            next.work.course.under.arena = old.work.course.under.arena;
             c[0] = next;
             var again = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
             h.assertTrue(again.success(), "Not accepted after the load: " + again.message() + " at " + at(h, next).toShortString());
             id[0] = next.activeWorkId();
-            h.onEachTick(() -> player.teleportTo(next.getX(), next.getY(), next.getZ()));
         });
         h.succeedWhen(() -> {
             h.assertTrue(reloaded[0], "Not loaded anew yet");
@@ -191,7 +194,7 @@ public final class CompanionStrongholdTests {
     private static void arrived(GameTestHelper h, CompanionEntity c, long id) {
         CompanionActionResult result = finished(h, c, id);
         h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
-        h.assertTrue(at(h, c).getX() >= 48 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString() + " said " + result.message() + " alive " + c.isAlive() + " tick " + h.getTick());
+        h.assertTrue(at(h, c).getX() >= 48 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString());
         h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt on the way: " + c.getHealth());
     }
 
