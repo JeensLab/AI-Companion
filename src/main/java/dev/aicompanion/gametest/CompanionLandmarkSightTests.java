@@ -141,10 +141,10 @@ public final class CompanionLandmarkSightTests {
         c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
         c.setItem(1, new ItemStack(Items.WATER_BUCKET));
         String dimension = c.level().dimension().location().toString();
-        for (int x = -2; x <= 2; x++) for (int z = 3; z <= 8; z++) put(h, x, -1, z, Blocks.STONE);
+        for (int x = -4; x <= 4; x++) for (int z = 3; z <= 9; z++) put(h, x, -1, z, Blocks.STONE);
         put(h, 0, 0, 5, Blocks.LAVA);
         h.assertTrue(!sweep(h, new LandmarkObserver(), c).containsKey("lava"), "A lone cell of lava became a pool");
-        for (int x = -1; x <= 1; x++) for (int z = 4; z <= 7; z++) put(h, x, 0, z, Blocks.LAVA);
+        for (int x = -3; x <= 3; x++) for (int z = 4; z <= 8; z++) put(h, x, 0, z, Blocks.LAVA);
         var seen = sweep(h, new LandmarkObserver(), c);
         BlockPos pool = seen.get("lava");
         h.assertTrue(pool != null, "Did not notice the pool: " + seen);
@@ -157,7 +157,7 @@ public final class CompanionLandmarkSightTests {
         var ask = CompanionLocalCommands.action(CompanionLocalCommands.route("Веди туда", "Олег"));
         var there = c.landmarks().recall(dimension, "last");
         h.assertTrue(ask.type().equals("guide_landmark") && ask.item().equals("last") && there != null && there.pos().equals(pool), "«Веди туда» is not to the pool: " + ask);
-        for (int x = -1; x <= 1; x++) for (int z = 4; z <= 7; z++) put(h, x, 0, z, Blocks.STONE);
+        for (int x = -3; x <= 3; x++) for (int z = 4; z <= 8; z++) put(h, x, 0, z, Blocks.WATER);
         refusal = c.obtainPlan("minecraft:obsidian", 10).refusal();
         h.assertTrue(refusal != null && refusal.contains("нечего копать") && c.landmarks().recall(dimension, "lava") == null, "A pool that is gone is still named: " + refusal);
         h.succeed();

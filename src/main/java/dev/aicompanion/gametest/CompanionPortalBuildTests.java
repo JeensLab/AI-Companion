@@ -122,6 +122,11 @@ public final class CompanionPortalBuildTests {
         c.setItem(2, new ItemStack(Items.DIRT, 4));
         var none = CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "build_portal", "light", 1);
         h.assertTrue(!none.success() && none.message().contains("Не вижу рядом рамки"), "With no frame: " + none.message());
+        // One block of obsidian lying about is no frame begun.
+        h.setBlock(new BlockPos(9, GROUND, 17), Blocks.OBSIDIAN);
+        var stray = CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "build_portal", "light", 1);
+        h.assertTrue(!stray.success() && stray.message().contains("Не вижу рядом рамки"), "A stray block of obsidian: " + stray.message());
+        h.setBlock(new BlockPos(9, GROUND, 17), Blocks.GRASS_BLOCK);
         frameOnTheGrass(h, 3);
         var future = run(h, c, "[{\"action\":\"build_portal\",\"item\":\"light\"}]");
         h.succeedWhen(() -> {

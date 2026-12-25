@@ -76,7 +76,7 @@ final class CompanionPlaces {
     CompanionObtain.Plan withLava(CompanionObtain.Plan plan) {
         if (!landscapeUnderstanding || !CompanionObtain.NO_LAVA.equals(plan.refusal())) return plan;
         for (dev.aicompanion.terrain.LandmarkMemory.Entry seen; (seen = landmarks.recall(dimension(), "lava")) != null; landmarks.forget(seen)) {
-            if (!owner.level().hasChunkAt(seen.pos()) || owner.level().getFluidState(seen.pos()).isSource())
+            if (!owner.level().hasChunkAt(seen.pos()) || owner.level().getBlockState(seen.pos()).is(net.minecraft.world.level.block.Blocks.LAVA) && owner.level().getFluidState(seen.pos()).isSource())
                 return new CompanionObtain.Plan(plan.steps(), "Рядом нет ни обсидиана, ни лавы. " + seen.descriptionFrom(owner.blockPosition()) + " Скажи «веди туда» — отведу.");
         }
         return plan;

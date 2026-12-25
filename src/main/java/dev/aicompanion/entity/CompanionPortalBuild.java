@@ -188,7 +188,7 @@ final class CompanionPortalBuild {
         frame = standing != null ? standing : choose(level, center, chests, site, player == null || player.level() != level ? null : player.getBoundingBox());
         if (frame == null) return CompanionActionResult.failed(light ? NO_FRAME : NO_PLACE);
         int need = (int) frame.obsidian().stream().filter(cell -> !level.getBlockState(cell).is(Blocks.OBSIDIAN)).count();
-        if (light && need == OBSIDIAN) return CompanionActionResult.failed(NO_FRAME);
+        if (light && need > OBSIDIAN / 2) return CompanionActionResult.failed(NO_FRAME);
         int have = w.items.countCarried(Items.OBSIDIAN);
         // Obsidian in a chest near the frame is a source of its own: the plan gets only what the chest cannot give.
         int inChest = obsidianChestSupply(level, frame.fire());

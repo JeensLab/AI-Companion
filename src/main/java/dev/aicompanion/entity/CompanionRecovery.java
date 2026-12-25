@@ -264,7 +264,7 @@ final class CompanionRecovery {
     }
     private boolean buildingBlock(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem && (CompanionTools.soilItem(stack) || stack.is(ItemTags.PLANKS)
-                || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE) 
+                || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE)
                 || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE));
     }
     /** A stair or tunnel cell of his mine, feet or head: a block set there shuts his own way, and the climb or the walk back cannot open it again. */
