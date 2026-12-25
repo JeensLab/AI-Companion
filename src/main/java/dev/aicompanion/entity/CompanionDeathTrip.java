@@ -147,10 +147,11 @@ public final class CompanionDeathTrip {
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
     public boolean begin() {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
+        // Waiting for the player on the far side of a portal, he does not leave his place (CompanionFirstThrough).
+        if (c.firstThrough.waiting()) return false;
         var server = level.getServer();
-        // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal. Waiting for the player on
-        // the far side of one he does not leave his place either.
-        if (server == null || level.getGameTime() < heldUntil || c.errand.away() || c.firstThrough.waiting()) return false;
+        // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
+        if (server == null || level.getGameTime() < heldUntil || c.errand.away()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
         CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
