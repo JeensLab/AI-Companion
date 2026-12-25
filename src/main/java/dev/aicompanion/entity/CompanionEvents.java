@@ -536,7 +536,7 @@ public final class CompanionEvents {
             case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> {
                 // Of a craft by name only what the order brought goes, however many were said: his own named one does not make up for a burnt one.
                 int most = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot) ? companion.forPlayer.ofNamed(item, count) : count;
-                yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, item, most);
+                yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, CompanionBeds.forBag(companion, item, count), most);
             }
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
             // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).

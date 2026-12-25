@@ -391,7 +391,7 @@ final class CompanionWholeStockOrder {
         return told.toString();
     }
 
-    private static final Pattern GIVEN = Pattern.compile("Бросил тебе (\\d+ «[^»]*»)( — подбери у ног\\.)(.*)");
+    private static final Pattern GIVEN = Pattern.compile("Бросил тебе (\\d+ «[^»]*»(?:, \\d+ «[^»]*»)*)( — подбери у ног\\.)(.*)");
     private static final Pattern TAKEN = Pattern.compile("Забрал (\\d+) предметов\\.(.*?)(?: В сумке:.*)?");
 
     /**

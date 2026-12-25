@@ -41,8 +41,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** How long a companion who is not in the world keeps his batches held and his collection waiting: five minutes of server ticks. */
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
     private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
-    /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай». */
-    private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume");
+    /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай» («дай кирку» said again after a «стой» would give two). */
+    private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
     private static final Set<String> HERE = Set.of("set_home", "remember_place");
 
@@ -115,6 +115,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     boolean busy() { return queue.busy(); }
     public List<CompanionTaskQueue.View> tasks() { return queue.snapshot(); }
     public long newest() { return queue.newest(); }
+    public CompletableFuture<String> stopped() { return queue.stopped(); }
     public boolean cancel(long id) { return queue.cancel(id); }
     public void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
@@ -152,24 +153,33 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                                             Consumer<String> sortingNotice) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
-        var task = enqueue(actions, trace, stale, null, asked);
+        // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
+        // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
+        var said = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable handOverWaits = () -> {
+            if (said.compareAndSet(false, true)) sortingNotice.accept("Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.");
+        };
+        var task = enqueue(actions, trace, stale, null, asked, handOverWaits);
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) {
             var status = task.status();
             if (status == CompanionTaskQueue.Status.QUEUED) sortingNotice.accept("Сортировка в очереди. Сначала закончу текущее дело.");
             if (status == CompanionTaskQueue.Status.RUNNING) sortingNotice.accept("Проверю сундуки.");
         }
+        if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
+            handOverWaits.run();
         return task.completion();
     }
 
     public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
-        return enqueue(offer.steps(), trace, stale, offer, null).completion();
+        return enqueue(offer.steps(), trace, stale, offer, null, () -> {}).completion();
     }
 
     CompanionTaskQueue.Task enqueue(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
-        return enqueue(actions, trace, stale, null, null);
+        return enqueue(actions, trace, stale, null, null, () -> {});
     }
 
-    private CompanionTaskQueue.Task enqueue(List<PlannedAction> request, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
+    private CompanionTaskQueue.Task enqueue(List<PlannedAction> request, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked,
+                                            Runnable handOverWaits) {
         List<PlannedAction> actions = CompanionServerPlanPort.unplaced(request);
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
@@ -178,6 +188,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             long started = System.nanoTime();
             CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
                     () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer).askedAt(asked);
+            port.onHandOverWaits(handOverWaits);
             task.onCancel(port::cancelWork);
             task.onUrgent(port::markDeferToken);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
