@@ -120,23 +120,27 @@ final class CompanionRecovery {
     }
     private boolean withinHand(BlockPos intent) {
         var level = owner.level();
-        return level.hasChunkAt(intent) && !level.getBlockState(intent).getCollisionShape(level, intent).isEmpty()
-                && owner.getEyePosition().distanceToSqr(intent.getCenter()) <= 4.5 * 4.5
+        // The distance first: a goal far off lies in a chunk that may still be being generated, and reading a block of it waits for that (seconds).
+        return owner.getEyePosition().distanceToSqr(intent.getCenter()) <= 4.5 * 4.5
+                && level.hasChunkAt(intent) && !level.getBlockState(intent).getCollisionShape(level, intent).isEmpty()
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), intent);
     }
     /**
      * A real route search, once a second per destination: an idle navigation alone is not a missing way. Not asked in the first
      * second he stands: the rescue needs three, and mining picks a new stone sooner than that, with no way into any of them (each
      * was a search to the end of its budget). Until answered the way counts as missing, but never up to the start of a rescue.
+     * A destination within four blocks of the one asked about waits its second too: a player pacing on a roof was a whole search a step,
+     * and the rescue looks for the way once more before it digs.
      */
     private boolean routeMissing(BlockPos intent) {
         if (stalled < ASK_AFTER) return true;
         long now = owner.level().getGameTime();
-        if (!intent.equals(checkedIntent) || now >= nextRouteCheck) {
+        boolean same = checkedIntent != null && intent.distSqr(checkedIntent) <= 16;
+        if (!same || now >= nextRouteCheck) {
             int busy = owner.work.route.busyAnswers();
             boolean none = owner.work.route.toCells(java.util.Set.of(intent), 1) == null;
             // This tick's cells went elsewhere: not an answer, asked again next tick.
-            if (owner.work.route.busyAnswers() != busy) return missing && intent.equals(checkedIntent) || stalled < DUE - 1;
+            if (owner.work.route.busyAnswers() != busy) return missing && same || stalled < DUE - 1;
             checkedIntent = intent.immutable(); nextRouteCheck = now + 20;
             missing = none;
         }

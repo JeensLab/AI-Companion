@@ -94,10 +94,11 @@ final class CompanionSleep {
         automaticApproach = false;
     }
 
-    boolean preparingAutomatically() { return automaticApproach; }
+    /** An errand of his own beside the player (the bed, the room for the night): not an order and not reported as one. */
+    boolean preparingAutomatically() { return automaticApproach || companion.roomShelter.comingIn(); }
 
     void giveWayToOrder() {
-        if (automaticApproach || companion.isSleeping()) companion.finishFollowing();
+        if (preparingAutomatically() || companion.isSleeping()) companion.finishFollowing();
     }
 
     void approach(ServerLevel level) {
@@ -153,8 +154,17 @@ final class CompanionSleep {
         companion.work.finish(true, "Лёг спать. До утра.");
     }
 
+    /** He follows the player, is near and has nothing of his own in hand: free to do as the player does for the night. */
+    boolean freeBeside(ServerPlayer player) {
+        return companion.isFollowing() && !companion.hasActiveWorkOrder()
+                && !companion.hasPendingLoot() && !companion.isSelfRescuing()
+                && companion.canCollectItems() && !companion.isPassenger() && companion.getTarget() == null
+                && !companion.deathTrip.active() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8;
+    }
+
     /** True while asleep, when the companion's ordinary idle activities must wait. */
     boolean tick(ServerLevel level) {
+        companion.roomShelter.comeInForTheNight(level);
         ServerPlayer player = companion.getOwnerPlayer();
         boolean playerSleeping = player != null && player.level() == level && player.isSleeping();
         if (!playerSleeping) triedSleepingWithPlayer = false;
@@ -171,13 +181,11 @@ final class CompanionSleep {
                     && (level.getGameTime() % 10 != 0 || nearbyThreat(level) == null)) return true;
             companion.finishFollowing();
         }
-        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holding()) return false;
+        if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holdingByOrder()) return false;
         triedSleepingWithPlayer = true;
-        if (companion.isFollowing() && !companion.hasActiveWorkOrder()
-                && !companion.hasPendingLoot() && !companion.isSelfRescuing()
-                && companion.canCollectItems() && !companion.isPassenger() && companion.getTarget() == null
-                && !companion.deathTrip.active() && !CompanionAgenda.suppressesDeeds(companion) && companion.distanceToSqr(player) <= 8 * 8
-                && BedBlock.canSetSpawn(level) && night(level)) {
+        // Still on his way in from the night: that walk is no order, and left running it would cost him this one try.
+        if (companion.roomShelter.comingIn()) companion.finishFollowing();
+        if (freeBeside(player) && BedBlock.canSetSpawn(level) && night(level)) {
             if (nearbyThreat(level) != null) return false;
             // The free bed beside the player's: he may stand on the far side of the player, out of ten blocks of it.
             var choices = findBeds(level, player.blockPosition());
