@@ -471,7 +471,7 @@ public final class CompanionAgenda {
         if (!next.supported()) { CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
-        if (goal.ascendForWood) {
+        if (goal.ascendForWood || facts.belowMine() && pick.smeltsRaw(facts, goal.fallback)) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }

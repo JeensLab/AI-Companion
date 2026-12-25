@@ -17,6 +17,14 @@ import java.util.UUID;
 final class CompanionAgendaMine {
     private CompanionAgendaMine() { }
 
+    /** Said after «не вижу алмазной руды» of an ordinary search: the words that send him down the mine for them. Empty where he cannot go. */
+    static String hint(CompanionEntity c, int wanted) {
+        if (!c.diamondMine() || c.level().dimension() != Level.OVERWORLD) return "";
+        int count = Math.clamp(wanted, 1, CompanionPlaybooks.DIAMONDS_MAX);
+        String word = count % 10 == 1 && count != 11 ? "алмаз" : count % 10 >= 2 && count % 10 <= 4 && (count < 12 || count > 14) ? "алмаза" : "алмазов";
+        return " За алмазами схожу в шахту: скажи «добудь " + count + " " + word + "».";
+    }
+
     /** The milestone as the goal works at it now: its diamonds as a mine step, any other as it is. */
     static Milestone form(Goal goal, CompanionEntity c, Milestone milestone, CompanionFacts facts) {
         return milestone.concernsDiamonds(goal.fallback) && c.diamondMine() && c.level().dimension() == Level.OVERWORLD

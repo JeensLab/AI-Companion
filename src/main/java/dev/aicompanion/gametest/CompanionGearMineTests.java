@@ -30,6 +30,7 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine") public static void afterMine(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_hint") public static void afterHint(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_iron") public static void afterIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
@@ -116,6 +117,29 @@ public final class CompanionGearMineTests {
             h.assertTrue(c.isAlive(), "Died | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
             if (count(c, Items.IRON_PICKAXE) == 1) h.succeed();
+        });
+    }
+
+    /** An ordinary order for diamonds with none in sight names the words that send him down for them, and not with the mine off. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_hint", timeoutTicks = 2400)
+    public static void noDiamondInSightNamesTheWayToTheMine(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE));
+        Rig r = bind(h, c, 3);
+        var order = CompanionEvents.executeAction(r.p(), "mine_ore", "diamond", 3);
+        h.assertTrue(order.success(), "Refused: " + order.message());
+        boolean[] shut = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder(), "Still looking");
+            String said = c.getLastTaskResult();
+            if (!shut[0]) {
+                h.assertTrue(said.contains("«добудь 3 алмаза»"), "No way named: " + said);
+                shut[0] = true;
+                c.setDiamondMine(false);
+                CompanionEvents.executeAction(r.p(), "mine_ore", "diamond", 3);
+                h.fail("Looking again with the mine off");
+            }
+            h.assertTrue(!said.contains("шахту"), "The shut mine is offered: " + said);
         });
     }
 

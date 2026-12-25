@@ -79,6 +79,13 @@ public final class CompanionMilestones {
             return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all), label(fallback), true);
         }
 
+        /** The piece's iron is in the bag only as ore: a furnace set down in the tunnels would be taken up by the mine with what cooks in it. */
+        boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
+            if (kind != Kind.PIECE || effective(tier, fallback) != Tier.IRON) return false;
+            int ingots = facts.carried(Items.IRON_INGOT);
+            return ingots < piece.cost && ingots + facts.carried(Items.RAW_IRON) >= piece.cost;
+        }
+
         public String label(boolean fallback) {
             return switch (kind) {
                 case PIECE -> (piece.slot == null ? "" : "надеть ") + "«" + CompanionWork.itemName(piece.item(effective(tier, fallback))) + "»";
