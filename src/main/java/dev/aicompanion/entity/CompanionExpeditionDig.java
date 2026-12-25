@@ -183,10 +183,10 @@ final class CompanionExpeditionDig {
     }
 
     /** In the order of {@link CompanionSeal}'s preference, the best first. */
-    private static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
+    static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
 
     /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones. */
-    private static final List<Set<Item>> SPARE = List.of(
+    static final List<Set<Item>> SPARE = List.of(
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
             Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
 
@@ -246,13 +246,14 @@ final class CompanionExpeditionDig {
     }
 
     /** Spare rock: a real item in the world, thrown by him, so his pickup does not take it back and nothing waits for it. */
-    private static void toss(CompanionEntity owner, ServerLevel level, BlockPos pos, List<ItemStack> drops) {
+    static void toss(CompanionEntity owner, ServerLevel level, BlockPos pos, List<ItemStack> drops) {
         for (ItemStack stack : drops) {
             if (stack.isEmpty()) continue;
             ItemEntity item = new ItemEntity(level, pos.getX() + .5, pos.getY() + .35, pos.getZ() + .5, stack.copy());
             item.setThrower(owner);
             item.setDeltaMovement(0, RESTING, 0);
             item.setPickUpDelay(SETTLED);
+            item.getPersistentData().putBoolean(CompanionBag.JUNK, true);
             level.addFreshEntity(item);
         }
     }

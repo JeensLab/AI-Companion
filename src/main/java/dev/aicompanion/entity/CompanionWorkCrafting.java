@@ -48,6 +48,7 @@ final class CompanionWorkCrafting {
         if (remainder == 0) { w.finish(true, "Нужные пригодные кирки уже есть."); return; }
         if (remainder > 0) w.requestedCount = remainder;
         if (++w.craftAttempts > 6) { w.finish(false, "Для этой вещи пока не хватает доступных материалов."); return; }
+        CompanionFreeCell.forCraft(w.owner, w.requestedItem, w.requestedCount, w.owner.hasCraftingTableNearby());
         CompanionActionResult result = w.owner.forPlayer.making(() -> w.owner.craftFromBag(w.requestedItem, w.requestedCount));
         if (result.success()) {
             String report = result.message().split(" В сумке:")[0];
