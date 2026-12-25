@@ -27,6 +27,8 @@ final class CompanionQuarry {
     static Plan find(CompanionEntity owner, int wantedStone, java.util.Set<BlockPos> rejected) {
         ServerLevel level = (ServerLevel)owner.level();
         BlockPos origin = owner.blockPosition();
+        // No stairs through a floor or a wall the player laid himself.
+        var playersOwn = CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
         for (int radius = 1; radius <= 12; radius += radius < 4 ? 1 : 2) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
             if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
             for (int dy : new int[]{0, -1, 1, -2, 2}) {
@@ -47,7 +49,7 @@ final class CompanionQuarry {
                         boolean safe = level.getBlockState(foot.below()).isFaceSturdy(level, foot.below(), Direction.UP);
                         for (BlockPos pos : new BlockPos[]{foot.above(2), foot.above(), foot}) {
                             if (!safe) break;
-                            if (rejected.contains(pos) || mineFloor(owner, pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
+                            if (rejected.contains(pos) || playersOwn.test(pos) || mineFloor(owner, pos) || !owner.leashAllows(pos) || !safeCell(level, pos) || !owner.work.foundation.allowsDig(level, pos) || underSomeone(owner, pos)) { safe = false; break; }
                             BlockState state = level.getBlockState(pos);
                             if (CompanionWork.isStone(state)) { step.add(pos.immutable()); stepStone++; }
                             else if (soil(state)) step.add(pos.immutable());
