@@ -64,6 +64,8 @@ public final class TerrainQuestions {
             case "изумруд", "изумруды", "изумрудам", "изумрудную руду" -> "emerald";
             case "кварц", "кварцу", "кварцевую руду" -> "quartz";
             case "древние обломки", "древним обломкам" -> "debris";
+            // Not «к лаве»: the player may have named a place so, and that one is led to.
+            case "лаву", "лавовое озеро" -> "lava";
             default -> null;
         };
         return kind == null ? null : "companion work " + action + " 1 " + kind;
