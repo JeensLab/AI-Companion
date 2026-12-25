@@ -155,8 +155,6 @@ public final class CompanionSites {
         BlockPos last = portal == null ? null : course.w.owner.portals.lastHere();
         if (last == null || !last.closerThan(portal, 4)) return false;
         course.w.owner.portals.playerWentThrough(portal);
-        // Led there, he goes on after the player: the order to walk had ended his following (not setFollowing, it cancels the walk in hand).
-        course.w.owner.following = true;
         return true;
     }
 

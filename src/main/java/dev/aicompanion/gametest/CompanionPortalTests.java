@@ -326,7 +326,7 @@ public final class CompanionPortalTests {
         });
     }
 
-    /** Led back to a portal, the player knew the way and went through first: he follows, though the order to walk had ended his following. */
+    /** Led back to a portal, the player knew the way and went through first: the walk ends as led, not as lost, and he follows. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
     public static void ledBackHeFollowsThePlayerWhoWentThroughFirst(GameTestHelper h) {
         ground(h);
@@ -344,6 +344,7 @@ public final class CompanionPortalTests {
         h.succeedWhen(() -> {
             keepLanding.run();
             h.assertTrue(nether.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()) + ": " + companion.getLastTaskResult());
+            h.assertTrue(companion.getLastTaskResult().contains("прошёл первым"), "The walk: " + companion.getLastTaskResult());
             CompanionPortalBuildTests.putOut(h);
         });
     }
