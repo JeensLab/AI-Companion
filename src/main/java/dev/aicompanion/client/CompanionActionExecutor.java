@@ -128,7 +128,7 @@ public final class CompanionActionExecutor {
     }
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
     static String interrupt(List<PlannedAction> actions, String trace, String reason) {
-        return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason)));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
     static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {
