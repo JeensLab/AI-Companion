@@ -202,7 +202,7 @@ public final class CompanionSearchCostTests {
         h.runAtTickTime(20, () -> { free[0] = CompanionQuarry.find(c, 8); h.assertTrue(free[0] != null, "No stairs on open ground"); });
         h.runAtTickTime(30, () -> {
             var nav = (CompanionNavigation) c.getNavigation();
-            for (int more = 1; !nav.overBudget(); more++) nav.search(Set.of(sealed), 1, nav.followRange(1) + more);
+            for (int more = 1; !nav.overBudget(); more++) nav.search(Set.of(sealed), 1, nav.followRange(1) - more);
             int busy = c.work.route.busyAnswers();
             h.assertTrue(CompanionQuarry.find(c, 8) == null, "Planned with no cell to search a way by");
             busy = c.work.route.busyAnswers() - busy;
@@ -344,6 +344,53 @@ public final class CompanionSearchCostTests {
             }
             if (c.work.route.cells(Set.of(goal), 1).found()) { h.succeed(); return; }
             h.assertTrue(t <= 402, "The opened room is not seen");
+        });
+    }
+
+    /** A goal nobody gets to on open ground: the wider search would go over the same cells as the one before it, and is not made. */
+    @GameTest(template = "marathon_far", batch = "outofreach", timeoutTicks = 200)
+    public static void aGoalOutOfReachOnOpenGroundIsSearchedForOnce(GameTestHelper h) {
+        box(h, 0, 0, 0, 111, 0, 119, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 111, 1, 119, Blocks.STONE);
+        BlockPos goal = sealed(h, 66, 2, 58);
+        CompanionEntity c = spawn(h, 56, 2, 60);
+        c.setSearchRadius(64);
+        h.onEachTick(() -> {
+            if (h.getTick() < 20) return;
+            var reach = c.work.route.cells(Set.of(goal), 1);
+            if (reach.busy()) return;
+            long cells = CompanionNavigation.meterOf(c).nodes();
+            h.assertTrue(!reach.found() && cells >= CompanionSearch.BUDGET, "Not searched for: " + reach.reason() + ", cells " + cells);
+            h.assertTrue(cells <= CompanionSearch.BUDGET + CompanionSearch.BUDGET / 8, "Cells searched for one «no way»: " + cells);
+            h.succeed();
+        });
+    }
+
+    /** Three cows on open ground, none to be got to: one search to all of them and one to each, then he goes to look closer, not ten seconds of standing. */
+    @GameTest(template = "marathon_far", batch = "outofreach", timeoutTicks = 400)
+    public static void aHerdOutOfReachIsAskedForOnceAndEachCowOnce(GameTestHelper h) {
+        box(h, 0, 0, 0, 111, 0, 119, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 111, 1, 119, Blocks.STONE);
+        for (int i = 0; i < 3; i++) {
+            sealed(h, 40 + i * 14, 2, 80);
+            h.spawn(EntityType.COW, 42 + i * 14, 2, 82).setNoAi(true);
+        }
+        CompanionEntity c = spawn(h, 56, 2, 60);
+        c.setSearchRadius(64);
+        long[] before = {-1};
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 20;
+            if (t < 0) return;
+            if (t == 0) {
+                before[0] = CompanionNavigation.meterOf(c).nodes();
+                h.assertTrue(CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "hunt_animals", "minecraft:cow", 2).success(), "Hunt not accepted");
+                return;
+            }
+            long cells = CompanionNavigation.meterOf(c).nodes() - before[0];
+            h.assertTrue(cells <= 5 * CompanionSearch.BUDGET, "Cells searched for three cows out of reach by tick " + t + ": " + cells);
+            if (!c.getLastTaskResult().startsWith("Иду к животным")) return;
+            h.assertTrue(cells >= CompanionSearch.BUDGET, "The cows were not searched for: " + cells);
+            h.succeed();
         });
     }
 
