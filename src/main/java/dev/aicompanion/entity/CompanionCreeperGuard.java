@@ -80,7 +80,7 @@ final class CompanionCreeperGuard {
      * fifteen seconds let it go, and he does not stand behind the wall for ever.
      */
     private static final int WALL_QUIET = 40, WALL_CEILING = 300;
-    private static final double FUSE_NEAR = NEAR + 3;
+    static final double FUSE_NEAR = NEAR + 3;
     /** The blow that kills a lit creeper ({@link #finishes}) is waited for only with this many ticks of the fuse to spare, and its hurt time down to this. */
     private static final int FINISH_SPARE = 2, HURT_HALF = 10;
     /**
@@ -180,10 +180,11 @@ final class CompanionCreeperGuard {
 
     boolean canStart() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.isAlive()) return false;
-        if (wall.standing()) return true;
-        // A creeper he is not fit to fight (hurt mid-fight) is let go: the melee goal would lead him back to it after every run (CREEP).
-        if (owner.getTarget() instanceof Creeper held && !willing()) owner.setTarget(null);
+        boolean walled = wall.standing();
         long now = level.getGameTime();
+        // A creeper he is not fit to fight (hurt mid-fight) is let go: the melee goal would lead him back to it after every run (CREEP). So is the one he has walled out.
+        if (owner.getTarget() instanceof Creeper held && (!willing() || walled && !owner.hasLineOfSight(held))) owner.setTarget(null);
+        if (walled) { lookAtFuse(seen(level), now); return !wall.pressed(); }
         if (now < nextLook) return false;
         nextLook = now + (fights() ? FIGHT_LOOK_EVERY : LOOK_EVERY);
         Creeper creeper = seen(level);
@@ -289,19 +290,20 @@ final class CompanionCreeperGuard {
      * cut, so its hiss goes out, or it is dead or gone) the wall is taken down and its blocks picked up. A creeper still there then is the guard's
      * again as before. A fuse lit in his sight is on his own side of the wall, whoever lit it (run b2f-s1031b/descent: two came up from the
      * open side of the cave while he held, dead at full health; series r4 20261031 lava: the one walled out walked round the pillar of the wall
-     * in an open cave, dead at full health): from that one he runs as from any.
+     * in an open cave, dead at full health): from that one he runs as from any. Other mobs at him there take the turn ({@link CompanionCreeperWall#pressed}).
      */
     private void tickWall(ServerLevel level, long now) {
         Creeper loose = seen(level);
+        lookAtFuse(loose, now);
         if (loose != null && burns(loose)) {
             quietSince = fuseAt = now;
             wall.rest();
-            lookAtFuse(loose, now);
             // A run of its own: the stall of the run that raised the wall is no reason to raise another before a step is tried.
             runGap = -1;
             retreat(level, loose);
             return;
         }
+        if (wall.pressed()) { mention("yield", null, null); finished = true; return; }
         List<Creeper> near = level.getEntitiesOfClass(Creeper.class, owner.getBoundingBox().inflate(FUSE_NEAR), Creeper::isAlive);
         boolean burning = near.stream().anyMatch(CompanionCreeperGuard::lit);
         // Held for one the wall hides from him: one in his sight is on his own side, and it is the guard's again as before.
@@ -690,13 +692,13 @@ final class CompanionCreeperGuard {
      * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
      * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
      * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
+     * A burning creeper in his reach takes that blow instead and is thrown back before it blows, the one nearest to blowing first (a fuse just lit reads nought: mayStrike).
      */
     private void strikeBack(ServerLevel level) {
         // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
         if (threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
-                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.leavesAlone(foe) || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
-        // A burning creeper in reach takes it instead and is thrown back before it blows: the most swollen, then the nearest (mayStrike: a new fuse reads nought).
+                || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
         Creeper burning = threats(level).stream().filter(creeper -> burns(creeper) && (mayStrike || creeper.getSwelling(0) > 0) && owner.isWithinMeleeAttackRange(creeper) && owner.hasLineOfSight(creeper))
                 .max(Comparator.comparingDouble((Creeper creeper) -> creeper.getSwelling(0)).thenComparingDouble(creeper -> -owner.distanceToSqr(creeper))).orElse(null);
         boolean landed = strike(burning != null ? burning : foe);

@@ -235,7 +235,7 @@ final class CompanionDigging {
     enum Verdict { OK, RESERVE, NO }
 
     /** A stack of his to wear: not one he carries for the player (CompanionSorting) nor the one he is giving him (CompanionHandOver). */
-    private static boolean his(CompanionEntity c, ItemStack stack) {
+    static boolean his(CompanionEntity c, ItemStack stack) {
         return stack.isEmpty() || !c.carriedForPlayer(stack) && stack.getCount() > c.work.handOver.reserved(stack);
     }
 
@@ -341,6 +341,7 @@ final class CompanionDigging {
                     if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
                     var drops = CompanionTools.drops(state, level, cell, null, c, tool);
                     if (!nav.breakOwn(cell, () -> level.destroyBlock(cell, false, c, 512))) return refuse(nav, c, cell);
+                    c.loot.broke(cell);
                     CompanionTools.wearOnBreak(tool, level, state, cell, c);
                     c.dropHarvest(cell, drops);
                     c.digBreaking.reset();

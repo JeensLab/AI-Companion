@@ -21,6 +21,7 @@ public final class CompanionTaskBoard {
                 CompanionWhereabouts.line(c, player), CompanionWhereabouts.needs(c, agenda));
     }
     public static void control(ServerPlayer player, Snapshot shown, String command) {
+        dev.aicompanion.client.CompanionGoOnMark.heard();
         var c = CompanionEvents.getOwnedCompanion(player);
         if (c == null || shown == null || !c.getUUID().equals(shown.companion())) return;
         switch (command) {
@@ -45,8 +46,10 @@ public final class CompanionTaskBoard {
             case "resume_pickaxes" -> resumePickaxes(c, shown);
             case "cancel_work" -> {
                 if (shown.work() <= 0 || c.activeWorkId() != shown.work()) return;
+                // A cancel of this work: a «всё» smelt it cuts only collects what is in the furnaces.
+                c.batches().endChain();
                 if (c.goals().ownsWork(shown.work())) c.goals().cancel();
-                else if (c.autonomy().running()) c.autonomy().setEnabled(false);
+                else if (c.autonomy().running()) c.autonomy().cancelDeed();
                 else c.stopGatheringForPlayer();
             }
             case "cancel_autonomy" -> { if (shown.autonomous()) c.autonomy().setEnabled(false); }

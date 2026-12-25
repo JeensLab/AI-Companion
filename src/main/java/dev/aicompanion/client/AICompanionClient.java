@@ -70,12 +70,13 @@ public final class AICompanionClient {
             GLFW.GLFW_KEY_N,
             "key.categories.aicompanion"
     );
+    private static final Component RECORDING = Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить");
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
     private long recordedActivityQuestion;
     private String recordingKey = "";
     private int preferenceSyncTicks;
-    private Object previousWorld;
+    private Object previousWorld, previousServer;
     static boolean recordingSpeech() { return PUSH_TO_TALK.isDown(); }
 
     public AICompanionClient(IEventBus modEventBus, ModContainer modContainer) {
@@ -110,7 +111,7 @@ public final class AICompanionClient {
 
     /**
      * Joining a world: the guitar folder is read again. A recording put there since the last resource reload needs the sound engine
-     * to see it, so the resources are reloaded once — only when the folder differs from what the last built pack declared, so an
+     * to see it, so the resources are reloaded once — only when the folder differs from what the sound engine read last, so an
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
@@ -125,6 +126,7 @@ public final class AICompanionClient {
         CompanionCampfireAudio.forget();
         GameContext.forgetWorld();
         CompanionMoodPanel.forgetWorld();
+        CompanionCamera.forgetWorld();
         CompanionGhostPlacement.forgetWorld();
     }
 
@@ -134,6 +136,7 @@ public final class AICompanionClient {
         event.register(PUSH_TO_TALK);
         event.register(TOGGLE_MARKER);
         event.register(TOGGLE_MOOD);
+        event.register(CompanionCamera.KEY);
         CompanionGhostPlacement.KEYS.forEach(event::register);
     }
 
@@ -179,7 +182,12 @@ public final class AICompanionClient {
             previousWorld = minecraft.level; preferenceSyncTicks = 0;
             dev.aicompanion.CompanionDiagnostics.event("", "world_changed", "dimension",
                     minecraft.level == null ? "disconnected" : minecraft.level.dimension().location());
-            CompanionActionExecutor.cancelPendingPlans("", "world_changed"); CompanionSpeech.resetPlaybackQueue();
+            var server = minecraft.getSingleplayerServer();
+            // Through a portal the orders go on (the server works on with the player elsewhere); only leaving the world drops them.
+            if (CompanionParkLink.leavesWorld(previousServer, server, minecraft.level != null))
+                CompanionActionExecutor.cancelPendingPlans("", "world_changed");
+            previousServer = server;
+            CompanionSpeech.resetPlaybackQueue();
             CompanionCampfireAudio.forget();
             if (recordingListener != null) {
                 MicrophoneRecorder.stop();
@@ -211,7 +219,6 @@ public final class AICompanionClient {
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
                 MicrophoneRecorder.start();
-                minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
         } else if (!pushToTalkDown && recordingListener != null) {
             SpeechListener listener = recordingListener;
@@ -226,6 +233,8 @@ public final class AICompanionClient {
                 }), recordedActivityQuestion);
             }
         }
+        // The game drops a line over the hotbar in three seconds; this one stays while the microphone listens.
+        if (MicrophoneRecorder.recording()) minecraft.gui.setOverlayMessage(RECORDING, false);
         wasPushToTalkDown = pushToTalkDown;
 
         while (TOGGLE_MARKER.consumeClick()) if (minecraft.level != null && minecraft.screen == null) CompanionMarker.toggle();

@@ -76,13 +76,13 @@ final class CompanionPortals {
 
     /** The walk to this portal on an order, with the player staying where he is; the errand's work drives it (CompanionErrand). */
     void goTo(ServerLevel level, BlockPos foot) {
-        // Fresh from a crossing the game keeps him from the portal for as long as he stands in it; an order is no bounce.
-        c.setPortalCooldown(0);
         walkTo(level, foot);
         ordered = true;
     }
 
     private void walkTo(ServerLevel level, BlockPos taken) {
+        // Fresh from a crossing the game keeps him from the portal for as long as he stands in it; a walk into one is no bounce.
+        c.setPortalCooldown(0);
         portal = taken;
         entry = entry(level, taken);
         giveUpAt = level.getGameTime() + PATIENCE_TICKS;
@@ -91,7 +91,8 @@ final class CompanionPortals {
 
     void tick(ServerLevel level) {
         ServerPlayer owner = c.ownerId == null ? null : level.getServer().getPlayerList().getPlayer(c.ownerId);
-        boolean playerHere = owner != null && owner.level() == level;
+        // Through the End's exit for the first time he watches the credits: out of the world, though his player still says he is in it.
+        boolean playerHere = owner != null && owner.level() == level && !owner.wonGame;
         if (owner == null || playerHere) {
             playerSeen = owner == null ? null : owner.blockPosition();
             if (owner != null) lastHere = owner.blockPosition();
@@ -108,9 +109,16 @@ final class CompanionPortals {
         if (playerHere || owner == null || playerSeen == null) return;
         BlockPos taken = portalNear(level, playerSeen);
         playerSeen = null;
-        // Dead, or sent by a command: there is no way to walk after him.
-        if (taken == null || c.autonomy.staysAtWork() || !c.following && !c.protecting) return;
-        if (c.busyForOrders()) { tell(owner, "Закончу начатое и останусь здесь. Позови через /companion summon."); return; }
+        if (c.busyForOrders()) {
+            // The promise holds only while his chunks and this world are kept (CompanionChunks).
+            // A mine holds its own chunks, and a forced chunk keeps the world awake whatever the switch says.
+            tell(owner, (CompanionErrand.holdsChunks(c, level) || CompanionChunkTicket.holds(c) ? "Закончу начатое и останусь здесь."
+                    : "«Работа вдали от игрока» выключена: без тебя я здесь остановлюсь, и начатое может прерваться.") + " Позови через /companion summon.");
+            return;
+        }
+        if (c.autonomy.staysAtWork() || !c.following && !c.protecting) return;
+        // Another mod's portal, a command or his death: there is no way to walk after him, and he is told so.
+        if (taken == null) { tell(owner, "Я остался в прежнем мире. Позови через /companion summon."); return; }
         if (c.blockPosition().distSqr(taken) > WALKS_FROM * WALKS_FROM) { tell(owner, "Я слишком далеко от портала. Позови через /companion summon."); return; }
         // As on «иди за мной»: what he did here stays here, a long goal waits for «продолжай».
         c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow"); CompanionAgenda.playerOrder(owner, c, "follow");

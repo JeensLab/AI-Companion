@@ -17,6 +17,7 @@ public final class CompanionLogSearch {
 
     /** The range of the log search: the player's, and for a step of a goal at least {@link #GOAL_RADIUS}; his own orders keep their setting. */
     static int radius(CompanionEntity c) {
+        if (c.autonomy.chopHelp.helping()) return CompanionChopHelp.RANGE;
         return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) ? Math.max(c.getSearchRadius(), GOAL_RADIUS) : c.getSearchRadius();
     }
 

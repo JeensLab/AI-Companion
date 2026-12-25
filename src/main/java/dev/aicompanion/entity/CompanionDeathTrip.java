@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
@@ -10,6 +11,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
@@ -45,9 +47,9 @@ public final class CompanionDeathTrip {
 
     /** A walk longer than this, with a block's worth of time for every block of the way, is a walk that got stuck. */
     private static final int PATIENCE_TICKS = 20 * 120;
-    private static final int TICKS_PER_BLOCK = 4;
-    /** A walk that has been at it this long ends, whatever the game clock says. */
-    private static final int MOST_TICKS = 20 * 90;
+    private static final int TICKS_PER_BLOCK = 8;
+    /** A walk that has come no nearer to the place for this long ends, whatever the game clock says. */
+    private static final int STUCK_TICKS = 20 * 90;
     /** Standing in the pickup's reach this long: it did not take the stack, name the reason and go on. */
     private static final int WAIT_IN_REACH = 60;
     /** Walking at one stack this long without getting into its reach: give it up with a reason and go on. */
@@ -62,8 +64,8 @@ public final class CompanionDeathTrip {
     private static final int MISSES_BEFORE_GONE = 2;
     /** A step that brings him nearer is progress; a stack is given up only after walking this long without any. */
     private static final int APPROACH_PER_BLOCK = 8;
-    /** A place in another dimension is worth a crossing only for things that are really dear: a portal costs more. */
-    private static final double CROSS_WORTH = 20;
+    /** Things in another dimension are spoken of only when they are really dear: cheaper ones are left there. */
+    private static final double TELL_WORTH = 20;
     /** Standing within this of the place itself is close enough to start judging it on foot. */
     private static final double NEAR = 1.2;
 
@@ -89,7 +91,9 @@ public final class CompanionDeathTrip {
     private long giveUpAt;
     /** The trip's own ticks: the game's counter advances only for entities the level ticks, a trip is bounded by its own. */
     private int ticks;
-    private boolean crossing;
+    /** How near he has got to the place, and at which of those ticks: a long way is no stuck walk while he comes nearer. */
+    private double nearest;
+    private int nearerAt;
     /** The game clock before which a walk the player's order put off is not started again. */
     private long heldUntil;
     /** The place's number in the settings list, as he said it when he set out. */
@@ -147,8 +151,10 @@ public final class CompanionDeathTrip {
     public boolean begin() {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         var server = level.getServer();
-        if (server == null || level.getGameTime() < heldUntil) return false;
+        // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
+        if (server == null || level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
+        CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
         // that leaves the list takes its number with it, so the ranking is read again after every drop and the number
         // of the next place is its position in the list the player will see, not the one it had before the drop.
@@ -178,28 +184,42 @@ public final class CompanionDeathTrip {
                 continue;
             }
             if (!place.dimension().equals(level.dimension())) {
-                // The Overworld and the Nether are crossed both ways on foot; a place in the End needs its own portal and is left.
-                if (place.worth() < CROSS_WORTH || place.dimension().equals(Level.END)) {
+                if (place.worth() < TELL_WORTH) {
                     data.taken(c.getOwnerId(), place.id());
                     places = data.ranked(c.getOwnerId());
                     continue;
                 }
-                // No portal within reach right now is not a reason to forget a dear place: it waits for next time.
-                var entered = c.portals.enter(level);
-                if (!entered.success()) { index++; continue; }
-                data.attempted(c.getOwnerId(), place.id());
-                start(place, live, level, true, number);
-                say("Иду за вещами №" + number + " через портал.");
-                return true;
+                // He does not go through a portal alone: the player is told, and the place waits until they are both there.
+                // Out of earshot the line never reaches him: it waits, and the place is not marked as told of.
+                if (elsewhere == null && inEarshot(level) && !data.told(place.id())) elsewhere = place;
+                index++;
+                continue;
             }
             data.attempted(c.getOwnerId(), place.id());
-            start(place, live, level, false, number);
+            start(place, live, level, number);
             say("Иду за вещами №" + number + ".");
             return true;
         }
         // A drop is said once, at the end of the pass, whether or not another place was found.
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
+        // One line at a time: the client shows only the last of a tick, so this one waits for a pass with nothing else to say.
+        else if (elsewhere != null) {
+            data.tell(elsewhere.id());
+            say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(elsewhere.dimension(), elsewhere.pos())) + ", пойдём — заберу.");
+        }
         return false;
+    }
+
+    /**
+     * «Стой», «охраняй» and the end of «иди к даче» hold him until an order moves him: whether he stands there counts, not the last
+     * order («возьми меч» leaves him at his post). «Стоп» does not hold him, he follows on after it; nor does a goal's work under way.
+     */
+    private boolean toldToStay() { return c.isProtecting() || !c.isFollowing() && !c.isRoaming() && !c.hasActiveWorkOrder(); }
+
+    private boolean inEarshot(ServerLevel level) {
+        var owner = c.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        return owner != null && owner.level() == level && c.distanceToSqr(owner) <= voice * voice;
     }
 
     /** The stacks of a place that still lie there, judged only where they can be seen. */
@@ -227,16 +247,18 @@ public final class CompanionDeathTrip {
     }
 
     /**
-     * Whether a look at a stack's own place means anything: the chunk is loaded and its entities are in place. A chunk
+     * Whether a look at a stack's own place means anything: the chunk is full and its entities are in place. A chunk
      * that is loaded but not yet full keeps whatever falls into it in a queue nobody hands out — {@code
-     * isPositionEntityTicking} is false there too — so a look that finds nothing there proves nothing. A full chunk
-     * hands its entities to the scan even where it does not tick them.
+     * isPositionEntityTicking} is false there too — and a full chunk hands out nothing saved in it until its entities
+     * are read from disk, which the level does ticks later. A look that finds nothing in either proves nothing. Once
+     * both are done the scan sees the stack even where the chunk does not tick it.
      */
     private boolean judgeable(ServerLevel level, CompanionDeathSpots.Entry entry) {
         if (level == null) return false;
         BlockPos pos = entry.blockPos();
         var chunk = level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(pos.getX()), SectionPos.blockToSectionCoord(pos.getZ()));
-        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL);
+        return chunk != null && chunk.getFullStatus().isOrAfter(FullChunkStatus.FULL)
+                && level.areEntitiesLoaded(ChunkPos.asLong(pos));
     }
 
     /** Counts a look that found nothing; true only once the stack has been missed twice in a row. */
@@ -249,7 +271,7 @@ public final class CompanionDeathTrip {
         misses.remove(entry.id());
     }
 
-    private void start(CompanionDeathSpots.Spot place, List<CompanionDeathSpots.Entry> live, ServerLevel level, boolean cross, int number) {
+    private void start(CompanionDeathSpots.Spot place, List<CompanionDeathSpots.Entry> live, ServerLevel level, int number) {
         spot = place;
         placeNumber = number;
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
@@ -268,8 +290,9 @@ public final class CompanionDeathTrip {
         entryTicks = 0;
         approach = 0;
         closest = Double.MAX_VALUE;
-        crossing = cross;
         ticks = 0;
+        nearest = Double.MAX_VALUE;
+        nearerAt = 0;
         giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2
                 + (long) (Math.sqrt(c.blockPosition().distSqr(place.pos())) * TICKS_PER_BLOCK);
         // Water is walked like a player walks it: he wades, and he swims where it is deep enough to float.
@@ -282,25 +305,18 @@ public final class CompanionDeathTrip {
         if (!(c.level() instanceof ServerLevel level)) { stop(); return false; }
         // The player turned the feature off: the walk ends here, as he asked, without a word about it.
         if (!c.deathRecovery()) { stop(); return false; }
+        // A typed «/companion stay» or «guard» comes past the plan's way in, where an order takes the walk away.
+        if (toldToStay()) { giveWay(); return false; }
         ticks++;
-        if (crossing) {
-            if (level.dimension().equals(spot.dimension())) { crossing = false; return true; }
-            if (!c.portals.walking()) { stop(); say("Не смог перейти в другое измерение."); return false; }
-            if (ticks > MOST_TICKS) { stop(); return false; }
-            return true;
-        }
-        // Moved out of the dimension by something else: back through a portal, or the place is left.
+        // Moved out of the dimension by something else: the place waits, and the try was none of its own.
         if (!level.dimension().equals(spot.dimension())) {
-            if (!c.portals.walking()) {
-                var entered = c.portals.enter(level);
-                if (!entered.success()) { stop(); say("Не смог перейти в другое измерение."); return false; }
-                crossing = true;
-                giveUpAt = level.getGameTime() + PATIENCE_TICKS * 2;
-                say("Иду за вещами №" + number() + " через портал.");
-            }
-            return true;
+            CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            stop();
+            return false;
         }
-        if (ticks > MOST_TICKS || level.getGameTime() > giveUpAt) {
+        double way = Math.sqrt(c.distanceToSqr(spot.pos().getCenter()));
+        if (way + 1 < nearest) { nearest = way; nearerAt = ticks; }
+        if (ticks - nearerAt > STUCK_TICKS || level.getGameTime() > giveUpAt) {
             finish(level);
             return false;
         }
@@ -355,9 +371,10 @@ public final class CompanionDeathTrip {
             if (path == null) return true;
             if (!path.canReach()) {
                 // A search that ran out of its cells saw only part of the world: it proves nothing about the way it did
-                // not look at, so the leg it did find is walked and the way is asked again from there.
-                if (nav.lastSearchExhausted()) { CompanionMiningNavigation.walk(c, path); return true; }
+                // not look at, so the leg it did find is walked and the way is asked again from there. So is a way as long as
+                // one search goes: slantwise a stack within its range by the straight line is past it by the cells walked.
                 double range = c.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE);
+                if (nav.lastSearchExhausted() || path.getEndNode() != null && path.getEndNode().walkedDistance > range - 2) { CompanionMiningNavigation.walk(c, path); return true; }
                 if (item.distanceToSqr(c) <= range * range) {
                     dev.aicompanion.AICompanionMod.LOGGER.debug("[death] no route from {} to {} ({} cells)",
                             c.blockPosition(), item.blockPosition(), cells.size());
@@ -470,6 +487,16 @@ public final class CompanionDeathTrip {
         var found = level.getEntitiesOfClass(ItemEntity.class, new AABB(entry.pos().add(-1, -1, -1), entry.pos().add(1, 1, 1)),
                 item -> item.getUUID().equals(entry.id()) && item.isAlive() && !item.getItem().isEmpty());
         return found.isEmpty() ? null : found.get(0);
+    }
+
+    /** What the death line says of the things that fell at {@code cell}. */
+    public static String fellNote(Level level, BlockPos cell, boolean dropped) {
+        if (!dropped) return ".";
+        // By the cell, not the damage: burning to death on dry ground leaves the things whole. Netherite outlives lava, hence «скорее всего».
+        if (cell.getY() < level.getMinBuildHeight()) return ". Его вещи упали в пустоту.";
+        if (CompanionLava.at(level, cell)) return ". Его вещи упали в лаву и, скорее всего, сгорели.";
+        if (level.getBlockState(cell).is(net.minecraft.tags.BlockTags.FIRE)) return ". Его вещи упали в огонь и, скорее всего, сгорели.";
+        return ". Все его вещи выпали там и не пропадут — их можно забрать.";
     }
 
     /** Why a stack that is no longer there is gone, in the game's own terms. */
@@ -643,7 +670,7 @@ public final class CompanionDeathTrip {
     /**
      * An order of the player arrived: it comes first, so the walk gives way at once. The place stays (his things are still
      * lying there), the try it cost is given back, and he sets out again only once the order is done and a while has passed:
-     * «за мной» or «стой» leave him idle, and he must not walk off a second after being told.
+     * «за мной» leaves him idle, and he must not walk off a second after being told. «Стой» and «охраняй» hold longer (toldToStay).
      */
     void giveWay() {
         if (spot == null) return;

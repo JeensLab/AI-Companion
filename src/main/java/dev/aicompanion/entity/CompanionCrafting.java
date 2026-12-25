@@ -41,28 +41,36 @@ public final class CompanionCrafting {
     /** He stands at a stonecutter: its recipes are tried first (stairs one for one, not six for four). */
     private final boolean cutterNearby;
     private boolean usedCutter;
+    /** Planks the order's chain asks for by name (an oak fence, the boat of a chest boat): «any planks» take any other wood first. */
+    private final Set<Item> named = new HashSet<>();
 
-    private CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
+    CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
-    /** The recipes by what they make, read once per plan (#149): a chain of 64 chests asks for the same two items 64 times, and each ask was a scan of every recipe. */
-    private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> craftingByResult;
-    private java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.StonecutterRecipe>>> cuttingByResult;
+    /**
+     * The recipes by what they make, in the game's order. Read once for the recipes as they are loaded, not once a plan (#149): the board of one chalet
+     * takes some sixty plans. {@code of} is those very recipes: a datapack reload, or a mod that swaps them, brings another collection.
+     */
+    private record Recipes(java.util.Collection<?> of, java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>>> crafting,
+                           java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.StonecutterRecipe>>> cutting) { }
+    private static volatile Recipes loaded;
 
-    private <I extends net.minecraft.world.item.crafting.RecipeInput, T extends net.minecraft.world.item.crafting.Recipe<I>> java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<T>>> byResult(RecipeType<T> type) {
+    private static Recipes recipes(ServerLevel level) {
+        var now = level.getRecipeManager().getOrderedRecipes();
+        Recipes known = loaded;
+        if (known == null || known.of != now) loaded = known = new Recipes(now, byResult(level, RecipeType.CRAFTING), byResult(level, RecipeType.STONECUTTING));
+        return known;
+    }
+
+    private static <I extends net.minecraft.world.item.crafting.RecipeInput, T extends net.minecraft.world.item.crafting.Recipe<I>> java.util.Map<Item, List<net.minecraft.world.item.crafting.RecipeHolder<T>>> byResult(ServerLevel level, RecipeType<T> type) {
         var index = new java.util.HashMap<Item, List<net.minecraft.world.item.crafting.RecipeHolder<T>>>();
         for (var holder : level.getRecipeManager().getAllRecipesFor(type))
             index.computeIfAbsent(holder.value().getResultItem(level.registryAccess()).getItem(), made -> new ArrayList<>()).add(holder);
         return index;
     }
 
-    private List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>> craftingFor(Item item) {
-        if (craftingByResult == null) craftingByResult = byResult(RecipeType.CRAFTING);
-        return craftingByResult.getOrDefault(item, List.of());
-    }
-
-    private List<net.minecraft.world.item.crafting.RecipeHolder<net.minecraft.world.item.crafting.StonecutterRecipe>> cuttingFor(Item item) {
-        if (cuttingByResult == null) cuttingByResult = byResult(RecipeType.STONECUTTING);
-        return cuttingByResult.getOrDefault(item, List.of());
+    /** The crafting recipes that make the item. */
+    static List<net.minecraft.world.item.crafting.RecipeHolder<CraftingRecipe>> craftingFor(ServerLevel level, Item item) {
+        return recipes(level).crafting.getOrDefault(item, List.of());
     }
 
     /** cutter: some step was cut at the stonecutter, so the gesture and the sound are made there. needsBench: the chain makes something at the 3×3 grid, a bench set down or one at hand. */
@@ -102,15 +110,25 @@ public final class CompanionCrafting {
         NonNullList<ItemStack> bag = copy(inventory);
         if (target == null || target == Items.AIR) return new Plan(false, "Неизвестный предмет: " + requestedId + ".", bag, false);
         if (count < 1 || count > 64) return new Plan(false, "За раз можно сделать от 1 до 64 предметов.", bag, false);
+        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
+        // has no second cell to spare for a bench made after them.
+        boolean benchFirst = !tableNearby && needsBench(level, target) && !(cutterNearby && cuttable(level, target));
+        Plan plan = plan(level, inventory, target, count, tableNearby, cutterNearby, benchFirst);
+        if (!benchFirst || !plan.shortage()) return plan;
+        // Short with the bench first: it may have eaten planks of the one wood the chain saws of (slabs), so once more with it last.
+        Plan benchLast = plan(level, inventory, target, count, tableNearby, cutterNearby, false);
+        return benchLast.success() ? benchLast : plan;
+    }
+
+    private static Plan plan(ServerLevel level, List<ItemStack> inventory, Item target, int count, boolean tableNearby,
+                             boolean cutterNearby, boolean benchFirst) {
+        NonNullList<ItemStack> bag = copy(inventory);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
+        planner.named.addAll(planner.namedPlanks(target));
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
-        // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
-        // has no second cell to spare for a bench made after them. Nothing to make, nothing to set down.
-        boolean benchFirst = count(bag, target) < before + count && !tableNearby && needsBench(level, target)
-                && !(cutterNearby && cuttable(level, target));
         if (benchFirst && !planner.craftBench(bag))
             return new Plan(false, planner.failureMessage(target, true), copy(inventory), false, planner.shortage(), false, planner.missingItem);
         if (!planner.ensure(bag, target, before + count))
@@ -125,33 +143,39 @@ public final class CompanionCrafting {
                 + (chain.isEmpty() ? "" : " Цепочка: " + chain + "."), bag, placeTable, false, planner.usedCutter, null, benchFirst || planner.needsTable);
     }
 
+    /** The planks the item's chain names, however deep: every ingredient that takes one item only is followed. */
+    Set<Item> namedPlanks(Item target) {
+        Set<Item> planks = new HashSet<>(), seen = new HashSet<>();
+        java.util.Deque<Item> queue = new java.util.ArrayDeque<>(List.of(target));
+        while (!queue.isEmpty())
+            for (var holder : craftingFor(level, queue.poll()))
+                for (Ingredient ingredient : holder.value().getIngredients()) {
+                    if (ingredient.getItems().length != 1) continue;
+                    Item only = ingredient.getItems()[0].getItem();
+                    if (ingredient.getItems()[0].is(ItemTags.PLANKS)) planks.add(only);
+                    else if (seen.add(only)) queue.add(only);
+                }
+        return planks;
+    }
+
     /** A bench made and taken out of the bag before the chain: the cell it was made in is free again for what follows. */
     private boolean craftBench(NonNullList<ItemStack> bag) {
         return ensure(bag, Items.CRAFTING_TABLE, 1) && take(bag, Items.CRAFTING_TABLE);
     }
 
     static boolean hasRecipe(ServerLevel level, Item item) {
-        return level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING).stream()
-                .anyMatch(recipe -> recipe.value().getResultItem(level.registryAccess()).is(item));
+        return !craftingFor(level, item).isEmpty();
     }
 
     /** The requested item's own recipes all need the 3×3 grid, so a bench has to be made before its chain, not after it. */
     public static boolean needsBench(ServerLevel level, Item target) {
-        boolean any = false;
-        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            CraftingRecipe recipe = holder.value();
-            if (recipe.getResultItem(level.registryAccess()).getItem() != target) continue;
-            any = true;
-            if (recipe.canCraftInDimensions(2, 2)) return false;
-        }
-        return any;
+        var made = craftingFor(level, target);
+        return !made.isEmpty() && made.stream().noneMatch(holder -> holder.value().canCraftInDimensions(2, 2));
     }
 
     /** Whether the stonecutter has a recipe for the item: it is cut, not crafted, so no bench is made before its chain. */
     private static boolean cuttable(ServerLevel level, Item target) {
-        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.STONECUTTING))
-            if (holder.value().getResultItem(level.registryAccess()).getItem() == target) return true;
-        return false;
+        return recipes(level).cutting.containsKey(target);
     }
 
     /**
@@ -165,13 +189,10 @@ public final class CompanionCrafting {
         materials.add(target); queue.add(target);
         while (!queue.isEmpty() && materials.size() < 64) {
             Item item = queue.poll();
-            for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-                CraftingRecipe recipe = holder.value();
-                if (recipe.getResultItem(level.registryAccess()).getItem() != item) continue;
-                for (Ingredient ingredient : recipe.getIngredients())
+            for (var holder : craftingFor(level, item))
+                for (Ingredient ingredient : holder.value().getIngredients())
                     for (ItemStack option : ingredient.getItems())
                         if (materials.add(option.getItem())) queue.add(option.getItem());
-            }
         }
         return materials;
     }
@@ -253,7 +274,7 @@ public final class CompanionCrafting {
             while (count(bag, target) < wanted) {
                 int before = count(bag, target);
                 boolean crafted = cutterNearby && cut(bag, target);
-                if (!crafted) for (var holder : craftingFor(target)) {
+                if (!crafted) for (var holder : craftingFor(level, target)) {
                     CraftingRecipe recipe = holder.value();
                     NonNullList<ItemStack> trial = copy(bag);
                     int checkpoint = steps.size();
@@ -324,7 +345,11 @@ public final class CompanionCrafting {
         for (ItemStack option : ingredient.getItems()) if (choices.stream().noneMatch(choice -> choice.is(option.getItem()))) {
             choices.add(option.copyWithCount(1));
         }
-        choices.sort(Comparator.comparingInt(choice -> count(bag, choice.getItem()) > 0 ? 0 : 1));
+        // Carried first; where the order names a wood: other wood carried, then other planks sawn of a carried log, then the named ones.
+        java.util.Map<Item, Integer> order = new java.util.HashMap<>();
+        for (ItemStack choice : choices) order.computeIfAbsent(choice.getItem(), item -> count(bag, item) > 0 ? named.contains(item) ? 2 : 0
+                : !named.isEmpty() && choice.is(ItemTags.PLANKS) && !named.contains(item) && sawable(bag, item) ? 1 : 3);
+        choices.sort(Comparator.comparingInt(choice -> order.get(choice.getItem())));
         Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
@@ -349,6 +374,12 @@ public final class CompanionCrafting {
         return false;
     }
 
+    /** Whether the bag holds what one of the item's recipes starts from (a log, for planks). */
+    private boolean sawable(List<ItemStack> bag, Item item) {
+        return craftingFor(level, item).stream().anyMatch(holder -> holder.value().getIngredients().stream()
+                .anyMatch(ingredient -> bag.stream().anyMatch(stack -> !stack.isEmpty() && ingredient.test(stack))));
+    }
+
     /** «1 X на камнерезе» four times over reads as «4 X на камнерезе»: the same step in a row is said once with the counts added. */
     private static List<String> merged(List<String> steps) {
         List<String> result = new ArrayList<>();
@@ -365,7 +396,7 @@ public final class CompanionCrafting {
 
     /** At the stonecutter: one block in, the recipe's count out. Never costs more than the bench, often less (stairs). */
     private boolean cut(NonNullList<ItemStack> bag, Item target) {
-        for (var holder : cuttingFor(target)) {
+        for (var holder : recipes(level).cutting.getOrDefault(target, List.of())) {
             ItemStack output = holder.value().getResultItem(level.registryAccess());
             Ingredient ingredient = holder.value().getIngredients().getFirst();
             for (ItemStack option : ingredient.getItems()) {
@@ -394,17 +425,25 @@ public final class CompanionCrafting {
     }
 
     private static ItemStack takeMatching(List<ItemStack> bag, Ingredient ingredient, Item item) {
-        for (ItemStack stack : bag) if (!stack.isEmpty() && stack.is(item) && ingredient.test(stack)) return stack.split(1);
+        for (ItemStack stack : bag) if (plain(stack, item) && ingredient.test(stack)) return stack.split(1);
         return ItemStack.EMPTY;
     }
 
     private static boolean take(List<ItemStack> bag, Item item) {
-        for (ItemStack stack : bag) if (stack.is(item) && !stack.isEmpty()) { stack.shrink(1); return true; }
+        for (ItemStack stack : bag) if (plain(stack, item)) { stack.shrink(1); return true; }
         return false;
     }
 
     private static int count(List<ItemStack> bag, Item item) {
-        return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
+        return bag.stream().filter(stack -> plain(stack, item)).mapToInt(ItemStack::getCount).sum();
+    }
+
+    /**
+     * One of the item the craft may spend: an enchanted or named bow is not made into a dispenser, as the game's recipe book does not take it.
+     * A worn one is: that is what players put into dispensers.
+     */
+    private static boolean plain(ItemStack stack, Item item) {
+        return !stack.isEmpty() && stack.is(item) && !stack.isEnchanted() && !stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME);
     }
 
     private static boolean store(List<ItemStack> bag, ItemStack offered) {

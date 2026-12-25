@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.CompanionActivityOfferSession;
+import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -75,9 +76,11 @@ public final class CompanionActivityOffers {
         CompanionEntity owner = eligibleCompanion(player, companion);
         if (owner == null) return null;
         ServerLevel level = player.serverLevel();
+        var parked = CompanionParkHold.of(owner.batches().summaries());
         List<Offer> offers = new ArrayList<>(Kind.values().length);
         for (Kind kind : Kind.values()) {
-            if (kind == last) continue;
+            // The queue would hold such an errand until his smelt is collected, and by then the offer is out of date.
+            if (kind == last || CompanionParkHold.held(List.of(kind.action), parked)) continue;
             BlockPos target = switch (kind) {
                 case WATER -> marker(player, "колодец");
                 case HOME -> homeChest(player, owner);
@@ -92,17 +95,22 @@ public final class CompanionActivityOffers {
     private static CompanionEntity eligibleCompanion(ServerPlayer player, UUID companion) {
         if (player.getPersistentData().getBoolean(DISABLED)) return null;
         CompanionEntity owner = CompanionEvents.getOwnedCompanion(player);
-        if (owner == null || !owner.getUUID().equals(companion) || owner.level() != player.level()
+        return owner != null && owner.getUUID().equals(companion) && free(player, owner, PLAYER_RANGE) ? owner : null;
+    }
+
+    /** By the player within {@code range}, with nothing to do and nothing to mind: the help with a tree asks the same. */
+    static boolean free(ServerPlayer player, CompanionEntity owner, int range) {
+        if (owner.level() != player.level()
                 || !player.isAlive() || player.isSpectator() || player.isPassenger() || player.getHealth() <= 8 || player.hurtTime > 0
-                || player.isOnFire() || player.isInLava() || owner.distanceToSqr(player) > PLAYER_RANGE * PLAYER_RANGE
+                || player.isOnFire() || player.isInLava() || owner.distanceToSqr(player) > range * range
                 || !owner.isAlive() || owner.isSleeping() || owner.isPassenger() || !owner.canWorkNow()
                 || !owner.sociallySafe() || owner.fighting() || owner.getTarget() != null
                 || owner.hasActiveWorkOrder() || owner.isGatheringTask() || owner.isVisiblyBusy() || owner.isSelfRescuing()
                 || owner.waterFill.fetchingForItself() || owner.deathTrip.active() || owner.parked.hasRest() || owner.campfire.active()
                 || owner.isProtecting() || owner.autonomy().running() || owner.goals().outstanding() || CompanionAgenda.working(player))
-            return null;
+            return false;
         return player.serverLevel().getEntitiesOfClass(net.minecraft.world.entity.monster.Monster.class, player.getBoundingBox().inflate(12),
-                monster -> CompanionHostiles.observed(player, monster, 12)).isEmpty() ? owner : null;
+                monster -> CompanionHostiles.observed(player, monster, 12)).isEmpty();
     }
 
     private static boolean available(Kind kind, BlockPos target, ServerPlayer player, CompanionEntity owner) {

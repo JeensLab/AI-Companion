@@ -50,6 +50,7 @@ public final class AICompanionMod {
                     .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build("aicompanion:bobber"));
 
     public AICompanionMod(IEventBus modEventBus, ModContainer modContainer) {
+        CompanionConfigLog.guard();
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
@@ -58,6 +59,8 @@ public final class AICompanionMod {
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onPlayerLoggedIn);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onEntityJoin);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionPetBonds::onTarget);
+        NeoForge.EVENT_BUS.addListener(CompanionEvents::onClone);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onEntityLeave);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, CompanionEvents::onPetDeath);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onLivingDrops);
@@ -68,12 +71,17 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDragonArrows::onImpact);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockPlaced);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockBroken);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionChopHelp::onBlockBroken);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBoatCrossing::reserveBoatDrop);
         // A player took a stack of a fall: the place's manifest loses it before any walk sets out for it.
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDeathSpots::onPlayerPickup);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onServerStarted);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::registerCommands);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionGoOnMark::onCommand);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionSeat::registerCommand);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::joined);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::left);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::saved);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionServerPlanPort::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAgenda::tick);
@@ -90,6 +98,7 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::heard);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAttention::exploded);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::struck);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionInstantLines::blown);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionTntFlee::joined);
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStoppingEvent event) -> {
             dev.aicompanion.entity.CompanionChunks.stop();

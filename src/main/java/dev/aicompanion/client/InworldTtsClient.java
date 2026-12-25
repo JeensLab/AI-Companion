@@ -21,6 +21,7 @@ final class InworldTtsClient {
     private InworldTtsClient() { }
 
     static CompletableFuture<byte[]> synthesize(String line, String credential, String voiceId, String trace) {
+        if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject body = new JsonObject();
         body.addProperty("text", line);
         body.addProperty("voiceId", voiceId.isEmpty() ? "Ashley" : voiceId);
@@ -40,11 +41,14 @@ final class InworldTtsClient {
         return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     CompanionDiagnostics.event(trace, "http_result", "service", "inworld_tts", "status", response.statusCode());
-                    if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                        throw new IllegalStateException("Inworld TTS returned HTTP " + response.statusCode());
+                    CloudVoiceHint.requireVoice("Inworld", response.statusCode());
+                    try {
+                        JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject();
+                        return Base64.getDecoder().decode(result.get("audioContent").getAsString());
+                    } catch (RuntimeException broken) {
+                        // Gson quotes the whole body in its message, and this one is shown to the player.
+                        throw new IllegalStateException("Inworld вернул некорректное аудио.");
                     }
-                    JsonObject result = JsonParser.parseString(response.body()).getAsJsonObject();
-                    return Base64.getDecoder().decode(result.get("audioContent").getAsString());
                 });
     }
 }

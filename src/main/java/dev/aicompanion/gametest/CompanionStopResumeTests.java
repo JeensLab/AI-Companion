@@ -286,7 +286,7 @@ public final class CompanionStopResumeTests {
     }
 
     /** Every line he says over his head from now on. */
-    private static List<String> spoken(GameTestHelper h, CompanionEntity companion) {
+    static List<String> spoken(GameTestHelper h, CompanionEntity companion) {
         List<String> lines = new java.util.ArrayList<>();
         int[] serial = {companion.autonomyLineSerial()};
         h.onEachTick(() -> {
@@ -314,7 +314,7 @@ public final class CompanionStopResumeTests {
             String routed = CompanionLocalCommands.route(route[0], "Олег");
             h.assertTrue(route[1].equals(routed), "«" + route[0] + "» went to " + routed + ", not " + route[1]);
         }
-        for (String other : new String[] {"забери из печи", "не продолжай, что ты делал", "забери железо из сундука", "забери своё железо из сундука",
+        for (String other : new String[] {"забери из печи", "не продолжай, что ты делал", "не продолжай работу", "забери железо из сундука", "забери своё железо из сундука",
                 "забери свои слитки с земли", "забери своё"})
             h.assertTrue(!String.valueOf(CompanionLocalCommands.route(other, "Олег")).startsWith(collect) && !resume.equals(CompanionLocalCommands.route(other, "Олег")),
                     "«" + other + "» went to " + CompanionLocalCommands.route(other, "Олег"));

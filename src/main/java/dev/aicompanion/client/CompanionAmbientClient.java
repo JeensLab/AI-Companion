@@ -59,7 +59,7 @@ public final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -242,8 +242,17 @@ public final class CompanionAmbientClient {
             CompanionJokeFiles.reset(client.level != null);
         }
         if (client.level != null) CompanionJokeFiles.tick(jokes);
-        if (client.level == null || client.player == null || client.isPaused() || !OpenRouterConfig.AUTONOMOUS_SPEECH.get()) return;
+        if (client.level == null || client.player == null || client.isPaused()) return;
+        boolean talk = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
+        // With his own talk switched off only his proposal to leave is watched, twice a second: the speaker is looked for in the world, not every tick.
+        if (!talk && client.player.tickCount % 10 != 0) return;
         var speaker = CompanionVoiceAudio.speaker();
+        // His proposal to leave is kept for the player's yes whatever he said after it, and with his own talk switched off it is still shown and voiced.
+        boolean proposal = speaker != null && CompanionDangerAnswer.spoken(speaker.socialObservation(), speaker.socialTime());
+        if (!talk) {
+            if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
+            return;
+        }
         // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
         if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
                 && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }
@@ -293,7 +302,8 @@ public final class CompanionAmbientClient {
         } else if (!fresh || !conversation.takeObservation(current, now() - speaker.socialTime(), now(), safe, busy(), jitter())) {
             return;
         }
-        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), shortMurmurs); return; }
+        // A kept urgent line is not the line of this serial: it confirms nothing.
+        if (CompanionConversation.isLine(observation)) { sayLine(speaker, CompanionConversation.stripLine(observation), urgent ? 0 : current, shortMurmurs); return; }
         pending = true;
         Object capturedWorld = world; UUID capturedCompanion = companion;
         long activity = conversation.revision(); boolean wasUrgent = urgent;
@@ -333,7 +343,7 @@ public final class CompanionAmbientClient {
         CompanionChatScreen.warning(text, trace);
     }
     /** His ready remark, taken like any remark on an event, said as it is: no model request. */
-    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, boolean shortMurmurs) {
+    private static void sayLine(dev.aicompanion.entity.CompanionEntity speaker, String text, int serial, boolean shortMurmurs) {
         var client = Minecraft.getInstance();
         String trace = dev.aicompanion.CompanionDiagnostics.newTrace();
         String rejection = conversation.rejection(conversation.revision(), text, true, false, false);
@@ -342,6 +352,16 @@ public final class CompanionAmbientClient {
         String murmur = delivery == Delivery.DROP ? null : CompanionConversation.fitMurmur(text, shortMurmurs);
         if (murmur == null) { discarded(trace, delivery == Delivery.DROP ? "not_heard" : "too_long", text, false); return; }
         CompanionChatScreen.instantLine(murmur, trace, delivery == Delivery.VOICE);
+        // A line the server counts as said only from here (a building first seen).
+        var server = client.getSingleplayerServer();
+        if (server == null) return;
+        var dimension = speaker.level().dimension();
+        UUID id = speaker.getUUID();
+        server.execute(() -> {
+            var level = server.getLevel(dimension);
+            if (level != null && level.getEntity(id) instanceof dev.aicompanion.entity.CompanionEntity there)
+                dev.aicompanion.entity.CompanionBuildingSight.heard(there, serial);
+        });
     }
     /** A dropped urgent remark waits for its one retry; an ordinary one is simply lost. */
     private static void discarded(String trace, String reason, String text, boolean urgent) {

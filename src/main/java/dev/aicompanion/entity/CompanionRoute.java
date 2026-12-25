@@ -32,6 +32,8 @@ public final class CompanionRoute {
     }
 
     private static final int PATIENCE = 160;
+    /** How long the short search may take to have the last word after the wide one: a few ticks' share of cells. */
+    private static final int LAST_WORD_TICKS = 20;
     static final String BUSY = "busy";
     /** Not even the short search ran (he is on a ladder or in a jump): neither a far goal nor no way is known. */
     static final String NOT_SEARCHED = "not searched";
@@ -54,6 +56,9 @@ public final class CompanionRoute {
     private record Wide(long at, boolean exact) { }
     private final Map<Set<BlockPos>, Wide> wideFailed = new HashMap<>();
     private long changesSeen;
+    /** The cells the wide search has just failed for while the short one was not asked, and when: the short one, asked after it, has the last word. */
+    private Set<BlockPos> lastWord;
+    private long lastWordAt;
 
     CompanionRoute(CompanionWork w) { this.w = w; }
 
@@ -97,6 +102,12 @@ public final class CompanionRoute {
             if (path == null && !wideGoing) return new Reach(Kind.NONE, null, null, 0, NOT_SEARCHED);
             // A goal that no wide search reaches is not searched wide again at once (a failed one costs a whole search): five seconds.
             long now = owner.level().getGameTime();
+            // Both have failed, one right after the other: that is the answer, even with a block changed in between. Asked again for it, they
+            // took turns with no answer ever where blocks change all the time (pistons at work, somebody digging).
+            if (!wideGoing && cells.equals(lastWord) && now - lastWordAt < LAST_WORD_TICKS) {
+                lastWord = null;
+                return new Reach(Kind.NONE, null, null, 0, "no route");
+            }
             // A block changed near him since: what failed then may not fail now.
             if (nav().changes() != changesSeen) { changesSeen = nav().changes(); wideFailed.clear(); }
             // Failed wide for these cells; for a set that holds them all too, if that search ran out of range (a group that failed has
@@ -113,7 +124,7 @@ public final class CompanionRoute {
                 if (wideFailed.size() > 256) wideFailed.clear();
                 wideFailed.put(Set.copyOf(cells), new Wide(now, nav.lastSearchExhausted()));
                 // It went on while the short one was not asked: the short one, from here and in the world as it is now, first.
-                if (wideGoing) return new Reach(Kind.NONE, null, null, 0, BUSY);
+                if (wideGoing) { lastWord = Set.copyOf(cells); lastWordAt = now; return new Reach(Kind.NONE, null, null, 0, BUSY); }
                 return new Reach(Kind.NONE, null, null, 0, "no route");
             }
             kind = Kind.FAR;
@@ -202,6 +213,9 @@ public final class CompanionRoute {
      * that cannot tell the two apart from the answer reads it before and after: changed means "not known yet, ask again next tick".
      */
     int busyAnswers() { return busyAnswers; }
+
+    /** The block updates the navigation has seen: a cached search answer dies with them. */
+    long changes() { return nav().changes(); }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 

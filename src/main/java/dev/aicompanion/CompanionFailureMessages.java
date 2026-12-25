@@ -4,15 +4,21 @@ import java.util.Locale;
 
 /** Spoken problems describe what matters to the player; engine receipts stay in the task journal. */
 public final class CompanionFailureMessages {
-    public enum Kind { BAG, WOOD, MATERIALS, LAVA, WATER, ROUTE, ORE, STONE, FOOD, PLACE, TIMEOUT, HANDOVER, DIMENSION, NOT_LOADED, NO_PATH, OTHER }
+    public enum Kind { BAG, WOOD, MATERIALS, LAVA, WATER, ROUTE, ORE, STONE, FOOD, PLACE, TIMEOUT, HANDOVER, DIMENSION, NOT_LOADED, NO_PATH, GATHER, OTHER }
     /** A quoted name in an engine line («Метка «дом»…»): the player's own word, which a short line may repeat. */
     private static final java.util.regex.Pattern QUOTED = java.util.regex.Pattern.compile("«([^»]{1,24})»");
+    /**
+     * «Собрал «Блок редстоуна»: 1 из 4, больше рядом нет.» — a gather that gave its part: what came, of what was asked, and why.
+     */
+    private static final java.util.regex.Pattern GATHERED = java.util.regex.Pattern.compile("(?iu)Собрал «([^»]{1,40})»: (\\d+) из (\\d+)(?:, ([^.]*))?\\.");
     /**
      * The walk note CompanionWork.finish appends after another order's own reason («Домой дойти не смог: нет пути.»,
      * «До места на 1, 64, 2 дойти не смог: нет пути.»): it tells of the walk home or to a station, not of the order.
      */
     private static final java.util.regex.Pattern TRIP_NOTE = java.util.regex.Pattern.compile(
             "(?iu)\\s+(?:Домой дойти не смог|До места на -?\\d+, -?\\d+, -?\\d+ дойти не смог): нет пути\\.$");
+    /** «Всё» cut short says how far it got: a count, not a reason (its «порций мяса» would read as a failed hunt). */
+    private static final java.util.regex.Pattern TALLY = java.util.regex.Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.");
     private CompanionFailureMessages() { }
     public static String primary(String report) {
         int stopped = report.lastIndexOf("План остановлен:");
@@ -28,10 +34,12 @@ public final class CompanionFailureMessages {
         return text.contains("рядом лава") || text.contains("над лавой") || text.contains("лавопад");
     }
     public static Kind kind(String report) {
-        String text = primary(report).toLowerCase(Locale.ROOT).replace('ё','е');
+        String text = TALLY.matcher(primary(report)).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
         if (text.contains("нет места") || text.contains("сумка заполнена") || text.contains("сумка забита")) return Kind.BAG;
         // Not there to do it at all: no walk of his own is at fault, so no excuse for one.
         if (text.contains("не загружен рядом") || text.contains("выгружен из мира")) return Kind.NOT_LOADED;
+        // His own line about where he is (CompanionAway) is said as it stands.
+        if (text.startsWith("я сейчас в другом измерении")) return Kind.DIMENSION;
         // A place he would have to walk to, in a world he cannot walk to: the world's own name in brackets is no word for
         // the player, and the furnace batch's line (no «пешком») keeps its own words.
         if (text.contains("в другом измерении") && text.contains("пешком")) return Kind.DIMENSION;
@@ -65,6 +73,8 @@ public final class CompanionFailureMessages {
         if (text.contains("мяса") || text.contains("животн") || text.contains("никого не добыл")) return Kind.FOOD;
         if (text.contains("поставить") || text.contains("место для") || text.contains("помех")) return Kind.PLACE;
         if (text.contains("тайм-аут") || text.contains("не успел")) return Kind.TIMEOUT;
+        // A gather that gave its part («Собрал «…»: 1 из 4, …»): the count it names is the answer, not a flat refusal.
+        if (GATHERED.matcher(primary(report)).find()) return Kind.GATHER;
         return Kind.OTHER;
     }
     /**
@@ -121,12 +131,23 @@ public final class CompanionFailureMessages {
             // A fish order without a rod: the shortage's own line («Удочки нет: рыбачить нечем.») is the answer.
             case OTHER -> primary(report).contains("Выпавшее не достал") ? "Руду сломал, но выпавшее не достал."
                     : primary(report).contains("Удочки нет") ? primary(report) : "С этим пока не справился.";
+            // A gather that gave its part («Собрал «…»: 1 из 4, …»): the count it names is the answer, not a flat refusal.
+            case GATHER -> gatheredLine(report);
         };
+    }
+
+    /** «Собрал «Блок редстоуна» 1 из 4 — больше рядом нет.»: what came, of what was asked, and why, as the engine said it. */
+    private static String gatheredLine(String report) {
+        var found = GATHERED.matcher(primary(report));
+        if (!found.find()) return "Собрал не всё, что просили.";
+        String why = found.group(4) == null || found.group(4).isBlank() ? "" : " — " + found.group(4).strip();
+        return "Собрал «" + found.group(1) + "» " + found.group(2) + " из " + found.group(3) + why + ".";
     }
 
     /** «Метка «дом» в другом измерении (world), пешком отсюда туда не дойти.»: the world's name in brackets is no word for the player. */
     private static String dimensionLine(String report) {
         String text = primary(report);
+        if (text.startsWith("Я сейчас в другом измерении")) return text;
         int at = text.indexOf("в другом измерении");
         String who = at > 0 ? text.substring(0, at).strip() : "";
         if (who.startsWith("Метка «")) return who + " в другом измерении — туда пешком не дойти.";

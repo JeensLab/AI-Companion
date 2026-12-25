@@ -37,6 +37,7 @@ final class CompanionEntityNbt {
         c.temporaryPillar.save(tag);
         c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
+        c.loot.patience.save(tag);
         c.work.save(tag);
         c.work.mine.save(tag);
         c.parked.save(tag);
@@ -59,10 +60,11 @@ final class CompanionEntityNbt {
         c.attention.save(tag);
         tag.putBoolean("Replant", c.replantSaplings());
         tag.putBoolean("RightTool", c.rightToolForBlock());
+        tag.putBoolean("BuildWay", c.buildWay());
         tag.putInt("DeathRecoveryAttempts", c.deathRecoveryAttempts());
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
-        c.social.save(tag);
+        c.social.save(tag); c.social.world.save(tag);
         c.errand.save(tag);
     }
 
@@ -97,6 +99,7 @@ final class CompanionEntityNbt {
         ContainerHelper.loadAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.load(tag);
         c.recovery.load(tag);
+        c.loot.patience.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
         c.setBoatRide(!tag.contains("BoatRide") || tag.getBoolean("BoatRide"));
         c.setBoatCrossing(!tag.contains("BoatCrossing") || tag.getBoolean("BoatCrossing"));
@@ -109,9 +112,10 @@ final class CompanionEntityNbt {
         c.attention.load(tag);
         c.setReplantSaplings(!tag.contains("Replant") || tag.getBoolean("Replant"));
         c.setRightToolForBlock(!tag.contains("RightTool") || tag.getBoolean("RightTool"));
+        c.setBuildWay(!tag.contains("BuildWay") || tag.getBoolean("BuildWay"));
         c.setDeathRecoveryLimits(tag.contains("DeathRecoveryAttempts") ? tag.getInt("DeathRecoveryAttempts") : 5,
                 tag.contains("DeathRecoveryDeaths") ? tag.getInt("DeathRecoveryDeaths") : 10); c.refreshPlaces();
-        c.social.load(tag);
+        c.social.load(tag); c.social.world.load(tag);
         c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, tag.getString("LastTaskResult"));
         c.refreshInventorySummary();
         if (c.protecting || c.roaming) c.following = false;
@@ -143,8 +147,7 @@ final class CompanionEntityNbt {
             c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);
             // The plan that polls the work's id is told the same: a world loaded in the middle of the errand's crossing, not another command.
             if (tag.getBoolean("WorkActive") && c.errand.lostInTransit()) {
-                c.work.completedId = tag.getLong("WorkSequence");
-                c.work.completedResult = CompanionActionResult.failed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT));
+                c.work.results.record(tag.getLong("WorkSequence"), CompanionActionResult.failed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT)));
             }
         }
         // His own harvest still lying round him (it carries his UUID) is picked up after the world is entered again, like a player
@@ -164,12 +167,13 @@ final class CompanionEntityNbt {
         c.sleep.load(tag);
     }
 
-    /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house and the chest. */
+    /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house, the pen, the foundations and the chest. */
     CompoundTag memory() {
         CompoundTag full = new CompoundTag(), memory = new CompoundTag();
         c.addAdditionalSaveData(full);
-        for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionAttention.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
-                "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+        for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionWorldTalk.KEY, CompanionAttention.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
+                "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "Foundations", "AnimalPen", "OwnShieldOff", "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+        for (String key : new String[]{CompanionBuildingSight.KEY, CompanionBuildingSight.SETTING}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
 
@@ -178,13 +182,14 @@ final class CompanionEntityNbt {
         if (memory.contains("SearchRadius")) c.setSearchRadius(memory.getInt("SearchRadius"));
         c.chunkLoading = !memory.contains("ChunkLoading") || memory.getBoolean("ChunkLoading");
         c.autonomousSpeech = !memory.contains("AutonomousSpeech") || memory.getBoolean("AutonomousSpeech");
+        c.ownShieldOff = memory.getBoolean("OwnShieldOff");
         c.attention.load(memory);
         c.deeds.load(memory); c.places.load(memory); c.traders().load(memory); c.refreshTraders(); c.work.load(memory); c.batches().load(memory); c.autonomy.load(memory); c.refreshPlaces();
         c.landmarks().load(memory);
         c.goals.load(memory);
-        c.social.inheritLines(memory);
+        c.social.inheritLines(memory); c.social.world.load(memory);
         // Only the record: the blocks the dead body held (HELD_KEY) were dropped by it, and are not part of the memory.
         c.work.mine.load(memory);
-        c.noteDeed("Вернулся к тебе после гибели. Вещи, что были при мне, остались там, где я погиб.", true);
+        c.noteDeed(memory.getBoolean(CompanionLost.KEY) ? "Пропал из мира вместе с вещами и вернулся к тебе без них." : "Вернулся к тебе после гибели.", true);
     }
 }

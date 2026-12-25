@@ -8,19 +8,25 @@ import net.minecraft.client.Minecraft;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.atomic.AtomicLong;
 
 /** Observable request queue; the server owns physical actions and results. */
 public final class CompanionActionExecutor {
     private static final CompanionParkLink link = new CompanionParkLink();
-    private static final AtomicLong planGeneration = new AtomicLong();
+    private static final CompanionPlanGenerations planGeneration = new CompanionPlanGenerations();
     private CompanionActionExecutor() { }
     public static long currentPlanGeneration() { return planGeneration.get(); }
+    /** See {@link CompanionPlanGenerations}: {@code asked} is the generation the message for the model was sent in. */
+    static boolean stands(long sent) { return planGeneration.stands(sent); }
+    static String dropped(long sent, boolean promised, String text) { return planGeneration.dropped(sent, promised, text); }
+    /** The moment a message to the model is sent at (CompanionPlanGenerations). */
+    static long messageSent() { return planGeneration.sent(); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
+    static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
     public static boolean cancelTask(long id) {
         var task = tasks().stream().filter(t -> t.id() == id).findFirst().orElse(null);
         if (!link.cancel(id)) return false;
+        CompanionGoOnMark.heard();
         if (task != null) for (var step : task.steps()) {
             if (!"build_house".equals(step.type())) continue;
             var site = Site.parse(step.item());
@@ -28,14 +34,16 @@ public final class CompanionActionExecutor {
         }
         return true;
     }
+    /** «Прервать дело»: a placed house is only paused, as by its board; the site is given up by «Отменить» alone. */
+    static void interruptTask(CompanionTaskQueue.View task) {
+        if (task.site() == null) { cancelTask(task.id()); return; }
+        CompanionGoOnMark.heard();
+        CompanionBuildSites.pause(task.site());
+    }
     /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
     static void stopBuild(Site site, boolean cancel) {
         for (var task : tasks()) {
-            if (task.steps().size() != 1) continue;
-            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
-                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
-            var step = task.steps().getFirst();
-            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (!task.open() || !site.equals(task.site())) continue;
             if (cancel) link.cancel(task.id());
             else link.pauseBuild(task.id());
             return;
@@ -60,7 +68,7 @@ public final class CompanionActionExecutor {
      */
     public static CompanionAskedPoint askedNow() {
         Minecraft client = Minecraft.getInstance();
-        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position());
+        return client.player == null || client.level == null ? null : CompanionAskedPoint.of(client.level.dimension(), client.player.position(), client.level.getGameTime());
     }
 
     /** {@code asked}: see {@link #askedNow()}. */
@@ -77,7 +85,8 @@ public final class CompanionActionExecutor {
         // reload must be known to the sound engine before the tune starts, so the switch is heard without pressing F3+T.
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
-        return ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked));
+        // The report is what the player hears: a step this plan had refused with his line (CompanionServerPlanPort) can be answered with a «да» from now (CompanionDangerAnswer).
+        return CompanionDangerAnswer.whenHeard(trace, ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
@@ -92,6 +101,12 @@ public final class CompanionActionExecutor {
         }));
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
+    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal goes beside the queue, so nothing waits for it. */
+    static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
+        var plan = execute(actions, repeat, generation, trace, asked);
+        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()))) planGeneration.taken(plan);
+        return plan;
+    }
 
     static synchronized CompanionTaskQueue.Task executeFoundation(CompanionFoundationOrder order) {
         var client = Minecraft.getInstance();
@@ -111,11 +126,23 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
+    static String interrupt(List<PlannedAction> actions, String trace, String reason) {
+        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason)));
+    }
+    /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
+    static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {
+        return link.interrupt(actions, () -> planGeneration.byModel(sent, actions, reason -> cancelPendingPlans(trace, reason)));
+    }
+
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static synchronized void cancelPendingPlans(String trace, String reason) {
-        if (reason.equals(CompanionLocalCommands.URGENT_ORDER)) link.markUrgent();
+        boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
+        if (urgent) link.markUrgent(call);
         planGeneration.incrementAndGet();
-        link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), reason.equals(CompanionLocalCommands.URGENT_ORDER));
+        CompanionDangerAnswer.orderCancelled(link.busy(), reason);
+        CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
+        link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), urgent);
         CompanionDiagnostics.event(trace, "plans_invalidated", "generation", planGeneration.get(), "reason", reason);
     }
 }
