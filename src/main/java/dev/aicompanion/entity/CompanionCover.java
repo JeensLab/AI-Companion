@@ -258,7 +258,8 @@ final class CompanionCover extends Goal {
         if (!cells.isEmpty()) return cells;
         // Beyond a wall there may be no way to them at all (a corridor): the step back is offered along with them.
         cells = hiddenAmong(level, from, eyes, standable, null);
-        cells.addAll(back(level, eyes, at, near));
+        // At rest after a retreat the shooter may be one he can walk to: with nothing to hide behind he goes for it (CompanionExpeditionFight.metAtRest).
+        if (!c.work.expedition.fight.resting()) cells.addAll(back(level, eyes, at, near));
         return cells;
     }
 
