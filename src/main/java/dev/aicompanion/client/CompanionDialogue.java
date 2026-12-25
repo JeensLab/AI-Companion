@@ -617,6 +617,11 @@ public final class CompanionDialogue {
         if (sorting && lower.contains("работа прервана")) return "Ладно, остановился." + (lower.contains("в сумке") ? " Часть вещей у меня в сумке." : "");
         if (lower.contains("отменён") || lower.contains("остановки")) return "Ладно, остановился.";
         int stoppedAt = report.lastIndexOf("План остановлен:");
+        // A haul whose way back failed: the things are home all the same, and both are said.
+        if (stoppedAt >= 0 && actions.stream().anyMatch(action -> "come".equals(action.type())) && actions.stream().anyMatch(action -> "home".equals(action.location()))) {
+            var stored = report.substring(0, stoppedAt).lines().filter(line -> line.startsWith("Сложил ")).findFirst();
+            if (stored.isPresent()) return stored.get().strip() + " А вернуться не вышло: " + dev.aicompanion.CompanionFailureMessages.primary(report.substring(stoppedAt));
+        }
         String last = stoppedAt >= 0 ? report.substring(stoppedAt) : report.substring(report.lastIndexOf('\n') + 1);
         // Smelting can finish even when someone else took part of the product. Keep the counts and that reason together.
         String lastLine = last.lines().findFirst().orElse("");

@@ -421,8 +421,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place guard "))
             return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
-            return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources", "auto",
-                    command.endsWith(" дом") && CompanionHaulCommands.on() ? "home" : "near_player"));
+            return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);

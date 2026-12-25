@@ -10,7 +10,9 @@ import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.function.BiConsumer;
 
 /**
  * Milestones of a long goal: conditions checked against {@link CompanionFacts}, each with a short plan of known actions that
@@ -129,6 +131,32 @@ public final class CompanionMilestones {
                 case TRIP, DRAGON -> { }
             }
             return signature;
+        }
+
+        /** What of the bag counts toward this milestone, for a haul home to leave with him; the material of pieces adds up. */
+        void counts(CompanionFacts facts, boolean fallback, Map<Item, Integer> into) {
+            BiConsumer<Item, Integer> least = (wanted, n) -> into.merge(wanted, n, Math::max);
+            switch (kind) {
+                case PIECE -> {
+                    Tier tier = effective(this.tier, fallback);
+                    if (satisfied(facts, fallback, List.of()) || carriedAtLeast(facts, piece, tier) > 0) return;
+                    into.merge(tier.material, piece.cost, Integer::sum);
+                    if (tier == Tier.IRON) into.merge(Items.RAW_IRON, piece.cost, Integer::sum);
+                    if (piece.slot == null) least.accept(Items.STICK, STICKS_MIN);
+                }
+                case STOCK -> least.accept(item, count);
+                case EXPEDITION -> { least.accept(item, count); least.accept(Items.TORCH, TORCHES_MIN); least.accept(Items.STICK, STICKS_MIN); }
+                case BOW -> {
+                    if (satisfied(facts, fallback, List.of())) return;
+                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
+                }
+                case PORTAL -> least.accept(Items.OBSIDIAN, 10);
+                case EYES -> {
+                    for (Item part : List.of(Items.ENDER_EYE, Items.ENDER_PEARL, Items.BLAZE_POWDER)) least.accept(part, count);
+                    least.accept(Items.BLAZE_ROD, count / 2);
+                }
+                case MATERIALS, FOOD, TRIP, PREY, DRAGON -> { }
+            }
         }
 
         /** Whether a batch of his own that cooks {@code output} is what this milestone waits for: it is not made again meanwhile. */

@@ -30,23 +30,142 @@ public final class CompanionHaulHomeTests {
     @GameTest(template = "empty", timeoutTicks = 10)
     public static void carryHomePhrasesNeedNoModel(GameTestHelper h) {
         for (String said : new String[] {"отнеси ресурсы домой", "отнеси всё домой", "Олег, отнеси добычу домой", "сложи всё дома",
-                "разгрузись дома", "отнеси домой всё это, пожалуйста", "унеси лут домой", "сходи домой разгрузись", "разложи вещи по домашним сундукам"})
+                "разгрузись дома", "отнеси домой всё это, пожалуйста", "унеси лут домой", "сходи домой разгрузись", "разложи вещи по домашним сундукам", "отнеси-ка ресурсы домой", "отнеси весь лут домой", "унеси весь хлам домой",
+                "отнеси ресурсы домой в сундук", "сложи ресурсы дома в сундук", "отнеси ресурсы домой и возвращайся", "сходи домой и сложи ресурсы", "а теперь отнеси всё домой",
+                "Олег, отнеси, пожалуйста, ресурсы домой", "отнеси эти ресурсы домой"})
             plan(h, said, "resources");
         plan(h, "отнеси камень домой", "stone");
         plan(h, "отнеси все бревна домой", "logs");
+        plan(h, "отнеси дрова домой", "logs");
+        plan(h, "отнеси железо домой", "iron");
+        plan(h, "отнеси алмазы домой", "minecraft:diamond");
         for (String said : new String[] {"не неси ресурсы домой", "отнеси ресурсы домой?", "Вася, отнеси всё домой", "отнеси всё домой и ложись спать",
-                "отнеси меня домой", "иди домой", "разгрузись", "сложи всё в сундук", "отнеси кирку домой"}) {
+                "отнеси меня домой", "иди домой", "разгрузись", "сложи всё в сундук", "отнеси кирку домой", "отнеси это домой", "положи это дома",
+                "отнеси мои вещи домой", "отнеси эти вещи домой", "отнеси всё и возвращайся домой"}) {
             String command = CompanionLocalCommands.route(said, "Олег");
             h.assertTrue(command == null || !command.endsWith(" home"), said + " → " + command);
         }
+        for (String name : new String[] {"дом", "старый дом"}) {
+            var store = CompanionLocalCommands.actions("companion place carry " + name).getLast();
+            h.assertTrue("near_player".equals(store.location()), name + " → " + store);
+        }
         h.succeed();
+    }
+
+    /** «Отнеси всё в старый дом» is the walk to that marker and the chest there, never a haul to the marker «дом». */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void anotherHouseIsNotTheHome(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container old = chest(h, STAND + 20, Z + 3), main = chest(h, STAND + 60, Z + 3);
+        var markers = dev.aicompanion.entity.CompanionMarkers.get(h.getLevel().getServer());
+        markers.add(c.getOwnerId(), "дом", h.getLevel().dimension(), h.absolutePos(cell(STAND + 60, Z)), 1);
+        markers.add(c.getOwnerId(), "старый дом", h.getLevel().dimension(), h.absolutePos(cell(STAND + 20, Z)), 2);
+        c.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        var link = link(h, c);
+        var said = link.submit(CompanionLocalCommands.actions("companion place carry старый дом"), "", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still on the way: " + c.getLastTaskResult());
+            h.assertTrue(count(old, Items.DIAMOND) == 5 && main.isEmpty(), "Old " + count(old, Items.DIAMOND) + ", main " + count(main, Items.DIAMOND) + ": " + said.join());
+            link.close();
+        });
+    }
+
+    /** What the long goal counts stays with him, and he says so; milk and snow buckets stay; a neighbour's chest 12 blocks off is not the home's. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void theGoalsThingsStayWithHim(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 6, Z));
+        Container own = chest(h, STAND + 9, Z), neighbour = chest(h, STAND + 6, Z - 11);
+        neighbour.setItem(0, new ItemStack(Items.FLINT, 1));
+        ItemStack[] bag = {new ItemStack(Items.OBSIDIAN, 14), new ItemStack(Items.ENDER_EYE, 12), new ItemStack(Items.WHITE_BED), new ItemStack(Items.BLAZE_ROD, 6),
+                new ItemStack(Items.FLINT, 5), new ItemStack(Items.MILK_BUCKET), new ItemStack(Items.POWDER_SNOW_BUCKET), new ItemStack(Items.OAK_SAPLING, 3)};
+        for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, "defeat_ender_dragon", 0);
+        h.assertTrue(goal.success(), goal.message());
+        order(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && count(own, Items.OAK_SAPLING) == 3, "Not stored: " + c.getLastTaskResult());
+            h.assertTrue(carried(c, Items.OBSIDIAN) == 10 && count(own, Items.OBSIDIAN) == 4, "Obsidian: " + c.getStoredItemsSummary());
+            for (Item kept : new Item[] {Items.ENDER_EYE, Items.WHITE_BED, Items.BLAZE_ROD, Items.FLINT, Items.MILK_BUCKET, Items.POWDER_SNOW_BUCKET})
+                h.assertTrue(carried(c, kept) > 0, "Stored " + kept + ": " + c.getStoredItemsSummary());
+            h.assertTrue(c.getLastTaskResult().contains("дома") && c.getLastTaskResult().contains("Нужное для цели"), c.getLastTaskResult());
+            h.assertTrue(count(neighbour, Items.FLINT) == 1 && count(neighbour, Items.OAK_SAPLING) == 0, "The neighbour's chest was filled");
+        });
+    }
+
+    /** What he crafted for the player and has not handed over does not go home. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void whatWasMadeForThePlayerStays(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 6, Z));
+        Container own = chest(h, STAND + 9, Z);
+        c.setItem(0, new ItemStack(Items.COAL, 1));
+        c.setItem(1, new ItemStack(Items.STICK, 1));
+        c.setItem(2, new ItemStack(Items.TORCH, 20));
+        var made = CompanionEvents.executeAction(owner(h, c), "craft_item", "minecraft:torch", 4, PlannedAction.FOR_PLAYER);
+        h.assertTrue(made.success(), made.message());
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(!c.isWorking() && carried(c, Items.TORCH) == 24, "Not made: " + c.getStoredItemsSummary()))
+                .thenExecute(() -> order(h, c))
+                .thenWaitUntil(() -> {
+                    h.assertTrue(!c.isWorking() && !own.isEmpty(), "Not stored: " + c.getLastTaskResult());
+                    h.assertTrue(carried(c, Items.TORCH) == 20 && count(own, Items.TORCH) == 4, "Torches: " + carried(c, Items.TORCH) + " " + c.getLastTaskResult());
+                }).thenSucceed();
+    }
+
+    /** The way back failed: the report says both that the things are home and why he did not come. */
+    @GameTest(template = "empty", timeoutTicks = 10)
+    public static void aFailedWayBackStillTellsOfTheStore(GameTestHelper h) {
+        String said = dev.aicompanion.client.CompanionDialogue.summarize(actions("отнеси всё домой"), "Сложил 5 предметов дома.\nПлан остановлен: Не могу к тебе пройти.");
+        h.assertTrue(said.contains("Сложил 5 предметов дома") && said.contains("Не могу к тебе пройти"), said);
+        h.succeed();
+    }
+
+    /** A double chest of the home held open by the player: everything gets in, once. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aDoubleChestOpenToThePlayerTakesTheLootOnce(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        nameHome(h, c, cell(STAND + 6, Z));
+        var state = Blocks.CHEST.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.FACING, net.minecraft.core.Direction.NORTH);
+        h.setBlock(cell(STAND + 9, Z), state.setValue(net.minecraft.world.level.block.ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.LEFT));
+        h.setBlock(cell(STAND + 10, Z), state.setValue(net.minecraft.world.level.block.ChestBlock.TYPE, net.minecraft.world.level.block.state.properties.ChestType.RIGHT));
+        Container left = (Container) h.getBlockEntity(cell(STAND + 9, Z)), right = (Container) h.getBlockEntity(cell(STAND + 10, Z));
+        for (int slot = 0; slot < 27; slot++) left.setItem(slot, new ItemStack(Items.DIRT, 64));
+        ServerPlayer player = owner(h, c);
+        player.openMenu(h.getBlockState(cell(STAND + 9, Z)).getMenuProvider(h.getLevel(), h.absolutePos(cell(STAND + 9, Z))));
+        c.setItem(0, new ItemStack(Items.DIAMOND, 7));
+        order(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking(), "Still busy: " + c.getLastTaskResult());
+            h.assertTrue(carried(c, Items.DIAMOND) == 0 && count(left, Items.DIAMOND) + count(right, Items.DIAMOND) == 7,
+                    "Diamonds: " + carried(c, Items.DIAMOND) + " carried, " + (count(left, Items.DIAMOND) + count(right, Items.DIAMOND)) + " stored. " + c.getLastTaskResult());
+        });
+    }
+
+    /** Killed on the way: the loot falls with him, and nothing of it reaches the chest or is there twice. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void deathOnTheWayLosesAndDoublesNothing(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container stone = chest(h, HOME - 3, Z);
+        nameHome(h, c, cell(HOME, Z));
+        c.setItem(0, new ItemStack(Items.DIAMOND, 7));
+        order(h, c);
+        h.startSequence().thenIdle(30).thenExecute(() -> {
+            h.assertTrue(c.isWorking(), "Not on the way: " + c.getLastTaskResult());
+            c.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        }).thenIdle(200).thenExecute(() -> {
+            int lying = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, c.getBoundingBox().inflate(64), drop -> drop.getItem().is(Items.DIAMOND))
+                    .stream().mapToInt(drop -> drop.getItem().getCount()).sum();
+            var revived = CompanionEvents.getOwnedCompanion(owner(h, c));
+            int held = revived == null || revived == c ? 0 : carried(revived, Items.DIAMOND);
+            h.assertTrue(lying + held + count(stone, Items.DIAMOND) == 7, "lying " + lying + ", held " + held + ", stored " + count(stone, Items.DIAMOND));
+        }).thenSucceed();
     }
 
     /** The whole order from 40 blocks off: home by groups, the kit and a stock stay, a chest away from home is left alone, and back. */
     @GameTest(template = "large_search", timeoutTicks = 2400)
     public static void lootGoesToTheChestsOfTheHomeAndHeComesBack(GameTestHelper h) {
         CompanionEntity c = setup(h);
-        Container logs = chest(h, HOME + 14, Z), stone = chest(h, HOME - 3, Z), foreign = chest(h, STAND + 2, Z + 3);
+        Container logs = chest(h, HOME + 6, Z), stone = chest(h, HOME - 3, Z), foreign = chest(h, STAND + 2, Z + 3);
         logs.setItem(0, new ItemStack(Items.OAK_LOG, 1));
         stone.setItem(0, new ItemStack(Items.COBBLESTONE, 1));
         nameHome(h, c, cell(HOME, Z));
