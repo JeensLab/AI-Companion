@@ -164,7 +164,7 @@ final class CompanionLoot {
             if (before == 0) { releaseSampleDrop(id); continue; }
             // What fell out of the dead player is kept apart for him, as the loose pickup does.
             if (item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)) owner.playersThings.keep(offered);
-            else owner.storeLoot(offered);
+            else owner.storeInCompanionInventory(offered);
             int moved = before - offered.getCount();
             if (moved == 0) continue;
             if (item.getItem().is(ItemTags.LOGS)) collectedLogs += moved;
@@ -239,7 +239,7 @@ final class CompanionLoot {
             ItemStack offered = item.getItem().copy();
             int before = offered.getCount();
             if (item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)) owner.playersThings.keep(offered);
-            else owner.storeLoot(offered);
+            else owner.storeInCompanionInventory(offered);
             int moved = before - offered.getCount();
             if (moved == 0) continue;
             if (item.getPersistentData().hasUUID(CompanionBag.BELONGINGS)

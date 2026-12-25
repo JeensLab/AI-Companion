@@ -38,7 +38,7 @@ import java.util.Map;
  * one goes down. The game names the place at the first throw; he walks as one who learns it by the second. He does not dig down.
  *
  * «Веди к адской крепости» (item «fortress», CompanionSites): no line, points nearer to the place are walked to; where no way comes nearer, a
- * way round to one side or the other first.
+ * way round to one side or the other first. «Веди к порталу» (item «portal») is the same walk to the portal he remembers.
  */
 public final class CompanionCourse {
     public static final int MAX_BLOCKS = 500;
@@ -397,7 +397,11 @@ public final class CompanionCourse {
     void tick(ServerLevel level) {
         var owner = w.owner;
         // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
-        if (CompanionAway.playerElsewhere(owner)) { w.finish(false, "Мы в разных местах. Остановился."); return; }
+        if (CompanionAway.playerElsewhere(owner)) {
+            if (sites.wentThrough()) w.finish(true, "Ты прошёл первым.");
+            else w.finish(false, "Мы в разных местах. Остановился.");
+            return;
+        }
         long now = level.getGameTime();
         if (sites.active() && sites.tick(level)) return;
         double along = along(owner.getX(), owner.getZ());
@@ -406,7 +410,8 @@ public final class CompanionCourse {
         if (goal != null && eyeTick(level, now, along)) return;
         if (blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
         if (now - began >= LIMIT_SECONDS * 20L) {
-            if (goal != null || sites.active()) w.finish(false, "Идём к крепости уже двадцать минут, остановился передохнуть. Скажи «веди к крепости» — пойдём дальше.");
+            String to = sites.active() ? sites.site.to : "к крепости";
+            if (goal != null || sites.active()) w.finish(false, "Идём " + to + " уже двадцать минут, остановился передохнуть. Скажи «веди " + to + "» — пойдём дальше.");
             else w.finish(true, "Идём на " + heading.name + " уже двадцать минут, остановился передохнуть.");
             return;
         }
@@ -440,7 +445,7 @@ public final class CompanionCourse {
                         + "Поторопи его: ещё полминуты, и дальше без него не пойду.", "Ну ты идёшь? Жду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
-            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут."); return; }
+            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }
             lastAdvance = now;
             return;
         }
