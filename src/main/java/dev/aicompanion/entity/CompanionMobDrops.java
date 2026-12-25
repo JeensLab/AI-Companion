@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
@@ -11,6 +12,7 @@ import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.entity.SpawnerBlockEntity;
 import net.minecraft.world.level.storage.loot.LootParams;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParamSets;
 import net.minecraft.world.level.storage.loot.parameters.LootContextParams;
@@ -32,7 +34,8 @@ import java.util.UUID;
  * ball), from the game's own loot tables (the player 12.11: he should get everything a player gets). The monsters of that kind
  * within his search radius are fought one after another, their drops picked up, until the bag holds as many as ordered. By this
  * order he strikes first at a spider or an enderman he otherwise leaves alone. With none about he says so before anything starts:
- * he does not wait for the night nor go down a cave for them.
+ * he does not wait for the night nor go down a cave for them. By a spawner of theirs in his sight he waits for its next ones: a wave
+ * of blazes is two or three, a rod falls from every second. Badly hurt, he steps out to eat and comes back (CompanionHunting.retreat).
  *
  * Only what falls often enough to count on (a witch's odds and ends are not), his kill being his player's (CompanionKillCredit:
  * a spider's eye, a blaze's rod); on land; never a named mob (somebody's), a piglin (the whole group rises), a ghast or
@@ -58,6 +61,8 @@ final class CompanionMobDrops {
      * with his breath short after the one before, was passed over on the way back (CompanionBreath, some 340 ticks).
      */
     static final int SWIM_STALL = 2 * STALL;
+    /** How near a spawner is looked for (as near as a player keeps it going), how often, how long he waits by one: it rests forty seconds at most. */
+    private static final int SPAWNER_NEAR = 16, SPAWNER_LOOK = 20, SPAWNER_WAIT = 60 * 20;
     // ponytail: built once for a server; a data pack reloaded in a running world keeps the old tables until the world is reopened.
     private static WeakReference<MinecraftServer> builtFor = new WeakReference<>(null);
     private static Map<Item, List<EntityType<?>>> sources = Map.of();
@@ -75,6 +80,12 @@ final class CompanionMobDrops {
     private double best;
     private float health;
     private long since;
+    /** The spawner of such monsters he has seen on this order, when he last looked for one, the ticks he has waited by it with nobody to fight. */
+    private BlockPos spawner;
+    private long looked;
+    private int waited;
+    /** Where he stood when he chose the last one, and that spot once he has stepped out of the fight to eat: from where he ate nobody may be in sight. */
+    private BlockPos chosenAt, back;
 
     CompanionMobDrops(CompanionWork w) { this.w = w; }
 
@@ -133,9 +144,25 @@ final class CompanionMobDrops {
         return sources(level, item).stream().map(type -> type.getDescription().getString()).distinct().toList();
     }
 
-    /** Whether a monster that drops the item is within his search radius where he may fight it. */
+    /** Whether a monster that drops the item is within his search radius where he may fight it, or a spawner of them is in his sight. */
     static boolean near(CompanionEntity c, ServerLevel level, Item item) {
-        return !targets(c, level, sources(level, item), Set.of(), Set.of()).isEmpty();
+        return !targets(c, level, sources(level, item), Set.of(), Set.of()).isEmpty() || level.dimension() != Level.END && spawner(c, level, sources(level, item)) != null;
+    }
+
+    /** A spawner of one of the kinds that he sees from where he is. */
+    private static BlockPos spawner(CompanionEntity c, ServerLevel level, List<EntityType<?>> kinds) {
+        BlockPos at = c.blockPosition();
+        for (int x = at.getX() - SPAWNER_NEAR >> 4; x <= at.getX() + SPAWNER_NEAR >> 4; x++) for (int z = at.getZ() - SPAWNER_NEAR >> 4; z <= at.getZ() + SPAWNER_NEAR >> 4; z++) {
+            var chunk = level.getChunkSource().getChunkNow(x, z);
+            if (chunk == null) continue;
+            for (var block : chunk.getBlockEntities().values()) {
+                BlockPos pos = block.getBlockPos();
+                if (!(block instanceof SpawnerBlockEntity cage) || !pos.closerThan(at, SPAWNER_NEAR)) continue;
+                var inside = cage.getSpawner().getOrCreateDisplayEntity(level, pos);
+                if (inside != null && kinds.contains(inside.getType()) && CompanionPlacement.seesBlock(c, c.getEyePosition(), pos)) return pos;
+            }
+        }
+        return null;
     }
 
     /**
@@ -209,11 +236,14 @@ final class CompanionMobDrops {
         Item asked = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
         kinds = asked == null || !(c.level() instanceof ServerLevel level) || level.dimension() == Level.END ? List.of() : sources(level, asked);
         if (kinds.isEmpty()) return CompanionActionResult.failed("Такое я с монстров не добываю: " + id + ".");
-        if (c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH) return CompanionActionResult.blocked("Я ранен: в бой за «" + new ItemStack(asked).getHoverName().getString() + "» сейчас не пойду. Поем — тогда.");
+        if (spent()) return CompanionActionResult.blocked("Я ранен: в бой за «" + new ItemStack(asked).getHoverName().getString() + "» сейчас не пойду. Поем — тогда.");
         item = asked; wanted = count; before = w.items.countCarried(item);
-        passed.clear(); chased = null;
+        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null;
         return null;
     }
+
+    /** Hurt, and nothing to eat: he does not go on striking first. What comes for him he still meets, as always. */
+    private boolean spent() { return c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && c.eatTicks == 0 && !CompanionEating.hasMeal(c); }
 
     private String name() { return new ItemStack(item).getHoverName().getString(); }
 
@@ -222,13 +252,17 @@ final class CompanionMobDrops {
     void tick(ServerLevel level) {
         int got = got();
         if (got >= wanted) { end(CompanionActionResult.ok("Добыл: «" + name() + "», " + got + " шт.")); return; }
-        // Hurt, he does not go on striking first: what comes for him he still meets, as always.
-        if (c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH) { end(CompanionActionResult.blocked("Меня сильно побили, дальше в бой не лезу. Добыл «" + name() + "»: " + got + " из " + wanted + ".")); return; }
+        if (spent()) { end(CompanionActionResult.blocked("Меня сильно побили, дальше в бой не лезу. Добыл «" + name() + "»: " + got + " из " + wanted + ".")); return; }
+        List<Mob> alive = targets(c, level, kinds, passed, w.huntTargets);
+        if (w.hunting.retreat(level, alive)) { back = chosenAt; return; }
         // What has fallen is picked up before the next one is struck: one pearl ordered is one enderman.
         if (c.hasPendingLoot()) { c.setTarget(null); return; }
         if (!w.items.canStore(List.of(new ItemStack(item)))) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + (got == 0 ? "" : " Добыл " + got + " из " + wanted + "."))); return; }
-        List<Mob> alive = targets(c, level, kinds, passed, w.huntTargets);
+        if (spawner == null && level.getGameTime() - looked >= SPAWNER_LOOK) { looked = level.getGameTime(); spawner = spawner(c, level, kinds); }
         if (alive.isEmpty()) {
+            if (back != null && w.route.follow(back, 2) == CompanionTravel.Step.WALKING) { c.workStatus("Поел, возвращаюсь за «" + name() + "»."); return; }
+            if (back != null) { back = null; c.travel().reset(); }
+            if (waitsBySpawner(level, got)) return;
             String rest = passed.isEmpty() ? "больше рядом не с кого" : "до остальных не добрался";
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
             if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "."));
@@ -236,6 +270,7 @@ final class CompanionMobDrops {
             else end(CompanionActionResult.blocked(passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог."));
             return;
         }
+        waited = 0; chosenAt = c.blockPosition(); back = null;
         Mob target = alive.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElseThrow();
         // Those he keeps from (a shooter there is no way to) come last.
         if (c.waterBucket.shooters.keptFrom(target)) target = alive.stream().filter(mob -> !c.waterBucket.shooters.keptFrom(mob)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(target);
@@ -250,6 +285,21 @@ final class CompanionMobDrops {
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
 
+    /** By the spawner he waits for its next ones, near enough to meet them as they come out. False without one. */
+    private boolean waitsBySpawner(ServerLevel level, int got) {
+        if (spawner == null || !(level.getBlockEntity(spawner) instanceof SpawnerBlockEntity)) { spawner = null; return false; }
+        String sum = " Добыл «" + name() + "»: " + got + " из " + wanted + ".";
+        if (++waited > SPAWNER_WAIT) {
+            var player = c.getOwnerPlayer();
+            end(CompanionActionResult.blocked("Минуту жду у спавнера, никто не вылезает." + (player == null || !player.blockPosition().closerThan(spawner, SPAWNER_NEAR)
+                    ? " Он работает, только пока ты сам рядом с ним." : "") + sum));
+            return true;
+        }
+        c.workStatus("Жду у спавнера, пока вылезут новые." + sum);
+        if (w.route.follow(spawner, 3) != CompanionTravel.Step.WALKING) c.travel().reset();
+        return true;
+    }
+
     /**
      * Every tick, also while the melee goal has taken the legs (as CompanionHunting.watchChase for game): a monster he gets no
      * nearer to and lands no blow on for {@link #STALL} ticks (up a tree, behind a fence), or one gone from where he may fight it
@@ -258,9 +308,10 @@ final class CompanionMobDrops {
     void watch() {
         if (w.job != CompanionWork.Job.HUNT || w.phase != CompanionWork.Phase.DROPS || !(c.level() instanceof ServerLevel level)) return;
         // One he has killed is not one he failed to get to.
+        if (c.getTarget() instanceof Mob foe && kinds.contains(foe.getType())) waited = 0;
         if (!(c.getTarget() instanceof Mob mob) || !mob.isAlive() || !w.huntTargets.contains(mob.getUUID())) { chased = null; return; }
         // Hurt in the middle of it: he lets go, and the work says so when its turn comes.
-        if (c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH) { c.setTarget(null); return; }
+        if (w.hunting.retreats() || spent()) { c.setTarget(null); return; }
         long now = level.getGameTime();
         double distance = c.distanceToSqr(mob);
         if (!mob.getUUID().equals(chased) || distance + .5 < best || mob.getHealth() < health) { chased = mob.getUUID(); best = distance; health = mob.getHealth(); since = now; }
@@ -279,9 +330,8 @@ final class CompanionMobDrops {
             else c.getMoveControl().setWantedPosition(c.getX(), c.getY(), c.getZ(), 1);
         }
         // Out of his search radius across, as it is looked for (around): a cod down by the floor of the sea is farther from his eyes.
-        int radius = c.getSearchRadius();
-        double dx = mob.getX() - c.getX(), dz = mob.getZ() - c.getZ();
-        boolean gone = !fought(c, kinds, mob) || dx * dx + dz * dz > radius * radius;
+        // By the same square, a step wider: one chosen in its corner is not passed over the same tick.
+        boolean gone = !fought(c, kinds, mob) || Math.max(Math.abs(mob.getX() - c.getX()), Math.abs(mob.getZ() - c.getZ())) > c.getSearchRadius() + 2;
         if (now - since <= (swims(mob) && c.isInWater() ? SWIM_STALL : STALL) && !gone) return;
         passed.add(mob.getUUID()); chased = null;
         c.setTarget(null);

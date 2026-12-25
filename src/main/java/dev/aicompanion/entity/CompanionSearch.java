@@ -129,6 +129,8 @@ final class CompanionSearch {
 
     boolean complete() { return complete; }
     boolean limited() { return limited; }
+    /** The flames it was turned away from (CompanionNodeEvaluator.malusAt). */
+    it.unimi.dsi.fastutil.longs.LongSet flames() { return eval.flames; }
 
     /** A search from where the (prepared) evaluator has him, or null if he has no cell to stand in; {@code plugs}: blocks he may lay into lava; {@code digging}: what he may dig (null: nothing). */
     static CompanionSearch create(CompanionNodeEvaluator eval, Mob mob, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {

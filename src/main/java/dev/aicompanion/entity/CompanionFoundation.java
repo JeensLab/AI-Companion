@@ -254,9 +254,7 @@ public final class CompanionFoundation {
         work.deadline = level.getGameTime() + 20L * 600;
         work.requestedItem = "";
         work.requestedCount = 0;
-        work.stallTicks = 0;
-        work.stallAnchor = null;
-        work.stallSeen.clear();
+        work.progress.reset();
         plan = candidate;
         headroom = room;
         use(survey);
@@ -373,7 +371,7 @@ public final class CompanionFoundation {
         }
         owner.workStatus("Жду, пока освободится место для блока на " + where + ".");
         // Neither standing idle nor worth a look over the whole layer every tick.
-        work.stallTicks = 0;
+        work.progress.waiting();
         work.cooldown = 20;
     }
 

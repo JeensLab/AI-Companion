@@ -18,6 +18,8 @@ final class CompanionHandOver {
     private long legsTask = -1;
     /** The walk in legs went at least one leg in this order since it was last reset. */
     private boolean legsWalked;
+    /** Where the player stands whom the legs found no way to, while it is not known yet whether there is none ({@link CompanionRoute#noWay}). */
+    private BlockPos asked;
     /** Near by the legs' measure but not yet within reach and sight: the last short step to the player's feet is being walked. */
     private boolean closing;
     /** What was in his right hand when the hand-over began: with «всё» it stays his, whatever the way took out instead. */
@@ -165,6 +167,15 @@ final class CompanionHandOver {
             return;
         }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
+        // Dead and not yet back: nobody would take it up. He stands and holds it until the player is alive; CompanionWorkWay.stalled bounds the wait.
+        if (!player.isAlive()) {
+            if (w.owner.travel().goal() != null) w.owner.travel().reset();
+            w.owner.getNavigation().stop();
+            w.owner.movementIntent(null);
+            w.orderProgressPosition = null;
+            w.owner.workStatus("Жду, пока ты вернёшься.");
+            return;
+        }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
         if (w.owner.distanceToSqr(player) > 3.2 * 3.2 || !w.owner.hasLineOfSight(player)) {
@@ -185,7 +196,10 @@ final class CompanionHandOver {
             closing = false;
             boolean elsewhere = legsFailedAt == null || !legsFailedAt.closerThan(w.owner.blockPosition(), 3);
             if ((walking || elsewhere) && (w.owner.onGround() || w.owner.isInWater())) {
-                var step = w.route.follow(player.blockPosition(), 3);
+                // Asked on without new legs: their searches took the ticks' cells from the answer, and where blocks change nearby it came after
+                // the self-rescue had begun to pile blocks up to a player on a pillar.
+                var step = legsWalked && player.blockPosition().equals(asked) ? CompanionTravel.Step.FAILED : w.route.follow(player.blockPosition(), 3);
+                asked = null;
                 if (step == CompanionTravel.Step.WALKING) { legsWalked = true; if (!w.owner.travel().searchOnly()) w.orderProgressPosition = null; w.owner.workStatus("Несу тебе вещи."); return; }
                 w.owner.travel().reset();
                 w.owner.movementIntent(player.blockPosition());
@@ -211,7 +225,7 @@ final class CompanionHandOver {
                 // a closed wall).
                 if (step == CompanionTravel.Step.FAILED && walked) {
                     Boolean none = w.route.noWay(player.blockPosition());
-                    if (none == null) { legsWalked = true; return; }
+                    if (none == null) { legsWalked = true; asked = player.blockPosition(); return; }
                     if (climb.startWhenStuck(player, none)) return;
                     w.finish(false, (none ? "Не могу к тебе пройти, вещи остались у меня."
                             : "Не смог к тебе подойти: застрял на " + w.owner.blockPosition().toShortString() + ". Вещи остались у меня.") + climb.whyText());
