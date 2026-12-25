@@ -72,6 +72,8 @@ public final class CompanionPlaceSpeech {
     private static final Pattern RIDE = Pattern.compile("(?U)^(?:отвези|отвезите|отвезти)(?:\\s+\\p{L}+){0,2}?\\s+(?:меня|нас)\\b");
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
+    /** «Пошли в ад», «идём к дракону», «пойдём в пещеру»: with no marker named so it is the place the game has, never a name to ask about. */
+    private static final Pattern GAME_PLACE = Pattern.compile("(?U)(?:ада?|аду|кра[йяю]|энда?|энду|нижн\\p{L}* мир\\p{L}*|(?:эндер )?дракон\\p{L}*|шахт\\p{L}*|пещер\\p{L}*)(?: \\p{L}+)?");
     /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
     private static final Pattern WITH_ME = Pattern.compile("(?U)\\b(?:со|за)\\s+мной\\b");
     /** «Отнеси вещи в сундук», «отнеси железо в печь»: a block that takes things, not an unknown marker. */
@@ -237,6 +239,8 @@ public final class CompanionPlaceSpeech {
         if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
+        // The model's: it tells «пошли в ад» of the road from the word of a cross player.
+        if (kind == Kind.GO && GAME_PLACE.matcher(String.join(" ", words)).matches()) return Result.model();
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
         return words.size() > NAME_WORDS ? Result.model() : new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
     }
