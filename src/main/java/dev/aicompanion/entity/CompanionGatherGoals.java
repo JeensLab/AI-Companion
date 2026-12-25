@@ -65,6 +65,8 @@ final class CompanionGatherGoals {
         private boolean treeRefusedNoRoute;
         /** The whole-tree question is still being searched: not yet «no trees». */
         private boolean treeSearching;
+        /** A log was passed over since the last one chosen: the bag has no room for its kind ({@link #fits}). */
+        private boolean noRoom;
         /** Logs of a tree asked about at once: the trunk's foot and what rises from it, not a crown of five hundred. */
         private static final int TREE_SAMPLE = 32;
         /** Trunks no walk reached from where he stood: not compared on foot again during this request. */
@@ -109,7 +111,7 @@ final class CompanionGatherGoals {
             }
             taskVersion = c.woodTaskVersion;
             resumeAfterCleanup = false;
-            accessIssue = "";
+            accessIssue = ""; noRoom = false;
             noLogsTicks = 0;
             elapsedTicks = 0;
             gathered = Math.max(0, c.requestedLogs - c.logsRemaining);
@@ -166,6 +168,7 @@ final class CompanionGatherGoals {
                 c.woodBreaking.reset();
                 if (target != null) currentTreeLogs.remove(target);
                 target = selectNextLog();
+                if (target != null) noRoom = false;
                 approachPath = null;
                 pathFailTicks = 0;
                 lastProgressTick = targetStartedTick = c.tickCount; farUntil = 0;
@@ -177,6 +180,7 @@ final class CompanionGatherGoals {
                 if (treeSearching) return;
                 // The tree is down and its drops are in the bag: its stumps get their saplings before the next tree or the report.
                 if (c.replant.tick()) return;
+                if (noRoom && c.logsRemaining > 0 && heldByFoes.isEmpty()) { finish(CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (c.logsRemaining == 0 && currentTreeLogs.isEmpty()) {
                     String accessNote = unreachableLogs.isEmpty() ? "Текущее дерево закончил." : "До части брёвен не удалось добраться, поэтому оставил их.";
                     finish("Закончил сбор: срубил " + gathered + " брёвен (цель была " + c.requestedLogs + "). "
@@ -217,7 +221,8 @@ final class CompanionGatherGoals {
                 // axe's for the trunk (a leaf comes down in one tick with them, six with whatever he holds).
                 c.takeToolForBlock(c.level().getBlockState(leaves));
                 if (c.woodBreaking.tick((ServerLevel)c.level(), leaves)) {
-                    c.gathering.mineLog(leaves); c.woodBreaking.reset();
+                    // It is only in the way: with no room for a leaf cut by the shears it stays on the ground.
+                    c.gathering.mineLog(leaves, false); c.woodBreaking.reset();
                 }
                 return;
             }
@@ -390,7 +395,7 @@ final class CompanionGatherGoals {
             letGoOfHeld();
             if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
             List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
-                    && !c.autonomy.chopHelp.players(candidate) && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()))
+                    && !c.autonomy.chopHelp.players(candidate) && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()) && fits(candidate))
                     .sorted(Comparator.comparingDouble(candidate -> candidate.distSqr(c.blockPosition()) + Math.max(0, candidate.getY() - c.getY()) * 4))
                     .limit(64).toList();
             // Marathon 23.10, «берег»: the trees were looked for once, from the mainland; on the island the two farther ones were beyond
@@ -424,10 +429,16 @@ final class CompanionGatherGoals {
             if (walk == null || !walk.found()) { walkTried.addAll(group); return nearest.get(0); }
             return walk.block();
         }
+        /** Whether the bag has room for this log: without it the log would be chopped to the last crack and left standing. */
+        private boolean fits(BlockPos log) {
+            boolean fits = c.gathering.hasRoomFor(c.level().getBlockState(log));
+            noRoom |= !fits;
+            return fits;
+        }
         /** Keep working on the connected tree after the requested minimum is reached. */
         private BlockPos selectNextLog() {
             currentTreeLogs.removeIf(pos -> unreachableLogs.contains(pos) || c.autonomy.chopHelp.players(pos) || !c.level().hasChunkAt(pos)
-                    || !c.level().getBlockState(pos).is(logBlocks()));
+                    || !c.level().getBlockState(pos).is(logBlocks()) || !fits(pos));
             treeSearching = false;
             if (treeRefusedNoRoute && !currentTreeLogs.isEmpty()) {
                 // On a ledge over a cliff each log of each tree was refused one by one, ninety seconds of it.
