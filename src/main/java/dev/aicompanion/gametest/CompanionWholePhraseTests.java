@@ -47,10 +47,10 @@ public final class CompanionWholePhraseTests {
     @GameTest(template = "empty")
     public static void intoThePortalIsAnOrderToGoInNotAMarker(GameTestHelper h) {
         List<String> none = List.of(), well = List.of("колодец");
-        for (String said : List.of("иди в портал, зайди в портал", "иди в портал", "иди в этот портал", "Олег, зайди в незер")) {
+        for (String said : List.of("иди в портал, зайди в портал", "иди в портал", "иди в этот портал", "Олег, зайди в незер", "иди в край")) {
             var place = CompanionPlaceSpeech.parse(said, "Олег", none, true);
             h.assertTrue(place.question() == null, "Asked about a marker: " + said + " → " + place.question());
-            h.assertValueEqual(CompanionLocalCommands.route(said, "Олег", none, true), "companion enter_portal", said);
+            h.assertValueEqual(CompanionLocalCommands.route(said, "Олег", none, true), "companion enter_portal" + (said.endsWith("незер") ? " nether" : said.endsWith("край") ? " end" : ""), said);
         }
         h.assertValueEqual(CompanionLocalCommands.route("иди к колодцу", "Олег", well, true), "companion place go колодец", "marker");
         h.assertTrue(CompanionPlaceSpeech.parse("иди к колодцу", "Олег", none, true).question() != null, "An unknown marker is no longer asked about");
