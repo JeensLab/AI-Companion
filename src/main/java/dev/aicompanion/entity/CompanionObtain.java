@@ -614,7 +614,6 @@ public final class CompanionObtain {
     /** A block that makes the item by the game's own recipe: the block and how much of the item one of it makes. */
     record Storage(Item block, int yield) { }
 
-
     /** Whether the wood a craft chain asks for is really about him (the chain otherwise only promises a tree). */
     private boolean woodAbout() {
         if (grows == null) return true;
@@ -635,10 +634,6 @@ public final class CompanionObtain {
                 && (!CompanionPickable.shoveled(level, item) || hasShovel() || need("minecraft:wooden_shovel", 1, depth + 1)) && addSplit("gather_block", key, count, 64);
     }
 
-
-
-
-
     /** The recipe index is built once a plan, and only when two things are to be put in order. */
     boolean namesWood(String key) {
         if (key.startsWith("#")) return false;
@@ -658,7 +653,6 @@ public final class CompanionObtain {
     CompanionObsidian.Loose lying(Item item) {
         return loose == null ? CompanionObsidian.Loose.NONE : loosened.computeIfAbsent(item, loose);
     }
-
 
     /** A blade for the fight is his: carried, or made earlier in this plan. */
     boolean armed() {
@@ -684,7 +678,6 @@ public final class CompanionObtain {
         all.addAll(CompanionPickable.identity(level, item));
         return !all.isEmpty() && all.stream().allMatch(CompanionPickable.Source::silk);
     }
-
 
     /** A tool of the kind carried or made earlier in this plan, by the game's tag as elsewhere: a pickaxe of another mod is one too. */
     boolean hasTool(TagKey<Item> kind) {
