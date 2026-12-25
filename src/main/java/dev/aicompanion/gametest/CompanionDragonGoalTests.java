@@ -230,6 +230,8 @@ public final class CompanionDragonGoalTests {
     private static void box(ServerLevel nether, BlockPos base) {
         var chunk = new ChunkPos(base);
         nether.setChunkForced(chunk.x, chunk.z, true);
+        // The test world outlives the run, and the fortress of the last one with it.
+        nether.getChunkAt(base).setAllStarts(java.util.Map.of()); nether.getChunkAt(base).setAllReferences(java.util.Map.of());
         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y <= 9; y++) {
             boolean shell = x == 0 || x == 15 || z == 0 || z == 15 || y == 0 || y == 9;
             nether.setBlockAndUpdate(base.offset(x, y, z), (shell ? Blocks.BEDROCK : Blocks.AIR).defaultBlockState());
