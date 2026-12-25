@@ -30,8 +30,9 @@ final class CompanionAgendaWaits {
         boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
-            // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
-            if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
+            // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends
+            // with them. Only the diamond goal has them to hand over: in a gear goal they are its own material, and it stops like any other.
+            if (goal.playbook().equals("find_diamonds") && CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
             CompanionAgenda.block(data, owner, goal, c, penned ? "нет еды, а животные рядом заперты в загоне. Открой калитку или принеси еды, и я пойду вниз."
                     : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
             return true;

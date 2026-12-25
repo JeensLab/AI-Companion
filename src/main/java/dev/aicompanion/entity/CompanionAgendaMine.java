@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import dev.aicompanion.entity.CompanionMilestones.Tier;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
@@ -44,11 +45,25 @@ final class CompanionAgendaMine {
     static boolean gear(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.tier() == Tier.DIAMOND; }
 
     /**
-     * A mine that will not do: the gear is made of iron from here on. A kit that failed before the way down is no refusal of the mine, and the
-     * diamond goal has nothing else to make: both stop the goal, and «продолжай» tries again.
+     * Counts a mine step that left the milestone unmet; true once there were too many. For gear it is the trips in a row without a diamond that
+     * count: its twenty-nine take more steps than one. The diamond goal keeps counting every step, as before.
+     */
+    static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
+        int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
+        // The second number of a mine step's progress is the diamonds in the bag as it began (Milestone.progress).
+        if (gear(milestone) && before != null && facts.carried(Items.DIAMOND) > before.get(1)) steps[0] = 0;
+        else steps[0]++;
+        return steps[0] >= CompanionAgenda.MAX_MINE_STEPS;
+    }
+
+    /**
+     * A mine that will not do: its stop is final, or the trips are used up, and the gear is made of iron from here on. Anything else may pass
+     * (no place for an entrance right here, nothing to dig with, a kit that failed before the way down), and the diamond goal has nothing else
+     * to make: the goal stops and says why, and «продолжай» tries again.
      */
     static void giveUp(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone milestone, CompanionPlanRunner.Outcome outcome, String why) {
-        if (!gear(milestone) || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
+        boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
+        if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
             CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }
@@ -56,6 +71,8 @@ final class CompanionAgendaMine {
         goal.counter(milestone.key())[1] = 0;
         // The refusal of this mine is spent on the diamonds: the iron looked for next is not stopped by it.
         c.mineSite().stopForgotten();
+        // Iron is looked for by sight, and nothing is in sight from a tunnel: up his own stairs first (nothing to do on the surface).
+        goal.ascendForWood = true;
         data.setDirty();
         c.autonomySay("Алмазов добыть не вышло: " + goal.reason + " Сделаю снаряжение из железа.");
     }

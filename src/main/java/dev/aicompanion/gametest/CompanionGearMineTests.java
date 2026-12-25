@@ -23,7 +23,7 @@ import static dev.aicompanion.gametest.CompanionDiamondGoalTests.*;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionGearMineTests {
-    private static final int TIMEOUT = 24000, ROCK_DEPTH = GROUND - 6;
+    private static final int TIMEOUT = 24000, SHORT = 3000, ROCK_DEPTH = GROUND - 6;
 
     private CompanionGearMineTests() { }
 
@@ -31,6 +31,11 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hint") public static void afterHint(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_hungry") public static void afterHungry(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_hungry_diamond") public static void afterHungryDiamond(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_cap") public static void afterCap(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_paved") public static void afterPaved(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_below") public static void afterBelow(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_iron") public static void afterIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
@@ -101,6 +106,77 @@ public final class CompanionGearMineTests {
             if (now == null || !now.isAlive()) return;
             if (!died[0] && c.mineSite().opened() > 3) { died[0] = true; c.kill(); return; }
             if (died[0] && count(now, Items.DIAMOND_PICKAXE) == 1) h.succeed();
+        });
+    }
+
+    /** No food and no game: the gear goal stops and asks for food. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_hungry", timeoutTicks = SHORT + 100)
+    public static void noFoodStopsTheGearGoalAndAsks(GameTestHelper h) { hungry(h, 0); }
+
+    /** A diamond in the bag is no reason to hand anything over: a gear goal has nobody to give it to and stops the same way. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_hungry_diamond", timeoutTicks = SHORT + 100)
+    public static void noFoodWithADiamondStopsTheGearGoalToo(GameTestHelper h) { hungry(h, 1); }
+
+    /** The step that would be the last allowed brings diamonds: the trips without any are counted anew. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_cap", timeoutTicks = TIMEOUT)
+    public static void aStepThatBringsDiamondsIsNotTheLast(GameTestHelper h) {
+        mountain(h, true);
+        CompanionEntity c = miner(h, new ItemStack(Items.DIAMOND_PICKAXE));
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        int[] seen = {0};
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time | " + report(h, r)));
+        h.onEachTick(() -> {
+            var goal = goal(h, r);
+            int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
+            if (count(c, Items.DIAMOND) > 0) seen[0]++;
+            if (seen[0] < 2) steps[0] = CompanionAgenda.MAX_MINE_STEPS - 1;
+            h.assertTrue(!goal.fallback(), "Iron with diamonds coming | " + report(h, r));
+            if (seen[0] > 0 && steps[0] < CompanionAgenda.MAX_MINE_STEPS - 1) h.succeed();
+        });
+    }
+
+    /** A paved yard has no place for an entrance: the goal stops and says so, and keeps to its diamonds. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_paved", timeoutTicks = SHORT + 100)
+    public static void noPlaceForTheEntranceStopsTheGoalAndKeepsTheDiamonds(GameTestHelper h) {
+        mountain(h, false);
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.OAK_PLANKS);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE));
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        h.runAtTickTime(SHORT, () -> h.fail("Out of time | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(!goal(h, r).fallback(), "Iron for good after a passing refusal | " + report(h, r));
+            if (state(h, r) == CompanionAgenda.State.BLOCKED) h.succeed();
+        });
+    }
+
+    /** The mine gives up deep down: the iron is looked for on the surface, not from the tunnel. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_below", timeoutTicks = TIMEOUT)
+    public static void aMineGivenUpDeepDownIsLeftForTheIron(GameTestHelper h) {
+        mountain(h, false);
+        for (int x = CENTER + 4; x < CENTER + 8; x++) for (int z = CENTER - 6; z < CENTER + 6; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.IRON_ORE);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.COAL, 32));
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        goal(h, r).counter(CompanionAgenda.MINE_STEPS)[0] = CompanionAgenda.MAX_MINE_STEPS - 1;
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "Blocked at y=" + rel(h, c.blockPosition()).getY() + " | " + report(h, r));
+            if (goal(h, r).fallback() && rel(h, c.blockPosition()).getY() > GROUND || state(h, r) == CompanionAgenda.State.COMPLETED) h.succeed();
+        });
+    }
+
+    private static void hungry(GameTestHelper h, int diamonds) {
+        mountain(h, false);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE));
+        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(Items.BREAD)) c.setItem(i, diamonds == 0 ? ItemStack.EMPTY : new ItemStack(Items.DIAMOND, diamonds));
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        h.runAtTickTime(SHORT, () -> h.fail("The goal goes round without food | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (state(h, r) == CompanionAgenda.State.BLOCKED) h.succeed();
         });
     }
 
