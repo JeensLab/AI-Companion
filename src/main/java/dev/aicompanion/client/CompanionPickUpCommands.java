@@ -136,6 +136,11 @@ public final class CompanionPickUpCommands {
                 + "Что из этого он имел в виду? Ответь только одним id из списка, без пояснений и без другого текста.";
     }
 
+    /** «Курица (2), Гнилая плоть (1)»: what lies here, in the names the game shows the player. */
+    static String lying(List<CompanionPickUp.Drop> drops) {
+        return String.join(", ", drops.stream().map(drop -> drop.name() + " (" + drop.count() + ")").toList());
+    }
+
     /** The action for the model's answer: only a drop of the list, or null when it named none of them. */
     public static PlannedAction chosen(Ask ask, List<CompanionPickUp.Drop> drops, String answer) {
         if (answer == null || answer.isBlank()) return null;
@@ -237,6 +242,12 @@ public final class CompanionPickUpCommands {
     /** A routed phrase that is no pickup ends the «ещё» window: the next «ещё» belongs to the model. */
     public static void forget() {
         lastPickUp = null;
+    }
+
+    /** A look at a part of a phrase, which no one has ordered yet: the «ещё» window stays as it was. */
+    static <T> T keeping(java.util.function.Supplier<T> look) {
+        String item = lastPickUp;
+        try { return look.get(); } finally { lastPickUp = item; }
     }
 
     /**
