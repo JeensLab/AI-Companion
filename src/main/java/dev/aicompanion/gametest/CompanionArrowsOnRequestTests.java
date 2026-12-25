@@ -83,6 +83,40 @@ public final class CompanionArrowsOnRequestTests {
         });
     }
 
+    /** «Принеси 100 стрел» with 128 in the bag: the split order counts the bag and hands over a hundred (review). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aHundredArrowsFromTheBagAreHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.ARROW, 64));
+        c.setItem(1, new ItemStack(Items.ARROW, 64));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:arrow\",\"count\":100},{\"action\":\"give_items\",\"item\":\"minecraft:arrow\",\"count\":100}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 100 && count(c, Items.ARROW) == 28,
+                    "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 16 стрел и 3 хлеба» with 64 and 10 in the bag: two hand-overs behind two obtains both count the bag (review). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void arrowsAndBreadFromTheBagAreBothHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.ARROW, 64));
+        c.setItem(1, new ItemStack(Items.BREAD, 10));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:arrow\",\"count\":16},{\"action\":\"obtain_item\",\"item\":\"minecraft:bread\",\"count\":3},{\"action\":\"give_items\",\"item\":\"minecraft:arrow\",\"count\":16},{\"action\":\"give_items\",\"item\":\"minecraft:bread\",\"count\":3}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && atPlayer(h, owner, Items.BREAD) == 3
+                    && count(c, Items.ARROW) == 48 && count(c, Items.BREAD) == 7,
+                    "At the player arrows " + atPlayer(h, owner, Items.ARROW) + ", bread " + atPlayer(h, owner, Items.BREAD)
+                            + "; his arrows " + count(c, Items.ARROW) + ", bread " + count(c, Items.BREAD) + ": " + future.join().report());
+        });
+    }
+
     /** «Принеси 3 хлеба» with ten in the bag: the hand-over takes three from the bag, not three new loaves (review 2). */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void threeBreadFromTheBagAreHandedOver(GameTestHelper h) {

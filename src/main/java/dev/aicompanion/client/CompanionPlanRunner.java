@@ -226,10 +226,10 @@ public final class CompanionPlanRunner {
                     && run.lastObtain.item().equals(action.item());
             // «Принеси N стрел» (obtain_item + give_items того же предмета): the bag he already has answers, as before;
             // «добудь ещё» without the hand-over counts only what it brings. The own-block fallback stays for direct orders.
-            boolean givesNext = index + 1 < run.plan.size() && "give_items".equals(run.plan.get(index + 1).type())
-                    && action.item() != null && action.item().equals(run.plan.get(index + 1).item());
-            boolean directOrder = run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains();
-            boolean requested = givesNext ? false
+            boolean givesLater = givesSameItemLater(run, index, action);
+            boolean directOrder = first ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains() : run.obtainDirect;
+            if (first) run.obtainDirect = directOrder;
+            boolean requested = givesLater ? false
                     : continuing ? !run.obtainTotal
                     : first ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
                     : !run.obtainTotal;
@@ -448,6 +448,16 @@ public final class CompanionPlanRunner {
         });
     }
 
+    /** Whether a later step of this plan hands over this very item: «принеси» counts the bag it already has, whatever the split. */
+    private static boolean givesSameItemLater(Run run, int index, PlannedAction obtain) {
+        if (obtain.item() == null) return false;
+        for (int at = index + 1; at < run.plan.size(); at++) {
+            PlannedAction step = run.plan.get(at);
+            if ("give_items".equals(step.type()) && obtain.item().equals(step.item())) return true;
+        }
+        return false;
+    }
+
     private static boolean wholeSmelt(PlannedAction step) {
         return "smelt_items".equals(step.type()) && step.count() == PlannedAction.WHOLE_STOCK;
     }
@@ -587,7 +597,7 @@ public final class CompanionPlanRunner {
         run.before = null;
         PlannedAction obtain = run.obtain;
         String item = obtain.item();
-        boolean directOrder = run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains();
+        boolean directOrder = run.obtainDirect;
         return port.expand(obtain, !run.obtainTotal, directOrder).thenCompose(expansion -> port.carried(item).thenCompose(have -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
@@ -773,6 +783,7 @@ public final class CompanionPlanRunner {
         PlannedAction obtain;
         /** Whether the running obtain counts the whole bag (a shortage insert, a craft turned into «get», a long goal's top-up). */
         boolean obtainTotal, obtainTotalPending;
+        boolean obtainDirect;
         /** The obtain_item root whose chain just finished: a split order's cumulative next step continues its count. */
         PlannedAction lastObtain;
         /** How many of the obtain item were in the bag when the running chain was last planned: progress is the bag, not the step list. */
