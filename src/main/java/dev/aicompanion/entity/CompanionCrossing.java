@@ -83,6 +83,8 @@ final class CompanionCrossing {
 
     void tick(ServerLevel level) {
         if (course.along() >= best + NEARER) { best = course.along(); tries = 0; }
+        // Going for a drop, his legs are the pickup's: a way asked anew now stopped them, and each such stop counted against the bridge.
+        if (stage != Stage.DIG && course.w.owner.loot.chaseTarget() != null && course.w.owner.loot.chases()) { still(level); return; }
         switch (stage) {
             case SEARCH -> look(level);
             case DIG -> dig(level);
@@ -116,7 +118,8 @@ final class CompanionCrossing {
             Path back = nav.search(Set.of(shore), 0);
             if (back != null && back != CompanionNavigation.BUSY) nav.moveTo(back, 1);
         }
-        if (stage == Stage.SHORE && now - driven > BESIEGED) stop("гаст не даёт положить мост.");
+        // No ghast held him there: the way back is what failed, and it is asked from where he is.
+        if (stage == Stage.SHORE && now - driven > BESIEGED) { if (seen == 0) search(level); else stop("гаст не даёт положить мост."); }
         return stage == Stage.SHORE;
     }
 
@@ -172,6 +175,7 @@ final class CompanionCrossing {
     private void digFirst(ServerLevel level, int wanted, int have) {
         stage = Stage.DIG;
         aim = wanted;
+        shore = course.w.owner.blockPosition();
         carried = seenPlugs = have;
         course.w.owner.getNavigation().stop();
         course.w.owner.workStatus("Дальше лава, на мост не хватает блоков. Накопаю ещё " + (wanted - have) + ".");
@@ -189,7 +193,8 @@ final class CompanionCrossing {
         quarry.stop();
         // Whatever it brought, the way is counted anew with it; nothing at all, and no more is dug on this walk.
         dry = now <= carried;
-        search(level);
+        // Back to where the way was found from: the digging led him into its own tunnels and pits, and from there there may be none.
+        stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
     }
 
     private void walk(ServerLevel level) {
