@@ -102,7 +102,14 @@ public final class CompanionFullBagGoalTests {
     public static void whatThePlayerOrderedIsNotThrownOut(GameTestHelper h) {
         CompanionEntity c = spawn(h);
         logBag(c);
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BONE)) c.setItem(slot, ItemStack.EMPTY);
+        // The bones will land before the rotten flesh: by the order of the cells they would be thrown out first.
+        int flesh = -1, bone = -1;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            if (c.getItem(slot).is(Items.ROTTEN_FLESH)) flesh = slot;
+            if (c.getItem(slot).is(Items.BONE)) bone = slot;
+        }
+        c.setItem(bone, c.getItem(flesh));
+        c.setItem(flesh, ItemStack.EMPTY);
         var at = h.absolutePos(new BlockPos(11, 1, 8));
         var bones = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .2, at.getZ() + .5, new ItemStack(Items.BONE, 2), 0, 0, 0);
         bones.getPersistentData().putBoolean("aicompanion:junk", true);
