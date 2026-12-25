@@ -282,7 +282,7 @@ public final class CompanionDialogue {
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
-                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
+                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
@@ -346,6 +346,12 @@ public final class CompanionDialogue {
         }
         if (storeAt >= 0) parts.set(storeAt, "сложить в сундук " + String.join(", ", stored));
         return String.join(", ", parts);
+    }
+
+    /** «кирку» for a kind of thing, «Каменная кирка» in quotes for one thing. */
+    private static String gift(String item) {
+        String kind = dev.aicompanion.entity.CompanionGiftKind.accusative(item);
+        return kind != null ? kind : "«" + itemName(item) + "»";
     }
 
     public static String itemName(String id) {
@@ -644,6 +650,10 @@ public final class CompanionDialogue {
                 String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
                 return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
             }
+            // «Погоди, доделаю …» names the work that turned the order away: the lines below would say «не нашёл камня» while he digs it.
+            if (failure.startsWith("Погоди, ")) return speakable(failure);
+            // A hand-over with nothing to give is said as it is: «нет дерева» below reads as a felling that found no tree.
+            if (!actions.isEmpty() && "give_items".equals(actions.getLast().type()) && (failure.startsWith("У меня нет ") || failure.startsWith("Лишнего "))) return speakable(failure);
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
             if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
@@ -778,7 +788,7 @@ public final class CompanionDialogue {
         var hunt = HUNTED.matcher(last);
         boolean hunted = hunt.find();
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type())) && (hunted || last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED))) {
-            String why = last.contains("детёныш") ? "остальные — детёныши"
+            String why = last.contains(dev.aicompanion.entity.CompanionGame.PENNED) ? "остальные в загоне. Открой калитку, если их можно брать" : last.contains("детёныш") ? "остальные — детёныши"
                     : last.contains("чьи-то") ? "остальные чьи-то, с именем или на поводке" : last.contains("не нашёл пути") ? "до остальных не добраться" : "больше рядом не нашёл";
             return hunted ? "Добыл только " + hunt.group(1) + " — " + why + "." : "Никого не добыл — " + why + ".";
         }

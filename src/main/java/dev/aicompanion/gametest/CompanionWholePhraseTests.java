@@ -5,6 +5,7 @@ import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.client.CompanionBlockOrder;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlaceSpeech;
+import dev.aicompanion.client.CompanionWorkCommands;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -13,8 +14,10 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /** A direct command is the whole order, not a word inside a longer phrase (#259): the stream's phrases go to the model. */
@@ -88,6 +91,94 @@ public final class CompanionWholePhraseTests {
             h.assertTrue(route == null, "Not the model's: " + said + " → " + route);
         }
         h.succeed();
+    }
+
+    /** «Исследуй» and «обследуй» hold «следуй» inside: a cave to look at is no «за мной». */
+    @GameTest(template = "empty")
+    public static void exploringIsNotFollowing(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"исследуй пещеру", null}, {"Олег, обследуй шахту", null}, {"Исследуй всё вокруг", null}, {"не исследуй пещеру", null}, {"преследуй его", null},
+                {"следуй за мной", "companion follow"}, {"Олег, следуйте за мной по пещере", "companion follow"}, {"последуй за мной", "companion follow"}});
+        h.succeed();
+    }
+
+    /** With the guitar away a word of cheer is no request for a tune: the work goes on. With it out, or with the music named, it is one. */
+    @GameTest(template = "empty")
+    public static void aWordOfCheerIsNoTuneWithoutTheGuitar(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Копай бодрее!", null}, {"С тобой веселее!", null}, {"Вдвоём веселее", null}, {"Ещё одну", null}, {"давай ещё одну", null}, {"бодрее!", null},
+                // «Играть» and «игра» are the game, and the music may be named in praise.
+                {"С тобой играть веселее!", null}, {"Вдвоём играть веселее", null}, {"Играть стало веселее", null}, {"копай бодрее, игра ждёт", null},
+                {"В майнкрафт вдвоём веселее", null}, {"с тобой поиграть веселее", null}, {"копай быстрее, я хочу поиграть", null}, {"дай спокойно поиграть", null},
+                {"поиграй с нами, так веселее", null}, {"давай поиграем во что-нибудь повеселее", null}, {"с музыкой веселее", null}, {"у костра веселее!", null},
+                {"сыграй повеселее", "companion campfire happier"}, {"сгырай повеселее", "companion campfire happier"}, {"играй погрустнее", "companion campfire sadder"},
+                {"играй веселее", "companion campfire happier"}, {"можешь сыграть повеселее?", "companion campfire happier"}, {"можешь что-нибудь поиграть?", "companion campfire"},
+                {"посидим у костра, так веселее", "companion campfire happier"}, {"песню повеселее", "companion campfire happier"},
+                {"самую грустную песню", "companion campfire saddest"}, {"ещё песню", "companion campfire next"},
+                {"давай другую мелодию", "companion campfire next"}, {"посидим у костра", "companion campfire"},
+                {"включи майнкрафт", "companion campfire vanilla"}, {"сыграй", "companion campfire"}});
+        assertRoutes(h, true, new String[][]{
+                {"повеселее", "companion campfire happier"}, {"нет есть грустнее", "companion campfire sadder"},
+                {"самую грустную", "companion campfire saddest"}, {"ещё одну", "companion campfire next"}, {"другую", "companion campfire next"}});
+        h.succeed();
+    }
+
+    /** «Пока не скажу стоп» says when the order ends, not that it ends now; a «стоп» outside those words still stops. */
+    @GameTest(template = "empty")
+    public static void untilISayStopIsNoStop(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Копай камень, пока не скажу стоп", null}, {"Копай, пока я не скажу «стоп»", null}, {"руби деревья, пока я тебе не скажу остановись", null},
+                {"копай, пока не скажу стой", null}, {"иди за мной, пока не скажу стоп", "companion follow"},
+                {"защищай меня, пока не скажу стоп", "companion guard"}, {"веди на север, пока не скажу стоп", "companion work walk_heading 0 north"},
+                {"стоп", "companion stop"}, {"Олег, стоп!", "companion stop"}, {"всё, остановись", "companion stop"},
+                {"Стоп! Копай камень, пока не скажу стоп", "companion stop"}, {"копай, пока не скажу. Стоп!", "companion stop"},
+                {"остановись, пока не скажу копать", "companion stop"}});
+        h.succeed();
+    }
+
+    /** «Положи топор» is «stop chopping» while no place for the axe is named. */
+    @GameTest(template = "empty")
+    public static void theAxeIntoAChestIsNoStop(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Положи топор в сундук", null}, {"Положи топор мне в сундук, он мне нужен", null}, {"положи топор, пожалуйста, в сундук", null},
+                {"положи топоры в сундук", null}, {"положи топор рядом со мной", null},
+                {"положи топор", "companion stop"}, {"Олег, положи топор, хватит", "companion stop"}, {"положи топор, на нас напали!", "companion stop"}});
+        h.succeed();
+    }
+
+    /** «Займись делом» with an order beside it is that order: it does not switch his own deeds on and lose the coal. */
+    @GameTest(template = "empty")
+    public static void anOrderBesideHisOwnDeedsIsNotLost(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Займись делом, накопай угля", null}, {"Олег, хватит стоять, займись делом: принеси дров", null}, {"займись делом и построй дом", null},
+                {"накопай угля, займись делом", null}, {"займись делом, сходи в шахту за железом", null}, {"хватит копать, займись делом: принеси дров", null},
+                {"займись делом", "companion autonomy on"}, {"иди займись делом", "companion autonomy on"}, {"займись пока чем-нибудь", "companion autonomy on"},
+                {"делай что хочешь", "companion autonomy on"}, {"делай что хочешь, только не копай под домом", "companion autonomy on"},
+                {"займись делом, сделай что-нибудь полезное", "companion autonomy on"}});
+        h.succeed();
+    }
+
+    /** «Что добыть и сколько?» is asked back only of a bare «добудь ресурсы»: a purpose, a question, a second order or a «стоп» is not lost in it. */
+    @GameTest(template = "empty")
+    public static void resourcesForAPurposeAreNotAskedBack(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        for (String said : List.of("добудь ресурсы для железной брони", "Собери ресурсы на портал в Незер", "Сколько надо собрать ресурсов на маяк?",
+                "Собери ресурсы и сложи в сундук", "Стоп, не добывай больше ресурсы", "не добывай ресурсы", "собери ещё", "добудь 5 камня"))
+            if (CompanionWorkCommands.asksToCollectWithoutItem(said, "Олег")) wrong.add(said);
+        for (String said : List.of("добудь ресурсы", "Олег, собери мне ещё ресурсов, пожалуйста", "ну накопай каких-нибудь ресурсов", "надо собрать ресурсы", "собери!"))
+            if (!CompanionWorkCommands.asksToCollectWithoutItem(said, "Олег") || CompanionLocalCommands.route(said, "Олег") != null) wrong.add(said);
+        h.assertTrue(wrong.isEmpty(), "Asked back wrongly, or not asked: " + wrong);
+        h.succeed();
+    }
+
+    /** Rows of {phrase, command}, null for the model; every row that went elsewhere is named. */
+    private static void assertRoutes(GameTestHelper h, boolean guitarOut, String[][] table) {
+        List<String> wrong = new ArrayList<>();
+        for (String[] row : table) {
+            String route = CompanionLocalCommands.route(row[0], "Олег", guitarOut);
+            if (!Objects.equals(route, row[1])) wrong.add(row[0] + " → " + route);
+        }
+        h.assertTrue(wrong.isEmpty(), "Wrong routes: " + wrong);
     }
 
     /** Every direct command of the router still fires on its normal phrasing, and on the clear order shapes around it. */

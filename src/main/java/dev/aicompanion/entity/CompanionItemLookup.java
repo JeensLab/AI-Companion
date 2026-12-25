@@ -204,7 +204,7 @@ public final class CompanionItemLookup {
      * One word in two of its forms: a common stem («меча», «мечей»), the vowel that runs away before the last consonant left out
      * («палок» and «палка», «вёдер» and «ведро»). No looser: by the consonants alone «кирка» was «Крюк» and «маска» «Миска».
      */
-    private static boolean sameWord(String one, String other) {
+    static boolean sameWord(String one, String other) {
         for (String form : shortStems(one)) for (String of : shortStems(other))
             if (form.equals(of) || withoutRunaway(form).equals(withoutRunaway(of))) return true;
         return false;

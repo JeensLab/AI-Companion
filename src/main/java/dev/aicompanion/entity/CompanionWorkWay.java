@@ -61,7 +61,7 @@ final class CompanionWorkWay {
      * counters and no new status. Waiting at a loaded furnace is checked by its product instead.
      */
     static boolean stalled(CompanionWork w) {
-        if (w.phase == Phase.COOK || w.phase == Phase.PET || w.awaitingHouse() != null || w.building() != null && w.building().waitingForRoom()) { w.stallTicks = 0; return false; }
+        if (w.phase == Phase.COOK || w.phase == Phase.PET || w.awaitingHouse() != null || w.activeHouse() != null && w.activeHouse().waitingForRoom()) { w.stallTicks = 0; return false; }
         // Coming down his own column, walking to the drop of what he just broke, or holding that column standing under the drop it
         // was the way to, is not standing still (PATH7: the order stood on top of its column for ninety seconds waiting for a drop
         // that lay below).
