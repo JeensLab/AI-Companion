@@ -176,6 +176,17 @@ public final class CompanionLavaSeaTests {
                 .thenWaitUntil(() -> h.assertTrue(!c.isInLava() && !c.isOnFire() && c.onGround(), "Not out of it: " + c.position() + " " + c.getHealth())).thenSucceed();
     }
 
+    /** His legs stopped again and again on the bridge (a new search, a drop, an order): he stays on it every time and gets over. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void hisLegsStoppedOnTheBridgeHeDoesNotStepOff(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        long id = lead(h, c);
+        watch(h, c, 20);
+        h.onEachTick(() -> { if (c.isCrouching() && h.getTick() % 23 == 0) c.getNavigation().stop(); });
+        h.succeedWhen(() -> { arrived(h, c, id); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); });
+    }
+
     /** A ghast over the sea: off the bridge, back to the shore; the sky clear again, on over the bridge. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
     public static void aGhastDrivesHimOffTheBridgeTillItIsGone(GameTestHelper h) {

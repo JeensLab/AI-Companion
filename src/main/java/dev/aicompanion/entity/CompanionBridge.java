@@ -33,9 +33,11 @@ final class CompanionBridge {
         if (at == 0 || !(path.getNode(at) instanceof CompanionNodeEvaluator.Laid next)) { rise(c); return false; }
         if (!crouches) { crouches = true; waited = 0; }
         if (c.getPose() == Pose.STANDING) c.setPose(Pose.CROUCHING);
-        BlockPos cell = next.asBlockPos().below();
-        if (!missing(level, cell)) { waited = 0; return false; }
         var from = path.getNode(at - 1);
+        // A way searched anew while he hung over the end of his bridge starts in the air beside its last block: that block first.
+        boolean hangs = c.onGround() && missing(level, from.asBlockPos().below());
+        BlockPos cell = (hangs ? from : next).asBlockPos().below();
+        if (!missing(level, cell)) { waited = 0; return false; }
         int dx = next.x - from.x, dz = next.z - from.z;
         double x = c.getX() - from.x - .5, z = c.getZ() - from.z - .5, along = x * dx + z * dz, aside = Math.abs(x * dz + z * dx);
         // A fight since the way was searched, or fewer blocks in his bag than there are cells ahead (given to the player): not one laid, and no
@@ -47,9 +49,17 @@ final class CompanionBridge {
         double edge = low ? LOW_EDGE : EDGE;
         c.getMoveControl().setWantedPosition(from.x + .5 + dx * edge, c.getY(), from.z + .5 + dz * edge, CROUCHED);
         waited++;
-        if (along < (low ? 0 : LAYS_AT) || aside > (low ? .18 : .35) || !c.onGround()) return true;
+        if (!hangs && (along < (low ? 0 : LAYS_AT) || aside > (low ? .18 : .35) || !c.onGround())) return true;
         if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(cell), LivingEntity::isAlive).isEmpty()) return true;
         return !nav.layOwn(cell, () -> CompanionLava.lay(c, level, cell)) && stop(nav, c);
+    }
+
+    /**
+     * His legs stopped on the bridge: the step he was steering to is forgotten too. It lies over what is not laid yet, and a place he steers to
+     * himself is one no edge holds him from (CompanionLava.steersOver).
+     */
+    void halt(Mob mob) {
+        if (crouches) mob.getMoveControl().setWantedPosition(mob.getX(), mob.getY(), mob.getZ(), CROUCHED);
     }
 
     /** Off the bridge slowly too: no faster than he lays it. */
@@ -72,6 +82,7 @@ final class CompanionBridge {
 
     private void rise(CompanionEntity c) {
         if (!crouches) return;
+        halt(c);
         crouches = false;
         if (c.getPose() == Pose.CROUCHING) c.setPose(Pose.STANDING);
     }

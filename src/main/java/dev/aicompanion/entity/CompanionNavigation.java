@@ -164,6 +164,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** A stopped walk is not searched again: a recompute put off before the stop would lead him back to its target. */
     @Override public void stop() {
         super.stop();
+        bridge.halt(mob);
         walkedTarget = null;
         hasDelayedRecomputation = false;
     }
