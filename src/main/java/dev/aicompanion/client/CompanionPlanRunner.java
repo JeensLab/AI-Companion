@@ -125,6 +125,7 @@ public final class CompanionPlanRunner {
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
         if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
+        if (attempt.started() && result.status() != Status.TIMEOUT && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
         if (result.status() == Status.TIMEOUT && GATHER.contains(action.type()) && gained >= action.count())
@@ -138,6 +139,14 @@ public final class CompanionPlanRunner {
                     action.item(), action.slot(), action.location()), "timeout_after_progress");
         }
         return stop("failed");
+    }
+
+    private static final String PARTIAL_GIVEN = "partial_gather_given";
+
+    /** «Наруби мне дров» that fell short: what did come is still the player's, so the hand-over of all that came follows (PlannedAction.JUST_MADE, counted). */
+    private static boolean givesWhatCame(PlannedAction action, List<PlannedAction> later) {
+        return CompanionWorkCommands.gift(action.type(), action.item()) != null && !later.isEmpty()
+                && "give_items".equals(later.getFirst().type()) && later.getFirst().count() < PlannedAction.JUST_MADE;
     }
 
     public static CompletableFuture<Outcome> run(List<PlannedAction> plan, Port port) {
@@ -169,6 +178,14 @@ public final class CompanionPlanRunner {
             int place = at;
             return (counted ? port.made(give.item(), PlannedAction.JUST_MADE - 1 - give.count()) : port.stock(give.item())).thenCompose(have -> {
                 int count = counted ? have : PlannedAction.JUST_MADE - 1 - have;
+                // Nothing came at all: the reason of the step that failed is the answer.
+                if (counted && count <= 0 && run.cameShort != null) {
+                    run.plan.remove(place);
+                    run.reports.remove(run.cameShort);
+                    run.reports.add("План остановлен: " + run.cameShort);
+                    run.failed = true;
+                    return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
+                }
                 // Nothing of what was made is left (used up while the plan waited): no hand-over, as 0 is «всё» and the old ones stay.
                 if (counted && count <= 0) {
                     run.plan.remove(place);
@@ -360,6 +377,7 @@ public final class CompanionPlanRunner {
             return switch (verdict.decision()) {
                 case CONTINUE -> {
                     run.failed |= attempt.goesOn() && !result.success();
+                    run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
                     run.reports.add(result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
@@ -715,6 +733,8 @@ public final class CompanionPlanRunner {
         /** The last failure message among the no-gain steps in a row, if any of them failed. */
         String noGainFailure;
         String helpWarning = "";
+        /** The message of the step before, when it fell short and what it brought is to be handed over (givesWhatCame). */
+        String cameShort;
         /** The message of a wood search that found no tree (status NO_TREE: not a chance to repeat, the same for every part that needs wood): later parts that need wood give up with it at once. */
         String noTree;
         /** Whether the search for wood of no species in particular found none (then no wood step runs), else the species it found none of (only their steps give up). */

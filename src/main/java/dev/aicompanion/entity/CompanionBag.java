@@ -246,7 +246,9 @@ final class CompanionBag {
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         int have = 0;
-        if (wanted != null) for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
+        // «logs» is the word of the gather and give orders for wood of any kind.
+        boolean logs = "logs".equals(item);
+        if (wanted != null || logs) for (ItemStack stack : carriedForPlan()) if (logs ? stack.is(net.minecraft.tags.ItemTags.LOGS) : stack.is(wanted)) have += stack.getCount();
         return have;
     }
     List<ItemStack> carriedForPlan() {

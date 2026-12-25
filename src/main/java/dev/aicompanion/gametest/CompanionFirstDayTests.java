@@ -1,6 +1,11 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -11,6 +16,8 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -18,6 +25,9 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.Map;
 
 /** The first day of a player with him: wounded with no food, the first night in a small house, ore only the player sees. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -147,6 +157,71 @@ public final class CompanionFirstDayTests {
         companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
         stand(h, companion, 14, 10);
         return companion;
+    }
+
+    /** «Мне» in an order of wood, stone, ore, a smelt or a bed makes a hand-over of what it brings; «себе», «нам», no word, a «не» or a question do not. */
+    @GameTest(template = "empty")
+    public static void aThingAskedForMeIsHandedOver(GameTestHelper h) {
+        for (var order : Map.of("Олег, наруби мне дров", "logs", "накопай мне камня", "minecraft:cobblestone", "добудь мне 3 железа", "minecraft:raw_iron", "добудь мне угля", "minecraft:coal",
+                "накопай мне песка", "minecraft:sand", "переплавь мне железо", "minecraft:iron_ingot", "сделай мне кровать", "minecraft:bed").entrySet()) {
+            var plan = plan(order.getKey());
+            h.assertTrue(plan.size() == 2 && "give_items".equals(plan.getLast().type()) && order.getValue().equals(plan.getLast().item()), order.getKey() + ": " + plan);
+            var his = plan(order.getKey().replace(" мне", ""));
+            h.assertTrue(his.equals(List.of(plan.getFirst())), "Without «мне» not the same one step: " + his);
+            h.assertTrue(his.equals(plan(order.getKey().replace("мне", "нам"))), "«Нам» is not his bag: " + order.getKey());
+        }
+        for (String other : List.of("не руби мне дров", "ты нарубил мне дров?", "не делай мне кровать", "Петя, наруби мне дров")) {
+            String command = CompanionLocalCommands.route(other, "Олег", List.of(), true);
+            h.assertTrue(command == null || !command.endsWith(" give"), "«" + other + "» became " + command);
+        }
+        h.succeed();
+    }
+
+    /** «Накопай мне камня»: the stone he dug lies at the player's feet or is in his bag at the end, and the answer is the hand-over. His own cobblestone stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void theStoneDugForThePlayerIsHisAtTheEnd(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        CompanionSingleRouteTests.box(h, 5, 6, 20, 9, 8, 22, Blocks.STONE);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(1, new ItemStack(Items.COBBLESTONE, 5));
+        handedOver(h, companion, "накопай мне 3 камня", Items.COBBLESTONE, 3, 5);
+    }
+
+    /** Two ores where the order says four: what came is handed over all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void lessOreThanAskedIsStillHandedOver(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        h.setBlock(new BlockPos(8, 6, 13), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(8, 6, 14), Blocks.IRON_ORE);
+        handedOver(h, companion, "добудь мне 4 железа", Items.RAW_IRON, 2, 0);
+    }
+
+    /** «Сделай мне кровать»: the bed of his wool's colour is the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void theBedMadeForThePlayerIsHis(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        companion.setItem(0, new ItemStack(Items.BIRCH_PLANKS, 7));
+        companion.setItem(1, new ItemStack(Items.RED_WOOL, 3));
+        handedOver(h, companion, "сделай мне кровать", Items.RED_BED, 1, 0);
+    }
+
+    private static List<PlannedAction> plan(String text) { return CompanionLocalCommands.actions(CompanionLocalCommands.route(text, "Олег", List.of(), true)); }
+
+    private static void handedOver(GameTestHelper h, CompanionEntity companion, String text, Item item, int count, int kept) {
+        companion.setFollowing(false);
+        var player = stand(h, companion, 12, 12);
+        var plan = plan(text);
+        var result = CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-first-day", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Still at it: " + companion.getLastTaskResult());
+            int given = player.getInventory().countItem(item) + h.getEntities(EntityType.ITEM).stream()
+                    .filter(drop -> drop.getItem().is(item)).mapToInt(drop -> drop.getItem().getCount()).sum();
+            h.assertTrue(given == count && CompanionSingleRouteTests.count(companion, item) == kept,
+                    "Given " + given + ", kept " + CompanionSingleRouteTests.count(companion, item) + ": " + result.join().report());
+            String said = CompanionDialogue.summarize(plan, result.join().report());
+            h.assertTrue(said.contains("тебе"), "The answer does not say it is given: " + said);
+        });
     }
 
     private static ServerPlayer stand(GameTestHelper h, CompanionEntity companion, int x, int z) {

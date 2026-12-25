@@ -709,7 +709,7 @@ public final class CompanionDialogue {
         }
         // «Портал готов» or «Рядом уже есть портал», as the server says it.
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
-        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()))) return speakable(last);
+        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()) || "give_items".equals(action.type()) && action.count() < 0)) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
             var got = HUNTED.matcher(report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
