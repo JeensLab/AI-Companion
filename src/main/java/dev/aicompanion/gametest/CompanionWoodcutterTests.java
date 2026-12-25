@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -158,6 +159,23 @@ public final class CompanionWoodcutterTests {
             h.assertTrue(companion.didLastTaskSucceed() && trunkLeft(h, 21, 16) == 0, companion.getLastTaskResult());
             h.assertTrue(count(companion, Items.IRON_AXE) == 0 && count(companion, Items.IRON_INGOT) == 4 && count(companion, Items.STONE_AXE) == 1,
                     "Iron axe made on its own: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** «Сруби три дерева» among four of them: he took it for three logs and stopped after one tree. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void threeTreesSaidAreThreeTreesFelled(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        int[][] trees = {{20, 16}, {20, 21}, {15, 21}, {10, 20}};
+        for (int[] tree : trees) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(tree[0], y, tree[1]), Blocks.OAK_LOG);
+        PlannedAction order = CompanionWorkCommands.parse("Сруби три дерева", "Олег");
+        h.assertTrue(companion.startWork(order.type(), order.item(), order.count()).success(), "Order rejected");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            long felled = java.util.Arrays.stream(trees).filter(tree -> trunkLeft(h, tree[0], tree[1]) == 0).count();
+            long whole = java.util.Arrays.stream(trees).filter(tree -> trunkLeft(h, tree[0], tree[1]) == 5).count();
+            h.assertTrue(felled == 3 && whole == 1, "Felled " + felled + ", untouched " + whole + ": " + companion.getLastTaskResult());
         });
     }
 
