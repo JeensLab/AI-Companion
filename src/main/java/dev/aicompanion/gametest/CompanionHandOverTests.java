@@ -60,6 +60,16 @@ public final class CompanionHandOverTests {
         h.succeed();
     }
 
+    /** «Сруби дерево и сделай верстак» with logs in the bag: the cutting was dropped as unasked work, the tree stayed and nobody said so. */
+    @GameTest(template = "empty")
+    public static void theTreeAskedForBesideACraftIsStillCut(GameTestHelper h) {
+        var model = List.of(new PlannedAction("gather_wood", 0, 8), craft("minecraft:crafting_table"));
+        for (String cut : List.of("Сруби дерево", "Поруби деревья", "Набери дерева", "Спили дерево", "Наколи дров", "Надо срубить дерево"))
+            h.assertTrue(CompanionPlanRequirements.apply(cut + " и сделай верстак", new CompanionReply("Ок", model)).actions().equals(model), "Asked cutting removed: " + cut);
+        h.assertTrue(CompanionPlanRequirements.apply("Сделай верстак", new CompanionReply("Ок", model)).actions().equals(model.subList(1, 2)), "Unasked cutting kept");
+        h.succeed();
+    }
+
     /** Handing over is a real toss to the player's feet; Oleg never picks the gift back up. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void handOverIsATossNotATeleport(GameTestHelper h) {
