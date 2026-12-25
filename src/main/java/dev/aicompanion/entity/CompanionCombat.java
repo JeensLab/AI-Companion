@@ -59,11 +59,11 @@ final class CompanionCombat {
                 if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
             }
-            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
+            if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target) || c.waterBucket.shooters.keptFrom(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }

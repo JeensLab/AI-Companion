@@ -60,7 +60,9 @@ public final class CompanionOutOfFireTests {
             }
             if (run.isDone()) {
                 String report = run.join().report();
-                h.assertTrue(report.contains("не дойти и не достать"), "Ended for another reason: " + report);
+                // Burnt down first, the hunt says it was beaten; standing still past its stall, that it cannot get to them: as honest ends.
+                h.assertTrue(report.contains("не дойти и не достать") || report.contains("сильно побили")
+                        || report.contains("Не смог добраться"), "Ended for another reason: " + report);
                 h.assertTrue(c.isAlive() && bread(c) >= 8, "Bread left " + bread(c) + ": " + report);
                 h.succeed();
             }

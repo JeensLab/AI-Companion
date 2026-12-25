@@ -7,6 +7,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -92,12 +93,13 @@ final class CompanionCover extends Goal {
         // The others that hit him lately and that he cannot reach: the cell must be hidden from them too, else he shuttles between two blazes.
         List<LivingEntity> from = new ArrayList<>(List.of(first));
         for (LivingEntity other : c.waterBucket.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
+        if (!c.work.expedition.fight.resting()) for (LivingEntity shooter : from) c.waterBucket.shooters.outOfReach(shooter, HOLD);
         Set<BlockPos> cells = hidden(level, from);
-        if (cells.isEmpty()) return false;
         int busy = c.work.route.busyAnswers();
-        path = c.work.route.toCells(cells);
+        path = cells.isEmpty() ? null : c.work.route.toCells(cells);
         // A search not finished in its tick goes on in the next one: asked again then, not after the pause.
         if (path == null && c.work.route.busyAnswers() != busy) retrySoon(now);
+        else if (path == null) path = back(level, from);
         if (path == null) return false;
         retries = 0;
         hiding = List.copyOf(from);
@@ -253,31 +255,46 @@ final class CompanionCover extends Goal {
         standable.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         // The cells on his side of the walls first: the hidden cells nearest to him may be a pocket under the floor or a ledge beyond a wall,
         // and the way is searched to the nearest few only. Not found there (a way by a ladder, a long drop, a door), all of them are tried.
-        Set<BlockPos> near = walkable(at, standable);
-        Set<BlockPos> cells = hiddenAmong(level, from, eyes, standable, near);
-        if (!cells.isEmpty()) return cells;
-        // Beyond a wall there may be no way to them at all (a corridor): the step back is offered along with them.
-        cells = hiddenAmong(level, from, eyes, standable, null);
-        // At rest after a retreat the shooter may be one he can walk to: with nothing to hide behind he goes for it (CompanionExpeditionFight.metAtRest).
-        if (!c.work.expedition.fight.resting()) cells.addAll(back(level, eyes, at, near));
-        return cells;
+        Set<BlockPos> cells = hiddenAmong(level, from, eyes, standable, walkable(at, standable));
+        return cells.isEmpty() ? hiddenAmong(level, from, eyes, standable, null) : cells;
     }
 
     /**
-     * Nothing hides him: the cells he can walk to that are farthest from the shooters (the open floor of a fortress, a bridge). Not
-     * one by a drop or lava: the next hit throws him on from the shooter. Cornered, there is none and he stays.
+     * Nothing to hide behind, or no way there (beyond the wall of a corridor): the way to the cell farthest from the shooters that he
+     * walks to (the open floor of a fortress, a bridge). Not the game's route: no cell of it has a drop or lava at its side, where the
+     * next hit would throw him down. Cornered, there is none and he stays. At rest after a retreat none is taken: the shooter may be
+     * one he can walk to, and he goes for it (CompanionExpeditionFight.metAtRest).
      */
-    private Set<BlockPos> back(ServerLevel level, List<Vec3> eyes, BlockPos at, Set<BlockPos> near) {
-        double best = nearest(eyes, at) + BACK;
-        Map<BlockPos, Double> far = new HashMap<>();
-        for (BlockPos cell : near) {
+    private Path back(ServerLevel level, List<LivingEntity> from) {
+        if (c.work.expedition.fight.resting()) return null;
+        List<Vec3> eyes = new ArrayList<>(from.size());
+        for (LivingEntity shooter : from) eyes.add(shooter.getEyePosition());
+        BlockPos at = c.blockPosition(), end = null;
+        double most = nearest(eyes, at) + BACK;
+        Map<BlockPos, BlockPos> before = new HashMap<>();
+        ArrayDeque<BlockPos> queue = new ArrayDeque<>(List.of(at));
+        before.put(at, at);
+        while (!queue.isEmpty()) {
+            BlockPos cell = queue.poll();
             double distance = nearest(eyes, cell);
-            if (distance < best || !CompanionExtinguish.standable(level, cell) || spoiledNear(cell) || !c.leashAllows(cell) || byADrop(level, cell)) continue;
-            far.put(cell, distance);
+            // The nearest in steps among the farthest: the queue gives them in the order of steps.
+            if (distance >= most && (end == null || distance > most + 1) && !spoiledNear(cell) && c.leashAllows(cell)) { end = cell; most = distance; }
+            for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL)
+                for (int dy = 1; dy >= -2; dy--) {
+                    BlockPos next = cell.relative(side).above(dy);
+                    if (Math.abs(next.getX() - at.getX()) > ACROSS || Math.abs(next.getZ() - at.getZ()) > ACROSS || Math.abs(next.getY() - at.getY()) > UPDOWN
+                            || before.containsKey(next) || !CompanionExtinguish.standable(level, next) || CompanionExpeditionRetreat.shutOut(c, next)) continue;
+                    // A step up or down needs room over the lower of the two.
+                    BlockPos over = (dy > 0 ? cell : next).above(2);
+                    if (dy != 0 && !level.getBlockState(over).getCollisionShape(level, over).isEmpty() || byADrop(level, next)) continue;
+                    before.put(next, cell);
+                    queue.add(next);
+                }
         }
-        double most = far.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
-        far.values().removeIf(distance -> distance < most - 2);
-        return Set.copyOf(far.keySet());
+        if (end == null) return null;
+        List<Node> nodes = new ArrayList<>();
+        for (BlockPos cell = end; !cell.equals(at); cell = before.get(cell)) nodes.add(0, new Node(cell.getX(), cell.getY(), cell.getZ()));
+        return new Path(nodes, end, true);
     }
 
     /** How far across the nearest of the shooters' eyes is from the cell. */
@@ -295,7 +312,7 @@ final class CompanionCover extends Goal {
                 BlockPos below = next.below(down);
                 if (level.getFluidState(below).is(net.minecraft.tags.FluidTags.LAVA)) return true;
                 if (!level.getBlockState(below).getCollisionShape(level, below).isEmpty()) break;
-                if (down >= 3) return true;
+                if (down >= 2) return true;
             }
         }
         return false;

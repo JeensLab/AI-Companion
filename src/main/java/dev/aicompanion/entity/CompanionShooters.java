@@ -28,6 +28,8 @@ public final class CompanionShooters {
     /** The newest first. */
     private final List<Shot> shots = new ArrayList<>(MAX + 1);
     private int last = -1000;
+    /** The shooters the cover found no way to, and till which tick of his the melee goal does not walk at them. */
+    private final java.util.Map<LivingEntity, Integer> outOfReach = new java.util.WeakHashMap<>();
 
     CompanionShooters(CompanionEntity c) { this.c = c; }
 
@@ -45,6 +47,14 @@ public final class CompanionShooters {
         shots.add(0, new Shot(from, c.tickCount));
         if (shots.size() > MAX) shots.remove(MAX);
         last = c.tickCount;
+    }
+
+    void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, c.tickCount + ticks); }
+
+    /** A shooter there is no way to, not in the blade's reach: a walk at it only goes further under its fire. */
+    boolean keptFrom(LivingEntity target) {
+        Integer till = outOfReach.get(target);
+        return till != null && c.tickCount < till && !c.isWithinMeleeAttackRange(target);
     }
 
     /** The tick of the last projectile of a mob that hit him. */
