@@ -9,8 +9,10 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -137,6 +139,123 @@ public final class CompanionFortressTests {
                 .thenExecute(() -> h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt")).thenSucceed();
     }
 
+    /** A floor he can take under part of him is where he comes down, lava under it beside or not; lava over that floor holds him. */
+    @GameTest(template = "tall_tree", skyAccess = true)
+    public static void aFloorUnderPartOfHimIsNoEdge(GameTestHelper h) {
+        box(h, 4, 1, 4, 12, 14, 12, Blocks.AIR);
+        box(h, 4, 1, 4, 12, 1, 12, Blocks.STONE);
+        h.setBlock(new BlockPos(7, 9, 8), Blocks.STONE);
+        h.setBlock(new BlockPos(8, 2, 9), Blocks.LAVA);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 7, 10, 8);
+        c.setNoAi(true);
+        BlockPos at = h.absolutePos(new BlockPos(7, 10, 8));
+        c.setPos(at.getX() + .5, at.getY(), at.getZ() + 1);
+        Vec3 step = new Vec3(1, 0, 0);
+        for (int floor : new int[]{6, 3}) {
+            h.setBlock(new BlockPos(8, floor, 8), Blocks.STONE);
+            h.assertTrue(CompanionLava.heldAtEdge(c, step).equals(step), "Held over a floor " + (9 - floor) + " down");
+            h.setBlock(new BlockPos(8, floor, 8), Blocks.AIR);
+        }
+        h.setBlock(new BlockPos(8, 3, 8), Blocks.STONE);
+        h.setBlock(new BlockPos(8, 8, 9), Blocks.LAVA);
+        h.assertTrue(CompanionLava.heldAtEdge(c, step).x == 0, "Not held: lava lies over the floor");
+        c.discard();
+        h.succeed();
+    }
+
+    /** A way along a strip one wide, corner after corner over lava: held at its edge he still comes to the end of it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "fortress_ledges", skyAccess = true)
+    public static void heKeepsToAZigzagOverLava(GameTestHelper h) {
+        box(h, 1, 0, 1, 30, 0, 30, Blocks.BEDROCK);
+        box(h, 1, 1, 1, 30, 8, 30, Blocks.AIR);
+        box(h, 1, 1, 1, 30, 1, 30, Blocks.LAVA);
+        for (int i = 0; i <= 31; i++) for (int side : new int[]{0, 31}) { box(h, i, 0, side, i, 3, side, Blocks.BEDROCK); box(h, side, 0, i, side, 3, i, Blocks.BEDROCK); }
+        int x = 3, z = 3;
+        for (int leg = 0; leg < 16; leg++)
+            for (int i = 0; i < 3; i++) { h.setBlock(new BlockPos(x, 2, z), Blocks.STONE); if (leg % 2 == 0) x++; else z++; }
+        h.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+        CompanionEntity c = comesTo(h, new BlockPos(3, 3, 3), new BlockPos(x, 3, z));
+        h.succeedWhen(() -> h.assertTrue(c.isAlive() && !c.isInLava() && c.distanceTo(owner(h, c)) <= 5,
+                "At " + h.relativePos(c.blockPosition()).toShortString() + " " + c.getLastTaskResult()));
+    }
+
+    /** Three down onto a beam one wide, a deadly drop on both sides of it: a step of his way, not an edge to stop at. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "fortress_ledges", skyAccess = true)
+    public static void heStepsThreeDownOntoABeam(GameTestHelper h) {
+        box(h, 2, 0, 2, 29, 0, 29, Blocks.BEDROCK);
+        box(h, 2, 1, 2, 29, 44, 29, Blocks.AIR);
+        box(h, 4, 33, 4, 6, 33, 20, Blocks.STONE);
+        box(h, 7, 30, 12, 20, 30, 12, Blocks.STONE);
+        box(h, 20, 30, 10, 26, 30, 14, Blocks.STONE);
+        CompanionEntity c = comesTo(h, new BlockPos(5, 34, 5), new BlockPos(24, 31, 12));
+        h.succeedWhen(() -> h.assertTrue(c.isAlive() && c.distanceTo(owner(h, c)) <= 6,
+                "At " + h.relativePos(c.blockPosition()).toShortString() + " " + c.getLastTaskResult()));
+    }
+
+    /** The portal of a real stronghold hangs over its own lava (StrongholdPieces.PortalRoom): he steps into it all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "fortress_portal")
+    public static void heStepsIntoAPortalOverItsLava(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 4, 31, Blocks.BEDROCK);
+        box(h, 1, 5, 1, 30, 12, 30, Blocks.AIR);
+        for (int x = 14; x <= 18; x++) for (int z = 14; z <= 18; z++) {
+            boolean rim = x == 14 || x == 18 || z == 14 || z == 18;
+            if (!rim) { h.setBlock(new BlockPos(x, 3, z), Blocks.LAVA); h.setBlock(new BlockPos(x, 4, z), Blocks.AIR); }
+            h.setBlock(new BlockPos(x, 5, z), rim ? Blocks.END_PORTAL_FRAME : Blocks.END_PORTAL);
+        }
+        CompanionEntity c = withPlayer(h, new BlockPos(6, 5, 16), new BlockPos(6, 5, 16));
+        c.setFollowing(true);
+        var id = c.getUUID();
+        var end = h.getLevel().getServer().getLevel(Level.END);
+        ServerPlayer player = owner(h, c);
+        BlockPos in = h.absolutePos(new BlockPos(16, 6, 16));
+        player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        h.runAfterDelay(2, () -> player.teleportTo(end, 100, 50, 0, 0, 0));
+        h.succeedWhen(() -> h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Not through the portal: " + c.getLastTaskResult()));
+    }
+
+    /** The floor for the next point lies by a chunk that is not there: looking for lava round it must not make the server load it. */
+    @GameTest(template = "empty")
+    public static void lookingForAPointLoadsNoChunk(GameTestHelper h) {
+        var level = h.getLevel();
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 3, 2, 3);
+        c.setNoAi(true);
+        int cx = c.blockPosition().getX() >> 4, cz = c.blockPosition().getZ() >> 4;
+        while (level.getChunkSource().getChunkNow(cx + 1, cz) != null) cx++;
+        int edge = (cx << 4) + 14, y = level.getMaxBuildHeight() - 1;
+        while (y > level.getMinBuildHeight() && level.getBlockState(new BlockPos(edge, y, (cz << 4) + 8)).isAir()) y--;
+        c.setPos(edge - 48 + .5, y + 1, (cz << 4) + 8.5);
+        var sites = c.work.course.sites;
+        sites.arena = List.of(new BoundingBox(edge + 300, y + 1, (cz << 4) + 4, edge + 320, y + 9, (cz << 4) + 12));
+        h.assertTrue(c.work.course.begin("fortress", 0) == null, "Refused");
+        sites.floors(level, new int[][]{{48, 0}});
+        h.assertTrue(level.getChunkSource().getChunkNow(cx + 1, cz) == null, "The chunk beyond was loaded within the tick");
+        c.discard();
+        h.succeed();
+    }
+
+    private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), block);
+    }
+
+    /** A companion with his player, both put where they are said to be. */
+    private static CompanionEntity withPlayer(GameTestHelper h, BlockPos he, BlockPos them) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), he);
+        var player = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(them);
+        player.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        return c;
+    }
+
+    private static CompanionEntity comesTo(GameTestHelper h, BlockPos from, BlockPos to) {
+        CompanionEntity c = withPlayer(h, from, to);
+        c.setSearchRadius(60);
+        CompanionEvents.executeAction(owner(h, c), "come", "", 1);
+        return c;
+    }
+
     /** A stone floor over bedrock with a bedrock border; he stands at (START_X, 2, LINE), the player behind him. */
     private static CompanionEntity arena(GameTestHelper h) {
         for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {
@@ -145,13 +264,7 @@ public final class CompanionFortressTests {
             h.setBlock(new BlockPos(x, 1, z), border ? Blocks.BEDROCK : Blocks.STONE);
             if (border) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
         }
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), START_X, 2, LINE);
-        var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(START_X - 3, 2, LINE));
-        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
-        companion.setOwnerId(owner.getUUID());
-        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
-        CompanionEvents.getOwnedCompanion(owner);
+        CompanionEntity companion = withPlayer(h, new BlockPos(START_X, 2, LINE), new BlockPos(START_X - 3, 2, LINE));
         companion.setSearchRadius(60);
         return companion;
     }

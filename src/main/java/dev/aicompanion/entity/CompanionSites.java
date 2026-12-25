@@ -209,7 +209,7 @@ public final class CompanionSites {
     boolean waits() { return waits; }
 
     /** The floors one over another at these points, with how far aside each is; none by a place he has been to or by lava. */
-    private Map<BlockPos, Integer> floors(ServerLevel level, int[][] ways) {
+    Map<BlockPos, Integer> floors(ServerLevel level, int[][] ways) {
         double left = course.line(nearest());
         Map<BlockPos, Integer> floors = new HashMap<>();
         for (int[] way : ways) {
@@ -217,8 +217,10 @@ public final class CompanionSites {
             // The building itself is walked to from a point right by it too.
             double apart = aside == 0 && left <= way[0] ? 1 : APART;
             BlockPos column = course.column(Math.min(way[0], left), aside);
+            // Loaded as far round as lava is looked for (CompanionCourse.lavaNear): a block read in a chunk that is not there waits for it.
             if (been.stream().anyMatch(at -> Math.hypot(at.getX() - column.getX(), at.getZ() - column.getZ()) < apart)
-                    || level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(column.getX()), SectionPos.blockToSectionCoord(column.getZ())) == null) continue;
+                    || !ready(level, column.offset(-2, 0, -2)) || !ready(level, column.offset(2, 0, -2))
+                    || !ready(level, column.offset(-2, 0, 2)) || !ready(level, column.offset(2, 0, 2))) continue;
             int y = course.w.owner.blockPosition().getY();
             for (int at = y - HILL; at <= y + HILL; at++) {
                 BlockPos pos = column.atY(at);
@@ -226,6 +228,10 @@ public final class CompanionSites {
             }
         }
         return floors;
+    }
+
+    private static boolean ready(ServerLevel level, BlockPos at) {
+        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ())) != null;
     }
 
     /** He has been to this point, or there was no way to it: not again till he comes nearer to the building. */
@@ -237,7 +243,7 @@ public final class CompanionSites {
         var owner = course.w.owner;
         int left = Math.max(10, (int) Math.round(course.line(nearest()) / 10) * 10);
         boolean lava = false;
-        for (int at = 1; at <= AHEAD && !lava && level.hasChunkAt(course.column(at, 0)); at++) {
+        for (int at = 1; at <= AHEAD && !lava && ready(level, course.column(at, 0)); at++) {
             BlockPos pos = course.column(at, 0).atY(owner.blockPosition().getY() + 1);
             while (pos.getY() > level.getMinBuildHeight() && level.getBlockState(pos).isAir()) pos = pos.below();
             lava = CompanionLava.at(level, pos);
