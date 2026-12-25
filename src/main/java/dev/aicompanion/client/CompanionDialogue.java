@@ -282,7 +282,7 @@ public final class CompanionDialogue {
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
-                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
+                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
@@ -348,8 +348,14 @@ public final class CompanionDialogue {
         return String.join(", ", parts);
     }
 
+    /** «кирку» for a kind of thing, «Каменная кирка» in quotes for one thing. */
+    private static String gift(String item) {
+        String kind = dev.aicompanion.entity.CompanionGiftKind.accusative(item);
+        return kind != null ? kind : "«" + itemName(item) + "»";
+    }
+
     public static String itemName(String id) {
-        if ("food".equals(id)) return "еда";
+        if ("food".equals(id) || "logs".equals(id)) return "food".equals(id) ? "еда" : "дрова";
         // «Всё, что лежит» has no item of its own in the registry: its name is the word, not the raw id.
         if (dev.aicompanion.entity.CompanionPickUp.ANY_ITEM.equals(id)) return "вещи";
         if (dev.aicompanion.entity.CompanionPickUp.EMPTY_BUCKET.equals(id)) return "пустое ведро";
@@ -372,7 +378,7 @@ public final class CompanionDialogue {
     }
 
     public static String summarize(List<PlannedAction> actions, String report) {
-        String spoken = summarizeReport(actions, report);
+        String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
         return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
     }
@@ -386,7 +392,7 @@ public final class CompanionDialogue {
                 : " В игре нажми " + catalogueKey + " и выбери другой вариант в каталоге «Постройки».");
     }
 
-    private static String summarizeReport(List<PlannedAction> actions, String report) {
+    static String summarizeReport(List<PlannedAction> actions, String report) {
         if (report != null && actions.size() == 1 && (CompanionSampleOrder.ACTION.equals(actions.getFirst().type())
                 || CompanionFoundationOrder.ACTION.equals(actions.getFirst().type()))) {
             String prefix = "План остановлен: ";
@@ -488,7 +494,7 @@ public final class CompanionDialogue {
     /** The craft's own refusal inside a chain, with the item it lacked named: «Не могу сделать «Факел»: не хватает «Уголь».» */
     private static final Pattern CRAFT_LACK = Pattern.compile("^Не могу сделать «[^»]+»: (?:для него нужен верстак, а )?не хватает «[^»]+»\\.");
     /** The general lines that say nothing more than the lack itself does. */
-    private static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
+    static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
 
     /** The count the leaf order asked for; 0 when it asked for everything carried. A long order is carried in steps of a stack, its last step the whole count. */
     private static int requestedLeaves(List<PlannedAction> actions) {
@@ -587,7 +593,7 @@ public final class CompanionDialogue {
         return action.type().startsWith("goal_") || "pursue_goal".equals(action.type());
     }
 
-    private static String summarizeSteps(List<PlannedAction> actions, String report) {
+    static String summarizeSteps(List<PlannedAction> actions, String report) {
         if (report.isBlank()) return "";
         if (actions.stream().anyMatch(CompanionDialogue::isGoalAction)) return report.replace("План остановлен: ", "");
         // «Подбери» says its own facts: what was taken, or what really lies around instead (the honest answer). A plan
@@ -644,6 +650,10 @@ public final class CompanionDialogue {
                 String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
                 return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
             }
+            // «Погоди, доделаю …» names the work that turned the order away: the lines below would say «не нашёл камня» while he digs it.
+            if (failure.startsWith("Погоди, ")) return speakable(failure);
+            // A hand-over with nothing to give is said as it is: «нет дерева» below reads as a felling that found no tree.
+            if (!actions.isEmpty() && "give_items".equals(actions.getLast().type()) && (failure.startsWith("У меня нет ") || failure.startsWith("Лишнего "))) return speakable(failure);
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
             if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
@@ -709,7 +719,7 @@ public final class CompanionDialogue {
         }
         // «Портал готов» or «Рядом уже есть портал», as the server says it.
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
-        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()))) return speakable(last);
+        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()) || "give_items".equals(action.type()) && action.count() < 0)) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
             var got = HUNTED.matcher(report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));

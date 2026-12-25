@@ -132,28 +132,10 @@ final class CompanionEntityNbt {
         c.parked.load(tag);
         c.batches().load(tag);
         c.setCanPickUpLoot(false);
-        // The work that walked into a portal is not lost: the new entity finishes it (CompanionErrand); a world loaded is another thing.
         boolean crossed = c.errand.load(tag);
-        boolean continuingBuild = !crossed && c.work.buildPlans.restoreOrder(tag);
-        if (!continuingBuild && (c.temporaryPillar.isRecovering() || tag.getBoolean("WorkActive") && !crossed || tag.getBoolean("SupportSoilTask"))) {
-            boolean rowing = tag.getBoolean("BoatCrossingWork");
-            c.setFollowing(!rowing);
-            c.lastTaskSucceeded = false;
-            c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, c.temporaryPillar.isRecovering()
-                    ? "Добыча была прервана выходом из мира. Сначала спущусь и уберу свою опору."
-                    : rowing ? "Переправа прервалась выходом из мира. Остановился."
-                    : "Работа прервалась выходом из мира. Вещи остались у меня.");
-            // Pickup/navigation statuses soon replace the visible line. Keep the interruption in saved factual memory too.
-            c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);
-            // The plan that polls the work's id is told the same: a world loaded in the middle of the errand's crossing, not another command.
-            if (tag.getBoolean("WorkActive") && c.errand.lostInTransit()) {
-                c.work.completedId = tag.getLong("WorkSequence");
-                c.work.completedResult = CompanionActionResult.failed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT));
-            }
-        }
-        // His own harvest still lying round him (it carries his UUID) is picked up after the world is entered again, like a player
-        // who comes back to the tree he was cutting (marathon 23.10: a log stayed on the ground after the reload).
-        if (c.following || tag.getBoolean("WorkActive") || c.gatheringLogs) c.loot.resumeCollection();
+        var work = new CompanionWorkRecovery(tag.getBoolean("WorkActive"), tag.getLong("WorkSequence"),
+                tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"));
+        boolean continuingBuild = work.resumeAfterLoad(c, crossed);
         c.goals.load(tag);
         // Interrupted gathering belongs to the outcome now: old remaining counts are not a new order.
         if (c.goals.outstanding() && !continuingBuild) {
@@ -168,12 +150,12 @@ final class CompanionEntityNbt {
         c.sleep.load(tag);
     }
 
-    /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house and the chest. */
+    /** What the companion who comes back remembers: name, settings, journal of deeds, places, the house, the pen, the foundations and the chest. */
     CompoundTag memory() {
         CompoundTag full = new CompoundTag(), memory = new CompoundTag();
         c.addAdditionalSaveData(full);
         for (String key : new String[]{"CompanionName", "SearchRadius", "ChunkLoading", "AutonomousSpeech", CompanionWorldTalk.KEY, CompanionAttention.KEY, "KnownPlaces", "HomePlace", CompanionTraders.KEY, dev.aicompanion.terrain.LandmarkMemory.KEY, "Deeds",
-                "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
+                "SmallHouse", CompanionHouse.TEMPLATE_KEY, CompanionBuildPlans.KEY, "Foundations", "AnimalPen", "OwnShieldOff", "StorageChest", "StorageDimension", "Autonomy", CompanionGoals.KEY, "WorkSequence", CompanionFurnaceBatchNbt.KEY, CompanionMineSite.KEY, CompanionInstantLines.KEY, CompanionFoeSight.KEY}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         for (String key : new String[]{CompanionBuildingSight.KEY, CompanionBuildingSight.SETTING}) if (full.contains(key)) memory.put(key, full.get(key).copy());
         return memory;
     }
@@ -183,6 +165,7 @@ final class CompanionEntityNbt {
         if (memory.contains("SearchRadius")) c.setSearchRadius(memory.getInt("SearchRadius"));
         c.chunkLoading = !memory.contains("ChunkLoading") || memory.getBoolean("ChunkLoading");
         c.autonomousSpeech = !memory.contains("AutonomousSpeech") || memory.getBoolean("AutonomousSpeech");
+        c.ownShieldOff = memory.getBoolean("OwnShieldOff");
         c.attention.load(memory);
         c.deeds.load(memory); c.places.load(memory); c.traders().load(memory); c.refreshTraders(); c.work.load(memory); c.batches().load(memory); c.autonomy.load(memory); c.refreshPlaces();
         c.landmarks().load(memory);
@@ -190,6 +173,6 @@ final class CompanionEntityNbt {
         c.social.inheritLines(memory); c.social.world.load(memory);
         // Only the record: the blocks the dead body held (HELD_KEY) were dropped by it, and are not part of the memory.
         c.work.mine.load(memory);
-        c.noteDeed("Вернулся к тебе после гибели.", true);
+        c.noteDeed(memory.getBoolean(CompanionLost.KEY) ? "Пропал из мира вместе с вещами и вернулся к тебе без них." : "Вернулся к тебе после гибели.", true);
     }
 }

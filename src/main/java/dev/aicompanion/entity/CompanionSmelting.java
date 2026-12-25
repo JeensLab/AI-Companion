@@ -61,6 +61,14 @@ final class CompanionSmelting {
         return best != null ? best : direct;
     }
 
+    /**
+     * What a smelt step of a chain names: the result («minecraft:charcoal»), so that whichever raw material of it he carries goes in; but
+     * a result that goes into a furnace itself (stone) by its raw material, or the stone he has is melted into smooth stone.
+     */
+    static String named(ServerLevel level, Item made, String raw) {
+        return raw.startsWith("#") || recipeFor(level, new ItemStack(made)) == null ? BuiltInRegistries.ITEM.getKey(made).toString() : raw;
+    }
+
     static Recipe recipeFor(ServerLevel level, ItemStack stack) {
         if (stack.isEmpty()) return null;
         return level.getRecipeManager().getRecipeFor(RecipeType.SMELTING, new SingleRecipeInput(stack.copyWithCount(1)), level)
