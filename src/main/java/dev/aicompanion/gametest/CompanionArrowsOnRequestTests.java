@@ -117,6 +117,21 @@ public final class CompanionArrowsOnRequestTests {
         });
     }
 
+    /** «Принеси 10 брёвен»: plan obtain_item oak_log + give_items logs, twenty oak logs in the bag — the logs alias is the same log (review note). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void tenOakLogsAreHandedOverForGiveLogs(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 20));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_log\",\"count\":10},{\"action\":\"give_items\",\"item\":\"logs\",\"count\":10}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.OAK_LOG) == 10 && count(c, Items.OAK_LOG) == 10,
+                    "At the player " + atPlayer(h, owner, Items.OAK_LOG) + ", his " + count(c, Items.OAK_LOG) + ": " + future.join().report());
+        });
+    }
+
     /** «Принеси 3 хлеба» with ten in the bag: the hand-over takes three from the bag, not three new loaves (review 2). */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void threeBreadFromTheBagAreHandedOver(GameTestHelper h) {

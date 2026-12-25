@@ -8,6 +8,7 @@ import dev.aicompanion.entity.CompanionActionResult.Status;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -478,9 +479,18 @@ public final class CompanionPlanRunner {
         if (obtain.item() == null) return false;
         for (int at = index + 1; at < run.plan.size(); at++) {
             PlannedAction step = run.plan.get(at);
-            if ("give_items".equals(step.type()) && obtain.item().equals(step.item())) return true;
+            if (!"give_items".equals(step.type())) continue;
+            if (obtain.item().equals(step.item())) return true;
+            // «принеси 10 брёвен» asks for oak_log and hands over the kind «logs»: any log in the bag counts, as the hand-over would take it.
+            if ("logs".equals(step.item()) && isALog(obtain.item())) return true;
         }
         return false;
+    }
+
+    private static boolean isALog(String id) {
+        var key = ResourceLocation.tryParse(id == null ? "" : id);
+        var item = key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
+        return item != null && new ItemStack(item).is(ItemTags.LOGS);
     }
 
     private static boolean wholeSmelt(PlannedAction step) {
