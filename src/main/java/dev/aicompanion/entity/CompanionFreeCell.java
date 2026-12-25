@@ -14,9 +14,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -32,6 +34,7 @@ public final class CompanionFreeCell {
     private static final Set<String> BRINGING = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_block",
             "hunt_drop", "take_items", "smelt_items", "craft_item", "pick_up");
     private static final String SAVED = "OrderedItems";
+    private static final int MATERIAL_KEPT = 64;
 
     private final CompanionEntity c;
     /** The player's setting; not saved, sent by the client like the others. */
@@ -92,8 +95,9 @@ public final class CompanionFreeCell {
         if (!(c.level() instanceof ServerLevel level) || !allowed()) return false;
         if (CompanionBag.makeRoomByMerging(c, 1) && c.canStoreDrops(drops)) return true;
         Set<Item> keep = materials(level);
-        for (ItemStack drop : drops) keep.add(drop.getItem());
         List<Integer> spare = spare(keep);
+        // Nothing of what is about to be picked up: it would be one kind thrown for itself.
+        spare.removeIf(slot -> drops.stream().anyMatch(drop -> c.getItem(slot).is(drop.getItem())));
         if (spare.isEmpty()) return false;
         toss(level, spare.subList(0, 1));
         return c.canStoreDrops(drops);
@@ -218,13 +222,19 @@ public final class CompanionFreeCell {
         return keep;
     }
 
-    /** The slots he can do without, the most useless first. */
+    /**
+     * The slots he can do without, the most useless first. Of a material in {@code keep} a stack's worth always stays:
+     * a recipe that takes any stone names deepslate too, and four stacks of it are not all material.
+     */
     private List<Integer> spare(Set<Item> keep) {
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
+        Map<Item, Integer> left = new HashMap<>();
         for (int rank = 0; rank < 5; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (stack.isEmpty() || slots.contains(slot) || keep.contains(stack.getItem()) || someonesOrSpecial(stack)) continue;
+            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack)) continue;
+            int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
+            if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT) continue;
             boolean spare = switch (rank) {
                 case 0 -> stack.is(Items.COBBLED_DEEPSLATE);
                 case 1 -> CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
@@ -236,6 +246,7 @@ public final class CompanionFreeCell {
             if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
             if (CompanionSeal.seals(stack)) seals -= stack.getCount();
             if (rank == 4) stonePickaxes--;
+            left.put(stack.getItem(), rest);
             slots.add(slot);
         }
         return slots;
