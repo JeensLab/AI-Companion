@@ -32,6 +32,8 @@ import java.util.function.Predicate;
  */
 final class CompanionStuckArrows {
     private static final int LOOK_EVERY = 20;
+    /** Called to the player, he gets to him before he thinks of arrows. */
+    private static final int LOOK_AFTER_CALL = 20 * 10;
     /** No step taken for so long, or so long after one arrow: it is left. */
     private static final int STUCK = 20 * 3, TOO_LONG = 20 * 30;
     /** An arrow given up is not tried by himself again for so long (the game removes it after a minute in the block). */
@@ -68,7 +70,7 @@ final class CompanionStuckArrows {
     }
 
     /** «Стоп» keeps him off them till another order (as off the crystals); «стоп» itself leaves him following. */
-    void playerOrder(String action) { stopped = "stop".equals(action); any = false; lookAt = 0; }
+    void playerOrder(String action) { stopped = "stop".equals(action); any = false; lookAt = "follow".equals(action) || "come".equals(action) ? c.tickCount + LOOK_AFTER_CALL : 0; }
 
     /** Arrows of that kind stuck about that no player could take either: a skeleton's, an Infinity bow's. */
     static boolean onlyUntakeable(ServerLevel level, BlockPos center, int radius, Predicate<ItemStack> wanted) {
@@ -141,9 +143,17 @@ final class CompanionStuckArrows {
                 if (c.loot.touches(point, target.getBoundingBox())) { feet.add(spot); points.put(spot, point); }
             }
             if (feet.isEmpty()) { giveUp(level); return; }
-            var reach = c.work.route.cells(feet, 0);
-            if (reach.busy()) { nextRoute = now + 1; return; }
-            path = reach.path();
+            // Asked for, the way is as to any drop; for a miss of his own nothing is dug nor bridged.
+            if (c.hasActiveWorkOrder()) {
+                var reach = c.work.route.cells(feet, 0);
+                if (reach.busy()) { nextRoute = now + 1; return; }
+                path = reach.path();
+            } else {
+                int busy = c.work.route.busyAnswers();
+                Path walk = c.work.route.toCells(feet);
+                if (walk == null && c.work.route.busyAnswers() != busy) { nextRoute = now + 1; return; }
+                path = walk;
+            }
             if (path == null || !path.canReach()) { giveUp(level); return; }
             pickupPoint = points.get(path.getTarget());
         }
@@ -181,7 +191,7 @@ final class CompanionStuckArrows {
         return !stopped && c.pickUpNearby() && c.canCollectItems() && (c.isFollowing() || c.isProtecting()) && !c.hasActiveWorkOrder() && !c.hasPendingLoot()
                 && c.getTarget() == null && !c.isSelfRescuing() && !c.isPassenger() && !c.isSleeping()
                 // After the player through a portal, and to the blade at a sitting dragon, first.
-                && !c.portals.walking() && !c.endCrystals.bladeIn();
+                && !c.portals.walking() && !c.endCrystals.bladeIn() && !c.firstThrough.waiting() && !c.campfire().active();
     }
 
     private boolean safe(ServerLevel level) {

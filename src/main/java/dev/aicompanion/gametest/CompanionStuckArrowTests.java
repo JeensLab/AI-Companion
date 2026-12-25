@@ -253,7 +253,7 @@ public final class CompanionStuckArrowTests {
         arrow(h, 12, 8, null, new ItemStack(Items.ARROW)).pickup = AbstractArrow.Pickup.DISALLOWED;
         h.startSequence().thenIdle(20).thenExecute(() -> {
             var result = CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 64);
-            h.assertTrue(!result.success() && result.message().contains("скелет"), "Answer: " + result.message());
+            h.assertTrue(!result.success() && result.message().contains("игра поднять не даёт"), "Answer: " + result.message());
         }).thenSucceed();
     }
 
@@ -315,6 +315,50 @@ public final class CompanionStuckArrowTests {
                     dragon.discard();
                     h.assertTrue(lie == 3, "Arrows first: " + lie + " left");
                 }).thenSucceed();
+    }
+
+    /** A miss walled in: by himself he neither digs to it nor hangs about the wall; asked, he may dig as to anything else. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void aWallIsNotDugForAMiss(GameTestHelper h) {
+        arena(h);
+        List<BlockPos> wall = new ArrayList<>();
+        for (int x = 12; x <= 16; x++) for (int z = 6; z <= 10; z++) for (int y = 1; y <= 3; y++)
+            if (x == 12 || x == 16 || z == 6 || z == 10) wall.add(new BlockPos(x, y, z));
+        wall.forEach(pos -> h.setBlock(pos, Blocks.DIRT));
+        CompanionEntity c = spawn(h);
+        c.setFollowing(true);
+        AbstractArrow mine = arrow(h, 14, 8, c, new ItemStack(Items.ARROW));
+        h.runAtTickTime(200, () -> h.succeedIf(() -> {
+            h.assertTrue(wall.stream().allMatch(pos -> h.getBlockState(pos).is(Blocks.DIRT)), "The wall was dug");
+            h.assertTrue(!mine.isRemoved(), "Taken through the wall");
+            h.assertTrue(c.distanceTo(player(h, c)) < 4.5, "Not back with the player: " + c.distanceTo(player(h, c)));
+        }));
+    }
+
+    /** Asked for the guitar on the way to his misses, he does not go on for them. */
+    @GameTest(template = "large_search", timeoutTicks = 300, batch = "stuck_arrows_song")
+    public static void theGuitarIsNotLeftForArrows(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        c.setFollowing(true);
+        List<AbstractArrow> mine = new ArrayList<>();
+        for (int z = 7; z <= 9; z++) mine.add(arrow(h, 16, z, c, new ItemStack(Items.ARROW)));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.getX() > h.absoluteVec(new Vec3(10, 1, 8)).x, "Not on the way to the arrows"))
+                .thenExecute(() -> {
+                    var result = CompanionEvents.executeAction(player(h, c), "campfire_song", "", 1);
+                    h.assertTrue(result.success() && c.campfire().active(), "No guitar: " + result.message());
+                }).thenIdle(100).thenExecute(() -> h.assertTrue(mine.stream().noneMatch(Entity::isRemoved) && c.campfire().active(), "Left the guitar for an arrow"))
+                .thenSucceed();
+    }
+
+    /** «За мной» sends him to the player, not first to the arrows. */
+    @GameTest(template = "large_search", timeoutTicks = 300)
+    public static void toldToFollowHeComesFirst(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        AbstractArrow mine = arrow(h, 14, 8, c, new ItemStack(Items.ARROW));
+        h.startSequence().thenIdle(20).thenExecute(() -> CompanionEvents.executeAction(player(h, c), "follow", "", 1))
+                .thenIdle(100).thenExecute(() -> h.assertTrue(!mine.isRemoved(), "Went to the arrow first")).thenSucceed();
     }
 
     private static String route(String phrase) { return CompanionLocalCommands.route(phrase, "Олег", RU); }

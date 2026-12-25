@@ -489,7 +489,7 @@ public final class CompanionPickUp {
             return CompanionActionResult.failed("Лежит рядом: " + meaning.name() + " (" + (total(found) + stuck.size()) + "), но сумка полна.");
         }
         if (CompanionStuckArrows.onlyUntakeable(level, c.blockPosition(), c.pickUpRadius(), meaning::is))
-            return CompanionActionResult.failed("Стрелы тут торчат только от скелетов или от бесконечного лука: такие не вытащить.");
+            return CompanionActionResult.failed("Стрелы тут торчат, но такие игра поднять не даёт.");
         String honest = "Рядом нет " + meaning.genitive() + ". " + lying(level, c.blockPosition(), c.pickUpRadius(), c.getOwnerId());
         if (!fallback) return CompanionActionResult.failed(honest);
         CompanionActionResult taken = c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
