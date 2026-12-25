@@ -930,6 +930,51 @@ public final class CompanionPlaceMarkerTests {
     }
 
     @GameTest(template = "empty")
+    public static void aMarkedDepositHonorsWholeAndExplicitAmounts(GameTestHelper h) {
+        var before = CompanionMarkerView.snapshot();
+        try {
+            CompanionMarkerView.deliver(List.of("склад"), true);
+            for (String[] example : List.of(new String[]{"всё железо", "minecraft:iron_ingot"}, new String[]{"все алмазы", "minecraft:diamond"},
+                    new String[]{"всю еду", "minecraft:bread"}, new String[]{"ещё железо", "minecraft:iron_ingot"},
+                    new String[]{"все вещи", "all"}, new String[]{"один слиток", "minecraft:iron_ingot"}, new String[]{"все камни", "stone"})) {
+                var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                        [{"action":"store_items","item":"%s"}]
+                        """.formatted(example[1]))));
+                String order = example[0].equals("все камни") ? "Сложи в сундук у метки склад все камни"
+                        : "Сложи " + example[0] + " в сундук у метки склад";
+                var step = CompanionPlanRequirements.apply(order, plan).actions().getFirst();
+                int expected = example[0].equals("один слиток") ? 1 : PlannedAction.ALL_CARRIED;
+                h.assertTrue(step.location().equals("marker:склад") && step.count() == expected, "Wrong amount for " + order + ": " + step);
+            }
+        } finally {
+            CompanionMarkerView.deliver(before.names(), before.enabled());
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_all_iron")
+    public static void allIronAtAMarkerMovesEveryIngot(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos target = new BlockPos(12, 1, 8);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 40));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var steps = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:iron_ingot"}]
+                """));
+        var plan = CompanionPlanRequirements.apply("Сложи всё железо в сундук у метки склад", new CompanionReply("", steps));
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-all-iron", () -> false);
+        var result = CompanionPlanRunner.run(plan.actions(), port);
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Waiting for the deposit");
+            Container chest = (Container) h.getBlockEntity(target);
+            h.assertTrue(count(chest, Items.IRON_INGOT) == 40 && count(c, Items.IRON_INGOT) == 0,
+                    "Stored " + count(chest, Items.IRON_INGOT) + " of 40: " + result.join().report());
+        });
+    }
+
+    @GameTest(template = "empty")
     public static void aStopBeforeAMarkedChestStillStops(GameTestHelper h) {
         h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Стоп, не складывай вещи в сундук у метки склад", "Олег", List.of("склад"), true)),
                 "A deposit hid the stop");

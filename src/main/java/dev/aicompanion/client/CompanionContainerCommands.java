@@ -139,7 +139,8 @@ final class CompanionContainerCommands {
         boolean unmatchedCount = false;
         for (String words : items) {
             var said = CompanionNumbers.parse(words);
-            boolean limited = said.count() != 0 || words.matches(CompanionPlanRequirements.NUMBER);
+            boolean limited = said.count() > 0 || said.count() == CompanionNumbers.UNCLEAR
+                    || words.matches(CompanionPlanRequirements.NUMBER);
             var mentions = CompanionThingAmounts.mentions(said.rest(), false);
             boolean matched = false;
             for (var step : deposits) {
