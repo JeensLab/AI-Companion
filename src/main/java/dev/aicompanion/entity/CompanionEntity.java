@@ -738,7 +738,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public String releaseBatch(long id) { return batches.release(id); }
     public CompanionActionResult workResult(long id) { return work.taskResult(id); }
     /** The last finished work's result, saved with him: the goal reads from it what was handed over before a reload. */
-    CompanionActionResult completedWorkResult() { return work.completedResult; }
+    CompanionActionResult completedWorkResult() { return work.results.last(); }
     public boolean hasActiveWorkOrder() {
         return gatheringLogs || gatheringDirt || work.isActive() || temporaryPillar.isActive() || temporaryPillar.isRecovering();
     }
