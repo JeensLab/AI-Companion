@@ -18,7 +18,9 @@ import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
@@ -68,9 +70,11 @@ final class CompanionGhostPlacement {
     private static CompanionFoundation.Proposal foundationFor;
     private static CompanionFoundation.Plan lastEstimate;
     private static final List<PlacedFoundation> placedFoundations = new ArrayList<>();
+    private static final CompanionFoundationOrder.NextHouse nextHouse = new CompanionFoundationOrder.NextHouse();
 
+    /** Known by its dimension: a trip through a portal and back makes a new level. */
     private static final class PlacedFoundation {
-        private final ClientLevel world;
+        private final ResourceKey<Level> dimension;
         private final BlockPos corner;
         private final AABB bounds;
         private final CompanionBuildPlacement.Preview preview;
@@ -78,15 +82,15 @@ final class CompanionGhostPlacement {
         private final Set<BlockPos> hidden = new HashSet<>();
         private long checked = Long.MIN_VALUE;
 
-        PlacedFoundation(ClientLevel world, BlockPos corner, CompanionBuildPlacement.Preview preview, CompanionBuildGhost mesh) {
-            this.world = world;
+        PlacedFoundation(ResourceKey<Level> dimension, BlockPos corner, CompanionBuildPlacement.Preview preview, CompanionBuildGhost mesh) {
+            this.dimension = dimension;
             this.corner = corner;
             this.bounds = new AABB(corner).expandTowards(preview.sizeX() - 1, preview.sizeY() - 1, preview.sizeZ() - 1);
             this.preview = preview;
             this.mesh = mesh;
         }
 
-        void draw(RenderLevelStageEvent event) {
+        void draw(RenderLevelStageEvent event, ClientLevel world) {
             long now = world.getGameTime();
             if (checked != now) {
                 checked = now;
@@ -110,6 +114,7 @@ final class CompanionGhostPlacement {
         lastChosen = hiddenRequest = null;
         placedFoundations.forEach(placed -> placed.mesh.close());
         placedFoundations.clear();
+        nextHouse.forget();
     }
 
     private static void close() {
@@ -305,11 +310,12 @@ final class CompanionGhostPlacement {
     static void tick(ClientTickEvent.Pre event) {
         Minecraft minecraft = Minecraft.getInstance();
         CompanionBuildSites.tick(minecraft);
-        if (menu != null && (minecraft.level != world || minecraft.player == null)) forgetWorld();
+        // The thumbnails too: one being read for the world left behind is never answered, and none would be read after it.
+        if (menu != null && (minecraft.level != world || minecraft.player == null)) { close(); CompanionBuildThumbnails.clear(); }
         if (minecraft.level == null || minecraft.player == null) { drain(); return; }
         if (minecraft.screen == null && OPEN.consumeClick() && !confirming) show(null, menu != null || !OpenRouterConfig.BUILD_LIVE_PREVIEW.get());
         if (menu == null) {
-            if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; poll(); }
+            if (pollTicks-- <= 0) { pollTicks = POLL_TICKS; if (!offerNextHouse()) poll(); }
             drain();
             return;
         }
@@ -339,7 +345,8 @@ final class CompanionGhostPlacement {
     /** Closing the picker with B is purely local, even when a spoken order is waiting for a site. */
     private static void hideCatalogue() {
         if (menu == null || confirming) return;
-        hiddenRequest = menu.chosen();
+        // The order that waits, not the building chosen by the wheel since: poll() compares with the order.
+        onServer(CompanionBuildPlacement::pendingName, pending -> hiddenRequest = pending);
         if (Minecraft.getInstance().screen == menu) Minecraft.getInstance().setScreen(null);
         close();
     }
@@ -432,7 +439,7 @@ final class CompanionGhostPlacement {
             var order = new CompanionFoundationOrder(plan, house, world.dimension().location().toString());
             var task = CompanionActionExecutor.executeFoundation(order);
             if (task == null) { message("Такой фундамент уже в списке задач или мир закрыт."); return; }
-            var placed = new PlacedFoundation(world, plan.corner(), preview, ghost);
+            var placed = new PlacedFoundation(world.dimension(), plan.corner(), preview, ghost);
             placedFoundations.add(placed);
             ghost = new CompanionBuildGhost();
             aim();
@@ -446,25 +453,34 @@ final class CompanionGhostPlacement {
                                          String report, Throwable error) {
         if (!placedFoundations.remove(placed)) return;
         placed.mesh.close();
-        var minecraft = Minecraft.getInstance();
-        if (minecraft.level != placed.world) return;
-        var house = order.house();
-        if (task.status() == CompanionTaskQueue.Status.COMPLETED && house != null && menu == null && minecraft.screen == null) {
-            rotation = house.rotation();
-            spot = house.corner().offset(order.plan().width() / 2, 0, order.plan().depth() / 2);
-            heightOffset = 0;
-            locked = true;
-            show(house.name(), false);
-            message("Фундамент готов. Подтверди место дома.");
-        } else if (error != null) message("Поручение по фундаменту прервалось.");
+        if (Minecraft.getInstance().level == null) return;
+        if (task.status() == CompanionTaskQueue.Status.COMPLETED && order.house() != null) {
+            nextHouse.ready(order);
+            if (offerNextHouse()) return;
+        }
+        if (error != null) message("Поручение по фундаменту прервалось.");
         else if (report != null && !report.isBlank()) message(CompanionDialogue.summarize(List.of(order.step()), report));
+    }
+
+    private static boolean offerNextHouse() {
+        var minecraft = Minecraft.getInstance();
+        var order = nextHouse.take(minecraft.level.dimension().location().toString(), menu != null || minecraft.screen != null);
+        if (order == null) return false;
+        var house = order.house();
+        rotation = house.rotation();
+        spot = house.corner().offset(order.plan().width() / 2, 0, order.plan().depth() / 2);
+        heightOffset = 0;
+        locked = true;
+        show(house.name(), false);
+        message("Фундамент готов. Подтверди место дома.");
+        return true;
     }
 
     /** A horizontal nudge pins the centre. Height remains relative to the ground while aiming. */
     private static void follow(Minecraft minecraft) {
         var player = minecraft.player;
         HitResult hit = player.pick(LOOK_DISTANCE, 1F, foundationSelected());
-        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = block.getBlockPos();
+        if (hit instanceof BlockHitResult block && hit.getType() == HitResult.Type.BLOCK) spot = CompanionBuildPlacement.aimed(minecraft.level, block.getBlockPos());
         else if (spot == null) {
             Vec3 ahead = player.position().add(Vec3.directionFromRotation(0, player.getYRot()).scale(12));
             BlockPos column = BlockPos.containing(ahead);
@@ -498,7 +514,7 @@ final class CompanionGhostPlacement {
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_LEVEL) {
             CompanionBuildSites.render(event, menu);
             for (var placed : placedFoundations)
-                if (placed.world == minecraft.level && event.getFrustum().isVisible(placed.bounds)) placed.draw(event);
+                if (placed.dimension == minecraft.level.dimension() && event.getFrustum().isVisible(placed.bounds)) placed.draw(event, minecraft.level);
         } else if (!terrain) return;
         if (preview == null || minecraft.level != world || minecraft.screen != null && minecraft.screen != menu) return;
         BlockPos at = corner();

@@ -8,6 +8,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -56,6 +57,8 @@ public final class CompanionCrowdFightTests {
     private static final int TALL = 3, FOOT_TICKS = 600, ROOFED = 2;
     /** The moat of lava: where it starts, how long the moat test runs (two minutes), and how soon after «follow me» a support is out. */
     private static final int MOAT = 14, NO_LOOP_TICKS = 2400, ORDER_TICKS = 100;
+    /** What the dead leave: how far from him it lies, how soon it can be picked up, and how far off the next zombie comes from (farther than one that keeps him from a drop, near enough to be seen). */
+    private static final int LEFT_AT = 5, LIES = 12, NEXT_FROM = 8;
     private static final double PRESSED = .8;
     /** Where the crowd stands, from the corner: across the floor from him. */
     private static final int[][] CROWD = {{-8, 0}, {-8, -2}, {-9, -3}, {-7, -5}, {-10, -1}};
@@ -109,7 +112,7 @@ public final class CompanionCrowdFightTests {
         return count;
     }
 
-    private static void place(GameTestHelper h, CompanionEntity c, int x, int z) {
+    private static void place(GameTestHelper h, Entity c, int x, int z) {
         BlockPos at = h.absolutePos(new BlockPos(x, 1, z));
         c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
     }
@@ -262,6 +265,59 @@ public final class CompanionCrowdFightTests {
             h.assertTrue(thrown[0] || alive > 0, "The three were dead before he was thrown off, or two at once: the scene shows nothing" + trace);
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "The last of the three was not killed and the column taken down in time" + trace);
             if (thrown[0] && alive == 0 && c.getTemporarySupportCount() == 0 && !c.isRecoveringSupports() && count(c, Items.COBBLESTONE) >= stone) h.succeed();
+        });
+    }
+
+    /**
+     * Thrown off the column after three are dead, he goes for what they left, and one more zombie comes: the column stands until that one is dead too. It was
+     * held for the drop as if it had been raised to reach it, and that hold forgot the fight: the drop left, he took the column down under the zombie's
+     * blows, his sword put away (a crowd with two baby zombies, 1 of 128: 9 health lost so, and the next column against the grown ones was of three).
+     */
+    @GameTest(template = "empty", timeoutTicks = TIMEOUT)
+    public static void aDropByHisColumnDoesNotBringItDownWithAZombieAbout(GameTestHelper h) {
+        CompanionEntity c = armed(h, CORNER, CORNER);
+        corner(h);
+        int stone = count(c, Items.COBBLESTONE), land = CORNER - THROWN;
+        List<Zombie> zombies = new ArrayList<>();
+        for (int k = 0; k < LEAST_CROWD; k++) zombies.add(zombie(h, CORNER + CROWD[k][0], CORNER + CROWD[k][1]));
+        for (Zombie zombie : zombies) {
+            zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+            zombie.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.STICK));
+            zombie.setDropChance(EquipmentSlot.OFFHAND, 2);
+        }
+        long begun = h.getTick();
+        long[] killed = {-1}, thrown = {-1};
+        h.onEachTick(() -> {
+            long now = h.getTick(), alive = zombies.stream().filter(Zombie::isAlive).count();
+            int supports = c.getTemporarySupportCount();
+            String trace = " | tick " + (now - begun) + ", killed at " + killed[0] + ", thrown at " + thrown[0] + ", zombies alive " + alive + ", health " + c.getHealth()
+                    + ", he at " + at(h, c) + ", supports " + supports + ", recovering " + c.isRecoveringSupports();
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            h.assertTrue(now - begun < KILL_TICKS, "The fight was not over and the column taken down in time" + trace);
+            if (killed[0] < 0) {
+                target(zombies, c);
+                h.assertTrue(now - begun < COLUMN_TICKS, "No column of three was raised" + trace);
+                if (supports < TALL || !c.onGround()) return;
+                killed[0] = now;
+                for (Zombie zombie : zombies) {
+                    place(h, zombie, land - LEFT_AT, land);
+                    zombie.hurt(c.damageSources().mobAttack(c), 100);
+                }
+            } else if (thrown[0] < 0) {
+                // Right after his goal has looked at the column (every fifth tick of his, on the ticks the goals are chosen on): he is on his way to the drop when it looks again.
+                if (now - killed[0] < LIES || c.tickCount % 5 != 1 || (c.tickCount + c.getId()) % 2 == 0) return;
+                h.assertTrue(alive == 0 && supports == TALL && !c.isRecoveringSupports(), "The scene shows nothing" + trace);
+                h.assertEntityPresent(EntityType.ITEM);
+                thrown[0] = now;
+                place(h, c, land, land);
+                zombies.add(zombie(h, land, land - NEXT_FROM));
+                zombies.getLast().getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+            } else {
+                // It has not noticed him yet for the first moments.
+                if (now - thrown[0] >= UNSEEN_TICKS) target(zombies, c);
+                h.assertTrue(alive == 0 || supports == TALL, "The column was taken down with a zombie about" + trace);
+                if (alive == 0 && supports == 0 && !c.isRecoveringSupports() && count(c, Items.COBBLESTONE) >= stone) h.succeed();
+            }
         });
     }
 
