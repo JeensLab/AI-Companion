@@ -287,7 +287,7 @@ final class CompanionDigGoal extends Goal {
         ServerLevel level = (ServerLevel)c.level();
         BlockPos origin = c.blockPosition();
         List<BlockPos> found = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-12, -CompanionPicking.DEEP - 2, -12), origin.offset(12, 1, 12)))
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-CompanionDiveDig.NEAR, -CompanionPicking.DEEP - 2, -CompanionDiveDig.NEAR), origin.offset(CompanionDiveDig.NEAR, 1, CompanionDiveDig.NEAR)))
             if (level.hasChunkAt(pos) && ground().matches(level.getBlockState(pos)) && c.leashAllows(pos) && !unreachable.contains(pos)
                     && c.work.dive.under(level, pos) && ground().safeCell(level, pos, c) && !playersOwn.test(pos)) found.add(pos.immutable());
         found.sort(Comparator.comparingDouble(pos -> pos.distSqr(origin)));

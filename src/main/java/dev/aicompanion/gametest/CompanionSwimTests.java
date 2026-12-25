@@ -358,7 +358,13 @@ public final class CompanionSwimTests {
      * and he is not taken off it: taken to the niche at tick 60, he had no stand for the ore from there and the order ended with nothing.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void aSwingAtOreFromTheFallIsNotBrokenOffByTheWayOut(GameTestHelper h) {
+    public static void aSwingAtOreFromTheFallIsNotBrokenOffByTheWayOut(GameTestHelper h) { oreFromTheFall(h, Items.STONE_PICKAXE); }
+
+    /** The same ore with a wooden pickaxe: five times slower under water, the swing outlasts a breath, and the answer says so. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aWoodenSwingAtOreFromTheFallIsRefusedForWantOfAir(GameTestHelper h) { oreFromTheFall(h, Items.WOODEN_PICKAXE); }
+
+    private static void oreFromTheFall(GameTestHelper h, net.minecraft.world.item.Item pickaxe) {
         fall(h, Blocks.STONE, 0, -1);
         for (int y = 3; y <= 14; y++) h.setBlock(new BlockPos(12, y, 16), Blocks.STONE);
         h.setBlock(new BlockPos(12, 2, 16), Fluids.FLOWING_WATER.getFlowing(7, false).createLegacyBlock());
@@ -367,12 +373,16 @@ public final class CompanionSwimTests {
         h.setBlock(ore, Blocks.DEEPSLATE_COAL_ORE);
         still(h);
         CompanionEntity oleg = spawn(h, 12, 1, 16);
-        // Not a wooden one: five times slower under water, its 340 ticks are longer than a breath.
-        oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(pickaxe));
         h.assertTrue(oleg.startWork("mine_ore", "coal", 1).success(), "The order was not accepted");
         long[] taken = {-1};
         h.onEachTick(() -> { if (taken[0] < 0 && h.getBlockState(ore).is(Blocks.DEEPSLATE_COAL_ORE) && leaving(oleg)) taken[0] = h.getTick(); });
         h.succeedWhen(() -> {
+            if (pickaxe == Items.WOODEN_PICKAXE) {
+                h.assertTrue(!oleg.isWorking() && !oleg.didLastTaskSucceed() && oleg.getLastTaskResult().contains("на один вдох"), oleg.getLastTaskResult());
+                h.assertTrue(h.getBlockState(ore).is(Blocks.DEEPSLATE_COAL_ORE) && oleg.getHealth() >= oleg.getMaxHealth(), "Dug or hurt");
+                return;
+            }
             h.assertTrue(!h.getBlockState(ore).is(Blocks.DEEPSLATE_COAL_ORE), "The ore is not mined, he is at " + where(h, oleg) + ": " + oleg.getLastTaskResult());
             h.assertTrue(taken[0] < 0, "Taken off the ore at tick " + taken[0] + ", before it broke at " + h.getTick());
         });

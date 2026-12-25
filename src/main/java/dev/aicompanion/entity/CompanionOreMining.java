@@ -281,6 +281,7 @@ final class CompanionOreMining {
         int reach = dive ? w.dive.reach(level, w.target) : w.items.reachBlock(level, w.target, true);
         if (reach < 0) { unreachable(w.target); rejectOre(); return; }
         if (reach == 0) return;
+        if (w.dive.outlasts(level, w.target)) { rejectOre(); return; }
         w.owner.workStatus("Добываю «" + w.ore.oreName + "»: " + tally(w.oreMined, w.oreWanted) + ".");
         if (!w.breaking.tick(level, w.target)) return;
         if (harvestOreCell(level, w.target)) w.resetTarget();
@@ -473,6 +474,7 @@ final class CompanionOreMining {
      * and the plugs cover the springs ({@link CompanionLava#opening}). If not, the reason is kept for the report.
      */
     private boolean opensSafely(ServerLevel level, BlockPos ore, boolean atBreak) {
+        if (w.dive.drains(level, ore)) { unreachable(ore); return false; }
         switch (CompanionLava.opening(w.owner, level, ore, atBreak ? ownWater() : null)) {
             case FLOOD -> unreachable(ore);
             case OVER_LAVA -> overLava.add(ore.immutable());

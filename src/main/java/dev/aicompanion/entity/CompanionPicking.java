@@ -224,18 +224,15 @@ public final class CompanionPicking {
     }
 
     /**
-     * The block to take from these sources: a tree's own leaves from a stand he can walk to first (the stair the player built
-     * is walked up, not built over), then a tree's own up a column of his soil; {@code naturalOnly} false adds the leaves a
-     * player set down the same two ways, and they are asked for only after every natural leaf about (the owner, 18.11, 19.11).
+     * The block to take from these sources: a tree's own leaves from a stand he can walk to first (the stair the player built is walked up, not built over), then a
+     * tree's own up a column of his soil; {@code naturalOnly} false adds the leaves a player set down the same two ways, asked for only after every natural leaf about (the owner, 18.11, 19.11).
      */
     private BlockPos pick(ServerLevel level, Predicate<BlockPos> site, List<CompanionPickable.Source> from, boolean dug, boolean naturalOnly) {
         return CompanionMiningNavigation.oneLook(c, () -> {
             Predicate<BlockPos> dry = site.or(pos -> w.dive.wetClay(level, pos));
             BlockPos found = find(c, level, from, dry, passed, lavaKept, false, naturalOnly, true);
             if (found == null) found = find(c, level, from, dry, passed, lavaKept, dug, naturalOnly, false);
-            // The clay under water last.
-            return found != null || from.stream().noneMatch(source -> source.block() == Blocks.CLAY) ? found
-                    : find(c, level, from, site, passed, lavaKept, false, naturalOnly, true);
+            return found != null || from.stream().noneMatch(s -> s.block() == Blocks.CLAY) ? found : find(c, level, from, site, passed, lavaKept, false, naturalOnly, true); // wet clay last
         });
     }
 
@@ -409,8 +406,7 @@ public final class CompanionPicking {
         // tree beside the house is not his wall). The gather takes a tree's own leaves first and a leaf the player set down
         // only when no natural leaf is reachable for the order, so a hedge beside a working tree stands (the owner, 18.11, 19.11).
         if (site.test(pos) && !CompanionCrops.onStem(level, pos) && !state.is(BlockTags.LEAVES)) return false;
-        // Clay on the bed of a pond has no water in its own cell: the water over it counts too. What grows there and clay are dived for.
-        // A coral block under another one, or a sea pickle sat on it, is not under open water: none of it is dived for.
+        // Clay on a pond's bed has no water in its own cell: the water over it counts too. A coral block under another, or a sea pickle sat on it, is not under open water: not dived for.
         if (wet(level, pos) ? !grows(state) && !state.is(Blocks.CLAY) || depth(level, pos) < 0 : state.is(BlockTags.CORAL_BLOCKS)) return false;
         // A rose bush is taken by its foot: the top half gives nothing, and the foot it brings down would lie there unclaimed.
         if (state.hasProperty(BlockStateProperties.DOUBLE_BLOCK_HALF) && state.getValue(BlockStateProperties.DOUBLE_BLOCK_HALF) == DoubleBlockHalf.UPPER) return false;

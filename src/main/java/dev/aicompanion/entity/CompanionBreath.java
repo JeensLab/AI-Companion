@@ -50,7 +50,7 @@ final class CompanionBreath {
     private List<BlockPos> way = List.of();
     private BlockPos nearest;
 
-    CompanionBreath(CompanionEntity c) { this.c = c; breaking = new CompanionBlockBreaking(c, true); }
+    CompanionBreath(CompanionEntity c) { this.c = c; breaking = new CompanionBlockBreaking(c); }
 
     private boolean eyesInWater() { return c.isEyeInFluid(FluidTags.WATER); }
 

@@ -22,18 +22,15 @@ final class CompanionBlockBreaking {
     private int ticks;
     private long lastTick = Long.MIN_VALUE;
     private int abandoned;
-    /** The block over his head broken for air (CompanionBreath). */
-    private final boolean forAir;
-    CompanionBlockBreaking(CompanionEntity owner) { this(owner, false); }
-    CompanionBlockBreaking(CompanionEntity owner, boolean forAir) { this.owner = owner; this.forAir = forAir; }
+    CompanionBlockBreaking(CompanionEntity owner) { this.owner = owner; }
 
     /**
      * Like a player (Player#getDigSpeed): eyes under water, the attribute's fifth (Aqua Affinity makes it whole), afloat a fifth again.
-     * ponytail: afloat with the eyes out is not slowed: the float bobs him at a bank a player would stand at. Nor is the cut for air:
-     * afloat under a ceiling it would outlast his breath and drown him where he got out before.
+     * Only the block of an order (CompanionDiveDig.slows): the mine, the stairs and a way out keep their speed and patience.
+     * ponytail: afloat with the eyes out is not slowed: the float bobs him at a bank a player would stand at.
      */
-    private float water() {
-        if (forAir || !owner.isEyeInFluid(FluidTags.WATER)) return 1;
+    private float water(BlockPos pos) {
+        if (!owner.work.dive.slows(pos) || !owner.isEyeInFluid(FluidTags.WATER)) return 1;
         float speed = (float) owner.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
         // Bobbed a little off a floor by the float is standing: a player there does not rise.
         return owner.onGround() || !owner.level().noCollision(owner, owner.getBoundingBox().move(0, -.5, 0)) ? speed : speed / 5;
@@ -56,7 +53,7 @@ final class CompanionBlockBreaking {
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, dx * dx + dz * dz < .25 ? 0 : TURN, PITCH);
         if (lastTick == level.getGameTime()) return false;
         lastTick = level.getGameTime();
-        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos)) * water();
+        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos)) * water(pos);
         float divisor = !current.requiresCorrectToolForDrops() || hand.isCorrectToolForDrops(current) ? 30 : 100;
         int duration = Math.max(1, (int)Math.ceil(hardness * divisor / speed));
         ticks++;

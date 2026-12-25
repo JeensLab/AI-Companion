@@ -53,6 +53,7 @@ final class CompanionStoneMining {
         BlockState state = level.getBlockState(w.target);
         ItemStack pickaxe = w.owner.getMainHandItem();
         if (verifyBeforeBreak(level, soil, stairStone, state, pickaxe)) return;
+        if (!soil && w.dive.outlasts(level, w.target)) { w.rejectTarget(); return; }
         breakAndCollect(level, soil, stairStone, state, pickaxe);
     }
 
@@ -558,7 +559,9 @@ final class CompanionStoneMining {
             }
             if (group.isEmpty() || w.stoneChoice != null && w.stoneSearches >= CompanionWork.STONE_SEARCHES) {
                 BlockPos dry = takeChoice();
-                return dry != null ? dry : w.dive.choose(level, byWater.get(true));
+                // Dived for only close by (stone and soil have the stairs); ore has no such limit.
+                return dry != null ? dry : w.dive.choose(level, byWater.get(true).stream()
+                        .filter(pos -> Math.hypot(pos.getX() + .5 - w.owner.getX(), pos.getZ() + .5 - w.owner.getZ()) <= CompanionDiveDig.NEAR).toList());
             }
             if (searches >= 5 || w.route.busy()) { w.selectingStone = true; return null; }
             if (single) w.stoneSingles.removeFirst();
@@ -651,7 +654,7 @@ final class CompanionStoneMining {
         if (w.quarrySupports.contains(pos)) return false;
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || CompanionLava.at(level, pos)) return false;
         // A stone that holds a pond or a lake back is left, as for ore, unless he stands in water already: there is nothing dry to flood.
-        if (!w.owner.isInWater() && !w.dive.under(level, pos) && CompanionLava.floods(level, pos, List.of())) return false;
+        if (w.dive.drains(level, pos) || !w.owner.isInWater() && !w.dive.under(level, pos) && CompanionLava.floods(level, pos, List.of())) return false;
         if (level.getBlockEntity(pos.above()) != null || level.getBlockState(pos.above()).is(Blocks.CRAFTING_TABLE)) return false;
         boolean exposed = false;
         for (Direction direction : Direction.values()) {
@@ -664,7 +667,8 @@ final class CompanionStoneMining {
         // Nobody standing on it, and no drop lying on it: mined from under a drop, the drop falls on into the hole below (marathon
         // 23.10, «долина»: a stone of his own fell two blocks down a crack of the ravine, where nobody could get it).
         return exposed && level.getEntities((net.minecraft.world.entity.Entity)null, new AABB(pos).move(0, 1, 0).inflate(0, 0.1D, 0),
-                e -> e.isAlive() && (e instanceof LivingEntity && (!ignoreOwner || e != w.owner) || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
+                // A fish over a block on the bed stands on nothing.
+                e -> e.isAlive() && !(e instanceof net.minecraft.world.entity.animal.WaterAnimal && w.dive.under(level, pos)) && (e instanceof LivingEntity && (!ignoreOwner || e != w.owner) || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
     }
 
     /** A failed return must not make a previous batch's pit floor the next batch's surface. */
