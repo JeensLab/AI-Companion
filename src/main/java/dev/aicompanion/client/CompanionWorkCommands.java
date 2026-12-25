@@ -145,7 +145,7 @@ public final class CompanionWorkCommands {
      * The hand-over of what such a step brings: all that came into the bag by it, however little, not his own from before. Null for any other step.
      * «Stone» is the kind, so that cobbled deepslate and blackstone are handed over as cobblestone is.
      */
-    static PlannedAction gift(String step, String item) {
+    public static PlannedAction gift(String step, String item) {
         String brought = switch (step) {
             case "gather_wood" -> "logs";
             case "gather_stone" -> "stone";
