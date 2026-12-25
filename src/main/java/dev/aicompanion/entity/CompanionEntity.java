@@ -900,7 +900,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
-        String clean = CompanionMarkerNames.clean(name);
+        String clean = CompanionMarkerNames.nameIn(name);
         if (clean.isEmpty()) return CompanionActionResult.failed("Как назвать это место? Скажи «запомни это место, название».");
         if (!CompanionMarkerNames.valid(clean)) {
             if (clean.length() > CompanionMarkerNames.MAX)
@@ -911,7 +911,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         ServerPlayer owner = getOwnerPlayer();
         BlockPos at = owner != null ? owner.blockPosition() : blockPosition();
         CompanionMarkers.Added added = CompanionMarkers.get(level.getServer())
-                .add(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
+                .addSaid(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
         String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
