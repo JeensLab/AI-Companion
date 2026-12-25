@@ -43,9 +43,11 @@ import java.util.concurrent.ConcurrentHashMap;
  */
 public final class CompanionAgenda {
     public enum State {
-        ACTIVE, INTERRUPTED, HELD, PAUSED_DANGER, BLOCKED, COMPLETED, CANCELLED;
+        ACTIVE, INTERRUPTED, HELD, PAUSED_DANGER, BLOCKED, COMPLETED, CANCELLED,
+        /** The next step is made with the player: the goal waits for him ({@link CompanionAgendaTogether}). */
+        TOGETHER;
         public boolean outstanding() { return this != COMPLETED && this != CANCELLED; }
-        /** The goal works or is about to; held or blocked it leaves his own deeds and orphan batches free. */
+        /** The goal works or is about to; held, blocked or waiting for the player it leaves his own deeds and orphan batches free. */
         public boolean suppressesDeeds() { return this == ACTIVE || this == INTERRUPTED || this == PAUSED_DANGER; }
     }
 
@@ -127,7 +129,7 @@ public final class CompanionAgenda {
         data.setActive(owner, goal);
         c.noteDeed("Взял долгую цель: " + book.title() + ".", true);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_accepted", "goal", book.id(), "tier", book.tier(), "id", goal.id);
-        return CompanionActionResult.accepted(book.summary(CompanionFacts.of(c), false) + note);
+        return CompanionActionResult.accepted(CompanionAgendaTogether.summary(goal, player, c) + note);
     }
 
     /**
@@ -146,18 +148,19 @@ public final class CompanionAgenda {
     /** The queue's port made its first call, before any order reached the server: the goal's step must not run on beside the request. */
     public static void requestStarted(ServerPlayer player, CompanionEntity c, List<String> types) {
         Boolean holds = holds(types);
-        if (holds != null) interrupt(player.server, player.getUUID(), c, holds, "request");
+        if (holds != null) interrupt(player.server, player.getUUID(), c, holds, CompanionAgendaTogether.order(types.stream().filter(type -> !NEUTRAL.contains(type)).toList()));
     }
 
     private static void interrupt(MinecraftServer server, UUID owner, CompanionEntity c, boolean holds, String by) {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         Goal goal = data.active(owner);
-        if (goal == null || !goal.state.suppressesDeeds()) return;
+        if (goal == null || !goal.state.suppressesDeeds() && !(goal.state == State.TOGETHER && holds)) return;
+        State next = CompanionAgendaTogether.along(goal, c, by) && holds ? State.TOGETHER : holds ? State.HELD : State.INTERRUPTED;
         cancelRun(owner, c);
-        State next = holds ? State.HELD : State.INTERRUPTED;
         if (goal.state == next) return;
+        if (next == State.TOGETHER) CompanionAgendaTogether.led(goal, c);
         goal.state = next;
-        goal.reason = holds ? "Жду: скажи «продолжай», и вернусь к цели." : "";
+        goal.reason = next == State.HELD ? "Жду: скажи «продолжай», и вернусь к цели." : "";
         data.setDirty();
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
@@ -218,6 +221,7 @@ public final class CompanionAgenda {
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
         if (explicit) {
+            CompanionAgendaTogether.again(goal, c);
             Milestone next = pick(goal, CompanionFacts.of(c), c);
             if (next != null) { int[] counter = goal.counter(next.key()); counter[0] = 0; counter[1] = 0; }
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
@@ -331,17 +335,17 @@ public final class CompanionAgenda {
             case BLOCKED -> "Цель " + title + " стоит: " + goal.reason;
             case COMPLETED -> "Цель " + title + " выполнена.";
             case CANCELLED -> "Цель " + title + " отменена.";
+            case TOGETHER -> "Цель " + title + ". " + (next == null ? "" : CompanionAgendaTogether.words(next, facts));
         });
         if (goal.state.outstanding()) {
-            List<String> done = new java.util.ArrayList<>(), later = new java.util.ArrayList<>(), cannot = new java.util.ArrayList<>();
+            List<String> done = new java.util.ArrayList<>(), later = new java.util.ArrayList<>(), together = new java.util.ArrayList<>();
             for (Milestone milestone : book.milestones()) {
                 if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
-                else if (!milestone.supported() || !cannot.isEmpty()) cannot.add(milestone.label(goal.fallback));
-                else if (next == null || !milestone.key().equals(next.key())) later.add(milestone.label(goal.fallback));
+                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
             }
             if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
-            if (!later.isEmpty()) text.append(" Дальше: ").append(String.join(", ", later)).append('.');
-            if (!cannot.isEmpty()) text.append(" Пока не умею: ").append(String.join(", ", cannot)).append('.');
+            if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
+            if (!together.isEmpty()) text.append(" Вместе с тобой: ").append(String.join(", ", together)).append('.');
         }
         if (deferred != null) text.append(" Отложена цель «").append(deferred.book().title()).append("».");
         return text.toString();
@@ -355,11 +359,11 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         for (UUID owner : data.owners()) {
             Goal goal = data.active(owner);
-            if (goal == null || !goal.state.suppressesDeeds()) continue;
+            if (goal == null || !goal.state.suppressesDeeds() && goal.state != State.TOGETHER) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(owner);
             CompanionEntity c = player == null ? null : CompanionEvents.getOwnedCompanion(player);
             if (c == null || !c.isAlive()) continue;
-            try { step(server, data, owner, goal, player, c); }
+            try { if (goal.state != State.TOGETHER || CompanionAgendaTogether.over(server, data, owner, goal, player, c)) step(server, data, owner, goal, player, c); }
             catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Long goal tick failed: {}", error.toString()); }
         }
     }
@@ -389,7 +393,8 @@ public final class CompanionAgenda {
             if (goal.state != State.PAUSED_DANGER) {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
-                goal.state = State.PAUSED_DANGER;
+                // Beside the player on the common road a fight is a part of it, and no reason to stop the goal however long it takes.
+                goal.state = CompanionAgendaTogether.onTheRoad(goal, c) ? State.TOGETHER : State.PAUSED_DANGER;
                 c.setTarget(enemy);
                 goal.pausedTicks = 0;
                 data.setDirty();
@@ -410,7 +415,12 @@ public final class CompanionAgenda {
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
-        if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }
+        if (c.level() != player.level()) {
+            // On the common road the player gone ahead is waited for as long as it takes.
+            if (CompanionAgendaTogether.onTheRoad(goal, c)) { goal.state = State.TOGETHER; data.setDirty(); }
+            else waiting(data, owner, goal, c, "жду, пока окажемся в одном мире");
+            return;
+        }
         if (!free(c)) {
             if (CompanionAgendaDiamonds.keepWhenLate(data, owner, goal, c)) return;
             waiting(data, owner, goal, c, "занят другим делом"); return;
@@ -448,12 +458,7 @@ public final class CompanionAgenda {
         if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
-        if (!next.supported()) {
-            List<String> cannot = all.subList(all.indexOf(next), all.size()).stream()
-                    .filter(milestone -> !milestone.satisfied(facts, goal.fallback, all)).map(milestone -> milestone.label(goal.fallback)).toList();
-            block(data, owner, goal, c, "дальше пока не умею: " + String.join(", ", cannot) + ".");
-            return;
-        }
+        if (!next.supported()) { CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (goal.ascendForWood) {
@@ -505,7 +510,7 @@ public final class CompanionAgenda {
         List<Item> cooking = c.level() instanceof ServerLevel level ? c.batches().cookingOutputs(level) : List.of();
         boolean waitsAhead = false;
         for (Milestone milestone : all) {
-            if (milestone.satisfied(facts, goal.fallback, all)) continue;
+            if (milestone.satisfied(facts, goal.fallback, all) || CompanionAgendaTogether.passes(goal, milestone, facts)) continue;
             if (!milestone.supported()) return null;
             // The mine and the diamonds for gear need what comes before them in hand (the iron pickaxe still in the furnace): neither is dug meanwhile.
             if (waitsAhead && (milestone.kind() == Kind.EXPEDITION || milestone.concernsDiamonds(goal.fallback))) return null;
@@ -532,7 +537,8 @@ public final class CompanionAgenda {
         CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all)
-            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)) return milestone.supported();
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all) && !CompanionAgendaTogether.noStepOn(goal, milestone, facts)
+                    && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) return milestone.supported();
         return true;
     }
 
@@ -546,9 +552,9 @@ public final class CompanionAgenda {
     /** The goal «продолжай» would take up would stop again at once: what else waits for the word goes first. */
     static boolean stuck(ServerPlayer player, CompanionEntity c) { Goal goal = standing(player); return goal != null && !waitsForResume(goal, c); }
 
-    private static Milestone next(Goal goal, CompanionFacts facts) {
+    static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
-        for (Milestone milestone : all) if (!milestone.satisfied(facts, goal.fallback, all)) return milestone;
+        for (Milestone milestone : all) if (!milestone.satisfied(facts, goal.fallback, all) && !CompanionAgendaTogether.passes(goal, milestone, facts)) return milestone;
         return null;
     }
 
@@ -643,6 +649,7 @@ public final class CompanionAgenda {
         }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
+        if (CompanionAgendaTogether.rests(goal, milestone, c, progressed, why)) return;
         if (progressed) {
             counter[1] = 0;
             // A mine step that opened new cells is the goal moving: steps and time are not counted against it.
@@ -719,7 +726,8 @@ public final class CompanionAgenda {
     public static void died(MinecraftServer server, UUID owner, ResourceKey<Level> dimension, BlockPos place) {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         Goal goal = data.active(owner);
-        if (goal == null || !goal.state.outstanding()) return;
+        // Waiting for the player it has no step to fetch them in: he goes for them himself, as without a goal (CompanionDeathTrip).
+        if (goal == null || !goal.state.outstanding() || goal.state == State.TOGETHER) return;
         goal.deathPlace = place.immutable(); goal.deathDimension = dimension;
         data.setDirty();
     }
@@ -737,9 +745,17 @@ public final class CompanionAgenda {
         return !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && c.canWorkNow() && !c.isSelfRescuing()
                 && c.actionAnimation() == 0 && !c.autonomy().running();
     }
-    /** The mine step deals with a fight, a fire and low health itself (it retreats); cancelling it from here would leave him underground. */
+
+    /** Nothing of the player's and nothing of his own is under way, and nobody is after him. */
+    static boolean calm(MinecraftServer server, UUID owner, CompanionEntity c, ServerPlayer player) { return !leased(server, owner) && free(c) && !danger(c, player); }
+
+    /**
+     * The mine step deals with a fight, a fire and low health itself (it retreats); cancelling it from here would leave him underground. So does the
+     * hunt for what a monster drops: its foe is the step itself.
+     */
     private static boolean ownsExpedition(Run run, CompanionEntity c) {
-        return run != null && run.port != null && c.work.job == CompanionWork.Job.EXPEDITION && run.port.ownedWorkId() == c.activeWorkId();
+        return run != null && run.port != null && (c.work.job == CompanionWork.Job.EXPEDITION || c.work.job == CompanionWork.Job.HUNT && c.work.phase == CompanionWork.Phase.DROPS)
+                && run.port.ownedWorkId() == c.activeWorkId();
     }
 
     private static boolean danger(CompanionEntity c, ServerPlayer player) {
