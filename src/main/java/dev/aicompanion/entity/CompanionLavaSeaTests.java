@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.registries.Registries;
@@ -156,6 +157,9 @@ public final class CompanionLavaSeaTests {
     public static void struckOffTheBridgeHeDoesNotStayInTheLava(GameTestHelper h) {
         CompanionEntity c = arena(h, 20);
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        // Dressed for the Nether: bare, the burning that follows kills him now and then, as it would a player.
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
         lead(h, c);
         int[] burnt = {0};
         h.onEachTick(() -> {
