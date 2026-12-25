@@ -46,16 +46,21 @@ public final class CompanionPlanRequirements {
         decoded = unbanned;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
-        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
-                || !text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
+        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")) return decoded;
+        var marked = CompanionContainerCommands.storeAtMarker(text, decoded);
+        if (marked != decoded && marked.actions().isEmpty()) return marked;
+        decoded = marked;
+        if (!text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
                 && !(text.matches("(?sU).*\\b(можешь|пожалуйста|прошу|нужно|надо|давай)\\b.*")
-                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*"))) return decoded;
+                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*")))
+            return decoded;
         boolean inside = text.matches("(?sU).*(внутри.{0,20}дом|в\\s+(нашем\\s+|этом\\s+)?доме).*" );
         if (inside && text.contains("снаружи")) return decoded;
         String location = inside ? "inside_house" : "near_player";
         List<PlannedAction> result = new ArrayList<>();
         for (PlannedAction step : decoded.actions()) {
-            if (inside && List.of("place_block", "store_items", "take_items").contains(step.type()) && !CompanionContainers.NAMEABLE.contains(step.location()))
+            if (inside && List.of("place_block", "store_items", "take_items").contains(step.type()) && !CompanionContainers.NAMEABLE.contains(step.location())
+                    && !step.location().startsWith(CompanionContainers.MARKER))
                 step = new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), step.slot(), location);
             result.add(step);
         }
@@ -71,6 +76,7 @@ public final class CompanionPlanRequirements {
             // What the model named to store stands: the wording speaks only for a step that names nothing, or for no step at all.
             String filter = text.matches("(?sU).*\\b(все|свои)\\s+(\\p{L}+\\s+)?(вещ|предмет).*") && !text.matches("(?sU).*(кроме|остальн).*") ? "all" : "resources";
             result.replaceAll(step -> step.type().equals("store_items") && step.item().isEmpty() && !CompanionContainers.NAMEABLE.contains(step.location())
+                    && !step.location().startsWith(CompanionContainers.MARKER)
                     ? new PlannedAction(step.type(), step.seconds(), step.count(), filter, step.slot(), step.location()) : step);
             if (result.stream().noneMatch(step -> step.type().equals("store_items")))
                 result.add(endOf(result), new PlannedAction("store_items", 0, 1, filter, "auto", location));

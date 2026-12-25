@@ -113,7 +113,8 @@ public final class CompanionDialogue {
             case "gather_dirt" -> "Окей, накопаю земли.";
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
-            case "store_items" -> "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
+            case "store_items" -> actions.getFirst().location().startsWith(CompanionContainers.MARKER)
+                    ? "" : "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
             case "build_cobble_gen" -> "Окей, сделаю генератор булыжника.";
@@ -399,6 +400,9 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
+        if (actions.size() == 1 && "store_items".equals(actions.getFirst().type())
+                && actions.getFirst().location().startsWith(CompanionContainers.MARKER))
+            return speakable(report.replaceFirst("^План остановлен: ", ""));
         if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
