@@ -117,8 +117,8 @@ public final class CompanionFirstDayTests {
         CompanionEntity companion = yard(h);
         CompanionEvents.setSleep(companion, true, true);
         BlockPos head = bed(h, new BlockPos(17, 6, 16));
-        bed(h, new BlockPos(15, 6, 17));
-        ServerPlayer player = stand(h, companion, 16, 16);
+        bed(h, new BlockPos(16, 6, 17));
+        ServerPlayer player = stand(h, companion, 16, 15);
         companion.setFollowing(true);
         h.startSequence()
                 .thenWaitUntil(() -> h.assertTrue(companion.activeWorkId() != 0, "He has not started to come in"))
