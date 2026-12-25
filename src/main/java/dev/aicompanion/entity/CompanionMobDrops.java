@@ -236,14 +236,14 @@ final class CompanionMobDrops {
             else end(CompanionActionResult.blocked(passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог."));
             return;
         }
-        Mob target = alive.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElseThrow();
+        Mob target = alive.stream().min(Comparator.<Mob, Boolean>comparing(c.waterBucket.shooters::keptFrom).thenComparingDouble(c::distanceToSqr)).orElseThrow();
         // The order's own targets: the blows on them are counted, and one struck is his until it is dead or passed over.
         w.huntTargets.add(target.getUUID());
         c.selectWeaponForCombat(); c.setTarget(target); c.movementIntent(target.blockPosition());
         c.workStatus("Добываю «" + name() + "»: " + got + " из " + wanted + ".");
         // In the water with it he swims at it (watch); a route there would pull him back to the surface over it. The work's own
         // route does not wade him onto one he strikes from where he stands (a pufferfish by the bank stings who comes to it).
-        if (c.waterBucket.shooters.keptFrom(target)) { c.movementIntent(null); c.getNavigation().stop(); }
+        if (c.waterBucket.shooters.keptFrom(target)) c.waterBucket.shooters.holdBack(level);
         else if (swims(target) && (target.isInWater() && c.isInWater() || c.isWithinMeleeAttackRange(target) && c.hasLineOfSight(target))) c.getNavigation().stop();
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
@@ -285,6 +285,9 @@ final class CompanionMobDrops {
         c.setTarget(null);
         c.getNavigation().stop();
     }
+
+    /** How far the order has got, for whoever ends it (CompanionHunting.underFire). */
+    String tally() { return " Добыл «" + name() + "»: " + got() + " из " + wanted + "."; }
 
     private void end(CompanionActionResult result) {
         c.setTarget(null);

@@ -105,7 +105,8 @@ public final class CompanionOutOfFireTests {
     }
 
     private static void shootTillOutOfRange(GameTestHelper h, CompanionEntity c) {
-        var skeleton = h.spawn(EntityType.SKELETON, 20, GROUND + 4, 16);
+        // Too high for the blade from under it.
+        var skeleton = h.spawn(EntityType.SKELETON, 20, GROUND + 6, 16);
         skeleton.setNoAi(true);
         skeleton.setNoGravity(true);
         double floor = c.getY();
@@ -123,6 +124,187 @@ public final class CompanionOutOfFireTests {
         });
     }
 
+    /** A zombie at his side while a skeleton beyond the moat keeps hitting him: the zombie is struck, on no order, on guard and on a hunt. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void zombieAtHisSideIsStruck(GameTestHelper h) { zombieAtHisSide(h, ""); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void onGuardTheZombieAtHisSideIsStruck(GameTestHelper h) { zombieAtHisSide(h, "protect"); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void onAHuntTheZombieAtHisSideIsStruck(GameTestHelper h) { zombieAtHisSide(h, "hunt_mobs"); }
+
+    private static void zombieAtHisSide(GameTestHelper h, String order) {
+        floor(h); moat(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        ServerPlayer player = owner(h, c);
+        var skeleton = still(h, 23, GROUND + 1, 16);
+        if (!order.isEmpty()) CompanionEvents.executeAction(player, order, "", 1);
+        Mob[] zombie = {null};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (tick % 20 == 2) shoot(h, skeleton, c);
+            if (tick == 45) {
+                zombie[0] = h.spawn(EntityType.ZOMBIE, 1, GROUND + 1, 1);
+                zombie[0].setTarget(c);
+            }
+            cling(zombie[0], c, player.blockPosition());
+            if (zombie[0] != null && zombie[0].getHealth() < zombie[0].getMaxHealth()) h.succeed();
+            if (tick == 85) h.fail("The zombie at his side is not struck: target " + c.getTarget() + ", health " + c.getHealth());
+        });
+    }
+
+    /** On guard, shot at from beyond the moat on an open floor, a zombie comes for the player: he stops stepping back and strikes it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void theSteppingBackGivesWayToThePlayersAttacker(GameTestHelper h) {
+        floor(h); moat(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        ServerPlayer player = owner(h, c);
+        var skeleton = still(h, 23, GROUND + 1, 16);
+        CompanionEvents.executeAction(player, "protect", "", 1);
+        Mob[] zombie = {null};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (tick % 20 == 2) shoot(h, skeleton, c);
+            if (tick == 40) {
+                zombie[0] = h.spawn(EntityType.ZOMBIE, 1, GROUND + 1, 1);
+                move(zombie[0], toward(player.blockPosition(), skeleton.blockPosition(), 1));
+                // It stands by the player: a walking one leaves him behind, his run is at the player's pace.
+                zombie[0].setNoAi(true);
+                player.setLastHurtByMob(zombie[0]);
+            }
+            if (zombie[0] != null && tick % 20 == 0 && zombie[0].isAlive()) player.setLastHurtByMob(zombie[0]);
+            if (zombie[0] != null && zombie[0].getHealth() < zombie[0].getMaxHealth()) h.succeed();
+            if (tick == 140) h.fail("The player's attacker is not struck: at " + h.relativePos(c.blockPosition()).toShortString() + ", target " + c.getTarget());
+        });
+    }
+
+    /** A skeleton on a pillar two blocks high in the open: the blade reaches it from the floor beside, so «убей монстров» kills it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void skeletonOnALowPillarIsStruck(GameTestHelper h) {
+        floor(h);
+        h.setBlock(new BlockPos(20, GROUND + 1, 16), Blocks.NETHER_BRICKS);
+        h.setBlock(new BlockPos(20, GROUND + 2, 16), Blocks.NETHER_BRICKS);
+        CompanionEntity c = spawn(h, 12, 16);
+        var skeleton = still(h, 20, GROUND + 3, 16);
+        CompanionEvents.executeAction(owner(h, c), "hunt_mobs", "", 1);
+        h.onEachTick(() -> {
+            if (h.getTick() % 20 == 2 && skeleton.isAlive()) shoot(h, skeleton, c);
+            if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+            if (h.getTick() == 500) h.fail("Never struck: at " + h.relativePos(c.blockPosition()).toShortString() + ", " + c.getLastTaskResult());
+        });
+    }
+
+    /** Found beyond reach, then down by him: struck, and still chased when the blow throws it three blocks back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void theShooterThatJumpedDownIsFoughtOn(GameTestHelper h) {
+        floor(h); moat(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        var skeleton = still(h, 23, GROUND + 1, 16);
+        // On a hunt: with no order a target is let go once he is far from the player.
+        CompanionEvents.executeAction(owner(h, c), "hunt_mobs", "", 1);
+        float[] health = {skeleton.getMaxHealth()};
+        int[] struck = {0};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (tick == 2 || tick == 22) shoot(h, skeleton, c);
+            if (tick == 150) move(skeleton, toward(c.blockPosition(), skeleton.blockPosition(), 1));
+            if (tick > 150 && skeleton.getHealth() < health[0]) {
+                health[0] = skeleton.getHealth();
+                if (++struck[0] == 2) h.succeed();
+                // Thrown back by the blow.
+                move(skeleton, toward(c.blockPosition(), middle(h), 4).atY(middle(h).getY()));
+            }
+            if (tick == 300) h.fail("Struck " + struck[0] + " times: at " + h.relativePos(c.blockPosition()).toShortString() + ", target " + c.getTarget());
+        });
+    }
+
+    /** Found beyond reach, then it jumps down on his side and shoots the player: he goes and strikes it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void theShooterThatJumpedDownAndShootsThePlayerIsStruck(GameTestHelper h) {
+        floor(h); moat(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        ServerPlayer player = owner(h, c);
+        var skeleton = still(h, 23, GROUND + 1, 16);
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (tick == 2 || tick == 22) shoot(h, skeleton, c);
+            if (tick == 150) move(skeleton, toward(player.blockPosition(), c.blockPosition(), 4));
+            if (tick > 150 && tick % 20 == 0) player.setLastHurtByMob(skeleton);
+            if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+            if (tick == 250) h.fail("Not struck: at " + h.relativePos(c.blockPosition()).toShortString() + ", target " + c.getTarget());
+        });
+    }
+
+    /** His shield takes every shot and the floor under him burns: he steps out of the fire, and the hunt is given up all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void shieldedInTheFireHeStepsOutAndTheHuntEnds(GameTestHelper h) {
+        floor(h); moat(h);
+        // A pocket on the moat's edge: wherever he steps in it the skeleton stays within the shield's sixteen blocks.
+        for (int y = GROUND + 1; y <= GROUND + 3; y++) {
+            for (int x = 9; x <= 14; x++) { h.setBlock(new BlockPos(x, y, 13), Blocks.BEDROCK); h.setBlock(new BlockPos(x, y, 19), Blocks.BEDROCK); }
+            for (int z = 13; z <= 19; z++) h.setBlock(new BlockPos(9, y, z), Blocks.BEDROCK);
+        }
+        CompanionEntity c = spawn(h, 13, 16);
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        var skeleton = still(h, 23, GROUND + 1, 16);
+        // A bow in its hand: the shield is raised against it.
+        skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        CompanionEvents.executeAction(owner(h, c), "hunt_mobs", "", 1);
+        BlockPos[] fire = {null};
+        int[] burning = {0};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            // With the shield up and turned to the skeleton they are all taken by it.
+            if (tick % 20 == 2 && tick > 20) shoot(h, skeleton, c);
+            // The fake shots find him from any side, the shield does not: the scene is about the fire and the order's end.
+            if (tick % 20 == 3) c.setHealth(c.getMaxHealth());
+            // Lit once he has stepped back and stands held: a run to cover would carry him out of it by itself.
+            if (tick == 250) {
+                fire[0] = c.blockPosition();
+                h.getLevel().setBlockAndUpdate(fire[0].below(), Blocks.NETHERRACK.defaultBlockState());
+                h.getLevel().setBlockAndUpdate(fire[0], Blocks.FIRE.defaultBlockState());
+            }
+            if (tick > 250 && h.getLevel().getBlockState(c.blockPosition()).is(Blocks.FIRE)) burning[0]++; else burning[0] = 0;
+            if (burning[0] > 40) h.fail("Stands in the fire: " + h.relativePos(c.blockPosition()).toShortString() + ", blocking " + c.isBlocking());
+            if (c.getLastTaskResult().contains("не дойти и не достать")) h.succeed();
+            if (tick == 1100) h.fail("The hunt goes on: " + c.getLastTaskResult());
+        });
+    }
+
+    private static void moat(GameTestHelper h) {
+        for (int x = 15; x <= 21; x++) for (int z = 1; z < 31; z++) for (int y = 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), y <= 1 ? Blocks.LAVA : Blocks.AIR);
+    }
+
+    private static Mob still(GameTestHelper h, int x, int y, int z) {
+        Mob skeleton = h.spawn(EntityType.SKELETON, x, y, z);
+        skeleton.setNoAi(true);
+        return skeleton;
+    }
+
+    /** A zombie at his side stays there, whichever way he walks: a step from him towards {@code side}. */
+    private static void cling(Mob zombie, CompanionEntity c, BlockPos side) {
+        if (zombie != null && zombie.distanceToSqr(c) > 1.7) zombie.teleportTo(c.getX() + Integer.signum(side.getX() - c.getBlockX()), c.getY(), c.getZ());
+    }
+
+    private static void move(Mob mob, BlockPos to) { mob.teleportTo(to.getX() + .5, to.getY(), to.getZ() + .5); }
+
+    /** {@code blocks} from one spot towards another, straight or slant. */
+    private static BlockPos toward(BlockPos from, BlockPos to, int blocks) {
+        return from.offset(Integer.signum(to.getX() - from.getX()) * blocks, 0, Integer.signum(to.getZ() - from.getZ()) * blocks);
+    }
+
+    private static BlockPos middle(GameTestHelper h) { return h.absolutePos(new BlockPos(8, GROUND + 1, 16)); }
+
+    private static void shoot(GameTestHelper h, Mob by, CompanionEntity c) {
+        var arrow = new net.minecraft.world.entity.projectile.Arrow(h.getLevel(), by, new ItemStack(Items.ARROW), null);
+        // The push of a hit goes along the arrow's flight; an arrow at rest pushes him a random way, into the lava of the moat too.
+        arrow.setDeltaMovement(c.position().subtract(by.position()).normalize());
+        c.hurt(h.getLevel().damageSources().arrow(arrow, by), 1);
+    }
+
+    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
+
     private static int bread(CompanionEntity c) {
         int n = 0;
         for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(Items.BREAD)) n += c.getItem(i).getCount();
@@ -130,9 +312,9 @@ public final class CompanionOutOfFireTests {
     }
 
     private static void floor(GameTestHelper h) {
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 7; y++) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 9; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
-            h.setBlock(new BlockPos(x, y, z), y == 0 || y == GROUND + 7 || border ? Blocks.BEDROCK : y <= GROUND ? Blocks.NETHER_BRICKS : Blocks.AIR);
+            h.setBlock(new BlockPos(x, y, z), y == 0 || y == GROUND + 9 || border ? Blocks.BEDROCK : y <= GROUND ? Blocks.NETHER_BRICKS : Blocks.AIR);
         }
     }
 

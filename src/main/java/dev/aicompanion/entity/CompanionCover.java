@@ -52,6 +52,10 @@ final class CompanionCover extends Goal {
     private static final int SPOILED = 200, SPOILED_MAX = 8;
     /** A step back with nothing to hide behind is worth this many blocks farther from the nearest shooter at least. */
     private static final int BACK = 3;
+    /** A blow from a cell's middle is counted on to this far, a little short of his reach: he stands anywhere in the cell. */
+    private static final double STRIKE = 2.8;
+    /** The path being walked is the step back with nothing to hide behind. */
+    private boolean steppingBack;
 
     private final CompanionEntity c;
     private final CompanionExtinguish extinguish;
@@ -84,7 +88,8 @@ final class CompanionCover extends Goal {
         if (c.tickCount - c.waterBucket.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
         // By the shots noted when they hit: a fire tick or a burning floor has replaced the game's last damage source long before a way is found.
         List<LivingEntity> fresh = c.waterBucket.shooters.within(HIT_FRESH);
-        if (fresh.isEmpty()) return false;
+        // A monster at his side is the melee goal's: the next shot does not take him out of that fight.
+        if (fresh.isEmpty() || c.combat.footwork.inReach(level) != null) return false;
         LivingEntity first = fresh.get(0);
         // Set before the way to it is asked: a reachable shooter is not searched for again every tick.
         lookedAt = now;
@@ -97,9 +102,10 @@ final class CompanionCover extends Goal {
         Set<BlockPos> cells = hidden(level, from);
         int busy = c.work.route.busyAnswers();
         path = cells.isEmpty() ? null : c.work.route.toCells(cells);
+        steppingBack = false;
         // A search not finished in its tick goes on in the next one: asked again then, not after the pause.
         if (path == null && c.work.route.busyAnswers() != busy) retrySoon(now);
-        else if (path == null) path = back(level, from);
+        else if (path == null && !playerUnderBlows(from)) steppingBack = (path = back(level, from)) != null;
         if (path == null) return false;
         retries = 0;
         hiding = List.copyOf(from);
@@ -134,6 +140,10 @@ final class CompanionCover extends Goal {
             nextCheck = now + 20;
             if (c.level() instanceof ServerLevel level && extinguish.wouldRun(level)) return false;
             for (LivingEntity from : hiding) if (from.isAlive() && reaches(from)) return false;
+            // One at his side that has not struck him yet (a zombie come up while he walks or hides) is the melee goal's too.
+            if (c.level() instanceof ServerLevel level && c.combat.footwork.inReach(level) != null) return false;
+            // The player is struck by one he can get to: a step back over the open floor gives way to that fight.
+            if (steppingBack && playerUnderBlows(hiding)) return false;
         }
         // On the way he goes on while he is shot at; in the cover he waits a while after the last shot.
         return c.tickCount - shotAt < HOLD;
@@ -169,6 +179,14 @@ final class CompanionCover extends Goal {
         c.work.credit(c.level().getGameTime() - begun);
         // A way is looked for anew no sooner than the pause after.
         lookedAt = c.level().getGameTime();
+    }
+
+    /** The player was struck lately by a foe he can get to, not one of those he keeps away from. */
+    private boolean playerUnderBlows(List<LivingEntity> from) {
+        var player = c.getOwnerPlayer();
+        if (player == null || player.tickCount - player.getLastHurtByMobTimestamp() > HOLD) return false;
+        LivingEntity by = player.getLastHurtByMob();
+        return by != null && by.isAlive() && !from.contains(by) && c.combat.fairTarget(by, true) && reaches(by);
     }
 
     private boolean anyAlive() {
@@ -230,12 +248,34 @@ final class CompanionCover extends Goal {
         if (!canSearch()) return false;
         int busy = c.work.route.busyAnswers();
         if (c.work.route.toCells(Set.of(from.blockPosition()), 1) != null) return true;
+        // A skeleton on a low pillar, a blaze two blocks over the floor: no way to its own cell, and the blade takes it from beside.
+        Set<BlockPos> beside = strikingCells(from);
+        if (!beside.isEmpty() && c.work.route.toCells(beside) != null) return true;
         // Found out of reach: a search to a foe in the air is a long one, and it is not run again for a while.
         if (c.work.route.busyAnswers() == busy) {
             if (beyond.size() >= 2 * CompanionShooters.MAX) beyond.clear();
             beyond.put(from, new Beyond(from.blockPosition(), now + BEYOND));
         }
         return false;
+    }
+
+    /** The standable cells round it from whose middle his blade reaches it, with nothing between. */
+    private Set<BlockPos> strikingCells(LivingEntity from) {
+        if (!(c.level() instanceof ServerLevel level)) return Set.of();
+        var box = from.getBoundingBox();
+        BlockPos at = from.blockPosition();
+        Set<BlockPos> cells = new HashSet<>();
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-2, -4, -2), at.offset(2, 1, 2))) {
+            Vec3 eye = new Vec3(cell.getX() + .5, cell.getY() + c.getEyeHeight(), cell.getZ() + .5);
+            if (box.distanceToSqr(eye) <= STRIKE * STRIKE && CompanionExtinguish.standable(level, cell)
+                    && level.clip(new ClipContext(eye, box.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType() == HitResult.Type.MISS)
+                cells.add(cell.immutable());
+        }
+        // Not its own cell, asked already: a part way still walked there (the melee run) answers any set of cells with it (CompanionNavigation.search).
+        cells.remove(at);
+        Set<BlockPos> under = ((CompanionNavigation)c.getNavigation()).cellsOf(at);
+        if (under != null) cells.removeAll(under);
+        return cells;
     }
 
     /** Standable cells about him that no shooter's eyes see even with his body's width, the nearest first. */
@@ -296,6 +336,9 @@ final class CompanionCover extends Goal {
                     // A step up or down needs room over the lower of the two.
                     BlockPos over = (dy > 0 ? cell : next).above(2);
                     if (dy != 0 && !level.getBlockState(over).getCollisionShape(level, over).isEmpty() || byADrop(level, next)) continue;
+                    // The cell over a fence or a wall (a block and a half) is no step.
+                    var under = level.getBlockState(next.below()).getCollisionShape(level, next.below());
+                    if (!under.isEmpty() && under.max(net.minecraft.core.Direction.Axis.Y) > 1) continue;
                     before.put(next, cell);
                     queue.add(next);
                 }

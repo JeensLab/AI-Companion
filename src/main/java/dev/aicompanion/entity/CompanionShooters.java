@@ -1,12 +1,18 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BlockTags;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.projectile.Projectile;
+import net.neoforged.bus.api.EventPriority;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
+import net.neoforged.neoforge.event.entity.living.LivingShieldBlockEvent;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -28,8 +34,11 @@ public final class CompanionShooters {
     /** The newest first. */
     private final List<Shot> shots = new ArrayList<>(MAX + 1);
     private int last = -1000;
-    /** The shooters the cover found no way to, and till which tick of his the melee goal does not walk at them. */
-    private final java.util.Map<LivingEntity, Integer> outOfReach = new java.util.WeakHashMap<>();
+    /** Till which tick of his he does not walk at a shooter, and where it was when no way to it was found. */
+    private record Kept(int till, BlockPos at) {}
+    private final java.util.Map<LivingEntity, Kept> outOfReach = new java.util.WeakHashMap<>();
+    /** A shooter this far (blocks squared) from there is not the one found beyond reach; a bobbing blaze is. */
+    private static final int MOVED = 4;
 
     CompanionShooters(CompanionEntity c) { this.c = c; }
 
@@ -37,6 +46,12 @@ public final class CompanionShooters {
     @SubscribeEvent
     public static void hurt(LivingDamageEvent.Post event) {
         if (event.getEntity() instanceof CompanionEntity c) c.waterBucket.shooters.hit(event.getSource());
+    }
+
+    /** A shot his shield took is a shot at him all the same: else he stands behind it, unhurt by it, in whatever burns under him. */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void blocked(LivingShieldBlockEvent event) {
+        if (event.getEntity() instanceof CompanionEntity c && event.getBlocked()) c.waterBucket.shooters.hit(event.getDamageSource());
     }
 
     /** A hit of his: a mob's projectile is noted. The player's stray arrow is forgiven (CompanionFairFightTests), a mob's blow is no shot. */
@@ -49,18 +64,41 @@ public final class CompanionShooters {
         last = c.tickCount;
     }
 
-    void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, c.tickCount + ticks); }
+    void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, new Kept(c.tickCount + ticks, from.blockPosition())); }
 
     /** The same from now, if it is still so: the wait in the cover is over, and he does not walk straight back at it. */
-    void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, till) -> c.tickCount + ticks); }
+    void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, kept) -> new Kept(c.tickCount + ticks, kept.at)); }
 
     /** The way to it, or an arrow of his, has been found since. */
     void inReach(LivingEntity from) { outOfReach.remove(from); }
 
-    /** A shooter there is no way to, not in the blade's reach: a walk at it only goes further under its fire. */
+    /**
+     * A shooter there is no way to: a walk at it only goes further under its fire. Once in the blade's reach, or gone from where it was
+     * (jumped down, moved on), it is a foe as any other till found beyond reach again.
+     */
     boolean keptFrom(LivingEntity target) {
-        Integer till = outOfReach.get(target);
-        return till != null && c.tickCount < till && !c.isWithinMeleeAttackRange(target);
+        Kept kept = target == null ? null : outOfReach.get(target);
+        if (kept == null) return false;
+        if (c.tickCount < kept.till && target.blockPosition().distSqr(kept.at) <= MOVED && !c.isWithinMeleeAttackRange(target)) return true;
+        outOfReach.remove(target);
+        return false;
+    }
+
+    /**
+     * The hunt's target is such a shooter: he does not walk at it, steps out of a fire under him, and the time counts towards giving
+     * the hunt up, shot at again or not.
+     */
+    void holdBack(ServerLevel level) {
+        c.movementIntent(null);
+        c.getNavigation().stop();
+        BlockPos at = c.blockPosition();
+        if (level.getBlockState(at).is(BlockTags.FIRE)) for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos next = at.relative(side);
+            if (!CompanionExtinguish.standable(level, next)) continue;
+            c.getMoveControl().setWantedPosition(next.getX() + .5, next.getY(), next.getZ() + .5, 1);
+            break;
+        }
+        c.work.hunting.underFire();
     }
 
     /** The tick of the last projectile of a mob that hit him. */

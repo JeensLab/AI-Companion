@@ -49,7 +49,9 @@ final class CompanionHunting {
             return;
         }
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
-        var target = fightable.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        // Those he keeps from (a shooter there is no way to) come last.
+        var target = fightable.stream().min(Comparator.<net.minecraft.world.entity.Mob, Boolean>comparing(w.owner.waterBucket.shooters::keptFrom)
+                .thenComparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (target == null) {
             w.finish(false, (creeper ? "Остался крипер: здоровья мало, подойду — взорвётся рядом. Не трогаю его."
                     : "Остались чешуйницы у лавы: ударю — выпустят её на пол.") + " Убил: " + w.huntKills + ".");
@@ -59,7 +61,7 @@ final class CompanionHunting {
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
         // Not towards a shooter there is no way to (CompanionCover): the walk only goes further under its fire.
-        if (w.owner.waterBucket.shooters.keptFrom(target)) { w.owner.movementIntent(null); w.owner.getNavigation().stop(); }
+        if (w.owner.waterBucket.shooters.keptFrom(target)) w.owner.waterBucket.shooters.holdBack(level);
         else if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 
@@ -115,9 +117,12 @@ final class CompanionHunting {
         var c = w.owner;
         if (fireLast == 0 || c.tickCount - fireLast > UNDER_FIRE || c.getLastHurtMobTimestamp() > fireSince) fireSince = c.tickCount;
         fireLast = c.tickCount;
+        // Held under that fire he stands: it is this end that is waited for, not the stall check's.
+        w.orderProgressTime = c.level().getGameTime();
         if (c.tickCount - fireSince < UNDER_FIRE) return;
         c.setTarget(null);
-        w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю. Убил: " + w.huntKills + "."));
+        String done = w.phase == CompanionWork.Phase.DROPS ? w.drops.tally() : " Убил: " + w.huntKills + " из " + w.huntTargets.size() + ".";
+        w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю." + done));
     }
 
     /** Such a hit is not long past: whatever ends the hunt now, it is part of why. */
