@@ -20,6 +20,8 @@ public final class CompanionActionExecutor {
     static String dropped(long sent, boolean promised, String text) { return planGeneration.dropped(sent, promised, text); }
     /** The moment a message to the model is sent at (CompanionPlanGenerations). */
     static long messageSent() { return planGeneration.sent(); }
+    static long beginRecording() { return planGeneration.beginRecording(); }
+    static boolean acceptsRecording(long recording) { return planGeneration.acceptsRecording(recording); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
@@ -126,9 +128,19 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /**
+     * The order said in one breath after a «стоп» or a «стой» goes on when the stop is carried out: at once, an order that replaces the plans would drop the stop
+     * before it reached the server. Not after a newer order or in another world.
+     */
+    static void afterStop(Runnable next) {
+        long generation = planGeneration.get();
+        var client = Minecraft.getInstance();
+        // Queued once more on the client: his answer to the stop comes from the same completion and is said first.
+        link.stopped().whenComplete((report, error) -> client.execute(() -> client.tell(() -> { if (generation == planGeneration.get()) next.run(); })));
+    }
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
-    static String interrupt(List<PlannedAction> actions, String trace, String reason) {
-        return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+    static String interrupt(List<PlannedAction> actions, String trace, String reason, long recording) {
+        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason, recording)));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
     static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {
@@ -136,10 +148,11 @@ public final class CompanionActionExecutor {
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
-    public static synchronized void cancelPendingPlans(String trace, String reason) {
+    public static void cancelPendingPlans(String trace, String reason) { cancelPendingPlans(trace, reason, 0); }
+    private static synchronized void cancelPendingPlans(String trace, String reason, long recording) {
         boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
         if (urgent) link.markUrgent(call);
-        planGeneration.incrementAndGet();
+        planGeneration.incrementAndGet(recording);
         CompanionDangerAnswer.orderCancelled(link.busy(), reason);
         CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), urgent);

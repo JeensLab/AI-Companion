@@ -39,6 +39,7 @@ public final class CompanionVoiceStopProbe {
         if (client.player == null || client.level == null || client.getConnection() == null || ++ticks < 40) return;
         try {
             checkDelayedTranscript();
+            checkOverlappingTranscripts();
             AICompanionMod.LOGGER.info("VOICE_STOP_PASSED");
         } catch (RuntimeException failure) {
             AICompanionMod.LOGGER.error("VOICE_STOP_FAILED: {}", failure.getMessage());
@@ -50,7 +51,7 @@ public final class CompanionVoiceStopProbe {
     private static void checkDelayedTranscript() {
         String order = "добудь камень";
         var pending = new CompletableFuture<String>();
-        receive(pending, CompanionActionExecutor.messageSent());
+        receive(pending, CompanionActionExecutor.beginRecording());
         stop();
         int afterStop = stoneOrders();
         pending.complete(order);
@@ -59,7 +60,7 @@ public final class CompanionVoiceStopProbe {
         int afterOld = stoneOrders();
 
         // The player can also stop while push-to-talk is still held, before transcription starts.
-        long recordedAt = CompanionActionExecutor.messageSent();
+        long recordedAt = CompanionActionExecutor.beginRecording();
         stop();
         int beforeRelease = stoneOrders();
         receive(CompletableFuture.completedFuture(order), recordedAt);
@@ -68,7 +69,7 @@ public final class CompanionVoiceStopProbe {
         // Clear any leaked task so the queue's duplicate check cannot hide the positive control.
         stop();
         int beforeFresh = stoneOrders();
-        receive(CompletableFuture.completedFuture(order), CompanionActionExecutor.messageSent());
+        receive(CompletableFuture.completedFuture(order), CompanionActionExecutor.beginRecording());
         int afterFresh = stoneOrders();
         AICompanionMod.LOGGER.info("VOICE_STOP_COUNTS old={} held={} fresh={}",
                 afterOld - afterStop, afterRelease - beforeRelease, afterFresh - beforeFresh);
@@ -78,6 +79,41 @@ public final class CompanionVoiceStopProbe {
             throw new IllegalStateException("A transcript recorded before stop queued a stone order");
         if (afterRelease != beforeRelease)
             throw new IllegalStateException("Releasing push-to-talk after stop queued a stone order");
+    }
+
+    private static void checkOverlappingTranscripts() {
+        stop();
+        var follow = new CompletableFuture<String>();
+        var halt = new CompletableFuture<String>();
+        receive(follow, CompanionActionExecutor.beginRecording());
+        receive(halt, CompanionActionExecutor.beginRecording());
+        follow.complete("за мной");
+        long following = CompanionActionExecutor.currentPlanGeneration();
+        halt.complete("стоп");
+        if (CompanionActionExecutor.currentPlanGeneration() == following)
+            throw new IllegalStateException("A second recording saying stop was dropped");
+
+        var first = new CompletableFuture<String>();
+        var second = new CompletableFuture<String>();
+        receive(first, CompanionActionExecutor.beginRecording());
+        receive(second, CompanionActionExecutor.beginRecording());
+        first.complete("стоп");
+        int before = stoneOrders();
+        second.complete("добудь камень");
+        if (stoneOrders() != before + 1)
+            throw new IllegalStateException("The order spoken after stop was dropped");
+
+        stop();
+        var older = new CompletableFuture<String>();
+        var newer = new CompletableFuture<String>();
+        receive(older, CompanionActionExecutor.beginRecording());
+        receive(newer, CompanionActionExecutor.beginRecording());
+        newer.complete("стоп");
+        before = stoneOrders();
+        older.complete("добудь камень");
+        if (stoneOrders() != before)
+            throw new IllegalStateException("The older order survived a later spoken stop");
+        AICompanionMod.LOGGER.info("VOICE_STOP_OVERLAP_PASSED");
     }
 
     private static void receive(CompletableFuture<String> transcript, long recordedAt) {

@@ -7,13 +7,14 @@ $init = Join-Path $PSScriptRoot 'voice-stop/probe.init.gradle'
 Push-Location $root
 try {
     New-Item -ItemType Directory -Path (Join-Path $game 'config') | Out-Null
-    Set-Content -LiteralPath (Join-Path $game 'config/aicompanion-client.toml') -Encoding utf8 -Value @'
+    $utf8 = [Text.UTF8Encoding]::new($false)
+    [IO.File]::WriteAllText((Join-Path $game 'config/aicompanion-client.toml'), @'
 autonomousSpeech = false
 windowsVoice = false
 macosVoice = false
 longTermMemory = false
-'@
-    Set-Content -LiteralPath (Join-Path $game 'options.txt') -Encoding utf8 -Value @'
+'@, $utf8)
+    [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @'
 renderDistance:4
 simulationDistance:4
 maxFps:30
@@ -21,9 +22,14 @@ pauseOnLostFocus:false
 onboardAccessibility:false
 tutorialStep:none
 lang:ru_ru
-'@
-    & .\gradlew.bat --offline --console=plain --init-script $init "-PvoiceStopRun=$run" runClient *> $log
-    $result = $LASTEXITCODE
+'@, $utf8)
+    try {
+        $ErrorActionPreference = 'Continue'
+        & .\gradlew.bat --offline --console=plain --init-script $init "-PvoiceStopRun=$run" runClient *> $log
+        $result = $LASTEXITCODE
+    } finally {
+        $ErrorActionPreference = 'Stop'
+    }
     Select-String -LiteralPath $log -Pattern 'VOICE_STOP_|BUILD (FAILED|SUCCESSFUL)|error:' | ForEach-Object { $_.Line }
     if ($result -ne 0 -or !(Select-String -LiteralPath $log -Pattern 'VOICE_STOP_PASSED' -Quiet)) {
         throw "Voice stop regression failed. See $log"

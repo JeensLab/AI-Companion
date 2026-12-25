@@ -415,6 +415,23 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
+    /** Iron gear with no iron in sight: this goal digs no mine to look for it from, so the same answer stops it after three tries. It used to ask all twelve times, standing on the spot. */
+    @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 1200)
+    public static void ironGearWithNoIronInSightStopsAfterThreeTries(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.COAL, 8)); c.setItem(2, new ItemStack(Items.STICK, 8));
+        start(h, player);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            int tries = goal.counter("materials:iron")[0];
+            h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "The goal still runs after " + tries + " tries: " + goal.state());
+            h.assertTrue(tries == 3, "Stopped after " + tries + " tries: " + goal.reason());
+        });
+    }
+
     /**
      * A crowd he cuts down one by one is a fight he wins, however long (series b1712b and n166c, mobs): the minute counts from the last foe
      * that fell, and after the fight the goal goes on by itself. A foe that never falls: CompanionAgendaTests.dangerThatNeverPassesBlocksTheGoal.

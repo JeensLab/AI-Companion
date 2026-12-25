@@ -302,6 +302,24 @@ final class CompanionMiningNavigation {
         return landing != null && (landing.getY() >= owner.getBlockY() || canWalkBackUp(owner, landing, surface, removed));
     }
 
+    /** A block he swings at whose going leaves him his way back: from where he stood, in the world as it was. */
+    record ReturnKept(BlockPos removed, BlockPos feet, BlockPos center, boolean running, long changes) { }
+
+    /**
+     * {@link #preservesAutonomousReturn} at every tick of the swings at one block: found kept, it holds while he stands where he stood and no
+     * block has changed, for a second at most (water flows without a word to the navigation). The blow that breaks the block asks anew.
+     */
+    static boolean keepsReturnWhileSwinging(CompanionEntity owner, BlockPos removed) {
+        var autonomy = owner.autonomy();
+        if (!autonomy.protectsReturn()) return true;
+        var asked = new ReturnKept(removed.immutable(), owner.blockPosition(), autonomy.center(), autonomy.running(), owner.work.route.changes());
+        long now = owner.level().getGameTime();
+        if (asked.equals(autonomy.returnKept) && now - autonomy.returnKeptAt < 20) return true;
+        if (!preservesAutonomousReturn(owner, removed)) return false;
+        autonomy.returnKept = asked; autonomy.returnKeptAt = now;
+        return true;
+    }
+
     /** Highest already proven climb, computed once per placement search. No route to an old summit must not ban a bench. */
     static int provenReturnHeight(CompanionEntity owner) {
         int low = owner.getBlockY();
