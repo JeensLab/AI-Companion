@@ -65,8 +65,8 @@ final class CompanionCreeperGuard {
      */
     private static final float STRIKE_BEFORE = .3F;
     private static final double LUNGE = 4;
-    /** {@link Creeper#getSwelling} counts the fuse over this many ticks; a creeper his blow has thrown back needs this many of them to land well off. */
-    private static final int SWELL_TICKS = 28, THROW_TICKS = 8;
+    /** {@link Creeper#getSwelling} counts the fuse over this many ticks. */
+    static final int SWELL_TICKS = 28;
     /**
      * A run that gains less than this many blocks on a lit creeper in this many ticks goes nowhere ({@link #stalled}): a wall instead. The
      * ticks are enough for a run along a wall to gain a block on a creeper three blocks off (in six it gains under one, from the first slow steps).
@@ -82,7 +82,7 @@ final class CompanionCreeperGuard {
     private static final int WALL_QUIET = 40, WALL_CEILING = 300;
     static final double FUSE_NEAR = NEAR + 3;
     /** The blow that kills a lit creeper ({@link #finishes}) is waited for only with this many ticks of the fuse to spare, and its hurt time down to this. */
-    private static final int FINISH_SPARE = 2, HURT_HALF = 10;
+    static final int FINISH_SPARE = 2, HURT_HALF = 10;
     /**
      * The house: a creeper this near its middle is walked away before the fight, until it is this far from it; he waits for it when it falls
      * this far behind, so that it keeps after him.
@@ -692,15 +692,15 @@ final class CompanionCreeperGuard {
      * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
      * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
      * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
-     * A burning creeper in his reach takes the last blow that can still throw it off before it blows; not the ones before, with those the zombies killed him three times as often.
+     * A creeper about to blow in his reach takes that blow instead ({@link CompanionFuseBlow}).
      */
     private void strikeBack(ServerLevel level) {
         // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
         if (threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
                 || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
-        Creeper burning = threats(level).stream().filter(creeper -> burns(creeper) && (1 - creeper.getSwelling(0)) * SWELL_TICKS < owner.combat.weaponCooldownTicks() + THROW_TICKS && owner.isWithinMeleeAttackRange(creeper) && owner.hasLineOfSight(creeper))
-                .max(Comparator.comparingDouble((Creeper creeper) -> creeper.getSwelling(0)).thenComparingDouble(creeper -> -owner.distanceToSqr(creeper))).orElse(null);
+        owner.selectWeaponForCombat(); // the blow is certain now, and its weapon sets how soon the next one comes
+        Creeper burning = CompanionFuseBlow.target(owner, threats(level));
         boolean landed = strike(burning != null ? burning : foe);
         if (burning != null && landed) landed();
         event(burning != null ? "struck_off" : "struck_back", burning, -1, "foe", foe.getType().toShortString(), "landed", landed);
