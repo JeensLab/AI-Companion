@@ -179,7 +179,7 @@ final class CompanionDigging {
     }
 
     /** {@code head}: the upper block of the cell; what hangs from it (a hanging sign) is the cell's lower one, the lower block has only a floor under it. */
-    private boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
+    boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
         if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || stairFloors.contains(pos) || !owner.leashAllows(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);

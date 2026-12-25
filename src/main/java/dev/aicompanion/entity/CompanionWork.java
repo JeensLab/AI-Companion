@@ -75,7 +75,7 @@ public final class CompanionWork {
     /** bring_sample («принеси такое же»): its search, craft question and hand-over; null for every other order. */
     CompanionSampleSearch sample;
     /** gather_block: what a block gives when broken, found, walked to and picked. */
-    final CompanionPicking picking = new CompanionPicking(this, this::finish);
+    final CompanionPicking picking = new CompanionPicking(this);
     /** break_block: the standing block nearest to the player, broken and picked up, and with «отдай» given. */
     final CompanionBreakBlock breakBlock = new CompanionBreakBlock(this);
     /** hunt_drop: what a monster drops, fought for and picked up. */

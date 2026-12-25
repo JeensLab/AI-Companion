@@ -5,11 +5,12 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -24,11 +25,11 @@ final class CompanionCrossing {
     /** A floor for the end of a leg is looked for this far above and below him. */
     private static final int HILL = 32;
     /** Past the end of a leg over the sea its far shore is looked for this far, to dig enough at once; and no more than this is carried for it. */
-    private static final int SHORE_WITHIN = 96, MOST = 192;
+    private static final int SHORE_WITHIN = 96, MOST = 256;
     /** Ways begun without coming this much nearer, and he gives it up. */
     private static final int TRIES = 6, NEARER = 4, PART = 12;
     /** Without a step, a block laid or dug for so long the way is searched anew. */
-    private static final int STILL = 20 * 20, GAINLESS = 20 * 30, DIG_REACH = 8;
+    private static final int STILL = 20 * 20, GAINLESS = 20 * 30;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
     private static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
     /** The lava he is stopped by is tried again from another place only: this far off. */
@@ -44,16 +45,14 @@ final class CompanionCrossing {
     private Set<BlockPos> ends;
     private boolean stone;
     private Path way;
-    /** The digging by the shore: gather_block's own, ended here and not as an order. {@code dry}: it brought no more. */
-    private CompanionPicking digging;
-    private List<String> soils = List.of();
-    private int carried, seenPlugs;
+    /** The digging by the shore. {@code dry}: it brought no more. {@code aim}: the blocks he means to carry off from it. */
+    private CompanionBridgeStone quarry;
+    private int carried, seenPlugs, aim;
     private boolean dry, said;
     /** The last cell he stood on that is no bridge, and since when the sky is clear and he has been waiting for it. */
     private BlockPos shore;
     private long seen, driven, moved;
     private BlockPos at;
-    private int count;
     /** Why there was no way over, as he says it after «Дальше лава, обхода нет, »; null: not tried. */
     private String why;
     private BlockPos stoppedAt;
@@ -69,7 +68,7 @@ final class CompanionCrossing {
     String why() { return why; }
 
     /** A new walk: nothing of the last one. */
-    void reset() { stage = null; digging = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; }
+    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; }
 
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
@@ -86,15 +85,7 @@ final class CompanionCrossing {
         if (course.along() >= best + NEARER) { best = course.along(); tries = 0; }
         switch (stage) {
             case SEARCH -> look(level);
-            case DIG -> {
-                // Near by only: all the Nether about him is netherrack, and looked over whole it stood the server for seconds a tick.
-                var owner = course.w.owner;
-                int far = owner.searchRadius;
-                owner.searchRadius = DIG_REACH;
-                digging.tick(level);
-                owner.searchRadius = far;
-                if (stage == Stage.DIG && gainsNothing(level)) { course.w.breaking.reset(); soils = List.of(); dug(false); }
-            }
+            case DIG -> dig(level);
             case WALK -> walk(level);
             case SHORE -> { }
         }
@@ -154,7 +145,7 @@ final class CompanionCrossing {
         // Out on the sea there is nothing to dig: with enough for this leg he goes on, short of it he walks back to the shore first.
         boolean out = shore != null && overSea(level, owner.blockPosition());
         if (have < (out ? take : wanted) && !dry) {
-            if (!out) { dig(level, wanted - have); return; }
+            if (!out) { digFirst(level, wanted, have); return; }
             course.w.owner.workStatus("Блоки на мост кончились. Вернусь на берег и накопаю ещё.");
             stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
             nav.stop();
@@ -177,43 +168,28 @@ final class CompanionCrossing {
         return end != null && Math.hypot(end.x - column.getX(), end.z - column.getZ()) + PART < Math.hypot(owner.getX() - column.getX(), owner.getZ() - column.getZ());
     }
 
-    /** What he is short of is dug by the shore: the Nether's stone there, elsewhere the ground's own dirt. */
-    private void dig(ServerLevel level, int short_) {
+    /** What he is short of is dug by the shore (CompanionBridgeStone): the Nether's stone there, elsewhere the ground's own dirt. */
+    private void digFirst(ServerLevel level, int wanted, int have) {
         stage = Stage.DIG;
-        carried = CompanionLava.plugsCarried(course.w.owner);
-        soils = level.dimension() == Level.NETHER ? List.of("minecraft:netherrack", "minecraft:basalt") : List.of("minecraft:dirt");
-        course.w.owner.workStatus("Дальше лава, на мост не хватает блоков. Накопаю ещё " + short_ + ".");
+        aim = wanted;
+        carried = seenPlugs = have;
+        course.w.owner.getNavigation().stop();
+        course.w.owner.workStatus("Дальше лава, на мост не хватает блоков. Накопаю ещё " + (wanted - have) + ".");
+        quarry = new CompanionBridgeStone(course.w.owner); quarry.start(level);
         still(level);
-        seenPlugs = carried;
-        next(short_);
     }
 
-    /** Nothing new in the bag for so long: out of reach or too far, whatever he walks about. */
-    private boolean gainsNothing(ServerLevel level) {
-        int now = CompanionLava.plugsCarried(course.w.owner);
+    /** Till he has them, his bag is full, there is nothing left in reach, or nothing new has come for long; then the way is counted anew. */
+    private void dig(ServerLevel level) {
+        var owner = course.w.owner;
+        int now = CompanionLava.plugsCarried(owner);
         if (now > seenPlugs) { seenPlugs = now; moved = level.getGameTime(); }
-        return level.getGameTime() - moved > GAINLESS;
-    }
-
-    private void next(int short_) {
-        while (!soils.isEmpty()) {
-            digging = new CompanionPicking(course.w, result -> dug(result.success()));
-            String soil = soils.getFirst();
-            soils = soils.subList(1, soils.size());
-            count = short_;
-            if (digging.begin(soil, short_) == null) return;
-        }
-        // Whatever it brought, the way is counted anew with it, and no more is dug.
-        dry = true;
-        search((ServerLevel) course.w.owner.level());
-    }
-
-    private void dug(boolean all) {
-        int brought = CompanionLava.plugsCarried(course.w.owner) - carried;
-        carried += brought;
-        if (!all) { next(count - brought); return; }
-        dry = brought <= 0;
-        search((ServerLevel) course.w.owner.level());
+        boolean room = owner.canStore(new ItemStack(level.dimension() == Level.NETHER ? Items.NETHERRACK : Items.DIRT));
+        if (now < aim && room && level.getGameTime() - moved <= GAINLESS && quarry.tick(level)) return;
+        quarry.stop();
+        // Whatever it brought, the way is counted anew with it; nothing at all, and no more is dug on this walk.
+        dry = now <= carried;
+        search(level);
     }
 
     private void walk(ServerLevel level) {
@@ -275,10 +251,10 @@ final class CompanionCrossing {
         int from = LEGS[leg][0], y = way.getEndNode().y, to = (int) Math.min(from + SHORE_WITHIN, course.left());
         for (int at = from + 1; at <= to; at++) {
             BlockPos column = course.ahead(at, LEGS[leg][1]);
-            if (!loaded(level, column)) return at - from;
+            if (!loaded(level, column)) return MOST;
             for (int up = 1; up >= -CompanionMoves.LAND_DROP; up--) if (!CompanionBridge.missing(level, column.atY(y - 1 + up))) return at - from;
         }
-        return Math.max(0, to - from);
+        return MOST;
     }
 
     private static boolean loaded(ServerLevel level, BlockPos column) {
