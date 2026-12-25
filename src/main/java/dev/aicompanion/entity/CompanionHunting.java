@@ -102,6 +102,22 @@ final class CompanionHunting {
         return true;
     }
 
+    /** A hunt under fire from where he cannot get, with no blow of his landed for this long, is over; so long a lull starts it anew (ticks). */
+    private static final int UNDER_FIRE = 600;
+    /** His tick of the first such hit with no blow of his since, and of the last one; 0 before any. */
+    int fireSince, fireLast;
+
+    /** Shot at by what he reaches neither with the blade nor with a bow (CompanionCover): he does not walk out under it again and again. */
+    void underFire() {
+        if (!w.fightsByOrder()) return;
+        var c = w.owner;
+        if (fireLast == 0 || c.tickCount - fireLast > UNDER_FIRE || c.getLastHurtMobTimestamp() > fireSince) fireSince = c.tickCount;
+        fireLast = c.tickCount;
+        if (c.tickCount - fireSince < UNDER_FIRE) return;
+        c.setTarget(null);
+        w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю. Убил: " + w.huntKills + "."));
+    }
+
     /** Where he steps back to; a new spot only when this one is reached or out of the way. */
     private BlockPos stepTo;
 

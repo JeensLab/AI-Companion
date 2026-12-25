@@ -25,7 +25,8 @@ import java.util.Set;
  * Shot at by what he can reach neither with the blade nor with a bow (a blaze over the spawner, a skeleton on a cliff), he goes where
  * it does not see him, as a player steps behind a corner, and waits there a while (#265, stream 29.11: he stood in the fire and ate).
  * Once a shooter comes within reach, the fight is the melee goal's again. Eating goes on meanwhile, as in any fight. Of several shooters
- * (blazes about a spawner) he hides from all that hit him lately (CompanionShooters), not from the last one only.
+ * (blazes about a spawner) he hides from all that hit him lately (CompanionShooters), not from the last one only. With nothing to
+ * hide behind he steps back, farther from them; a hunt that stays under such fire is given up (CompanionHunting.underFire).
  */
 final class CompanionCover extends Goal {
     /** How far about him cover is looked for (blocks across, blocks up and down). */
@@ -48,6 +49,8 @@ final class CompanionCover extends Goal {
     private static final int SHOOTER_SHIFT = 9, BEYOND_SHIFT = 4, HIS_SHIFT = 4;
     /** How long a cell where he was hit in the cover is not taken again (ticks), and how many such cells are kept. */
     private static final int SPOILED = 200, SPOILED_MAX = 8;
+    /** A step back with nothing to hide behind is worth this many blocks farther from the nearest shooter at least. */
+    private static final int BACK = 3;
 
     private final CompanionEntity c;
     private final CompanionExtinguish extinguish;
@@ -85,6 +88,7 @@ final class CompanionCover extends Goal {
         // Set before the way to it is asked: a reachable shooter is not searched for again every tick.
         lookedAt = now;
         if (answers(first)) return false;
+        c.work.hunting.underFire();
         // The others that hit him lately and that he cannot reach: the cell must be hidden from them too, else he shuttles between two blazes.
         List<LivingEntity> from = new ArrayList<>(List.of(first));
         for (LivingEntity other : c.waterBucket.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
@@ -249,8 +253,51 @@ final class CompanionCover extends Goal {
         standable.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         // The cells on his side of the walls first: the hidden cells nearest to him may be a pocket under the floor or a ledge beyond a wall,
         // and the way is searched to the nearest few only. Not found there (a way by a ladder, a long drop, a door), all of them are tried.
-        Set<BlockPos> cells = hiddenAmong(level, from, eyes, standable, walkable(at, standable));
-        return cells.isEmpty() ? hiddenAmong(level, from, eyes, standable, null) : cells;
+        Set<BlockPos> near = walkable(at, standable);
+        Set<BlockPos> cells = hiddenAmong(level, from, eyes, standable, near);
+        if (!cells.isEmpty()) return cells;
+        // Beyond a wall there may be no way to them at all (a corridor): the step back is offered along with them.
+        cells = hiddenAmong(level, from, eyes, standable, null);
+        cells.addAll(back(level, eyes, at, near));
+        return cells;
+    }
+
+    /**
+     * Nothing hides him: the cells he can walk to that are farthest from the shooters (the open floor of a fortress, a bridge). Not
+     * one by a drop or lava: the next hit throws him on from the shooter. Cornered, there is none and he stays.
+     */
+    private Set<BlockPos> back(ServerLevel level, List<Vec3> eyes, BlockPos at, Set<BlockPos> near) {
+        double best = nearest(eyes, at) + BACK;
+        Map<BlockPos, Double> far = new HashMap<>();
+        for (BlockPos cell : near) {
+            double distance = nearest(eyes, cell);
+            if (distance < best || !CompanionExtinguish.standable(level, cell) || spoiledNear(cell) || !c.leashAllows(cell) || byADrop(level, cell)) continue;
+            far.put(cell, distance);
+        }
+        double most = far.values().stream().mapToDouble(Double::doubleValue).max().orElse(0);
+        far.values().removeIf(distance -> distance < most - 2);
+        return Set.copyOf(far.keySet());
+    }
+
+    /** How far across the nearest of the shooters' eyes is from the cell. */
+    private static double nearest(List<Vec3> eyes, BlockPos cell) {
+        double least = Double.MAX_VALUE;
+        for (Vec3 eye : eyes) least = Math.min(least, Math.hypot(eye.x - cell.getX() - .5, eye.z - cell.getZ() - .5));
+        return least;
+    }
+
+    /** A side of the cell he would be thrown down from (deeper than two blocks) or into lava. */
+    private static boolean byADrop(ServerLevel level, BlockPos cell) {
+        for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos next = cell.relative(side);
+            for (int down = 0; ; down++) {
+                BlockPos below = next.below(down);
+                if (level.getFluidState(below).is(net.minecraft.tags.FluidTags.LAVA)) return true;
+                if (!level.getBlockState(below).getCollisionShape(level, below).isEmpty()) break;
+                if (down >= 3) return true;
+            }
+        }
+        return false;
     }
 
     /** The standable cells he gets to from his own on foot (a step up of one block, a drop of up to two), within the box of the scan. */
