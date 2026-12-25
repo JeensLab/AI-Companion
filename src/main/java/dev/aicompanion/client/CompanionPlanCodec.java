@@ -98,9 +98,7 @@ public final class CompanionPlanCodec {
                 }
             } catch (RuntimeException exception) { throw refusedOrInvalid(exception, "json answer"); }
         }
-        if (actions.size() > MAX_STEPS) throw invalid();
-        requireStandalone(actions);
-        requirePortalLast(actions);
+        requireValidSteps(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
         String decent = CompanionDecency.clean(reply);
@@ -408,8 +406,7 @@ public final class CompanionPlanCodec {
                 if (result.size() > MAX_STEPS) throw invalid();
             }
             at = "steps";
-            requireStandalone(result);
-            requirePortalLast(result);
+            requireValidSteps(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
         } catch (RuntimeException exception) { throw refusedOrInvalid(exception, at); }
@@ -432,14 +429,14 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
-    private static void requireStandalone(List<PlannedAction> steps) {
+    /** These rules apply to both the decoded plan and the steps produced by the player's wording. */
+    static void requireValidSteps(List<PlannedAction> steps) {
+        if (steps.size() > MAX_STEPS) throw invalid();
+        // A long goal, death conversation or boat order has its own execution path.
         if (steps.size() > 1 && steps.stream().anyMatch(step ->
-                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
-    }
-
-    /** Any step after it would end the walk to the portal at once, or find him in another world. */
-    private static void requirePortalLast(List<PlannedAction> steps) {
+                "pursue_goal".equals(step.type()) || "row_boat".equals(step.type())
+                        || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
+        // Any later step would interrupt the walk into the portal or find him in another world.
         for (int i = 0; i < steps.size() - 1; i++) if ("enter_portal".equals(steps.get(i).type())) throw invalid();
     }
 
