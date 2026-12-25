@@ -328,11 +328,13 @@ public final class CompanionStuckArrowTests {
         CompanionEntity c = spawn(h);
         c.setFollowing(true);
         AbstractArrow mine = arrow(h, 14, 8, c, new ItemStack(Items.ARROW));
-        h.runAtTickTime(200, () -> h.succeedIf(() -> {
+        h.runAtTickTime(200, () -> {
             h.assertTrue(wall.stream().allMatch(pos -> h.getBlockState(pos).is(Blocks.DIRT)), "The wall was dug");
             h.assertTrue(!mine.isRemoved(), "Taken through the wall");
-            h.assertTrue(c.distanceTo(player(h, c)) < 4.5, "Not back with the player: " + c.distanceTo(player(h, c)));
-        }));
+            // Following keeps a few blocks off and drifts in them; the pen's near side is six from the player.
+            h.assertTrue(c.distanceTo(player(h, c)) < 6, "Not with the player: " + c.distanceTo(player(h, c)));
+            h.succeed();
+        });
     }
 
     /** Asked for the guitar on the way to his misses, he does not go on for them. */
