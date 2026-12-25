@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.FlatLevelSource;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
@@ -160,6 +161,24 @@ public final class CompanionShaftPlan {
             }
         }
         return null;
+    }
+
+    /**
+     * The same on the one ring {@code r} blocks off, every {@code step} blocks along it, each column from its own surface: that far off, the
+     * height he stands at is the inside of a hill or a cave under it. The one nearest his own height, and none farther than {@link #SURFACE_SCAN_DOWN}
+     * from it: up a cliff or down one there is seldom a way.
+     */
+    static Entrance entranceOnRing(ServerLevel level, BlockPos from, int r, int step) {
+        Entrance best = null;
+        int off = SURFACE_SCAN_DOWN + 1;
+        for (int dx = -r; dx <= r; dx += step) for (int dz = -r; dz <= r; dz += step) {
+            if (Math.max(Math.abs(dx), Math.abs(dz)) != r || !level.hasChunkAt(from.offset(dx, 0, dz))) continue;
+            BlockPos feet = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from.offset(dx, 0, dz));
+            int height = Math.abs(feet.getY() - from.getY());
+            Entrance entrance = height >= off ? null : entranceAt(level, feet);
+            if (entrance != null) { best = entrance; off = height; }
+        }
+        return best;
     }
 
     public record Entrance(BlockPos feet, Direction direction) { }
