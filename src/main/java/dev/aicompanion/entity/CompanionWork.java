@@ -890,7 +890,7 @@ public final class CompanionWork {
         CompanionHouse active = templateJob ? templateHouse : house;
         if (!owner.onGround() && !owner.isInWater() && !active.scaffolding()) return;
         var site = active.ensureSite(level);
-        if (site != null) { finish(false, site.message()); return; }
+        if (site != null) { if (site.state() == CompanionHouse.State.FAILED) finish(false, site.message()); return; }
         if (active.needsPreparation() && !active.multiLoad() && !buildPlans.fetching() && (!templateJob || buildPlans.needsBench(level, active)) && crafting.approachCraftingTable()) return;
         CompanionHouse.Result result = active.tick(level);
         switch (result.state()) {
@@ -1078,7 +1078,7 @@ public final class CompanionWork {
         return rememberedChest.toShortString();
     }
 
-    boolean reportsResult() { return job != Job.SLEEP || !owner.sleep.preparingAutomatically(); }
+    boolean reportsResult() { return !(job == Job.SLEEP && owner.sleep.preparingAutomatically() || job == Job.COME && owner.roomShelter.comingIn()); } // begun on his own without a word, ended without one
     public void save(CompoundTag tag) {
         tag.putBoolean("WorkActive", isActive());
         tag.putLong("WorkSequence", taskId);
