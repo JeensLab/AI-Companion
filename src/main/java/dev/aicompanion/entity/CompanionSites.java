@@ -258,8 +258,8 @@ public final class CompanionSites {
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();
-        course.w.finish(false, (waited ? "Местность впереди так и не прогрузилась, дороги не вижу. "
-                : lava ? "Дальше лава, обхода не нашёл. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
+        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл. "
+                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
                 + ". Подойдём с другого места — скажи «веди " + site.to + "».");
     }
 
