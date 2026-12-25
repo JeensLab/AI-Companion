@@ -269,7 +269,7 @@ public final class CompanionDialogue {
             case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
             case "equip_item" -> "взять «" + itemName(action.item()) + "»";
             case "unequip_item" -> "убрать предмет из руки";
-            case "store_items" -> "сложить вещи " + CompanionContainers.into(action.location());
+            case "store_items" -> "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location());
             case "sort_chests" -> "разложить по сундукам";
             case "take_items" -> "забрать вещи " + CompanionContainers.from(action.location());
             case "build_house" -> "построить дом";
@@ -759,7 +759,7 @@ public final class CompanionDialogue {
                     + (report.contains("наверх пока не выбрался") ? " Я пока внизу, на своей лестнице." : "");
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
-        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, last);
+        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report : last);
         // «Всё» of one thing is told with its number and what stayed, several things each by name.
         String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
         if (!several.isEmpty()) return speakable(several);
@@ -778,7 +778,7 @@ public final class CompanionDialogue {
     /** «Добыл 1 из 5» for ore or stone, said like a person: how many, of how many, and the plain reason. */
     /** The outcome of a store order, in the words of the container it named. */
     private static String storedReply(List<PlannedAction> actions, String last) {
-        if (last.startsWith("Сложил дома ")) return speakable(last);
+        if (last.startsWith("Сложил дома ") || actions.stream().anyMatch(step -> "home".equals(step.location()))) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
         return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";

@@ -94,8 +94,9 @@ final class CompanionChests {
         if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
+        if (homeOnly && w.job == CompanionWork.Job.STORE && w.transferred == 0 && eligibleCount() > 0 && CompanionHaulHome.onTheWay(w)) return;
         if (w.job == CompanionWork.Job.STORE && (eligibleCount() == 0 || storeQuota() <= 0)) {
-            w.finish(true, w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." : "Лишних вещей для " + name() + " сейчас нет.");
+            w.finish(true, homeOnly ? CompanionHaulHome.done(w.transferred) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." : "Лишних вещей для " + name() + " сейчас нет.");
             return;
         }
         if (w.target == null) {
@@ -108,7 +109,7 @@ final class CompanionChests {
                     return;
                 }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
-                if (homeOnly) { w.finish(w.transferred > 0, "В сундуках дома нет места для этих вещей."); return; }
+                if (homeOnly) { CompanionHaulHome.noRoom(w, level); return; }
                 if (w.newChests >= 1) { w.finish(false, "Сложил " + w.transferred + " предметов, но оставшиеся вещи не помещаются. Они остались в сумке."); return; }
                 if (w.trip.toStation("minecraft:chest")) return;
                 if (!hasChestItem()) {
@@ -140,7 +141,7 @@ final class CompanionChests {
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
         if (w.owner.distanceToSqr(w.target.getCenter()) > 3.2D * 3.2D || !w.items.visibleFrom(level, w.owner.getEyePosition(), w.target)) {
-            if (!w.approach(level, w.target, 2.8D)) { w.triedChests.add(w.target); w.resetTarget(); }
+            if (!w.approach(level, w.target, 2.8D)) { unreachable = w.target.immutable(); w.triedChests.add(w.target); w.resetTarget(); }
             return;
         }
         w.owner.getNavigation().stop();
@@ -336,7 +337,7 @@ final class CompanionChests {
         BlockPos center = w.owner.blockPosition();
         boolean storing = w.job == CompanionWork.Job.STORE && w.owner.ownPlacesOnly() && w.owner.autonomy.storesInPlayersChests();
         List<ItemStack> movable = storing ? movableStacks() : List.of();
-        for (BlockPos pos : blockEntitiesNear(level)) {
+        for (BlockPos pos : homeOnly ? blockEntitiesNear(level, homePos, CompanionHomeTrip.HOME_RADIUS) : blockEntitiesNear(level)) {
             if (awayFromHome(pos)) continue;
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
             if (w.owner.ownPlacesOnly() && !w.owner.leashAllows(pos)) continue;
@@ -740,7 +741,7 @@ final class CompanionChests {
         if (w.requestedItem.equals("food")) return CompanionEating.safeFood(stack);
         if (w.requestedItem.equals("stone")) return stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(Items.STONE);
         if (!w.requestedItem.isBlank() && !w.requestedItem.equals("resources") && !w.requestedItem.equals(CompanionWork.SURPLUS)) return w.requestedItem.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        return resource(stack);
+        return resource(stack) && !(homeOnly && CompanionHaulHome.gear(stack));
     }
 
     private boolean hasChestItem() { return w.items.carriedItems().stream().anyMatch(stack -> stack.is(Items.CHEST)) || w.items.gridBlockIs("minecraft:chest"); }
