@@ -213,12 +213,30 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (pos.equals(ownBreak)) return false;
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
-            changes++;
-            searches.values().removeIf(old -> old.state() != CompanionSearch.State.RUNNING);
-            explored.clear();
+            changed();
         }
         // A way over a sea is searched by the crossing that walks it, not by this one, which would find none.
         return !(path instanceof CompanionSearch.Found found && found.sea) && super.shouldRecomputePath(pos);
+    }
+
+    private void changed() {
+        changes++;
+        searches.values().removeIf(old -> old.state() != CompanionSearch.State.RUNNING);
+        explored.clear();
+    }
+
+    /** The flames that shut the last way not found; empty: no fire was in it. */
+    private it.unimi.dsi.fastutil.longs.LongSet flames = it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+    it.unimi.dsi.fastutil.longs.LongSet flames() { return flames; }
+    /** One of these flames is out, the way may be open. A fire has no shape, so the level tells no navigation of it: what was searched is dropped here. */
+    boolean flameOut(it.unimi.dsi.fastutil.longs.LongSet shut) {
+        for (var cells = shut.iterator(); cells.hasNext(); ) {
+            BlockPos pos = BlockPos.of(cells.nextLong());
+            if (!level.isLoaded(pos) || CompanionNodeEvaluator.burns(level.getBlockState(pos))) continue;
+            changed();
+            return true;
+        }
+        return false;
     }
 
     private BlockPos ownBreak;
@@ -474,6 +492,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
             else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.plugs, key.dig), search);
+            if (search.state() == CompanionSearch.State.EXHAUSTED) flames = search.flames();
             return search;
         } finally {
             long elapsed = System.nanoTime() - start;
@@ -537,6 +556,28 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (search == null) own.done(); else search.budget = limit;
         return search;
     }
+
+    /**
+     * A walk to one of these cells if a look finds one, {@link #GLANCE_CELLS} at the most, else null. For what is not worth a search to its end: that
+     * the player followed is by now beside him (CompanionTravel), a stroll. Not kept: no answer to one who wants to know whether there is a way.
+     */
+    Path glance(Set<BlockPos> targets, int accuracy) {
+        if (targets == null || !canUpdatePath()) return null;
+        long now = level.getGameTime(), start = System.nanoTime();
+        roll(now);
+        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS);
+        if (look == null) return null;
+        look.advance((int)Math.max(0, TICK_CELLS - tickCells), now);
+        searched += look.expanded(); tickShared += look.expanded(); maxTickCells = Math.max(maxTickCells, tickShared);
+        spent(System.nanoTime() - start, look.expanded());
+        return look.reached() ? look.from(mob.position()) : null;
+    }
+
+    /**
+     * A stroll beside the player, to a cell picked at random: only if it is near on foot. A cell of a cave under the ground he stands on has no way
+     * to it, and finding that out took a tick's whole share for choices (1500 cells, 11 to 14 ms).
+     */
+    void stroll(double x, double y, double z, double speed) { moveTo(glance(cellsOf(BlockPos.containing(x, y, z)), 1), speed); }
 
     /** The walk is over or its goal changed: the search to it is not gone on with. */
     void forget(CompanionSearch search) { searches.values().remove(search); }
@@ -613,6 +654,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /** Cells one tick's searches may expand together: counted in cells, not ms, so the answer does not depend on the machine's speed. */
     static final int TICK_CELLS = 600;
+    /** Cells of one look ({@link #glance}): a third of a tick's share; for the player followed once a second at the most. */
+    static final int GLANCE_CELLS = 200;
     /** Choices among many targets ask for the answer now and go through many searches; they get a larger share (a stone's faces: ten ticks to a search at 600 left him standing 10 s). */
     public static final int CHOICE_CELLS = 1500;
     /** The searches of this tick have expanded that many cells already: a choice that goes on searching waits for the next one. */

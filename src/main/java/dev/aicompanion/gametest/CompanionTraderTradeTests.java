@@ -1,8 +1,11 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionTradeYes;
+import dev.aicompanion.client.OpenRouterClient;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -19,6 +22,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Optional;
 
 import static dev.aicompanion.gametest.CompanionTraderTests.GROUND;
@@ -102,6 +107,7 @@ public final class CompanionTraderTradeTests {
             if (agreed.get() == null) {
                 String report = refused.join().report();
                 h.assertTrue(report.contains("закрепится"), report);
+                h.assertTrue(consent(talk(report), "Олег, да"), "The yes to the server's own question is lost: " + report);
                 h.assertTrue(count(companion, Items.EMERALD) == 2 && fresh.getVillagerXp() == 0 && fresh.getOffers().getFirst().getUses() == 0, "The refused order cost something");
                 agreed.set(run(h, companion, "[{\"action\":\"trade_items\",\"item\":\"minecraft:arrow\",\"consent\":true}]"));
             }
@@ -354,22 +360,129 @@ public final class CompanionTraderTradeTests {
         h.succeed();
     }
 
+    /** The question of the server (CompanionTrading), as the outcome of a refused trade brings it. */
+    private static final String ASKED = "Такая сделка есть только у жителя, который ещё не торговал: после обмена товар у него закрепится. Меняем?";
+
+    /** The talk as the game keeps it: the player's order, the outcome of the deed, then what he says of his own. */
+    private static List<JsonObject> talk(String outcome, String... his) {
+        OpenRouterClient.resetSession();
+        OpenRouterClient.recordPlayerOrder("Олег, купи стрел у лучника");
+        OpenRouterClient.recordActionResult(outcome);
+        for (String line : his) OpenRouterClient.recordSpokenLine(line);
+        return taken();
+    }
+
+    private static List<JsonObject> taken() {
+        var talk = OpenRouterClient.historySnapshot();
+        OpenRouterClient.resetSession();
+        return talk;
+    }
+
+    /** Whether the model's consent outlives this line of the player's said after that talk. */
+    private static boolean consent(List<JsonObject> talk, String line) {
+        // One question takes one answer, so every line of a list gets a talk of its own.
+        return consent(talk.stream().map(JsonObject::deepCopy).toList(), line, false);
+    }
+
+    /** The way of a line to the plan as OpenRouterClient goes it, without the network: the look when it is sent, then the plan the model answers with. */
+    private static boolean consent(List<JsonObject> talk, String line, boolean busy) {
+        String trace = java.util.UUID.randomUUID().toString();
+        CompanionTradeYes.heard(talk, line, trace, busy);
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"trade_items\",\"item\":\"arrow\",\"consent\":true}]"));
+        var reply = dev.aicompanion.client.CompanionPlanRequirements.apply(line, CompanionTradeYes.agreed(trace, new dev.aicompanion.client.CompanionReply("Ага, схожу обменяюсь.", plan)));
+        var order = dev.aicompanion.entity.CompanionTradeOrder.parse(reply.actions().getFirst().item());
+        return order != null && order.get().equals("minecraft:arrow") && order.consent();
+    }
+
+    private static List<String> consents(List<JsonObject> talk, List<String> lines, boolean wanted) {
+        return lines.stream().filter(line -> consent(talk, line) != wanted).toList();
+    }
+
     /**
-     * A fresh villager's goods are fixed for good by the first trade, so the model's consent flag counts only when the player's own words
-     * answer yes: on «купи стрел» the flag is dropped (the server then asks), on «да, меняем» it stays.
+     * A fresh villager's goods are fixed for good by the first trade, so the model's consent flag counts only when he asked and the player's own words
+     * answer yes: on «купи стрел» the flag is dropped (the server then asks), on «да, меняем» to «Меняем?» it stands.
      */
     @GameTest(template = "empty")
     public static void theConsentForAFreshVillagerIsThePlayersOwnYes(GameTestHelper h) {
-        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"trade_items\",\"item\":\"arrow\",\"consent\":true}]"));
-        var decoded = new dev.aicompanion.client.CompanionReply("Ага, схожу обменяюсь.", plan);
-        for (String asked : new String[]{"купи стрел у лучника", "нет, не надо", "да не, не меняй"}) {
-            var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(asked, decoded).actions().getFirst().item());
-            h.assertTrue(order != null && !order.consent(), "Consent kept on «" + asked + "»: " + order);
-        }
-        for (String yes : new String[]{"да", "Да, меняем!", "давай", "ок, бери", "конечно"}) {
-            var order = dev.aicompanion.entity.CompanionTradeOrder.parse(dev.aicompanion.client.CompanionPlanRequirements.apply(yes, decoded).actions().getFirst().item());
-            h.assertTrue(order != null && order.consent() && order.get().equals("minecraft:arrow"), "Consent dropped on «" + yes + "»: " + order);
-        }
+        List<String> kept = new ArrayList<>(consents(talk(ASKED), List.of("купи стрел у лучника", "нет, не надо", "да не, не меняй", "Олег, купи стрел", "Олег, нет", "Олег, не меняй",
+                "иди купи стрел", "Олег, можно купить стрел?", "хорошо бы купить стрел", "да ладно", "ладно, потом"), false));
+        kept.addAll(consents(List.of(), List.of("купи стрел у лучника", "давай купим стрел", "Олег, давай купим стрел у лучника", "Олег, можно купить стрел?"), false));
+        h.assertTrue(kept.isEmpty(), "Consent kept on " + kept);
+        List<String> lost = consents(talk(ASKED), List.of("да", "Да, меняем!", "давай", "ок, бери", "конечно"), true);
+        h.assertTrue(lost.isEmpty(), "Consent dropped on " + lost);
+        h.succeed();
+    }
+
+    /** The ordinary chat reaches him only with his name in the line: «Олег, да» to «Меняем?» was no yes, and he asked the same again and again. */
+    @GameTest(template = "empty")
+    public static void aYesToAFreshVillagerIsHeardWithHisNameToo(GameTestHelper h) {
+        List<String> lost = consents(talk(ASKED), List.of("Олег, да", "Олег да", "Да, Олег!", "Олег, давай", "давай, Олег", "Олег, меняй", "ну давай", "ну да", "ладно", "договорились",
+                "Давай, купи!", "ладно, меняйся", "Олег, ну хорошо, меняем", "да, купи стрел"), true);
+        h.assertTrue(lost.isEmpty(), "No yes to him: " + lost);
+        h.succeed();
+    }
+
+    /**
+     * Any answer that opens with a yes is one («меняем, ага», «бери стрелы», «давай купим стрел»), unless its rest asks, refuses or puts off: a yes that was
+     * missed costs one more question, a deal closed against his word costs the emeralds and fixes the villager's goods.
+     */
+    @GameTest(template = "empty")
+    public static void everyAnswerToWeTradeIsTakenAsItIsMeant(GameTestHelper h) {
+        List<String> yes = List.of("меняем, ага", "меняй, я согласен", "давай, меняй быстрее", "давай обменяемся", "меняй на хлеб", "бери стрелы", "давай, бро", "меняем, спасибо", "меняй смело",
+                "да ладно, давай", "ну да ладно, меняй", "да, пошли", "да, бери стрелы", "да, давай купим", "меняй, а потом пойдём домой", "давай, только быстро", "давай купи их",
+                "давай, мне нужны стрелы", "бери, хватит изумрудов", "бери сколько дадут", "берём хлеб", "покупай стрелы", "покупай, я разрешаю", "продавай пшеницу", "можно",
+                "можно, я разрешаю", "ок, купи стрел", "окей, меняем", "хорошо, пусть закрепится", "согласна на стрелы", "конечно, друг", "ага, меняй", "меняем изумруд на стрелы",
+                "меняй сам", "да без проблем", "Олег, давай, меняй", "давай купим стрел", "давай, купи стрел у лучника", "ок, давай купим стрел", "давай, купи две", "го", "я согласен",
+                "я не против", "не вопрос, меняй", "а давай", "ну тогда давай", "тогда меняй");
+        List<String> no = List.of("давай лучше хлеба", "давай поищем другого", "бери у другого", "меняем? а что он просит", "да? а зачем", "да, а сколько он просит",
+                "можно, а какая цена?", "да зачем", "да ну его, давай домой", "да ладно тебе", "да хватит уже", "да ни за что", "да я сам поменяю", "да, стой, передумал", "ага, щас",
+                "давай потом", "меняй потом", "да, но позже", "давай завтра", "давай сначала домой", "давай домой", "хорошо, подожди немного", "давай через минуту", "да рано ещё",
+                "давай подумаем", "хорошо было бы стрел купить", "да это дорого", "да пошёл он", "ок, проехали", "хорошо, оставь", "давай без обмена", "давай сами сделаем", "меняем на что",
+                "да пошли домой");
+        List<String> lost = consents(talk(ASKED), yes, true), taken = consents(talk(ASKED), no, false);
+        h.assertTrue(lost.isEmpty() && taken.isEmpty(), "Yes that was lost: " + lost + ", no yes, but taken for one: " + taken);
+        h.succeed();
+    }
+
+    /**
+     * «Бери стрелы» is an answer after «Меняем?» and an order without it: with no question of his about a deal since the player's previous line no words are
+     * a consent, whatever the model says. After small talk, after a finished deal, on the first order he asks first.
+     */
+    @GameTest(template = "empty")
+    public static void anOrderIsNoYesWhenHeAskedNothingAboutADeal(GameTestHelper h) {
+        List<String> orders = List.of("Олег, продавай пшеницу фермеру", "Олег, меняй палки на изумруды", "Олег, ок, теперь купи хлеба у фермера", "Олег, бери стрелы у лучника",
+                "Олег, давай поторгуем с жителем", "Олег, продавай пшеницу", "продавай пшеницу фермеру", "меняй палки на изумруды", "ок, теперь купи хлеба у фермера", "да");
+        List<String> kept = new ArrayList<>();
+        consents(List.of(), orders, false).forEach(line -> kept.add("first order: " + line));
+        consents(talk("Купил 4 Стрела за 1 Изумруд."), orders, false).forEach(line -> kept.add("after a deal: " + line));
+        for (String small : List.of("Как тебе погодка?", "Видал, как я его обменял?", "Готово, купил. Что ещё купить?", "Кончилось: сделка исчерпана, торговец пополнит запас после работы. Сходить позже?"))
+            consents(talk("Купил 4 Стрела за 1 Изумруд.", small), orders, false).forEach(line -> kept.add("after «" + small + "»: " + line));
+        h.assertTrue(kept.isEmpty(), "An order was taken for a yes: " + kept);
+        h.succeed();
+    }
+
+    /** The question waits for the player's next line, whatever he himself says meanwhile; one question takes one answer, unless the request with the yes failed. */
+    @GameTest(template = "empty")
+    public static void theYesAnswersTheQuestionHeHasJustAsked(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        if (!consent(talk(ASKED, "Тут, кстати, дождь собирается.", "Ты как, не замёрз?"), "Олег, да")) wrong.add("lost after a line of his about something else");
+        for (String own : List.of("Лучник даёт 4 стрелы за изумруд, но товар у него закрепится. Согласен?", "Продать пшеницу фермеру?", "Ну что, меняем?", "Хочешь, обменяю палки на изумруды?"))
+            if (!consent(talk("Поговорил с лучником.", own), "Олег, да")) wrong.add("lost after his own «" + own + "»");
+        // The player's line in between has already answered, whatever it was.
+        OpenRouterClient.resetSession();
+        OpenRouterClient.recordPlayerOrder("Олег, купи стрел у лучника");
+        OpenRouterClient.recordActionResult(ASKED);
+        OpenRouterClient.recordLocalExchange("Олег, как тебя зовут?", "Олег.");
+        if (consent(taken(), "Олег, ок, теперь купи хлеба у фермера")) wrong.add("taken after another line of the player's");
+        // A yes that waits for its turn behind another request is not in the talk yet: the next line is no second answer.
+        var talk = talk(ASKED);
+        if (!consent(talk, "Олег, да", true)) wrong.add("lost behind another request");
+        if (consent(talk, "ок, теперь купи хлеба у фермера", true)) wrong.add("one question took two answers");
+        // A failed request takes the player's line out of the talk: his yes is said again and counts, his no stays said.
+        if (!consent(talk, "Олег, да", false)) wrong.add("lost after a failed request");
+        var refused = talk(ASKED);
+        if (consent(refused, "Олег, нет, не надо", false) || consent(refused, "ок, теперь купи хлеба у фермера", false)) wrong.add("taken after a failed no");
+        h.assertTrue(wrong.isEmpty(), "The yes: " + wrong);
         h.succeed();
     }
 

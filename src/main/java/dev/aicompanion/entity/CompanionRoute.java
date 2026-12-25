@@ -32,6 +32,8 @@ public final class CompanionRoute {
     }
 
     private static final int PATIENCE = 160;
+    /** How long the short search may take to have the last word after the wide one: a few ticks' share of cells. */
+    private static final int LAST_WORD_TICKS = 20;
     static final String BUSY = "busy";
     /** Not even the short search ran (he is on a ladder or in a jump): neither a far goal nor no way is known. */
     static final String NOT_SEARCHED = "not searched";
@@ -54,8 +56,18 @@ public final class CompanionRoute {
     private record Wide(long at, boolean exact) { }
     private final Map<Set<BlockPos>, Wide> wideFailed = new HashMap<>();
     private long changesSeen;
+    /** The cells the wide search has just failed for while the short one was not asked, and when: the short one, asked after it, has the last word. */
+    private Set<BlockPos> lastWord;
+    private long lastWordAt;
 
     CompanionRoute(CompanionWork w) { this.w = w; }
+
+    /**
+     * The cells a group of blocks is worked from, while the search to them goes on: looked for once, not at every tick of the search, and
+     * kept the same, as an animal walking through them would else begin it anew. For a second at most, and not past a block changed near him.
+     */
+    private record Stands(Set<BlockPos> blocks, Need need, Map<BlockPos, BlockPos> cells, long at, long changes) { }
+    private Stands stands;
 
     /**
      * The block a player would go to first: one search to the cells of all of them at once, so the nearest on foot wins, not the
@@ -63,16 +75,21 @@ public final class CompanionRoute {
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
+        long now = owner.level().getGameTime(), changes = nav().changes();
+        Set<BlockPos> asked = Set.copyOf(blocks);
+        boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
-        for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
+        if (!same) for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
             if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
             BlockPos other = blockAt.get(stand);
             if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
         }
-        if (blockAt.isEmpty()) return failed(blocks, "no stand cell");
-        Map<BlockPos, BlockPos> chosen = unoccupied(owner, blockAt);
-        Reach found = find(chosen.keySet(), 0, chosen::get);
-        return found.found() || found.busy() ? found : failed(blocks, found.reason());
+        if (!same && blockAt.isEmpty()) return failed(blocks, "no stand cell");
+        if (!same) stands = new Stands(asked, need, unoccupied(owner, blockAt), now, changes);
+        Reach found = find(stands.cells().keySet(), 0, stands.cells()::get);
+        if (found.busy()) return found;
+        stands = null;
+        return found.found() ? found : failed(blocks, found.reason());
     }
 
     /**
@@ -106,6 +123,12 @@ public final class CompanionRoute {
             if (path == null && !wideGoing) return new Reach(Kind.NONE, null, null, 0, NOT_SEARCHED);
             // A goal that no wide search reaches is not searched wide again at once (a failed one costs a whole search): five seconds.
             long now = owner.level().getGameTime();
+            // Both have failed, one right after the other: that is the answer, even with a block changed in between. Asked again for it, they
+            // took turns with no answer ever where blocks change all the time (pistons at work, somebody digging).
+            if (!wideGoing && cells.equals(lastWord) && now - lastWordAt < LAST_WORD_TICKS) {
+                lastWord = null;
+                return new Reach(Kind.NONE, null, null, 0, "no route");
+            }
             // A block changed near him since: what failed then may not fail now.
             if (nav().changes() != changesSeen) { changesSeen = nav().changes(); wideFailed.clear(); }
             // Failed wide for these cells; for a set that holds them all too, if that search ran out of range (a group that failed has
@@ -122,7 +145,7 @@ public final class CompanionRoute {
                 if (wideFailed.size() > 256) wideFailed.clear();
                 wideFailed.put(Set.copyOf(cells), new Wide(now, nav.lastSearchExhausted()));
                 // It went on while the short one was not asked: the short one, from here and in the world as it is now, first.
-                if (wideGoing) return new Reach(Kind.NONE, null, null, 0, BUSY);
+                if (wideGoing) { lastWord = Set.copyOf(cells); lastWordAt = now; return new Reach(Kind.NONE, null, null, 0, BUSY); }
                 return new Reach(Kind.NONE, null, null, 0, "no route");
             }
             kind = Kind.FAR;

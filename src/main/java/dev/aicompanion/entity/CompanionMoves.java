@@ -4,6 +4,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.phys.AABB;
@@ -60,6 +62,7 @@ final class CompanionMoves {
     CompanionMoves(CompanionNodeEvaluator eval, Mob mob, int plugs, CompanionDigging digging) { this.eval = eval; this.mob = mob; this.plugs = plugs; this.digging = digging; }
 
     void expand(Node from, Sink sink) {
+        eval.inFlames = from.type == PathType.DAMAGE_FIRE && eval.flame(from.x, from.y, from.z) != null;
         // Inside the rock only the next cell of the tunnel, or out of it; on a bridge its next cell, or off it.
         if (from instanceof CompanionNodeEvaluator.Dug || from instanceof CompanionNodeEvaluator.Laid) { on(from, sink); return; }
         int x = from.x, y = from.y, z = from.z;
@@ -79,7 +82,7 @@ final class CompanionMoves {
         }
         for (Direction d : Direction.Plane.HORIZONTAL) {
             Direction e = d.getClockWise();
-            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()])) continue;
+            if (!diagonalSides(from, sides[d.get2DDataValue()], sides[e.get2DDataValue()]) || eval.metPlates() && cornerPlate(x, y, z, d, e)) continue;
             Node to = fall(from, accept(x + d.getStepX() + e.getStepX(), y, z + d.getStepZ() + e.getStepZ(), up, floor, d, here, floats));
             if (to != null && to.type != PathType.WALKABLE_DOOR && to.costMalus >= 0 && (to.y <= y || roomOverDiagonal(from, d, e, to))) sink.offer(to, cost(from, to));
         }
@@ -171,9 +174,9 @@ final class CompanionMoves {
         if (eval.typeAt(from.x, from.y + 2, from.z) != PathType.OPEN) return;
         for (int gap = 1; gap <= JUMP_WIDTH; gap++) {
             int x = from.x + d.getStepX() * gap, z = from.z + d.getStepZ() * gap;
-            if (!safePit(x, from.y, z)) return;
+            if (!safePit(x, from.y, z) || plateAcross(x, from.y, z, d)) return;
             int lx = x + d.getStepX(), lz = z + d.getStepZ();
-            if (eval.typeAt(lx, from.y, lz) != PathType.WALKABLE || eval.floorAt(lx, from.y, lz) != floor) continue;
+            if (eval.typeAt(lx, from.y, lz) != PathType.WALKABLE || eval.floorAt(lx, from.y, lz) != floor || plateAcross(lx, from.y, lz, d)) continue;
             // He comes down on the landing cell with his head still high in the arc: a block there cuts the jump short, into the pit.
             if (eval.typeAt(lx, from.y + 2, lz) != PathType.OPEN || eval.typeAt(lx, from.y + 3, lz) != PathType.OPEN) continue;
             Node to = cell(lx, from.y, lz, 0, floor, d);
@@ -223,13 +226,18 @@ final class CompanionMoves {
     private Node cell(int x, int y, int z, int up, double floor, Direction d) {
         if (eval.floorAt(x, y, z) - floor > Math.max(1.125, mob.maxUpStep())) return null;
         PathType type = eval.typeAt(x, y, z);
+        if (eval.metPlates()) {
+            if (plateBetween(x, y + 1, z, d)) return null;
+            // One at his feet he gets over only out of a cell with an open trapdoor of its own: the move control jumps where a block in his cell reaches above his feet.
+            if (plateBetween(x, y, z, d)) return up > 0 && eval.openHatch(x - d.getStepX(), y, z - d.getStepZ()) ? climb(x, y, z, up, floor, d) : null;
+        }
         float malus = eval.malusAt(type, x, y, z);
         // The game calls a cell with a block of partial shape open (an azalea's leaves are a plate over a stem); a cell his body does not fit in is a wall.
-        boolean filled = type == PathType.WALKABLE && filled(x, y, z);
+        boolean filled = malus >= 0 && filled(type, x, y, z);
         Node node = malus >= 0 && !filled ? eval.mark(x, y, z, type, malus) : null;
         if (type == PathType.WALKABLE && !filled) return node;
         if (node == null) {
-            boolean wall = type != PathType.FENCE && type != PathType.UNPASSABLE_RAIL && type != PathType.TRAPDOOR && type != PathType.POWDER_SNOW;
+            boolean wall = type != PathType.FENCE && type != PathType.TRAPDOOR && type != PathType.POWDER_SNOW;
             return up > 0 && wall ? climb(x, y, z, up, floor, d) : null;
         }
         // The companion floats: water is swum in at the level it is met; air is fallen through.
@@ -237,15 +245,37 @@ final class CompanionMoves {
     }
 
     /**
+     * The plate of an open trapdoor at this height on the edge between the cell and the one he comes from this way, in either of the two: a
+     * block high, it stops his body though neither cell is filled (ticket 226: he pushed against it in silence).
+     */
+    private boolean plateBetween(int x, int y, int z, Direction d) { return eval.plate(x, y, z, d) || eval.plate(x - d.getStepX(), y, z - d.getStepZ(), d.getOpposite()); }
+
+    /** One across his body. */
+    private boolean plateAcross(int x, int y, int z, Direction d) { return eval.metPlates() && (plateBetween(x, y, z, d) || plateBetween(x, y + 1, z, d)); }
+
+    /** One on any of the four edges that meet at the corner he passes in a diagonal step, as high as his head in one up. */
+    private boolean cornerPlate(int x, int y, int z, Direction d, Direction e) {
+        int ax = x + d.getStepX(), az = z + d.getStepZ(), bx = x + e.getStepX(), bz = z + e.getStepZ(), tx = ax + e.getStepX(), tz = az + e.getStepZ();
+        for (int h = y; h <= y + 2; h++) if (plateBetween(ax, h, az, d) || plateBetween(bx, h, bz, e) || plateBetween(tx, h, tz, d) || plateBetween(tx, h, tz, e)) return true;
+        return false;
+    }
+
+    /**
      * Whether a block in the cell stops his body standing on its floor: something in the cell or the one over it that reaches above a
      * step and is neither stairs nor a ladder, which he walks up. The way on is then over it (a step up), if it is no higher than that.
+     * Whatever the game calls the cell: a shore, a stalagmite's, a trapdoor's (ticket 226), but not one he falls through, swims in or opens.
      */
-    private boolean filled(int x, int y, int z) {
+    private boolean filled(PathType type, int x, int y, int z) {
+        if (type == PathType.OPEN || type == PathType.WATER || type == PathType.WALKABLE_DOOR || type == PathType.DOOR_OPEN) return false;
         var level = eval.level();
         BlockPos pos = new BlockPos(x, y, z);
         if (level.getBlockState(pos).getCollisionShape(level, pos).isEmpty() && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty()) return false;
         if (eval.climbableAt(x, y, z) || level.getBlockState(pos).is(net.minecraft.tags.BlockTags.STAIRS)) return false;
-        double half = mob.getBbWidth() / 2, floor = eval.floorAt(x, y, z);
+        // A shut gate he opens (one he may not is a fence to the search already): its cell is a door's by type only with nothing wet, hot or prickly beside.
+        if (level.getBlockState(pos).getBlock() instanceof FenceGateBlock || level.getBlockState(pos.above()).getBlock() instanceof FenceGateBlock) return false;
+        // With nothing solid under it what lies in the cell is his floor (a lily pad, a shut trapdoor over a hole), not a block at his waist.
+        boolean hole = level.getBlockState(pos.below()).getCollisionShape(level, pos.below()).isEmpty();
+        double half = mob.getBbWidth() / 2, floor = hole ? y : eval.floorAt(x, y, z);
         return eval.collides(new AABB(x + .5 - half, floor + STEPPED_OVER, z + .5 - half, x + .5 + half, floor + mob.getBbHeight() - .002, z + .5 + half));
     }
 
@@ -253,7 +283,7 @@ final class CompanionMoves {
     private Node climb(int x, int y, int z, int up, double floor, Direction d) {
         Node node = cell(x, y + 1, z, up - 1, floor, d);
         if (node == null) return null;
-        if (mob.getBbWidth() >= 1 || (node.type != PathType.OPEN && node.type != PathType.WALKABLE)) return node;
+        if (mob.getBbWidth() >= 1 || (node.type != PathType.OPEN && node.type != PathType.WALKABLE && node.type != PathType.DAMAGE_CAUTIOUS)) return node;
         double fx = x - d.getStepX() + .5, fz = z - d.getStepZ() + .5, half = mob.getBbWidth() / 2;
         AABB box = new AABB(fx - half, eval.floorAt(BlockPos.containing(fx, y + 1, fz)) + .001, fz - half, fx + half,
                 mob.getBbHeight() + eval.floorAt(node.x, node.y, node.z) - .002, fz + half);
@@ -298,9 +328,16 @@ final class CompanionMoves {
             if (type == PathType.OPEN && eval.climbableAt(x, i, z) && y - i <= LAND_DROP) return eval.mark(x, i, z, PathType.OPEN, 0);
             if (type == PathType.OPEN) continue;
             float malus = eval.malusAt(type, x, i, z);
-            return malus < 0 || (y - i > LAND_DROP && !(type == PathType.WATER && catches(x, i, z))) || type == PathType.WALKABLE && filled(x, i, z) ? null : eval.mark(x, i, z, type, malus);
+            return malus < 0 || (y - i > LAND_DROP && !(type == PathType.WATER && catches(x, i, z))) || filled(type, x, i, z) || type == PathType.DAMAGE_CAUTIOUS && overTip(x, i, z)
+                    ? null : eval.mark(x, i, z, type, malus);
         }
         return null;
+    }
+
+    /** The floor of the cell is a stalagmite's tip: a fall onto it counts two blocks more and hurts twice, so the lowest drop does (PointedDripstoneBlock.fallOn). */
+    private boolean overTip(int x, int y, int z) {
+        var under = eval.level().getBlockState(new BlockPos(x, y - 1, z));
+        return under.getBlock() instanceof PointedDripstoneBlock && under.getValue(PointedDripstoneBlock.TIP_DIRECTION) == Direction.UP;
     }
 
     /**

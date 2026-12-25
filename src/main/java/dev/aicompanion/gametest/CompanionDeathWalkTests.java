@@ -9,6 +9,9 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.SectionPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ChunkPos;
@@ -408,11 +411,76 @@ public final class CompanionDeathWalkTests {
         h.succeed();
     }
 
+    /**
+     * Thirty-one blocks off slantwise over open ground: within the range of one search by the straight line, past it by the cells
+     * walked. The way cut there is a leg to walk, not «no way».
+     */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void aStackAtTheEdgeOfOneSearchIsFetched(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        BlockPos place = yard(h, c, 32).offset(29, 0, 12);
+        var item = stack(h, place, new ItemStack(Items.DIAMOND, 2));
+        item.setDeltaMovement(Vec3.ZERO);
+        place(h, c, place, 20, item);
+        h.assertTrue(setOut(h, c), "He did not set out");
+        h.onEachTick(() -> h.assertTrue(!c.deathTrip.lastLine().equals("Не смог забрать вещи."), "The stack was given up: " + c.deathTrip.verdict(item.getUUID())));
+        h.succeedWhen(() -> h.assertTrue(c.deathTrip.lastLine().equals("Забрал свои вещи."), "Still on the way: " + c.deathTrip.describe()));
+    }
+
     /** A stack eighty blocks off is fetched on foot: a long way there is not a stuck walk. */
     @GameTest(template = "large_search")
     public static void aStackEightyBlocksOffIsFetched(GameTestHelper h) {
         CompanionEntity c = spawn(h);
         settle(c);
+        ItemEntity item = atTheFarEndOfARoad(h, c);
+        h.assertTrue(setOut(h, c), "He did not set out");
+        int ticks = walk(h, c, 1800);
+        h.assertTrue(item.isRemoved() || item.getItem().isEmpty(),
+                "The stack eighty blocks off was not taken: " + item.getItem() + " at " + item.blockPosition() + ", he at "
+                        + c.blockPosition() + ", " + c.deathTrip.verdict(item.getUUID()));
+        h.assertTrue(ticks < 1800, "The walk of eighty blocks ran into its bound: " + ticks);
+        h.succeed();
+    }
+
+    /**
+     * A way that takes him longer than a minute and a half is walked to its end while he comes nearer. Slowed to a sixth of his
+     * pace, he is on these eighty blocks for as long as on five hundred.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 4000)
+    public static void aLongWayIsNotCutWhileHeComesNearer(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        atTheFarEndOfARoad(h, c);
+        c.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 8000, 3));
+        h.assertTrue(setOut(h, c), "He did not set out");
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (c.deathTrip.active()) ticks[0]++;
+            h.assertTrue(!c.deathTrip.lastLine().equals("Не смог забрать вещи."), "Cut on the way after " + ticks[0] + " ticks, at " + c.blockPosition());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.deathTrip.lastLine().equals("Забрал свои вещи."), "Still on the way: " + c.deathTrip.lastLine());
+            h.assertTrue(ticks[0] > 1800, "The way was too short to prove anything: " + ticks[0]);
+        });
+    }
+
+    /** Shut in, he comes no nearer to a place far off: that walk ends in a minute and a half, however long the way is. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void aFarWalkThatGetsNowhereStillEnds(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        BlockPos feet = yard(h, c, 6);
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = -1; dy <= 3; dy++)
+            if (Math.max(Math.abs(dx), Math.abs(dz)) == 2 || dy == -1 || dy == 3) put(h, feet.offset(dx, dy, dz), Blocks.BEDROCK);
+        BlockPos far = feet.offset(100000, 0, 0);
+        place(h, c, far, 40, stack(h, far, new ItemStack(Items.DIAMOND, 2)));
+        h.assertTrue(setOut(h, c), "He did not set out");
+        h.succeedWhen(() -> h.assertTrue(c.deathTrip.lastLine().equals("Не смог забрать вещи."), "He is still at it: " + c.deathTrip.lastLine()));
+    }
+
+    /** Eighty blocks of road between him and two diamonds of his. */
+    private static ItemEntity atTheFarEndOfARoad(GameTestHelper h, CompanionEntity c) {
         // The stack lies where the owner stands, in a chunk the world hands its entities out from; the walk starts at the
         // far end of a road of its own, so what is tried here is the distance and not the ground it crosses.
         BlockPos feet = yard(h, c, 6);
@@ -427,13 +495,7 @@ public final class CompanionDeathWalkTests {
         place(h, c, feet, 40, item);
         BlockPos start = feet.offset(80, 0, 0);
         c.teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
-        h.assertTrue(setOut(h, c), "He did not set out");
-        int ticks = walk(h, c, 1800);
-        h.assertTrue(item.isRemoved() || item.getItem().isEmpty(),
-                "The stack eighty blocks off was not taken: " + item.getItem() + " at " + item.blockPosition() + ", he at "
-                        + c.blockPosition() + ", " + c.deathTrip.verdict(item.getUUID()));
-        h.assertTrue(ticks < 1800, "The walk of eighty blocks ran into its bound: " + ticks);
-        h.succeed();
+        return item;
     }
 
     /** A stack across a corner of two walls is fetched round them. */

@@ -77,8 +77,7 @@ final class CompanionParkedOrder {
         boolean way = rest.action().equals(WAY);
         String line = "Отложил " + work.jobName() + (way ? ". Скажи «продолжай» — поведу дальше." : " — вернусь после.");
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
-        work.completedId = work.taskId;
-        work.completedResult = CompanionActionResult.cancelled(line);
+        work.results.record(work.taskId, CompanionActionResult.cancelled(line));
         owner.noteDeed(line, false);
         parked = rest;
         this.forPlan = forPlan || way;
