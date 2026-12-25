@@ -40,10 +40,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     private record Binding(MinecraftServer server, UUID playerId) { }
     /** How long a companion who is not in the world keeps his batches held and his collection waiting: five minutes of server ticks. */
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
-    private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
     private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
-    /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай». */
-    private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume");
+    /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай» («дай кирку» said again after a «стой» would give two). */
+    private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
     private static final Set<String> HERE = Set.of("set_home", "remember_place");
 
@@ -118,7 +117,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public long newest() { return queue.newest(); }
     public CompletableFuture<String> stopped() { return queue.stopped(); }
     public boolean cancel(long id) { return queue.cancel(id); }
-    void pauseBuild(long id) { queue.pauseBuild(id); }
+    public void pauseBuild(long id) { queue.pauseBuild(id); }
     public boolean priority(long id, int priority) { return queue.priority(id, priority); }
     public void cancelAll(boolean clearHistory) { queue.cancelAll(clearHistory, false); }
     /** {@code byPlayer}: the player's cancel, which releases the smelts the tasks held; otherwise they are orphaned. */
@@ -154,24 +153,33 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                                             Consumer<String> sortingNotice) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
-        var task = enqueue(actions, trace, stale, null, asked);
+        // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
+        // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
+        var said = new java.util.concurrent.atomic.AtomicBoolean();
+        Runnable handOverWaits = () -> {
+            if (said.compareAndSet(false, true)) sortingNotice.accept("Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.");
+        };
+        var task = enqueue(actions, trace, stale, null, asked, handOverWaits);
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) {
             var status = task.status();
             if (status == CompanionTaskQueue.Status.QUEUED) sortingNotice.accept("Сортировка в очереди. Сначала закончу текущее дело.");
             if (status == CompanionTaskQueue.Status.RUNNING) sortingNotice.accept("Проверю сундуки.");
         }
+        if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
+            handOverWaits.run();
         return task.completion();
     }
 
     public CompletableFuture<String> submitActivity(Offer offer, String trace, BooleanSupplier stale) {
-        return enqueue(offer.steps(), trace, stale, offer, null).completion();
+        return enqueue(offer.steps(), trace, stale, offer, null, () -> {}).completion();
     }
 
     CompanionTaskQueue.Task enqueue(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
-        return enqueue(actions, trace, stale, null, null);
+        return enqueue(actions, trace, stale, null, null, () -> {});
     }
 
-    private CompanionTaskQueue.Task enqueue(List<PlannedAction> request, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked) {
+    private CompanionTaskQueue.Task enqueue(List<PlannedAction> request, String trace, BooleanSupplier stale, Offer offer, CompanionAskedPoint asked,
+                                            Runnable handOverWaits) {
         List<PlannedAction> actions = CompanionServerPlanPort.unplaced(request);
         var queued = queue.submit(actions, task -> {
             Binding bound = binding;
@@ -180,6 +188,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             long started = System.nanoTime();
             CompanionServerPlanPort port = new CompanionServerPlanPort(bound.server(), bound.playerId(), trace,
                     () -> task.cancelled() || stale.getAsBoolean(), task::progress, task, this, offer).askedAt(asked);
+            port.onHandOverWaits(handOverWaits);
             task.onCancel(port::cancelWork);
             task.onUrgent(port::markDeferToken);
             return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
@@ -264,7 +273,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         Map<String, Set<String>> known = recipes;
         if (steps.isEmpty() || now.isEmpty()) return false;
         // The recipes are read within a second of the first batch; until then a craft may need the product, so it waits.
-        if (known == null) return RECIPE_BOUND.contains(steps.getFirst().type()) || CompanionParkHold.held(steps, now);
+        if (known == null) return CompanionParkHold.RECIPE_BOUND.contains(steps.getFirst().type()) || CompanionParkHold.held(steps, now);
         return CompanionParkHold.held(steps, now, item -> known.getOrDefault(item, Set.of()));
     }
 
@@ -294,9 +303,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         batches.forEach(batch -> live.add(batch.id()));
         notes.keySet().retainAll(live);
         // A further round of «всё» holds only what would take its raw material or more of its product than the bag has: the chain is no short wait.
-        // Furnaces in another dimension hold nothing: he cannot get to them, and the wait would have no end.
-        parked = batches.stream().filter(batch -> !batch.orphan() && batch.here())
-                .map(batch -> new Parked(batch.input(), batch.output(), batch.further(), batch.inBag())).toList();
+        parked = CompanionParkHold.of(batches);
         if (!parked.isEmpty() && recipes == null) recipes = recipesOf(current);
         // A «дай» that waits for the further rounds is said so, once: otherwise the order seems not heard.
         for (var task : queue.snapshot()) {

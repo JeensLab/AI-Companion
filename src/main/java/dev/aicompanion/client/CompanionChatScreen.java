@@ -134,11 +134,12 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> Minecraft.getInstance().execute(() -> {
             CompanionThinking.answered();
-            if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
+            // Called off by a newer order: whatever came of it, a failure too, is no longer news to him.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) dropThinkingLine();
+            else if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 dropThinkingLine();
             } else if (error == null) {
-                if (answerDropped(sent, promised, text, trace)) { dropThinkingLine(); return; }
                 if (runDeathModelAction(reply, trace, deathTurn)) {
                     dropThinkingLine();
                     return;
@@ -174,7 +175,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A plan the codec rejected must not dead-end for a «подбери» phrase: the ground is taken locally instead.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) {
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) {
                     dropThinkingLine();
                     return;
                 }
@@ -591,7 +592,8 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(), text)) {
+                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(),
+                        dev.aicompanion.CompanionActivityOfferSession.withoutName(text, companionName()))) {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
@@ -724,6 +726,8 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> minecraft.execute(() -> {
             CompanionThinking.answered();
+            // As for a typed message: called off by a newer order, a failure of it is no news either.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) return;
             if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 return;
@@ -732,13 +736,12 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "voice_chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A rejected plan for a «подбери» phrase is taken from the ground locally, not left as a red error.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) return;
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) return;
                 Component message = Component.literal("Не удалось получить ответ: " + cause.getMessage()).withStyle(ChatFormatting.RED);
                 appendHistory(message);
                 minecraft.gui.getChat().addMessage(message);
                 return;
             }
-            if (answerDropped(sent, promised, text, trace)) return;
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);

@@ -28,9 +28,9 @@ final class CompanionCraftOrder {
     /** «Сделай ещё один щит»: a second single thing of his own is refused right after the first (CompanionEntity.alreadyMade), so the model hears it. */
     private static final Pattern AGAIN = Pattern.compile("(?U)\\b(?:еще|нов(?:ый|ую|ое|ые|ых))\\b");
     /** «Пару ботинок» is one item of the game, «пару факелов» two. */
-    private static final Pattern PAIR = Pattern.compile("(?U)\\bпар[ауы]\\b");
-    /** Said of other things than the item: «сделай крюк», and forms that only sound like «Уголь» and «Часы». */
-    private static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "угла", "углы", "час");
+    static final Pattern PAIR = Pattern.compile("(?U)\\bпар[ауы]\\b");
+    /** Said of other things than the item: «сделай крюк», «дай свет», and forms that only sound like «Уголь» and «Часы». */
+    static final Set<String> OTHER_SENSE = Set.of("крюк", "угол", "угла", "углы", "час", "свет");
     private static final int MOST = 64;
 
     private CompanionCraftOrder() { }
@@ -53,7 +53,7 @@ final class CompanionCraftOrder {
         String wanted = FILLER.matcher(rest).replaceAll(" ").replaceAll("\\s+", " ").trim();
         var said = CompanionNumbers.parse(wanted);
         boolean counted = !said.rest().equals(wanted);
-        String noun = said.rest().replaceAll("(?U)\\bпечк\\p{L}*", "печь");
+        String noun = furnace(said.rest());
         if (OTHER_SENSE.contains(noun) || !noun.matches("(?U)\\p{L}+(?:[ -]\\p{L}+)*")) return null;
         List<Item> found = CompanionItemLookup.exactly(noun, names);
         if (found.size() != 1) return null;
@@ -66,6 +66,9 @@ final class CompanionCraftOrder {
         int count = counted ? said.count() : give ? PlannedAction.JUST_MADE : 1;
         return "companion work craft_item " + count + " " + BuiltInRegistries.ITEM.getKey(item) + (give ? " give" : "");
     }
+
+    /** «Печку» is the furnace, which the game names «Печь». */
+    static String furnace(String noun) { return noun.replaceAll("(?U)\\bпечк\\p{L}*", "печь"); }
 
     /** Whether a bench or a furnace makes it: a thing with no recipe («седло») is for the model to explain. */
     private static boolean hasRecipe(Item item) {

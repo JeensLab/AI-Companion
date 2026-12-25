@@ -49,12 +49,16 @@ final class CompanionPen {
     private static final int WAIT_TICKS = 20 * 20;
     /** So many sites are searched to at once: a search that comes to none compares every cell it saw with every one of them. */
     private static final int BATCH = 16;
+    /** An order means the pen begun this near; one left farther off (a portal or a death ago) is not what is asked for here. */
+    private static final int NEAR_BY = 64;
 
     final CompanionWork w;
     private CompanionGame.Kind kind;
     private int wanted;
     /** North-west cell of the ring, at the height of the fences. */
     private BlockPos base;
+    /** The record of a pen begun in another dimension: kept until he is back there or chooses a place for a new one. */
+    private CompoundTag elsewhere;
     private Direction gateSide = Direction.SOUTH;
     private String wood = "oak";
     /** A place for the ring by its north-west cell, and how good it is. */
@@ -82,10 +86,16 @@ final class CompanionPen {
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
-        if (base == null || done || requested != kind) base = null;
-        kind = requested; wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
+        // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
+        boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
+                && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
+        if (!goesOn) { base = null; kind = requested; }
+        wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
         return null;
     }
+
+    /** Something of it stands, as far as can be seen from here. With not a fence set the place is chosen again: the animals have moved on since. */
+    private boolean begun(ServerLevel level) { return ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
 
     /** Placed blocks belong to the world, not to the order: only the walk is dropped. */
     void cancel() { target = null; path = null; sites = null; cooldown = 0; waitingSince = 0; }
@@ -142,7 +152,7 @@ final class CompanionPen {
             BlockPos site = way == null ? null : doors.get(way.getTarget());
             if (site == null) batch.clear();
             else if (onPlayer(site)) { playerInTheWay = true; batch.removeIf(this::onPlayer); }
-            else base = site;
+            else { base = site; elsewhere = null; }
         }
         sites = null;
         if (base == null) {
@@ -486,7 +496,7 @@ final class CompanionPen {
     // ---- saved with the companion: where an unfinished pen stands ----
 
     void save(CompoundTag tag) {
-        if (base == null) return;
+        if (base == null) { if (elsewhere != null) tag.put("AnimalPen", elsewhere.copy()); return; }
         CompoundTag data = new CompoundTag();
         data.putLong("Base", base.asLong());
         data.putInt("Gate", gateSide.get2DDataValue());
@@ -498,9 +508,10 @@ final class CompanionPen {
     }
 
     void load(CompoundTag tag) {
-        base = null; done = false; cancel();
+        base = null; elsewhere = null; done = false; cancel();
         CompoundTag data = tag.getCompound("AnimalPen");
-        if (!data.contains("Base") || !WOODS.contains(data.getString("Wood")) || !w.owner.level().dimension().location().toString().equals(data.getString("Dimension"))) return;
+        if (!data.contains("Base") || !WOODS.contains(data.getString("Wood"))) return;
+        if (!w.owner.level().dimension().location().toString().equals(data.getString("Dimension"))) { elsewhere = data.copy(); return; }
         base = BlockPos.of(data.getLong("Base"));
         gateSide = Direction.from2DDataValue(data.getInt("Gate"));
         wood = data.getString("Wood");
