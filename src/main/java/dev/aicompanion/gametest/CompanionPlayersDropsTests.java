@@ -67,12 +67,13 @@ public final class CompanionPlayersDropsTests {
     private record Scene(GameTestHelper h, ServerLevel nether, BlockPos floor, CompanionEntity oleg, UUID owner, io.netty.channel.embedded.EmbeddedChannel channel) {
         ServerPlayer player() { return h.getLevel().getServer().getPlayerList().getPlayer(owner); }
 
-        /** A fresh Nether chunk takes a while to take him in. */
+        /** A fresh Nether chunk takes a while to take him in, and its neighbours longer to tick what lies in them: a player who dies stands in ticking ones. */
         void whenHeStands(Runnable then) {
             boolean[] done = {false};
             h.onEachTick(() -> {
-                if (!done[0] && oleg.tickCount == 0) java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
-                if (done[0] || oleg.tickCount < 10 || !oleg.onGround()) return;
+                boolean ticking = java.util.stream.Stream.of(floor.offset(-7, 1, -4), floor.offset(-7, 1, 4), floor.offset(7, 1, -4), floor.offset(7, 1, 4)).allMatch(nether::isPositionEntityTicking);
+                if (!done[0] && (oleg.tickCount == 0 || !ticking)) java.util.concurrent.locks.LockSupport.parkNanos(10_000_000);
+                if (done[0] || !ticking || oleg.tickCount < 10 || !oleg.onGround()) return;
                 done[0] = true;
                 then.run();
             });
