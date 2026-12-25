@@ -20,8 +20,11 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameRules;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -74,15 +77,20 @@ public final class CompanionFirstDayTests {
     }
 
     @BeforeBatch(batch = NIGHT)
-    public static void nightfall(ServerLevel level) { clock = level.getDayTime(); level.setDayTime(18000); }
+    public static void nightfall(ServerLevel level) { clock = level.getDayTime(); level.setDayTime(18000); skipNightAt(level, 101); }
     @AfterBatch(batch = NIGHT)
-    public static void morning(ServerLevel level) { level.setDayTime(clock); CompanionFixtureCleanup.afterAtomicTests(level); }
+    public static void morning(ServerLevel level) { level.setDayTime(clock); skipNightAt(level, 100); CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** Above a hundred percent a player in bed does not turn the night into day under the other scenes. */
+    private static void skipNightAt(ServerLevel level, int percent) {
+        level.getGameRules().getRule(GameRules.RULE_PLAYERS_SLEEPING_PERCENTAGE).set(percent, level.getServer());
+    }
 
     /** The player shuts himself in a small house for the night: he comes in after him unasked, shuts the door and reports nothing; the player goes out and he follows. */
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = NIGHT)
     public static void atNightHeComesIntoTheShutHouse(GameTestHelper h) {
         CompanionEntity companion = yard(h);
-        String before = companion.getLastTaskResult();
+        String before = companion.getLastTaskResult(), deeds = companion.getDeedsForAi();
         ServerPlayer player = stand(h, companion, 16, 16);
         companion.setFollowing(true);
         h.startSequence()
@@ -95,10 +103,28 @@ public final class CompanionFirstDayTests {
                     h.assertTrue(companion.getX() >= h.absolutePos(DOOR).getX() + 1, "He left the house again");
                     h.assertTrue(companion.isFollowing(), "He does not follow any more");
                     h.assertTrue(before.equals(companion.getLastTaskResult()), "He reported an order nobody gave: " + companion.getLastTaskResult());
+                    h.assertTrue(deeds.equals(companion.getDeedsForAi()), "A deed of an order nobody gave: " + companion.getDeedsForAi());
                     BlockPos outside = h.absolutePos(new BlockPos(5, 6, 16));
                     player.teleportTo(outside.getX() + .5, outside.getY(), outside.getZ() + .5);
                 })
                 .thenWaitUntil(() -> h.assertTrue(companion.getX() < h.absolutePos(DOOR).getX(), "He did not follow the player out"))
+                .thenSucceed();
+    }
+
+    /** The player lies down while he is still on his way in: he lies down too, as with the room switch off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = NIGHT)
+    public static void thePlayerLiesDownWhileHeComesIn(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        CompanionEvents.setSleep(companion, true, true);
+        BlockPos head = bed(h, new BlockPos(17, 6, 16));
+        bed(h, new BlockPos(15, 6, 17));
+        ServerPlayer player = stand(h, companion, 16, 16);
+        companion.setFollowing(true);
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(companion.activeWorkId() != 0, "He has not started to come in"))
+                .thenExecute(() -> player.startSleeping(head))
+                .thenWaitUntil(() -> h.assertTrue(companion.isSleeping(), "He does not sleep beside the player"))
+                .thenExecute(player::stopSleeping)
                 .thenSucceed();
     }
 
@@ -162,7 +188,7 @@ public final class CompanionFirstDayTests {
     /** «Мне» in an order of wood, stone, ore, a smelt or a bed makes a hand-over of what it brings; «себе», «нам», no word, a «не» or a question do not. */
     @GameTest(template = "empty")
     public static void aThingAskedForMeIsHandedOver(GameTestHelper h) {
-        for (var order : Map.of("Олег, наруби мне дров", "logs", "накопай мне камня", "minecraft:cobblestone", "добудь мне 3 железа", "minecraft:raw_iron", "добудь мне угля", "minecraft:coal",
+        for (var order : Map.of("Олег, наруби мне дров", "logs", "накопай мне камня", "stone", "добудь мне 3 железа", "minecraft:raw_iron", "добудь мне угля", "minecraft:coal",
                 "накопай мне песка", "minecraft:sand", "переплавь мне железо", "minecraft:iron_ingot", "сделай мне кровать", "minecraft:bed").entrySet()) {
             var plan = plan(order.getKey());
             h.assertTrue(plan.size() == 2 && "give_items".equals(plan.getLast().type()) && order.getValue().equals(plan.getLast().item()), order.getKey() + ": " + plan);
@@ -174,6 +200,7 @@ public final class CompanionFirstDayTests {
             String command = CompanionLocalCommands.route(other, "Олег", List.of(), true);
             h.assertTrue(command == null || !command.endsWith(" give"), "«" + other + "» became " + command);
         }
+        h.assertTrue("дрова".equals(CompanionDialogue.itemName("logs")), "An inner name is shown: " + CompanionDialogue.itemName("logs"));
         h.succeed();
     }
 
@@ -187,6 +214,16 @@ public final class CompanionFirstDayTests {
         handedOver(h, companion, "накопай мне 3 камня", Items.COBBLESTONE, 3, 5);
     }
 
+    /** Among deepslate the stone he digs is cobbled deepslate: that is the player's too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void theDeepslateDugForThePlayerIsHisToo(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        CompanionSingleRouteTests.box(h, 4, 5, 8, 24, 5, 24, Blocks.DEEPSLATE);
+        CompanionSingleRouteTests.box(h, 5, 6, 20, 9, 8, 22, Blocks.DEEPSLATE);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        handedOver(h, companion, "накопай мне 3 камня", Items.COBBLED_DEEPSLATE, 3, 0);
+    }
+
     /** Two ores where the order says four: what came is handed over all the same. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void lessOreThanAskedIsStillHandedOver(GameTestHelper h) {
@@ -194,7 +231,7 @@ public final class CompanionFirstDayTests {
         companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
         h.setBlock(new BlockPos(8, 6, 13), Blocks.IRON_ORE);
         h.setBlock(new BlockPos(8, 6, 14), Blocks.IRON_ORE);
-        handedOver(h, companion, "добудь мне 4 железа", Items.RAW_IRON, 2, 0);
+        handedOver(h, companion, "добудь мне 4 железа", Items.RAW_IRON, 2, 0, "2 из 4");
     }
 
     /** «Сделай мне кровать»: the bed of his wool's colour is the player's. */
@@ -209,6 +246,10 @@ public final class CompanionFirstDayTests {
     private static List<PlannedAction> plan(String text) { return CompanionLocalCommands.actions(CompanionLocalCommands.route(text, "Олег", List.of(), true)); }
 
     private static void handedOver(GameTestHelper h, CompanionEntity companion, String text, Item item, int count, int kept) {
+        handedOver(h, companion, text, item, count, kept, "");
+    }
+
+    private static void handedOver(GameTestHelper h, CompanionEntity companion, String text, Item item, int count, int kept, String why) {
         companion.setFollowing(false);
         var player = stand(h, companion, 12, 12);
         var plan = plan(text);
@@ -220,8 +261,15 @@ public final class CompanionFirstDayTests {
             h.assertTrue(given == count && CompanionSingleRouteTests.count(companion, item) == kept,
                     "Given " + given + ", kept " + CompanionSingleRouteTests.count(companion, item) + ": " + result.join().report());
             String said = CompanionDialogue.summarize(plan, result.join().report());
-            h.assertTrue(said.contains("тебе"), "The answer does not say it is given: " + said);
+            h.assertTrue(said.contains("тебе") && said.contains(why), "The answer does not say it is given, or why short: " + said);
         });
+    }
+
+    private static BlockPos bed(GameTestHelper h, BlockPos foot) {
+        var state = Blocks.RED_BED.defaultBlockState().setValue(BedBlock.FACING, Direction.NORTH);
+        h.setBlock(foot, state.setValue(BedBlock.PART, BedPart.FOOT));
+        h.setBlock(foot.north(), state.setValue(BedBlock.PART, BedPart.HEAD));
+        return h.absolutePos(foot.north());
     }
 
     private static ServerPlayer stand(GameTestHelper h, CompanionEntity companion, int x, int z) {

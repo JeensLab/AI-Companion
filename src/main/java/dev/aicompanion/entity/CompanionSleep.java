@@ -183,6 +183,8 @@ final class CompanionSleep {
         }
         if (!playerSleeping || !enabled || !sleepWithPlayer || triedSleepingWithPlayer || companion.roomShelter.holdingByOrder()) return false;
         triedSleepingWithPlayer = true;
+        // Still on his way in from the night: that walk is no order, and left running it would cost him this one try.
+        if (companion.roomShelter.comingIn()) companion.finishFollowing();
         if (freeBeside(player) && BedBlock.canSetSpawn(level) && night(level)) {
             if (nearbyThreat(level) != null) return false;
             // The free bed beside the player's: he may stand on the far side of the player, out of ten blocks of it.

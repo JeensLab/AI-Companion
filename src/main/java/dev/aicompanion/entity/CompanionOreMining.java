@@ -91,7 +91,6 @@ final class CompanionOreMining {
         return true;
     }
 
-    /** The first call of an order: its start is the place the way out of a pit leads to. */
     /** Farther than this from the player he does not go to him for a second look. */
     private static final int LOOK_BY_PLAYER_BLOCKS = 32;
     /** The player's own order, and he has not been to the player for a second look yet. */

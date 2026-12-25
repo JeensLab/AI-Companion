@@ -127,7 +127,8 @@ public final class CompanionPlanRunner {
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
         if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
-        if (attempt.started() && result.status() != Status.TIMEOUT && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
+        // A gather out of time is first repeated for the rest, below; what its last try leaves is handed over.
+        if (attempt.started() && (result.status() != Status.TIMEOUT || retried || recoveries >= MAX_RECOVERIES) && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
         if (result.status() == Status.TIMEOUT && GATHER.contains(action.type()) && gained >= action.count())
@@ -183,7 +184,7 @@ public final class CompanionPlanRunner {
                 // Nothing came at all: the reason of the step that failed is the answer.
                 if (counted && count <= 0 && run.cameShort != null) {
                     run.plan.remove(place);
-                    run.reports.remove(run.cameShort);
+                    run.reports.remove(CompanionShortOrder.CAME_SHORT + run.cameShort);
                     run.reports.add("План остановлен: " + run.cameShort);
                     run.failed = true;
                     return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
@@ -383,7 +384,7 @@ public final class CompanionPlanRunner {
                 case CONTINUE -> {
                     run.failed |= attempt.goesOn() && !result.success();
                     run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
-                    run.reports.add(result.message());
+                    run.reports.add(run.cameShort == null ? result.message() : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }
