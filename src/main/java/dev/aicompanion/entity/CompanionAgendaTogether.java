@@ -1,0 +1,209 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAgenda.State;
+import dev.aicompanion.entity.CompanionAgendaData.Goal;
+import dev.aicompanion.entity.CompanionMilestones.Kind;
+import dev.aicompanion.entity.CompanionMilestones.Milestone;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.SectionPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.Structure;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * The part of the dragon goal he does not make alone: the Nether, the two fortresses, the End and the dragon. The goal does not stop there, it
+ * waits ({@link State#TOGETHER}): he follows the player and is free for his orders and his own deeds, and once a second it looks whether the two
+ * of them have come to the place. What he can do on the way he does: takes the rods and the pearls of those about him, makes the eyes of what is
+ * in his bag. A place come to and the eyes made are kept with the goal; the things still to be got are counted anew each time.
+ */
+final class CompanionAgendaTogether {
+    /**
+     * Kept with the goal: what he makes alone was ready, and the two of them have set out. From here he goes back for nothing of it by himself
+     * (a meal eaten by the portal would send him off to hunt cows); «продолжай» at home has him look it over again.
+     */
+    static final String SET_OUT = "set_out";
+    /** Kept with the goal: the bow put off is being made after all, though they have set out; nothing else made at home is looked at again. */
+    static final String BOW_AGAIN = "bow_again";
+    private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
+    /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
+    private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
+    /** Orders by which the player takes him along: on the common road they are the goal's own way and do not hold it. */
+    private static final Set<String> ALONG = Set.of("follow", "come", "enter_room", "enter_portal", "walk_heading", "protect", "stop_protect");
+
+    private CompanionAgendaTogether() { }
+
+    /** The goal has set out, is at a step of the common road, or the dragon goal is away from home. */
+    static boolean onTheRoad(Goal goal, CompanionEntity c) {
+        Milestone at = goal.book().milestone(goal.announced);
+        return goal.reached.contains(SET_OUT) || at != null && !at.supported()
+                || goal.playbook().equals("defeat_ender_dragon") && c.level().dimension() != Level.OVERWORLD;
+    }
+
+    /** The orders of a whole request as one: taking him along if every one of them is that. */
+    static String order(List<String> orders) { return ALONG.containsAll(orders) ? orders.getFirst() : "request"; }
+
+    static boolean along(Goal goal, CompanionEntity c, String order) { return ALONG.contains(order) && onTheRoad(goal, c); }
+
+    /** The player leads him on in the middle of a hunt for the eyes or of the bow taken up again: the goal waits, and he does not run back at once. */
+    static void led(Goal goal, CompanionEntity c) {
+        goal.restUntil = c.level().getGameTime() + REST_TICKS;
+        if (goal.reached.remove(BOW_AGAIN)) goal.bowPutOff = true;
+    }
+
+    /**
+     * An unmet milestone the goal goes past: the bow put off till there is something to make it of; and in the dragon goal what is made at
+     * home, away from home and once the goal has set out.
+     */
+    static boolean passes(Goal goal, Milestone milestone, CompanionFacts facts) {
+        if (!milestone.supported() || !goal.playbook().equals("defeat_ender_dragon")) return false;
+        if (!facts.home()) return true;
+        if (milestone.kind() == Kind.BOW) return goal.bowPutOff || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN);
+        return goal.reached.contains(SET_OUT);
+    }
+
+    /** The answer to the goal just taken: the place they are already at counts, and what is made at home is not promised away from it. */
+    static String summary(Goal goal, ServerPlayer player, CompanionEntity c) {
+        CompanionFacts facts = CompanionFacts.of(c);
+        if (!facts.home() && CompanionFacts.beside(player, c)) arrived(goal, c, facts);
+        return goal.book().summary(facts, false, milestone -> passes(goal, milestone, facts));
+    }
+
+    /** The goal has come to a step he does not make alone: what he can do for it here and now he does, for the rest he waits for the player. */
+    static void meet(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone next, CompanionFacts facts) {
+        data.setDirty();
+        if (facts.home()) { goal.reached.add(SET_OUT); goal.reached.remove(BOW_AGAIN); }
+        // The next second picks the step after it.
+        if (arrived(goal, c, facts)) return;
+        List<Milestone> all = goal.book().milestones();
+        List<PlannedAction> plan = handy(goal, c, next, facts);
+        goal.announced = next.key(); goal.reason = "";
+        if (!plan.isEmpty()) { CompanionAgenda.start(server, owner, goal, c, next.key(), next.progress(facts, goal.fallback, all), plan); return; }
+        goal.state = State.TOGETHER;
+        // «Стой здесь» and then «продолжай»: he asks to be led, so he comes along (a guard the player set stays).
+        if (!c.isFollowing() && !c.isProtecting()) c.setFollowing(true);
+        String words = words(next, facts);
+        if (!words.equals(goal.said)) c.autonomySay(words);
+        goal.said = words;
+    }
+
+    /** What he can do for the step where he stands: the rods and pearls of those in his sight, the eyes of his own bag. */
+    private static List<PlannedAction> handy(Goal goal, CompanionEntity c, Milestone step, CompanionFacts facts) {
+        if (c.level().getGameTime() < goal.restUntil) return List.of();
+        return step.method(facts, goal.fallback, goal.book().milestones()).stream().map(part -> new PlannedAction(part.type(), 0, part.count(), part.item(), part.slot())).toList();
+    }
+
+    /** A second of the wait: true once the goal goes on, with a step made or something to do for the one it waits at. */
+    static boolean over(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
+        // He fell beside the player, not at the goal's work: the goal does not count that death.
+        goal.companion = c.getUUID();
+        // With the player off to one side nothing is counted anew: his bag would come and go, and the next step with it.
+        if (!CompanionFacts.beside(player, c)) return false;
+        CompanionFacts facts = CompanionFacts.of(c);
+        if (arrived(goal, c, facts)) data.setDirty();
+        if (c.goals().outstanding() || !CompanionAgenda.calm(server, owner, c, player)) return false;
+        List<Milestone> all = goal.book().milestones();
+        Milestone at = all.stream().filter(milestone -> !milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
+        // ponytail: only the string is watched for; a bow put off with too few arrows is taken up again by «продолжай».
+        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0
+                && (facts.carried(Items.STRING) >= BOW_STRING || facts.prey(Items.STRING))) { goal.bowPutOff = false; goal.reached.add(BOW_AGAIN); }
+        if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) return false;
+        goal.state = State.ACTIVE;
+        data.setDirty();
+        return true;
+    }
+
+    /**
+     * A step that did not come off and is no reason to stop the goal: a hunt for the eyes is left for a minute, the bow is put off till what it
+     * lacked is about (no spider for its string by day is the usual case) and the rest goes on without it.
+     */
+    static boolean rests(Goal goal, Milestone milestone, CompanionEntity c, boolean progressed, String why) {
+        int[] counter = goal.counter(milestone.key());
+        if (milestone.supported() && milestone.kind() != Kind.BOW || progressed && counter[0] < CompanionAgenda.MAX_ATTEMPTS) return false;
+        counter[0] = 0;
+        goal.restUntil = c.level().getGameTime() + REST_TICKS;
+        if (milestone.kind() != Kind.BOW) return true;
+        goal.bowPutOff = true;
+        if (!why.equals(goal.said)) c.autonomySay("Лук пока отложу: " + why + " Займусь остальным.");
+        goal.said = why;
+        return true;
+    }
+
+    /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
+    static void again(Goal goal, CompanionEntity c) {
+        goal.bowPutOff = false; goal.restUntil = 0; goal.said = "";
+        if (c.level().dimension() == Level.OVERWORLD && !goal.reached.contains(STRONGHOLD)) goal.reached.remove(SET_OUT);
+    }
+
+    /** Keeps the places the two of them have come to (he is asked only beside the player) and the eyes once made. True for a new one. */
+    private static boolean arrived(Goal goal, CompanionEntity c, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        boolean came = false;
+        for (Milestone milestone : all)
+            if (!milestone.done() && (milestone.kind() == Kind.TRIP && here(milestone.key(), c) || milestone.kind() == Kind.EYES && milestone.satisfied(facts, goal.fallback, all)))
+                came |= goal.reached.add(milestone.key());
+        return came;
+    }
+
+    private static boolean here(String trip, CompanionEntity c) {
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        return switch (trip) {
+            case NETHER -> level.dimension() == Level.NETHER;
+            case FORTRESS -> level.dimension() == Level.NETHER && near(level, c.blockPosition(), BuiltinStructures.FORTRESS);
+            case STRONGHOLD -> level.dimension() == Level.OVERWORLD && near(level, c.blockPosition(), BuiltinStructures.STRONGHOLD);
+            case END -> level.dimension() == Level.END;
+            default -> false;
+        };
+    }
+
+    /** By the structures the chunk he stands in names, as the game itself asks for its fortress mobs: no search, no chunk of the world is made for it. */
+    private static boolean near(ServerLevel level, BlockPos at, ResourceKey<Structure> kind) {
+        Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(kind);
+        return structure != null && level.structureManager().startsForStructure(SectionPos.of(at), structure).stream()
+                .anyMatch(start -> start.getPieces().stream().anyMatch(piece -> piece.getBoundingBox().inflatedBy(NEAR).isInside(at)));
+    }
+
+    /** Before the list of what he makes alone and has not: gone past on the common road, it is made at a word of the player ({@link #again}). */
+    static String before(Goal goal, CompanionFacts facts) {
+        return goal.state == State.TOGETHER && facts.home() && !goal.reached.contains(STRONGHOLD) ? " Скажи «продолжай», и сперва добуду: " : " Дальше: ";
+    }
+
+    /** What the two of them do next: said once as the wait begins, and the same in «как там цель», on the screen and to the model. */
+    static String words(Milestone next, CompanionFacts facts) {
+        return switch (next.kind()) {
+            case TRIP -> "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
+                case NETHER -> " Как соберёшься, веди меня в портал.";
+                case FORTRESS -> " Веди, я с тобой.";
+                case STRONGHOLD -> " Скажи «веди к крепости», и я брошу око.";
+                case END -> " Скажи «вставь очи», и я открою.";
+                default -> "";
+            };
+            case PREY -> "На очи Края нужно ещё: " + left(next.item(), CompanionMilestones.lacking(facts, next.item()))
+                    + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.");
+            case EYES -> {
+                int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);
+                int rods = (eyes - facts.carried(Items.BLAZE_POWDER) + 1) / 2 - facts.carried(Items.BLAZE_ROD);
+                List<String> lacks = new ArrayList<>();
+                if (pearls > 0) lacks.add(left(Items.ENDER_PEARL, pearls));
+                if (rods > 0) lacks.add(left(Items.BLAZE_ROD, rods));
+                yield lacks.isEmpty() ? "Делаю очи Края." : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".";
+            }
+            case DRAGON -> "Остался дракон Края: бьём его вместе.";
+            case PIECE, MATERIALS, FOOD, STOCK, BOW, PORTAL, EXPEDITION -> next.label(false);
+        };
+    }
+
+    private static String left(Item item, int count) { return (item == Items.BLAZE_ROD ? "огненных стержней — " : "жемчужин Края — ") + count; }
+}

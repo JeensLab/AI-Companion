@@ -14,7 +14,8 @@ import java.util.UUID;
  */
 public final class CompanionAgendaView {
     private static final int OBSTACLE_LIMIT = 200;
-    public enum Mark { DONE, CURRENT, LATER, CANNOT, OBSTACLE }
+    /** TOGETHER: made with the player, not by him alone. */
+    public enum Mark { DONE, CURRENT, LATER, TOGETHER, OBSTACLE }
 
     public record Line(String label, Mark mark) { }
 
@@ -36,13 +37,13 @@ public final class CompanionAgendaView {
         /** The deferred slot holds one goal; a working goal can step aside only into an empty one. */
         public boolean canDefer() { return !deferredOnly && deferredTitle.isEmpty(); }
 
-        /** The line of the model's context: «Долгая цель: …; сейчас: …; сделано: …; дальше: …; не умею: …; помеха: …; отложена: …». */
+        /** The line of the model's context: «Долгая цель: …; сейчас: …; сделано: …; дальше: …; вместе с игроком: …; помеха: …; отложена: …». */
         public String contextLine() {
             if (deferredOnly) return "Долгая цель: нет; отложена: «" + title + "»";
             StringBuilder text = new StringBuilder("Долгая цель: «").append(title).append("»; сейчас: ").append(now);
             section(text, "сделано", Mark.DONE);
             section(text, "дальше", Mark.LATER);
-            section(text, "не умею", Mark.CANNOT);
+            section(text, "вместе с игроком", Mark.TOGETHER);
             if (!obstacle.isEmpty()) text.append("; помеха: ").append(obstacle);
             if (!deferredTitle.isEmpty()) text.append("; отложена: «").append(deferredTitle).append('»');
             return text.toString();
@@ -80,23 +81,20 @@ public final class CompanionAgendaView {
         List<Milestone> all = goal.book().milestones();
         boolean hindered = goal.state == State.BLOCKED || goal.state == State.ACTIVE && !goal.reason.isBlank();
         List<Line> lines = new ArrayList<>();
-        String stage = "";
-        boolean cannot = false;
+        Milestone next = CompanionAgenda.next(goal, facts);
+        String stage = next == null ? "" : goal.state == State.TOGETHER ? CompanionAgendaTogether.words(next, facts) : next.label(goal.fallback);
         for (Milestone milestone : all) {
-            String label = milestone.label(goal.fallback);
-            Mark mark;
-            if (milestone.satisfied(facts, goal.fallback, all)) mark = Mark.DONE;
-            else if (!milestone.supported() || cannot) { cannot = true; mark = Mark.CANNOT; }
-            else if (stage.isEmpty()) { stage = label; mark = hindered ? Mark.OBSTACLE : Mark.CURRENT; }
-            else mark = Mark.LATER;
-            lines.add(new Line(label, mark));
+            // Away from home what is made there is not ahead of them.
+            if (!facts.home() && CompanionAgendaTogether.passes(goal, milestone, facts) && !milestone.satisfied(facts, goal.fallback, all)) continue;
+            Mark mark = milestone.satisfied(facts, goal.fallback, all) ? Mark.DONE
+                    : next != null && milestone.key().equals(next.key()) ? hindered ? Mark.OBSTACLE : Mark.CURRENT
+                    : milestone.supported() ? Mark.LATER : Mark.TOGETHER;
+            lines.add(new Line(milestone.label(goal.fallback), mark));
         }
-        // A goal that stops at what he cannot do yet is not hindered: there is no step to go wrong, and the list says so.
-        boolean stuckOnSkill = stage.isEmpty() && goal.state == State.BLOCKED;
         String obstacle = hindered && !stage.isEmpty() ? goal.reason.strip() : "";
         // The reason is the tail of a mechanics report: kept short, it goes into every prompt and into synced entity data.
         if (obstacle.length() > OBSTACLE_LIMIT) obstacle = obstacle.substring(0, OBSTACLE_LIMIT - 1) + "…";
-        return new View(goal.id, goal.book().title(), goal.state, deferredOnly, now(goal.state, deferredOnly, stuckOnSkill, stage),
+        return new View(goal.id, goal.book().title(), goal.state, deferredOnly, now(goal.state, deferredOnly, stage),
                 obstacle, List.copyOf(lines), other == null ? "" : other.book().title(), c.goals().outstanding());
     }
 
@@ -106,15 +104,15 @@ public final class CompanionAgendaView {
         return view == null ? "" : view.contextLine();
     }
 
-    private static String now(State state, boolean deferredOnly, boolean stuckOnSkill, String stage) {
+    private static String now(State state, boolean deferredOnly, String stage) {
         if (deferredOnly) return "отложена, вернусь к ней по слову «продолжай»";
         String at = stage.isEmpty() ? "" : " (этап: " + stage + ")";
         return switch (state) {
-            case ACTIVE -> stage.isEmpty() ? "проверяю, что осталось" : stage;
+            case ACTIVE, TOGETHER -> stage.isEmpty() ? "проверяю, что осталось" : stage;
             case INTERRUPTED -> "отвлёкся на просьбу игрока, потом сам вернусь к цели" + at;
             case HELD -> "на паузе, жду слова «продолжай»" + at;
             case PAUSED_DANGER -> "пауза, сначала разберусь с опасностью" + at;
-            case BLOCKED -> stuckOnSkill ? "дошёл до того, что пока не умею" : "стою, нужна помощь игрока" + at;
+            case BLOCKED -> "стою, нужна помощь игрока" + at;
             case COMPLETED, CANCELLED -> "";
         };
     }

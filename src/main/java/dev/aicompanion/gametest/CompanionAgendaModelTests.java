@@ -92,18 +92,18 @@ public final class CompanionAgendaModelTests {
             h.assertTrue(results.size() == 1 && results.getFirst().status() == CompanionActionResult.Status.ACCEPTED, "The goal was not accepted: " + results);
             String said = results.getFirst().message();
             h.assertTrue(said.contains("Сделаю:") && said.contains("Начинаю."), "He does not say what he will do: " + said);
-            int cannot = said.indexOf("Дальше пока не умею:");
-            h.assertTrue(cannot > 0, "He does not say what he cannot yet: " + said);
+            int cannot = said.indexOf("Дальше — вместе с тобой:");
+            h.assertTrue(cannot > 0, "He does not say what they do together: " + said);
             String spoken = CompanionDialogue.summarize(plan, views.getFirst().report());
             var book = CompanionPlaybooks.of("defeat_ender_dragon", 1);
             int missing = 0;
             for (var milestone : book.milestones()) {
                 if (milestone.supported()) continue;
                 missing++;
-                h.assertTrue(said.indexOf(milestone.label(false), cannot) > 0, "«" + milestone.label(false) + "» is not among the missing skills: " + said);
+                h.assertTrue(said.indexOf(milestone.label(false), cannot) > 0, "«" + milestone.label(false) + "» is not among what they do together: " + said);
                 h.assertTrue(spoken.contains(milestone.label(false)), "The spoken summary lost «" + milestone.label(false) + "»: " + spoken);
             }
-            h.assertTrue(missing > 0, "The dragon goal has no missing skill to name");
+            h.assertTrue(missing > 0, "The dragon goal has nothing to do together");
             var goal = CompanionAgenda.goal(server, owner);
             h.assertTrue(goal != null && goal.playbook().equals("defeat_ender_dragon") && goal.state().outstanding(), "The agenda does not hold the goal: " + goal);
             h.assertTrue(CompanionEvents.executeAction(p, "goal_cancel", "", 1).success(), "The goal was not cancelled at the end");
