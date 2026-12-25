@@ -21,7 +21,7 @@ final class CompanionAgendaWaits {
     private static final int FOOD_CLIMBS = 2;
     private static final String UP_FOR_FOOD = "Еды мало, а под землёй её не найти: поднимаюсь наверх поохотиться.";
     private static final String CLIMB_FAILED = "Подняться не вышло: ";
-    static final String BRING_FOOD = " Принеси хотя бы " + CompanionMilestones.FOOD_MIN + " порции: хлеб или жареное мясо.";
+    static final String BRING_FOOD = " Принеси хотя бы 4 порции: хлеб или жареное мясо.";
 
     private CompanionAgendaWaits() { }
 
