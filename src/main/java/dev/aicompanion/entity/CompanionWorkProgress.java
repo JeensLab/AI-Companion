@@ -60,18 +60,29 @@ final class CompanionWorkProgress {
         return pillar.isRecovering() || pillar.isHeld() || pillar.waitingForFight();
     }
 
-    /** Inventory order, stack sizes and work counters all contribute to progress. */
+    /** Read both hands and then the bag in carriedItems() order without copying the inventory every tick. */
     private long progressSignature() {
-        long hash = 17;
-        for (ItemStack stack : work.items.carriedItems()) {
-            long value = stack.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(stack.getItem()) * 131L + stack.getCount();
-            hash = hash * 31 + value;
+        CompanionEntity owner = work.owner;
+        long hash = withStack(17, owner.getMainHandItem());
+        hash = withStack(hash, owner.getOffhandItem());
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
+            hash = withStack(hash, owner.getItem(slot));
         }
-        for (int counter : new int[]{work.gathered, work.transferred, work.newChests, work.huntKills, work.furnacesPlaced,
-                work.owner.collectedStone(), work.oreMined, work.gameKills, work.expedition.progress(), work.obsidian.mined(),
-                work.picking.due()}) {
-            hash = hash * 31 + counter;
-        }
-        return hash;
+        hash = hash * 31 + work.gathered;
+        hash = hash * 31 + work.transferred;
+        hash = hash * 31 + work.newChests;
+        hash = hash * 31 + work.huntKills;
+        hash = hash * 31 + work.furnacesPlaced;
+        hash = hash * 31 + owner.collectedStone();
+        hash = hash * 31 + work.oreMined;
+        hash = hash * 31 + work.gameKills;
+        hash = hash * 31 + work.expedition.progress();
+        hash = hash * 31 + work.obsidian.mined();
+        return hash * 31 + work.picking.due();
+    }
+
+    private static long withStack(long hash, ItemStack stack) {
+        long value = stack.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(stack.getItem()) * 131L + stack.getCount();
+        return hash * 31 + value;
     }
 }

@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -25,6 +26,23 @@ public final class CompanionWorkProgressTests {
         c.setPos(c.position().add(1, 0, 0));
         expectBlocked(h, c);
         h.assertTrue(c.getItem(0).is(Items.COBBLESTONE), "The timeout lost the stone");
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void bothHandsAndTheLastSlotCountAsProgress(GameTestHelper h) {
+        CompanionEntity c = start(h);
+        untilLastTick(h, c);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        untilLastTick(h, c);
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH));
+        untilLastTick(h, c);
+        int last = c.getContainerSize() - 1;
+        c.setItem(last, new ItemStack(Items.DIRT));
+        untilLastTick(h, c);
+        c.getItem(last).grow(1);
+        untilLastTick(h, c);
+        expectBlocked(h, c);
         h.succeed();
     }
 
