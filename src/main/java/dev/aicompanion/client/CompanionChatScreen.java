@@ -37,7 +37,7 @@ public final class CompanionChatScreen extends Screen {
     private static DiscussedDeaths discussedDeaths;
     private static long deathConversationTurn;
     private EditBox input;
-    private int scrollOffset;
+    private int scrollOffset, ticks;
 
     public CompanionChatScreen() {
         super(Component.literal(companionName()));
@@ -63,6 +63,10 @@ public final class CompanionChatScreen extends Screen {
                 .build());
         setInitialFocus(input);
     }
+
+    @Override public void tick() { if (++ticks % 10 == 0) CompanionNavigation.refreshInventoryTab(this); }
+
+    boolean typing() { return input != null && !input.getValue().isBlank(); }
 
     private void sendMessage() {
         String text = input.getValue().trim();
@@ -128,11 +132,12 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> Minecraft.getInstance().execute(() -> {
             CompanionThinking.answered();
-            if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
+            // Called off by a newer order: whatever came of it, a failure too, is no longer news to him.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) dropThinkingLine();
+            else if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 dropThinkingLine();
             } else if (error == null) {
-                if (answerDropped(sent, promised, text, trace)) { dropThinkingLine(); return; }
                 if (runDeathModelAction(reply, trace, deathTurn)) {
                     dropThinkingLine();
                     return;
@@ -168,7 +173,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A plan the codec rejected must not dead-end for a «подбери» phrase: the ground is taken locally instead.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) {
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) {
                     dropThinkingLine();
                     return;
                 }
@@ -217,7 +222,7 @@ public final class CompanionChatScreen extends Screen {
         discussedDeaths = null;
         if (death != null) return death;
         var speaker = CompanionVoiceAudio.speaker();
-        boolean companionAtHelm = false;
+        boolean companionAtHelm = false, guitarOut = speaker != null && speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING;
         if (speaker != null) {
             if (dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(speaker, Minecraft.getInstance().player)) {
                 String answer = CompanionHeadingCommands.boardingAnswer(text, companionName());
@@ -239,7 +244,7 @@ public final class CompanionChatScreen extends Screen {
                     case BAIT, BAIT_PERMISSION -> CompanionWorkCommands.petAnswer(text, kind, companionName(), speaker.awaitsPetSearchPermission());
                 };
                 if (question == CompanionPet.Question.HABITAT_PERMISSION && answer.isEmpty()) {
-                    String local = CompanionLocalCommands.route(text, companionName());
+                    String local = CompanionLocalCommands.route(text, companionName(), guitarOut);
                     if (local != null && !local.startsWith("companion work walk_heading ")) return local;
                     answer = "clarify";
                 }
@@ -252,7 +257,7 @@ public final class CompanionChatScreen extends Screen {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
             case OTHER -> dev.aicompanion.CompanionFishingInvitation.asksAboutTrip(text)
-                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName());
+                    ? "companion fishing_ask" : CompanionLocalCommands.route(text, companionName(), guitarOut);
         };
         return companionAtHelm && "companion stop".equals(command)
                 && !CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason(text, command))
@@ -595,7 +600,8 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.event(trace, "player_message", "source", "voice_transcript", "text", text);
                 appendHistory(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
                 current.gui.getChat().addMessage(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
-                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(), text)) {
+                if (dev.aicompanion.CompanionActivityOfferSession.staleVoiceReply(heardActivity, CompanionActivityClient.question(),
+                        dev.aicompanion.CompanionActivityOfferSession.withoutName(text, companionName()))) {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
@@ -720,6 +726,8 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> minecraft.execute(() -> {
             CompanionThinking.answered();
+            // As for a typed message: called off by a newer order, a failure of it is no news either.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) return;
             if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 return;
@@ -728,13 +736,12 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "voice_chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A rejected plan for a «подбери» phrase is taken from the ground locally, not left as a red error.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) return;
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) return;
                 Component message = Component.literal("Не удалось получить ответ: " + cause.getMessage()).withStyle(ChatFormatting.RED);
                 appendHistory(message);
                 minecraft.gui.getChat().addMessage(message);
                 return;
             }
-            if (answerDropped(sent, promised, text, trace)) return;
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
@@ -812,12 +819,8 @@ public final class CompanionChatScreen extends Screen {
     }
 
     private static boolean clarifyResources(String text, String trace) {
-        String value = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        boolean bare = CompanionWorkCommands.asksToCollectWithoutItem(text, companionName());
-        if (!bare && (!value.matches("(?s).*(добудь|собери|накопай|добывай|добыть|собрать).*ресурс.*")
-                || value.matches("(?s).*(дерев|бревн|камень|камня|камен|булыж|земл).*"))) return false;
+        if (!CompanionWorkCommands.asksToCollectWithoutItem(text, companionName())) return false;
         String answer = "Что добыть и сколько — дерево, землю или камень?";
-        if (value.matches("(?s).*(моб|монстр).*")) answer += " С монстрами рядом тоже могу разобраться.";
         CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "unspecified_resource");
         OpenRouterClient.recordLocalExchange(text, answer); addVoiceReply(answer, trace, "clarification"); return true;
     }
@@ -1203,9 +1206,17 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
+    /** A clicked button takes the focus after its press; the next letters are for the field, as in the normal chat. */
+    @Override
+    public boolean mouseClicked(double mouseX, double mouseY, int button) {
+        boolean taken = super.mouseClicked(mouseX, mouseY, button);
+        setFocused(input);
+        return taken;
+    }
+
     @Override
     public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
-        if (keyCode == GLFW.GLFW_KEY_ENTER) {
+        if (keyCode == GLFW.GLFW_KEY_ENTER || keyCode == GLFW.GLFW_KEY_KP_ENTER) {
             sendMessage();
             return true;
         }

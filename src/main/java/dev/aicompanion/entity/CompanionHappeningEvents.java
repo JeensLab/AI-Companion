@@ -57,7 +57,10 @@ public final class CompanionHappeningEvents {
         ENDANGERED.clear();
     }
 
-    public static void onServerStopped(ServerStoppedEvent event) { clear(); }
+    public static void onServerStopped(ServerStoppedEvent event) {
+        clear();
+        CompanionChunks.stop(); // again: the last save of the world, after ServerStoppingEvent, has filled it with its levels
+    }
 
     /** The event a companion that just appeared should say, if its owner has one waiting. */
     static Waiting claim(UUID owner) { return owner == null ? null : WAITING.remove(owner); }
@@ -133,8 +136,12 @@ public final class CompanionHappeningEvents {
         if (now(player) > until) { REJOIN_AFTER_RESPAWN.remove(owner); return; }
         if (!player.isAlive() || player.isSpectator()) return;
         // A companion whose chunk is loading can rejoin on a later tick through the normal chunk lease, within that time.
-        if (CompanionEvents.loadedCompanion(player.serverLevel(), owner, null) == null) return;
+        CompanionEntity companion = CompanionEvents.loadedCompanion(player.serverLevel(), owner, null);
+        if (companion == null) return;
         REJOIN_AFTER_RESPAWN.remove(owner);
+        // The player asked for nothing: a long goal or the pickaxe order he is on goes on. As an order the walk would hold it until «продолжай».
+        CompanionGoals.State picks = companion.goals().state();
+        if (CompanionAgenda.working(player) || picks == CompanionGoals.State.ACTIVE || picks == CompanionGoals.State.PAUSED_COMBAT) return;
         CompanionEvents.executeAction(player, "come", "", 1);
     }
 

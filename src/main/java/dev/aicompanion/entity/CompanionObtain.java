@@ -522,10 +522,7 @@ public final class CompanionObtain {
     private boolean craft(Item item, int count, int depth) {
         String before = why;
         List<net.minecraft.world.item.crafting.CraftingRecipe> recipes = new ArrayList<>();
-        for (var holder : level.getRecipeManager().getAllRecipesFor(RecipeType.CRAFTING)) {
-            ItemStack result = holder.value().getResultItem(level.registryAccess());
-            if (!result.isEmpty() && result.is(item) && !holder.value().isSpecial()) recipes.add(holder.value());
-        }
+        for (var holder : CompanionCrafting.craftingFor(level, item)) if (!holder.value().isSpecial()) recipes.add(holder.value());
         net.minecraft.world.item.crafting.CraftingRecipe best = recipes.size() == 1 ? recipes.getFirst() : null;
         int bestCost = Integer.MAX_VALUE;
         if (best == null) for (var recipe : recipes) {
