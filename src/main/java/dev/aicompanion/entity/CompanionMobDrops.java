@@ -236,7 +236,9 @@ final class CompanionMobDrops {
             else end(CompanionActionResult.blocked(passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог."));
             return;
         }
-        Mob target = alive.stream().min(Comparator.<Mob, Boolean>comparing(c.waterBucket.shooters::keptFrom).thenComparingDouble(c::distanceToSqr)).orElseThrow();
+        Mob target = alive.stream().min(Comparator.comparingDouble(c::distanceToSqr)).orElseThrow();
+        // Those he keeps from (a shooter there is no way to) come last.
+        if (c.waterBucket.shooters.keptFrom(target)) target = alive.stream().filter(mob -> !c.waterBucket.shooters.keptFrom(mob)).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(target);
         // The order's own targets: the blows on them are counted, and one struck is his until it is dead or passed over.
         w.huntTargets.add(target.getUUID());
         c.selectWeaponForCombat(); c.setTarget(target); c.movementIntent(target.blockPosition());
