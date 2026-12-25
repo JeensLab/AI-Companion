@@ -80,7 +80,20 @@ final class CompanionCover extends Goal {
     private BlockPos end;
     private long until;
 
-    CompanionCover(CompanionEntity c, CompanionExtinguish extinguish) { this.c = c; this.extinguish = extinguish; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
+    CompanionCover(CompanionEntity c, CompanionExtinguish extinguish) {
+        this.c = c; this.extinguish = extinguish;
+        setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP));
+        c.waterBucket.shooters.way = this::wayAnew;
+    }
+
+    /** Whether he gets to a shooter marked beyond reach (CompanionShooters.keptFrom); null when that cannot be told now. */
+    private Boolean wayAnew(LivingEntity from) {
+        // At rest after a retreat he goes for one he can walk to (CompanionExpeditionFight.metAtRest): no mark is kept up then.
+        if (c.work.expedition.fight.resting()) return true;
+        int busy = c.work.route.busyAnswers();
+        if (reaches(from)) return true;
+        return canSearch() && c.work.route.busyAnswers() == busy ? false : null;
+    }
 
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !canSearch()) return false;
@@ -99,6 +112,7 @@ final class CompanionCover extends Goal {
         List<LivingEntity> from = new ArrayList<>(List.of(first));
         for (LivingEntity other : c.waterBucket.shooters.within(HOLD)) if (other != first && !reaches(other)) from.add(other);
         if (!c.work.expedition.fight.resting()) for (LivingEntity shooter : from) c.waterBucket.shooters.outOfReach(shooter, HOLD);
+        if (!c.work.expedition.fight.resting()) markNeighbours(level, first, from);
         Set<BlockPos> cells = hidden(level, from);
         int busy = c.work.route.busyAnswers();
         path = cells.isEmpty() ? null : c.work.route.toCells(cells);
@@ -110,6 +124,15 @@ final class CompanionCover extends Goal {
         retries = 0;
         hiding = List.copyOf(from);
         return true;
+    }
+
+    /** A blaze beside the one that shoots has not hit him yet, and a hunt would walk at it under the fire of both: marked too, if beyond reach. */
+    private void markNeighbours(ServerLevel level, LivingEntity first, List<LivingEntity> from) {
+        var near = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, first.getBoundingBox().inflate(16),
+                other -> other.isAlive() && other.getType() == first.getType() && !from.contains(other));
+        int busy = c.work.route.busyAnswers();
+        for (var other : near.subList(0, Math.min(near.size(), CompanionShooters.MAX)))
+            if (!reaches(other) && c.work.route.busyAnswers() == busy) c.waterBucket.shooters.outOfReach(other, HOLD);
     }
 
     @Override public boolean canContinueToUse() {

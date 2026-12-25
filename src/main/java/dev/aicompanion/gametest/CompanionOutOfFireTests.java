@@ -41,9 +41,40 @@ public final class CompanionOutOfFireTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2000)
     public static void monstersBeyondLavaTheHuntIsGivenUp(GameTestHelper h) { givenUp(h, "[{\"action\":\"hunt_mobs\"}]"); }
 
-    private static void givenUp(GameTestHelper h, String plan) {
-        floor(h);
-        for (int x = 15; x <= 21; x++) for (int z = 1; z < 31; z++) for (int y = 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), y <= 1 ? Blocks.LAVA : Blocks.AIR);
+    /** «убей монстров» takes no new comers from a spawner for its targets: by one it is given up as soon as anywhere. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void monstersBeyondLavaByASpawnerTheHuntIsGivenUpAsSoon(GameTestHelper h) {
+        givenUp(h, "[{\"action\":\"hunt_mobs\"}]", 1200);
+        h.setBlock(new BlockPos(8, 2, 16), Blocks.SPAWNER);
+    }
+
+    /** With no order, live blazes shooting on: stepped back, he does not come to the moat again, the mark running out or not. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void blazesBeyondLavaHeStaysAway(GameTestHelper h) { staysAway(h, ""); }
+
+    /** The same through a hunt that is given up and after it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2000)
+    public static void theHuntGivenUpHeStaysAway(GameTestHelper h) { staysAway(h, "hunt_mobs"); }
+
+    private static void staysAway(GameTestHelper h, String order) {
+        CompanionEntity c = blazesBeyondLava(h);
+        if (!order.isEmpty()) CompanionEvents.executeAction(owner(h, c), order, "", 1);
+        double start = c.getX();
+        boolean[] away = {false};
+        h.onEachTick(() -> {
+            // Four blocks back from where he stood is away; the last cell before the moat, two blocks past that spot, is the walk back.
+            if (c.getX() < start - 4) away[0] = true;
+            h.assertTrue(!away[0] || c.getX() < start + 1.7, "Back at the moat at tick " + h.getTick() + ": " + h.relativePos(c.blockPosition()).toShortString());
+            if (h.getTick() >= 1500) {
+                h.assertTrue(away[0] && c.isAlive(), "Never stepped back, or dead: " + h.relativePos(c.blockPosition()).toShortString());
+                h.succeed();
+            }
+        });
+    }
+
+    /** Three live blazes beyond a moat of lava on an open floor; they stay on their side of it, as over the lava of a fortress. */
+    private static CompanionEntity blazesBeyondLava(GameTestHelper h) {
+        floor(h); moat(h);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(1, new ItemStack(Items.BREAD, 16));
         // As in the game, where he looks far about him; within 16 (the test world's) a few steps back already leave the blazes out of it.
@@ -51,15 +82,23 @@ public final class CompanionOutOfFireTests {
         List<Mob> blazes = new ArrayList<>();
         for (int i = 0; i < 3; i++) blazes.add(h.spawn(EntityType.BLAZE, 25, GROUND + 1, 10 + i * 6));
         double line = h.absolutePos(new BlockPos(24, GROUND, 16)).getX(), his = h.absolutePos(new BlockPos(12, GROUND, 16)).getX();
+        h.onEachTick(() -> {
+            for (Mob blaze : blazes) {
+                if ((blaze.getX() - line) * Math.signum(line - his) < -1) blaze.teleportTo(line + .5, blaze.getY(), blaze.getZ());
+                if (blaze.getTarget() == null && c.isAlive()) blaze.setTarget(c);
+            }
+        });
+        return c;
+    }
+
+    private static void givenUp(GameTestHelper h, String plan) { givenUp(h, plan, 1800); }
+
+    private static void givenUp(GameTestHelper h, String plan, int deadline) {
+        CompanionEntity c = blazesBeyondLava(h);
         var server = h.getLevel().getServer();
         var run = CompanionPlanRunner.run(CompanionPlanCodec.parsePlan(JsonParser.parseString(plan)),
                 new CompanionServerPlanPort(server, c.getOwnerId(), "gametest-out-of-fire", () -> false));
         h.onEachTick(() -> {
-            // The blazes stay on their side of the moat, as over the lava of a fortress.
-            for (Mob blaze : blazes) {
-                if ((blaze.getX() - line) * Math.signum(line - his) < -1) blaze.teleportTo(line + .5, blaze.getY(), blaze.getZ());
-                if (blaze.getTarget() == null) blaze.setTarget(c);
-            }
             if (run.isDone()) {
                 String report = run.join().report();
                 // hunt_mobs may also end by its stall first, standing where he does not walk at them: as honest an end.
@@ -67,7 +106,7 @@ public final class CompanionOutOfFireTests {
                 h.assertTrue(c.isAlive() && bread(c) >= 8, "Bread left " + bread(c) + ": " + report);
                 h.succeed();
             }
-            if (h.getTick() >= 1800) h.fail("Still at it under the fire: bread " + bread(c) + ", health " + c.getHealth() + ", " + c.getLastTaskResult());
+            if (h.getTick() >= deadline) h.fail("Still at it under the fire: bread " + bread(c) + ", health " + c.getHealth() + ", " + c.getLastTaskResult());
         });
     }
 

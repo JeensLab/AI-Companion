@@ -34,11 +34,15 @@ public final class CompanionShooters {
     /** The newest first. */
     private final List<Shot> shots = new ArrayList<>(MAX + 1);
     private int last = -1000;
-    /** Till which tick of his he does not walk at a shooter, and where it was when no way to it was found. */
-    private record Kept(int till, BlockPos at) {}
+    /** Till which tick of his he does not walk at a shooter, where it was when no way to it was found, and when that was asked. */
+    private record Kept(int till, BlockPos at, int asked) {}
     private final java.util.Map<LivingEntity, Kept> outOfReach = new java.util.WeakHashMap<>();
     /** A shooter this far (blocks squared) from there is not the one found beyond reach; a bobbing blaze is. */
     private static final int MOVED = 4;
+    /** A way to a marked shooter is asked no sooner than this after the last answer; none found, the mark holds for this long (ticks). */
+    private static final int ASK = 40, RENEW = 200;
+    /** Asks for a way to a shooter anew (CompanionCover, which sets this): null when it cannot be told in this tick. */
+    java.util.function.Function<LivingEntity, Boolean> way;
 
     CompanionShooters(CompanionEntity c) { this.c = c; }
 
@@ -64,22 +68,31 @@ public final class CompanionShooters {
         last = c.tickCount;
     }
 
-    void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, new Kept(c.tickCount + ticks, from.blockPosition())); }
+    void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, new Kept(c.tickCount + ticks, from.blockPosition(), c.tickCount)); }
 
     /** The same from now, if it is still so: the wait in the cover is over, and he does not walk straight back at it. */
-    void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, kept) -> new Kept(c.tickCount + ticks, kept.at)); }
+    void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, kept) -> new Kept(c.tickCount + ticks, kept.at, kept.asked)); }
 
     /** The way to it, or an arrow of his, has been found since. */
     void inReach(LivingEntity from) { outOfReach.remove(from); }
 
     /**
-     * A shooter there is no way to: a walk at it only goes further under its fire. Once in the blade's reach, or gone from where it was
-     * (jumped down, moved on), it is a foe as any other till found beyond reach again.
+     * A shooter there is no way to: a walk at it only goes further under its fire. Once in the blade's reach it is a foe as any other.
+     * The time out, or gone from where it was (jumped down, moved on), a way is asked for once: none, and the mark holds on, else the
+     * next hit would find him walking back under its fire.
      */
     boolean keptFrom(LivingEntity target) {
         Kept kept = target == null ? null : outOfReach.get(target);
         if (kept == null) return false;
-        if (c.tickCount < kept.till && target.blockPosition().distSqr(kept.at) <= MOVED && !c.isWithinMeleeAttackRange(target)) return true;
+        if (target.isAlive() && !c.isWithinMeleeAttackRange(target)) {
+            if (c.tickCount < kept.till && target.blockPosition().distSqr(kept.at) <= MOVED || c.tickCount - kept.asked < ASK) return true;
+            Boolean found = way.apply(target);
+            if (found == null) return true;
+            if (!found) {
+                outOfReach(target, RENEW);
+                return true;
+            }
+        }
         outOfReach.remove(target);
         return false;
     }
