@@ -13,6 +13,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -230,29 +231,38 @@ public final class CompanionMineK15Tests {
 
     /**
      * Ticket 237: only the lowest cell of the step opens into a cave, whose roof is at his knees. From the middle of the step the hole is just out of
-     * sight behind the wall over it: he stood there till his patience ran out and went on down past the open cave.
+     * sight behind the wall over it: he stood there till his patience ran out and went on down past the open cave (runs 421mox4-s314159/mobs,
+     * n457b-s314159/void-4: a fiftieth of a block off the middle).
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveOpenedAtHisFeet(GameTestHelper h) {
-        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y - 2, SLIT_Z), FLOOR_Y - 2, SLIT_Z, SLIT_Z + 2);
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y - 2, SLIT_Z), FLOOR_Y - 2, SLIT_Z, SLIT_Z + 2, 0);
     }
 
-    /** The same with the highest cell of the step and the floor of the cave over his head. */
+    /** The same with the highest cell of the step and the floor of the cave over his head, hidden from close to its wall (runs e44on7-s7/restart, mainmobsb7-s20261031/mobs). */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void plugsACaveOpenedOverHisHead(GameTestHelper h) {
-        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y, SLIT_Z), SLIT_Y, SLIT_Z - 4, SLIT_Z);
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y, SLIT_Z), SLIT_Y, SLIT_Z - 4, SLIT_Z, .2);
     }
 
-    /** A cave three cells high from {@code floor}, beside the stairs so that {@code hole} is the one cell of it a step opens. */
-    private static void plugsTheHole(GameTestHelper h, BlockPos hole, int floor, int z0, int z1) {
+    /**
+     * A cave three cells high from {@code floor}, beside the stairs so that {@code hole} is the one cell of it a step opens. The step dug, he is put
+     * once where the journals of the runs have him standing: on it, {@code off} from its middle towards the hole.
+     */
+    private static void plugsTheHole(GameTestHelper h, BlockPos hole, int floor, int z0, int z1, double off) {
         mountain(h, false);
         air(h, WEST_X0, SLIT_X1, floor, floor + 2, z0, z1);
         CompanionEntity c = rig(h);
         start(h, c, 1);
+        BlockPos step = stand(SLIT_STEP);
         boolean[] met = {false};
         h.onEachTick(() -> {
             goesOnDown(h, c);
-            met[0] |= "SEAL".equals(c.expeditionCavePhase());
+            if (!met[0] && "SEAL".equals(c.expeditionCavePhase()) && h.getBlockState(hole).isAir() && CompanionShaftPlan.columnOpen(h.getLevel(), h.absolutePos(step))) {
+                met[0] = true;
+                Vec3 at = h.absoluteVec(new Vec3(step.getX() + .5 - off, step.getY(), step.getZ() + .5));
+                c.teleportTo(at.x, at.y, at.z);
+            }
             if (feet(h, c) >= hole.getY() - 3) return;
             h.assertTrue(met[0], "SETUP: the cave was never met, the test proves nothing | " + report(c));
             h.assertTrue(!h.getBlockState(hole).isAir(), "The way into the cave is left open | " + report(c));
