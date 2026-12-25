@@ -156,6 +156,7 @@ public final class CompanionAgenda {
         goal.state = next;
         goal.reason = holds ? "Жду: скажи «продолжай», и вернусь к цели." : "";
         data.setDirty();
+        if (next == State.HELD) CompanionRoad.putOff(goal, c);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
 
@@ -554,7 +555,7 @@ public final class CompanionAgenda {
     /** The goal «продолжай» would take up would stop again at once: what else waits for the word goes first. */
     static boolean stuck(ServerPlayer player, CompanionEntity c) { Goal goal = standing(player); return goal != null && !waitsForResume(goal, c); }
 
-    private static Milestone next(Goal goal, CompanionFacts facts) {
+    static Milestone next(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all) if (!milestone.satisfied(facts, goal.fallback, all)) return milestone;
         return null;

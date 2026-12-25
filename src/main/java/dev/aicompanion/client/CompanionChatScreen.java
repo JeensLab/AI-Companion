@@ -1024,7 +1024,7 @@ public final class CompanionChatScreen extends Screen {
         String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
         // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
         String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
-        if (action == null || !action.equals(asked) && !action.equals(here) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
+        if (action == null || !action.equals(asked) && !action.startsWith(asked + " ")) return false;
         String item = action.substring(asked.length()).strip();
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();

@@ -97,6 +97,7 @@ public final class CompanionMemoryFlow {
 
     /** A line of the companion; {@code source} says where it came from. */
     public static void companionSaid(String source, String text) {
+        if ("model".equals(source)) CompanionRoadSpeech.modelSpoke();
         if (source != null && ANSWER_SOURCES.contains(source)) record(false, text);
     }
 
