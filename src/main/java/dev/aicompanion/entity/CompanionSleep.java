@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.AICompanionMod;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -18,6 +19,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.DyeColor;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.BedBlock;
@@ -25,8 +27,13 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.phys.AABB;
+import net.neoforged.bus.api.EventPriority;
+import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.event.entity.player.PlayerInteractEvent;
 
 /** Finds a bed for the work order, then uses the game's sleeping pose and occupied bed until morning. */
+@EventBusSubscriber(modid = AICompanionMod.MOD_ID)
 final class CompanionSleep {
     static final String ACTION = "sleep";
     private static final String PLACED_BY = "AICompanionCampBed";
@@ -182,6 +189,29 @@ final class CompanionSleep {
         return false;
     }
 
+    /**
+     * The player wants the bed he lies in: he gets up, as a villager does, and the same click lays the player down. His own camp bed stays his.
+     * The game has read the block before this event and would still call it occupied, so the click is answered here, by the bed as it is now.
+     */
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void givesTheBedBack(PlayerInteractEvent.RightClickBlock event) {
+        if (!(event.getLevel() instanceof ServerLevel level) || event.getUseBlock().isFalse()) return;
+        BlockPos pos = event.getPos();
+        BlockState state = level.getBlockState(pos);
+        Player player = event.getEntity();
+        // Sneaking with something in hand uses the thing, not the bed.
+        if (!(state.getBlock() instanceof BedBlock) || player.isSpectator()
+                || player.isSecondaryUseActive() && !(player.getMainHandItem().isEmpty() && player.getOffhandItem().isEmpty())) return;
+        BlockPos head = state.getValue(BedBlock.PART) == BedPart.HEAD ? pos : pos.relative(state.getValue(BedBlock.FACING));
+        for (CompanionEntity sleeper : level.getEntitiesOfClass(CompanionEntity.class, new AABB(head), found -> found.getSleepingPos().filter(head::equals).isPresent())) {
+            if (sleeper.sleep.ownBed(level, head)) return;
+            sleeper.stopSleeping();
+            event.setCanceled(true);
+            event.setCancellationResult(level.getBlockState(pos).useWithoutItem(level, player, event.getHitVec()));
+            return;
+        }
+    }
+
     void wake() {
         if (companion.isSleeping() && !companion.level().isClientSide) companion.stopSleeping();
         wokeOutsideOrder = false;
@@ -190,17 +220,20 @@ final class CompanionSleep {
     void afterWake(ServerLevel level, BlockPos head) {
         wokeOutsideOrder = true;
         sawPlayerSleeping = false;
-        // The head's block entity belongs to this placement. An identical bed put back by a player is not ours.
-        var blockEntity = level.getBlockEntity(head);
-        if (blockEntity == null
-                || !blockEntity.getPersistentData().hasUUID(PLACED_BY)
-                || !blockEntity.getPersistentData().getUUID(PLACED_BY).equals(companion.getUUID())) return;
+        if (!ownBed(level, head)) return;
         var state = level.getBlockState(head);
-        var drops = Block.getDrops(state, level, head, blockEntity, companion, ItemStack.EMPTY);
+        var drops = Block.getDrops(state, level, head, level.getBlockEntity(head), companion, ItemStack.EMPTY);
         if (level.destroyBlock(head, false, companion)) {
             companion.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
             companion.dropHarvest(head, drops);
         }
+    }
+
+    /** The camp bed he put down. The head's block entity belongs to this placement: an identical bed put back by a player is not ours. */
+    private boolean ownBed(ServerLevel level, BlockPos head) {
+        var blockEntity = level.getBlockEntity(head);
+        return blockEntity != null && blockEntity.getPersistentData().hasUUID(PLACED_BY)
+                && blockEntity.getPersistentData().getUUID(PLACED_BY).equals(companion.getUUID());
     }
 
     private BedBlock carriedBed() {
@@ -245,7 +278,7 @@ final class CompanionSleep {
 
     private static boolean spaceForBed(ServerLevel level, BlockPos pos) {
         return level.hasChunkAt(pos) && level.getWorldBorder().isWithinBounds(pos)
-                && level.isEmptyBlock(pos) && level.isEmptyBlock(pos.above())
+                && CompanionPlacement.bare(level, pos) && level.isEmptyBlock(pos.above())
                 && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
                 && level.isUnobstructed(null, net.minecraft.world.phys.shapes.Shapes.create(new AABB(pos)));
     }
@@ -271,10 +304,8 @@ final class CompanionSleep {
                 .stream().min(Comparator.comparingDouble(companion::distanceToSqr)).orElse(null);
     }
 
-    private static boolean night(ServerLevel level) {
-        long time = Math.floorMod(level.getDayTime(), 24000);
-        return time >= 12542 && time < 23460;
-    }
+    /** The game's own rule for a player's bed: dark enough, which a thunderstorm is by day too. */
+    private static boolean night(ServerLevel level) { return !level.isDay(); }
 
     void save(CompoundTag tag) {
         tag.putBoolean("SleepSawPlayer", sawPlayerSleeping);
