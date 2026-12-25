@@ -47,7 +47,7 @@ public final class CompanionOpenRouterVoiceTests {
         byte[] wav = Base64.getDecoder().decode(audio.get("data").getAsString());
         h.assertTrue(audio.get("format").getAsString().equals("wav") && new String(wav, 0, 4).equals("RIFF")
                         && wav.length == 44 + 4, "The recording was not sent as one WAV");
-        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"  Олег, иди за мной.\\n\"}}]}")
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"  Олег, иди за мной.\\n\"}}]}", "")
                 .equals("Олег, иди за мной."), "Transcript was not returned to the dialogue as text");
         h.succeed();
     }
@@ -57,14 +57,14 @@ public final class CompanionOpenRouterVoiceTests {
     public static void openRouterSilenceAndBrokenRepliesNeverBecomeThePlayersWords(GameTestHelper h) {
         for (String silence : new String[]{"-", "Пустой ответ.", "(тишина)", "[неразборчиво]", "«Речи нет»", "…", "*тишина*"}) {
             String reply = "{\"choices\":[{\"message\":{\"content\":\"" + silence + "\"}}]}";
-            h.assertTrue(OpenRouterSttClient.transcript(reply).isEmpty(), "A description of silence was heard as words: " + silence);
+            h.assertTrue(OpenRouterSttClient.transcript(reply, "").isEmpty(), "A description of silence was heard as words: " + silence);
         }
-        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}")
+        h.assertTrue(OpenRouterSttClient.transcript("{\"choices\":[{\"message\":{\"content\":\"Пошли в шахту (за железом)\"}}]}", "")
                 .equals("Пошли в шахту (за железом)"), "A phrase with brackets inside was dropped");
         for (String broken : new String[]{"{\"error\":{\"message\":\"Provider returned error\",\"code\":502}}", "{\"choices\":[]}",
                 "{\"choices\":[{\"message\":{\"content\":[{\"type\":\"text\"}]}}]}", "not json"}) {
             try {
-                OpenRouterSttClient.transcript(broken);
+                OpenRouterSttClient.transcript(broken, "");
                 h.fail("A broken reply was accepted: " + broken);
             } catch (IllegalStateException expected) {
                 h.assertTrue(expected.getMessage().startsWith("OpenRouter"), "The player got a raw parser message: " + expected.getMessage());
@@ -74,6 +74,44 @@ public final class CompanionOpenRouterVoiceTests {
         var error = tooShort.handle((text, failure) -> failure).join();
         h.assertTrue(error != null && error.getMessage().contains("Запись слишком короткая"), "A tap reached OpenRouter");
         h.succeed();
+    }
+
+    /** A headset switched off with the key held: the read of its line never returns, and his own remarks waited for the phrase for ever. */
+    @GameTest(template = "empty")
+    public static void aMicrophoneThatDisappearsEndsThePhraseWithWhatItHeard(GameTestHelper h) {
+        h.assertTrue(recorded(Integer.MAX_VALUE, false) == 9600, "A working microphone lost the 300 ms after the release");
+        h.assertTrue(recorded(4096, false) == 4096, "The sound heard before the microphone disappeared was lost");
+        h.assertTrue(recorded(4096, true) == 4096, "Lost with the key still held: the phrase did not end, or its sound was lost");
+        h.succeed();
+    }
+
+    /** The bytes recorded from a microphone that gives {@code left} bytes and then nothing, like a lost device; -1 when it never ends.
+     * The key is up from the start, or {@code held} for 200 ms more. */
+    private static int recorded(int left, boolean held) {
+        var rest = new java.util.concurrent.atomic.AtomicInteger(left);
+        var line = (javax.sound.sampled.TargetDataLine) java.lang.reflect.Proxy.newProxyInstance(CompanionOpenRouterVoiceTests.class.getClassLoader(),
+                new Class<?>[]{javax.sound.sampled.TargetDataLine.class}, (proxy, method, arguments) -> switch (method.getName()) {
+                    case "available" -> Math.min(rest.get(), 16_000);
+                    case "read" -> {
+                        int asked = (int) arguments[2];
+                        while (rest.get() < asked) Thread.sleep(10);
+                        rest.addAndGet(-asked);
+                        yield asked;
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        var audio = new java.io.ByteArrayOutputStream();
+        var released = new java.util.concurrent.atomic.AtomicBoolean(!held);
+        var recording = new java.util.concurrent.FutureTask<>(() -> { MicrophoneRecorder.record(line, released, audio); return audio.size(); });
+        Thread thread = new Thread(recording, "test-microphone");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            if (held) { Thread.sleep(200); released.set(true); }
+            return recording.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        catch (java.util.concurrent.TimeoutException never) { recording.cancel(true); return -1; }
+        catch (Exception broken) { throw new IllegalStateException(broken); }
     }
 
     /** The microphone borrows the dialogue key only while the dialogue itself goes to OpenRouter. */

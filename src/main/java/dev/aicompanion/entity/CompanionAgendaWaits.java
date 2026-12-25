@@ -20,17 +20,20 @@ final class CompanionAgendaWaits {
     /**
      * The top-up stopped before the mine for lack of food, and the descent is not allowed without it. A hunt that found no game at all
      * changes nothing by waiting: with full health the goal stops at once and asks for food; a hurt one (or a hunt that saw game it could not
-     * take) waits a minute and hunts again, a few times, before a failure counts.
+     * take) waits a minute and hunts again, a few times, before a failure counts. Game in a shut pen is the player's to give, whatever else was
+     * seen and however he feels: the goal stops at once and asks for the gate.
      */
     static boolean forGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= GAME_WAITS
                 || outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type())) || !milestone.foodShort(CompanionFacts.of(c))) return false;
         // Under one missing health is no wound: passive healing (CompanionEating) has the same line, missing >= 1.
         boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
-        if (outcome.report().contains(NO_GAME) && !hurt) {
+        boolean penned = outcome.report().contains(CompanionGame.PENNED);
+        if (penned || outcome.report().contains(NO_GAME) && !hurt) {
             // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
             if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
-            CompanionAgenda.block(data, owner, goal, c, "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
+            CompanionAgenda.block(data, owner, goal, c, penned ? "нет еды, а животные рядом заперты в загоне. Открой калитку или принеси еды, и я пойду вниз."
+                    : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
             return true;
         }
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а без неё вниз не пойду: подожду и поищу еду снова.");
@@ -53,8 +56,12 @@ final class CompanionAgendaWaits {
         return true;
     }
 
-    /** The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here. */
-    static boolean ironBeyondReach(String report) {
-        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
+    /**
+     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here.
+     * Only a goal that digs a mine has a way down to look from: for gear alone nothing changes by asking again, and it counts as any failure.
+     */
+    static boolean ironIsDownTheMine(CompanionPlaybooks.Playbook book, String report) {
+        return book.milestones().stream().anyMatch(milestone -> milestone.kind() == Kind.EXPEDITION)
+                && report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 }

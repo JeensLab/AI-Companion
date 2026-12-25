@@ -2,6 +2,8 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -148,6 +150,9 @@ public final class CompanionAutonomy {
     public BlockPos workArea() { return workArea; }
     /** A player's temporary request still works around the saved workplace and must keep its exit. */
     boolean protectsReturn() { return enabled && workArea != null && here() && inArea(owner.blockPosition()); }
+    /** The last answer of {@link CompanionMiningNavigation#keepsReturnWhileSwinging} and when it was found. */
+    CompanionMiningNavigation.ReturnKept returnKept;
+    long returnKeptAt;
     /** The help with a tree stays round the player's tree, wherever his own workplace is. */
     BlockPos center() { return chopHelp.helping() ? chopHelp.foot() : workArea == null ? owner.blockPosition() : workArea; }
     /** How far from {@link #center} a deed of his own reaches. */
@@ -165,6 +170,10 @@ public final class CompanionAutonomy {
         boolean was = enabled;
         enabled = on;
         owner.syncAutonomy();
+        // The settings window pauses a single-player world, and entity data waits for its next tick: the owner is told at once.
+        ServerPlayer told = owner.getOwnerPlayer();
+        if (told != null) told.connection.send(new ClientboundSetEntityDataPacket(owner.getId(),
+                List.of(SynchedEntityData.DataValue.create(CompanionEntity.DATA_AUTONOMY, on))));
         if (on) {
             // Resume a paused workplace in the same area; a pit floor reached during an order is not a new surface.
             if (!was || workArea == null || !here() || held && !inArea(owner.blockPosition())) rememberArea();
@@ -194,10 +203,11 @@ public final class CompanionAutonomy {
      */
     void playerOrder(String action) {
         idleTicks = 0;
-        if ("verify_item".equals(action) || "autonomy".equals(action)) return;
+        if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
         owner.sleep.giveWayToOrder();
-        owner.portals.stop();
+        owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action);
+        owner.parked.heard(action, halted);
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
         // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.

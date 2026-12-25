@@ -549,7 +549,7 @@ public final class CompanionPillar {
      */
     public void requestCleanup(boolean keepTool) {
         // The fight hold is cleared whatever asked for the descent: a stand raised for a fight comes down when its goal asks
-        // (a column held for a drop is no fight's stand any more, and a stale hold would keep it standing for ever).
+        // (requestCleanupAfterFight sets it again, and a stale hold would keep the column standing for ever).
         heldForFight = false;
         // Asked again while the column is held for a drop: it stays, and nothing of the hand it kept is changed.
         if (held) { owner.getNavigation().stop(); return; }
@@ -564,8 +564,8 @@ public final class CompanionPillar {
         }
         // A column that was the way to a drop still not in his bag stays standing under it: the pickup takes the drop from its
         // top, and the descent goes on once it is in (tickHeld). Asked again each tick by the work's own down(), so the wait is
-        // bounded here, and a cleanup asked by a follow or a cancel does not wait for ever either.
-        if (!recovering && !supports.isEmpty() && holdForDrop()) {
+        // bounded here, and a cleanup asked by a follow or a cancel does not wait for ever either. Not the stand of a fight: it is no way to a drop.
+        if (!recovering && !supports.isEmpty() && !stand && holdForDrop()) {
             held = true; heldTicks = 0;
             jumpCell = null; approach = null;
             owner.getNavigation().stop();
