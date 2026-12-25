@@ -48,6 +48,8 @@ final class CompanionExpeditionCave {
     private List<BlockPos> scanned;
     /** Mobs were in the cave when it opened: what lives there comes for him, so the breach is plugged before it is opened wider. */
     private boolean hostile;
+    /** The step's time is out: no more of the advance is dug, what is closed of it stays closed. */
+    private boolean late;
     /** A cave judged very dangerous has been dealt with: the expedition goes up his stairs. */
     private boolean retreat;
     /** That cave is very dangerous only for want of a block to plug it with: nothing in it drives him out of the mine. */
@@ -78,7 +80,7 @@ final class CompanionExpeditionCave {
      */
     void hurry() {
         if (phase == Phase.IDLE) return;
-        hostile = true;
+        hostile = late = true;
         if (phase == Phase.WAIT) sealing();
         else if (phase == Phase.EXPLORE) until = 0;
     }
@@ -148,7 +150,7 @@ final class CompanionExpeditionCave {
         ore.limit(pos -> true);
         seenBroken = dig.broken;
         idle = settle = taken = work = tries = 0;
-        hostile = retreat = stocked = resealing = bareHanded = false;
+        hostile = late = retreat = stocked = resealing = bareHanded = false;
         plugged = null;
         scanned = null;
         scanFrom = 0;
@@ -395,7 +397,8 @@ final class CompanionExpeditionCave {
     /** Plugs the cave air that touches his mine, nearest first; false once nothing is left to do, or while the advance has to open the way to it. */
     private boolean seal(ServerLevel level, List<BlockPos> planCells) {
         touch.addAll(planCells);
-        if (planCells.isEmpty()) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
+        // The cave behind a cell that will not be dug any more is shut off by that very cell: no hole of his (it was told as one left open).
+        if (planCells.isEmpty() || late) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
         List<BlockPos> open = openTouching(level);
         if (open.isEmpty()) return finish("Пролом заделал.");
         if (++idle > SEAL_PATIENCE) {
