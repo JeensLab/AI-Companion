@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionExpeditionRecord;
 import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionShaftPlan;
 import net.minecraft.core.BlockPos;
@@ -48,7 +49,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 public final class CompanionMineBacktrackTests {
     private static final int DEAD_END = 12, CHAMBER_X0 = 22, CHAMBER_X1 = 26, CHAMBER_Z0 = 14, CHAMBER_Z1 = 18, CHAMBER_Y = 12, WEST_LODE = 12, RECOVERED = 18, FOOT_Z = 4, PIT = 11, RETARGET_EVERY = 20,
             SPARE_PICKAXES = 6, LONG_TUNNEL = 18, NEAR_END_TICKS = 40, START_STAND = 10, LANDING_AT = 6, WEST_RUN = 6, PRIOR_BACKTRACKS = 3, FLOOR_GONE_AFTER = 10,
-            CAVITY_X0 = 2, CAVITY_X1 = 45, CAVITY_Z0 = 6, CAVITY_Z1 = 20, CAVITY_Y0 = 10, CAVITY_Y1 = 20, CAVITY_STAND = 12, SURFACE_MARGIN = 2;
+            CAVITY_X0 = 2, CAVITY_X1 = 45, CAVITY_Z0 = 6, CAVITY_Z1 = 20, CAVITY_Y0 = 10, CAVITY_Y1 = 20, CAVITY_STAND = 12, SURFACE_MARGIN = 2,
+            HALL_X0 = 22, HALL_X1 = 44, HALL_Z0 = 4, HALL_Z1 = 26, HALL_Y0 = 8, HALL_Y1 = 13, HALL_STAND = 10;
 
     private CompanionMineBacktrackTests() { }
 
@@ -320,6 +322,73 @@ public final class CompanionMineBacktrackTests {
             h.assertTrue(site.restarts() == 1, "Restarts " + site.restarts());
             h.assertTrue(climbs[0] <= 2, "Climbs to the surface " + climbs[0]);
         });
+    }
+
+    /**
+     * A hall north and east under the entrance, whole rock south and west: his north stairs end in it, and the next ones go away from
+     * where they got stuck, not east into the same hall by the compass order.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT)
+    public static void startsAwayFromWhereTheStairsGotStuck(GameTestHelper h) {
+        mountain(h, true);
+        for (int x = HALL_X0; x <= HALL_X1; x++) for (int z = HALL_Z0; z <= HALL_Z1; z++) for (int y = HALL_Y0; y <= HALL_Y1; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        CompanionEntity c = rig(h, CENTER, GROUND + 1 - HALL_STAND, CENTER - HALL_STAND);
+        for (BlockPos stand : carveMine(h, c, 0)) {
+            if (h.getLevel().getBlockState(stand.below()).isAir()) h.getLevel().setBlock(stand.below(), Blocks.STONE.defaultBlockState(), 2 | 16);
+        }
+        CompanionMineSite site = c.mineSite();
+        BlockPos here = h.absolutePos(under(HALL_STAND).above());
+        site.restart(here, Direction.NORTH);
+        site.buried(true);
+        site.newStep(h.getLevel().getGameTime() + CompanionMineSite.RESTARTS_CARRIED);
+        for (Direction side : Direction.Plane.HORIZONTAL) site.refuse(here, side);
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1, 0)).getY() - SURFACE_MARGIN;
+        int[] climbs = {0};
+        boolean[] below = {true};
+        Direction[] next = {null};
+        long id = start(h, c, 1);
+        h.onEachTick(() -> {
+            boolean now = c.getBlockY() < surface;
+            if (below[0] && !now) climbs[0]++;
+            below[0] = now;
+            if (next[0] != null || !site.entrance().equals(site.origin())) return;
+            next[0] = site.stairDirection();
+            h.assertTrue(next[0] == Direction.SOUTH, "The next stairs went " + next[0] + " | " + report(c));
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(result.success() && count(c, Items.DIAMOND) >= 1, "The hall stopped the mine: " + report(c));
+            h.assertTrue(next[0] == Direction.SOUTH && site.restarts() == 1, "The next stairs went " + next[0] + ", restarts " + site.restarts());
+            h.assertTrue(climbs[0] <= 1, "Climbs to the surface " + climbs[0]);
+        });
+    }
+
+    /**
+     * Dead ends north-west of the entrance turn the choice to the east; a side that needs nothing laid still comes first. A restart keeps
+     * the dead ends, a new mine has none and takes the sides in the compass order.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void choosesTheSideAwayFromItsDeadEnds(GameTestHelper h) {
+        mountain(h);
+        var level = h.getLevel();
+        BlockPos entrance = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER));
+        CompanionMineSite site = new CompanionMineSite();
+        site.start(entrance, Direction.SOUTH);
+        h.assertTrue(CompanionExpeditionRecord.originSide(level, site) == Direction.NORTH, "Without dead ends: " + CompanionExpeditionRecord.originSide(level, site));
+        for (int[] at : new int[][]{{-8, -6}, {-6, -9}, {-10, -10}}) site.deadEnd(entrance.offset(at[0], -HALL_STAND, at[1]));
+        h.assertTrue(CompanionExpeditionRecord.originSide(level, site) == Direction.EAST, "Away from the north-west: " + CompanionExpeditionRecord.originSide(level, site));
+        // No floor under the first step east: it needs a block laid, so of the whole sides the west, a shade less toward the dead ends than the north.
+        BlockPos floor = entrance.east().below(2);
+        var was = level.getBlockState(floor);
+        level.setBlock(floor, Blocks.AIR.defaultBlockState(), 2 | 16);
+        h.assertTrue(CompanionExpeditionRecord.originSide(level, site) == Direction.WEST, "With no floor to the east: " + CompanionExpeditionRecord.originSide(level, site));
+        level.setBlock(floor, was, 2 | 16);
+        site.restart(entrance.offset(-8, -HALL_STAND, -8), Direction.SOUTH);
+        h.assertTrue(CompanionExpeditionRecord.originSide(level, site) == Direction.EAST, "After a restart: " + CompanionExpeditionRecord.originSide(level, site));
+        site.clear();
+        site.start(entrance, Direction.SOUTH);
+        h.assertTrue(CompanionExpeditionRecord.originSide(level, site) == Direction.NORTH, "A new mine: " + CompanionExpeditionRecord.originSide(level, site));
+        h.succeed();
     }
 
     /** A pit of air three cells across and high in the deepslate, as in the other restart tests. */

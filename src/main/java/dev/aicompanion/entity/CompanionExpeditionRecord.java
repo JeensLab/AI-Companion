@@ -208,7 +208,7 @@ public final class CompanionExpeditionRecord {
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
      * Null when the restarts are used up, the entrance is unknown or unloaded, or every side was tried or is shut.
      */
-    static Direction originSide(ServerLevel level, CompanionMineSite mine) {
+    public static Direction originSide(ServerLevel level, CompanionMineSite mine) {
         BlockPos origin = mine.origin();
         if (!mine.exists() || origin == null || mine.restarts() >= MAX_RESTARTS || !level.hasChunkAt(origin)) return null;
         Direction best = null;
