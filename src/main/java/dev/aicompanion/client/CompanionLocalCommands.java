@@ -149,7 +149,9 @@ public final class CompanionLocalCommands {
         if (heading != null && !(heading.matches(".* (?:stronghold|fortress.*)") && normalized.contains("крепост") && markersEnabled
                 && markers.stream().anyMatch(marker -> CompanionPlaceSpeech.fortress(marker)
                 && (!heading.endsWith(" fortress") || marker.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*(?:адск|незер|\\bад[ау]?\\b).*"))))
-                && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))) return heading;
+                && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))
+                // «Веди к порталу» by a frame of the End is about that one; «выведи из незера» said outside it is no walk into a portal.
+                && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.endFrameNear : CompanionWorkCommands.outsideNether).getAsBoolean())) return heading;
         normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")

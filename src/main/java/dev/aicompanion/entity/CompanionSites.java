@@ -114,7 +114,7 @@ public final class CompanionSites {
         boolean home = name != null && CompanionMarkerNames.isHome(name);
         if (companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER
                 && (home || name != null && name.toLowerCase(Locale.ROOT).contains("портал"))
-                && !(home && companion.places.home() != null)
+                && !(home && companion.placeTarget(name).refusal().isEmpty())
                 && !(companion.markersEnabled() && companion.getOwnerId() != null && CompanionMarkers.get(level.getServer())
                         .matching(companion.getOwnerId(), name).stream().anyMatch(mark -> mark.dimension().equals(level.dimension()))))
             return companion.startWork("walk_heading", Site.PORTAL.item, 0);
@@ -321,9 +321,18 @@ public final class CompanionSites {
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();
-        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл. "
-                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
-                + ". Подойдём с другого места — скажи «веди " + site.to + "».");
+        String rest = portal != null ? whereItIs() : " " + site.name + " ещё блоков за " + left + " на " + course.side() + ".";
+        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл."
+                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу." : "Дальше не пройти, обхода не нашёл.") + rest
+                + " Подойдём с другого места — скажи «веди " + site.to + "».");
+    }
+
+    /** The portal he leads to, for a walk that ends short of it: how far and which side, above or below, and the coordinates. Empty for another walk. */
+    String whereItIs() {
+        if (portal == null) return "";
+        int far = (int) Math.round(course.line(portal)), up = portal.getY() - course.w.owner.blockPosition().getY();
+        return " Портал: " + CompanionWorkItems.blocks(far) + " на " + course.side()
+                + (Math.abs(up) < LEVEL ? "" : ", " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up)) + " — " + portal.toShortString() + ".";
     }
 
     /** The place of the nearest piece nearest to him, at his level where the piece is as high. */

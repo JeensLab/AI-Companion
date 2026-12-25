@@ -11,6 +11,8 @@ public final class CompanionWorkCommands {
 
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
+    /** Whether the player is somewhere else than the Nether, set the same way. */
+    public static volatile java.util.function.BooleanSupplier outsideNether = () -> false;
 
     /** Said for politeness or haste, they change neither an order nor a ban. */
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";

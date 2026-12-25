@@ -95,6 +95,10 @@ public final class AICompanionClient {
             return client.level != null && client.player != null
                     && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
         };
+        CompanionWorkCommands.outsideNether = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
+        };
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);

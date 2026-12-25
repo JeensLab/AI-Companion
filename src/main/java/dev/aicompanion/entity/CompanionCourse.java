@@ -439,7 +439,7 @@ public final class CompanionCourse {
                         + "Поторопи его: ещё полминуты, и дальше без него не пойду.", "Ну ты идёшь? Жду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
-            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут."); return; }
+            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }
             lastAdvance = now;
             return;
         }

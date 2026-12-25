@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionWorkCommands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
@@ -45,6 +46,69 @@ public final class CompanionWayBackTests {
         h.assertTrue("companion work walk_heading 0 portal".equals(out), "«выведи из незера» with a marker: " + out);
         h.assertTrue(CompanionCourse.valid("portal") && !CompanionCourse.valid("portal:village"), "The item of a plan");
         h.succeed();
+    }
+
+    /** By a frame of the End «веди к порталу» is not this walk; outside the Nether «выведи из незера» is not. */
+    @GameTest(template = "empty")
+    public static void theWayBackIsNotHeardWhereItIsNotMeant(GameTestHelper h) {
+        var frame = CompanionWorkCommands.endFrameNear;
+        var outside = CompanionWorkCommands.outsideNether;
+        try {
+            CompanionWorkCommands.endFrameNear = () -> true;
+            CompanionWorkCommands.outsideNether = () -> true;
+            for (String said : new String[]{"веди к порталу", "выведи из незера"}) {
+                String routed = CompanionLocalCommands.route(said, "Олег");
+                h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + said + "» routed as " + routed);
+            }
+        } finally {
+            CompanionWorkCommands.endFrameNear = frame;
+            CompanionWorkCommands.outsideNether = outside;
+        }
+        h.succeed();
+    }
+
+    /** A home named in the Overworld and a chest of the player's in the Nether: «пошли домой» is still the way to the portal. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 200, batch = "way_back_home")
+    public static void aChestInTheNetherIsNoWayHome(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.places.nameHome(c.blockPosition());
+        CompoundTag saved = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        CompanionEntity over = AICompanionMod.COMPANION.get().create(nether);
+        over.readAdditionalSaveData(saved);
+        over.moveTo(5000, 60, 5000);
+        CompanionPlayerBuilds.get(nether.getServer()).record(c.getOwnerId(), nether, new BlockPos(5000, 60, 5000), Blocks.CHEST.defaultBlockState());
+        var answer = CompanionSites.goToPlace(over, "дом");
+        over.discard();
+        h.assertTrue(answer.message().contains("горящий портал"), "Said: " + answer.message());
+        h.succeed();
+    }
+
+    /** The portal high over him: no way up, and the answer says how high and where it is. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000, batch = "way_back_high")
+    public static void aPortalOutOfReachIsNamedWithItsHeight(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        BlockPos portal = portal(h, 60, LINE, 25);
+        c.rememberObserved(portal);
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("выше на 25") && result.message().contains(portal.toShortString()), result.message());
+        });
+    }
+
+    /** The player stays behind on the way: he waits, then says where the portal is. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400, batch = "way_back_lag")
+    public static void leftBehindHeSaysWhereThePortalIs(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        BlockPos portal = portal(h, 100, LINE);
+        c.rememberObserved(portal);
+        long id = order(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("Ты отстал") && result.message().contains(portal.toShortString()), result.message());
+        });
     }
 
     /** With none remembered he says so; in the End he says where the way out is, and promises nothing. */
@@ -120,12 +184,14 @@ public final class CompanionWayBackTests {
     }
 
     /** A lit frame across the walk, its bottom in the floor; the cell of it that is walked to. */
-    private static BlockPos portal(GameTestHelper h, int x, int z) {
+    private static BlockPos portal(GameTestHelper h, int x, int z) { return portal(h, x, z, 0); }
+
+    private static BlockPos portal(GameTestHelper h, int x, int z, int up) {
         for (int dz = -1; dz <= 2; dz++) for (int y = 1; y <= 5; y++)
-            if (dz == -1 || dz == 2 || y == 1 || y == 5) h.setBlock(new BlockPos(x, y, z + dz), Blocks.OBSIDIAN);
+            if (dz == -1 || dz == 2 || y == 1 || y == 5) h.setBlock(new BlockPos(x, y + up, z + dz), Blocks.OBSIDIAN);
         var lit = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.Z);
-        for (int dz = 0; dz <= 1; dz++) for (int y = 2; y <= 4; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z + dz)), lit, 18);
-        return h.absolutePos(new BlockPos(x, 2, z));
+        for (int dz = 0; dz <= 1; dz++) for (int y = 2; y <= 4; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y + up, z + dz)), lit, 18);
+        return h.absolutePos(new BlockPos(x, 2 + up, z));
     }
 
     private static long order(GameTestHelper h, CompanionEntity c) {
