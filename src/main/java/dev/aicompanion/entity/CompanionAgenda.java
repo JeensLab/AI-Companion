@@ -103,6 +103,8 @@ public final class CompanionAgenda {
     public static CompanionActionResult accept(ServerPlayer player, CompanionEntity c, String id, int tier) {
         var book = CompanionPlaybooks.of(id, tier);
         if (book == null) return CompanionActionResult.failed("Такой большой цели я не знаю.");
+        // Said beside the living dragon it is about this fight, not the road to it from the first pickaxe on.
+        if (book.id().equals("defeat_ender_dragon") && c.level() instanceof ServerLevel here && CompanionEndCrystals.dragonNear(here, c)) return c.endCrystals.ordered(player);
         if (book.id().equals("find_diamonds") && !c.diamondMine())
             return CompanionActionResult.blocked("Шахта за алмазами выключена в настройках поведения — включи её там, и схожу.");
         // The goal refused here is kept nowhere: the player asks for it again.
