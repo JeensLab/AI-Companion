@@ -31,6 +31,9 @@ public final class CompanionRoadSpeech {
     /** The model has just said something ({@link CompanionMemoryFlow}). */
     static void modelSpoke() { spokeAt = System.nanoTime(); }
 
+    /** As at the start of the game: tests leave no talk behind for one another. */
+    public static void forgetTalk() { spokeAt = System.nanoTime() - TALK_SECONDS * 1_000_000_000L; }
+
     /** The command of the question, null for any other message. {@code said}: in lower case, without «ё» and without his name. */
     static String parse(String said) { return parse(said, (System.nanoTime() - spokeAt) / 1_000_000_000L); }
 

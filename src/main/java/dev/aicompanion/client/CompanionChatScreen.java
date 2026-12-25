@@ -106,7 +106,7 @@ public final class CompanionChatScreen extends Screen {
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
-        if (answerWhereGoing(action, text, trace)) return;
+        if (CompanionWhereGoingClient.answer(action, text, trace)) return;
         if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
@@ -697,7 +697,7 @@ public final class CompanionChatScreen extends Screen {
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return; }
         if (answerMemoryCommand(action, trace)) return;
         if (answerAbilities(action, text, trace)) return;
-        if (answerWhereGoing(action, text, trace)) return;
+        if (CompanionWhereGoingClient.answer(action, text, trace)) return;
         if (answerGoOn(action, text, trace)) return;
         if (clarifyPlace(action, text, trace)) return;
         if (answerPlaceForget(action, text, trace)) return;
@@ -714,6 +714,12 @@ public final class CompanionChatScreen extends Screen {
         if (pickupByMeaning(text, trace)) return;
         if (hushInFight(text, trace)) return;
 
+        askModel(text, trace, askedAt, deathTurn);
+    }
+
+    /** The spoken way to the model; also for a question the server has no data to answer itself ({@link CompanionWhereGoingClient}). */
+    static void askModel(String text, String trace, dev.aicompanion.entity.CompanionAskedPoint askedAt, long deathTurn) {
+        Minecraft minecraft = Minecraft.getInstance();
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
         long pauseGeneration = helmPauseGeneration;
@@ -753,6 +759,8 @@ public final class CompanionChatScreen extends Screen {
             }
         }));
     }
+
+    static long deathTurn() { return deathConversationTurn; }
 
     private static boolean answersDeathOffer(String text, DiscussedDeaths context) {
         return context != null && CompanionLocalCommands.deathGuideAnswer(text, companionName(), context.offeredRoute()) != null;
@@ -831,7 +839,7 @@ public final class CompanionChatScreen extends Screen {
         addVoiceReply(text, trace, source, true);
     }
 
-    private static void addVoiceReply(String text, String trace, String source, boolean voiced) {
+    static void addVoiceReply(String text, String trace, String source, boolean voiced) {
         // Everything he says aloud: his own topics are written by the model too (memory compression). A joke cut short is no joke.
         String decent = CompanionDecency.clean(text);
         if (!decent.equals(text)) {
@@ -1017,34 +1025,6 @@ public final class CompanionChatScreen extends Screen {
         String answer = "Я " + companionName() + ".";
         OpenRouterClient.recordLocalExchange(userText, answer);
         addVoiceReply(answer, trace, "local_identity");
-    }
-
-    /** «Куда идёшь?»: asked of the server, which alone knows his walk; the question and the answer are kept in the model's history like the other local answers. */
-    private static boolean answerWhereGoing(String action, String text, String trace) {
-        String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
-        // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
-        String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
-        if (action == null || !action.equals(asked) && !action.startsWith(asked + " ")) return false;
-        String item = action.substring(asked.length()).strip();
-        var client = Minecraft.getInstance();
-        var server = client.getSingleplayerServer();
-        if (server == null || client.player == null || client.level == null) return false;
-        CompanionDiagnostics.event(trace, "message_route", "route", "local_where_going");
-        var playerId = client.player.getUUID();
-        var world = client.level;
-        server.execute(() -> {
-            var player = server.getPlayerList().getPlayer(playerId);
-            if (player == null) return;
-            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, dev.aicompanion.entity.CompanionWhereGoing.ACTION, item, 1);
-            client.execute(() -> {
-                if (client.level != world) return;
-                OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
-                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
-                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
-            });
-        });
-        return true;
     }
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */

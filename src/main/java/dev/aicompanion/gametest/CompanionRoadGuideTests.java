@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionRoadSpeech;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
@@ -10,10 +11,12 @@ import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionHappeningEvents;
 import dev.aicompanion.entity.CompanionPlaybooks;
+import dev.aicompanion.entity.CompanionRoad;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -174,6 +177,75 @@ public final class CompanionRoadGuideTests {
         String held = r.ask("road");
         h.assertTrue(held.contains("огниво") && held.contains("«продолжай»") && !held.contains("победи"), "Put off: " + held);
         h.succeed();
+    }
+
+    /** What is in the two bags and where the player has been counts; where that does not tell, the model is asked. */
+    @GameTest(template = "tall_tree", batch = "road_guide", timeoutTicks = 100)
+    public static void whatIsDoneInTheNetherIsNotAskedAgain(GameTestHelper h) {
+        Rig r = rig(h);
+        geared(r.c);
+        earn(h, r.p, "story/enter_the_nether");
+        String end = r.ask("road end");
+        h.assertTrue(!end.contains("поход в Незер") && r.ask("road nether").startsWith("Для Незера"), "Been in the Nether: " + end);
+        for (Item item : List.of(Items.ENDER_EYE, Items.ARROW)) r.p.getInventory().add(new ItemStack(item, item == Items.ARROW ? 64 : 12));
+        r.p.getInventory().add(new ItemStack(Items.BOW));
+        String next = r.ask("road"), eyes = r.ask("road end");
+        for (String done : List.of("Незера", "портал", "стержней", "жемчужин", "очей", "обсидиан", "стрелы"))
+            h.assertTrue(!next.contains(done) && !eyes.contains(done), "«" + done + "» with 12 eyes in the bag: " + next + " / " + eyes);
+        r.p.getInventory().clearContent();
+        earn(h, r.p, "story/follow_ender_eye");
+        for (String asked : List.of("road", "road end", "road dragon"))
+            h.assertTrue(r.ask(asked).equals(CompanionRoad.ASK_MODEL), "The eyes may be in the frames, yet «" + asked + "»: " + r.ask(asked));
+        h.succeed();
+    }
+
+    /** At a step made together neither the answer nor the next day's reminder asks for «продолжай». */
+    @GameTest(template = "tall_tree", batch = "road_guide", timeoutTicks = 500)
+    public static void aStepMadeTogetherAsksToBeLed(GameTestHelper h) {
+        Rig r = rig(h);
+        geared(r.c);
+        List<ItemStack> kit = List.of(new ItemStack(Items.COOKED_BEEF, 16), new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL),
+                new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 64), new ItemStack(Items.BLAZE_ROD, 6));
+        for (int i = 0; i < kit.size(); i++) r.c.setItem(2 + i, kit.get(i));
+        r.start("defeat_ender_dragon"); r.order("wait");
+        String now = r.ask("now");
+        h.assertTrue(r.state() == CompanionAgenda.State.HELD && now.contains("веди, я с тобой") && !now.contains("продолжай"), r.state() + ": " + now);
+        long time = System.currentTimeMillis();
+        CompanionBonds.get(h.getLevel().getServer()).markSeen(r.p.getUUID(), time - 15 * 60 * 60_000L);
+        CompanionHappeningEvents.welcome(r.p, time);
+        h.runAfterDelay(300, () -> {
+            String line = r.c.autonomyLine();
+            h.assertTrue(line.contains("остановились") && line.contains("веди, я с тобой") && !line.contains("продолжай"), "The reminder: «" + line + "»");
+            h.succeed();
+        });
+    }
+
+    /** «И что дальше?» after his own topic, joke, remark or offer goes on with it. */
+    @GameTest(template = "empty")
+    public static void whatNextAfterHisOwnTalkIsTheModels(GameTestHelper h) {
+        try {
+            for (String source : List.of("topic", "joke", "autonomous", "activity_offer")) {
+                CompanionRoadSpeech.forgetTalk();
+                CompanionMemoryFlow.companionSaid(source, "Слушай, что было.");
+                h.assertTrue(route("и что дальше?", List.of()) == null, "After «" + source + "»: " + route("и что дальше?", List.of()));
+            }
+        } finally { CompanionRoadSpeech.forgetTalk(); }
+        h.succeed();
+    }
+
+    /** Markers that have the place in their names: he asks which one, as before; the worlds by their other names are the model's. */
+    @GameTest(template = "empty")
+    public static void markersNamedAfterThePlaceAreStillAskedAbout(GameTestHelper h) {
+        String mine = route("пошли в шахту", List.of("шахта 2", "старая шахта"));
+        h.assertTrue(mine != null && mine.startsWith(CompanionLocalCommands.PLACE_QUESTION), "Not asked which: " + mine);
+        for (String phrase : List.of("пошли в адский мир", "пошли в эндер мир", "пошли в верхний мир"))
+            h.assertTrue(route(phrase, List.of("дача")) == null, "«" + phrase + "» went to " + route(phrase, List.of("дача")));
+        h.succeed();
+    }
+
+    private static void earn(GameTestHelper h, ServerPlayer p, String id) {
+        var advancement = h.getLevel().getServer().getAdvancements().get(ResourceLocation.withDefaultNamespace(id));
+        for (String criterion : advancement.value().criteria().keySet()) p.getAdvancements().award(advancement, criterion);
     }
 
     private static String route(String phrase, List<String> markers) { return CompanionLocalCommands.route(phrase, "Олег", markers, true); }

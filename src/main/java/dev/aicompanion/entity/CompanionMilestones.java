@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.ToIntFunction;
 
 /**
  * Milestones of a long goal: conditions checked against {@link CompanionFacts}, each with a short plan of known actions that
@@ -396,10 +397,13 @@ public final class CompanionMilestones {
     }
 
     /** Rods or pearls still to be got for the eyes: an eye is a pearl and a powder, a rod grinds into two of it, and what is made already counts. */
-    static int lacking(CompanionFacts facts, Item item) {
-        int eyes = EYES - facts.ours(Items.ENDER_EYE);
-        int need = item == Items.BLAZE_ROD ? (eyes - facts.ours(Items.BLAZE_POWDER) + 1) / 2 : eyes;
-        return Math.max(0, need - facts.ours(item));
+    static int lacking(CompanionFacts facts, Item item) { return lacking(facts::ours, item); }
+
+    /** The same by the caller's own count of what they have. */
+    static int lacking(ToIntFunction<Item> have, Item item) {
+        int eyes = EYES - have.applyAsInt(Items.ENDER_EYE);
+        int need = item == Items.BLAZE_ROD ? (eyes - have.applyAsInt(Items.BLAZE_POWDER) + 1) / 2 : eyes;
+        return Math.max(0, need - have.applyAsInt(item));
     }
 
     static Milestone dragon() {
