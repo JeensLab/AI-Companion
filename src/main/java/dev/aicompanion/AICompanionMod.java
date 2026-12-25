@@ -50,6 +50,7 @@ public final class AICompanionMod {
                     .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build("aicompanion:bobber"));
 
     public AICompanionMod(IEventBus modEventBus, ModContainer modContainer) {
+        CompanionConfigLog.guard();
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
@@ -78,6 +79,9 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(CompanionEvents::registerCommands);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionGoOnMark::onCommand);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionSeat::registerCommand);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::joined);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::left);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::saved);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionServerPlanPort::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAgenda::tick);

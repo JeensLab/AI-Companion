@@ -738,7 +738,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public String releaseBatch(long id) { return batches.release(id); }
     public CompanionActionResult workResult(long id) { return work.taskResult(id); }
     /** The last finished work's result, saved with him: the goal reads from it what was handed over before a reload. */
-    CompanionActionResult completedWorkResult() { return work.completedResult; }
+    CompanionActionResult completedWorkResult() { return work.results.last(); }
     public boolean hasActiveWorkOrder() {
         return gatheringLogs || gatheringDirt || work.isActive() || temporaryPillar.isActive() || temporaryPillar.isRecovering();
     }
@@ -900,7 +900,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
-        String clean = CompanionMarkerNames.clean(name);
+        String clean = CompanionMarkerNames.nameIn(name);
         if (clean.isEmpty()) return CompanionActionResult.failed("Как назвать это место? Скажи «запомни это место, название».");
         if (!CompanionMarkerNames.valid(clean)) {
             if (clean.length() > CompanionMarkerNames.MAX)
@@ -911,7 +911,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         ServerPlayer owner = getOwnerPlayer();
         BlockPos at = owner != null ? owner.blockPosition() : blockPosition();
         CompanionMarkers.Added added = CompanionMarkers.get(level.getServer())
-                .add(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
+                .addSaid(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
         String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
@@ -1188,7 +1188,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
-                && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
+                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this)) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
         if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt) && !horse.keepsSeat()

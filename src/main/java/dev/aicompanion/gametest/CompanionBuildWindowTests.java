@@ -232,6 +232,36 @@ public final class CompanionBuildWindowTests {
         h.succeed();
     }
 
+    /** «Прервать дело» in the tasks window does to the running request what is done here (CompanionActionExecutor.interruptTask). */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void stoppingAPlacedHouseInTheTasksWindowKeepsItsSite(GameTestHelper h) {
+        Setup s = setup(h);
+        var site = new CompanionBuildPlacement.Site(NAME, h.absolutePos(new BlockPos(18, GROUND, 14)), 0);
+        h.assertTrue(CompanionBuildPlacement.settle(s.player, NAME, 0, site.corner()).order(), "Site refused");
+        var link = link(h, s.companion);
+        var plan = link.submit(List.of(new dev.aicompanion.client.PlannedAction("build_house", 0, 1, site.item())), "gametest-build-stop", () -> false);
+        boolean[] stopped = {false};
+        h.succeedWhen(() -> {
+            if (!stopped[0]) {
+                var task = link.tasks().getFirst();
+                h.assertTrue(task.status() == dev.aicompanion.client.CompanionTaskQueue.Status.RUNNING && s.companion.hasActiveWorkOrder(), "Not building yet");
+                if (site.equals(task.site())) {
+                    link.pauseBuild(task.id());
+                    CompanionBuildPlans.pause(s.player, site);
+                } else {
+                    link.cancel(task.id());
+                    CompanionBuildPlans.remove(s.player, site);
+                }
+                stopped[0] = true;
+            }
+            h.assertTrue(plan.isDone() && !s.companion.hasActiveWorkOrder(), "Still building");
+            h.assertTrue(CompanionBuildPlans.read(s.player, java.util.Set.of()).stream().anyMatch(board -> board.site().equals(site)), "The site was given up with the order");
+            h.assertTrue(link.tasks().isEmpty(), "The stopped order stands in the list beside its paused site");
+            h.assertTrue(s.companion.startWork("build_house", "resume", 1).success(), "«Дострой» was refused");
+            link.close();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void cancellingWhileChoosingAnotherHouseDoesNotReviveTheOldSite(GameTestHelper h) {
         Setup s = setup(h);
