@@ -76,6 +76,44 @@ public final class CompanionOpenRouterVoiceTests {
         h.succeed();
     }
 
+    /** A headset switched off with the key held: the read of its line never returns, and his own remarks waited for the phrase for ever. */
+    @GameTest(template = "empty")
+    public static void aMicrophoneThatDisappearsEndsThePhraseWithWhatItHeard(GameTestHelper h) {
+        h.assertTrue(recorded(Integer.MAX_VALUE, false) == 9600, "A working microphone lost the 300 ms after the release");
+        h.assertTrue(recorded(4096, false) == 4096, "The sound heard before the microphone disappeared was lost");
+        h.assertTrue(recorded(4096, true) == 4096, "Lost with the key still held: the phrase did not end, or its sound was lost");
+        h.succeed();
+    }
+
+    /** The bytes recorded from a microphone that gives {@code left} bytes and then nothing, like a lost device; -1 when it never ends.
+     * The key is up from the start, or {@code held} for 200 ms more. */
+    private static int recorded(int left, boolean held) {
+        var rest = new java.util.concurrent.atomic.AtomicInteger(left);
+        var line = (javax.sound.sampled.TargetDataLine) java.lang.reflect.Proxy.newProxyInstance(CompanionOpenRouterVoiceTests.class.getClassLoader(),
+                new Class<?>[]{javax.sound.sampled.TargetDataLine.class}, (proxy, method, arguments) -> switch (method.getName()) {
+                    case "available" -> Math.min(rest.get(), 16_000);
+                    case "read" -> {
+                        int asked = (int) arguments[2];
+                        while (rest.get() < asked) Thread.sleep(10);
+                        rest.addAndGet(-asked);
+                        yield asked;
+                    }
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        var audio = new java.io.ByteArrayOutputStream();
+        var released = new java.util.concurrent.atomic.AtomicBoolean(!held);
+        var recording = new java.util.concurrent.FutureTask<>(() -> { MicrophoneRecorder.record(line, released, audio); return audio.size(); });
+        Thread thread = new Thread(recording, "test-microphone");
+        thread.setDaemon(true);
+        thread.start();
+        try {
+            if (held) { Thread.sleep(200); released.set(true); }
+            return recording.get(5, java.util.concurrent.TimeUnit.SECONDS);
+        }
+        catch (java.util.concurrent.TimeoutException never) { recording.cancel(true); return -1; }
+        catch (Exception broken) { throw new IllegalStateException(broken); }
+    }
+
     /** The microphone borrows the dialogue key only while the dialogue itself goes to OpenRouter. */
     @GameTest(template = "empty")
     public static void theOpenRouterKeyIsLentToTheMicrophoneOnlyForOpenRouter(GameTestHelper h) {
