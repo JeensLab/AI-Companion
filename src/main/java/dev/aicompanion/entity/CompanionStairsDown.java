@@ -73,7 +73,7 @@ final class CompanionStairsDown {
     boolean stillBy() { return w.owner.blockPosition().distSqr(foot()) <= CompanionMineSite.NEAR_STAND; }
 
     /** Stopped for now: the pick is let go, the stairs stay as they are. */
-    void pause() { step = null; dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
+    void pause() { step = null; dig.flush(); dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
 
     Result tick(ServerLevel level) {
         if (step == null) {
@@ -91,7 +91,7 @@ final class CompanionStairsDown {
         switch (step.tick(level)) {
             case WORKING -> { }
             case DONE -> { stands.add(step.to); site.reached(step.to); way = step.turn; steps++; step = null; }
-            case NO_TOOL -> { step = null; return Result.NO_TOOL; }
+            case NO_TOOL -> { step = null; dig.flush(); return Result.NO_TOOL; }
             case FULL -> { why = "сумка полна"; refuse(step.from, step.to); step = null; }
             case BLOCKED -> {
                 why = step.why;
@@ -101,6 +101,7 @@ final class CompanionStairsDown {
                 if (here.equals(foot())) refuse(step.from, step.to);
                 else { stands.add(here); site.reached(here); }
                 step = null;
+                dig.flush();
                 dig.forget();
             }
         }

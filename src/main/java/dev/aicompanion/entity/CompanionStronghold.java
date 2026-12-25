@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.StructureTags;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.StructureStart;
 import net.minecraft.world.level.levelgen.structure.pieces.StructurePieceType;
@@ -37,6 +38,8 @@ final class CompanionStronghold {
     private static final int LAG = 20, WAIT_TICKS = 20 * 120;
     /** Walks that failed on the way before he says so. */
     private static final int FAILS = 6;
+    /** Ground over his head past which he is under it, and how near the place a save loaded down there goes on by itself. */
+    private static final int DEEP = 6, NEAR_PLACE = 64;
 
     private final CompanionCourse course;
     /** A GameTest, whose world has no stronghold, puts the rooms of its arena here, and the place its eyes fly to. */
@@ -84,6 +87,24 @@ final class CompanionStronghold {
         if (cannot != null) course.w.finish(true, said + cannot);
     }
 
+    /**
+     * The same order again past «стой», a trouble on the way or a loaded save, once an eye has gone into the ground here: on by his stairs,
+     * or with new ones from the depth he stands at. No eye is thrown, nothing is walked back up.
+     */
+    boolean goOn(ServerLevel level) {
+        BlockPos place = course.sites.on() ? course.memory.sunkPlace(level) : null;
+        if (place == null) return false;
+        var owner = course.w.owner;
+        if (!(stairs != null && stairs.stillBy()) && !(deep(level) && Math.hypot(place.getX() - owner.getX(), place.getZ() - owner.getZ()) <= NEAR_PLACE)) return false;
+        return descend(level, place) == null;
+    }
+
+    /** Far under the ground of his column. */
+    private boolean deep(ServerLevel level) {
+        BlockPos at = course.w.owner.blockPosition();
+        return level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, at.getX(), at.getZ()) - at.getY() > DEEP;
+    }
+
     /** Over the place an eye showed: the stairs down begin. Null, or what to add to «Крепость под нами» when they cannot. */
     private String descend(ServerLevel level, BlockPos place) {
         var w = course.w;
@@ -93,17 +114,19 @@ final class CompanionStronghold {
         if (!CompanionStairsDown.canDig(w)) return " Спуск копать нечем: дай каменную кирку и скажи «веди к крепости».";
         cutThrough = false; fails = 0;
         if (stairs != null && stairs.stillBy()) { stage(level, Stage.DIG); return null; }
-        var from = CompanionShaftPlan.chooseEntrance(level, w.owner.blockPosition(), ENTRANCE);
+        boolean under = deep(level);
+        var from = under ? new CompanionShaftPlan.Entrance(CompanionExpeditionRecord.standingCell(level, w.owner), w.owner.getDirection())
+                : CompanionShaftPlan.chooseEntrance(level, w.owner.blockPosition(), ENTRANCE);
         if (from == null) return " Копать тут негде: кругом вода или постройки. Отойдём на сушу — скажи «веди к крепости», спущусь оттуда.";
-        BlockPos best = null;
-        for (Room room : rooms) {
-            BlockPos floor = room.stairs ? null : middle(level, room);
-            if (floor != null && floor.getY() < from.feet().getY() && (best == null || way(from.feet(), floor) < way(from.feet(), best))) best = floor;
-        }
+        // The nearest hall first, and only as many looked over as it takes: a stronghold has a hundred, too many to look over in one tick.
+        BlockPos feet = from.feet(), best = rooms.stream().filter(room -> !room.stairs && room.box.minY() + 1 < feet.getY())
+                .sorted(Comparator.comparingInt((Room room) -> way(feet, room.box.getCenter().atY(room.box.minY() + 1))))
+                .map(room -> middle(level, room)).filter(floor -> floor != null && floor.getY() < feet.getY()).findFirst().orElse(null);
         if (best == null) return "";
         entrance = from.feet(); way = from.direction(); goal = best; stairs = null;
         stage(level, Stage.ENTRANCE);
-        course.say("Око ушло в землю: крепость прямо под нами. Копаю к ней ступени вниз и веду товарища за собой.", "Крепость под нами. Копаю ступени вниз, иди за мной.");
+        if (under) w.owner.workStatus("Копаю дальше вниз, к крепости.");
+        else course.say("Око ушло в землю: крепость прямо под нами. Копаю к ней ступени вниз и веду товарища за собой.", "Крепость под нами. Копаю ступени вниз, иди за мной.");
         return null;
     }
 
@@ -165,17 +188,17 @@ final class CompanionStronghold {
         Room last = rooms.stream().filter(Room::portal).findFirst().orElseThrow();
         if (waits(level, last)) return;
         if (to != null) {
-            var step = w.route.legs(to, 1.5);
+            var step = w.route.legs(to, last.box.isInside(to) ? .7 : 1.5);
             if (step == CompanionTravel.Step.WALKING) return;
             w.route.legsEnd(step == CompanionTravel.Step.NEAR);
             to = null; halls = null;
             if (step == CompanionTravel.Step.FAILED && ++fails > FAILS) { through(level, last); return; }
-            if (last.box.isInside(owner.blockPosition())) w.finish(true, "Пришли: вот комната портала Края. Скажи «вставь очи» — вставлю, что есть.");
+            if (last.box.inflatedBy(-2).isInside(owner.blockPosition())) arrived();
             return;
         }
         if (!owner.onGround() && !owner.isInWater()) return;
         if (halls == null) { halls = halls(owner.blockPosition(), last); asked = halls.size() - 1; floors = null; }
-        if (floors == null) floors = floors(level, halls.get(asked));
+        if (floors == null) floors = halls.get(asked) == last ? deepIn(level, last) : floors(level, halls.get(asked));
         var reach = floors.isEmpty() ? null : w.route.cells(floors, 1);
         if (reach != null && reach.busy()) return;
         if (reach != null && reach.found()) { to = reach.path().getTarget(); return; }
@@ -184,9 +207,13 @@ final class CompanionStronghold {
         if (asked > 1) asked = (asked + 1) / 2; else through(level, last);
     }
 
+    private void arrived() { course.w.finish(true, "Пришли: вот комната портала Края. Скажи «вставь очи» — вставлю, что есть."); }
+
     /** No way along the halls (a cave has cut them, a door of iron): stairs through the rock to the room itself, once. */
     private void through(ServerLevel level, Room last) {
         var w = course.w;
+        // Inside its walls already, with no way farther in (by the spawner, at the lava): that is the room.
+        if (last.box.inflatedBy(-1).isInside(w.owner.blockPosition())) { arrived(); return; }
         BlockPos from = CompanionExpeditionRecord.standingCell(level, w.owner), floor = middle(level, last);
         if (cutThrough || floor == null || floor.getY() > from.getY() || !CompanionStairsDown.canDig(w)) {
             int far = (int) Math.round(Math.sqrt(from.distSqr(last.box.getCenter())));
@@ -210,6 +237,8 @@ final class CompanionStronghold {
             waiting = now; to = null; halls = null; course.w.route.stop(); owner.travel().reset();
             course.say("Я уже внизу, в крепости Края, а товарищ отстал. Стою и жду его: пусть спускается по моим ступеням.", "Я в крепости, спускайся по ступеням. Жду.");
         }
+        // Waiting for him is no «стоял без продвижения» to the work's watch.
+        course.w.stallTicks = 0;
         owner.getLookControl().setLookAt(player, 30, 30);
         if (now - waiting > WAIT_TICKS) course.w.finish(false, "Ты так и не спустился, дальше без тебя не пойду.");
         return true;
@@ -231,6 +260,13 @@ final class CompanionStronghold {
         int dx = Math.max(0, Math.max(box.minX() - from.getX(), from.getX() - box.maxX())), dy = Math.max(0, Math.max(box.minY() - from.getY(), from.getY() - box.maxY())),
                 dz = Math.max(0, Math.max(box.minZ() - from.getZ(), from.getZ() - box.maxZ()));
         return Math.sqrt(dx * dx + dy * dy + dz * dz);
+    }
+
+    /** Where one stands well inside a room, past the doorway the player comes in by; anywhere in it when there is no such floor. */
+    private static Set<BlockPos> deepIn(ServerLevel level, Room room) {
+        Set<BlockPos> all = floors(level, room), deep = new HashSet<>(all);
+        deep.removeIf(pos -> !room.box.inflatedBy(-2).isInside(pos.getX(), room.box.getCenter().getY(), pos.getZ()));
+        return deep.isEmpty() ? all : deep;
     }
 
     /** Where one stands in a room, none by lava. */

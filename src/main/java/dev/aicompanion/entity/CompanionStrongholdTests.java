@@ -44,6 +44,157 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /** «Стой» on the stairs and again in the halls: «продолжай» goes on from there, no eye thrown anew. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void stoppedOnTheStairsAndInTheHallsHeGoesOn(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        long[] id = {lead(h, c, "stronghold")};
+        int[] stage = {0};
+        h.onEachTick(() -> {
+            int y = at(h, c).getY();
+            boolean hall = y == FLOOR + 1 && at(h, c).getX() > 30;
+            if (stage[0] == 0 && y <= TOP - 8 || stage[0] == 2 && hall) {
+                CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+                h.assertTrue(!c.isWorking(), "Still working after «стой»");
+                stage[0]++;
+            } else if (stage[0] == 1 || stage[0] == 3) {
+                var back = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+                h.assertTrue(back.success(), "«Продолжай» at stage " + stage[0] + ": " + back.message() + " at " + at(h, c).toShortString());
+                id[0] = c.activeWorkId();
+                stage[0]++;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stage[0] == 4, "Not stopped twice yet: " + stage[0]);
+            arrived(h, c, id[0]);
+        });
+    }
+
+    /** The world saved and loaded with him half way down and no eye left: the same order goes on from there. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void reloadedOnTheStairsHeGoesOnWithoutAnEye(GameTestHelper h) {
+        CompanionEntity[] c = {ready(h, 1)};
+        long[] id = {lead(h, c[0], "stronghold")};
+        boolean[] reloaded = {false};
+        h.onEachTick(() -> {
+            if (reloaded[0] || at(h, c[0]).getY() > TOP - 8) return;
+            reloaded[0] = true;
+            var tag = c[0].saveWithoutId(new net.minecraft.nbt.CompoundTag());
+            var player = owner(h, c[0]);
+            c[0].discard();
+            var next = AICompanionMod.COMPANION.get().create(h.getLevel());
+            next.load(tag);
+            h.getLevel().addFreshEntity(next);
+            player.getPersistentData().putUUID("aicompanion:canonical_companion", next.getUUID());
+            next.work.course.under.place = c[0].work.course.under.place;
+            next.work.course.under.arena = c[0].work.course.under.arena;
+            c[0] = next;
+            var again = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+            h.assertTrue(again.success(), "Not accepted after the load: " + again.message() + " at " + at(h, next).toShortString());
+            id[0] = next.activeWorkId();
+            h.onEachTick(() -> player.teleportTo(next.getX(), next.getY(), next.getZ()));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(reloaded[0], "Not loaded anew yet");
+            arrived(h, c[0], id[0]);
+        });
+    }
+
+    /** Pockets of lava and water in the rock, a cave under him and gravel: unhurt all the way down. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void lavaWaterACaveAndGravelOnTheWayDownDoNotHurtHim(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+        for (int x = X0 + 2; x < X1 - 2; x++) for (int z = Z0 + 2; z < Z1 - 2; z++) {
+            if (x % 6 == 2 && z % 5 == 1) set(h, x, 25, z, Blocks.LAVA);
+            if (x % 6 == 5 && z % 5 == 3) set(h, x, 20, z, Blocks.WATER);
+            if (x % 4 == 1 && z % 3 == 0) set(h, x, 15, z, Blocks.GRAVEL);
+        }
+        for (int x = 25; x <= 31; x++) for (int z = LINE - 3; z <= LINE + 3; z++) for (int y = 14; y <= 22; y++) set(h, x, y, z, Blocks.AIR);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** A player's cellar under his feet: round it, not a block of it gone. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void aCellarOfThePlayersOnTheWayIsLeftWhole(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        java.util.List<BlockPos> cellar = new java.util.ArrayList<>();
+        for (int x = 24; x <= 32; x++) for (int z = LINE - 4; z <= LINE + 4; z++) for (int y = 18; y <= 23; y++) {
+            boolean wall = x == 24 || x == 32 || z == LINE - 4 || z == LINE + 4 || y == 18 || y == 23;
+            set(h, x, y, z, wall ? Blocks.OAK_PLANKS : Blocks.AIR);
+            if (wall) cellar.add(h.absolutePos(new BlockPos(x, y, z)));
+        }
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            for (BlockPos pos : cellar) h.assertTrue(h.getLevel().getBlockState(pos).is(Blocks.OAK_PLANKS), "Cut into the player's cellar at " + h.relativePos(pos).toShortString());
+        });
+    }
+
+    /** The player stays on the hill: in the halls he waits for him, then ends the walk, and never takes the portal's room alone. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void thePlayerLeftOnTheHillIsWaitedFor(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        var accepted = CompanionEvents.executeAction(owner(h, c), "walk_heading", "stronghold", 0);
+        h.assertTrue(accepted.success(), "Not accepted: " + accepted.message());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("не спустился"), result.message() + " at " + at(h, c));
+        });
+    }
+
+    /** Down the stairs he cut he walks back up to the player as they are: not a block more cut. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void theStairsHeCutAreWalkedBackUp(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        BlockPos top = owner(h, c).blockPosition();
+        long id = lead(h, c, "stronghold");
+        boolean[] back = {false};
+        int[] stone = {0};
+        h.onEachTick(() -> {
+            if (back[0] || c.workResult(id) == null) return;
+            back[0] = true;
+            stone[0] = stone(h);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(back[0], "Not down yet");
+            var player = owner(h, c);
+            player.teleportTo(top.getX() + .5, top.getY(), top.getZ() + .5);
+            h.assertTrue(c.distanceTo(player) < 5, "Not back up: " + at(h, c).toShortString());
+            h.assertTrue(stone(h) == stone[0], "Cut " + (stone[0] - stone(h)) + " more blocks on the way up");
+        });
+    }
+
+    private static int stone(GameTestHelper h) {
+        int n = 0;
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = 1; y <= TOP; y++)
+            if (h.getLevel().getBlockState(h.absolutePos(new BlockPos(x, y, z))).is(Blocks.STONE)) n++;
+        return n;
+    }
+
+    private static void set(GameTestHelper h, int x, int y, int z, Block block) {
+        h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z)), block.defaultBlockState(), Block.UPDATE_CLIENTS);
+    }
+
+    private static CompanionEntity ready(GameTestHelper h, int eyes) {
+        CompanionEntity c = hill(h);
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, eyes));
+        c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(2, new ItemStack(Items.STONE_PICKAXE));
+        c.work.course.under.place = h.absolutePos(new BlockPos(24, 0, LINE));
+        c.work.course.under.arena = rooms(h);
+        return c;
+    }
+
+    private static void arrived(GameTestHelper h, CompanionEntity c, long id) {
+        CompanionActionResult result = finished(h, c, id);
+        h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
+        h.assertTrue(at(h, c).getX() >= 48 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString() + " said " + result.message() + " alive " + c.isAlive() + " tick " + h.getTick());
+        h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt on the way: " + c.getHealth());
+    }
+
     /** Two rooms of stone brick, a hall between them: {x from, x to}. The second is the portal's. */
     private static List<CompanionStronghold.Room> rooms(GameTestHelper h) {
         return List.of(room(h, 18, 30, false), room(h, 31, 45, false), room(h, 46, 60, true));

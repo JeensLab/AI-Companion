@@ -256,7 +256,7 @@ public final class CompanionCourse {
     private CompanionActionResult beginEye() {
         if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу.");
         // In it already: to the portal's room on foot, no eye thrown («брось око» there led back to where it begins).
-        if (under.inside(level)) { goal = w.owner.blockPosition(); heading = null; target = null; return null; }
+        if (under.inside(level) || under.goOn(level)) { goal = w.owner.blockPosition(); heading = null; target = null; return null; }
         // The Nether and the End have no stronghold: the game's search finds none there, and a player's eye does not fly either.
         // Asked first: «веди к крепости» in the Nether is answered about the place, not about his bag.
         BlockPos found = under.place != null ? under.place : stronghold.apply(level, w.owner.blockPosition());
@@ -563,6 +563,13 @@ public final class CompanionCourse {
         for (Closed earlier : closedWays)
             if (now - earlier.time <= REMEMBER_TICKS && earlier.what.equals("большая вода") && item.equals(earlier.item)
                     && (near(earlier, w.owner) || near(earlier, w.owner.getOwnerPlayer()))) return earlier;
+        return null;
+    }
+
+    /** The order wide water closed here lately, as he or his player still stand by it; null when none. */
+    String waterStop(ServerLevel level) {
+        for (Closed earlier : closedWays.reversed())
+            if (level.getGameTime() - earlier.time <= REMEMBER_TICKS && earlier.what.equals("большая вода") && (near(earlier, w.owner) || near(earlier, w.owner.getOwnerPlayer()))) return earlier.item;
         return null;
     }
 
