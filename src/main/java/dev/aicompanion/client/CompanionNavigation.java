@@ -17,7 +17,6 @@ final class CompanionNavigation {
         String[] labels = selected.equals("Инвентарь") ? new String[]{"Задачи", "Чат"}
                 : new String[]{"Задачи", "Чат", "Инвентарь", "Настройки"};
         int tabWidth = (width - (labels.length - 1) * 3) / labels.length;
-        boolean inventoryReady = inventoryReady();
         for (int i = 0; i < labels.length; i++) {
             String label = labels[i];
             Button button = Button.builder(Component.literal(label), b -> {
@@ -28,13 +27,21 @@ final class CompanionNavigation {
                     case "Настройки" -> show(new CompanionSettingsScreen(parent instanceof CompanionInventoryScreen ? new CompanionTasksScreen() : parent));
                 }
             }).bounds(x + i * (tabWidth + 3), y, tabWidth, 20).build();
-            button.active = !label.equals(selected) && (!label.equals("Инвентарь") || inventoryReady);
-            // A disabled button explains itself on hover instead of a click that silently does nothing.
-            if (label.equals("Инвентарь") && !inventoryReady) {
-                button.setTooltip(Tooltip.create(Component.literal("Подойди к Олегу ближе чем на 8 блоков")));
-            }
+            button.active = !label.equals(selected);
+            if (label.equals("Инвентарь")) refreshInventoryTab(button);
             add.accept(button);
         }
+    }
+
+    /** For a window that stays open while he walks up or away. */
+    static void refreshInventoryTab(Screen screen) {
+        for (var child : screen.children()) if (child instanceof Button tab && tab.getMessage().getString().equals("Инвентарь")) refreshInventoryTab(tab);
+    }
+
+    private static void refreshInventoryTab(Button tab) {
+        tab.active = inventoryReady();
+        // A disabled button explains itself on hover instead of a click that silently does nothing.
+        tab.setTooltip(tab.active ? null : Tooltip.create(Component.literal("Подойди к Олегу ближе чем на 8 блоков")));
     }
 
     /**

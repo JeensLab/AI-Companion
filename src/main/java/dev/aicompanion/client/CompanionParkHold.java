@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionFurnaceBatches.Summary;
 import dev.aicompanion.entity.CompanionGame;
 import dev.aicompanion.entity.CompanionOre;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -29,8 +30,9 @@ public final class CompanionParkHold {
         public Parked(String input, String output) { this(input, output, false, 0); }
     }
 
-    private static final Set<String> ITEM_BOUND = Set.of("give_items", "store_items", "craft_item", "verify_item", "obtain_item", "place_block");
-    private static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item");
+    private static final Set<String> ITEM_BOUND = Set.of("give_items", "store_items", "craft_item", "verify_item", "obtain_item", "place_block", CompanionSampleOrder.ACTION);
+    /** Steps that may craft the item, so they wait for a product its recipe takes too. */
+    static final Set<String> RECIPE_BOUND = Set.of("craft_item", "obtain_item", CompanionSampleOrder.ACTION);
     /** Steps that take or check exactly their count of an item. */
     private static final Set<String> COUNTED = Set.of("give_items", "verify_item");
     private static final Set<String> GENERIC = Set.of("", "all", "resources");
@@ -41,6 +43,15 @@ public final class CompanionParkHold {
     private static final int MAX_RECIPE_ITEMS = 64;
     private static final Function<String, Set<String>> NO_INGREDIENTS = item -> Set.of();
     private CompanionParkHold() { }
+
+    /**
+     * His batches that can hold a request. An orphan is nobody's business here. A furnace in another dimension holds nothing either:
+     * he cannot get to it, and the wait would have no end.
+     */
+    public static List<Parked> of(Collection<Summary> batches) {
+        return batches.stream().filter(batch -> !batch.orphan() && batch.here())
+                .map(batch -> new Parked(batch.input(), batch.output(), batch.further(), batch.inBag())).toList();
+    }
 
     public static boolean held(List<PlannedAction> steps, Collection<Parked> parked) { return held(steps, parked, NO_INGREDIENTS); }
 
@@ -83,6 +94,8 @@ public final class CompanionParkHold {
                  // Actions that never need a furnace product, so they do not wait for a parked batch: a place to walk to or a word
                  // to save, a crop taken by hand, a grindstone or a composter, a rod cast, the goal bookkeeping.
                  "harvest_crops", "farm_crops", "use_bone_meal", "pick_up", "break_block", "build_pen", "breed_animals", "scout_traders", "trade_items", "pursue_goal", "autonomy",
+                 // The block or the place the player has pointed at, a bucket of water.
+                 CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "fill_bucket",
                  "goal_status", "goal_cancel", "goal_defer", "goal_resume",
                  "repair_item", "disenchant_item", "compost_items", "go_to_place", "remember_place", "fish", "sleep", "eat_food",
                  "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",

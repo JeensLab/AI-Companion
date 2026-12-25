@@ -79,7 +79,7 @@ final class CompanionHouseSite {
                 BlockPos pos = owner.blockPosition().offset(dx, dy, dz);
                 boolean reserved = pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width && pos.getZ() >= base.getZ() - 1 && pos.getZ() <= base.getZ() + depth;
                 if (reserved || Math.abs(dy) == 2 && !CompanionPlacement.inReach(owner, pos, dy) || !replaceable(level, pos) || !level.hasChunkAt(pos.below())) continue;
-                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))
+                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos)) && occupant(level, pos, pos) == null
                         && (Math.abs(dy) != 2 || CompanionPlacement.lineClear(level, owner, pos))) return pos;
             }
         return null;

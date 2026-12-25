@@ -305,7 +305,8 @@ final class CompanionFurnaces {
             return;
         }
         int unloaded = (int) w.lots.stream().filter(other -> !other.loaded).count();
-        int amount = Math.min(Math.min((remaining + unloaded - 1) / unloaded, 64), Math.min(outputRoom(oven), carried));
+        // No more than the slot holds of it: horse armour goes in one by one, and the second of two would vanish in setItem.
+        int amount = Math.min(Math.min((remaining + unloaded - 1) / unloaded, w.smelt.input().getDefaultMaxStackSize()), Math.min(outputRoom(oven), carried));
         ItemStack fuelSlot = oven.getItem(1);
         int need = amount * w.smelt.cookTicks() - fuelSlot.getCount() * CompanionSmelting.burnTicks(fuelSlot);
         planksForFuel(need);
