@@ -37,6 +37,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * «Победи дракона» past what he can alone: the bow and the arrows are made before the portal, the eyes of what is in the two bags,
@@ -48,6 +49,9 @@ import java.util.UUID;
 public final class CompanionDragonGoalTests {
     private static final String TOGETHER = "TOGETHER", BATCH = "dragon_goal";
     private static final EquipmentSlot[] ARMOR_SLOTS = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+
+    /** Each scene in the Nether has a box of its own there: copies of it run side by side. */
+    private static final AtomicInteger BOXES = new AtomicInteger();
 
     @AfterBatch(batch = BATCH) public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
@@ -120,7 +124,7 @@ public final class CompanionDragonGoalTests {
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
     public static void inTheNetherTheTripIsDoneAndHeTakesTheRods(GameTestHelper h) {
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
-        BlockPos base = new BlockPos(4032, 150, 3104);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
         box(nether, base);
         Scene[] made = {null};
         int[] step = {0};
