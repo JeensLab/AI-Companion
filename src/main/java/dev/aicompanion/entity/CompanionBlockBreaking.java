@@ -3,7 +3,9 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -20,7 +22,22 @@ final class CompanionBlockBreaking {
     private int ticks;
     private long lastTick = Long.MIN_VALUE;
     private int abandoned;
-    CompanionBlockBreaking(CompanionEntity owner) { this.owner = owner; }
+    /** The block over his head broken for air (CompanionBreath). */
+    private final boolean forAir;
+    CompanionBlockBreaking(CompanionEntity owner) { this(owner, false); }
+    CompanionBlockBreaking(CompanionEntity owner, boolean forAir) { this.owner = owner; this.forAir = forAir; }
+
+    /**
+     * Like a player (Player#getDigSpeed): eyes under water, the attribute's fifth (Aqua Affinity makes it whole), afloat a fifth again.
+     * ponytail: afloat with the eyes out is not slowed: the float bobs him at a bank a player would stand at. Nor is the cut for air:
+     * afloat under a ceiling it would outlast his breath and drown him where he got out before.
+     */
+    private float water() {
+        if (forAir || !owner.isEyeInFluid(FluidTags.WATER)) return 1;
+        float speed = (float) owner.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
+        // Bobbed a little off a floor by the float is standing: a player there does not rise.
+        return owner.onGround() || !owner.level().noCollision(owner, owner.getBoundingBox().move(0, -.5, 0)) ? speed : speed / 5;
+    }
     String diagnosticState() { return "target=" + target + ",ticks=" + ticks + ",block=" + state; }
 
     boolean tick(ServerLevel level, BlockPos pos) {
@@ -39,7 +56,7 @@ final class CompanionBlockBreaking {
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, dx * dx + dz * dz < .25 ? 0 : TURN, PITCH);
         if (lastTick == level.getGameTime()) return false;
         lastTick = level.getGameTime();
-        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos));
+        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos)) * water();
         float divisor = !current.requiresCorrectToolForDrops() || hand.isCorrectToolForDrops(current) ? 30 : 100;
         int duration = Math.max(1, (int)Math.ceil(hardness * divisor / speed));
         ticks++;

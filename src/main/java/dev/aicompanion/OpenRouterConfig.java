@@ -302,6 +302,11 @@ public final class OpenRouterConfig {
             .comment("Catch a hurtful fall the water bucket cannot (the Nether, no bucket) in a boat from his bag, then break it and take it back. Off: he takes the fall.")
             .translation("config.aicompanion.boat_clutch")
             .define("boatClutch", true);
+    /** Whether stone, ore, sand and clay under water are dived for and dug. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DIVE_DIG = BUILDER
+            .comment("Dive for stone, ore, sand, gravel and clay on the bed of water and dig them there, coming up to breathe. Off: what lies deep under water is left.")
+            .translation("config.aicompanion.dive_dig")
+            .define("diveDig", true);
     /** Whether a fire on him is put out by himself: his water bucket, else water or rain nearby. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SELF_EXTINGUISH = BUILDER
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")

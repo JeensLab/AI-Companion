@@ -354,7 +354,7 @@ public final class CompanionSwimTests {
 
     /**
      * The foot of a low fall (water over a lip a block up, falling water to his neck, the shaft shut above), a niche beside it and ore
-     * in the wall at the height of his head, with a wooden pickaxe: a swing of 68 ticks. A swing that goes on is not treading water,
+     * in the wall at the height of his head, his eyes under water, with a stone pickaxe: a swing of 170 ticks. A swing that goes on is not treading water,
      * and he is not taken off it: taken to the niche at tick 60, he had no stand for the ore from there and the order ended with nothing.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
@@ -367,7 +367,8 @@ public final class CompanionSwimTests {
         h.setBlock(ore, Blocks.DEEPSLATE_COAL_ORE);
         still(h);
         CompanionEntity oleg = spawn(h, 12, 1, 16);
-        oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_PICKAXE));
+        // Not a wooden one: five times slower under water, its 340 ticks are longer than a breath.
+        oleg.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(oleg.startWork("mine_ore", "coal", 1).success(), "The order was not accepted");
         long[] taken = {-1};
         h.onEachTick(() -> { if (taken[0] < 0 && h.getBlockState(ore).is(Blocks.DEEPSLATE_COAL_ORE) && leaving(oleg)) taken[0] = h.getTick(); });

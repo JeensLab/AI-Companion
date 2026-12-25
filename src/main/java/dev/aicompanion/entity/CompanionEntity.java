@@ -595,7 +595,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
-                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO).add(Attributes.SUBMERGED_MINING_SPEED)
                 .build());
     }
 
