@@ -73,7 +73,7 @@ public final class CompanionPicking {
     /** Open cells a hollow is marked up to: more is no hollow but the open ground or a cave system, and only the face's cells are. */
     static final int HOLLOW = 2048;
 
-    private final CompanionWork w;
+    private final CompanionWork w; private final java.util.function.Consumer<CompanionActionResult> over;
     /** The work is made before it knows its owner: taken at the order. */
     private CompanionEntity c;
     private Item item;
@@ -111,7 +111,7 @@ public final class CompanionPicking {
     /** Blocks left alone this order, for the report: lava stands beside them (source or running, any of the six sides). */
     private final Set<BlockPos> lavaKept = new HashSet<>();
 
-    CompanionPicking(CompanionWork w) { this.w = w; }
+    CompanionPicking(CompanionWork w, java.util.function.Consumer<CompanionActionResult> over) { this.w = w; this.over = over; }
     /** gather_block: {@code count} more of the item in his bag. Null when the work may start, else why not. */
     CompanionActionResult begin(String id, int count) {
         c = w.owner;
@@ -665,7 +665,7 @@ public final class CompanionPicking {
             String rest = passed.isEmpty() ? "больше рядом нет" : "до остального не добрался";
             String lava = lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.";
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
-            if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
+            if (got > 0) { release(); over.accept(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
             // The stone's ask in one line short enough to be spoken whole with the longest name (CompanionDialogue).
             if (stone) end(false, (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
                     : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру.");
@@ -674,7 +674,7 @@ public final class CompanionPicking {
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
                 // digs that soil first (the plan made from where he stood could not see the way to the stair). A blocked end would
                 // give the order up on the spot (the stair he cannot climb, 18.11).
-                if (!passed.isEmpty() && soilAbout(level)) { release(); w.finish(CompanionActionResult.failed(why)); return; }
+                if (!passed.isEmpty() && soilAbout(level)) { release(); over.accept(CompanionActionResult.failed(why)); return; }
                 end(false, why);
             }
             return;
@@ -685,7 +685,7 @@ public final class CompanionPicking {
         if (shorn && w.items.countCarried(Items.SHEARS) == 0) {
             if (due > got) { collect(level, got); return; }
             // His shears wore out on the way: obtain_item plans the rest again, new shears first.
-            if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", ножницы сломались.")); return; }
+            if (got > 0) { release(); over.accept(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", ножницы сломались.")); return; }
             end(false, "Ножниц нет: срезать «" + name() + "» нечем.");
             return;
         }
@@ -795,6 +795,6 @@ public final class CompanionPicking {
     /** A failure ends obtain_item at once with what he says (BLOCKED): planned again, the same ground was looked over twice more. */
     private void end(boolean success, String message) {
         release();
-        w.finish(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message));
+        over.accept(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message));
     }
 }

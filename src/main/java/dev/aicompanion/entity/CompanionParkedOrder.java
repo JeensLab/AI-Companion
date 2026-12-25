@@ -30,6 +30,8 @@ final class CompanionParkedOrder {
 
     private static final Set<String> ACTIONS = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_wood", "mine_ore");
     private static final int MAX_REMAINING = 64;
+    /** The way he leads: put aside it waits for «продолжай» and never goes on by itself, the player may have called him to himself. */
+    private static final String WAY = "walk_heading";
     /** Ticks after the park before he resumes: the urgent order that caused it is on its way to the server (up to a second in play) and must find him free of the dig. */
     private static final int PARK_GRACE_TICKS = 60;
     /** Ticks before the orders in line are told as put aside: the rest of the plan before them comes up to a second later (its next poll). */
@@ -70,13 +72,14 @@ final class CompanionParkedOrder {
         if (!enabled || !work.isActive() || owner.errand.away() || owner.goals.ownsWork(owner.activeWorkId()) || owner.autonomy.running()) return false;
         Parked rest = restOf(work, forPlan);
         if (rest == null) return false;
-        String line = "Отложил " + work.jobName() + " — вернусь после.";
+        boolean way = rest.action().equals(WAY);
+        String line = "Отложил " + work.jobName() + (way ? ". Скажи «продолжай» — поведу дальше." : " — вернусь после.");
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
         work.completedId = work.taskId;
         work.completedResult = CompanionActionResult.cancelled(line);
         owner.noteDeed(line, false);
         parked = rest;
-        this.forPlan = forPlan;
+        this.forPlan = forPlan || way;
         parkedAt = owner.level().getGameTime();
         owner.gathering.stopGathering();
         if (!forPlan) owner.autonomySay(line);
@@ -107,7 +110,8 @@ final class CompanionParkedOrder {
             case WOOD -> rest("gather_wood", work.requestedItem, digging ? owner.logsRemaining : 0, location);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
                     digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location);
-            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, SLEEP -> null;
+            case COURSE -> forPlan || work.activePet != null ? null : new Parked(WAY, work.course.order(), work.course.blocksLeft(), location, dimension(), 0, 0, 0);
+            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, SLEEP -> null;
         };
     }
 
@@ -176,7 +180,8 @@ final class CompanionParkedOrder {
         Parked rest = parked;
         parked = null;
         int left = leftOf(rest);
-        if (left < 1 && !rest.all()) {
+        boolean way = rest.action().equals(WAY);
+        if (left < 1 && !rest.all() && !way) {
             String line = "Отложенную " + name(rest, false) + " уже не нужно: остаток подобрал по дороге.";
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
@@ -189,7 +194,7 @@ final class CompanionParkedOrder {
             return result;
         }
         resumedTask = owner.activeWorkId();
-        String line = "Возвращаюсь к " + name(rest, true) + (rest.all() ? "." : ", осталось " + left + ".");
+        String line = way ? "Веду дальше " + CompanionCourse.where(rest.item()) + "." : "Возвращаюсь к " + name(rest, true) + (rest.all() ? "." : ", осталось " + left + ".");
         owner.autonomySay(line, false);
         return CompanionActionResult.accepted(line);
     }

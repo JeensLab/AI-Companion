@@ -1,0 +1,194 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.AICompanionMod;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+
+/**
+ * «Веди к адской крепости» over a sea of lava with no way round (ticket 261): a bridge of his own blocks, laid crouching, one before him at
+ * a time, as a player lays it (CompanionCrossing, CompanionBridge). The sea lies from side to side of the arena at x 40, he comes from x 20.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionLavaSeaTests {
+    private static final int START_X = 20, LINE = 64, SHORE = 40;
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1600)
+    public static void aSeaTwelveBlocksWideIsBridged(GameTestHelper h) { bridged(h, 12); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void aSeaThirtyBlocksWideIsBridged(GameTestHelper h) { bridged(h, 30); }
+
+    private static void bridged(GameTestHelper h, int width) {
+        CompanionEntity c = arena(h, width);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        long id = lead(h, c);
+        watch(h, c, width);
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            h.assertTrue(laid(h, width) == width && c.work.items.countCarried(Items.COBBLESTONE) == 64 - width, "Laid " + laid(h, width) + ", left " + c.work.items.countCarried(Items.COBBLESTONE));
+            h.assertTrue(c.getPose() == Pose.STANDING, "Still crouching on the ground");
+        });
+    }
+
+    /** Five blocks for a sea of twelve: he digs what is short by the shore (here dirt, in the Nether netherrack), none of it from under the sea's edge, and goes over. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void whatIsShortForTheBridgeIsDugByTheShore(GameTestHelper h) {
+        CompanionEntity c = arena(h, 12);
+        for (int x = 26; x <= 33; x++) for (int z = LINE - 3; z <= LINE + 3; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.DIRT);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        long id = lead(h, c);
+        watch(h, c, 12);
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            h.assertTrue(laid(h, 12) == 12, "Laid " + laid(h, 12));
+            h.assertTrue(c.work.items.countCarried(Items.DIRT) <= 1, "Dug more than the bridge took: " + c.work.items.countCarried(Items.DIRT));
+        });
+    }
+
+    /** No blocks and nothing to dig: he stops at the shore and says how many are short, nothing laid. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void withNothingToLayOrDigHeSaysHowManyAreShort(GameTestHelper h) {
+        CompanionEntity c = arena(h, 12);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        long id = lead(h, c);
+        watch(h, c, 12);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("лава") && result.message().contains("на мост не хватает блоков: ещё 7"), result.message());
+            h.assertTrue(laid(h, 12) == 0, "Half a bridge: " + laid(h, 12));
+        });
+    }
+
+    /** «Стой» in the middle: he stands there, safe; «продолжай»: on from there over what he laid. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void toldToStopOnTheBridgeHeStandsAndGoesOnWhenTold(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        lead(h, c);
+        watch(h, c, 20);
+        BlockPos[] stood = {null};
+        long[] id = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 9, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> { CompanionEvents.executeAction(owner(h, c), "wait", "", 0); stood[0] = c.blockPosition(); })
+                .thenExecuteAfter(100, () -> {
+                    h.assertTrue(!c.isWorking() && c.blockPosition().distManhattan(stood[0]) <= 1, "Did not stay: " + c.blockPosition() + " " + c.getLastTaskResult());
+                    h.assertTrue(laid(h, 20) <= 11, "Laid on after «стой»: " + laid(h, 20));
+                    var on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 0);
+                    h.assertTrue(on.success() && c.isWorking(), "Did not go on: " + on.message());
+                    id[0] = c.activeWorkId();
+                }).thenWaitUntil(() -> { arrived(h, c, id[0]); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
+    }
+
+    /** A ghast over the sea: off the bridge, back to the shore; the sky clear again, on over the bridge. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aGhastDrivesHimOffTheBridgeTillItIsGone(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        long id = lead(h, c);
+        watch(h, c, 20);
+        Ghast[] ghast = {null};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 8, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, SHORE + 24, 10, LINE + 6); ghast[0].setNoAi(true); })
+                .thenWaitUntil(() -> h.assertTrue(x(h, c) < SHORE && c.isWorking(), "Still on the bridge: " + x(h, c)))
+                .thenExecute(() -> ghast[0].discard())
+                .thenWaitUntil(() -> { arrived(h, c, id); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
+    }
+
+    /** A rock with sheer sides eight high: he cuts stairs down inside it, no fall, none of his blocks spent. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void offARockWithSheerSidesHeCutsStairsDown(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        for (int x = START_X - 6; x <= START_X + 14; x++) for (int z = LINE - 8; z <= LINE + 8; z++) for (int y = 2; y <= 9; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        c.moveTo(c.getX(), c.getY() + 8, c.getZ());
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        long id = lead(h, c);
+        double[] top = {0};
+        h.onEachTick(() -> {
+            if (c.onGround()) top[0] = c.getY();
+            h.assertTrue(top[0] - c.getY() <= 1.5, "Fell off the rock: " + c.position());
+        });
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** No tick in the lava or on fire, one block of the bridge at a time, and laid crouching. */
+    private static void watch(GameTestHelper h, CompanionEntity c, int width) {
+        int[] before = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive() && !c.isInLava() && !c.isOnFire(), "Burns at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
+            int now = laid(h, width);
+            h.assertTrue(now - before[0] <= 1, "Laid at once: " + (now - before[0]));
+            h.assertTrue(now == before[0] || c.isCrouching(), "Laid standing up");
+            before[0] = now;
+        });
+    }
+
+    /** The blocks of his bridge: what lies on the straight way where there was lava. */
+    private static int laid(GameTestHelper h, int width) {
+        int n = 0;
+        for (int x = SHORE; x < SHORE + width; x++) for (int z = LINE - 12; z <= LINE + 12; z++) {
+            Block block = h.getBlockState(new BlockPos(x, 1, z)).getBlock();
+            if (block == Blocks.COBBLESTONE || block == Blocks.DIRT) n++;
+        }
+        return n;
+    }
+
+    private static double x(GameTestHelper h, CompanionEntity c) { return c.getX() - h.absolutePos(BlockPos.ZERO).getX(); }
+
+    private static void arrived(GameTestHelper h, CompanionEntity c, long id) {
+        CompanionActionResult result = finished(h, c, id);
+        h.assertTrue(result.success() && result.message().contains("Пришли") && result.message().contains("крепость"), result.message() + " at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
+        h.assertTrue(x(h, c) >= 80 && c.getHealth() == c.getMaxHealth(), "Not by the piece, or hurt: " + x(h, c) + ", " + c.getHealth());
+    }
+
+    /** A stone floor over bedrock with a bedrock border, the sea from side to side {@code width} blocks wide, the fortress past it. */
+    private static CompanionEntity arena(GameTestHelper h, int width) {
+        for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {
+            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            boolean border = x == 0 || x == 127 || z == 0 || z == 127;
+            h.setBlock(new BlockPos(x, 1, z), border ? Blocks.BEDROCK : x >= SHORE && x < SHORE + width ? Blocks.LAVA : Blocks.STONE);
+            if (border) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        }
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), START_X, 2, LINE);
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(START_X - 3, 2, LINE));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(60);
+        c.work.course.sites.arena = List.of(BoundingBox.fromCorners(h.absolutePos(new BlockPos(90, 2, LINE - 3)), h.absolutePos(new BlockPos(96, 9, LINE + 3))));
+        return c;
+    }
+
+    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
+
+    /** The order, with the player two blocks behind him all the way, on the bridge too. */
+    private static long lead(GameTestHelper h, CompanionEntity c) {
+        ServerPlayer player = owner(h, c);
+        var accepted = CompanionEvents.executeAction(player, "walk_heading", "fortress", 0);
+        h.assertTrue(accepted.success(), "Not accepted: " + accepted.message());
+        h.onEachTick(() -> player.teleportTo(c.getX() - 2, c.getY(), c.getZ()));
+        return c.activeWorkId();
+    }
+
+    private static CompanionActionResult finished(GameTestHelper h, CompanionEntity c, long id) {
+        CompanionActionResult result = c.workResult(id);
+        h.assertTrue(result != null && !c.isWorking(), "Still walking: " + c.getLastTaskResult() + " at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
+        return result;
+    }
+}

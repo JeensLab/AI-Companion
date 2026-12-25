@@ -402,9 +402,9 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.find_buildings")
             .define("findBuildings", true);
 
-    /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
+    /** Whether lava is bridged with his blocks: narrow on his way to the player or to work, a sea of it where he leads the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
-            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
+            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he digs them near by, or asks for a couple. Where he leads the player to a fortress or by compass in the Nether he bridges a sea of lava too. Off: lava is no way for him, as before.")
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
 

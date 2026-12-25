@@ -41,12 +41,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
         if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
             if (mob.tickCount % 20 == 0) prune(server.getGameTime());
-            if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path)) return;
+            if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path) || bridge.tick(this, c, server, path)) return;
         }
-        bridge();
         super.tick();
         jumps.tick(path);
         jumps.climb(path);
+        if (bridge.crouches()) bridge.slow(mob);
     }
 
     /**
@@ -80,42 +80,21 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         super.followThePath();
     }
 
-    /**
-     * At the edge of lava the route bridges (CompanionMoves.bridge: two nodes more than a block apart with lava under the cells between):
-     * a block from his bag into each of them, before he takes the next step, as a player lays them and walks on (CompanionLava.plug:
-     * the item used up, the swing, the sound). The walk over is the game's path following on the new floor.
-     */
-    private static final int BRIDGE_AGAIN = 40;
-    private long bridgedAt = -BRIDGE_AGAIN;
+    private final CompanionBridge bridge = new CompanionBridge();
 
-    private void bridge() {
-        if (path == null || path.isDone() || path.getNextNodeIndex() == 0 || !(mob instanceof CompanionEntity c)
-                || !(level instanceof net.minecraft.server.level.ServerLevel server)) return;
-        var from = path.getNode(path.getNextNodeIndex() - 1);
-        var to = path.getNextNode();
-        int dx = to.x - from.x, dz = to.z - from.z, width = Math.max(Math.abs(dx), Math.abs(dz));
-        if (width < 2 || from.y != to.y) return;
-        java.util.List<BlockPos> lava = new java.util.ArrayList<>(width - 1);
-        for (int i = 1; i < width; i++) {
-            BlockPos under = new BlockPos(from.x + Integer.signum(dx) * i, from.y - 1, from.z + Integer.signum(dz) * i);
-            if (CompanionLava.at(level, under)) lava.add(under);
-        }
-        if (lava.isEmpty()) return;
-        // Laid from the edge cell or the one before it (a node counts as reached short of its centre, and a run carries him on a
-        // quarter of a block a tick); by x and z only: on soul sand, a slab or a path the node is a block over the cell he is in.
-        if (Math.abs(mob.getX() - (from.x + .5)) > 1.5 || Math.abs(mob.getZ() - (from.z + .5)) > 1.5) return;
-        // A fight since the way was searched, or fewer blocks in his bag than lava (given to the player): not one block laid, and no
-        // step over the lava; the way is searched again.
-        // A bridge laid a moment ago: a search begun before it was laid (one still running goes on) may lead over the row beside it.
-        // Not a second one: searched again, the way goes over the first.
-        long now = level.getGameTime();
-        if (c.getTarget() != null || CompanionLava.plugsCarried(c) < lava.size() || now - bridgedAt < BRIDGE_AGAIN) { stop(); return; }
-        CompanionLava.plug(c, server, lava);
-        bridgedAt = now;
-        // His own bridge is one change, not the stream of them a running search is kept through: one begun before it was laid would
-        // still lead over the lava beside it (soul sand GameTest: the row next to the bridge, and a step into the lava).
-        searches.clear();
-        for (BlockPos cell : lava) if (CompanionLava.at(level, cell)) { stop(); return; }
+    /** He walks a bridge as he lays it, crouching (CompanionBridge). */
+    boolean bridging() { return bridge.crouches(); }
+
+    /**
+     * A block of his own bridge, laid by {@code lay}: the way he walks was searched for it and is not searched again. The searches going on
+     * are dropped, also the running ones: one begun before it was laid would lead over the lava beside it (soul sand GameTest: the row
+     * next to the bridge, and a step into the lava).
+     */
+    boolean layOwn(BlockPos pos, java.util.function.BooleanSupplier lay) {
+        if (!breakOwn(pos, lay)) return false;
+        changes++;
+        searches.clear(); explored.clear(); awaiting.clear();
+        return true;
     }
 
     /** Run up to a jump ahead: read by the stroke, which sets sprinting. */
@@ -144,7 +123,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /**
      * Every createPath variant ends here, so the game's goals (stroll, doors, the melee chase) walk our routes too; the game's own
      * search never runs. A search not done within this tick's share answers null: the goal asks again next tick.
-     * These callers (combat, stroll) change nothing in the world on their way: no bridge over lava (CompanionMoves.bridge).
+     * These callers (combat, stroll) change nothing in the world on their way: no bridge over lava (CompanionMoves.lay).
      */
     @Override protected Path createPath(Set<BlockPos> targets, int regionOffset, boolean offsetUpward, int accuracy, float followRange) {
         Path found = search(targets, accuracy, followRange, false, false);
@@ -234,7 +213,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             searches.values().removeIf(old -> old.state() != CompanionSearch.State.RUNNING);
             explored.clear();
         }
-        return super.shouldRecomputePath(pos);
+        // A way over a sea is searched by the crossing that walks it, not by this one, which would find none.
+        return !(path instanceof CompanionSearch.Found found && found.sea) && super.shouldRecomputePath(pos);
     }
 
     private BlockPos ownBreak;
@@ -282,7 +262,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private static final int KEEP = 40, STALE = 80;
     /** What a way may dig (CompanionMoves.dig): nothing; natural ground, stone and ore with a tool of his; or only what needs none. */
     private enum Dig { OFF, ALL, SOFT }
-    /** {@code plugs}: the blocks the way may lay into narrow lava (CompanionMoves.bridge); 0 for every way but the route's. */
+    /** {@code plugs}: the blocks the way may lay in a row into lava (CompanionMoves.lay); 0 for every way but the route's. */
     private record Key(Set<BlockPos> targets, int accuracy, float range, int plugs, Dig dig) {
         Key with(Dig other) { return new Key(targets, accuracy, range, plugs, other); }
     }
@@ -323,7 +303,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
     Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, false); }
 
-    /** The way of a route (to the player, to work): it may bridge narrow lava with blocks from his bag (CompanionMoves.bridge). */
+    /** The way of a route (to the player, to work): it may bridge narrow lava with blocks from his bag (CompanionMoves.lay). */
     Path searchBridging(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false, true); }
 
     private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges) {
@@ -342,6 +322,16 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      */
     /** A route's search (CompanionTravel): it may bridge narrow lava, as {@link #searchBridging}. */
     CompanionSearch advance(Set<BlockPos> targets, int accuracy, float range) { return advance(targets, accuracy, range, false, TICK_CELLS, true); }
+
+    /**
+     * This tick's share of the search for a leg of a way over a sea (CompanionCrossing): it lays as many blocks as it takes, digs with {@code stone}
+     * where his tools last, and may end on its own bridge. Twice the cells of another: of a bridge every cell of the sea about is one.
+     */
+    CompanionSearch cross(Set<BlockPos> targets, boolean stone) {
+        if (targets.isEmpty() || !canUpdatePath()) return null;
+        Dig dig = dig(true);
+        return step(new Key(Set.copyOf(targets), 1, followRange(1), CompanionMoves.SEA, dig == Dig.ALL && !stone ? Dig.SOFT : dig), false, TICK_CELLS, level.getGameTime(), 2 * budget);
+    }
 
     /** How long a walk that arrived waits for the search that digs, in how many ticks (counted over all goals together). */
     private static final int HOLD = 10, HOLD_EVERY = 50;
@@ -534,7 +524,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL);
         CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
-        if (search == null) own.done(); else search.budget = Math.min(search.budget, limit);
+        if (search == null) own.done(); else search.budget = limit;
         return search;
     }
 

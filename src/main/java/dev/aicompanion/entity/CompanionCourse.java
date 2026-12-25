@@ -159,6 +159,8 @@ public final class CompanionCourse {
     private int seenRound, seenWalk, seenWidth;
     /** The walk to a building of the world. */
     final CompanionSites sites = new CompanionSites(this);
+    /** Over the lava or the drop that closed the way. */
+    final CompanionCrossing crossing = new CompanionCrossing(this);
 
     CompanionCourse(CompanionWork w) { this.w = w; }
 
@@ -218,7 +220,7 @@ public final class CompanionCourse {
         this.item = item.trim().toLowerCase(Locale.ROOT);
         if (FORTRESS_HERE.equals(this.item)) this.item = w.owner.level().dimension() == net.minecraft.world.level.Level.NETHER ? CompanionSites.Site.FORTRESS.item : STRONGHOLD;
         String[] parts = this.item.split(":");
-        goal = null; shift = 0; seenAt = Double.NaN; sites.end();
+        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); crossing.reset();
         CompanionSites.Site site = CompanionSites.Site.of(this.item);
         if (site != null) return beginSite(site);
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
@@ -251,7 +253,11 @@ public final class CompanionCourse {
         return null;
     }
 
-    void cancel() { heading = null; point = villageApproach = null; goal = null; sites.end(); }
+    void cancel() { heading = null; point = villageApproach = null; goal = null; sites.end(); crossing.reset(); }
+
+    /** What «продолжай» after a «стой» takes up: the order as it was given, a counted walk by the blocks left of it. */
+    String order() { return item; }
+    int blocksLeft() { return blocks == 0 || goal != null ? 0 : Math.max(1, (int) Math.ceil(blocks - best)); }
 
     String jobName() { return sites.active() ? "путь " + sites.site.to : goal != null ? "путь к крепости Края" : heading == null ? "путь" : "путь на " + heading.name; }
 
@@ -420,9 +426,9 @@ public final class CompanionCourse {
                 w.route.stop(); w.finish(true, "Нашли " + (animal != null ? animal.many : TARGETS.get(target)) + ", вон там."); return;
             }
         }
-        if (owner.fighting()) { lastAdvance = now; return; }
+        if (crossing.driven(level) || owner.fighting()) { lastAdvance = now; return; }
         var player = owner.getOwnerPlayer();
-        if (player != null && player.level() == level && lags(player.getX(), player.getZ(), along)) {
+        if (player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {
             int behind = (int) Math.round(Math.hypot(player.getX() - owner.getX(), player.getZ() - owner.getZ()));
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;
@@ -439,6 +445,12 @@ public final class CompanionCourse {
             return;
         }
         if (waitingSince >= 0) { waitingSince = -1; owner.workStatus("Веду на " + heading.name + "."); }
+        if (crossing.on()) {
+            crossing.tick(level);
+            lastAdvance = now;
+            if (!crossing.on() && crossing.why() == null) { aside = failed = 0; closed = null; }
+            return;
+        }
         if (villageApproach != null) {
             var step = w.route.legs(villageApproach, 5);
             if (step == CompanionTravel.Step.NEAR) {
@@ -451,12 +463,12 @@ public final class CompanionCourse {
             }
             return;
         }
-        if (now - lastAdvance > STUCK_TICKS) { if (sites.active()) sites.closed(level); else closedWay(level, along); return; }
+        if (now - lastAdvance > STUCK_TICKS) { if (!crosses(level)) { if (sites.active()) sites.closed(level); else closedWay(level, along); } return; }
         if (point == null) {
             point = sites.active() ? sites.way(level) : nextPoint(level, along);
             if (point == null) {
-                if (sites.active()) { if (!sites.waits()) sites.closed(level); return; }
-                if (aside >= ASIDE.length) closedWay(level, along);
+                if (sites.active()) { if (!sites.waits() && !crosses(level)) sites.closed(level); return; }
+                if (aside >= ASIDE.length && !crosses(level)) closedWay(level, along);
                 return;
             }
         }
@@ -471,6 +483,24 @@ public final class CompanionCourse {
 
     /** How far along the line from the start a place is; on the way to a building, how near it (less than nothing). */
     private double along(double x, double z) { return sites.active() ? -sites.far(x, z) : (x - startX) * dirX + (z - startZ) * dirZ; }
+
+    double along() { return along(w.owner.getX(), w.owner.getZ()); }
+
+    /** Over what closed the way (CompanionCrossing): on the way to a building, and by compass in the Nether, whose lava has no way round. */
+    private boolean crosses(ServerLevel level) {
+        if (!sites.active() && (level.dimension() != net.minecraft.world.level.Level.NETHER || wideWater()) || !crossing.begin(level)) return false;
+        point = null;
+        return true;
+    }
+
+    /** How far the way still goes on: to the building, or of the blocks asked. */
+    double left() { return sites.active() ? line(sites.nearest()) : blocks > 0 ? blocks + PAST - along() : Double.MAX_VALUE; }
+
+    /** The column so far on from him along the way and aside of it, no farther than the way goes. */
+    BlockPos ahead(int at, int aside) {
+        double on = Math.min(at, left());
+        return sites.active() ? column(on, aside) : column(along() + on, shift + aside);
+    }
 
     /** The player is far and not ahead of him: he waits. */
     private boolean lags(double x, double z, double along) {
@@ -567,7 +597,7 @@ public final class CompanionCourse {
                 && (!level.getBlockState(below).getCollisionShape(level, below).isEmpty() || !level.getFluidState(below).isEmpty());
     }
 
-    private static boolean open(ServerLevel level, BlockPos at) {
+    static boolean open(ServerLevel level, BlockPos at) {
         return level.getBlockState(at).getCollisionShape(level, at).isEmpty() && level.getFluidState(at).isEmpty();
     }
 
@@ -601,7 +631,9 @@ public final class CompanionCourse {
             see(level, along);
             reason = "большая вода, " + (seenWidth > 0 ? "около " + seenWidth + " " + blocksWord(seenWidth) : "другого берега не видать") + ".";
         }
-        closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
+        // No blocks for the bridge is no way closed for good: with more of them the same order goes over.
+        if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();
+        else closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
                 water ? "большая вода" : closed != null && closed.startsWith("лава") ? "лава" : "нет прохода"));
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));

@@ -127,6 +127,29 @@ final class CompanionDigging {
         return new Dig(ticks, List.copyOf(hard));
     }
 
+    /**
+     * The price of a stair down into the cell (x, y, z) from the one a block over it beside: its two blocks and the one over them, which
+     * his head passes; null if he may not break one of them, or there is no floor that holds.
+     */
+    Dig stair(int x, int y, int z) {
+        Dig cell = column(x, y, z);
+        BlockPos top = new BlockPos(x, y + 2, z);
+        BlockState state = at(top);
+        if (cell == null || !floor(new BlockPos(x, y - 1, z))) return null;
+        if (open(state)) return cell;
+        float price = price(top, state);
+        if (price < 0 || !mayBreak(top, state, true) || at(top.above()).getBlock() instanceof FallingBlock) return null;
+        List<BlockState> hard = new ArrayList<>(cell.hard);
+        if (state.requiresCorrectToolForDrops()) hard.addFirst(state);
+        return new Dig(cell.ticks + price + EXTRA, List.copyOf(hard));
+    }
+
+    /** The rules asked anew for a cell of the walked way, in the world as it is by now. */
+    private Dig asked(net.minecraft.world.level.pathfinder.Node cell, boolean stair) {
+        columns.clear();
+        return stair ? stair(cell.x, cell.y, cell.z) : column(cell.x, cell.y, cell.z);
+    }
+
     private boolean floor(BlockPos pos) {
         BlockState state = at(pos);
         return state.isFaceSturdy(level, pos, Direction.UP) && state.getFluidState().isEmpty() && !state.is(Blocks.MAGMA_BLOCK)
@@ -324,12 +347,14 @@ final class CompanionDigging {
             if (dx * dx + dz * dz > 1.6 * 1.6 || Math.abs(c.getY() - next.y) > 1.5 || !c.onGround()) { reset(c); return false; }
             if (!allowed(c)) return refuse(nav, c, null);
             if (rules == null || of != path) { rules = new CompanionDigging(c, level, true); of = path; }
-            for (int up = 1; up >= 0; up--) {
+            // A stair down (CompanionMoves.dig): the block over the cell too, his head passes it on the step.
+            boolean down = path.getNextNodeIndex() > 0 && path.getNode(path.getNextNodeIndex() - 1).y > next.y;
+            for (int up = down ? 2 : 1; up >= 0; up--) {
                 BlockPos cell = new BlockPos(next.x, next.y + up, next.z);
                 BlockState state = level.getBlockState(cell);
                 if (open(state)) continue;
                 if (!cell.equals(swinging)) {
-                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
+                    if (rules.asked(next, down) == null) return refuse(nav, c, cell);
                     swinging = cell.immutable();
                 }
                 begin(c);
@@ -338,7 +363,7 @@ final class CompanionDigging {
                 took = tool.getItem();
                 if (tool.isDamageableItem() && !his(c, tool) || state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);
                 if (c.digBreaking.tick(level, cell)) {
-                    if (rules.compute(next.x, next.y, next.z) == null) return refuse(nav, c, cell);
+                    if (rules.asked(next, down) == null) return refuse(nav, c, cell);
                     var drops = CompanionTools.drops(state, level, cell, null, c, tool);
                     if (!nav.breakOwn(cell, () -> level.destroyBlock(cell, false, c, 512))) return refuse(nav, c, cell);
                     c.loot.broke(cell);

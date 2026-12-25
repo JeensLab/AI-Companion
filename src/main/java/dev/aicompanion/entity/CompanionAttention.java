@@ -134,7 +134,7 @@ public final class CompanionAttention {
         if (!along) {
             crouchTicks = 0;
             // Only his own crouch is undone: the swimming and the sleeping poses are not this component's.
-            if (c.getPose() == Pose.CROUCHING) c.setPose(Pose.STANDING);
+            if (c.getPose() == Pose.CROUCHING && !(c.getNavigation() instanceof CompanionNavigation nav && nav.bridging())) c.setPose(Pose.STANDING);
         } else if (++crouchTicks % CROUCH_DELAY_TICKS == 0) {
             boolean seen = c.hasLineOfSight(player);
             if (c.getPose() == (seen ? Pose.STANDING : Pose.CROUCHING)) c.setPose(seen ? Pose.CROUCHING : Pose.STANDING);

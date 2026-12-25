@@ -38,7 +38,7 @@ final class CompanionLava {
 
     /** What he plugs lava with, cheapest first. Never sand or gravel (they fall through lava), never tools or valuables. */
     private static final List<Item> PLUGS = List.of(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.DIRT, Items.NETHERRACK,
-            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF);
+            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BLACKSTONE, Items.BASALT);
 
     /**
      * Why an ore may not be opened now: its drop would fall into lava, lava would run in and there is nothing to plug it with, a lava fall
@@ -168,7 +168,10 @@ final class CompanionLava {
      * fewer blocks than it takes, he asks for them (stream 29.11, #263). The lava is looked for on the straight line to the player, at
      * the level of his floor (on soul sand too), within a few blocks of him; wider lava is no way all the same.
      */
-    static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
+    static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) { return plugsShort(owner, player) > 0 ? NO_WAY_LAVA : NO_WAY; }
+
+    /** Plug blocks he is short of for that bridge; 0 when it is not such lava, or his blocks do. */
+    private static int plugsShort(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
         var from = owner.position();
         double dx = player.getX() - from.x, dz = player.getZ() - from.z, length = Math.sqrt(dx * dx + dz * dz);
         int y = net.minecraft.util.Mth.floor(owner.getY() - .5);
@@ -179,7 +182,23 @@ final class CompanionLava {
             BlockPos cell = BlockPos.containing(from.x + dx * t / length, y, from.z + dz * t / length);
             if (level.isLoaded(cell) && at(level, cell)) lava.add(Math.abs(dx) >= Math.abs(dz) ? cell.getX() : cell.getZ());
         }
-        return owner.lavaBridgeOn && !lava.isEmpty() && lava.size() <= 2 && plugsCarried(owner) < lava.size() ? NO_WAY_LAVA : NO_WAY;
+        return owner.lavaBridgeOn && lava.size() <= 2 ? Math.max(0, lava.size() - plugsCarried(owner)) : 0;
+    }
+
+    /**
+     * Free of orders, he digs the blocks for that bridge himself and does not ask (ticket 68): netherrack in the Nether, elsewhere dirt, or
+     * stone with a pickaxe where no dirt is near. The follow takes the bridge up when the dig ends. False: nothing to dig, or nothing with.
+     */
+    static boolean digsPlugs(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
+        int missing = plugsShort(owner, player);
+        if (missing == 0 || owner.hasActiveWorkOrder() || owner.parked.hasRest() || !(owner.level() instanceof ServerLevel level)) return false;
+        boolean nether = level.dimension() == Level.NETHER, pickaxe = owner.work.items.carriedItems().stream().anyMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES));
+        var soil = nether ? net.minecraft.world.item.Items.NETHERRACK : net.minecraft.world.item.Items.DIRT;
+        boolean near = (pickaxe || !nether) && CompanionPicking.near(owner, level, CompanionPickable.sources(level, soil));
+        if (!near && (nether || !pickaxe)) return false;
+        owner.autonomySay("Между нами лава — накопаю " + (nether ? "незерака" : near ? "земли" : "камня") + " на мостик.", false);
+        return (near ? owner.startWork("gather_block", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(soil).toString(), missing)
+                : owner.startWork("gather_stone", "", missing)).success();
     }
 
     /** Plug blocks in his bag. */
@@ -222,19 +241,23 @@ final class CompanionLava {
      * holds it (a waterlogged chest).
      */
     static void plug(CompanionEntity owner, ServerLevel level, Collection<BlockPos> lava) {
-        for (BlockPos cell : lava) {
-            int best = -1;
-            for (int slot = 0; slot < owner.getContainerSize(); slot++)
-                if (plugRank(owner, slot) >= 0 && (best < 0 || plugRank(owner, slot) < plugRank(owner, best))) best = slot;
-            if (best < 0 || !level.getBlockState(cell).is(Blocks.WATER) && !level.getBlockState(cell).is(Blocks.LAVA)) continue;
-            BlockState state = ((BlockItem) owner.getItem(best).getItem()).getBlock().defaultBlockState();
-            if (!level.setBlockAndUpdate(cell, state)) continue;
-            ItemStack used = owner.removeItem(best, 1);
-            owner.animateAction(1, cell, used);
-            var sound = state.getSoundType(level, cell, owner);
-            level.playSound(null, cell, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
-            level.gameEvent(GameEvent.BLOCK_PLACE, cell, GameEvent.Context.of(owner, state));
-        }
+        for (BlockPos cell : lava) if (level.getBlockState(cell).is(Blocks.WATER) || level.getBlockState(cell).is(Blocks.LAVA)) lay(owner, level, cell);
+    }
+
+    /** The same block from his bag laid into one cell, of a bridge too (CompanionBridge: over a drop the cell is air); false if he has none or it was not set. */
+    static boolean lay(CompanionEntity owner, ServerLevel level, BlockPos cell) {
+        int best = -1;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++)
+            if (plugRank(owner, slot) >= 0 && (best < 0 || plugRank(owner, slot) < plugRank(owner, best))) best = slot;
+        if (best < 0) return false;
+        BlockState state = ((BlockItem) owner.getItem(best).getItem()).getBlock().defaultBlockState();
+        if (!level.setBlockAndUpdate(cell, state)) return false;
+        ItemStack used = owner.removeItem(best, 1);
+        owner.animateAction(1, cell, used);
+        var sound = state.getSoundType(level, cell, owner);
+        level.playSound(null, cell, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
+        level.gameEvent(GameEvent.BLOCK_PLACE, cell, GameEvent.Context.of(owner, state));
+        return true;
     }
 
     /**
@@ -295,7 +318,8 @@ final class CompanionLava {
                     if (!state.getFluidState().isEmpty() || near && state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
                     if (state.getCollisionShape(level, pos).isEmpty()) continue;
                     if (near) return false;
-                    if (feet - y - CompanionMoves.LAND_DROP >= c.getHealth()) deadly = true;
+                    // Crouching, on a bridge he lays, he steps off no edge deeper than a step down, whatever the fall costs.
+                    if (c.isCrouching() || feet - y - CompanionMoves.LAND_DROP >= c.getHealth()) deadly = true;
                     continue columns;
                 }
                 deadly = true;
