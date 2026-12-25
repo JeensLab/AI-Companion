@@ -130,7 +130,7 @@ public final class CompanionCourse {
     private CompanionGame.Kind animal;
     private double startX, startZ, dirX, dirZ, best;
     private int blocks, aside, failed;
-    private BlockPos point, villageApproach;
+    BlockPos point, villageApproach;
     private long began, lastAdvance, waitingSince, nextScan;
     /** The eye's walk: where it flies, eyes thrown so far, whether the last was thrown over the place, ways laid anew to it. */
     private BlockPos goal;
@@ -469,12 +469,12 @@ public final class CompanionCourse {
             }
             return;
         }
-        if (now - lastAdvance > STUCK_TICKS) { if (!crosses(level)) { if (sites.active()) sites.closed(level); else closedWay(level, along); } return; }
+        if (now - lastAdvance > STUCK_TICKS) { if (!crossing.over(level)) { if (sites.active()) sites.closed(level); else closedWay(level, along); } return; }
         if (point == null) {
             point = sites.active() ? sites.way(level) : nextPoint(level, along);
             if (point == null) {
-                if (sites.active()) { if (!sites.waits() && !crosses(level)) sites.closed(level); return; }
-                if (aside >= ASIDE.length && !crosses(level)) closedWay(level, along);
+                if (sites.active()) { if (!sites.waits() && !crossing.over(level)) sites.closed(level); return; }
+                if (aside >= ASIDE.length && !crossing.over(level)) closedWay(level, along);
                 return;
             }
         }
@@ -491,14 +491,6 @@ public final class CompanionCourse {
     private double along(double x, double z) { return sites.active() ? -sites.far(x, z) : (x - startX) * dirX + (z - startZ) * dirZ; }
 
     double along() { return along(w.owner.getX(), w.owner.getZ()); }
-
-    /** Over what closed the way (CompanionCrossing): on the way to a building, and by compass in the Nether, whose lava has no way round. */
-    private boolean crosses(ServerLevel level) {
-        // No bridge into ground not loaded yet: the way there is not «closed», it is not seen.
-        if ((sites.active() ? sites.unseenAhead() : level.dimension() != net.minecraft.world.level.Level.NETHER || wideWater()) || !crossing.begin(level)) return false;
-        point = null;
-        return true;
-    }
 
     /** How far the way still goes on: to the building, or of the blocks asked. */
     double left() { return sites.active() ? line(sites.nearest()) : blocks > 0 ? blocks + PAST - along() : Double.MAX_VALUE; }
@@ -546,7 +538,7 @@ public final class CompanionCourse {
         seenRound = round(level, along, false); seenWalk = round(level, along, true); seenWidth = width(level, along); seenAt = along;
     }
 
-    private boolean wideWater() { return closed != null && closed.startsWith("большая вода"); }
+    boolean wideWater() { return closed != null && closed.startsWith("большая вода"); }
 
     BlockPos column(double along, int aside) {
         return BlockPos.containing(startX + dirX * along - dirZ * aside, 0, startZ + dirZ * along + dirX * aside);

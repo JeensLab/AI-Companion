@@ -84,6 +84,14 @@ final class CompanionCrossing {
         stage = null; way = null; ends = null; why = null; stoppedAt = null; said = dry = dug = false; owed = 0; foe = null;
     }
 
+    /** Begun over what closed the way: on the way to a building, and by compass in the Nether, whose lava has no way round. */
+    boolean over(ServerLevel level) {
+        // No bridge into ground not loaded yet: the way there is not «closed», it is not seen.
+        if ((course.sites.active() ? course.sites.unseenAhead() : level.dimension() != net.minecraft.world.level.Level.NETHER || course.wideWater()) || !begin(level)) return false;
+        course.point = null;
+        return true;
+    }
+
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
         var owner = course.w.owner;
