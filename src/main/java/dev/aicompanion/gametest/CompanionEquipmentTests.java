@@ -62,9 +62,11 @@ public final class CompanionEquipmentTests {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
         companion.setItem(0, new ItemStack(Items.TORCH, 64));
         for (int slot = 1; slot < 27; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
-        helper.assertTrue(!companion.equipItem("minecraft:torch", "mainhand").success(), "Swap into full bag should fail");
-        helper.assertTrue(companion.getMainHandItem().is(Items.WOODEN_SWORD) && count(companion, Items.TORCH) == 64, "Failed swap consumed item");
-        helper.assertTrue(!companion.unequipItem("mainhand").success() && companion.getMainHandItem().is(Items.WOODEN_SWORD), "Failed unequip lost sword");
+        // A full bag: the sword and the whole stack trade places, nothing is lost.
+        helper.assertTrue(companion.equipItem("minecraft:torch", "mainhand").success(), "Swap with a full bag refused");
+        helper.assertTrue(companion.getMainHandItem().is(Items.TORCH) && companion.getMainHandItem().getCount() == 64
+                && companion.getItem(0).is(Items.WOODEN_SWORD) && companion.getItem(0).getCount() == 1, "The swap consumed an item");
+        helper.assertTrue(!companion.unequipItem("mainhand").success() && companion.getMainHandItem().getCount() == 64, "Failed unequip lost torches");
         helper.assertTrue(!companion.equipItem("minecraft:torch", "head").success(), "Invalid armor accepted");
         helper.succeed();
     }

@@ -117,7 +117,12 @@ final class CompanionEquipment {
         ItemStack toStore = previous.copy();
         if (!toStore.isEmpty() && !c.storeInCompanionInventory(toStore)) {
             restoreBag(before);
-            return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            // No cell for what the slot held: the two trade places, as a player swaps them. The whole stack goes on him (eyes of
+            // ender, pearls) and the old item takes its cell. Armor slots take one item, so a stack of several is refused there.
+            incoming = before.get(source);
+            if (destination.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && incoming.getCount() > 1)
+                return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            c.companionInventory.set(source, previous);
         }
         c.setItemSlot(destination, incoming);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", destination.getName(),
