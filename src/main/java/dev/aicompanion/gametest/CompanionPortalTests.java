@@ -257,6 +257,97 @@ public final class CompanionPortalTests {
         }));
     }
 
+    /**
+     * «Пошли домой» in the Nether with no home and no mark there is the walk to the portal they came by; a mark set there wins, one
+     * left in the Overworld does not. «Построй портал» there, with one remembered far off, leads to it the same way.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2400, batch = "nether_way_home")
+    public static void goingHomeFromTheNetherIsTheWayToThePortal(GameTestHelper h) {
+        Away away = away(h, 0);
+        away.whenHeStands(() -> {
+            var owner = away.owner();
+            var nether = away.nether();
+            var unknown = CompanionEvents.executeAction(owner, "go_to_place", "дом", 1);
+            h.assertTrue(!unknown.success() && unknown.message().contains("горящий портал"), "With none known: " + unknown.message());
+            BlockPos far = away.floor().offset(40, 1, 0);
+            var lit = Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.Z);
+            for (int z = -1; z <= 2; z++) for (int y = -1; y <= 3; y++)
+                nether.setBlockAndUpdate(far.offset(0, y, z), z == -1 || z == 2 || y == -1 || y == 3 ? Blocks.OBSIDIAN.defaultBlockState() : Blocks.AIR.defaultBlockState());
+            for (int z = 0; z <= 1; z++) for (int y = 0; y <= 2; y++) nether.setBlock(far.offset(0, y, z), lit, 18);
+            away.companion().rememberPlaced(far);
+            for (String order : new String[]{"дом", "портал"}) {
+                var led = CompanionEvents.executeAction(owner, "go_to_place", order, 1);
+                h.assertTrue(led.success() && led.message().contains("к порталу"), "«" + order + "»: " + led.message());
+                CompanionEvents.executeAction(owner, "stop", "", 1);
+            }
+            var built = CompanionEvents.executeAction(owner, "build_portal", "", 1);
+            h.assertTrue(built.success() && built.message().contains("к порталу"), "«Построй портал»: " + built.message());
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            var markers = dev.aicompanion.entity.CompanionMarkers.get(nether.getServer());
+            markers.add(owner.getUUID(), "портал", Level.OVERWORLD, BlockPos.ZERO, 0);
+            var past = CompanionEvents.executeAction(owner, "go_to_place", "портал", 1);
+            h.assertTrue(past.success() && past.message().contains("к порталу"), "A mark in the Overworld held him: " + past.message());
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            markers.add(owner.getUUID(), "дом", Level.NETHER, away.floor().offset(0, 1, 1), 0);
+            var home = CompanionEvents.executeAction(owner, "go_to_place", "дом", 1);
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            for (var mark : java.util.List.copyOf(markers.all(owner.getUUID()))) markers.remove(owner.getUUID(), mark.id());
+            for (int z = 0; z <= 1; z++) for (int y = 0; y <= 2; y++) nether.setBlockAndUpdate(far.offset(0, y, z), Blocks.AIR.defaultBlockState());
+            away.close();
+            h.succeedIf(() -> h.assertTrue(home.success() && !home.message().contains("порталу"), "Past the mark of the home there: " + home.message()));
+        });
+    }
+
+    /** The portal they came by is noted on arrival: asked far from it, he still knows the way back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void heRemembersThePortalHeCameThrough(GameTestHelper h) {
+        ground(h);
+        netherPortal(h);
+        CompanionEntity companion = spawn(h, 6, 16);
+        UUID id = companion.getUUID();
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        Runnable keepLanding = prepareLanding(h, nether, new BlockPos(15, GROUND + 1, 16));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        stepInto(h, companion, new BlockPos(15, GROUND + 1, 16));
+        leaveFor(h, owner, nether, 0, 100, 0);
+        int[] there = {0};
+        h.succeedWhen(() -> {
+            keepLanding.run();
+            h.assertTrue(nether.getEntity(id) instanceof CompanionEntity, "Still in the Overworld");
+            CompanionEntity over = (CompanionEntity) nether.getEntity(id);
+            h.assertTrue(++there[0] > 20, "Just arrived");
+            // Far from the portal he came out of: nothing to see it by, only what he remembers.
+            over.moveTo(over.getX() + 60, over.getY(), over.getZ());
+            owner.teleportTo(nether, over.getX(), over.getY(), over.getZ(), 0, 0);
+            var back = CompanionEvents.executeAction(owner, "walk_heading", "portal", 0);
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            over.moveTo(over.getX() - 60, over.getY(), over.getZ());
+            h.assertTrue(back.success(), "Not remembered: " + back.message());
+        });
+    }
+
+    /** Led back to a portal, the player knew the way and went through first: he follows, though the order to walk had ended his following. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void ledBackHeFollowsThePlayerWhoWentThroughFirst(GameTestHelper h) {
+        ground(h);
+        for (int x = 24; x <= 27; x++) for (int y = GROUND; y <= GROUND + 4; y++)
+            if ((x == 24 || x == 27) != (y == GROUND || y == GROUND + 4)) h.setBlock(new BlockPos(x, y, 26), Blocks.OBSIDIAN);
+        h.setBlock(new BlockPos(25, GROUND + 1, 26), Blocks.FIRE);
+        CompanionEntity companion = spawn(h, 3, 3);
+        companion.rememberPlaced(h.absolutePos(new BlockPos(25, GROUND + 1, 26)));
+        UUID id = companion.getUUID();
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        Runnable keepLanding = prepareLanding(h, nether, new BlockPos(25, GROUND + 1, 26));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.runAfterDelay(2, () -> h.assertTrue(CompanionEvents.executeAction(owner, "walk_heading", "portal", 0).success(), "The order was refused"));
+        h.runAfterDelay(20, () -> leaveFor(h, stepInto(h, companion, new BlockPos(25, GROUND + 1, 26)), nether, 0, 100, 0));
+        h.succeedWhen(() -> {
+            keepLanding.run();
+            h.assertTrue(nether.getEntity(id) instanceof CompanionEntity, "Still at " + (h.getLevel().getEntity(id) == null ? "nowhere" : h.getLevel().getEntity(id).blockPosition()) + ": " + companion.getLastTaskResult());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
     /** Asked in the End, the one place no test beside this one has a Nether portal within his reach. */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "portal")
     public static void withNoPortalNearHeSaysSo(GameTestHelper h) {

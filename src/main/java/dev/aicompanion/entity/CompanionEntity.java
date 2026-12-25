@@ -929,9 +929,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      * name is the home he knows — the point the player named, where the player builds, or his finished house.
      */
     public CompanionActionResult goToPlace(String name) {
-        // From the Nether the way home is the portal they came by; a home there, if there is one, is walked to as anywhere.
-        if (level().dimension() == Level.NETHER && CompanionMarkerNames.isHome(name) && places.home() == null)
-            return startWork("walk_heading", CompanionSites.Site.PORTAL.item, 0);
         PlaceTarget target = placeTarget(name);
         if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
         return startWork("go_to_place", target.name(), 1);

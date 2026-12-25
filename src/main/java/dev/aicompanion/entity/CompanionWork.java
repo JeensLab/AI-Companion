@@ -591,7 +591,7 @@ public final class CompanionWork {
                 CompanionActionResult answer = portal.begin(item);
                 // Over the Nether, hundreds of blocks under a roof, he leads by points (CompanionSites).
                 boolean course = answer == null && portal.leadTo != null && level.dimension() == net.minecraft.world.level.Level.NETHER;
-                if (course) answer = beginCourse(CompanionSites.Site.PORTAL.item, 0);
+                if (course) answer = beginCourse(item = CompanionSites.Site.PORTAL.item, 0);
                 if (answer != null) return answer;
                 if (!course) { job = Job.PORTAL; phase = Phase.PORTAL; }
             }

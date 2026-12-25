@@ -106,6 +106,21 @@ public final class CompanionSites {
 
     boolean active() { return site != null; }
 
+    /**
+     * The walk to a named place. «Пошли домой», «иди к порталу» in the Nether with no mark of that name and no home there is the
+     * walk to the portal they came by: the home and the player's marks lie behind it.
+     */
+    static CompanionActionResult goToPlace(CompanionEntity companion, String name) {
+        boolean home = name != null && CompanionMarkerNames.isHome(name);
+        if (companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER
+                && (home || name != null && name.toLowerCase(Locale.ROOT).contains("портал"))
+                && !(home && companion.places.home() != null)
+                && !(companion.markersEnabled() && companion.getOwnerId() != null && CompanionMarkers.get(level.getServer())
+                        .matching(companion.getOwnerId(), name).stream().anyMatch(mark -> mark.dimension().equals(level.dimension()))))
+            return companion.startWork("walk_heading", Site.PORTAL.item, 0);
+        return companion.goToPlace(name);
+    }
+
     /** Begins the walk to the nearest one; null, or why not. */
     String begin(ServerLevel level, Site wanted) {
         said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; again = 0; pieces = arena; left = List.of(); portal = null; noWay = false;
@@ -124,9 +139,11 @@ public final class CompanionSites {
 
     /** The nearest to the player of the portals he has been by; however far: across the Nether it is the only way home. */
     private String beginPortal(ServerLevel level) {
+        // The End has no portal of this kind, and «выйдем к нему» would promise one.
+        if (level.dimension() == Level.END) return "Из Края выход — посреди острова, открывается после дракона.";
         var owner = course.w.owner;
         portal = CompanionPortalBuild.known(owner, level, CompanionPortalBuild.center(owner), Integer.MAX_VALUE);
-        if (portal == null) return "Не помню, где тут портал. Выйдем к нему — запомню.";
+        if (portal == null) return "Не знаю, где тут горящий портал. Выйдем к нему — запомню.";
         while (level.hasChunkAt(portal) && level.getBlockState(portal.below()).is(Blocks.NETHER_PORTAL)) portal = portal.below();
         pieces = List.of(new BoundingBox(portal));
         site = Site.PORTAL;
@@ -138,6 +155,8 @@ public final class CompanionSites {
         BlockPos last = portal == null ? null : course.w.owner.portals.lastHere();
         if (last == null || !last.closerThan(portal, 4)) return false;
         course.w.owner.portals.playerWentThrough(portal);
+        // Led there, he goes on after the player: the order to walk had ended his following (not setFollowing, it cancels the walk in hand).
+        course.w.owner.following = true;
         return true;
     }
 
