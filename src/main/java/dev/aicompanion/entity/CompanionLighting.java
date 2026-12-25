@@ -61,6 +61,8 @@ public final class CompanionLighting {
             if (slot < 0) nextPlacement = level.getGameTime() + COOLDOWN;
         }
         if (slot < 0) return;
+        // The one layer of snow that place() lets through gives way to the torch, as it does under a player's hand.
+        if (level.getBlockState(place).is(Blocks.SNOW)) level.removeBlock(place, false);
         var state = Blocks.TORCH.defaultBlockState();
         if (!level.isEmptyBlock(place) || !state.canSurvive(level, place) || !level.setBlock(place, state, 3)) return;
         owner.getItem(slot).shrink(1); owner.setChanged(); owner.forPlayer.used(new ItemStack(Items.TORCH));
@@ -123,9 +125,11 @@ public final class CompanionLighting {
         }
         for (int radius = 1; radius <= 2; radius++) for (Direction side : Direction.Plane.HORIZONTAL) for (int dy : new int[]{0,-1,1}) {
             BlockPos pos = here.relative(side, radius).above(dy);
-            if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos)
+            if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !CompanionPlacement.bare(level, pos)
                     || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos) || lost.contains(pos)) continue;
             if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos)) continue;
+            // The plank house and the foundation have no plan on the board. The house keeps its ground also while it is left unfinished.
+            if (owner.work.house.blocksLeft() && owner.work.house.holds(pos) || owner.work.foundation.holds(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;
             var hit = level.clip(new ClipContext(owner.getEyePosition(), pos.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS) return pos.immutable();
