@@ -489,7 +489,8 @@ public final class CompanionCourse {
 
     /** Over what closed the way (CompanionCrossing): on the way to a building, and by compass in the Nether, whose lava has no way round. */
     private boolean crosses(ServerLevel level) {
-        if (!sites.active() && (level.dimension() != net.minecraft.world.level.Level.NETHER || wideWater()) || !crossing.begin(level)) return false;
+        // No bridge into ground not loaded yet: the way there is not «closed», it is not seen.
+        if ((sites.active() ? sites.unseenAhead() : level.dimension() != net.minecraft.world.level.Level.NETHER || wideWater()) || !crossing.begin(level)) return false;
         point = null;
         return true;
     }

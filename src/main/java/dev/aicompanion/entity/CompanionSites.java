@@ -217,6 +217,8 @@ public final class CompanionSites {
         return null;
     }
 
+    boolean unseenAhead() { return waited; }
+
     /** The search for the next point is going on. */
     boolean waits() { return waits; }
 
