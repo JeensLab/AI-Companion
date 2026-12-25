@@ -74,6 +74,7 @@ public final class AICompanionClient {
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
     private long recordedActivityQuestion;
+    private long recordedAt;
     private String recordingKey = "";
     private int preferenceSyncTicks;
     private Object previousWorld, previousServer;
@@ -218,6 +219,7 @@ public final class AICompanionClient {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
+                recordedAt = CompanionActionExecutor.messageSent();
                 MicrophoneRecorder.start();
             }
         } else if (!pushToTalkDown && recordingListener != null) {
@@ -230,7 +232,7 @@ public final class AICompanionClient {
                 CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
                     CompanionSpeech.logLevel(audio, listener);
                     return CompanionSpeech.transcribe(audio, listener, key);
-                }), recordedActivityQuestion);
+                }), recordedActivityQuestion, recordedAt);
             }
         }
         // The game drops a line over the hotbar in three seconds; this one stays while the microphone listens.

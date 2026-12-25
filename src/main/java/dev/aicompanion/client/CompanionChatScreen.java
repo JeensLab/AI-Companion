@@ -556,7 +556,7 @@ public final class CompanionChatScreen extends Screen {
         }));
     }
 
-    static void processVoiceInBackground(java.util.concurrent.CompletableFuture<String> transcript, long heardActivity) {
+    static void processVoiceInBackground(java.util.concurrent.CompletableFuture<String> transcript, long heardActivity, long recordedAt) {
         String trace = CompanionDiagnostics.newTrace();
         CompanionDiagnostics.event(trace, "speech_transcription_pending");
         CompanionAmbientClient.transcriptionStarted();
@@ -582,6 +582,13 @@ public final class CompanionChatScreen extends Screen {
                     appendHistory(message);
                     current.gui.getChat().addMessage(message);
                 }
+                return;
+            }
+            // A player order can replace the plans while the microphone is open or the speech service is still answering.
+            if (!CompanionActionExecutor.stands(recordedAt)) {
+                CompanionDiagnostics.event(trace, "voice_discarded", "reason", "order_replaced");
+                if (!CompanionAmbientClient.transcribing() && !AICompanionClient.recordingSpeech())
+                    current.gui.setOverlayMessage(Component.empty(), false);
                 return;
             }
             if (error != null) {

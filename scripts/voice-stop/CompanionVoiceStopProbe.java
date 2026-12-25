@@ -50,7 +50,7 @@ public final class CompanionVoiceStopProbe {
     private static void checkDelayedTranscript() {
         String order = "добудь камень";
         var pending = new CompletableFuture<String>();
-        CompanionChatScreen.processVoiceInBackground(pending, CompanionActivityClient.question());
+        receive(pending, CompanionActionExecutor.messageSent());
         stop();
         int afterStop = stoneOrders();
         pending.complete(order);
@@ -58,16 +58,30 @@ public final class CompanionVoiceStopProbe {
             throw new IllegalStateException("The transcript callback did not finish");
         int afterOld = stoneOrders();
 
+        // The player can also stop while push-to-talk is still held, before transcription starts.
+        long recordedAt = CompanionActionExecutor.messageSent();
+        stop();
+        int beforeRelease = stoneOrders();
+        receive(CompletableFuture.completedFuture(order), recordedAt);
+        int afterRelease = stoneOrders();
+
         // Clear any leaked task so the queue's duplicate check cannot hide the positive control.
         stop();
         int beforeFresh = stoneOrders();
-        CompanionChatScreen.processVoiceInBackground(CompletableFuture.completedFuture(order), CompanionActivityClient.question());
+        receive(CompletableFuture.completedFuture(order), CompanionActionExecutor.messageSent());
         int afterFresh = stoneOrders();
-        AICompanionMod.LOGGER.info("VOICE_STOP_COUNTS old={} fresh={}", afterOld - afterStop, afterFresh - beforeFresh);
+        AICompanionMod.LOGGER.info("VOICE_STOP_COUNTS old={} held={} fresh={}",
+                afterOld - afterStop, afterRelease - beforeRelease, afterFresh - beforeFresh);
         if (afterFresh != beforeFresh + 1)
             throw new IllegalStateException("The new recording did not queue exactly one stone order");
         if (afterOld != afterStop)
             throw new IllegalStateException("A transcript recorded before stop queued a stone order");
+        if (afterRelease != beforeRelease)
+            throw new IllegalStateException("Releasing push-to-talk after stop queued a stone order");
+    }
+
+    private static void receive(CompletableFuture<String> transcript, long recordedAt) {
+        CompanionChatScreen.processVoiceInBackground(transcript, CompanionActivityClient.question(), recordedAt);
     }
 
     private static void stop() {
