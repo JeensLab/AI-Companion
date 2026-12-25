@@ -17,8 +17,10 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -52,6 +54,8 @@ public final class CompanionEndCrystals {
      * last to come down, so the ticks hold eight lobs of some eighty ticks (a draw, then seven of flight + 6) and a walk to a stand.
      */
     private static final int ARROWS_PER_CRYSTAL = 8, TICKS_PER_CRYSTAL = 20 * 40;
+    /** This far off the place he found no way from, there may be one: out of the pocket or over the bridge from the platform the End begins on. */
+    private static final int OFF_THE_PLACE = 16;
     /** How much later than its worked-out flight an arrow may land, the bow's spread; one tick more comes with the path's start. */
     private static final int LANDING_SLACK = 5;
     /** The dragon is looked for once a second: the lookup goes over every entity of the world. */
@@ -73,13 +77,18 @@ public final class CompanionEndCrystals {
     private boolean crystalsLeft;
     /** The living dragons of his world, as last looked for. */
     List<EnderDragon> dragons = List.of();
-    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldNoBow;
+    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldCutOff, toldNoBow;
+    /** He came to a stand of this crystal: it was tried from there, and not only out of his way. */
+    private boolean reached;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
     private boolean stopped;
     /** Crystals that went while he was shooting at them: only then are the crystals «his» to report as shot down. */
     private int broke;
     /** Crystals no arrow of his got to from any stand, or that cost too much: the player's now. */
     private final Set<UUID> left = new HashSet<>();
+    /** Following, the crystals with no way to any stand: where he found none, and the ticks they had cost by then, so that a crystal is not walked for without end. */
+    private record CutOff(BlockPos from, int worked) { }
+    private final Map<UUID, CutOff> cutOff = new HashMap<>();
     /** Not following, the crystals no arrow gets to from where he stands, tried again once he is somewhere else. */
     private final Set<UUID> notFromHere = new HashSet<>();
     private BlockPos tried;
@@ -97,7 +106,7 @@ public final class CompanionEndCrystals {
         return "fight=" + fight + ", stopped=" + stopped + ", crystal=" + (crystal == null ? "-" : crystal.blockPosition().toShortString())
                 + ", stand=" + standIndex + "/" + (stand == null ? "-" : stand.toShortString())
                 + ", flight=" + (flight != null) + ", worked=" + worked + ", spent=" + spent
-                + ", left=" + left.size() + ", notFromHere=" + notFromHere.size();
+                + ", left=" + left.size() + ", cutOff=" + cutOff + ", notFromHere=" + notFromHere.size();
     }
 
     /** He is at a crystal or the dragon now: the bow is his weapon, whatever blade the player chose (CompanionEquipment.selectWeaponForCombat). */
@@ -128,14 +137,17 @@ public final class CompanionEndCrystals {
         List<EndCrystal> standing = level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
         crystalsLeft = !standing.isEmpty();
         List<EndCrystal> caged = standing.stream().filter(one -> caged(level, one)).toList();
-        EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()))
+        EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()) && !cutOff(one))
                 .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
         if (next == null) {
             // Some only out of reach from where he was told to stay: nothing to report yet.
             if (standing.stream().anyMatch(one -> notFromHere.contains(one.getUUID()))) return false;
+            // Told how many are the player's once all have been tried from where a way leads to them.
+            boolean later = standing.stream().anyMatch(this::cutOff);
+            if (later && !toldCutOff) { toldCutOff = true; say("Отсюда до кристаллов не достать. Подойдём ближе — собью."); }
             long unreached = standing.stream().filter(one -> left.contains(one.getUUID())).count();
-            if (broke > 0 && unreached == 0 && !toldLeft && !toldDone) { toldDone = true; say("Кристаллы на колоннах сбил."); }
-            if (unreached > 0 && !toldLeft) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); }
+            if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say("Кристаллы на колоннах сбил."); }
+            if (unreached > 0 && !later && !toldLeft) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); }
             if (!caged.isEmpty() && !toldCaged) { toldCaged = true; say(cagedLine(caged.size())); }
             return false;
         }
@@ -144,8 +156,10 @@ public final class CompanionEndCrystals {
             return false;
         }
         if (next != crystal) {
-            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; worked = spent = landsAt = 0;
-            chosenTold = false;
+            crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; spent = landsAt = 0;
+            CutOff before = cutOff.get(crystal.getUUID());
+            worked = before == null ? 0 : before.worked();
+            chosenTold = reached = false;
         }
         if (c.tickCount - flightAt >= FLIGHT_EVERY) {
             flight = CompanionArrowFlight.toward(level, new Vec3(c.getX(), c.getEyeY() - .1, c.getZ()), crystal.getBoundingBox());
@@ -156,6 +170,33 @@ public final class CompanionEndCrystals {
         notFromHere.add(crystal.getUUID());
         crystal = null;
         return false;
+    }
+
+    /**
+     * «Убей дракона», «сбей кристаллы» in the middle of the fight: as «иди за мной» he drops what he is on, a long goal waits for «продолжай»,
+     * and every crystal is tried anew. The answer says what comes first, or what he lacks for it.
+     */
+    CompanionActionResult ordered(ServerPlayer player) {
+        CompanionAgenda.playerOrder(player, c, "follow"); c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow");
+        c.setFollowing(true);
+        left.clear(); cutOff.clear(); crystal = null;
+        toldLeft = toldCutOff = false;
+        ServerLevel level = (ServerLevel) c.level();
+        List<EndCrystal> standing = level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
+        int caged = (int) standing.stream().filter(one -> caged(level, one)).count();
+        boolean bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
+        String after = dragon.on() || blade.on() ? "" : " Самого дракона бить ты выключил в настройках.";
+        if (standing.size() > caged) {
+            // The answer is what the reflex would say as it starts.
+            if (bow) toldStart = true; else toldNoBow = true;
+            return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after)
+                    : CompanionActionResult.blocked("Дай лук и стрелы: кристаллы сбивать нечем.");
+        }
+        if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after)); }
+        if (!after.isEmpty()) return CompanionActionResult.blocked(after.strip());
+        if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!");
+        return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : ""))
+                : CompanionActionResult.blocked("Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч."));
     }
 
     /** Whether the blade is to go in now, asked by the ring's goal before it keeps him out (CompanionDragonBreath): the crystals first, then the blade. */
@@ -179,8 +220,14 @@ public final class CompanionEndCrystals {
         dragons = List.copyOf(level.getDragons());
         boolean on = near(dragons, c);
         // A fight over: the next one is told about again from the start.
-        if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
+        if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldNoBow = stopped = false; broke = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
+    }
+
+    /** No way led to it from here, and he is still about here: nothing new to try. */
+    private boolean cutOff(EndCrystal one) {
+        CutOff place = cutOff.get(one.getUUID());
+        return place != null && c.following && c.blockPosition().closerThan(place.from(), OFF_THE_PLACE);
     }
 
     /** One of the pillars': the game sets them with their base shown; a player's own (EndCrystalItem) has none. */
@@ -236,7 +283,7 @@ public final class CompanionEndCrystals {
 
     /**
      * Toward the next stand by the single route; the flight is tried again on the way. A stand reached with no flight, or none to be
-     * got to: the next one; none left: the crystal is the player's.
+     * got to: the next one; none left: the crystal is the player's, or with no way to any of them it waits till he is off this place.
      */
     private void walkToStand() {
         if (stand == null) {
@@ -246,7 +293,9 @@ public final class CompanionEndCrystals {
             int x = (int) Math.floor(middle.x + dx / flat * STANDS[standIndex]), z = (int) Math.floor(middle.z + dz / flat * STANDS[standIndex]);
             stand = new BlockPos(x, c.level().getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
         }
-        if (c.work.route.legs(stand, 1.5) != CompanionTravel.Step.WALKING) {
+        CompanionTravel.Step step = c.work.route.legs(stand, 1.5);
+        if (step != CompanionTravel.Step.WALKING) {
+            reached |= step == CompanionTravel.Step.NEAR;
             c.travel().reset();
             stand = null;
             if (!c.dragonBreath.ram.on()) standIndex++;
@@ -261,8 +310,9 @@ public final class CompanionEndCrystals {
     }
 
     private void giveUp(String why) {
-        event("end_crystal_left", why);
-        left.add(crystal.getUUID());
+        boolean noWay = why.equals("stands") && !reached && spent == 0;
+        event(noWay ? "end_crystal_cut_off" : "end_crystal_left", why);
+        if (noWay) cutOff.put(crystal.getUUID(), new CutOff(c.blockPosition(), worked)); else left.add(crystal.getUUID());
         crystal = null;
         stand = null;
         flight = null;

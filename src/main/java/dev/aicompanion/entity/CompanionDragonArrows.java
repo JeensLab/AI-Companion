@@ -49,6 +49,8 @@ public final class CompanionDragonArrows {
     /** The player's switch «Стрелять в Дракона Края» (not saved). Off, the dragon is the player's alone, as by the game's rule. */
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.dragon.on = on; }
 
+    boolean on() { return on; }
+
     boolean shooting() { return shooting; }
 
     /** A new fight: told about again from the start. */
