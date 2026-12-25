@@ -99,18 +99,20 @@ public final class CompanionAgenda {
     public static CompanionActionResult accept(ServerPlayer player, CompanionEntity c, String id, int tier) {
         var book = CompanionPlaybooks.of(id, tier);
         if (book == null) return CompanionActionResult.failed("Такой большой цели я не знаю.");
+        // Said beside the living dragon it is about this fight, not the road to it from the first pickaxe on.
+        if (book.id().equals("defeat_ender_dragon") && c.level() instanceof ServerLevel here && CompanionEndCrystals.dragonNear(here, c)) return c.endCrystals.ordered(player);
         if (book.id().equals("find_diamonds") && !c.diamondMine())
             return CompanionActionResult.blocked("Шахта за алмазами выключена в настройках поведения — включи её там, и схожу.");
-        if (c.goals().outstanding()) {
-            // A «стоп» leaves the pickaxe order paused for good: without this hint the player has no way out of the refusal.
-            String way = c.goals().state() == CompanionGoals.State.PAUSED_PLAYER ? " Скажи «отмени цель», если кирки больше не нужны." : "";
-            return CompanionActionResult.blocked("Сначала закончу заказ на кирки, потом возьмусь за «" + book.title() + "»." + way);
-        }
+        // The goal refused here is kept nowhere: the player asks for it again.
+        if (c.goals().outstanding())
+            return CompanionActionResult.blocked("Сначала закончу заказ на кирки. Про «" + book.title() + "» скажи ещё раз, когда закончу." + c.goals().wayOut());
         UUID owner = player.getUUID();
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         Goal current = data.active(owner);
         if (current != null && current.state.outstanding() && current.playbook.equals(book.id()) && current.tier == book.tier())
             return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(statusText(data, owner, c));
+        if (book.milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.of(c).dragonDead())
+            return CompanionActionResult.ok("Дракон этого мира уже побеждён. Призовёшь нового — скажи ещё раз.");
         String note = "";
         if (current != null && current.state.outstanding()) {
             cancelRun(owner, c);
@@ -260,9 +262,9 @@ public final class CompanionAgenda {
         UUID owner = player.getUUID();
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         Goal goal = data.active(owner);
-        if (goal == null || !goal.state.outstanding()) {
+        if (goal == null || !goal.state.outstanding() || !goal.state.suppressesDeeds() && c.goals().stands()) {
             Goal deferred = data.deferred(owner);
-            // A working long goal is cancelled first; with only a deferred one left, an outstanding pickaxe order takes the cancel, as it takes «продолжай».
+            // A working long goal is cancelled first. A pickaxe order that stands and asks for these words goes before a held goal, and any outstanding one before a deferred goal.
             if (deferred == null || c.goals().outstanding()) return null;
             return dropDeferred(data, owner, c, deferred);
         }
@@ -414,7 +416,7 @@ public final class CompanionAgenda {
             data.setDirty();
         }
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
-        if (goal.state == State.ACTIVE && c.level() == player.level()) CompanionAgendaDiamonds.tickClock(goal);
+        if (goal.state == State.ACTIVE && c.level() == player.level() && player.isAlive()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
@@ -515,8 +517,8 @@ public final class CompanionAgenda {
         for (Milestone milestone : all) {
             if (milestone.satisfied(facts, goal.fallback, all)) continue;
             if (!milestone.supported()) return null;
-            // The mine needs what comes before it in hand (the iron pickaxe still in the furnace): it is not dug meanwhile.
-            if (waitsAhead && milestone.kind() == Kind.EXPEDITION) return null;
+            // The mine and the diamonds for gear need what comes before them in hand (the iron pickaxe still in the furnace): neither is dug meanwhile.
+            if (waitsAhead && (milestone.kind() == Kind.EXPEDITION || milestone.concernsDiamonds(goal.fallback))) return null;
             if (cooking.stream().anyMatch(output -> milestone.dependsOn(output, facts, goal.fallback))) { waitsAhead = true; continue; }
             return milestone;
         }
@@ -658,7 +660,7 @@ public final class CompanionAgenda {
             return;
         }
         // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
-        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironBeyondReach(outcome.report())) {
+        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironIsDownTheMine(book, outcome.report())) {
             goal.descendForOre = true; counter[1] = 0;
             return;
         }

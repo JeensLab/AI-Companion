@@ -167,6 +167,15 @@ final class CompanionHandOver {
             return;
         }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
+        // Dead and not yet back: nobody would take it up. He stands and holds it until the player is alive; CompanionWorkWay.stalled bounds the wait.
+        if (!player.isAlive()) {
+            if (w.owner.travel().goal() != null) w.owner.travel().reset();
+            w.owner.getNavigation().stop();
+            w.owner.movementIntent(null);
+            w.orderProgressPosition = null;
+            w.owner.workStatus("Жду, пока ты вернёшься.");
+            return;
+        }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
         if (w.owner.distanceToSqr(player) > 3.2 * 3.2 || !w.owner.hasLineOfSight(player)) {
