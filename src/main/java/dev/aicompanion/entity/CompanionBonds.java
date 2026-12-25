@@ -18,8 +18,9 @@ import java.util.random.RandomGenerator;
 
 /**
  * Memory, bond and happenings per OWNER, kept with the world: the companion is unloaded or replaced (a new UUID after death)
- * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies and never create
- * data; every change goes through a method here, which marks the data dirty.
+ * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies, all but
+ * storedMemory and storedHappenings, which are the data itself and are only read, and never create data; every change goes
+ * through a method here, which marks the data dirty.
  */
 public final class CompanionBonds extends SavedData {
     private static final Factory<CompanionBonds> FACTORY = new Factory<>(CompanionBonds::new, CompanionBonds::load, null);
@@ -82,6 +83,21 @@ public final class CompanionBonds extends SavedData {
     public CompanionHappenings happenings(UUID owner) {
         Slot slot = slots.get(owner);
         return slot == null ? new CompanionHappenings() : slot.happenings.copy();
+    }
+
+    /**
+     * The stored memory itself, to read and never to change. A copy goes through a save, a load and every secret filter, too much for
+     * {@link CompanionMemoryDigest}, which is made every two seconds.
+     */
+    CompanionMemory storedMemory(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionMemory() : slot.memory;
+    }
+
+    /** The stored happenings themselves, like {@link #storedMemory}. */
+    CompanionHappenings storedHappenings(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionHappenings() : slot.happenings;
     }
 
     /** Real-time millis of the last moment the player was seen in the world; empty when never recorded. */
