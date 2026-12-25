@@ -19,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -93,17 +94,21 @@ final class CompanionBreeding {
         if (first != null) { feed(level, now); return; }
         // Every pair asked for is fed, or no more can be: the calves are waited for.
         if (pairs == 0) return;
-        calves = newBabies(level);
-        if (calves >= pairs || now - lastFed > WAIT_TICKS) { finish(level, now); return; }
+        List<Animal> born = newBabies(level);
+        calves = born.size();
+        if (calves >= pairs || now - lastFed > WAIT_TICKS) { finish(level, now, born); return; }
         w.owner.getNavigation().stop();
         w.owner.workStatus("Жду, пока родятся детёныши: " + calves + " из " + pairs + ".");
     }
 
-    private void finish(ServerLevel level, long now) {
+    private void finish(ServerLevel level, long now, List<Animal> babies) {
         boolean all = pairs >= wanted && calves >= pairs;
         String fed = "Накормил пар: " + pairs + " из " + wanted + " (ушло: " + usedText() + ").";
-        String born = calves >= pairs ? " Родилось: " + young(chosen, calves) + "."
-                : " Родилось: " + young(chosen, calves) + " (ждал " + (now - lastFed) / 20 + " с" + apart(level) + ").";
+        // «Любых» may have been pairs of several kinds: each kind's young are named.
+        String named = babies.isEmpty() ? young(chosen, 0) : babies.stream().collect(Collectors.groupingBy(CompanionGame.Kind::of, TreeMap::new, Collectors.counting()))
+                .entrySet().stream().map(e -> young(e.getKey(), e.getValue().intValue())).collect(Collectors.joining(", "));
+        String born = calves >= pairs ? " Родилось: " + named + "."
+                : " Родилось: " + named + " (ждал " + (now - lastFed) / 20 + " с" + apart(level) + ").";
         w.finish(all, fed + born + (pairs < wanted ? " " + shortfall(level) : ""));
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "breeding_finished", "entity", w.owner.getUUID(), "pairs", pairs, "calves", calves);
     }
@@ -257,12 +262,12 @@ final class CompanionBreeding {
         return level.getEntitiesOfClass(Animal.class, new AABB(w.owner.blockPosition()).inflate(32, 8, 32), Animal::isBaby).stream().map(Animal::getUUID).collect(Collectors.toSet());
     }
 
-    /** Calves that were not there before, born among the animals he fed. */
-    private int newBabies(ServerLevel level) {
+    /** The young that were not there before, born among the animals of their kind he fed (the last pair may be of another kind). */
+    private List<Animal> newBabies(ServerLevel level) {
         List<Animal> fed = parents.stream().map(level::getEntity).filter(entity -> entity instanceof Animal).map(entity -> (Animal) entity).toList();
         return level.getEntitiesOfClass(Animal.class, new AABB(w.owner.blockPosition()).inflate(32, 8, 32),
-                animal -> animal.isAlive() && animal.isBaby() && CompanionGame.Kind.of(animal) == chosen && !babiesBefore.contains(animal.getUUID())
-                        && fed.stream().anyMatch(parent -> parent.distanceToSqr(animal) <= 12 * 12)).size();
+                animal -> animal.isAlive() && animal.isBaby() && !babiesBefore.contains(animal.getUUID())
+                        && fed.stream().anyMatch(parent -> parent.getType() == animal.getType() && parent.distanceToSqr(animal) <= 12 * 12));
     }
 
     /** Why a fed pair gave no calf, when it can be seen: they wandered off from each other. */
