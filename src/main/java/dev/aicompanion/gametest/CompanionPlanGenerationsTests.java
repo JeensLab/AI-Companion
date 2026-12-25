@@ -28,6 +28,47 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionPlanGenerationsTests {
+    @GameTest(template = "empty")
+    public static void earlierSpokenOrdersLeaveLaterRecordingsLive(GameTestHelper h) {
+        var plans = new CompanionPlanGenerations();
+        long follow = plans.beginRecording();
+        long stop = plans.beginRecording();
+        long stone = plans.beginRecording();
+        long asked = plans.sent();
+        plans.incrementAndGet(follow);
+        h.assertTrue(plans.acceptsRecording(stop) && plans.acceptsRecording(stone), "Follow swallowed a later command");
+        h.assertFalse(plans.stands(asked), "The old model answer survived the order");
+        plans.incrementAndGet(stop);
+        h.assertTrue(plans.acceptsRecording(stone), "Spoken stop swallowed the new stone order");
+        h.assertFalse(plans.acceptsRecording(follow), "Follow survived the later stop");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLaterSpokenStopWinsEvenWhenRecognisedFirst(GameTestHelper h) {
+        var plans = new CompanionPlanGenerations();
+        long stone = plans.beginRecording();
+        long stop = plans.beginRecording();
+        long next = plans.beginRecording();
+        plans.incrementAndGet(stop);
+        h.assertFalse(plans.acceptsRecording(stone), "The earlier recording came back after stop");
+        h.assertTrue(plans.acceptsRecording(next), "The later recording was lost");
+        plans.incrementAndGet();
+        h.assertFalse(plans.acceptsRecording(next), "A typed stop left a recording alive");
+        h.assertTrue(plans.acceptsRecording(plans.beginRecording()), "A new recording was lost after a typed stop");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void anEarlierModelAnswerDoesNotCancelSpeech(GameTestHelper h) {
+        var plans = new CompanionPlanGenerations();
+        long asked = plans.sent();
+        long recording = plans.beginRecording();
+        plans.byModel(asked, List.of(FOLLOW), reason -> plans.incrementAndGet());
+        h.assertTrue(plans.get() > 0 && plans.acceptsRecording(recording), "A model answer swallowed speech");
+        h.succeed();
+    }
+
     /**
      * «Подойди и дай мне хлеба», then «потом сделай два сундука» while he thinks: the plan of the first starts with a walk to the player and
      * replaces the plans. The second was promised «сделает следом», so it is done, after two such plans too.
