@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.vehicle.AbstractMinecart;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.entity.vehicle.DismountHelper;
@@ -52,6 +53,10 @@ final class CompanionBoatRide {
 
     void tick() {
         ServerPlayer owner = c.getOwnerPlayer();
+        if (c.getVehicle() instanceof AbstractMinecart cart && leftBehind(owner)) {
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "left_vehicle", "entity", c.getUUID(), "vehicle", cart.getType().toShortString());
+            c.stopRiding();
+        }
         if (catchingUp && (!c.following || owner == null || c.distanceToSqr(owner) <= 16)) catchingUp = false;
         Boat theirs = owner != null && owner.getVehicle() instanceof Boat boat ? boat : null;
         if (noSeat != theirs || noSeat != null && noSeat.getPassengers().size() < noSeatRiders) noSeat = null;
@@ -87,6 +92,15 @@ final class CompanionBoatRide {
         // A boat going under, or another mod's with fewer seats: the game does not seat him. ponytail: a boat dipped for a tick
         // counts too, till someone gets out; if that is seen, count the refusals over a few ticks.
         else if (!c.justGotOut()) noRoom(theirs);
+    }
+
+    /**
+     * Seated in a minecart (an empty one still rolling takes whoever stands by its rails), the player gone farther than he is followed from
+     * (FollowPlayerGoal) and not in a cart himself: out, and after him on foot. Riding along beside the player stays allowed.
+     */
+    private boolean leftBehind(ServerPlayer owner) {
+        return (c.following || c.protecting) && !c.autonomy.staysAtWork() && c.inventoryViewers == 0 && owner != null && owner.isAlive() && owner.level() == c.level()
+                && !(owner.getVehicle() instanceof AbstractMinecart) && c.distanceToSqr(owner) > (c.protecting ? 16 : 64);
     }
 
     /** The player's boat with a seat free for him, while he goes after the player: the follow takes him to it from any distance. */
