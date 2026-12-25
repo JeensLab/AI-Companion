@@ -163,7 +163,7 @@ public final class CompanionEndCrystals {
     boolean bladeIn() { return hisFight() && !crystalsLeft && blade.wanted((ServerLevel) c.level()); }
 
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
-    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder(); }
+    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder() && !c.firstThrough.waiting(); }
 
     static boolean dragonNear(ServerLevel level, LivingEntity observer) { return near(level.getDragons(), observer); }
 

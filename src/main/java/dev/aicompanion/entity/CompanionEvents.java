@@ -137,7 +137,7 @@ public final class CompanionEvents {
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
                     } else if (at != null) {
-                        companion.parkWork(); companion.portals.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        companion.parkWork(); companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
                         // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
                         // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
                         // until a rejoin. Tracked anew, he is sent from where he stands now.

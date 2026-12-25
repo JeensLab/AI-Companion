@@ -40,6 +40,9 @@ public final class CompanionFirstThroughTests {
     @AfterBatch(batch = "first_nether")
     public static void afterNether(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
+    @AfterBatch(batch = "first_nether_wait")
+    public static void afterNetherWait(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
     /**
      * The player comes after him through the portal block itself, which sets the platform anew: he stands beside, on it and out of the blocks, unhurt,
      * and his waiting is over. Shoved to the platform's edge before that he goes back to his place.
@@ -124,11 +127,50 @@ public final class CompanionFirstThroughTests {
     }
 
     /**
-     * By the Nether's portal, the ground about it a block lower: out of it and a step aside; «стой» sent over from this world ends the waiting, and he
-     * stays put then, following no more.
+     * By the Nether's portal, the ground about it a block lower: out of it and a step aside; shoved back into the portal long after, he is not taken
+     * home; «стоп» sent over from this world ends the waiting.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "first_nether")
     public static void heWaitsByTheNethersPortalUntilTheNextOrder(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        netherPortal(h);
+        farPortal(h);
+        s.order("");
+        int[] stage = {0};
+        long[] since = {0};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity there = s.there(h);
+            h.assertTrue(there.level().dimension() == Level.NETHER && s.heard("Я в Незере, у портала. Заходи!") == 1, "Said " + s.lines());
+            if (stage[0] == 0) {
+                h.assertTrue(waits(there) && there.isFollowing(), "He does not wait");
+                h.assertTrue(there.onGround() && !there.getInBlockState().is(Blocks.NETHER_PORTAL), "He stands in the portal: " + there.position());
+                // As if the fifteen seconds after his crossing were over.
+                there.setPortalCooldown(0);
+                since[0] = h.getTick();
+                stage[0] = 1;
+            }
+            if (stage[0] == 1) {
+                h.assertTrue(h.getTick() - since[0] > 5, "A few ticks yet");
+                BlockPos portal = BlockPos.betweenClosedStream(there.blockPosition().offset(-2, 0, -2), there.blockPosition().offset(2, 2, 2))
+                        .filter(pos -> there.level().getBlockState(pos).is(Blocks.NETHER_PORTAL)).findFirst().orElseThrow().immutable();
+                there.teleportTo(portal.getX() + .5, portal.getY(), portal.getZ() + .5);
+                since[0] = h.getTick();
+                stage[0] = 2;
+            }
+            if (stage[0] == 2) {
+                h.assertTrue(h.getTick() - since[0] > 60, "Watched for a while yet");
+                h.assertTrue(waits(there) && CompanionEvents.executeAction(s.owner, "stop", "", 1).success(), "Not waiting, or «стоп» was refused");
+                stage[0] = 3;
+            }
+            h.assertTrue(!waits(there), "«Стоп» did not end it");
+            s.close(there);
+        });
+    }
+
+    /** «Жди» to his call: he waits on, and when the player has come he follows him again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "first_nether_wait")
+    public static void askedToWaitHeWaitsAndFollowsThePlayerWhoCame(GameTestHelper h) {
         Scene s = scene(h, 6, 16);
         netherPortal(h);
         farPortal(h);
@@ -137,14 +179,17 @@ public final class CompanionFirstThroughTests {
         h.succeedWhen(() -> {
             s.keep.run();
             CompanionEntity there = s.there(h);
-            h.assertTrue(there.level().dimension() == Level.NETHER && s.heard("Я в Незере, у портала. Заходи!") == 1, "Said " + s.lines());
             if (!told[0]) {
-                h.assertTrue(waits(there) && there.isFollowing(), "He does not wait");
-                h.assertTrue(there.onGround() && !there.getInBlockState().is(Blocks.NETHER_PORTAL), "He stands in the portal: " + there.position());
-                h.assertTrue(CompanionEvents.executeAction(s.owner, "wait", "", 1).success(), "«Стой» was refused");
+                h.assertTrue(s.heard("Я в Незере") == 1 && there.onGround(), "Not come yet");
+                for (String phrase : new String[] {"жди", "жди, я сейчас", "стой там"})
+                    h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion stay", "«" + phrase + "»");
+                h.assertTrue(CompanionEvents.executeAction(s.owner, CompanionLocalCommands.action("companion stay").type(), "", 1).success(), "«Жди» was refused");
+                h.assertTrue(waits(there), "«Жди» ended the waiting");
+                s.owner.changeDimension(new net.minecraft.world.level.portal.DimensionTransition((ServerLevel) there.level(), there.position(),
+                        net.minecraft.world.phys.Vec3.ZERO, 0, 0, net.minecraft.world.level.portal.DimensionTransition.DO_NOTHING));
                 told[0] = true;
             }
-            h.assertTrue(!waits(there) && !there.isFollowing(), "«Стой» did not end it");
+            h.assertTrue(!waits(there) && there.isFollowing(), "He does not follow the player who came");
             s.close(there);
         });
     }
@@ -173,6 +218,13 @@ public final class CompanionFirstThroughTests {
         h.assertValueEqual(CompanionLocalCommands.route("заходи первым в портал", "Олег"), "companion enter_portal", "«заходи первым в портал»");
         for (String phrase : new String[] {"зайди в портал края", "прыгай в портал в край", "заходи в край первым", "иди в энд"})
             h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion enter_portal end", "«" + phrase + "»");
+        for (String phrase : new String[] {"Олег, ты зайди в портал края, пожалуйста", "иди в край, Олег", "зайди в край, жди там"})
+            h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion enter_portal end", "«" + phrase + "»");
+        // More than the order, another's name, a retelling, a question: never into the End.
+        for (String phrase : new String[] {"возьми меч, иди в край", "добудь дерева, иди в край", "надень броню, зайди в портал края", "Вася, иди в край",
+                "он сказал иди в край", "я не говорил иди в край", "зайди в портал края?", "зайди в портал?"})
+            h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"), "«" + phrase + "» sent him in: " + CompanionLocalCommands.route(phrase, "Олег"));
+        h.assertValueEqual(CompanionLocalCommands.route("зайди в портал у края обрыва", "Олег"), "companion enter_portal nether", "a portal by a cliff's edge");
         h.assertValueEqual(CompanionLocalCommands.action("companion enter_portal end").item(), "end", "the portal named");
         h.assertValueEqual(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"enter_portal\",\"item\":\"minecraft:the_end\"}]")).getFirst().item(), "end", "the portal named by the model");
         h.succeed();

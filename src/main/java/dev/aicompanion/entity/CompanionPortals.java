@@ -145,6 +145,7 @@ final class CompanionPortals {
     private void giveUp(ServerPlayer owner) {
         tell(owner, ordered ? "Не смог дойти до портала." : "Не смог дойти до портала. Позови через /companion summon.");
         stop();
+        c.firstThrough.stop();
     }
 
     private void tell(ServerPlayer owner, String text) { owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + text)); }

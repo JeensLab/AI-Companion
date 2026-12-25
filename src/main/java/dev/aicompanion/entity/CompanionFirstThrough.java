@@ -18,7 +18,8 @@ import java.util.Set;
 /**
  * First through a portal on the player's order (CompanionPortals walks him in), then waiting for him on the other side: a step aside from where
  * the player will come out, one call to come, one more if he is long in coming. A fight does not lead him away, and after it he is back on his
- * place. The player come over, or any order of his, ends it; saved, so a world left and loaded again finds him waiting.
+ * place. The player come over ends it, and so does an order that reaches him there («стоп», work); «жди» is what he does already, and «иди за мной»
+ * from the other world is refused (CompanionAway), so he waits on. Saved, so a world left and loaded again finds him waiting.
  */
 final class CompanionFirstThrough {
     private static final String KEY = "FirstThrough";
@@ -43,7 +44,10 @@ final class CompanionFirstThrough {
      */
     boolean calls() { return waiting && (post == null || callAt != 0); }
 
-    /** Any order of the player ends the wait, and the way in to it. */
+    /** «Жди» or «стой там» to his call asks what he does already: he waits on, and goes with the player who comes. */
+    boolean keeps(String action) { return waiting && action.equals("wait"); }
+
+    /** Ends the wait, and the way in to it. */
     void stop() { going = waiting = false; post = null; }
 
     /** Why he does not go first, or null: with no chunks held for him he would freeze over there the moment he came. */
@@ -84,10 +88,16 @@ final class CompanionFirstThrough {
 
     void tick(ServerLevel level) {
         if (!waiting) return;
+        // A shove into the portal he stands by must not take him home: the game's wait after a crossing is kept up. An order in clears it.
+        c.setPortalCooldown();
         ServerPlayer owner = c.getOwnerId() == null ? null : level.getServer().getPlayerList().getPlayer(c.getOwnerId());
         if (owner == null) return;
         // The player is here: from now on it is «иди за мной», in force since the order.
-        if (owner.level() == level) { stop(); return; }
+        if (owner.level() == level) {
+            stop();
+            if (!c.isFollowing()) c.setFollowing(true);
+            return;
+        }
         if (post == null) {
             if (!c.onGround() && !c.isInWater()) return;
             post = aside(level);

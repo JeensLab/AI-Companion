@@ -200,7 +200,7 @@ public final class CompanionAutonomy {
      */
     void playerOrder(String action) {
         idleTicks = 0;
-        if ("verify_item".equals(action) || "autonomy".equals(action)) return;
+        if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
         owner.sleep.giveWayToOrder();
         owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action);
