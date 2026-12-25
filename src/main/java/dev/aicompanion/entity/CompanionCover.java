@@ -126,13 +126,14 @@ final class CompanionCover extends Goal {
         return true;
     }
 
-    /** A blaze beside the one that shoots has not hit him yet, and a hunt would walk at it under the fire of both: marked too, if beyond reach. */
+    /**
+     * A blaze beside the one that shoots has not hit him yet, and a hunt would walk at it under the fire of both: held back too, till
+     * asked whether he gets to it. Not asked here: several way searches in one tick are a lag.
+     */
     private void markNeighbours(ServerLevel level, LivingEntity first, List<LivingEntity> from) {
         var near = level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, first.getBoundingBox().inflate(16),
                 other -> other.isAlive() && other.getType() == first.getType() && !from.contains(other));
-        int busy = c.work.route.busyAnswers();
-        for (var other : near.subList(0, Math.min(near.size(), CompanionShooters.MAX)))
-            if (!reaches(other) && c.work.route.busyAnswers() == busy) c.waterBucket.shooters.outOfReach(other, HOLD);
+        for (var other : near.subList(0, Math.min(near.size(), CompanionShooters.MAX))) c.waterBucket.shooters.suspect(other);
     }
 
     @Override public boolean canContinueToUse() {

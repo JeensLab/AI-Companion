@@ -218,6 +218,21 @@ public final class CompanionOutOfFireTests {
         });
     }
 
+    /** A second skeleton on his side of the moat is held back with the one that shoots only till a way to it is asked: then it is struck. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aNeighbourWithinReachIsNotHeldBack(GameTestHelper h) {
+        floor(h); moat(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        var shooter = still(h, 23, GROUND + 1, 16);
+        var near = still(h, 9, GROUND + 1, 23);
+        CompanionEvents.executeAction(owner(h, c), "hunt_mobs", "", 1);
+        h.onEachTick(() -> {
+            if (h.getTick() == 2 || h.getTick() == 22) shoot(h, shooter, c);
+            if (near.getHealth() < near.getMaxHealth()) h.succeed();
+            if (h.getTick() == 350) h.fail("The one he can get to is not struck: at " + h.relativePos(c.blockPosition()).toShortString() + ", target " + c.getTarget());
+        });
+    }
+
     /** A skeleton on a pillar two blocks high in the open: the blade reaches it from the floor beside, so «убей монстров» kills it. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void skeletonOnALowPillarIsStruck(GameTestHelper h) {

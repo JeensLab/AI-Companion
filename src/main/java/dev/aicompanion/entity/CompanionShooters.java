@@ -43,6 +43,8 @@ public final class CompanionShooters {
     private static final int ASK = 40, RENEW = 200;
     /** Asks for a way to a shooter anew (CompanionCover, which sets this): null when it cannot be told in this tick. */
     java.util.function.Function<LivingEntity, Boolean> way;
+    /** His tick of the last such question: one a tick, a way search costs too much to ask several in one. */
+    private int askedAt = -1;
 
     CompanionShooters(CompanionEntity c) { this.c = c; }
 
@@ -70,6 +72,9 @@ public final class CompanionShooters {
 
     void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, new Kept(c.tickCount + ticks, from.blockPosition(), c.tickCount)); }
 
+    /** Held back like one beyond reach till asked about, which the next {@link #keptFrom} does; a mark it has already stays. */
+    void suspect(LivingEntity from) { outOfReach.putIfAbsent(from, new Kept(c.tickCount, from.blockPosition(), c.tickCount - ASK)); }
+
     /** The same from now, if it is still so: the wait in the cover is over, and he does not walk straight back at it. */
     void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, kept) -> new Kept(c.tickCount + ticks, kept.at, kept.asked)); }
 
@@ -86,6 +91,8 @@ public final class CompanionShooters {
         if (kept == null) return false;
         if (target.isAlive() && !c.isWithinMeleeAttackRange(target)) {
             if (c.tickCount < kept.till && target.blockPosition().distSqr(kept.at) <= MOVED || c.tickCount - kept.asked < ASK) return true;
+            if (askedAt == c.tickCount) return true;
+            askedAt = c.tickCount;
             Boolean found = way.apply(target);
             if (found == null) return true;
             if (!found) {
