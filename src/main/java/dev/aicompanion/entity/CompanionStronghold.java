@@ -244,7 +244,7 @@ final class CompanionStronghold {
             course.say("Я уже внизу, в крепости Края, а товарищ отстал. Стою и жду его: пусть спускается по моим ступеням.", "Я в крепости, спускайся по ступеням. Жду.");
         }
         // Waiting for him is no «стоял без продвижения» to the work's watch.
-        course.w.stallTicks = 0;
+        course.w.progress.waiting();
         owner.getLookControl().setLookAt(player, 30, 30);
         if (now - waiting > WAIT_TICKS) course.w.finish(false, "Ты так и не спустился, дальше без тебя не пойду.");
         return true;
