@@ -63,21 +63,33 @@ public final class CompanionRoute {
     CompanionRoute(CompanionWork w) { this.w = w; }
 
     /**
+     * The cells a group of blocks is worked from, while the search to them goes on: looked for once, not at every tick of the search, and
+     * kept the same, as an animal walking through them would else begin it anew. For a second at most, and not past a block changed near him.
+     */
+    private record Stands(Set<BlockPos> blocks, Need need, Map<BlockPos, BlockPos> cells, long at, long changes) { }
+    private Stands stands;
+
+    /**
      * The block a player would go to first: one search to the cells of all of them at once, so the nearest on foot wins, not the
      * nearest by the straight line. Beyond one search the same is asked of a wider one: that is a far goal, not a lost one.
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
+        long now = owner.level().getGameTime(), changes = nav().changes();
+        Set<BlockPos> asked = Set.copyOf(blocks);
+        boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
-        for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
+        if (!same) for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
             if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
             BlockPos other = blockAt.get(stand);
             if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
         }
-        if (blockAt.isEmpty()) return failed(blocks, "no stand cell");
-        Map<BlockPos, BlockPos> chosen = unoccupied(owner, blockAt);
-        Reach found = find(chosen.keySet(), 0, chosen::get);
-        return found.found() || found.busy() ? found : failed(blocks, found.reason());
+        if (!same && blockAt.isEmpty()) return failed(blocks, "no stand cell");
+        if (!same) stands = new Stands(asked, need, unoccupied(owner, blockAt), now, changes);
+        Reach found = find(stands.cells().keySet(), 0, stands.cells()::get);
+        if (found.busy()) return found;
+        stands = null;
+        return found.found() ? found : failed(blocks, found.reason());
     }
 
     /**

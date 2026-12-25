@@ -39,9 +39,10 @@ final class CompanionExpeditionCave {
     private final Set<BlockPos> sealed = new HashSet<>(), visited = new HashSet<>(), unreachable = new HashSet<>(), cleared = new HashSet<>();
     private final List<String> notes = new ArrayList<>();
     private Phase phase = Phase.IDLE;
-    private CompanionCaveSense.Cave cave;
+    CompanionCaveSense.Cave cave;
     private Set<BlockPos> touch = new HashSet<>();
-    private BlockPos home, waypoint, pit;
+    BlockPos home;
+    private BlockPos waypoint, pit;
     private String failure;
     private long until;
     private int seenBroken, idle, settle, taken, work, tries, scanFrom;
@@ -341,15 +342,17 @@ final class CompanionExpeditionCave {
      * cave is looked over from its own level, as its drop at the breach is judged (run tbr4 of 314159/void-4: a place thirteen blocks down
      * took him over a fall into the water of a cave full of creepers, dead there).
      */
-    private BlockPos nextWaypoint(ServerLevel level) {
+    BlockPos nextWaypoint(ServerLevel level) {
         BlockPos best = null;
         double bestDistance = Double.MAX_VALUE;
+        // The cells of a floor with no way up, by one walk over it: not a walk of the whole floor from each of its cells.
+        Set<BlockPos> dead = new HashSet<>();
         for (BlockPos cell : cave.air()) {
             double distance = owner.distanceToSqr(Vec3.atBottomCenterOf(cell));
             if (distance >= bestDistance || cell.distSqr(cave.breach()) > EXPLORE_RANGE * EXPLORE_RANGE || unreachable.contains(cell)) continue;
             if (cell.getY() < home.getY() - CompanionCaveSense.DROP_DANGEROUS) continue;
             if (!CompanionMiningNavigation.standable(owner, cell) || seen(cell)) continue;
-            if (!CompanionMiningNavigation.canWalkBackUp(owner, cell, home.getY())) { unreachable.add(cell); continue; }
+            if (dead.contains(cell) || !CompanionMiningNavigation.walksBackUp(owner, cell, home.getY(), dead)) { unreachable.add(cell); continue; }
             best = cell;
             bestDistance = distance;
         }
