@@ -89,6 +89,8 @@ public final class CompanionEndCrystals {
     /** Following, the crystals with no way to any stand: where he found none, and the ticks they had cost by then, so that a crystal is not walked for without end. */
     private record CutOff(BlockPos from, int worked) { }
     private final Map<UUID, CutOff> cutOff = new HashMap<>();
+    /** Where he was when the flight to a kept crystal was last tried. */
+    private BlockPos looked;
     /** Not following, the crystals no arrow gets to from where he stands, tried again once he is somewhere else. */
     private final Set<UUID> notFromHere = new HashSet<>();
     private BlockPos tried;
@@ -139,6 +141,7 @@ public final class CompanionEndCrystals {
         List<EndCrystal> caged = standing.stream().filter(one -> caged(level, one)).toList();
         EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()) && !cutOff(one))
                 .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (next == null) next = reachedSince(level, standing, caged);
         if (next == null) {
             // Some only out of reach from where he was told to stay: nothing to report yet.
             if (standing.stream().anyMatch(one -> notFromHere.contains(one.getUUID()))) return false;
@@ -173,30 +176,36 @@ public final class CompanionEndCrystals {
     }
 
     /**
-     * «Убей дракона», «сбей кристаллы» in the middle of the fight: as «иди за мной» he drops what he is on, a long goal waits for «продолжай»,
+     * «Убей дракона», «сбей кристаллы» in the middle of the fight: as «иди за мной» he drops what he is on (a guard stays if he has nothing to fight with), a long goal waits for «продолжай»,
      * and every crystal is tried anew. The answer says what comes first, or what he lacks for it.
      */
     CompanionActionResult ordered(ServerPlayer player) {
         CompanionAgenda.playerOrder(player, c, "follow"); c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow");
-        c.setFollowing(true);
         left.clear(); cutOff.clear(); crystal = null;
         toldLeft = toldCutOff = false;
         ServerLevel level = (ServerLevel) c.level();
         List<EndCrystal> standing = standing(level);
         int caged = (int) standing.stream().filter(one -> caged(level, one)).count();
-        boolean bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
-        String after = dragon.on() || blade.on() ? "" : " Самого дракона бить ты выключил в настройках.";
-        if (standing.size() > caged) {
+        boolean open = standing.size() > caged, bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
+        boolean forDragon = dragon.on() && bow || sword;
+        // A guard holds him from walking to a stand or to the dragon: dropped, with a word of it, only for a fight he can join.
+        String guard = "";
+        if (!c.isProtecting()) c.setFollowing(true);
+        else if (open ? bow : forDragon) { c.setFollowing(true); guard = " Охрану пока снял."; }
+        String off = dragon.on() || blade.on() ? "" : " Самого дракона бить ты выключил в настройках.";
+        String need = " Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч.");
+        String after = !off.isEmpty() ? off : forDragon ? "" : need;
+        if (open) {
             // The answer is what the reflex would say as it starts.
             if (bow) toldStart = true; else toldNoBow = true;
-            return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after)
+            return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after + guard)
                     : CompanionActionResult.blocked("Дай лук и стрелы: кристаллы сбивать нечем.");
         }
-        if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after)); }
-        if (!after.isEmpty()) return CompanionActionResult.blocked(after.strip());
-        if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!");
-        return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : ""))
-                : CompanionActionResult.blocked("Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч."));
+        if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
+        if (!off.isEmpty()) return CompanionActionResult.blocked(off.strip());
+        if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!" + guard);
+        return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : "") + guard)
+                : CompanionActionResult.blocked(need.strip());
     }
 
     /** What he is at in the fight, in the words of the model's snapshot, or null. */
@@ -242,7 +251,22 @@ public final class CompanionEndCrystals {
     /** No way led to it from here, and he is still about here: nothing new to try. */
     private boolean cutOff(EndCrystal one) {
         CutOff place = cutOff.get(one.getUUID());
-        return place != null && c.following && c.blockPosition().closerThan(place.from(), OFF_THE_PLACE);
+        return place != null && place.from() != null && c.following && c.blockPosition().closerThan(place.from(), OFF_THE_PLACE);
+    }
+
+    /**
+     * By the place he found no way from, an arrow may get to it all the same: a wall opened, a step aside. Only the nearest kept one, and only
+     * on a new cell: a flight that fails flies all its pitches.
+     */
+    private EndCrystal reachedSince(ServerLevel level, List<EndCrystal> standing, List<EndCrystal> caged) {
+        if (c.blockPosition().equals(looked) || !c.archery.armed()) return null;
+        looked = c.blockPosition();
+        EndCrystal near = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && cutOff(one))
+                .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
+        if (near == null || CompanionArrowFlight.toward(level, new Vec3(c.getX(), c.getEyeY() - .1, c.getZ()), near.getBoundingBox()) == null) return null;
+        // The mark off, the ticks it has cost kept.
+        cutOff.put(near.getUUID(), new CutOff(null, cutOff.get(near.getUUID()).worked()));
+        return near;
     }
 
     private List<EndCrystal> standing(ServerLevel level) {
