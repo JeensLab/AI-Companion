@@ -166,7 +166,7 @@ public final class CompanionDiveDig {
         }
         if (now - since > PATIENCE) return give(" До блока под водой не добрался.");
         if (onBed) return breathe(now);
-        if (stand == null || !places.contains(stand) || !going && path != null && w.route.legOver() && !over(stand)) {
+        if (stand == null || !places.contains(stand) || !going && !over(stand) && (path == null || w.route.legOver())) {
             // The place and the way to it are one choice: the route goes to the water over any of the places.
             Map<BlockPos, BlockPos> columns = new LinkedHashMap<>();
             for (BlockPos place : places)

@@ -358,6 +358,46 @@ public final class CompanionDiveDigTests {
         });
     }
 
+    /** Carried off to the bank in the middle of a dive (a fight, a current): he makes his way over again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void carriedOffMidDiveHeGoesBack(GameTestHelper h) {
+        CompanionEntity c = pool(h, 5);
+        BlockPos stone = new BlockPos(16, 1, 16);
+        h.setBlock(stone, Blocks.STONE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_PICKAXE));
+        var watch = new Watch(h, c, stone);
+        boolean[] carried = {false};
+        h.onEachTick(() -> {
+            if (carried[0] || watch.firstUnder == 0) return;
+            carried[0] = true;
+            BlockPos bank = h.absolutePos(new BlockPos(11, 6, 13));
+            c.teleportTo(bank.getX() + .5, bank.getY(), bank.getZ() + .5);
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("gather_stone", "", 1).success(), "Stone order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(carried[0] && count(c, Items.COBBLESTONE) >= 1, report(c));
+            done(h, c);
+            h.assertTrue(watch.health >= c.getMaxHealth(), "Hurt: " + watch.health);
+        });
+    }
+
+    /** A drowned in the pool: the fight breaks the dive off, the stones still come up and the water takes nothing from him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void aDrownedInThePoolDoesNotEndTheDig(GameTestHelper h) {
+        CompanionEntity c = pool(h, 5);
+        box(h, 15, 1, 15, 16, 1, 16, Blocks.STONE);
+        h.spawn(net.minecraft.world.entity.EntityType.DROWNED, new BlockPos(14, 2, 15)).setPersistenceRequired();
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(0, new ItemStack(Items.STONE_SWORD));
+        var watch = new Watch(h, c);
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("gather_stone", "", 4).success(), "Stone order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(count(c, Items.COBBLESTONE) >= 4, report(c));
+            done(h, c);
+            h.assertTrue(c.isAlive() && watch.air > 0, "Drowned: air " + watch.air);
+        });
+    }
+
     /** A pool nine by nine, {@code depth} blocks of water over a bedrock bed, in ground of stone bricks; Oleg and the player on the bank. */
     private static CompanionEntity pool(GameTestHelper h, int depth) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
