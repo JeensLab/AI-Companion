@@ -265,6 +265,25 @@ public final class CompanionMobDropsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void hurtInAHuntForADropWithNothingToEatHeStops(GameTestHelper h) { hurtInAHunt(h, false); }
 
+    /** Asked while badly hurt, the spiders behind a wall with a gap: he eats out of their sight first, comes back to where he was asked and goes on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void askedForADropWhileHurtHeEatsAndComesBackForIt(GameTestHelper h) {
+        ground(h);
+        for (int z = 1; z < 31; z++) if (z < 15 || z > 17) for (int y = GROUND + 1; y < GROUND + 7; y++) h.setBlock(new BlockPos(15, y, z), Blocks.STONE);
+        for (int i = 0; i < 6; i++) weak(h, EntityType.SPIDER, 19 + i, 16);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        c.setItem(1, new ItemStack(Items.BREAD, 8));
+        c.setHealth(8);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:string\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            // Six spiders without a string between them (one in some seven hundred) are the game's luck: he was back and struck them.
+            h.assertTrue((count(c, Items.STRING) >= 1 || report.contains("Убил 6")) && count(c, Items.BREAD) < 8, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
+        });
+    }
+
     private static void hurtInAHunt(GameTestHelper h, boolean bread) {
         ground(h);
         for (int i = 0; i < 8; i++) weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8);

@@ -238,7 +238,7 @@ final class CompanionMobDrops {
         if (kinds.isEmpty()) return CompanionActionResult.failed("Такое я с монстров не добываю: " + id + ".");
         if (spent()) return CompanionActionResult.blocked("Я ранен: в бой за «" + new ItemStack(asked).getHoverName().getString() + "» сейчас не пойду. Поем — тогда.");
         item = asked; wanted = count; before = w.items.countCarried(item);
-        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = back = null;
+        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null;
         return null;
     }
 
