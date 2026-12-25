@@ -5,11 +5,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -163,7 +161,7 @@ public final class CompanionEndCrystals {
     boolean bladeIn() { return hisFight() && !crystalsLeft && blade.wanted((ServerLevel) c.level()); }
 
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
-    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder(); }
+    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder() && !c.firstThrough.waiting(); }
 
     static boolean dragonNear(ServerLevel level, LivingEntity observer) { return near(level.getDragons(), observer); }
 
@@ -256,8 +254,7 @@ public final class CompanionEndCrystals {
     /** Someone the blast would hurt is near the crystal: a player, Oleg himself or another, a pet of his player. */
     private boolean nearBlast() {
         return !c.level().getEntitiesOfClass(LivingEntity.class, crystal.getBoundingBox().inflate(BLAST), one -> one.isAlive() && !one.isSpectator()
-                && (one instanceof Player || one instanceof CompanionEntity || CompanionPetBonds.belongsTo(c, one) || one instanceof OwnableEntity pet && c.ownerId != null
-                && c.ownerId.equals(pet.getOwnerUUID())) && one.distanceTo(crystal) < BLAST).isEmpty();
+                && c.archery.friend(one) && one.distanceTo(crystal) < BLAST).isEmpty();
     }
 
     private void giveUp(String why) {
