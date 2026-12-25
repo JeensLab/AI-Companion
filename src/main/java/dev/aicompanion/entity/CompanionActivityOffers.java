@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.CompanionActivityOfferSession;
+import dev.aicompanion.client.CompanionParkHold;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
@@ -75,9 +76,11 @@ public final class CompanionActivityOffers {
         CompanionEntity owner = eligibleCompanion(player, companion);
         if (owner == null) return null;
         ServerLevel level = player.serverLevel();
+        var parked = CompanionParkHold.of(owner.batches().summaries());
         List<Offer> offers = new ArrayList<>(Kind.values().length);
         for (Kind kind : Kind.values()) {
-            if (kind == last) continue;
+            // The queue would hold such an errand until his smelt is collected, and by then the offer is out of date.
+            if (kind == last || CompanionParkHold.held(List.of(kind.action), parked)) continue;
             BlockPos target = switch (kind) {
                 case WATER -> marker(player, "колодец");
                 case HOME -> homeChest(player, owner);

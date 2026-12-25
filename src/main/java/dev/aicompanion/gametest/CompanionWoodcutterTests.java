@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -161,6 +162,23 @@ public final class CompanionWoodcutterTests {
         });
     }
 
+    /** «Сруби три дерева» among four of them: he took it for three logs and stopped after one tree. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void threeTreesSaidAreThreeTreesFelled(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        int[][] trees = {{20, 16}, {20, 21}, {15, 21}, {10, 20}};
+        for (int[] tree : trees) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(tree[0], y, tree[1]), Blocks.OAK_LOG);
+        PlannedAction order = CompanionWorkCommands.parse("Сруби три дерева", "Олег");
+        h.assertTrue(companion.startWork(order.type(), order.item(), order.count()).success(), "Order rejected");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            long felled = java.util.Arrays.stream(trees).filter(tree -> trunkLeft(h, tree[0], tree[1]) == 0).count();
+            long whole = java.util.Arrays.stream(trees).filter(tree -> trunkLeft(h, tree[0], tree[1]) == 5).count();
+            h.assertTrue(felled == 3 && whole == 1, "Felled " + felled + ", untouched " + whole + ": " + companion.getLastTaskResult());
+        });
+    }
+
     /** The trunk is gone and the crown hangs: the only climb is right under it, which used to be excluded. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void hangingCrownIsReachedFromDirectlyBelow(GameTestHelper h) {
@@ -180,6 +198,44 @@ public final class CompanionWoodcutterTests {
             h.assertTrue(climbed[0] && count(companion, Items.OAK_LOG) == 2, "No real climb or logs lost: " + companion.getStoredItemsSummary());
             h.assertTrue(companion.getTemporarySupportCount() == 0 && count(companion, Items.DIRT) == 6, "Supports not recovered: " + companion.getStoredItemsSummary());
         });
+    }
+
+    /** Grass in every cell he could raise a column in: it comes out and he climbs, the top of the tree does not stay hanging. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void grassWhereTheColumnGoesDoesNotStopTheClimb(GameTestHelper h) {
+        CompanionEntity companion = plants(h, Blocks.SHORT_GRASS);
+        BlockPos lower = new BlockPos(18, 7, 16);
+        companion.startGatheringLogs(2);
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(h.getBlockState(lower).isAir() && h.getBlockState(lower.above()).isAir(), "Hanging logs left: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_LOG) == 2 && count(companion, Items.DIRT) == 6, "Logs or supports lost: " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** A flower is no grass: he leaves it and raises the column in the one cell that has none. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aFlowerWhereTheColumnGoesSendsHimToAFreeCell(GameTestHelper h) {
+        CompanionEntity companion = plants(h, Blocks.POPPY);
+        BlockPos lower = new BlockPos(18, 7, 16), free = new BlockPos(20, 1, 17);
+        h.setBlock(free, Blocks.AIR);
+        int flowers = blocks(h, Blocks.POPPY);
+        companion.startGatheringLogs(2);
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(h.getBlockState(lower).isAir() && h.getBlockState(lower.above()).isAir(), "Hanging logs left: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.OAK_LOG) == 2 && blocks(h, Blocks.POPPY) == flowers, "Flowers left: " + blocks(h, Blocks.POPPY) + " of " + flowers);
+        });
+    }
+
+    /** A meadow with this plant in every cell about him, two logs of a crown hanging over it, an axe and soil for a column in the bag. */
+    private static CompanionEntity plants(GameTestHelper h, Block plant) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        companion.setItem(0, new ItemStack(Items.DIRT, 6));
+        for (int x = 12; x <= 24; x++) for (int z = 10; z <= 22; z++) { h.setBlock(new BlockPos(x, 0, z), Blocks.GRASS_BLOCK); h.setBlock(new BlockPos(x, 1, z), plant); }
+        for (int y = 7; y <= 8; y++) h.setBlock(new BlockPos(18, y, 16), Blocks.OAK_LOG);
+        return companion;
     }
 
     /** TREE5: within four blocks of his eyes, but the stone ceiling leaves no line of sight. */
