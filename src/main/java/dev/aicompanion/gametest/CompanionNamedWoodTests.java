@@ -14,6 +14,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -109,7 +110,7 @@ public final class CompanionNamedWoodTests {
         });
     }
 
-    /** «Добудь берёзовые брёвна» names the species; the logs inside a craft chain stay any logs. */
+    /** «Добудь берёзовые брёвна» names the species; in a chain only what takes any planks stays any logs. */
     @GameTest(template = "tall_tree")
     public static void obtainedLogsKeepTheirSpeciesOnlyAtTheTop(GameTestHelper h) {
         CompanionEntity companion = setup(h);
@@ -117,9 +118,76 @@ public final class CompanionNamedWoodTests {
         var top = companion.obtainPlan("minecraft:birch_log", 3);
         h.assertTrue(top.steps().size() == 1 && top.steps().get(0).type().equals("gather_wood") && top.steps().get(0).item().equals("minecraft:birch_log")
                 && top.steps().get(0).count() == 3, "Top-level species lost (oaks in the bag are no birch): " + top);
-        var chain = companion.obtainPlan("minecraft:birch_planks", 40);
+        var chain = companion.obtainPlan("minecraft:chest", 3);
         h.assertTrue(chain.steps().stream().filter(step -> step.type().equals("gather_wood")).allMatch(step -> step.item().isEmpty()), "Wood in a chain named a species: " + chain);
         h.succeed();
+    }
+
+    /** Every cell taken, one by a part stack of oak: no birch fits, and he says so before the first blow instead of hacking at log after log. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void birchWithNoRoomInTheBagIsNotHackedAt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_OAK, Blocks.BIRCH_LOG);
+        fullBag(companion, new ItemStack(Items.OAK_LOG, 20));
+        h.assertTrue(order(h, companion, "minecraft:birch_log", 3).success(), "Order not accepted");
+        h.succeedWhen(() -> {
+            idle(h, companion);
+            h.assertTrue(companion.getLastTaskResult().contains("В сумке нет места для брёвен") && !companion.didLastTaskSucceed(), "Ending: " + companion.getLastTaskResult());
+            h.assertTrue(trunkLeft(h, NEAR_OAK, Blocks.BIRCH_LOG) == 3, "The birch was chopped");
+        });
+    }
+
+    /** The same bag and no species named: the nearer birch has no room, the oak farther off has, and it is the oak he takes. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void theWoodThatStillFitsIsChopped(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_OAK, Blocks.BIRCH_LOG); trunk(h, FAR_BIRCH, Blocks.OAK_LOG);
+        fullBag(companion, new ItemStack(Items.OAK_LOG, 20));
+        h.assertTrue(order(h, companion, "", 3).success(), "Order not accepted");
+        h.succeedWhen(() -> {
+            idle(h, companion);
+            h.assertTrue(count(companion, Items.OAK_LOG) == 23 && companion.didLastTaskSucceed(), "Ending: " + companion.getLastTaskResult());
+            h.assertTrue(trunkLeft(h, NEAR_OAK, Blocks.BIRCH_LOG) == 3, "The birch was chopped");
+        });
+    }
+
+    /** Shears in a full bag and leaves round the trunk: the leaf cut out of the way needs no room, he does not cut the same one for ever. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aLeafWithNoRoomInTheBagStillComesOutOfTheWay(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_OAK, Blocks.BIRCH_LOG);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy < 3; dy++) if (dx != 0 || dz != 0)
+            h.setBlock(NEAR_OAK.offset(dx, dy, dz), Blocks.BIRCH_LEAVES.defaultBlockState().setValue(net.minecraft.world.level.block.LeavesBlock.DISTANCE, 1));
+        fullBag(companion, new ItemStack(Items.BIRCH_LOG, 20));
+        companion.setItem(1, new ItemStack(Items.SHEARS));
+        h.assertTrue(order(h, companion, "minecraft:birch_log", 3).success(), "Order not accepted");
+        h.succeedWhen(() -> {
+            idle(h, companion);
+            h.assertTrue(count(companion, Items.BIRCH_LOG) == 23 && companion.didLastTaskSucceed(), "Ending: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** No shovel, no log for one that fits, but room for the soil he was asked for: he digs it with his hands. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void soilIsDugWhenOnlyTheLogsForAShovelHaveNoRoom(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        trunk(h, NEAR_OAK, Blocks.BIRCH_LOG);
+        for (int x = 18; x < 22; x++) h.setBlock(new BlockPos(x, 1, 19), Blocks.DIRT);
+        fullBag(companion, new ItemStack(Items.OAK_LOG, 1));
+        companion.setItem(1, new ItemStack(Items.DIRT, 20));
+        ServerPlayer owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "gather_dirt", "", 3).success(), "Order not accepted");
+        h.succeedWhen(() -> {
+            idle(h, companion);
+            h.assertTrue(count(companion, Items.DIRT) == 23 && companion.didLastTaskSucceed(), "Ending: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** An axe in his hand and no empty cell: this stack and cobblestone in all the others. */
+    private static void fullBag(CompanionEntity companion, ItemStack first) {
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        companion.setItem(0, first);
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
     }
 
     private static CompanionActionResult order(GameTestHelper h, CompanionEntity companion, String item, int count) {

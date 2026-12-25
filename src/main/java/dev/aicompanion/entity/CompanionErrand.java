@@ -24,6 +24,7 @@ import java.util.concurrent.atomic.AtomicLong;
  */
 final class CompanionErrand {
     static final String NO_PORTAL = "Рядом нет портала в Незер — построй его или скажи «построй портал».";
+    static final String ORDER_AWAY = "Я в Незере по твоему поручению: сначала вернусь оттуда.";
     static final String CHUNKS_OFF = "В Незер один не пойду: у меня выключена подгрузка чанков. Включи «Работа вдали от игрока» в «Поведении».";
     /** In the Nether for this long at most, looking for what he digs no farther than this from the exit portal, and leaving at half his health. */
     static final long MOST_TICKS = 20 * 60 * 5;
@@ -102,7 +103,7 @@ final class CompanionErrand {
      * is answered by what he does (he walks out at once); any other order waits until he is home.
      */
     CompanionActionResult orderAway(String action) {
-        if (!action.equals("wait") && !action.equals("stop")) return CompanionActionResult.failed("Я в Незере по твоему поручению: сначала вернусь оттуда.");
+        if (!action.equals("wait") && !action.equals("stop")) return CompanionActionResult.failed(ORDER_AWAY);
         boolean dig = c.work.isActive() && c.work.job != CompanionWork.Job.ERRAND;
         if (dig) c.work.finish(CompanionActionResult.cancelled(stuck ? "Бросил добычу: " + gathered() : "Бросил добычу, возвращаюсь из Незера: " + gathered()));
         // Given up on the way out, he stays: the answer is what he does, not a walk that is not going to happen.
@@ -298,8 +299,7 @@ final class CompanionErrand {
             lift();
             result = CompanionActionResult.ok("Вернулся из Незера в верхний мир.");
         }
-        c.work.completedId = work;
-        c.work.completedResult = result;
+        c.work.results.record(work, result);
         c.recordActionResult(result);
         c.syncWorkState();
     }

@@ -288,7 +288,7 @@ public final class CompanionCourse {
     /**
      * Every tick (CompanionEntity), also while a fight or the pickup has his legs and after «стоп»: the eye in the air is his until it breaks or
      * falls, and the fallen one is found the tick it falls (a tick of the walk that came late found none where it had hung and
-     * called it broken). It is taken only where it came to lie at hand: not out of water, not off a tree, not from a pit (game
+     * called it broken). He swims for it too, with the same height limit as on land: not off a tree, not from a pit (game
      * 24.11: he went down a cave after one, thirty blocks, and the walk was over). The one thrown over the place goes into the
      * ground and is left there. One he still cannot get to is given up (that one only: what else he has to pick up is his as
      * before), so the pickup does not turn him back for it again and again. Told to stand («стой», «жди») he does not go for it;
@@ -304,8 +304,11 @@ public final class CompanionCourse {
         }
         if (lying == null) return;
         if (!claimed) {
-            if (lying.isAlive() && !lying.onGround() && !lying.isInWater() && now - fell <= LAND_TICKS) return;
-            claimed = lying.isAlive() && lying.onGround() && !lying.isInWater() && Math.abs(lying.getY() - w.owner.getY()) <= AT_HAND
+            boolean landed = lying.onGround() || lying.isInWater();
+            // The route starts at the surface. A route to the riverbed can lead all the way round the bank while the eye floats up.
+            boolean rising = lying.isInWater() && level.getFluidState(lying.blockPosition().above()).is(net.minecraft.tags.FluidTags.WATER);
+            if (lying.isAlive() && (!landed || rising) && now - fell <= LAND_TICKS) return;
+            claimed = lying.isAlive() && landed && Math.abs(lying.getY() - w.owner.getY()) <= AT_HAND
                     && (goal != null || w.isActive() || w.owner.isFollowing());
             if (claimed) w.owner.claimDrops(java.util.List.of(lying));
         } else if (lying.isAlive() && now - fell > PICK_TICKS) { w.owner.loot.shun(lying.getUUID(), now + 20 * 300); claimed = false; }
@@ -351,6 +354,8 @@ public final class CompanionCourse {
 
     void tick(ServerLevel level) {
         var owner = w.owner;
+        // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
+        if (CompanionAway.playerElsewhere(owner)) { w.finish(false, "Мы в разных местах. Остановился."); return; }
         long now = level.getGameTime();
         double along = along(owner.getX(), owner.getZ());
         if (along > best + 1) failed = 0;

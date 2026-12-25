@@ -326,6 +326,38 @@ public final class CompanionBreakBlockTests {
         });
     }
 
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aFilledShulkerBoxIsCountedOnce(GameTestHelper h) {
+        brokenShulkerComesAsOneThing(h, 1, 0);
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900)
+    public static void aFilledShulkerBoxNeedsOneFreeCell(GameTestHelper h) {
+        brokenShulkerComesAsOneThing(h, 20, 26);
+    }
+
+    private static void brokenShulkerComesAsOneThing(GameTestHelper h, int stacksInside, int cellsTaken) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        for (int slot = 0; slot < cellsTaken; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        BlockPos box = h.absolutePos(new BlockPos(12, 1, 8));
+        h.getLevel().setBlockAndUpdate(box, Blocks.SHULKER_BOX.defaultBlockState());
+        var inside = (net.minecraft.world.Container) h.getLevel().getBlockEntity(box);
+        for (int slot = 0; slot < stacksInside; slot++) inside.setItem(slot, new ItemStack(Items.DIAMOND, slot + 1));
+        int diamonds = stacksInside * (stacksInside + 1) / 2;
+        var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion work break_block 1 minecraft:shulker_box"),
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-break-shulker-" + stacksInside, () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), "The plan is still running: " + companion.getLastTaskResult());
+            int held = 0;
+            for (int slot = 0; slot < companion.getContainerSize(); slot++) if (companion.getItem(slot).is(Items.SHULKER_BOX))
+                for (ItemStack stack : companion.getItem(slot).getOrDefault(net.minecraft.core.component.DataComponents.CONTAINER,
+                        net.minecraft.world.item.component.ItemContainerContents.EMPTY).nonEmptyItems()) held += stack.getCount();
+            h.assertTrue(companion.didLastTaskSucceed() && held == diamonds, "Diamonds in the box he holds: " + held + "; " + companion.getLastTaskResult());
+            h.assertTrue(!companion.getLastTaskResult().contains("забрал кто-то другой"), "False report: " + companion.getLastTaskResult());
+        });
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 200)
     public static void aBlockThatDropsNothingIsRefusedAndStands(GameTestHelper h) {
         arena(h);
@@ -433,6 +465,31 @@ public final class CompanionBreakBlockTests {
             h.assertTrue(!companion.isWorking(), "Still breaking: " + companion.workPhase());
             h.assertTrue(h.getBlockState(parked).is(Blocks.FURNACE), "The furnace of the parked smelt was broken");
             h.assertTrue(h.getBlockState(other).isAir(), "The other furnace still stands: " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** «Сломай этот блок» does not stand in line behind iron or meat that cooks for minutes more. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void theAimedBlockIsBrokenWhileHisSmeltCooks(GameTestHelper h) {
+        CompanionEntity companion = CompanionMultitaskSupport.setup(h);
+        BlockPos dirt = new BlockPos(13, 1, 11);
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        h.setBlock(dirt, Blocks.DIRT);
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        var link = new dev.aicompanion.client.CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef")), "gametest-break-aimed-smelt", () -> false);
+        boolean[] asked = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(CompanionMultitaskSupport.status(link, "smelt_items") == dev.aicompanion.client.CompanionTaskQueue.Status.WAITING,
+                    "The smelt is not at its furnace: " + companion.getLastTaskResult());
+            if (!asked[0]) {
+                link.submit(List.of(new PlannedAction(CompanionBlockOrder.ACTION, 0, 1, "minecraft:dirt", Long.toString(h.absolutePos(dirt).asLong()),
+                        h.getLevel().dimension().location().toString())), "gametest-break-aimed", () -> false);
+                asked[0] = true;
+            }
+            h.assertTrue(h.getBlockState(dirt).isAir(), "The aimed block waits for the furnace: " + CompanionMultitaskSupport.status(link, CompanionBlockOrder.ACTION));
             link.close();
         });
     }

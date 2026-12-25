@@ -5,11 +5,9 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -24,7 +22,7 @@ import java.util.UUID;
 
 /**
  * The fight with the dragon as a partner takes his part of it: Oleg shoots the crystals on the pillars that heal it, then the dragon itself
- * ({@link CompanionDragonArrows}). A reflex like the bow in a fight, no step of a plan and no model: while a dragon
+ * ({@link CompanionDragonArrows}), and hits it with his blade once it sits on the portal ({@link CompanionDragonBlade}). A reflex like the bow in a fight, no step of a plan and no model: while a dragon
  * lives near him, a crystal the game put there (it shows its base; one the player set down does not) gets his arrows. Following the
  * player he walks to where an arrow gets to it; told to stay or to guard, he shoots only from where he is. An order of the player
  * comes first.
@@ -61,6 +59,8 @@ public final class CompanionEndCrystals {
     final CompanionEntity c;
     /** The dragon itself, when no crystal is his to shoot. */
     final CompanionDragonArrows dragon;
+    /** And its blade, once it sits. */
+    final CompanionDragonBlade blade;
     private EndCrystal crystal;
     /** The stand he walks to for this crystal, its number in STANDS, and where it is once worked out. */
     private int standIndex;
@@ -83,7 +83,7 @@ public final class CompanionEndCrystals {
     private BlockPos tried;
     private final List<String> said = new ArrayList<>();
 
-    CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); }
+    CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); blade = new CompanionDragonBlade(c); }
 
     /** The lines this reflex said, last ones kept. */
     public static List<String> said(CompanionEntity c) { return List.copyOf(c.endCrystals.said); }
@@ -156,6 +156,10 @@ public final class CompanionEndCrystals {
         return false;
     }
 
+    /** Whether the blade is to go in now, asked by the ring's goal before it keeps him out (CompanionDragonBreath): the crystals first, then the blade. */
+    boolean bladeLeaving() { return blade.leaving(); }
+    boolean bladeIn() { return hisFight() && !crystalsLeft && blade.wanted((ServerLevel) c.level()); }
+
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
     private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder(); }
 
@@ -173,7 +177,7 @@ public final class CompanionEndCrystals {
         dragons = List.copyOf(level.getDragons());
         boolean on = near(dragons, c);
         // A fight over: the next one is told about again from the start.
-        if (!on) { dragon.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
+        if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldNoBow = stopped = false; broke = 0; left.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
     }
 
@@ -250,8 +254,7 @@ public final class CompanionEndCrystals {
     /** Someone the blast would hurt is near the crystal: a player, Oleg himself or another, a pet of his player. */
     private boolean nearBlast() {
         return !c.level().getEntitiesOfClass(LivingEntity.class, crystal.getBoundingBox().inflate(BLAST), one -> one.isAlive() && !one.isSpectator()
-                && (one instanceof Player || one instanceof CompanionEntity || CompanionPetBonds.belongsTo(c, one) || one instanceof OwnableEntity pet && c.ownerId != null
-                && c.ownerId.equals(pet.getOwnerUUID())) && one.distanceTo(crystal) < BLAST).isEmpty();
+                && c.archery.friend(one) && one.distanceTo(crystal) < BLAST).isEmpty();
     }
 
     private void giveUp(String why) {
@@ -282,6 +285,7 @@ public final class CompanionEndCrystals {
     void stop() {
         shooting = false;
         dragon.stop();
+        blade.stop();
         c.archery.lowerBow();
         c.travel().reset();
         c.getNavigation().stop();
@@ -295,15 +299,21 @@ public final class CompanionEndCrystals {
          * The crystal before the dragon, and no arrow at the dragon while any stands, the caged ones too: it heals faster than he hurts it
          * (live End, two caged ones left: 186 hits took 13 of its 200 health).
          */
-        private boolean crystal;
+        private boolean crystal, blade;
         @Override public boolean canUse() {
             crystal = c.endCrystals.wanted();
-            return crystal || c.endCrystals.hisFight() && !c.endCrystals.crystalsLeft && c.endCrystals.dragon.wanted((ServerLevel) c.level());
+            blade = false;
+            if (crystal) return true;
+            if (!c.endCrystals.hisFight() || c.endCrystals.crystalsLeft) return false;
+            // The sword at the sitting dragon, the bow at the flying one: never both, and the sitting one shrugs arrows off.
+            blade = c.endCrystals.blade.wanted((ServerLevel) c.level());
+            return blade || c.endCrystals.dragon.wanted((ServerLevel) c.level());
         }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() {
             if (crystal) { c.endCrystals.dragon.stop(); c.endCrystals.tick(); }
+            else if (blade) { c.endCrystals.shooting = false; c.endCrystals.dragon.stop(); c.endCrystals.blade.tick(); }
             else { c.endCrystals.shooting = false; c.endCrystals.dragon.tick(); }
         }
         @Override public void stop() { c.endCrystals.stop(); }

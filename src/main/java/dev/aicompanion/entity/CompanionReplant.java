@@ -54,12 +54,21 @@ final class CompanionReplant {
     CompanionReplant(CompanionEntity c) { this.c = c; }
 
     /** A new request: nothing to plant yet, nothing planted. */
-    void reset() { plots.clear(); planting.clear(); path = null; planted = 0; }
+    void reset() { plots.clear(); left.clear(); planting.clear(); path = null; planted = 0; }
 
     boolean pending() { return !plots.isEmpty(); }
 
+    /** The stumps he had to leave to foes (GatherLogsGoal.leaveToFoes): they do not call him back until {@link #recall}. */
+    private final Deque<Plot> left = new ArrayDeque<>();
+
+    void leave(java.util.function.Predicate<BlockPos> toFoes) {
+        for (Plot plot : List.copyOf(plots)) if (plot.cells().stream().anyMatch(toFoes)) { plots.remove(plot); left.add(plot); planting.clear(); path = null; }
+    }
+
+    void recall() { plots.addAll(left); left.clear(); }
+
     /** A stump cell waiting for its sapling: nothing of his goes there in the meantime. */
-    boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)); }
+    boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)) || left.stream().anyMatch(plot -> plot.cells().contains(pos)); }
 
     /** A tree about to be felled: its stumps, the logs standing on dirt or grass, are kept for a sapling once it is down. */
     void felling(Collection<BlockPos> logs) {
@@ -70,16 +79,20 @@ final class CompanionReplant {
             if (sapling != null && c.level().getBlockState(log.below()).is(BlockTags.DIRT)) stumps.put(log, sapling);
         }
         Set<BlockPos> taken = new HashSet<>();
+        List<Plot> added = new ArrayList<>();
         // Sorted by x, then z: a square trunk is met at its north-west corner first.
         for (BlockPos stump : stumps.keySet().stream().sorted(Comparator.<BlockPos>comparingInt(pos -> pos.getX()).thenComparingInt(pos -> pos.getZ())).toList()) {
-            if (taken.contains(stump)) continue;
+            // A stump put aside with its tree and recalled (leave, recall) is kept already.
+            if (taken.contains(stump) || awaits(stump)) continue;
             Item sapling = stumps.get(stump);
             List<BlockPos> square = List.of(stump, stump.east(), stump.south(), stump.south().east());
             List<BlockPos> cells = square;
             if (!square.stream().allMatch(cell -> stumps.get(cell) == sapling && !taken.contains(cell))) cells = List.of(stump);
             taken.addAll(cells);
-            plots.add(new Plot(cells, sapling));
+            added.add(new Plot(cells, sapling));
         }
+        // Before the recalled ones: the foes may still stand by those.
+        for (int i = added.size() - 1; i >= 0; i--) plots.addFirst(added.get(i));
     }
 
     /** One tick of planting: true while he is at it, false once nothing is left to plant. */

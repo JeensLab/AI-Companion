@@ -26,7 +26,7 @@ final class ElevenLabsVoiceClient {
     private ElevenLabsVoiceClient() { }
 
     static CompletableFuture<String> transcribe(byte[] audio, String key) {
-        if (!validKey(key)) return CompletableFuture.failedFuture(invalidKey());
+        if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
         return HTTP.sendAsync(transcriptionRequest(audio, key), HttpResponse.BodyHandlers.ofString()).thenApply(response -> {
             requireSuccess(response, "распознавание речи");
             return transcript(response.body());
@@ -40,6 +40,8 @@ final class ElevenLabsVoiceClient {
                 + field(boundary, "numbers_format", "digits")
                 + field(boundary, "file_format", "pcm_s16le_16")
                 + field(boundary, "timestamps_granularity", "none")
+                // On by default: a cough comes back as a tag like «(кашель)» and goes to the model as the player's words.
+                + field(boundary, "tag_audio_events", "false")
                 + "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"recording.pcm\"\r\n"
                 + "Content-Type: application/octet-stream\r\n\r\n";
@@ -53,13 +55,13 @@ final class ElevenLabsVoiceClient {
     }
 
     static CompletableFuture<byte[]> synthesize(String text, String key, String voiceId, String trace) {
-        if (!validKey(key)) return CompletableFuture.failedFuture(invalidKey());
+        if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
         if (!voiceId.matches("[A-Za-z0-9_-]+")) {
             return CompletableFuture.failedFuture(new IllegalStateException("Укажи ID голоса ElevenLabs в настройках мода."));
         }
         return HTTP.sendAsync(synthesisRequest(text, key, voiceId), HttpResponse.BodyHandlers.ofByteArray()).thenApply(response -> {
             CompanionDiagnostics.event(trace, "http_result", "service", "elevenlabs_tts", "status", response.statusCode());
-            requireSuccess(response, "озвучка");
+            CloudVoiceHint.requireVoice("ElevenLabs", response.statusCode());
             return voiceWav(response.body());
         });
     }
@@ -105,14 +107,6 @@ final class ElevenLabsVoiceClient {
 
     private static String field(String boundary, String name, String value) {
         return "--" + boundary + "\r\nContent-Disposition: form-data; name=\"" + name + "\"\r\n\r\n" + value + "\r\n";
-    }
-
-    private static boolean validKey(String key) {
-        return !key.isEmpty() && key.chars().allMatch(character -> character >= 33 && character <= 126);
-    }
-
-    private static IllegalStateException invalidKey() {
-        return new IllegalStateException("Проверь ключ ElevenLabs в настройках мода.");
     }
 
     private static void requireSuccess(HttpResponse<?> response, String operation) {

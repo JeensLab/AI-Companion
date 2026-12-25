@@ -14,6 +14,7 @@ import java.util.Set;
  */
 public final class CompanionNavigation extends net.minecraft.world.entity.ai.navigation.GroundPathNavigation {
     private CompanionNodeEvaluator evaluator;
+    private long digNanos, partialNanos;
     private long nanos, tickNanos, tickCells, tickOf = -1, maxTickNanos, maxTickCells, tickShared, searched;
     // The cell budget of one search (CompanionSearch.BUDGET unless a GameTest lowers it) and whether the last one ended at it.
     private int budget = CompanionSearch.BUDGET;
@@ -40,7 +41,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             path.setNextNodeIndex(path.getNextNodeIndex() - 1);
         if (mob instanceof CompanionEntity c && level instanceof net.minecraft.server.level.ServerLevel server) {
             if (mob.tickCount % 20 == 0) prune(server.getGameTime());
-            if (digger.tick(this, c, server, path)) return;
+            if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path)) return;
         }
         bridge();
         super.tick();
@@ -126,6 +127,9 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * below, all of them in a few ticks, so on a ladder he would be sent off it at once. Climbing is followed node by node.
      */
     @Override protected boolean canUpdatePath() { return super.canUpdatePath() || mob.onClimbable(); }
+
+    /** Whether a path search can begin this tick: in the air, below the world, or with path updates off it cannot. */
+    boolean canSearch() { return canUpdatePath(); }
 
     /** On a ladder or vine, or coming to one: walk, do not run. */
     boolean climbs() { return jumps.climbs(); }
@@ -472,7 +476,9 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             else if (search.complete() && search.expanded() > 0) explored.put(new Region(key.range, key.plugs, key.dig), search);
             return search;
         } finally {
-            spent(System.nanoTime() - start, cells);
+            long elapsed = System.nanoTime() - start;
+            if (key.dig != Dig.OFF) digNanos += elapsed;
+            spent(elapsed, cells);
             if (!whole) { tickShared += cells; maxTickCells = Math.max(maxTickCells, tickShared); }
         }
     }
@@ -586,6 +592,17 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     float followRange(int times) { return (float)(mob.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE) * times); }
 
 
+    /** Choosing a partial route while a search runs is work outside the search slice. */
+    Path partial(CompanionSearch search) {
+        long start = System.nanoTime();
+        try { return search.partialFrom(mob.position()); }
+        finally {
+            long elapsed = System.nanoTime() - start;
+            partialNanos += elapsed;
+            spent(elapsed, 0);
+        }
+    }
+
     /** The time of a search, as the meter has it. */
     private void roll(long now) { if (now != tickOf) { tickOf = now; tickNanos = tickCells = tickShared = 0; } }
 
@@ -602,20 +619,23 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     boolean overBudget() { return tickOf == level.getGameTime() && tickCells >= CHOICE_CELLS; }
 
     /** Cells expanded and nanoseconds spent in searches so far; the difference of two readings is the cost of what lay between. */
-    public record Meter(long nodes, long nanos, long maxTickNanos) {
+    public record Meter(long nodes, long nanos, long maxTickNanos, long digNanos, long partialNanos) {
+        public long walkNanos() { return nanos - digNanos - partialNanos; }
         public double ms() { return nanos / 1e6; }
         public double maxTickMs() { return maxTickNanos / 1e6; }
-        public Meter since(Meter before) { return new Meter(nodes - before.nodes, nanos - before.nanos, maxTickNanos); }
+        public Meter since(Meter before) {
+            return new Meter(nodes - before.nodes, nanos - before.nanos, maxTickNanos, digNanos - before.digNanos, partialNanos - before.partialNanos);
+        }
     }
 
-    public Meter meter() { return new Meter(searched, nanos, maxTickNanos); }
+    public Meter meter() { return new Meter(searched, nanos, maxTickNanos, digNanos, partialNanos); }
     public void resetMaxTick() { maxTickNanos = 0; maxTickCells = 0; }
     /** The most cells the shared searches of one tick expanded so far (the diagnosis of a failure, asked for the answer now, is not counted). */
     public long maxTickCells() { return maxTickCells; }
     /** A smaller cell budget for every search from now on (GameTests that need a search to run out of it). */
     public void limitSearch(int cells) { budget = cells; }
 
-    static Meter meterOf(CompanionEntity owner) { return owner.getNavigation() instanceof CompanionNavigation nav ? nav.meter() : new Meter(0, 0, 0); }
+    static Meter meterOf(CompanionEntity owner) { return owner.getNavigation() instanceof CompanionNavigation nav ? nav.meter() : new Meter(0, 0, 0, 0, 0); }
 
     /**
      * The route-outcome event of the journal: who led (the work), from where, to where, how it ended and why, ticks, straight distance in
@@ -624,6 +644,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     static void outcome(CompanionEntity owner, BlockPos from, BlockPos to, String outcome, String reason, long ticks, double length, Meter spent) {
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "route_outcome", "entity", owner.getUUID(),
                 "activity", owner.work.job == null ? "none" : owner.work.job.name(), "from", from, "to", to, "outcome", outcome,
-                "reason", reason, "ticks", ticks, "distance", Math.round(length), "nodes", spent.nodes(), "ms", Math.round(spent.ms() * 10) / 10.0);
+                "reason", reason, "ticks", ticks, "distance", Math.round(length), "nodes", spent.nodes(), "ms", Math.round(spent.ms() * 10) / 10.0,
+                "walkSearchUs", spent.walkNanos() / 1000, "digSearchUs", spent.digNanos() / 1000, "partialPathUs", spent.partialNanos() / 1000);
     }
 }

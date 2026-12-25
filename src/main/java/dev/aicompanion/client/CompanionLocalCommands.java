@@ -10,6 +10,24 @@ import java.util.List;
  * No client classes, so the chat screen and the GameTests route a phrase the same way.
  */
 public final class CompanionLocalCommands {
+    private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
+    /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
+    private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
+            "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
+    /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
+    private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
+            + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
+            + "|(?:иди|сходи|сбегай)\\s+(?:в|во|на|к|ко|за)\\b)");
+    /**
+     * With the guitar away the music is asked for only so: he is told to play, called to sit by the fire, or a tune or the guitar is named. A plain
+     * «веселее» or «быстрее» beside anything but the order to play is praise or haste: «с тобой играть веселее», «в майнкрафт вдвоём веселее», «с музыкой веселее».
+     */
+    private static final java.util.regex.Pattern MUSIC_ASKED = java.util.regex.Pattern.compile("(?sU)"
+            + "\\b(?:сыграй|сгырай|згырай|поиграй|играй|сбацай|забацай|слабай|сыграешь|поиграешь)(?:те)?\\b(?!\\s+(?:в|во|сам|сама|со\\s+мной|с\\s+нами)\\b)"
+            + "|\\b(?:посидим|посиди|сядь|садись|присядь|присядем)\\b.{0,20}\\bу\\s+костр"
+            + "|^(?!.*\\b(?:(?:весел|бодр|радостн|грустн|печальн|тосклив|быстр|медленн)ее|во\\s+что)\\b).*(?:\\bсыграть\\b|\\bпоиграть\\s+что\\b|\\bчто[- ]?(?:нибудь|то)\\s+поиграть\\b"
+            + "|(?<!\\bпод\\s)\\b(?:песню|песенку|мелодию|музыку|гитару|гитаре)\\b"
+            + "|\\b(?:включи|включай|вруби|поставь)\\b.*(?:майнкрафт|minecraft)|(?:майнкрафт|minecraft).*\\b(?:включи|включай|вруби|поставь)\\b)");
     private static final String NEAR_PLAYER = "near_player";
     /** "companion place ask <kind> <question>": the phrase reached the place grammar with a name to ask about, not to walk to. */
     public static final String PLACE_QUESTION = "companion place ask ";
@@ -28,6 +46,16 @@ public final class CompanionLocalCommands {
         CompanionMarkerView.Snapshot known = CompanionMarkerView.snapshot();
         // The names the player's own language gives the game's things: a client showing en_us must still know «тыкву».
         return route(text, companionName, CompanionClientNames.names(), known.names(), known.enabled());
+    }
+
+    /**
+     * The same for a game where he has the guitar out or not. A phrase that does not ask for the music in so many words («повеселее», «ещё одну») changes the
+     * tune he plays; with the guitar away «копай бодрее» is a word of cheer for the model, and the work goes on.
+     */
+    public static String route(String text, String companionName, boolean guitarOut) {
+        String command = route(text, companionName);
+        return guitarOut || command == null || !command.startsWith("companion campfire")
+                || MUSIC_ASKED.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find() ? command : null;
     }
 
     public static String route(String text, String companionName, List<GlobalPos> shownDeaths) {
@@ -100,12 +128,14 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\bчем[- ]?(нибудь|то)\\s+займись\\b.*")
                 || normalized.matches("(?sU).*\\b(продолжай\\s+)?занимайся\\b.{0,18}\\b(чем|своими\\s+делами)\\b.*")
                 || normalized.matches("(?sU).*\\bпродолжай\\s+заниматься\\s+(чем|своими\\s+делами)\\b.*")
-                || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам")))
-            // «Займись чем-нибудь, но сначала добудь камня» is a request with steps: the model plans it.
+                || normalized.contains("займись делом") || normalized.contains("найди себе дело") || normalized.contains("занимайся сам"))) {
+            // «Займись чем-нибудь, но сначала добудь камня» is a request with steps, «займись делом, накопай угля» an order: the model plans it.
+            if (ANOTHER_ORDER.matcher(normalized).find()) return null;
             if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
+        }
         // The long goal is named before «стоп» and «отмени»: «отмени цель» ends the goal, while «отмени задачу» stays a stop of the work.
         if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return "companion goal defer";
-        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume";
+        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
@@ -118,10 +148,13 @@ public final class CompanionLocalCommands {
         // «брось око» is the eye's whatever the markers.
         if (heading != null && !(heading.endsWith(" stronghold") && normalized.contains("крепост") && markersEnabled
                 && markers.stream().anyMatch(CompanionPlaceSpeech::fortress))) return heading;
+        normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
                 || normalized.contains("хватит рубить") || normalized.contains("брось рубить")
-                || normalized.contains("положи топор") || normalized.contains("останови добычу")
+                // «Положи топор» is «stop chopping»; with a place in the same clause («в сундук») it is the axe that is to be put there.
+                || normalized.matches("(?sU).*\\bположи\\s+топор\\b(?!(?:[^,.!?;]|,\\s*пожалуйста,?)*\\b(?:в|во|на|к|ко|у|под|возле|рядом|сюда|туда|обратно|мне|нам)\\b).*")
+                || normalized.contains("останови добычу")
                 || normalized.contains("прекрати добычу") || normalized.contains("отмени задачу")
                 || normalized.contains("перестань добывать") || normalized.contains("хватит копать") || normalized.contains("прекрати копать")
                 || normalized.contains("перестань строить") || normalized.contains("хватит строить") || normalized.contains("прекрати строить")
@@ -131,7 +164,9 @@ public final class CompanionLocalCommands {
                 || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|кончай|заканчивай)\\s+(играть|бренчать|музыку)\\b.*") || normalized.contains("убери гитару")) {
             return "companion stop";
         }
-        if (normalized.matches("(?sU).*\\b(продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b.*")) return "companion goal resume";
+        // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
+        var goOn = GO_ON.matcher(normalized);
+        if (goOn.find()) return goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
@@ -170,6 +205,10 @@ public final class CompanionLocalCommands {
             CompanionPickUpCommands.remember(picked);
             return "companion work " + picked.type() + " " + picked.count() + " " + picked.item();
         }
+        String smeltAll = CompanionWorkCommands.smeltAll(text, companionName);
+        if (smeltAll != null) return smeltAll;
+        String mineAll = CompanionWorkCommands.mineAll(text, companionName);
+        if (mineAll != null) return mineAll;
         PlannedAction workAction = CompanionWorkCommands.parse(text, companionName);
         if (workAction != null) return "companion work " + workAction.type() + " " + workAction.count() + " "
                 // The command is a line of words: a building's name of several («деревенский дом») goes as one, joined.
@@ -190,6 +229,12 @@ public final class CompanionLocalCommands {
         // «Сломай печку и отдай мне»: after the work grammar, so «разбей огород» and «убери вещи в сундук» stay what they were.
         String broken = CompanionWorkCommands.breakBlock(text, companionName, names);
         if (broken != null) return broken;
+        // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
+        String made = CompanionCraftOrder.route(text, companionName, names);
+        if (made != null) return made;
+        // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
+        String gift = CompanionGiveOrder.route(text, companionName, names);
+        if (gift != null) return gift;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -201,6 +246,8 @@ public final class CompanionLocalCommands {
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
+        // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
+        if (place.kind() == CompanionPlaceSpeech.Kind.REWORDED) return routeInner(place.name(), companionName, names, markers, markersEnabled);
         // «Забудь дачу», «удали метку дачу», «забудь всё»: the list is the player's, and the word takes markers off it.
         // The chat answers it from the store, so no step is checked here and no plan is made.
         if (place.kind() == CompanionPlaceSpeech.Kind.FORGET || place.kind() == CompanionPlaceSpeech.Kind.FORGET_ALL)
@@ -238,7 +285,7 @@ public final class CompanionLocalCommands {
                 || normalized.contains("перестань атаковать")) {
             return "companion unguard";
         }
-        if (normalized.contains("следуй") || normalized.contains("иди за мной")
+        if (normalized.matches("(?sU).*\\b(?:по|про)?следуй(?:те)?\\b.*") || normalized.contains("иди за мной")
                 || normalized.contains("пойдем со мной") || normalized.contains("пошли со мной")) {
             return "companion follow";
         }
@@ -249,7 +296,7 @@ public final class CompanionLocalCommands {
         }
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
-        return CompanionEquipmentCommands.parse(normalized);
+        return CompanionEquipmentCommands.parse(normalized, companionName);
     }
 
     /**
@@ -296,7 +343,7 @@ public final class CompanionLocalCommands {
      * True when the words left after the place name are no second step: nothing, or only the words that soften the
      * order. Anything else — «потом домой», «и домой», «возьми кирку» — is a plan with steps, and the model makes it.
      */
-    private static boolean oneStep(String leftover) {
+    static boolean oneStep(String leftover) {
         for (String word : CompanionMarkerNames.tokens(leftover)) if (!SOFTENERS.contains(word)) return false;
         return true;
     }
@@ -308,7 +355,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place ")) return placeAction(command);
         String[] parts = command.split(" ");
         return switch (parts[1]) {
-            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1);
+            case "goal" -> new PlannedAction("goal_" + parts[2], 0, 1, parts.length > 3 ? parts[3] : "");
             case "equip" -> new PlannedAction("equip_item", 0, 1, parts[2], parts[3]);
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);
@@ -331,8 +378,14 @@ public final class CompanionLocalCommands {
         };
     }
 
+    private static java.util.List<PlannedAction> eachItem(PlannedAction step) {
+        return java.util.Arrays.stream(step.item().split(",")).map(item -> new PlannedAction(step.type(), 0, step.count(), item)).toList();
+    }
+
     /** The plan a local command runs: its step, and for «принеси воды» the hand-over of what it got after it. */
     public static java.util.List<PlannedAction> actions(String command) {
+        // The yes to his proposal to leave (CompanionDangerAnswer): the guard ends and he follows, even if he was standing.
+        if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
         if (command.startsWith("companion place guard "))
             return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
@@ -340,9 +393,14 @@ public final class CompanionLocalCommands {
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:");
         PlannedAction action = action(give ? command.substring(0, command.length() - " give".length()) : command);
+        // No number said (CompanionCraftOrder): the craft is one, and the hand-over is of all it makes.
+        boolean whole = give && action.count() == PlannedAction.JUST_MADE;
+        if (whole) action = new PlannedAction(action.type(), 0, 1, action.item(), action.slot(), action.location());
         // A broken block is handed over with everything it held: the break itself does it, the step says so in its slot.
         if (give && "break_block".equals(action.type()))
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
+        // «Сплавь всё железо и золото», «добудь всю руду» name several things in one command: a step each.
+        if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(",")) return eachItem(action);
         java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
         // A leaf order of several stacks («добудь 500 листвы») is taken as growing targets of a stack each, as the model's plan
         // is split: the bag is checked against the whole count, and no order is refused for being longer than a stack (19.11).
@@ -353,7 +411,8 @@ public final class CompanionLocalCommands {
         // «Добудь листву» ends with the shears in his hand: the gather puts the tool away after every cut, the leaves stay in the bag.
         if ("obtain_item".equals(action.type()) && dev.aicompanion.entity.CompanionLeaves.isFamily(action.item()))
             steps.add(new PlannedAction("equip_item", 0, 1, "minecraft:shears", "mainhand"));
-        if (give) steps.add(new PlannedAction("give_items", 0, action.count(), action.item()));
+        if (give) steps.add(new PlannedAction("give_items", 0, whole ? PlannedAction.JUST_MADE : action.count(), action.item(),
+                "craft_item".equals(action.type()) ? PlannedAction.FOR_PLAYER : "auto"));
         return java.util.List.copyOf(steps);
     }
 

@@ -8,6 +8,8 @@ import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionMarkerBoard;
+import dev.aicompanion.entity.CompanionMarkers;
 import com.google.gson.JsonParser;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -20,6 +22,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
@@ -450,6 +453,146 @@ public final class CompanionHomeTests {
             try { CompanionPlanCodec.parsePlan(JsonParser.parseString(bad)); } catch (RuntimeException expected) { refused = true; }
             h.assertTrue(refused, "Accepted: " + bad);
         }
+        h.succeed();
+    }
+
+    /** «Запомни, это наш дом» saved a marker «наш дом», and «иди домой» answered «Я ещё не знаю, где наш дом». The model's step is read the same. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void rememberThisIsOurHomeIsTheWalkHome(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        String route = CompanionLocalCommands.route("запомни, это наш дом", "Олег", java.util.List.of(), true);
+        var step = CompanionLocalCommands.action(route);
+        h.assertTrue(CompanionEvents.executeAction(player, step.type(), step.item(), 1).success(), "Not remembered: " + route);
+        h.assertTrue(CompanionEvents.executeAction(player, "remember_place", "наша шахта", 1).success(), "The model's marker was refused");
+        var mine = CompanionMarkers.get(h.getLevel().getServer()).matching(c.getOwnerId(), "шахту");
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом", 1);
+        h.assertTrue(walk.success(), route + ", then the walk home: " + walk.message());
+        h.assertTrue(mine.size() == 1 && mine.getFirst().name().equals("шахта"), "«Наша шахта» is not «шахта»: " + mine);
+        h.succeed();
+    }
+
+    /** «Это наш дом» at a new place left the marker «дом» at the old one, and «домой» went there. It comes along, out of the Nether or switched off too. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void namingTheHomeAgainMovesTheMarkerNamedHome(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        BlockPos here = player.blockPosition();
+        store.add(c.getOwnerId(), "дом друга", h.getLevel().dimension(), h.absolutePos(cell(70)), 1);
+        for (var before : java.util.List.of(h.getLevel().dimension(), Level.NETHER)) for (boolean on : new boolean[]{true, false}) {
+            store.add(c.getOwnerId(), "дом", before, h.absolutePos(cell(60)), 2);
+            c.setMarkersEnabled(on);
+            h.assertTrue(CompanionEvents.executeAction(player, "set_home", "", 1).success(), "Home not taken");
+            c.setMarkersEnabled(true);
+            String now = "marker in " + before.location() + ", markers on: " + on + ": ";
+            h.assertTrue(c.getPlacesForAi().contains("дом на " + here.toShortString()), now + c.getPlacesForAi());
+            var marked = store.matching(c.getOwnerId(), "дом");
+            h.assertTrue(marked.size() == 1 && marked.getFirst().pos().equals(here) && marked.getFirst().dimension().equals(h.getLevel().dimension()), now + marked);
+        }
+        h.assertTrue(store.matching(c.getOwnerId(), "дом друга").getFirst().pos().equals(h.absolutePos(cell(70))), "The friend's home moved too");
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом", 1);
+        h.assertTrue(walk.success(), "The walk home: " + walk.message());
+        h.succeed();
+    }
+
+    /** An older build stored «наш дом» whole. The same words at a new place must move that marker: else «иди в наш дом» leads to the old one. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void aMarkerStoredAsOurHomeMovesByTheSameWords(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        String[][] table = {{"запомни, это наш дом", "наш дом", "дом", "иди в наш дом"}, {"это наш дом", "наш дом", "дом", "иди в наш дом"},
+                {"запомни, это наша шахта", "наша шахта", "шахта", "сходи в нашу шахту"}, {"запомни это место, здесь спавнер", "здесь спавнер", "спавнер", "иди к спавнеру"}};
+        for (String[] row : table) {
+            for (var before : store.all(c.getOwnerId())) store.remove(c.getOwnerId(), before.id());
+            store.add(c.getOwnerId(), row[1], h.getLevel().dimension(), h.absolutePos(cell(60)), 1);
+            var step = CompanionLocalCommands.action(CompanionLocalCommands.route(row[0], "Олег", java.util.List.of(row[1]), true));
+            h.assertTrue(CompanionEvents.executeAction(player, step.type(), step.item(), 1).success(), "Not remembered: " + row[0]);
+            at(h, store, c, row[0], row[2], player.blockPosition());
+            String walk = CompanionLocalCommands.route(row[3], "Олег", java.util.List.of(row[2]), true);
+            h.assertTrue(("companion place go " + row[2]).equals(walk), "«" + row[3] + "» → " + walk);
+        }
+        for (var before : store.all(c.getOwnerId())) store.remove(c.getOwnerId(), before.id());
+        store.add(c.getOwnerId(), "наша шахта", h.getLevel().dimension(), h.absolutePos(cell(60)), 1);
+        player.setXRot(90);
+        String aimed = CompanionLocalCommands.route("поставь метку наша шахта по прицелу", "Олег");
+        h.assertTrue("companion place point шахта".equals(aimed), "By the crosshair: " + aimed);
+        h.assertTrue(CompanionMarkerBoard.addPointed(player, "шахта").place() != null, "Not marked by the crosshair");
+        at(h, store, c, aimed, "шахта", player.blockPosition().below());
+        h.succeed();
+    }
+
+    /** «Дом» and «наш дом» of an older build are two places: the word about one of them never takes the other off the list. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void twoStoredMarkersOfOneNameStayTwo(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        BlockPos here = player.blockPosition(), far = h.absolutePos(cell(60)), farther = h.absolutePos(cell(70));
+        for (String said : java.util.List.of("запомни, это наш дом", "это наш дом")) {
+            store.add(c.getOwnerId(), "дом", h.getLevel().dimension(), far, 1);
+            store.add(c.getOwnerId(), "наш дом", h.getLevel().dimension(), farther, 2);
+            var step = CompanionLocalCommands.action(CompanionLocalCommands.route(said, "Олег", java.util.List.of("дом", "наш дом"), true));
+            h.assertTrue(CompanionEvents.executeAction(player, step.type(), step.item(), 1).success(), "Not remembered: " + said);
+            at(h, store, c, said, "дом", here, "наш дом", farther);
+        }
+        for (var before : store.all(c.getOwnerId())) store.remove(c.getOwnerId(), before.id());
+        // Which of two such markers is meant is not known: both stay where they are, and the new place is a third one.
+        store.add(c.getOwnerId(), "наша база", h.getLevel().dimension(), far, 1);
+        store.add(c.getOwnerId(), "моя база", h.getLevel().dimension(), farther, 2);
+        h.assertTrue(CompanionEvents.executeAction(player, "remember_place", "база", 1).success(), "The base was refused");
+        at(h, store, c, "запомни, это моя база", "наша база", far, "моя база", farther, "база", here);
+        for (var before : store.all(c.getOwnerId())) store.remove(c.getOwnerId(), before.id());
+        // The screen shows «наша шахта» in the list: «шахта» typed beside it is another marker.
+        store.add(c.getOwnerId(), "наша шахта", h.getLevel().dimension(), far, 1);
+        CompanionMarkerBoard.addHere(player, "шахта");
+        at(h, store, c, "the screen's «шахта»", "наша шахта", far, "шахта", here);
+        h.succeed();
+    }
+
+    /** The whole list: each name at its place, and no marker more. */
+    private static void at(GameTestHelper h, CompanionMarkers store, CompanionEntity c, String when, Object... namesAndPlaces) {
+        var all = store.all(c.getOwnerId());
+        boolean right = all.size() * 2 == namesAndPlaces.length;
+        for (int i = 0; i < namesAndPlaces.length; i += 2) {
+            Object name = namesAndPlaces[i], place = namesAndPlaces[i + 1];
+            right &= all.stream().anyMatch(marker -> marker.name().equals(name) && marker.pos().equals(place));
+        }
+        h.assertTrue(right, "After «" + when + "»: " + all);
+    }
+
+    /** With «дом» saved as well, «дом друга» was only ever asked about: he walks to it by its full name. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void heWalksToTheHomeOfAFriendNotToHisOwn(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        ServerPlayer player = owner(h, c);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        BlockPos friends = h.absolutePos(cell(STAND + 12));
+        store.add(c.getOwnerId(), "дом", h.getLevel().dimension(), h.absolutePos(cell(60)), 1);
+        store.add(c.getOwnerId(), "дом друга", h.getLevel().dimension(), friends, 2);
+        var walk = CompanionEvents.executeAction(player, "go_to_place", "дом друга", 1);
+        h.assertTrue(walk.success(), "The walk was refused: " + walk.message());
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «дом друга»") && c.blockPosition().distSqr(friends) <= 4 * 4,
+                    "He is at " + c.blockPosition() + ", the friend's home at " + friends + ": " + c.getLastTaskResult());
+        });
+    }
+
+    /** «Забудь дом друга и колодец» took «дом» off the list too. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void forgettingTheHomeOfAFriendKeepsHisOwn(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        var store = CompanionMarkers.get(h.getLevel().getServer());
+        for (String name : java.util.List.of("дом", "дом друга", "колодец")) store.add(c.getOwnerId(), name, h.getLevel().dimension(), c.blockPosition(), 1);
+        var forgotten = CompanionMarkerBoard.forgetSpoken(owner(h, c), "дом друга и колодец");
+        var left = store.all(c.getOwnerId());
+        h.assertTrue(forgotten.count() == 2 && left.size() == 1 && left.getFirst().name().equals("дом"), forgotten.message() + " Left: " + left);
         h.succeed();
     }
 

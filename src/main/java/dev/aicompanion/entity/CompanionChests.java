@@ -82,8 +82,10 @@ final class CompanionChests {
     static boolean countOk(String action, int count, String location) {
         boolean everything = "smelt_items".equals(action) || "compost_items".equals(action) || "fish".equals(action) || "farm_crops".equals(action) || "store_items".equals(action) && kindFor(action, location) != null;
         // A hand-over may carry what a craft plan made (up to MAX_CRAFT): the throw goes stack by stack, so the count is no stack limit.
+        if (count == CompanionWork.ALL_CARRIED && ("mine_ore".equals(action) || "fill_bucket".equals(action))) return true; // the ore in sight, every empty bucket
         int max = "give_items".equals(action) ? dev.aicompanion.client.CompanionPlanCodec.MAX_CRAFT : ORDER_MAX;
-        return count == CompanionWork.ALL_CARRIED && everything || count >= 1 && count <= max;
+        if (count == CompanionWork.WHOLE_STOCK) return "smelt_items".equals(action);
+        return count == CompanionWork.ALL_CARRIED && (everything || CompanionWholeStock.takesAction(action)) || count >= 1 && count <= max;
     }
 
     void store(ServerLevel level) {
@@ -255,7 +257,7 @@ final class CompanionChests {
                 return;
             }
             // «Еда», like «всё»: the model cannot know how much lies there, so all there was is the whole order (issue 258).
-            boolean whatever = w.requestedItem.equals("all") || w.requestedItem.equals("food");
+            boolean every = w.requestedCount == CompanionWholeStock.EVERY, whatever = every || w.requestedItem.equals("all") || w.requestedItem.equals("food");
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
@@ -272,7 +274,8 @@ final class CompanionChests {
             if (w.transferred == 0 && rest != null) { w.finish(false, "Не могу достать вещи из сундука у " + at(rest) + ", " + why + "."); return; }
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
-            w.finish(done, taken + ". " + (done || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            int left = every && w.transferred > 0 ? leftBehind(level) : 0;
+            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -300,11 +303,27 @@ final class CompanionChests {
         if (movedHere == 0) {
             w.closeChest();
             if (w.sample != null) w.sample.completeSearch(level);
+            else if (w.requestedCount == CompanionWholeStock.EVERY && w.transferred > 0)
+                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте.");
             return;
         }
         w.owner.workStatus("Забираю вещи " + from() + ".");
         w.phase = CompanionWork.Phase.CLOSE; w.cooldown = 10; // ticks the lid stays up
+    }
+
+    private static String notFitting(int left) { return "Ещё " + left + " не влезло в сумку, они остались на месте."; }
+
+    /** What of the thing he asked all of has no room in the bag, in the chests he opened and the ones he may open. */
+    private int leftBehind(ServerLevel level) {
+        java.util.Set<ItemStack> stacks = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>()); // a double chest is seen from both halves
+        List<BlockPos> chests = new ArrayList<>(w.triedChests); chests.addAll(usableChests(level).keySet());
+        for (BlockPos pos : chests) {
+            Container chest = containerAt(level, pos);
+            if (chest != null) for (int slot = 0; slot < chest.getContainerSize(); slot++)
+                if (eligible(chest.getItem(slot)) && takeable(chest, slot) && !w.items.canStore(List.of(chest.getItem(slot).copyWithCount(1)))) stacks.add(chest.getItem(slot));
+        }
+        return stacks.stream().mapToInt(ItemStack::getCount).sum();
     }
 
     /**

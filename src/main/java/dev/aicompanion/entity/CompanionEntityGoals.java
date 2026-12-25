@@ -40,7 +40,7 @@ final class CompanionEntityGoals {
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
         PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.loot.canChase(); }
+        @Override public boolean canUse() { return c.loot.chases(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() { c.loot.tickChase(); }
@@ -50,8 +50,9 @@ final class CompanionEntityGoals {
     static final class RecoverRouteGoal extends Goal {
         final CompanionEntity c;
         RecoverRouteGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return c.recovery.canStart(); }
-        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems(); }
+        @Override public boolean canUse() { return c.recovery.canStart() && !c.combat.danger.fights(); }
+        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps (CompanionDanger.fights) is answered, not left to strike. */
+        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.fights(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
         @Override public void tick() { c.recovery.tick(); }

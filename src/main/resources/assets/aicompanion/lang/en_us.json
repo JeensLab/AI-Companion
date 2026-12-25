@@ -9,6 +9,8 @@
   "key.aicompanion.push_to_talk": "Talk without opening chat (V)",
   "key.aicompanion.toggle_marker": "Companion outline and far marker on/off (G)",
   "key.aicompanion.toggle_mood": "Companion mood panel on/off (N)",
+  "key.aicompanion.companion_camera": "Toggle companion camera",
+  "config.aicompanion.companion_camera": "Companion camera",
   "key.aicompanion.placement_open": "Open building catalogue (B)",
   "key.aicompanion.placement_confirm": "Building placement: build here (Enter)",
   "key.aicompanion.placement_height_up": "Building placement: raise (↑)",
@@ -46,9 +48,11 @@
   "config.aicompanion.make_room": "Steps out of the way",
   "config.aicompanion.landscape_understanding": "Landscape understanding",
   "config.aicompanion.activity_offers": "Suggest errands",
+  "config.aicompanion.chop_help": "Help with chopping",
   "config.aicompanion.activity_offer_minutes": "Time between errand offers, minutes",
   "config.aicompanion.short_murmurs": "Short idle remarks",
   "config.aicompanion.listen_normal_chat": "Listen to the normal chat",
+  "config.aicompanion.swearing": "Swearing",
   "config.aicompanion.murmur_interval_percent": "Pause between remarks, %",
   "config.aicompanion.boat_ride": "Ride in the player's boat",
   "config.aicompanion.boat_crossing": "Boat crossing on his own",
@@ -62,5 +66,7 @@
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Saplings where trees were felled",
   "config.aicompanion.right_tool_for_block": "Break blocks with the right tool",
-  "config.aicompanion.players_chests": "Store in the player's chests"
+  "config.aicompanion.build_way": "Build a way to what he cannot walk to",
+  "config.aicompanion.players_chests": "Store in the player's chests",
+  "config.aicompanion.thinking_sound": "«Hm» while thinking"
 }
