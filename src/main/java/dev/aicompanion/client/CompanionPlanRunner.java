@@ -194,6 +194,7 @@ public final class CompanionPlanRunner {
                 // Nothing of what was made is left (used up while the plan waited): no hand-over, as 0 is «всё» and the old ones stay.
                 if (counted && count <= 0) {
                     run.plan.remove(place);
+                    run.failed = true;
                     run.reports.add("План остановлен: " + PlannedAction.noneLeft(CompanionDialogue.itemName(give.item())));
                     return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
                 }

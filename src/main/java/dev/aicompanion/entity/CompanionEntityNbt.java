@@ -65,7 +65,7 @@ final class CompanionEntityNbt {
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
         c.social.save(tag); c.social.world.save(tag);
-        c.errand.save(tag);
+        c.errand.save(tag); c.firstThrough.save(tag);
     }
 
     void load(CompoundTag tag) {
@@ -132,7 +132,7 @@ final class CompanionEntityNbt {
         c.parked.load(tag);
         c.batches().load(tag);
         c.setCanPickUpLoot(false);
-        boolean crossed = c.errand.load(tag);
+        boolean crossed = c.errand.load(tag); c.firstThrough.load(tag);
         var work = new CompanionWorkRecovery(tag.getBoolean("WorkActive"), tag.getLong("WorkSequence"),
                 tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"));
         boolean continuingBuild = work.resumeAfterLoad(c, crossed);
