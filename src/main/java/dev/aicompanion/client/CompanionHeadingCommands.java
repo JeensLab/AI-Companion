@@ -24,6 +24,10 @@ final class CompanionHeadingCommands {
             + "(?:(?:(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|погнали)(?:\\s+(?:нас|меня))?\\s+(?:к|в|до)"
             + "|(?:найди|ищи|поищи|найдем|поищем)(?:\\s+(?:нам|мне))?)\\s+(?:(?<hell>адск|незерск)\\p{L}*\\s+)?крепост[иь](?:\\s+(?:(?<end>края)|(?<nether>незера|в\\s+незере)))?"
             + "|(?<eye>брось|бросай|кинь|кидай|запусти)\\s+око(?:\\s+края)?)[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
+    /** «Веди к порталу», «выведи нас из Незера»: the portal he remembers, the way back. «Иди в портал» is going in, another order. */
+    private static final Pattern PORTAL = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
+            + "(?:(?:веди|поведи|отведи|проведи|проводи|доведи|иди|пойди|пошли|пойдем|идем|погнали|вернемся|возвращаемся)(?:\\s+(?:нас|меня))?(?:\\s+(?:назад|обратно))?\\s+(?:к|до)"
+            + "\\s+(?:(?:нашему|нашего|тому|того)\\s+)?портал[уа](?:\\s+(?:назад|обратно|домой))?|выведи(?:\\s+(?:нас|меня))?\\s+из\\s+(?:незера|ада))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     private static final String ROW_START = "(?:переплыви|переплывем|переплыть)\\s+(?:(?<solo>сам)\\s+)?на\\s*(?:лодке|плоту)";
     private static final String ROW_POLITE = "(?:(?:ну|а|давай|пожалуйста|ты|тогда)[\\s,]+)*";
     private static final String ROW_END = "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|друг))?[\\s,.!?]*(?:пожалуйста)?[\\s.!?]*";
@@ -239,6 +243,7 @@ final class CompanionHeadingCommands {
         var fortress = FORTRESS.matcher(rest);
         if (fortress.matches()) return "companion work walk_heading 0 " + (fortress.group("eye") != null || fortress.group("end") != null ? "stronghold"
                 : fortress.group("hell") != null || fortress.group("nether") != null ? "fortress" : "fortress_here");
+        if (PORTAL.matcher(rest).matches()) return "companion work walk_heading 0 portal";
         var matcher = ORDER.matcher(rest);
         if (!matcher.matches()) return null;
         String heading = heading(matcher.group(2));
