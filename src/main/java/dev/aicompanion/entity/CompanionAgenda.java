@@ -540,7 +540,8 @@ public final class CompanionAgenda {
         CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all)
-            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)) return milestone.supported();
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)
+                    && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) return milestone.supported();
         return true;
     }
 

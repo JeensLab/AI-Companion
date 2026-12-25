@@ -92,7 +92,8 @@ final class CompanionAgendaTogether {
     static boolean over(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
         // He fell beside the player, not at the goal's work: the goal does not count that death.
         goal.companion = c.getUUID();
-        if (c.level() != player.level()) return false;
+        // With the player off to one side nothing is counted anew: his bag would come and go, and the next step with it.
+        if (!CompanionFacts.beside(player, c)) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         if (arrived(goal, c, facts)) data.setDirty();
         if (c.goals().outstanding() || !CompanionAgenda.calm(server, owner, c, player)) return false;

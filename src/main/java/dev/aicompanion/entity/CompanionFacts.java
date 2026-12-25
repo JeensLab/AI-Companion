@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -88,8 +89,10 @@ public final class CompanionFacts {
     /** In his bag and the bag of the player beside him: what the two of them have for the road together. */
     int ours(Item item) {
         var player = c.getOwnerPlayer();
-        return carried(item) + (player != null && player.isAlive() && player.level() == c.level() && player.distanceToSqr(c) <= BESIDE * BESIDE ? player.getInventory().countItem(item) : 0);
+        return carried(item) + (beside(player, c) ? player.getInventory().countItem(item) : 0);
     }
+
+    static boolean beside(Player player, CompanionEntity c) { return player != null && player.isAlive() && player.level() == c.level() && player.distanceToSqr(c) <= BESIDE * BESIDE; }
 
     /** One that drops the item is about him now ({@link CompanionMobDrops}). */
     boolean prey(Item item) { return c.level() instanceof ServerLevel level && CompanionMobDrops.near(c, level, item); }

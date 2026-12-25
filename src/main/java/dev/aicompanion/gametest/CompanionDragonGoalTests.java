@@ -166,17 +166,26 @@ public final class CompanionDragonGoalTests {
         s.p.getInventory().add(new ItemStack(Items.ENDER_PEARL, 7));
         s.start();
         int[] step = {0};
+        long[] left = {0, 0};
         h.onEachTick(() -> {
+            if (step[0] == 1 && h.getTick() >= left[0] + 60) {
+                h.assertTrue(s.c.autonomyLineSerial() == left[1] && s.state().equals(TOGETHER), "With the player's bag gone from sight he counts anew: " + s.told());
+                s.p.teleportTo(s.c.getX() - 5, s.c.getY(), s.c.getZ() - 5);
+                s.p.getInventory().clearContent();
+                s.c.setItem(14, new ItemStack(Items.ENDER_PEARL, 7));
+                step[0] = 2;
+            }
             if (step[0] != 0 || !s.state().equals(TOGETHER)) return;
             String said = s.order("goal_status").message();
             h.assertTrue(s.count(Items.ENDER_EYE) == 5 && s.mark("поход в Незер").equals("DONE") && said.contains("жемчужин Края — 7") && !said.contains("огненных стержней —"),
                     "Eyes " + s.count(Items.ENDER_EYE) + ": " + said);
-            s.p.getInventory().clearContent();
-            s.c.setItem(14, new ItemStack(Items.ENDER_PEARL, 7));
+            // Off to one side for three seconds: the wait stays as it is, nothing new is said.
+            s.p.teleportTo(s.c.getX() - 60, s.c.getY(), s.c.getZ());
+            left[0] = h.getTick(); left[1] = s.c.autonomyLineSerial();
             step[0] = 1;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(step[0] == 1 && s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 0, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told());
+            h.assertTrue(step[0] == 2 && s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 0, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + s.told());
             // An eye thrown for the way is no eye to make again.
             s.c.clearContent(); s.gear();
