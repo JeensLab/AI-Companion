@@ -107,6 +107,8 @@ final class CompanionSearch {
     private boolean limited;
     final long born;
     long ended;
+    /** The block changes near him counted when it was begun (CompanionNavigation): with more by now its answer may be of the world before. */
+    long changes;
 
     private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;

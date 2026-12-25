@@ -234,9 +234,12 @@ final class CompanionHunting {
                 if (single.busy()) { gameBusy = true; break; }
                 if (single.found()) { best = animal; reach = single; break; }
                 alone++;
+                asked.remove(animal);
                 w.gameSkipped.put(animal.getUUID(), w.owner.level().getGameTime() + 20 * 10);
             }
         }
+        // Three have failed on their own: the rest of the herd is asked for together once more, one free to be got to may be behind them.
+        if (best == null && alone == 3 && !asked.isEmpty()) { alone = -1; gameBusy = true; }
         if (best != null && w.owner.level() instanceof ServerLevel level && inPen(level, best, game)) { gameBusy = true; return null; }
         // Beyond one search: not lost but far, walked to in legs (travelToGame), then chosen again from close by.
         if (best != null && reach.kind() == CompanionRoute.Kind.FAR) { w.gameTravel = best.blockPosition(); gameTravelFar = true; return null; }

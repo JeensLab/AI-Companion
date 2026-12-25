@@ -518,17 +518,20 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
         if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
-        return whole.answer(key.targets, key.accuracy, now);
+        CompanionSearch quick = whole.answer(key.targets, key.accuracy, now);
+        if (quick != null) quick.changes = whole.changes;
+        return quick;
     }
 
     /**
      * A search to the same cells that has just ended with none, from this cell: of a smaller range, and no cell was left out for it; or content to
      * come less near. This one would go over the same cells of the same budget again (a goal out of reach on open ground cost each of them twice).
+     * Not so once a block has changed near him since that one was begun: a wall opened behind it is seen by the search begun now.
      */
     private CompanionSearch same(Key key, long now, int limit) {
         for (var entry : searches.entrySet()) {
             Key other = entry.getKey(); CompanionSearch search = entry.getValue();
-            if (search.state() == CompanionSearch.State.EXHAUSTED && !search.limited() && !search.far() && search.budget == limit && now - search.ended <= KEEP
+            if (search.state() == CompanionSearch.State.EXHAUSTED && !search.limited() && !search.far() && search.budget == limit && search.changes == changes && now - search.ended <= KEEP
                     && other.range <= key.range && other.accuracy >= key.accuracy && other.plugs == key.plugs && other.dig == key.dig
                     && other.targets.equals(key.targets) && search.originBlock.equals(mob.blockPosition())) return search;
         }
@@ -567,7 +570,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL);
         CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
-        if (search == null) own.done(); else search.budget = Math.min(search.budget, limit);
+        if (search == null) own.done(); else { search.budget = Math.min(search.budget, limit); search.changes = changes; }
         return search;
     }
 

@@ -394,6 +394,51 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /** The room is opened behind the search that is going on: that one ends with none, and the wider one, begun in the world as it is now, finds the way in at once. */
+    @GameTest(template = "marathon_far", batch = "outofreach", timeoutTicks = 200)
+    public static void aRoomOpenedBehindTheSearchIsFoundByTheNextOne(GameTestHelper h) {
+        box(h, 0, 0, 0, 111, 0, 119, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 111, 1, 119, Blocks.STONE);
+        BlockPos goal = sealed(h, 66, 2, 58);
+        CompanionEntity c = spawn(h, 56, 2, 60);
+        c.setSearchRadius(64);
+        c.setDigThrough(false);
+        long[] opened = {-1};
+        h.onEachTick(() -> {
+            if (h.getTick() < 20) return;
+            boolean found = c.work.route.cells(Set.of(goal), 1).found();
+            if (opened[0] < 0) {
+                h.assertTrue(!found, "A way into the sealed room");
+                if (CompanionNavigation.meterOf(c).nodes() < 2000) return;
+                box(h, 66, 2, 60, 66, 3, 60, Blocks.AIR);
+                opened[0] = h.getTick();
+                return;
+            }
+            if (found) { h.succeed(); return; }
+            h.assertTrue(h.getTick() - opened[0] <= 15, "The room opened at " + opened[0] + " is still shut to him");
+        });
+    }
+
+    /** Three cows out of reach near him and a free one farther off: when the three have failed he goes for the fourth, not towards the nearest of the three. */
+    @GameTest(template = "marathon_far", batch = "outofreach", timeoutTicks = 400)
+    public static void theFreeCowBehindThreeOutOfReachIsStillFound(GameTestHelper h) {
+        box(h, 0, 0, 0, 111, 0, 159, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 111, 1, 159, Blocks.STONE);
+        for (int[] at : new int[][]{{24, 83}, {84, 83}, {54, 53}}) {
+            sealed(h, at[0], 2, at[1]);
+            h.spawn(EntityType.COW, at[0] + 2, 2, at[1] + 2).setNoAi(true);
+        }
+        Cow free = h.spawn(EntityType.COW, 56, 2, 143);
+        free.setNoAi(true);
+        CompanionEntity c = spawn(h, 56, 2, 85);
+        c.setSearchRadius(64);
+        h.runAtTickTime(20, () -> h.assertTrue(CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "hunt_animals", "minecraft:cow", 1).success(), "Hunt not accepted"));
+        h.onEachTick(() -> {
+            if (free.getUUID().equals(c.work.gameTarget) || free.blockPosition().equals(c.work.gameTravel)) h.succeed();
+            else h.assertTrue(c.work.gameTravel == null, "He sets out for a cow out of reach: " + c.getLastTaskResult());
+        });
+    }
+
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);
