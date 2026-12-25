@@ -39,6 +39,121 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** The player's dog attacks whatever he strikes: after a slap at Oleg every standing dog bit him to death, and he never hits a pet back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void thePlayersDogForgivesASlapToo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        ServerPlayer owner = owner(h, companion);
+        var dog = h.spawn(EntityType.WOLF, 18, 1, 16); dog.tame(owner); dog.setOrderedToSit(false);
+        float[] left = {0};
+        boolean[] onHim = {false}, onZombie = {false};
+        var zombie = new net.minecraft.world.entity.monster.Zombie[1];
+        h.onEachTick(() -> { onHim[0] |= dog.getTarget() == companion; onZombie[0] |= zombie[0] != null && dog.getTarget() == zombie[0]; });
+        h.runAtTickTime(5, () -> {
+            owner.tickCount += 100; owner.attack(companion); left[0] = companion.getHealth();
+            h.assertTrue(owner.getLastHurtMob() == companion && left[0] < companion.getMaxHealth(), "Test setup: the slap did not land");
+        });
+        h.runAtTickTime(105, () -> {
+            h.assertTrue(!onHim[0] && companion.getHealth() >= left[0], "The player's dog went for him: " + companion.getHealth() + " health of " + left[0]);
+            zombie[0] = h.spawn(EntityType.ZOMBIE, 14, 1, 12); zombie[0].setNoAi(true);
+            zombie[0].setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+            owner.tickCount += 100; owner.attack(zombie[0]);
+        });
+        h.runAtTickTime(130, () -> { h.assertTrue(onZombie[0], "The dog no longer helps the player against a zombie"); h.succeed(); });
+    }
+
+    /**
+     * Monsters somebody keeps, each of them after the player: a zombie villager with a golden apple in it, one splashed for it, one held in a boat, a
+     * zombie with a name tag. Met on sight, the first two took the player's potion and apple with them. An ordinary zombie beside them is still
+     * met, and the named one is once it has struck the player.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void monstersSomebodyKeepsAreLeftAlone(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        ServerPlayer owner = owner(h, companion);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        var weakness = new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20 * 90);
+        var cured = h.spawn(EntityType.ZOMBIE_VILLAGER, 12, 1, 12);
+        cured.addEffect(weakness);
+        owner.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.GOLDEN_APPLE));
+        cured.interact(owner, net.minecraft.world.InteractionHand.MAIN_HAND);
+        h.assertTrue(cured.isConverting(), "Test setup: the apple did not take");
+        var splashed = h.spawn(EntityType.ZOMBIE_VILLAGER, 16, 1, 12);
+        splashed.addEffect(new net.minecraft.world.effect.MobEffectInstance(weakness));
+        var held = h.spawn(EntityType.ZOMBIE_VILLAGER, 12, 1, 16);
+        h.assertTrue(held.startRiding(h.spawn(EntityType.BOAT, 12, 1, 16), true), "Test setup: not in the boat");
+        var named = h.spawn(EntityType.ZOMBIE, 18, 1, 14); named.setCustomName(net.minecraft.network.chat.Component.literal("Гоша"));
+        var plain = h.spawn(EntityType.ZOMBIE, 14, 1, 18);
+        var kept = new java.util.LinkedHashMap<net.minecraft.world.entity.Mob, String>();
+        kept.put(cured, "the converting one"); kept.put(splashed, "the splashed one"); kept.put(held, "the one in the boat"); kept.put(named, "the named one");
+        for (var mob : new net.minecraft.world.entity.Mob[]{cured, splashed, held, named, plain}) {
+            mob.setNoAi(true); mob.setTarget(owner); mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        }
+        var attacked = new java.util.LinkedHashSet<String>();
+        h.onEachTick(() -> { if (h.getTick() <= 300) kept.forEach((mob, what) -> { if (companion.getTarget() == mob || !mob.isAlive() || mob.getHealth() < mob.getMaxHealth()) attacked.add(what); }); });
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(attacked.isEmpty(), "He went for " + attacked);
+            h.assertTrue(!plain.isAlive(), "The ordinary zombie beside the player is still alive");
+            owner.hurt(owner.damageSources().mobAttack(named), 1);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 300 && !named.isAlive(), "The named zombie that struck the player is still alive"));
+    }
+
+    /** He is at a zombie villager already, by his own sight or on «убей монстров», when the player splashes it with weakness for the cure: he lets it go. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aZombieVillagerSplashedInTheFightIsLetGo(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        var sick = h.spawn(EntityType.ZOMBIE_VILLAGER, 14, 1, 17);
+        sick.setNoAi(true); sick.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        long[] splashed = {-1};
+        float[] left = {0};
+        h.onEachTick(() -> {
+            if (splashed[0] < 0 && sick.getHealth() < sick.getMaxHealth()) {
+                sick.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20 * 90));
+                splashed[0] = h.getTick(); left[0] = sick.getHealth();
+                h.assertTrue(companion.getTarget() == sick, "Test setup: it is not his target");
+            }
+        });
+        boolean[] ordered = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(splashed[0] >= 0 && h.getTick() > splashed[0] + 60, "Waiting for the fight");
+            if (sick.getHealth() < left[0] || !sick.isAlive()) h.fail("He struck on after the splash: " + sick.getHealth() + " health of " + left[0]);
+            if (!ordered[0]) {
+                ordered[0] = true; sick.removeAllEffects();
+                h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+                sick.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20 * 90));
+                splashed[0] = h.getTick();
+                h.fail("The order has just begun");
+            }
+            h.assertTrue(!companion.isWorking(), "The order waits for one it must not strike: " + companion.getLastTaskResult());
+        });
+    }
+
+    /** A snow golem at the same zombie hits him with a snowball: an ally's stray shot, and the golem died of one blow for it. A wild wolf that bites him is answered. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aSnowGolemsStraySnowballIsForgiven(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        var golem = h.spawn(EntityType.SNOW_GOLEM, 21, 1, 16);
+        boolean[] turned = {false};
+        h.onEachTick(() -> turned[0] |= companion.getTarget() == golem);
+        h.runAtTickTime(5, () -> {
+            var ball = new net.minecraft.world.entity.projectile.Snowball(h.getLevel(), golem);
+            ball.setPos(companion.getX() + 2, companion.getEyeY() - .3, companion.getZ());
+            ball.shoot(-1, 0, 0, 1.5F, 0);
+            h.getLevel().addFreshEntity(ball);
+        });
+        h.runAtTickTime(12, () -> h.assertTrue(companion.getLastHurtByMob() == golem, "Test setup: the snowball did not hit"));
+        h.runAtTickTime(110, () -> {
+            h.assertTrue(!turned[0] && golem.isAlive(), "He went for the snow golem, alive " + golem.isAlive());
+            var wolf = h.spawn(EntityType.WOLF, 18, 1, 16);
+            wolf.setTarget(companion);
+            wolf.doHurtTarget(companion);
+            h.succeedWhen(() -> h.assertTrue(companion.getTarget() == wolf || !wolf.isAlive(), "The wolf that bites him is not answered"));
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void guardLeavesPeacefulPiglinsAndEndermenAlone(GameTestHelper h) {
         CompanionEntity companion = setup(h);
