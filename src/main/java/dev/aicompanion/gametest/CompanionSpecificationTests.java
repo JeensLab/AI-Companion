@@ -28,6 +28,23 @@ public final class CompanionSpecificationTests {
         h.assertTrue(reply.actions().get(1).item().equals("minecraft:furnace") && reply.actions().get(2).item().equals("all"), "Wrong prerequisites/storage order");
         h.succeed();
     }
+    /** «Остальные вещи оставь себе» put everything away, «все ресурсы» his tools and food too: the wording replaced the model's own step. */
+    @GameTest(template = "empty")
+    public static void whatTheModelNamedToStoreIsKept(GameTestHelper h) {
+        var chest = new PlannedAction("place_block", 0, 1, "minecraft:chest");
+        String[][] cases = {{"Поставь сундук, сложи туда камень, остальные вещи оставь себе", "stone", "stone"},
+                {"Поставь сундук и сложи в него все ресурсы", "resources", "resources"},
+                {"Поставь сундук и сложи в него все вещи кроме еды", "resources", "resources"},
+                // Nothing named in the step, or no step at all: the wording says what goes in.
+                {"Поставь сундук и сложи в него все свои вещи", "", "all"}, {"Поставь сундук и сложи в него все свои вещи", null, "all"},
+                {"Поставь сундук и сложи в него все ресурсы", null, "resources"}, {"Поставь сундук и сложи в него все вещи кроме еды", null, "resources"}};
+        for (String[] said : cases) {
+            var model = said[1] == null ? List.of(chest) : List.of(chest, new PlannedAction("store_items", 0, 1, said[1]));
+            var plan = CompanionPlanRequirements.apply(said[0], new CompanionReply("ладно", model)).actions();
+            h.assertTrue(plan.size() == 2 && plan.get(1).type().equals("store_items") && plan.get(1).item().equals(said[2]), "«" + said[0] + "» stores " + said[2] + ": " + plan);
+        }
+        h.succeed();
+    }
     @GameTest(template = "empty")
     public static void questionsAndNegationsDoNotInventActions(GameTestHelper h) {
         var empty = new CompanionReply("хорошо", List.of());
