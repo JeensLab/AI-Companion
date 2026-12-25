@@ -35,6 +35,27 @@ public final class CompanionEndPortalTests {
      */
     private static final int X = 66, Z = 62;
 
+    /** Through a gateway of the End the player is a thousand blocks off in the same world, over the void: he says at once that he cannot come and how to call him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "end_gateway")
+    public static void thePlayerGoneThroughAGatewayHeSaysHowToCallHim(GameTestHelper h) {
+        CompanionPortalTests.ground(h);
+        var heard = CompanionPortalTests.heard(h);
+        var id = heard.companion().getUUID();
+        var end = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        heard.owner().teleportTo(end, 30.5, 80, .5, 0, 0);
+        heard.companion().teleportTo(end, 30.5, 80, .5, java.util.Set.of(), 0, 0);
+        int[] ticks = {-1};
+        h.onEachTick(() -> {
+            if (!(end.getEntity(id) instanceof CompanionEntity there) || ticks[0] == Integer.MAX_VALUE) return;
+            if (ticks[0] < 0) ticks[0] = there.tickCount;
+            if (there.tickCount < ticks[0] + 20) return;
+            h.assertTrue(heard.lines("/companion summon") == 0, "Said beside the player: " + heard.lines());
+            ticks[0] = Integer.MAX_VALUE;
+            heard.owner().teleportTo(end, 1030.5, 80, .5, 0, 0);
+        });
+        h.succeedWhen(() -> h.assertTrue(heard.lines("Врата") == 1 && heard.lines("/companion summon") == 1, "At " + ticks[0] + ", said " + heard.lines()));
+    }
+
     /** The room of a stronghold: the frames hang two blocks over a pool of lava. Twelve eyes: every frame gets one, the portal opens. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
     public static void twelveEyesOfHisOpenThePortalOverTheLava(GameTestHelper h) {

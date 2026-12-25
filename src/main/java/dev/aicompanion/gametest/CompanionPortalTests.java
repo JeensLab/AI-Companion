@@ -274,27 +274,6 @@ public final class CompanionPortalTests {
         });
     }
 
-    /** Through a gateway of the End the player is a thousand blocks off in the same world, over the void: he says at once that he cannot come and how to call him. */
-    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "portal")
-    public static void thePlayerGoneThroughAGatewayHeSaysHowToCallHim(GameTestHelper h) {
-        ground(h);
-        Heard heard = heard(h);
-        UUID id = heard.companion.getUUID();
-        var end = h.getLevel().getServer().getLevel(Level.END);
-        heard.owner.teleportTo(end, 30.5, 80, .5, 0, 0);
-        heard.companion.teleportTo(end, 30.5, 80, .5, java.util.Set.of(), 0, 0);
-        int[] ticks = {-1};
-        h.onEachTick(() -> {
-            if (!(end.getEntity(id) instanceof CompanionEntity there) || ticks[0] == Integer.MAX_VALUE) return;
-            if (ticks[0] < 0) ticks[0] = there.tickCount;
-            if (there.tickCount < ticks[0] + 20) return;
-            h.assertTrue(heard.lines("/companion summon") == 0, "Said beside the player: " + heard.lines());
-            ticks[0] = Integer.MAX_VALUE;
-            heard.owner.teleportTo(end, 1030.5, 80, .5, 0, 0);
-        });
-        h.succeedWhen(() -> h.assertTrue(heard.lines("Врата") == 1 && heard.lines("/companion summon") == 1, "At " + ticks[0] + ", said " + heard.lines()));
-    }
-
     /** «Стой» on the way ends the walk: he stays out of the portal the order sent him to. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
     public static void stoppedOnTheWayHeStaysOut(GameTestHelper h) { stopOnTheWay(h, 20, owner -> CompanionEvents.executeAction(owner, "wait", "", 1)); }
@@ -372,7 +351,7 @@ public final class CompanionPortalTests {
     }
 
     /** Oleg and his player, whose chat the test reads. */
-    private record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
+    record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
         java.util.List<String> lines() {
             var lines = new java.util.ArrayList<String>();
             for (Object packet : channel.outboundMessages())
@@ -382,7 +361,7 @@ public final class CompanionPortalTests {
         long lines(String words) { return lines().stream().filter(line -> line.contains(words)).count(); }
     }
 
-    private static Heard heard(GameTestHelper h) {
+    static Heard heard(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 6, GROUND + 1, 16);
         var server = h.getLevel().getServer();
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
@@ -757,7 +736,7 @@ public final class CompanionPortalTests {
         return answer;
     }
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 8; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : border ? Blocks.BEDROCK : Blocks.AIR);
