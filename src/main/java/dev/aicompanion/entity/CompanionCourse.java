@@ -35,7 +35,7 @@ import java.util.Map;
  * «Веди к крепости» (item «stronghold»): the heading is where an eye of ender of his flies. He throws one as a player does
  * (the game's own entity, one eye spent; four in five fall back and he picks his up), walks where it flew, throws a second some
  * two hundred blocks on, as a player who finds the place by two throws, walks to that place and throws the last over it: that
- * one goes down. The game names the place at the first throw; he walks as one who learns it by the second. He does not dig down.
+ * one goes down. The game names the place at the first throw; he walks as one who learns it by the second. From there it is down: CompanionStronghold.
  *
  * «Веди к адской крепости» (item «fortress», CompanionSites): no line, points nearer to the place are walked to; where no way comes nearer, a
  * way round to one side or the other first.
@@ -159,8 +159,11 @@ public final class CompanionCourse {
     private int seenRound, seenWalk, seenWidth;
     /** The walk to a building of the world. */
     final CompanionSites sites = new CompanionSites(this);
+    /** Down to the stronghold and through its halls, once the eye has shown it. */
+    final CompanionStronghold under = new CompanionStronghold(this);
+    final CompanionCourseMemory memory;
 
-    CompanionCourse(CompanionWork w) { this.w = w; }
+    CompanionCourse(CompanionWork w) { this.w = w; memory = new CompanionCourseMemory(w); }
 
     /** «east», «east:village», «east:cow»: a heading and, after a colon, what to look for on the way. */
     public static boolean valid(String item) {
@@ -218,7 +221,7 @@ public final class CompanionCourse {
         this.item = item.trim().toLowerCase(Locale.ROOT);
         if (FORTRESS_HERE.equals(this.item)) this.item = w.owner.level().dimension() == net.minecraft.world.level.Level.NETHER ? CompanionSites.Site.FORTRESS.item : STRONGHOLD;
         String[] parts = this.item.split(":");
-        goal = null; shift = 0; seenAt = Double.NaN; sites.end();
+        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end();
         CompanionSites.Site site = CompanionSites.Site.of(this.item);
         if (site != null) return beginSite(site);
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
@@ -251,7 +254,10 @@ public final class CompanionCourse {
         return null;
     }
 
-    void cancel() { heading = null; point = villageApproach = null; goal = null; sites.end(); }
+    void cancel() {
+        if (heading != null || goal != null || sites.active()) memory.over(item, blocks > 0 && goal == null ? Math.max(1, (int) Math.round(blocks - best)) : 0);
+        heading = null; point = villageApproach = null; goal = null; sites.end(); under.end();
+    }
 
     String jobName() { return sites.active() ? "путь " + sites.site.to : goal != null ? "путь к крепости Края" : heading == null ? "путь" : "путь на " + heading.name; }
 
@@ -268,14 +274,18 @@ public final class CompanionCourse {
     /** The first eye is thrown on the first tick of the walk, not at the order: an order refused after this would have spent it. */
     private CompanionActionResult beginEye() {
         if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу.");
+        // In it already: to the portal's room on foot, no eye thrown («брось око» there led back to where it begins).
+        if (under.inside(level)) { goal = w.owner.blockPosition(); heading = null; target = null; return null; }
         // The Nether and the End have no stronghold: the game's search finds none there, and a player's eye does not fly either.
         // Asked first: «веди к крепости» in the Nether is answered about the place, not about his bag.
-        BlockPos found = stronghold.apply(level, w.owner.blockPosition());
+        BlockPos found = under.place != null ? under.place : stronghold.apply(level, w.owner.blockPosition());
         if (found == null) return CompanionActionResult.failed(level.dimension() == net.minecraft.world.level.Level.NETHER
                 ? "Око Края в Незере не летит. Нужна адская крепость — скажи «веди к адской крепости»."
                 : "Здесь око не полетит: крепости Края отсюда не найти.");
-        if (w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
-        goal = found; target = null; animal = null; thrown = 0; aims = 0; over = false; broke = false;
+        // Two eyes have shown it already: straight there, none thrown anew on the way.
+        boolean known = memory.knows(level, found);
+        if (!known && w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
+        goal = found; target = null; animal = null; thrown = known ? 2 : 0; aims = 0; over = false; broke = false;
         began = nextScan = level.getGameTime(); waitingSince = -1;
         aim(began);
         return null;
@@ -347,7 +357,8 @@ public final class CompanionCourse {
             claimed = lying.isAlive() && landed && Math.abs(lying.getY() - w.owner.getY()) <= AT_HAND
                     && (goal != null || w.isActive() || w.owner.isFollowing());
             if (claimed) w.owner.claimDrops(java.util.List.of(lying));
-        } else if (lying.isAlive() && now - fell > PICK_TICKS) { w.owner.loot.shun(lying.getUUID(), now + 20 * 300); claimed = false; }
+            else if (lying.isAlive() && landed && (goal != null || w.isActive() || w.owner.isFollowing())) memory.eyeLeft(lying);
+        } else if (lying.isAlive() && now - fell > PICK_TICKS) { w.owner.loot.shun(lying.getUUID(), now + 20 * 300); claimed = false; memory.eyeLeft(lying); }
         // In his bag, left where it lies, or given up.
         if (!claimed || !lying.isAlive()) { lying = null; picking = false; }
     }
@@ -357,7 +368,7 @@ public final class CompanionCourse {
         var owner = w.owner;
         // He watches it, as a player does: four seconds, then it falls or breaks.
         if (flying != null) { owner.getLookControl().setLookAt(flying, 30, 30); lastAdvance = now; return true; }
-        if (over && thrown > 0) { w.finish(true, "Крепость под нами: око ушло в землю."); return true; }
+        if (over && thrown > 0) { down(level, "Крепость под нами: око ушло в землю."); return true; }
         // His eye that fell is picked up before he walks on.
         if (picking) { lastAdvance = now; return true; }
         boolean eye = w.items.countCarried(Items.ENDER_EYE) > 0;
@@ -371,9 +382,9 @@ public final class CompanionCourse {
             if (++aims > AIMS) w.finish(false, "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ", но ближе подойти не смог.");
             return true;
         }
-        if (!eye) {
+        if (!eye || memory.sunk(level, goal)) {
             if (thrown == 0) w.finish(false, "Нет ока Края: дай мне или скажи сделать.");
-            else w.finish(true, "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
+            else down(level, eye ? "Крепость под нами." : "По двум броскам крепость должна быть под нами. Проверить нечем: очи кончились.");
             return true;
         }
         over = far <= OVER;
@@ -381,17 +392,26 @@ public final class CompanionCourse {
         if (over) owner.workStatus("Бросил око над крепостью.");
         else if (thrown == 1) owner.workStatus("Бросил око Края: летит на " + heading.name + ".");
         else {
-            aim(now);
+            aim(now); memory.found(level, goal, false);
             say("Бросил второе око Края и по двум броскам понял, где крепость: ещё " + far + " " + blocksWord(far) + " на " + heading.name
                     + ". Веду товарища туда.", "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ".");
         }
         return true;
     }
 
+    /** Over the place: stairs down to it, else the walk is over here. */
+    private void down(ServerLevel level, String over) {
+        if (over.contains("ушло")) memory.found(level, goal, true);
+        String cannot = under.descend(level, goal);
+        if (cannot != null) w.finish(true, over + cannot);
+    }
+
     void tick(ServerLevel level) {
         var owner = w.owner;
+        memory.begun();
         // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
         if (CompanionAway.playerElsewhere(owner)) { w.finish(false, "Мы в разных местах. Остановился."); return; }
+        if (under.active()) { under.tick(level); return; }
         long now = level.getGameTime();
         if (sites.active() && sites.tick(level)) return;
         double along = along(owner.getX(), owner.getZ());

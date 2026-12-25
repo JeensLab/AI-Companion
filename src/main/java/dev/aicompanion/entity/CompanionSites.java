@@ -90,6 +90,8 @@ public final class CompanionSites {
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.work.course.sites.on = on; }
 
+    boolean on() { return on; }
+
     boolean active() { return site != null; }
 
     /** Begins the walk to the nearest one; null, or why not. */
