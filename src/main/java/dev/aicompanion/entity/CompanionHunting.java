@@ -119,10 +119,21 @@ final class CompanionHunting {
         fireLast = c.tickCount;
         // Held under that fire he stands: it is this end that is waited for, not the stall check's.
         w.orderProgressTime = c.level().getGameTime();
-        if (c.tickCount - fireSince < UNDER_FIRE) return;
+        if (c.tickCount - fireSince < UNDER_FIRE || c.tickCount - fireSince < 3 * UNDER_FIRE && bySpawner()) return;
         c.setTarget(null);
         String done = w.phase == CompanionWork.Phase.DROPS ? w.drops.tally() : " Убил: " + w.huntKills + " из " + w.huntTargets.size() + ".";
         w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю." + done));
+    }
+
+    /** A spawner within a chunk of him: new ones come out, some within his reach, so it is waited out three times as long. */
+    private boolean bySpawner() {
+        var at = w.owner.blockPosition();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var chunk = w.owner.level().getChunk((at.getX() >> 4) + x, (at.getZ() >> 4) + z);
+            for (var entity : chunk.getBlockEntities().values())
+                if (entity instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity && entity.getBlockPos().closerThan(at, 16)) return true;
+        }
+        return false;
     }
 
     /** Such a hit is not long past: whatever ends the hunt now, it is part of why. */
