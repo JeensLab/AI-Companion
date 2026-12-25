@@ -656,7 +656,7 @@ public final class CompanionDialogue {
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
             if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
             // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
-            if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома")))
+            if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома") || failure.startsWith("Простой дом 5×5 у нас уже стоит")))
                 return cleanReply(failure);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
@@ -696,6 +696,7 @@ public final class CompanionDialogue {
                     && own.length() <= 100 && !raw.matches("(?s).*[A-Za-z].*")) return Character.toUpperCase(own.charAt(0)) + own.substring(1);
             return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
         }
+        if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5: чего не хватало, вернул на место.";
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
                 || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
