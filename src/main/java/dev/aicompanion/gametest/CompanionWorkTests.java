@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -29,6 +30,26 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionWorkTests {
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aFinishedOrderCannotAnswerForTheNextOne(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        vein(h);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(c.startWork("gather_stone", "", 1).success(), "First order refused");
+        long first = c.activeWorkId();
+        h.startSequence().thenWaitUntil(() -> done(h, c)).thenExecute(() -> {
+            var mined = c.workResult(first);
+            h.assertTrue(mined != null && mined.status() == CompanionActionResult.Status.SUCCESS, "No stone mined");
+            h.assertTrue(c.startWork("gather_stone", "", 2).success(), "Next order refused");
+            long second = c.activeWorkId();
+            h.assertTrue(second > first && c.workResult(second) == null, "The earlier result closed the next order");
+            h.assertTrue(mined.equals(c.workResult(first)), "The earlier result changed");
+            c.stopGatheringForPlayer();
+            var stopped = c.workResult(second);
+            h.assertTrue(stopped != null && stopped.status() == CompanionActionResult.Status.CANCELLED, "The second order was not cancelled");
+        }).thenSucceed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void makesWoodenPickaxeThenMinesWithRealDurability(GameTestHelper helper) {
         CompanionEntity companion = setup(helper);

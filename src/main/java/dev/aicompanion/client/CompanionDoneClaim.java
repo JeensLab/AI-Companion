@@ -85,6 +85,17 @@ final class CompanionDoneClaim {
     private static final Pattern WHETHER = Pattern.compile("(?<![а-я])(?:надо|нуж(?:ен|на|но|ны))(?![а-я])");
     /** A reply with any of these explains why not, or tells where the thing already is («печь стоит у дома, я поставил»): nothing in it is a claim. */
     private static final Pattern REFUSAL = Pattern.compile("(?<![а-я])(?:нет|нету|нечего|нечем|некуда|негде|не (?:хвата|могу|смог|умею|буду|дам|отдам|получ|наш|вижу|пойду)[а-я]*|пуст[оаы]?|кончил[а-я]*|закончил[а-я]*|сломал[а-я]*|остал[а-я]*|жалко|сто[ия]т|леж[ая]т|лежит|забира[а-я]*)(?![а-я])");
+    /** The thing asked for cannot be done, is not there or is there already. Narrower than REFUSAL: «дом стоит» to «построй дом» is a claim. */
+    private static final Pattern CANNOT = Pattern.compile("(?<![а-я])(?:(?<!(?:проблем|вопросов) )нету?(?! проблем| вопросов)|нечего|нечем|не из чего|уже(?: [а-я]+)? есть"
+            + "|не (?:хвата|мог|мож|смог|смож|уме|получ|выйдет|виж|наш|постро|стро|сдела|дела|скрафт|скрафч|крафч)[а-я]*)(?![а-я])");
+    /** Beside such words the deed is said to go on or to be done: «Строю, дверей только нет». */
+    private static final Pattern AT_IT = Pattern.compile("(?<![а-я])(?<!не )(?:стро(?:ю|им)|дела(?:ю|ем)|крафчу|крафтим|став(?:лю|им)|руб(?:лю|им)|копа(?:ю|ем)|добыва(?:ю|ем)|плав(?:лю|им)"
+            + "|начина(?:ю|ем)|погнали|держи(?! карман)|лови|готово|(?:по|до)строил[аи]?|сделал[аи]?|сделано|скрафтил[аи]?|поставил[аи]?|нарубил[аи]?|накопал[аи]?|добыл[аи]?|переплавил[аи]?)(?![а-я])");
+    /** Promises that {@link OpenRouterClient#PROMISE} does not know: «щас накопаем», «ща скую». «Давай скрафтим» and «Построим бревенчатый?» are offers. */
+    private static final Pattern SOON = Pattern.compile("(?<![а-я])(?<!(?:не|давай|давай сначала) )(?:(?:по)?ищ(?:у|ем)|найд(?:у|ем)|добудем|(?:на|вы)копаем|выкопаю|(?:по|до)строим|(?:с|вы)ку(?:ю|ем)"
+            + "|(?:с|по)гоняю|сгоняем|сбегаем|сходим|(?:на|с)рубим|принесем|возьмем|соберем|поставим|раздобу(?:ду|дем)|метнусь|начну)(?![а-я])");
+    /** «Построю, если дашь брёвен»: it is the player's turn. */
+    private static final Pattern IF = Pattern.compile("(?<![а-я])(?:если|когда|как только|как рассвет[а-я]*)(?![а-я])");
     /** A clause with any of these tells of another time, another doer or a condition. */
     private static final Pattern NOT_NOW = Pattern.compile("(?<![а-я])(?:не|ни|уже|вчера|утром|вечером|ночью|днем|раньше|давно|тогда|прошл[а-я]+|последн[а-я]+|назад|всю|весь|почти|скоро|будет|ты|вы|сам|сама|меня|раз|если|когда|бы|пока|потом|чтобы|карман)(?![а-я])");
 
@@ -95,6 +106,17 @@ final class CompanionDoneClaim {
     private static final int LONGEST = 1000;
 
     private CompanionDoneClaim() { }
+
+    /** An honest «такого нет», «не умею», «уже есть» to an order: no promise and no deed in it, so the player must hear it. */
+    static boolean refuses(String reply) {
+        String said = plain(reply);
+        if (!CANNOT.matcher(said).find() || AT_IT.matcher(said).find()) return false;
+        if (IF.matcher(said).find()) return true;
+        // «Добуду, потом построю»: put off is only the clause that says so. «Построю бревенчатый?» offers.
+        for (String clause : said.replaceAll("[^.!?]*\\?", "").split("[,.;!?]"))
+            if (!clause.matches(OpenRouterClient.PUT_OFF_PROMISE) && (OpenRouterClient.PROMISE.matcher(clause).find() || !said.contains("?") && SOON.matcher(clause).find())) return false;
+        return true;
+    }
 
     static boolean without(String order, String reply, String name) {
         if (order.length() > LONGEST || reply.length() > LONGEST) return false;

@@ -10,11 +10,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -40,6 +42,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_no_go") public static void afterNoGo(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_long_fight") public static void afterLongFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_long_fight_switch") public static void afterSwitchFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -105,6 +108,57 @@ public final class CompanionAgendaDeathTests {
                     "He set out into the cave for his things: " + c.autonomy().said());
             // Issue 61: the reason is said aloud without the place.
             h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("пещер") && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
+        });
+    }
+
+    /** He died in the Nether and came back here: the same spot of this world, with things of his on it, is not the place. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInAnotherDimensionAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        staysAndSaysWhy(h, player, c, Level.NETHER, lieAt(h, player), "другое измерение");
+    }
+
+    /** Nothing can be seen of a place in a chunk nobody has loaded: it is not taken for an empty one, nor for a mere long way. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInAPlaceNotLoadedAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().offset(10_000, 0, 0);
+        h.assertTrue(!h.getLevel().isLoaded(place), "The far place is loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "не загружено");
+    }
+
+    /** Farther than the 96 blocks of the trip, straight up: the chunk is his own, so it is loaded. Two blocks over, for a jump of his. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsFartherThanTheTripAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().above(98);
+        h.assertTrue(h.getLevel().isLoaded(place), "The place overhead is not loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "слишком далеко");
+    }
+
+    /** The fourth block from the bottom of the world is still the void; below the bottom the place would count as not loaded. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInTheVoidAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().atY(h.getLevel().getMinBuildHeight() + 3);
+        h.assertTrue(h.getLevel().isLoaded(place), "The bottom of the world is not loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "там пустота");
+    }
+
+    /** Healthy, with a death at a place he does not go to: the one try is spent, he does not set out, the reason is said and the place is not. */
+    private static void staysAndSaysWhy(GameTestHelper h, ServerPlayer player, CompanionEntity c, ResourceKey<Level> dimension, BlockPos place, String reason) {
+        c.setHealth(c.getMaxHealth());
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), dimension, place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("Иду за своими вещами")), "He set out for his things: " + c.autonomy().said());
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains(reason) && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
         });
     }
 

@@ -1,8 +1,10 @@
 package dev.aicompanion.entity;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * How an order to build begins: the plank house, a building of the catalogue by its name or kind, or «дострой», which goes on with what is
@@ -37,7 +39,8 @@ final class CompanionHouseOrders {
 
     /**
      * «Дострой» with what was said after it: nothing (the house worked on last, when two are unfinished), «дом» (the plank house, else a house of
-     * the catalogue) or the name or kind of a building. Nothing begins that is not unfinished here; the reason is said.
+     * the catalogue) or the name or kind of a building. One left at another place, when neither of the two worked on last is meant, is gone on with
+     * from its plan, as from its board. Nothing begins that is not unfinished here; the reason is said.
      */
     private static Order resume(CompanionEntity owner, CompanionHouse plank, CompanionHouse built, String said) {
         // A building ordered whose place was never chosen: the order asks for the place again.
@@ -51,18 +54,28 @@ final class CompanionHouseOrders {
         if (said.isEmpty()) pick = plankLeft && builtLeft ? (built.touched() > plank.touched() ? built : plank) : plankLeft ? plank : builtLeft ? built : null;
         else if (said.equals("дом")) pick = plankLeft ? plank : builtLeft && built.is(said) ? built : null;
         else if (builtLeft && built.is(said)) pick = built;
-        if (pick == null) return refused(nothing(plank, built, said));
+        if (pick == null) {
+            var left = owner.work.buildPlans.unfinished();
+            for (var site : left) if (said.isEmpty() || CompanionVillageBuildings.is(CompanionVillageBuildings.find(site.name()), said)) {
+                Order order = start(owner, plank, built, site.item());
+                return built.awaiting() ? order : new Order(true, order.note() + "Продолжаю " + built.what() + ". ", null);
+            }
+            return refused(nothing(plank, built, left, said));
+        }
         pick.begin();
         boolean both = plankLeft && builtLeft && said.isEmpty();
         String note = "Продолжаю " + pick.what() + (both ? " — его я строил последним; недостроено и " + (pick == built ? plank : built).what() + ", назови его, если нужно другое" : "") + ". ";
         return new Order(pick == built, note, null);
     }
 
-    private static String nothing(CompanionHouse plank, CompanionHouse built, String said) {
+    private static String nothing(CompanionHouse plank, CompanionHouse built, List<CompanionBuildPlacement.Site> plans, String said) {
         String text = "Нечего достраивать: " + (said.isEmpty() ? "недостроенного здесь нет" : said.equals("дом") ? "недостроенного дома здесь нет" : "«" + said + "» здесь не начата или уже готова") + ".";
-        List<String> left = new ArrayList<>(), away = new ArrayList<>();
+        Set<String> left = new LinkedHashSet<>();
+        List<String> away = new ArrayList<>();
         if (plank.unfinished()) left.add(plank.what());
         if (built.unfinished()) left.add(built.what());
+        // The building worked on last has its plan too: named once.
+        for (var site : plans) left.add("«" + site.name() + "»");
         if (plank.elsewhereWhat() != null) away.add(plank.elsewhereWhat());
         if (built.elsewhereWhat() != null) away.add(built.elsewhereWhat());
         if (!left.isEmpty()) text += " Недостроено: " + String.join(", ", left) + ".";
