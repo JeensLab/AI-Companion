@@ -225,7 +225,7 @@ public final class CompanionAgenda {
             if (next != null) { int[] counter = goal.counter(next.key()); counter[0] = 0; counter[1] = 0; }
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
-            goal.hungryWaits = 0; goal.waitUntil = 0;
+            goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0;
             goal.counter(MINE_STEPS)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
@@ -471,13 +471,15 @@ public final class CompanionAgenda {
         if (!next.supported()) { CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
+        if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
         if (goal.ascendForWood || facts.belowMine() && pick.smeltsRaw(facts, goal.fallback)) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
         if (goal.descendForOre) {
-            goal.descendForOre = false;
             Milestone dig = CompanionAgendaMine.trip(goal, c, facts);
+            if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
+            goal.descendForOre = false;
             if (dig != null && pick.kind() != Kind.EXPEDITION) { pick = dig; goal.mineAsIs = true; }
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
@@ -504,7 +506,7 @@ public final class CompanionAgenda {
         List<PlannedAction> plan = pick.method(facts, goal.fallback, all).stream()
                 .map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList();
         if (pick.kind() == Kind.EXPEDITION && goal.mineAsIs) {
-            plan = night != null ? night.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList() : List.of(plan.getLast());
+            plan = night != null ? night.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList() : CompanionAgendaWaits.asIs(pick, facts, plan);
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
@@ -617,8 +619,11 @@ public final class CompanionAgenda {
         }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) {
-            if (error != null || CompanionFacts.of(c).belowMine())
-                block(data, owner, goal, c, "не выбраться наверх: " + (error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report())));
+            if (error == null && !CompanionFacts.of(c).belowMine()) { if (goal.foodClimb) goal.foodClimbs++; }
+            else {
+                String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
+                block(data, owner, goal, c, goal.foodClimb ? CompanionAgendaWaits.noWayToFood(why) : "не выбраться наверх: " + why);
+            }
             return;
         }
         var book = goal.book();

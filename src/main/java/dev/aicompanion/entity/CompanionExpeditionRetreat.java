@@ -29,6 +29,9 @@ final class CompanionExpeditionRetreat {
     /** Why a rest does not heal him, as the report says it: the goal reads it to wait for food rather than count the retreat against its stops. */
     static final String NO_FOOD = "нет еды, а без сытости рана сама не заживает";
 
+    /** He shut himself in, in the report's words: the goal does not send a man it kept from the mobs out to them for food. */
+    static final String SHELTERED = "укрылся в своей лестнице";
+
     private final CompanionWork w;
     private final CompanionEntity owner;
     private final CompanionExpeditionWalk walk;
@@ -202,7 +205,7 @@ final class CompanionExpeditionRetreat {
 
     /** What he did and how it ended, for the report. */
     String text() {
-        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
+        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? SHELTERED : "остановился отдохнуть").append(": ").append(reason).append('.');
         if (plugged) text.append(" Поставил пробку на лестнице.");
         if (plugFailed) text.append(" Пробку на лестнице поставить не вышло.");
         if (stuck) text.append(sheltering ? " Спуститься в укрытие по своей лестнице не вышло, остался где стою." : " Подняться по своей лестнице до конца не вышло, остался где стою.");
