@@ -44,6 +44,8 @@ public final class CompanionMineShelterTests {
     private static final float HEALTH = 7, LOW = 4;
     private static final double SPEED = .2, SLOW = .05, BLOW = .5;
     private static final String SHELTERED = "укрылся";
+    /** How far off a zombie is in his sight, the ticks he has to come up the way to the surface and how near its end (squared) is there. */
+    private static final int SEEN = 8, UP_TICKS = 300, ARRIVED = 9;
 
     private CompanionMineShelterTests() { }
 
@@ -306,6 +308,51 @@ public final class CompanionMineShelterTests {
             }
             h.assertTrue(climbed[0], "SETUP: he was never on the climb" + trace);
             h.succeed();
+        });
+    }
+
+    /**
+     * Task 155 (red run of 885eb905f in the CI of #407): two new stairs in the floor of the cave are no shelter, and the retreat is the plain one, up the old stairs. The
+     * zombies at the entrance threw him off it, a block toward the old stairs, before he had stood on it; the walk up still wanted the entrance first, and he stepped back
+     * to it under their blows until he died (3 runs in 96 with nine health and the zombies two blocks from the entrance). Here he is on the first new stair, the second
+     * is plugged behind him, and as the walk up begins he stands a block past the entrance: he goes on up the old stairs, never back to the entrance or the new stairs
+     * (their column). (Red on 885eb905f: back at the entrance in 13 ticks, 4 runs in 4.)
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void thrownPastTheEntranceOnHisRetreatHeGoesOnUpTheWayNotBackToIt(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = armed(h);
+        BlockPos pit = caveMine(h, c, 0);
+        CompanionMineSite site = c.mineSite();
+        List<BlockPos> stairs = newStairs(h, site, pit, 2);
+        wounded(c, stairs.get(1));
+        c.setHealth(HEALTH);
+        List<Zombie> zombies = chasers(h, SLOW, pit.east(4), pit.east(5).north(), pit.east(5).south());
+        long[] begun = {-1}, thrown = {-1};
+        h.onEachTick(() -> {
+            hunt(zombies, c);
+            // The order once a zombie is in his sight: the retreat begins from the stair, with its plug (CompanionMineRetreatFightTests.buriedRetreat).
+            if (begun[0] < 0) {
+                if (zombies.stream().noneMatch(z -> z.isAlive() && z.distanceTo(c) <= SEEN && c.hasLineOfSight(z))) return;
+                start(h, c, 1);
+                begun[0] = h.getTick();
+            }
+            String trace = trace(h, c, site, stairs.get(2), zombies);
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (thrown[0] < 0) {
+                if (!stairs.get(2).equals(site.plug())) {
+                    h.assertTrue(h.getTick() - begun[0] < UP_TICKS, "SETUP: the second new stair was not plugged" + trace);
+                    return;
+                }
+                // The blow that throws him a block past the entrance, toward the old stairs, as the walk up begins.
+                BlockPos past = pit.west();
+                c.teleportTo(past.getX() + .5, past.getY(), past.getZ() + .5);
+                thrown[0] = h.getTick();
+                return;
+            }
+            h.assertTrue(c.getBlockX() < pit.getX(), "He went back to the entrance after he was thrown past it" + trace);
+            h.assertTrue(h.getTick() - thrown[0] < UP_TICKS, "He has not come to the surface end of the way up in " + UP_TICKS + " ticks" + trace);
+            if (c.blockPosition().distSqr(site.origin()) <= ARRIVED) h.succeed();
         });
     }
 
