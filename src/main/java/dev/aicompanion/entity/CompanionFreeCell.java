@@ -22,8 +22,8 @@ import java.util.Set;
 /**
  * Working on an order with no cell left, he lets go of what he can do without, as a real item on the ground that he does
  * not take back: cobbled deepslate and the mine's rubble over the seal reserve, mob leftovers
- * ({@link CompanionExpeditionDig#SPARE}), cobblestone over a stack, a wooden or stone tool when he carries a better one of
- * its kind, stone pickaxes over the mine's stock. What the player ordered stays. Never on a deed of his own (#270).
+ * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, stone pickaxes
+ * over the mine's stock. Cobblestone and what the player ordered stay. Never on a deed of his own (#270).
  */
 public final class CompanionFreeCell {
     private static final List<String> TOOLS = List.of("_pickaxe", "_axe", "_shovel", "_hoe", "_sword");
@@ -31,8 +31,6 @@ public final class CompanionFreeCell {
     /** Orders of the player's that bring things into the bag (or name what is to be worked there). */
     private static final Set<String> BRINGING = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_block",
             "hunt_drop", "take_items", "smelt_items", "craft_item", "pick_up");
-    /** Cobblestone he keeps before any of it is spare: the goal's own stock. */
-    private static final int COBBLE_KEPT = 64;
     private static final String SAVED = "OrderedItems";
 
     private final CompanionEntity c;
@@ -60,22 +58,26 @@ public final class CompanionFreeCell {
         forCraft(itemId, count, tableNearby);
     }
 
-    void forCraft(String itemId, int count, boolean tableNearby) {
-        if (!(c.level() instanceof ServerLevel level) || !allowed() || count < 1 || free() > 1) return;
+    /** False when the craft cannot be made, spare things or not; true when it can, or was not asked about (a roomy bag). */
+    boolean forCraft(String itemId, int count, boolean tableNearby) {
+        if (!(c.level() instanceof ServerLevel level) || !allowed() || count < 1 || free() > 1) return true;
         ResourceLocation id = itemId == null ? null : ResourceLocation.tryParse(itemId);
         Item target = id == null ? Items.AIR : BuiltInRegistries.ITEM.get(id);
-        if (target == Items.AIR) return;
+        if (target == Items.AIR) return false;
         List<ItemStack> bag = new ArrayList<>();
         for (ItemStack stack : c.companionInventory) bag.add(stack.copy());
         var plan = CompanionCrafting.plan(level, bag, itemId, count, tableNearby);
-        if (plan.success() || plan.shortage()) return;
-        List<Integer> spare = spare(CompanionCrafting.chainMaterials(level, target));
+        if (plan.success() || plan.shortage()) return plan.success();
+        Set<Item> keep = materials(level);
+        keep.addAll(CompanionCrafting.chainMaterials(level, target));
+        List<Integer> spare = spare(keep);
         for (int n = 0; n < spare.size(); n++) {
             bag.set(spare.get(n), ItemStack.EMPTY);
             if (!CompanionCrafting.plan(level, bag, itemId, count, tableNearby).success()) continue;
             toss(level, spare.subList(0, n + 1));
-            return;
+            return true;
         }
+        return false;
     }
 
     /** Whether one cell could be freed if a block's drops needed it; nothing is thrown. */
@@ -163,7 +165,6 @@ public final class CompanionFreeCell {
         List<Item> all = new ArrayList<>(CompanionExpeditionDig.SPARE.get(0));
         all.addAll(CompanionExpeditionDig.SPARE.get(1));
         all.addAll(CompanionExpeditionDig.SEALING_ROCK);
-        all.add(Items.COBBLESTONE);
         all.add(Items.COBBLED_DEEPSLATE);
         for (String tier : List.of("wooden", "stone"))
             for (String tool : TOOLS) all.add(BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(tier + tool)));
@@ -220,23 +221,21 @@ public final class CompanionFreeCell {
     /** The slots he can do without, the most useless first. */
     private List<Integer> spare(Set<Item> keep) {
         List<Integer> slots = new ArrayList<>();
-        int seals = CompanionSeal.available(c), cobble = carried(Items.COBBLESTONE), stonePickaxes = carried(Items.STONE_PICKAXE);
-        for (int rank = 0; rank < 6; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
+        int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
+        for (int rank = 0; rank < 5; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
             if (stack.isEmpty() || slots.contains(slot) || keep.contains(stack.getItem()) || someonesOrSpecial(stack)) continue;
             boolean spare = switch (rank) {
                 case 0 -> stack.is(Items.COBBLED_DEEPSLATE);
                 case 1 -> CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
                 case 2 -> CompanionExpeditionDig.SPARE.get(1).contains(stack.getItem());
-                case 3 -> stack.is(Items.COBBLESTONE) && cobble - stack.getCount() >= COBBLE_KEPT;
-                case 4 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack);
+                case 3 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack);
                 default -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > CompanionMilestones.STONE_PICKAXES_STOCK;
             };
             // The mine's seal reserve stays whole, or the next preparations would dig it again.
             if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
             if (CompanionSeal.seals(stack)) seals -= stack.getCount();
-            if (stack.is(Items.COBBLESTONE)) cobble -= stack.getCount();
-            if (rank == 5) stonePickaxes--;
+            if (rank == 4) stonePickaxes--;
             slots.add(slot);
         }
         return slots;
