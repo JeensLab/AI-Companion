@@ -24,12 +24,14 @@ final class CompanionCrossing {
     private static final int[][] LEGS = {{48, 0}, {44, 20}, {44, -20}, {24, 0}, {20, 16}, {20, -16}};
     /** A floor for the end of a leg is looked for this far above and below him. */
     private static final int HILL = 32;
-    /** Past the end of a leg over the sea its far shore is looked for this far, to dig enough at once; and no more than this is carried for it. */
-    private static final int SHORE_WITHIN = 96, MOST = 256;
+    /** Past the end of a leg over the sea its far shore is looked for this far, to dig enough at once. */
+    private static final int SHORE_WITHIN = 96;
+    /** Dug over what the sea in sight takes, not to come back for a block or two. */
+    private static final int MARGIN = 4;
     /** Ways begun without coming this much nearer, and he gives it up. */
     private static final int TRIES = 6, NEARER = 4, PART = 12;
     /** Without a step, a block laid or dug for so long the way is searched anew. */
-    private static final int STILL = 20 * 20, GAINLESS = 20 * 30;
+    private static final int AT_ONCE = 5, STILL = 20 * 20, GAINLESS = 20 * 30;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
     private static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
     /** The lava he is stopped by is tried again from another place only: this far off. */
@@ -47,11 +49,14 @@ final class CompanionCrossing {
     private Path way;
     /** The digging by the shore. {@code dry}: it brought no more. {@code aim}: the blocks he means to carry off from it. */
     private CompanionBridgeStone quarry;
-    private int carried, seenPlugs, aim;
+    /** {@code owed}: what the rest of the sea takes, counted out on it, where he ran out of blocks: dug at the shore. */
+    private int carried, seenPlugs, aim, owed;
     private boolean dry, said;
     /** The last cell he stood on that is no bridge, and since when the sky is clear and he has been waiting for it. */
     private BlockPos shore;
-    private long seen, driven, moved;
+    private long seen, driven, moved, resumed, came;
+    /** Cells of the way left when it was last gone on with, and since when no fewer. */
+    private int cells;
     private BlockPos at;
     /** Why there was no way over, as he says it after «Дальше лава, обхода нет, »; null: not tried. */
     private String why;
@@ -68,7 +73,7 @@ final class CompanionCrossing {
     String why() { return why; }
 
     /** A new walk: nothing of the last one. */
-    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; }
+    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; owed = 0; }
 
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
@@ -116,7 +121,11 @@ final class CompanionCrossing {
         if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ()) { if (now - seen >= QUIET) search(level); }
         else if (nav.isDone()) {
             Path back = nav.search(Set.of(shore), 0);
-            if (back != null && back != CompanionNavigation.BUSY) nav.moveTo(back, 1);
+            if (back != CompanionNavigation.BUSY) {
+                // No way back (his own digging cut it off): the way is asked from here, not stood out.
+                if (seen == 0 && (back == null || !back.canReach())) search(level);
+                else if (back != null) nav.moveTo(back, 1);
+            }
         }
         // No ghast held him there: the way back is what failed, and it is asked from where he is.
         if (stage == Stage.SHORE && now - driven > BESIEGED) { if (seen == 0) search(level); else stop("гаст не даёт положить мост."); }
@@ -144,11 +153,14 @@ final class CompanionCrossing {
         way = found;
         int take = 0;
         for (int i = 0; i < way.getNodeCount(); i++) if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, way.getNode(i).asBlockPos().below())) take++;
-        int have = CompanionLava.plugsCarried(owner), wanted = Math.min(Math.max(take, MOST), take + (way.getEndNode() instanceof CompanionNodeEvaluator.Laid ? sea(level) : 0));
+        int have = CompanionLava.plugsCarried(owner), need = take + (way.getEndNode() instanceof CompanionNodeEvaluator.Laid ? sea(level) : 0);
         // Out on the sea there is nothing to dig: with enough for this leg he goes on, short of it he walks back to the shore first.
         boolean out = shore != null && overSea(level, owner.blockPosition());
-        if (have < (out ? take : wanted) && !dry) {
-            if (!out) { digFirst(level, wanted, have); return; }
+        // From the shore the leg may be all his bridge, with nothing to lay in it: what he ran short of out there is still to be dug.
+        if (!out) need = Math.max(need, owed);
+        if (have < (out ? take : need) && !dry) {
+            if (!out) { digFirst(level, need + MARGIN, have); return; }
+            owed = need;
             course.w.owner.workStatus("Блоки на мост кончились. Вернусь на берег и накопаю ещё.");
             stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
             nav.stop();
@@ -162,6 +174,7 @@ final class CompanionCrossing {
         } else if (take > 0) owner.workStatus("Кладу мост.");
         stage = Stage.WALK;
         still(level);
+        cells = way.getNodeCount(); came = level.getGameTime();
         nav.moveTo(way, 1);
     }
 
@@ -175,6 +188,7 @@ final class CompanionCrossing {
     private void digFirst(ServerLevel level, int wanted, int have) {
         stage = Stage.DIG;
         aim = wanted;
+        owed = 0;
         shore = course.w.owner.blockPosition();
         carried = seenPlugs = have;
         course.w.owner.getNavigation().stop();
@@ -192,6 +206,8 @@ final class CompanionCrossing {
         if (now < aim && room && level.getGameTime() - moved <= GAINLESS && quarry.tick(level)) return;
         quarry.stop();
         // Whatever it brought, the way is counted anew with it; nothing at all, and no more is dug on this walk.
+        // The digging took him off the way: what he comes nearer by is counted from here, or the walk back alone used up all his tries.
+        best = course.along(); tries = 0;
         dry = now <= carried;
         // Back to where the way was found from: the digging led him into its own tunnels and pits, and from there there may be none.
         stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
@@ -203,8 +219,13 @@ final class CompanionCrossing {
         if (nav.getPath() == way && !nav.isDone()) { if (standsStill(level)) search(level); return; }
         var end = way.getEndNode();
         boolean there = end != null && Math.hypot(end.x + .5 - owner.getX(), end.z + .5 - owner.getZ()) <= 1.5 && Math.abs(end.y - owner.getY()) <= 1.5;
-        // On land the usual walk goes on. Over the sea still, or stopped on the way (a fight, a drop picked up, a changed world): the next leg from here.
-        if (there && !(end instanceof CompanionNodeEvaluator.Laid)) { stage = null; way = null; dry = false; }
+        // Called off by a drop picked up (every block of a tunnel is one): the same way goes on, neither searched anew nor counted as a try.
+        // Stopped again at once, or no nearer its end for long, it is the way that does not go.
+        Path rest = there || level.getGameTime() - resumed < AT_ONCE ? null : CompanionSearch.rest(way, owner.position());
+        if (rest != null && rest.getNodeCount() < cells) { cells = rest.getNodeCount(); came = level.getGameTime(); }
+        if (rest != null && level.getGameTime() - came <= GAINLESS) { resumed = level.getGameTime(); way = rest; nav.moveTo(way, 1); return; }
+        // On land the usual walk goes on. Over the sea or in the rock still, or stopped on the way (a fight, a drop picked up, a changed world): the next leg from here.
+        if (there && !(end instanceof CompanionNodeEvaluator.Laid || end instanceof CompanionNodeEvaluator.Dug)) { stage = null; way = null; dry = false; }
         else search(level);
     }
 
@@ -240,14 +261,15 @@ final class CompanionCrossing {
         return level.getGameTime() - moved > STILL;
     }
 
-    /** Where a leg may end in this column: any floor there, the lava's surface (his bridge), or, over a drop, his own level. */
+    /** Where a leg may end in this column: any floor there, the lava's surface (his bridge), or his own level, over a drop or inside a rock (his tunnel). */
     private Set<BlockPos> ends(ServerLevel level, int[] leg) {
         Set<BlockPos> ends = new HashSet<>();
         BlockPos column = course.ahead(leg[0], leg[1]);
         if (!loaded(level, column)) return ends;
         int y = course.w.owner.blockPosition().getY();
-        for (int at = y - HILL; at <= y + HILL; at++) if (CompanionCourse.stands(level, column.atY(at))) ends.add(column.atY(at));
-        if (CompanionCourse.open(level, column.atY(y)) && CompanionCourse.open(level, column.atY(y + 1))) ends.add(column.atY(y));
+        // Not the roof over the Nether: the only floor of a column of solid rock, and none he can come to.
+        for (int at = y - HILL; at <= Math.min(y + HILL, level.getMinBuildHeight() + level.getLogicalHeight() - 1); at++) if (CompanionCourse.stands(level, column.atY(at))) ends.add(column.atY(at));
+        if (level.getFluidState(column.atY(y)).isEmpty() && level.getFluidState(column.atY(y + 1)).isEmpty()) ends.add(column.atY(y));
         return ends;
     }
 
@@ -256,10 +278,12 @@ final class CompanionCrossing {
         int from = LEGS[leg][0], y = way.getEndNode().y, to = (int) Math.min(from + SHORE_WITHIN, course.left());
         for (int at = from + 1; at <= to; at++) {
             BlockPos column = course.ahead(at, LEGS[leg][1]);
-            if (!loaded(level, column)) return MOST;
-            for (int up = 1; up >= -CompanionMoves.LAND_DROP; up--) if (!CompanionBridge.missing(level, column.atY(y - 1 + up))) return at - from;
+            if (!loaded(level, column)) return at - from - 1;
+            // A floor under lava is no far shore: most of the sea of the Nether is a few blocks deep.
+            for (int up = 1; up >= -CompanionMoves.LAND_DROP && !CompanionLava.at(level, column.atY(y - 1 + up)); up--)
+                if (!CompanionBridge.missing(level, column.atY(y - 1 + up))) return at - from;
         }
-        return MOST;
+        return Math.max(0, to - from);
     }
 
     private static boolean loaded(ServerLevel level, BlockPos column) {

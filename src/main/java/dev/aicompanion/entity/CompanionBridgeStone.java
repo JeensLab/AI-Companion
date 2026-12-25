@@ -40,7 +40,7 @@ final class CompanionBridgeStone {
     private final CompanionEntity c;
     private CompanionDigging rules;
     private BlockPos cell, stand, centre;
-    private int ring, index, height;
+    private int ring, index, height, bottom;
     private long walking;
     private final Set<BlockPos> left = new HashSet<>();
 
@@ -50,6 +50,8 @@ final class CompanionBridgeStone {
     void start(ServerLevel level) {
         rules = new CompanionDigging(c, level, true);
         cell = stand = centre = null;
+        // One layer of the shore and no deeper: under it he dug himself pits he did not get out of, by a sea below its surface.
+        bottom = c.blockPosition().getY() - 1;
         left.clear();
     }
 
@@ -114,7 +116,7 @@ final class CompanionBridgeStone {
 
     /** No floor of his own, nothing that holds lava or a drop back (a bridge is such), and the rules of every tunnel of his. */
     private boolean may(ServerLevel level, BlockPos pos) {
-        if (left.contains(pos)) return false;
+        if (left.contains(pos) || pos.getY() < bottom) return false;
         int feet = c.blockPosition().getY();
         if (pos.getY() < feet && Math.abs(pos.getX() + .5 - c.getX()) < .8 && Math.abs(pos.getZ() + .5 - c.getZ()) < .8) return false;
         if (level.getBlockState(pos.above()).getBlock() instanceof FallingBlock) return false;

@@ -3,17 +3,20 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Ghast;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -60,7 +63,7 @@ public final class CompanionLavaSeaTests {
         h.succeedWhen(() -> {
             arrived(h, c, id);
             h.assertTrue(laid(h, 12) == 12, "Laid " + laid(h, 12));
-            h.assertTrue(c.work.items.countCarried(Items.DIRT) <= 1, "Dug more than the bridge took: " + c.work.items.countCarried(Items.DIRT));
+            h.assertTrue(c.work.items.countCarried(Items.DIRT) <= 8, "Dug more than the bridge took: " + c.work.items.countCarried(Items.DIRT));
         });
     }
 
@@ -217,6 +220,146 @@ public final class CompanionLavaSeaTests {
             h.assertTrue(top[0] - c.getY() <= CompanionMoves.LAND_DROP + .01, "Fell off the rock: " + c.position());
         });
         h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** A rock wider than a leg of the way, lava all over its top and no floor in it: he tunnels on through it, a leg at a time. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aRockWiderThanALegIsTunnelledThrough(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        rock(h, 30, 84);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        long id = lead(h, c);
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** What drops behind him in the tunnel he goes for, and on with the same way: none of it counts against the way. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void dropsPickedUpInTheTunnelDoNotEndTheWay(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        rock(h, 30, 60);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        long id = lead(h, c);
+        int[] dropped = {0};
+        h.onEachTick(() -> {
+            // Given up, he walked back out of the rock to try the way from somewhere else.
+            h.assertTrue(dropped[0] == 0 || x(h, c) > 30, "Gave the way up and went back: " + x(h, c));
+            // Again and again, each time he is back at the face: something falls far behind him, and he goes for it.
+            if (dropped[0] < 10 && x(h, c) >= (dropped[0] == 0 ? 44 : 42) && c.isWorking()
+                    && h.getLevel().getEntitiesOfClass(ItemEntity.class, c.getBoundingBox().inflate(20), item -> item.getItem().is(Items.FLINT)).isEmpty()) {
+                dropped[0]++;
+                c.dropHarvest(h.absolutePos(new BlockPos(36, 2, LINE)), List.of(new ItemStack(Items.FLINT)));
+            }
+        });
+        h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /** The way back to the shore he dug from is gone when the dig ends: the way on is asked from where he is, at once. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 4000)
+    public static void theShoreCutOffBehindHisDiggingHeSetsOutFromWhereHeIs(GameTestHelper h) {
+        CompanionEntity c = arena(h, 12);
+        for (int x = 24; x <= 35; x++) for (int z = LINE + 14; z <= LINE + 15; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        lead(h, c);
+        watch(h, c, 12);
+        BlockPos[] shore = {null};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.getLastTaskResult().contains("Накопаю"), "No dig: " + c.getLastTaskResult()))
+                .thenExecute(() -> shore[0] = c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)))
+                .thenWaitUntil(() -> h.assertTrue(c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).distSqr(shore[0]) > 36, "Still by the shore"))
+                .thenExecute(() -> { h.setBlock(shore[0], Blocks.BEDROCK); h.setBlock(shore[0].above(), Blocks.BEDROCK); })
+                // Far less than the minute and a quarter he would stand trying to get back.
+                .thenExecuteAfter(600, () -> h.assertTrue(laid(h, 12) > 0, "Still not on his way: " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString() + " " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    /** The shore stands over the sea: he digs one layer of it and no pit under it, and says what is still short. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void theDigByTheSeaGoesOneLayerDeepAndNoMore(GameTestHelper h) {
+        CompanionEntity c = arena(h, 12);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), x >= SHORE && x < SHORE + 12 ? Blocks.LAVA : Blocks.STONE);
+        for (int x = 26; x <= 27; x++) for (int z = LINE + 3; z <= LINE + 4; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        c.moveTo(c.getX(), c.getY() + 2, c.getZ());
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        long id = lead(h, c);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("на мост не хватает блоков"), result.message());
+            int under = 0;
+            for (int x = 26; x <= 27; x++) for (int z = LINE + 3; z <= LINE + 4; z++) for (int y = 1; y <= 2; y++) if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.DIRT)) under++;
+            h.assertTrue(under == 8, "Dug under the shore: " + (8 - under));
+        });
+    }
+
+    /** A sea whose far shore is past the end of the walk: he digs for what he sees of it, not stacks of it that wear his pickaxe out. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void heDigsForTheSeaHeSeesAndNoMore(GameTestHelper h) { digsForTheSea(h, 4); }
+
+    /** The same over lava one block deep: the floor under it is taken for no far shore, and he digs for all he sees. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aFloorUnderTheLavaIsNoFarShore(GameTestHelper h) { digsForTheSea(h, 1); }
+
+    private static void digsForTheSea(GameTestHelper h, int deep) {
+        CompanionEntity c = arena(h, 126 - SHORE);
+        for (int x = 1; x < 127; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= deep; y++) h.setBlock(new BlockPos(x, y, z), x >= SHORE ? Blocks.LAVA : Blocks.STONE);
+        for (int x = 26; x <= 37; x++) for (int z = LINE - 8; z <= LINE + 8; z++) h.setBlock(new BlockPos(x, deep, z), Blocks.DIRT);
+        c.moveTo(c.getX(), c.getY() + deep - 1, c.getZ());
+        lead(h, c);
+        h.succeedWhen(() -> {
+            String said = c.getLastTaskResult();
+            h.assertTrue(said.contains("Накопаю"), "No dig: " + said);
+            int blocks = Integer.parseInt(said.replaceAll("\\D", ""));
+            h.assertTrue(blocks >= 40 && blocks <= 90, "Sets out to dig " + blocks);
+        });
+    }
+
+    /** In the Nether he asks for the blocks at narrow lava and does not go looking over all the netherrack for them in one tick. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void inTheNetherHeAsksForTheBlocksOfANarrowBridge(GameTestHelper h) {
+        ServerLevel nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos at = new BlockPos(7208, 100, 7208);
+        nether.getChunk(at);
+        for (int x = -4; x <= 6; x++) for (int z = -4; z <= 4; z++) for (int y = -1; y <= 2; y++)
+            nether.setBlockAndUpdate(at.offset(x, y, z), (y >= 0 ? Blocks.AIR : x == 2 ? Blocks.LAVA : Blocks.NETHERRACK).defaultBlockState());
+        CompanionEntity c = AICompanionMod.COMPANION.get().create(nether);
+        c.moveTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(nether, at.getX() + 5.5, at.getY(), at.getZ() + .5, 0, 0);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        nether.addFreshEntity(c);
+        c.setSearchRadius(16);
+        boolean dug = CompanionLava.digsPlugs(c, player);
+        String line = CompanionLava.noWayLine(c, player);
+        c.discard();
+        h.getLevel().getServer().getPlayerList().remove(player);
+        h.assertTrue(!dug && line.equals(CompanionLava.NO_WAY_LAVA), "Digs in the Nether: " + dug + ", " + line);
+        h.succeed();
+    }
+
+    /** «Стой» on a walk led by the compass: the way waits for «продолжай», and his own deeds go on meanwhile. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200)
+    public static void aWayPutAsideDoesNotHoldHisDeeds(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "east", 100).success(), "Not accepted");
+        h.runAfterDelay(40, () -> {
+            CompanionEvents.executeAction(player, "wait", "", 0);
+            CompanionEvents.executeAction(player, "follow", "", 0);
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(c.parked.hasRest(), "The way is gone");
+            h.assertTrue(CompanionActivityOffers.free(player, c, 64), "A way put aside holds his deeds");
+            var on = CompanionEvents.executeAction(player, "goal_resume", "", 0);
+            h.assertTrue(on.success() && c.isWorking(), "Did not go on: " + on.message());
+            h.succeed();
+        });
+    }
+
+    /** Lava over a rock from {@code from} to {@code to} across the whole arena, four high: no floor in it, none on it. */
+    private static void rock(GameTestHelper h, int from, int to) {
+        for (int x = from; x <= to; x++) for (int z = 0; z < 128; z++) {
+            for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), z == 0 || z == 127 ? Blocks.BEDROCK : Blocks.STONE);
+            h.setBlock(new BlockPos(x, 6, z), x == from || x == to || z == 0 || z == 127 ? Blocks.BEDROCK : Blocks.LAVA);
+        }
     }
 
     /** No tick in the lava or on fire, one block of the bridge at a time, and laid crouching. */

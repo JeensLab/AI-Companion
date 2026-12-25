@@ -234,6 +234,8 @@ final class CompanionParkedOrder {
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }
+    /** A rest that keeps him from deeds of his own: not the way he led, which may lie for good (the player only said «стой»). */
+    boolean holdsDeeds() { return plan != null || parked != null && !parked.action().equals(WAY); }
 
     long epoch() { return epoch; }
 

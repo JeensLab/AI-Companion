@@ -205,6 +205,13 @@ final class CompanionSearch {
         return trimmed(partial, at, false);
     }
 
+    /** What is left of a way he was called off, from where he is now; null if he is not by it. */
+    static Path rest(Path way, Vec3 at) {
+        Path rest = way instanceof Found found ? trimmed(found, at, false) : null;
+        if (rest != null) rest.setNextNodeIndex(0);
+        return rest;
+    }
+
     /** The path from the cell of it nearest to {@code at} (within three blocks; of a cell the path has twice, the later one); the whole path if there is none and {@code keep}, else null. */
     private static Path trimmed(Found path, Vec3 at, boolean keep) {
         int best = -1; double least = 9;
@@ -222,14 +229,14 @@ final class CompanionSearch {
     /**
      * A cell hanging on a ladder or vine (nothing under his feet): no route ends there, whole or the part nearest a target. There he
      * slides down it (game 28.10: up and down by the player at the top), or off the end of one that stops in mid-air. Nor in a cell
-     * of a tunnel he has yet to dig, nor on a bridge he has yet to lay, but for a leg over a sea wider than one leg: a route ends where he can stand.
+     * of a tunnel he has yet to dig, nor on a bridge he has yet to lay, but for a leg over a sea or through a rock wider than one leg: a route ends where he can stand.
      */
     private boolean hangs(Node node) {
-        return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || node instanceof CompanionNodeEvaluator.Dug || node instanceof CompanionNodeEvaluator.Laid && !moves.sea();
+        return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || (node instanceof CompanionNodeEvaluator.Dug || node instanceof CompanionNodeEvaluator.Laid) && !moves.sea();
     }
 
-    /** A cell a way that does not arrive may end in: he can stand there, and he got there without digging. */
-    private boolean walkedTo(Node node) { return !hangs(node) && !tunnelled.contains(node); }
+    /** A cell a way that does not arrive may end in: he can stand there, and he got there without digging (a leg of a crossing may dig: the next one goes on from there). */
+    private boolean walkedTo(Node node) { return !hangs(node) && (moves.sea() || !tunnelled.contains(node)); }
 
     /** Whether it arrived. */
     boolean reached() { return state == State.FOUND; }
