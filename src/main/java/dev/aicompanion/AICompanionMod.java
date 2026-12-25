@@ -78,6 +78,9 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(CompanionEvents::registerCommands);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionGoOnMark::onCommand);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionSeat::registerCommand);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::joined);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::left);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::saved);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionChunks::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.client.CompanionServerPlanPort::tick);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionAgenda::tick);

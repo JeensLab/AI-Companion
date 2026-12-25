@@ -5,7 +5,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -57,9 +56,7 @@ final class CompanionHandOver {
         if (stack.isEmpty()) return false;
         if (bundled()) return templateOf(stack) != null;
         if (w.owner.goals().ownsWork(w.taskId) && !CompanionGoals.usable(stack)) return false;
-        if (all()) return true;
-        if ("logs".equals(w.requestedItem)) return stack.is(ItemTags.LOGS);
-        return "food".equals(w.requestedItem) ? CompanionEating.safeFood(stack) : BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(w.requestedItem);
+        return all() || CompanionGiftKind.matches(w.owner, stack, w.requestedItem);
     }
 
     /**
@@ -120,15 +117,27 @@ final class CompanionHandOver {
 
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
     private boolean justMade(ItemStack stack) {
-        Long at = w.owner.madeAt.get(w.requestedItem);
+        // By the thing's own id: the order may name only its kind («дай кирку»).
+        Long at = w.owner.madeAt.get(id(stack));
         return at != null && (!stack.isDamaged() || w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW);
     }
 
-    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : givesOffhand() ? 2 : 1); }
+    private static String id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
 
-    /** The left hand is given from for a sample, and when his own shield sits there: it is kept in that hand, not in the bag. */
-    private boolean givesOffhand() {
-        return w.sample != null || w.owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK);
+    /** «3 «Хлеб», 5 «Стейк»»: each sort thrown with its own count. */
+    private static String sorts(java.util.List<ItemStack> tossed) {
+        var counts = new java.util.LinkedHashMap<String, Integer>();
+        for (ItemStack stack : tossed) counts.merge(stack.getHoverName().getString(), stack.getCount(), Integer::sum);
+        return counts.entrySet().stream().map(sort -> sort.getValue() + " «" + sort.getKey() + "»").collect(java.util.stream.Collectors.joining(", "));
+    }
+
+    private int giftSlots() { return w.owner.getContainerSize() + (all() ? 0 : 2); }
+
+    /** The armour slot he wears what is asked for in, or null: it is not given, but «нет» would be untrue. */
+    private EquipmentSlot wornAt() {
+        for (EquipmentSlot slot : EquipmentSlot.values())
+            if (slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && giftMatches(w.owner.getItemBySlot(slot))) return slot;
+        return null;
     }
 
     private EquipmentSlot handAt(int index) {
@@ -150,7 +159,13 @@ final class CompanionHandOver {
             ItemStack held = index < w.owner.getContainerSize() ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             if (giftMatches(held)) carried += held.getCount();
         }
-        if (carried == 0) { w.finish(false, all() ? "Сумка пуста, отдавать нечего." : "У меня нет того, что нужно отдать."); return; }
+        if (carried == 0) {
+            // What he picked up at the player's death is not in the bag, and goes back by itself once the player is near.
+            boolean theirs = !bundled() && w.owner.playersThings.held().stream().anyMatch(this::giftMatches);
+            w.finish(false, theirs ? "Твои вещи у меня, подойди — отдам." : all() ? "Сумка пуста, отдавать нечего."
+                    : bundled() ? "У меня нет того, что нужно отдать." : wornAt() != null ? CompanionGiftKind.worn(wornAt()) : CompanionGiftKind.none(w.requestedItem));
+            return;
+        }
         if (legsTask != w.taskId) { legsTask = w.taskId; legsFailedAt = null; legsWalked = false; closing = false; handAtStart = w.owner.getMainHandItem().copy(); }
         w.owner.movementIntent(player.blockPosition());
         w.owner.getLookControl().setLookAt(player, 30, 30);
@@ -241,7 +256,7 @@ final class CompanionHandOver {
         java.util.List<ItemStack> tossed = new java.util.ArrayList<>();
         // Give from the bag first; the tool in his own hand goes only if nothing else is left, or if it is the one just made (giftOrder).
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
-        String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && givesOffhand() && giftMatches(w.owner.getOffhandItem())
+        String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
         for (int index : giftOrder()) {
             if (left <= 0) break;
@@ -274,7 +289,7 @@ final class CompanionHandOver {
             if (bundled()) templateOf(gift).shrink(gift.getCount());
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
-        w.owner.forPlayer.given(w.requestedItem);
+        for (ItemStack gift : tossed) w.owner.forPlayer.given(id(gift)); // the order may name only its kind
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
@@ -290,7 +305,7 @@ final class CompanionHandOver {
             return;
         }
         w.finish(CompanionActionResult.ok(bundled() ? "Бросил тебе " + list(tossed) + " — подбери у ног." + note
-                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + given + " «" + shown.getHoverName().getString() + "» — подбери у ног." + bowNote(shown) + kept)
+                : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + sorts(tossed) + " — подбери у ног." + bowNote(shown) + kept)
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
     }
