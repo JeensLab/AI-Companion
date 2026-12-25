@@ -83,6 +83,25 @@ public final class CompanionFarmTests {
         });
     }
 
+    /** Four tiles tilled by the player wait empty by the pond, grass between them and him: they are filled first, and only the two missing are tilled, beside them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "farm")
+    public static void aBedTilledAlreadyIsFilledBeforeTheGrassIsDug(GameTestHelper h) {
+        ground(h); pond(h, 16, 16);
+        List<BlockPos> bed = List.of(new BlockPos(14, GROUND, 14), new BlockPos(14, GROUND, 15), new BlockPos(14, GROUND, 16), new BlockPos(14, GROUND, 17));
+        for (BlockPos tile : bed) h.setBlock(tile, Blocks.FARMLAND.defaultBlockState().setValue(FarmBlock.MOISTURE, 7));
+        CompanionEntity companion = spawn(h, 12, 12, 10, 10, 16);
+        give(companion, new ItemStack(Items.WOODEN_HOE), new ItemStack(Items.WHEAT_SEEDS, 8));
+        long id = order(h, companion, "farm_crops", "minecraft:wheat_seeds", 6);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            List<BlockPos> land = blocks(h, GROUND, Blocks.FARMLAND), wheat = blocks(h, GROUND + 1, Blocks.WHEAT);
+            h.assertTrue(result.success() && wheat.size() == 6, "Wheat " + wheat.size() + ": " + result.message());
+            long filled = bed.stream().filter(tile -> wheat.contains(tile.above())).count();
+            h.assertTrue(filled == 4 && land.size() == 6 && hoe(companion).getDamageValue() == 2, "Of the four ready tiles " + filled + " are sown, farmland " + land + ": " + result.message());
+            for (BlockPos tile : land) h.assertTrue(bed.stream().anyMatch(ready -> ready.distManhattan(tile) <= 1), "Tilled away from the bed: " + tile);
+        });
+    }
+
     /** A pumpkin at its stem is the axe's block: taken with the axe he has, which wears on it, not by hand. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "farm")
     public static void aPumpkinIsTakenWithTheAxe(GameTestHelper h) {
