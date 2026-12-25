@@ -6,6 +6,8 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionMemoryFlow;
+import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.OpenAiResponses;
 import dev.aicompanion.client.OpenRouterClient;
@@ -13,11 +15,16 @@ import dev.aicompanion.client.OpenRouterRetry;
 import dev.aicompanion.client.PlannedAction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.io.IOException;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.net.URI;
 import java.net.http.HttpConnectTimeoutException;
 import java.net.http.HttpTimeoutException;
@@ -26,9 +33,11 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -666,5 +675,113 @@ public final class CompanionModelLinkTests {
         h.assertTrue(OpenRouterClient.refusedReasoning("unrecognized request argument supplied: reasoning", false), "A refusal naming the field is missed");
         h.assertTrue(!OpenRouterClient.refusedReasoning("invalid tool_choice parameter", true), "A refusal of tools was taken for the reasoning switch");
         h.succeed();
+    }
+
+    /** «Построй мне башню», «стоп», a new question: it goes to the model at once, not after the answer nobody waits for (up to 90 s). */
+    @GameTest(template = "empty", batch = "memory_session", timeoutTicks = 400)
+    public static void aStopLetsTheNextMessageGoAtOnce(GameTestHelper h) throws Exception {
+        CompanionPlanGenerations plans = new CompanionPlanGenerations();
+        theNextMessageGoesAtOnce(h, () -> plans.byPlayer(plans::incrementAndGet));
+    }
+
+    /** The same after leaving the world: the first question in the new one does not wait for the last of the old. */
+    @GameTest(template = "empty", batch = "memory_session", timeoutTicks = 400)
+    public static void anotherWorldLetsTheNextMessageGoAtOnce(GameTestHelper h) throws Exception {
+        theNextMessageGoesAtOnce(h, OpenRouterClient::resetSession);
+    }
+
+    @GameTest(template = "empty", batch = "memory_session", timeoutTicks = 400)
+    public static void forgettingEverythingLetsTheNextMessageGoAtOnce(GameTestHelper h) throws Exception {
+        theNextMessageGoesAtOnce(h, CompanionMemoryFlow::forget);
+    }
+
+    private static void theNextMessageGoesAtOnce(GameTestHelper h, Runnable callOff) throws Exception {
+        try (ModelServer server = new ModelServer(null, answer("\"stop\""))) {
+            List<String> ended = Collections.synchronizedList(new ArrayList<>());
+            OpenRouterClient.send("построй мне башню у реки", "").whenComplete((reply, error) -> ended.add("tower " + (error != null)));
+            h.assertTrue(server.bodies.poll(10, TimeUnit.SECONDS) != null, "The first message did not reach the model");
+            OpenRouterClient.send("потом сделай два сундука", "").whenComplete((reply, error) -> ended.add("chests " + (error != null)));
+            callOff.run();
+            var next = OpenRouterClient.send("как дела?", "");
+            String body = server.bodies.poll(5, TimeUnit.SECONDS);
+            h.assertTrue(body != null, "The next message waits for an answer that was called off");
+            h.assertTrue(body.contains("как дела?") && !body.contains("башню у реки") && !body.contains("два сундука"), "What was called off goes to the model again");
+            h.assertTrue(next.get(5, TimeUnit.SECONDS).text().equals("Нормально."), "The next message got another answer: " + next.join());
+            h.assertTrue(ended.equals(List.of("tower true", "chests true")), "What was called off did not end in the order it was sent: " + ended);
+        }
+        h.succeed();
+    }
+
+    /** A server that is busy gets the message again in a second, but not one that was called off meanwhile. */
+    @GameTest(template = "empty", batch = "memory_session", timeoutTicks = 400)
+    public static void aMessageCalledOffIsNotRepeated(GameTestHelper h) throws Exception {
+        try (ModelServer server = new ModelServer("503 Busy")) {
+            OpenRouterClient.send("построй мне башню у реки", "");
+            h.assertTrue(server.bodies.poll(10, TimeUnit.SECONDS) != null, "The message did not reach the model");
+            Thread.sleep(300); // the refusal is read, the pause before the next try goes on
+            OpenRouterClient.resetSession();
+            h.assertTrue(server.bodies.poll(2, TimeUnit.SECONDS) == null, "A message that was called off is sent again");
+        }
+        h.succeed();
+    }
+
+    /** OpenRouter documents finish_reason as «string | null»: such an answer is whole, and was lost with «Не удалось получить ответ: JsonNull». */
+    @GameTest(template = "empty", batch = "memory_session", timeoutTicks = 400)
+    public static void anAnswerWithNoFinishReasonIsTaken(GameTestHelper h) throws Exception {
+        try (ModelServer server = new ModelServer(answer("null"))) {
+            String said = OpenRouterClient.send("как дела?", "").handle((reply, error) -> error == null ? reply.text() : "" + error).get(10, TimeUnit.SECONDS);
+            h.assertTrue(said.equals("Нормально."), "An answer without a finish reason is thrown away: " + said);
+        }
+        h.succeed();
+    }
+
+    private static String answer(String finishReason) {
+        return "200 OK\r\n{\"choices\":[{\"finish_reason\":" + finishReason + ",\"message\":{\"role\":\"assistant\",\"content\":\"Нормально.\"}}]}";
+    }
+
+    /** A model server of one's own, set in the client settings (a dedicated server has none). It takes one request at a time, as a small local one does. */
+    private static final class ModelServer implements AutoCloseable {
+        /** The requests it has read. */
+        final BlockingQueue<String> bodies = new LinkedBlockingQueue<>();
+        private final ServerSocket socket = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        private volatile Socket caller;
+
+        /** {@code replies}: a status and a body for each request in turn, the last one for all after it; null is silence until the caller hangs up. */
+        ModelServer(String... replies) throws IOException {
+            Thread thread = new Thread(() -> serve(replies), "gametest-model");
+            thread.setDaemon(true);
+            thread.start();
+            ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+            OpenRouterConfig.API_URL.set("http://127.0.0.1:" + socket.getLocalPort() + "/v1");
+        }
+
+        private void serve(String[] replies) {
+            for (int i = 0; !socket.isClosed(); i++) try (Socket taken = socket.accept()) {
+                caller = taken;
+                var in = taken.getInputStream();
+                StringBuilder head = new StringBuilder();
+                for (int c = in.read(); c >= 0; c = in.read()) if (head.append((char) c).indexOf("\r\n\r\n") >= 0) break;
+                int length = Integer.parseInt(head.toString().replaceAll("(?is).*content-length: (\\d+).*", "$1"));
+                bodies.add(new String(in.readNBytes(length), StandardCharsets.UTF_8));
+                String reply = replies[Math.min(i, replies.length - 1)];
+                if (reply == null) {
+                    while (in.read() >= 0) { }
+                    continue;
+                }
+                String[] parts = (reply + "\r\n").split("\r\n", 2);
+                byte[] text = parts[1].getBytes(StandardCharsets.UTF_8);
+                taken.getOutputStream().write(("HTTP/1.1 " + parts[0] + "\r\nContent-Length: " + text.length + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+                taken.getOutputStream().write(text);
+            } catch (IOException hungUp) {
+                // The next request, or the end of the scene.
+            }
+        }
+
+        @Override public void close() throws IOException {
+            OpenRouterClient.resetSession();
+            socket.close();
+            if (caller != null) caller.close();
+            OpenRouterConfig.SPEC.acceptConfig(null);
+        }
     }
 }

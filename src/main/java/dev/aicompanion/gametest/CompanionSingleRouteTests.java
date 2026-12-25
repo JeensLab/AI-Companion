@@ -525,13 +525,14 @@ public final class CompanionSingleRouteTests {
         CompanionEntity c = spawn(h, 6, 2, 6);
         var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         teleport(h, player, 24, 2, 24);
-        h.runAtTickTime(1100, () -> {
+        // He is back at the wall well past the minute kept between two such lines: at 1200 it was by some ten ticks.
+        h.runAtTickTime(1400, () -> {
             h.assertTrue(c.autonomyLineSerial() == 1, "Told " + c.autonomyLineSerial() + " times by now: " + c.autonomyLine());
             BlockPos home = h.absolutePos(new BlockPos(6, 2, 6));
             c.setPos(home.getX() + .5, home.getY(), home.getZ() + .5);
             player.teleportTo(home.getX() + 2.5, home.getY(), home.getZ() + .5);
         });
-        h.runAtTickTime(1200, () -> teleport(h, player, 24, 2, 24));
+        h.runAtTickTime(1500, () -> teleport(h, player, 24, 2, 24));
         h.runAtTickTime(3900, () -> {
             h.assertTrue(c.autonomyLineSerial() == 2, "Told " + c.autonomyLineSerial() + " times, not twice: " + c.autonomyLine() + " | " + state(c) + " at " + h.relativePos(c.blockPosition()).toShortString());
             h.succeed();

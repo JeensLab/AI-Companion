@@ -256,14 +256,15 @@ public final class CompanionEndPortalTests {
         companion.setItem(0, new ItemStack(Items.ENDER_EYE, 3));
         CompanionActionResult wrong = CompanionEvents.executeAction(player, "open_end_portal", "", 1);
         h.assertTrue(!wrong.success() && wrong.message().contains("рамка собрана не так") && !companion.isWorking() && count(companion) == 3, "With a ring full of eyes and no portal: " + wrong.message());
-        // A portal of the End near and none of the Nether: «зайди в портал» is not an order to go to the End alone.
+        // A portal of the End near and none of the Nether: «зайди в портал» sends him into it, «зайди в незер» does not (CompanionFirstThroughTests).
         for (int x = 1; x <= 3; x++) for (int z = 1; z <= 3; z++) h.setBlock(new BlockPos(X + x, 1, Z + z), Blocks.END_PORTAL);
         CompanionActionResult open = CompanionEvents.executeAction(player, "open_end_portal", "", 1);
         h.assertTrue(open.success() && open.message().contains("уже открыт") && !companion.isWorking() && count(companion) == 3, "With the portal open: " + open.message());
         BlockPos beside = h.absolutePos(new BlockPos(X - 2, 1, Z + 2));
         companion.teleportTo(beside.getX() + .5, beside.getY(), beside.getZ() + .5);
-        CompanionActionResult enter = CompanionEvents.executeAction(player, "enter_portal", "", 1);
-        h.assertTrue(!enter.success() && enter.message().contains("В Край первым не пойду"), "«Зайди в портал» by the End portal: " + enter.message());
+        CompanionActionResult nether = CompanionEvents.executeAction(player, "enter_portal", "nether", 1), enter = CompanionEvents.executeAction(player, "enter_portal", "", 1);
+        h.assertTrue(!nether.success() && nether.message().contains("нет портала в Незер"), "«Зайди в незер» by the End portal: " + nether.message());
+        h.assertTrue(enter.success(), "«Зайди в портал» by the End portal: " + enter.message());
 
         for (String phrase : List.of("Олег, открой портал Края", "активируй портал в Энд", "вставь очи", "поставь очи в рамки", "вставь очи края в портал")) {
             String routed = CompanionLocalCommands.route(phrase, "Олег");
