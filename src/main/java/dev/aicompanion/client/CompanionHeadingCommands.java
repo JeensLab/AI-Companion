@@ -53,6 +53,8 @@ final class CompanionHeadingCommands {
     private static final Pattern ROW_MARKER = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:" + ROW_MOVE + "|доплыви|доплывем|отвези\\s+меня)\\s+(?:" + ROW_VESSEL + "\\s+)?"
             + "(?:к|до)\\s+(?:(метк[еи]|точк[еи])\\s+)?(.+)");
+    /** «К тому острову» is the one under the crosshair, «к другому» is none he has named; a marker called «другой берег» still is. */
+    private static final Pattern POINTED = Pattern.compile("(?U)(?:т(?:ой|ому|ого)|эт(?:ой|ому|ого)|друг(?:ой|ому|ого)|соседн\\p{L}+|ближайш\\p{L}+)\\b.*");
     private static final Pattern AIMED_MARKER = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:поставь|создай|добавь)\\s+(?:метку|точку)\\s+(.+?)\\s+(?:по\\s+прицелу|туда,?\\s+куда\\s+я\\s+смотрю)" + ROW_END);
     private static final Pattern ROW_PASSENGER_SEAT = Pattern.compile("(?sU)" + ROW_POLITE
@@ -135,12 +137,14 @@ final class CompanionHeadingCommands {
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.clean(point.group(1));
+        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.nameIn(point.group(1));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
         String name = dev.aicompanion.entity.CompanionMarkerNames.clean(course.group(2).replaceFirst("[.!?]+$", ""));
+        boolean pointed = POINTED.matcher(name).matches();
         if (!dev.aicompanion.entity.CompanionMarkerNames.valid(name)
-                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name))) return null;
+                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name)
+                && (!pointed || dev.aicompanion.entity.CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0])))) return null;
         return "companion work row_boat 1 ride:marker:" + name;
     }
 
