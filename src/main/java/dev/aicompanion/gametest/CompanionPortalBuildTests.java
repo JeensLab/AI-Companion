@@ -110,6 +110,56 @@ public final class CompanionPortalBuildTests {
     }
 
     /**
+     * Road to the End, 25.12: a frame the player set on the grass, not into it, whole with its corners and a cell wider than Oleg's own. «Зажги
+     * портал» lights that one; before, he saw no frame there and asked for ten obsidian. With no frame by the player nothing is begun.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = PORTALS)
+    public static void aFrameThePlayerSetOnTheGrassIsLitAndNoSecondBegun(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(1, new ItemStack(Items.OBSIDIAN, 10));
+        c.setItem(2, new ItemStack(Items.DIRT, 4));
+        var none = CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "build_portal", "light", 1);
+        h.assertTrue(!none.success() && none.message().contains("Не вижу рядом рамки"), "With no frame: " + none.message());
+        frameOnTheGrass(h, 3);
+        var future = run(h, c, "[{\"action\":\"build_portal\",\"item\":\"light\"}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Портал готов.") && blocks(h, Blocks.NETHER_PORTAL).size() == 9 && blocks(h, Blocks.OBSIDIAN).size() == 16 && count(c, Items.OBSIDIAN) == 10,
+                    "Not the player's frame: " + report + " " + blocks(h, Blocks.NETHER_PORTAL).size() + " of " + blocks(h, Blocks.OBSIDIAN).size());
+            h.assertTrue(steel(c) == 1 && c.level() == h.getLevel(), "Worn by " + steel(c));
+            putOut(h);
+        });
+    }
+
+    /** The same on the grass with two blocks of its top missing: finished with two obsidian, not left for a second one of ten. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = PORTALS)
+    public static void aFrameOnTheGrassShortOfItsTopIsFinished(GameTestHelper h) {
+        ground(h);
+        frameOnTheGrass(h, 2);
+        for (int x = 14; x <= 15; x++) h.setBlock(new BlockPos(x, GROUND + 5, 14), Blocks.AIR);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(1, new ItemStack(Items.OBSIDIAN, 2));
+        var future = run(h, c, "[{\"action\":\"build_portal\"}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Портал готов.") && blocks(h, Blocks.NETHER_PORTAL).size() == 6 && blocks(h, Blocks.OBSIDIAN).size() == 14 && count(c, Items.OBSIDIAN) == 0,
+                    "Not finished: " + report + " " + blocks(h, Blocks.OBSIDIAN).size() + " obsidian");
+            putOut(h);
+        });
+    }
+
+    /** Whole, with its corners, standing on the grass from x 13, its opening three high. */
+    private static void frameOnTheGrass(GameTestHelper h, int wide) {
+        for (int x = 0; x <= wide + 1; x++) for (int y = 1; y <= 5; y++)
+            if (x == 0 || x == wide + 1 || y == 1 || y == 5) h.setBlock(new BlockPos(13 + x, GROUND + y, 14), Blocks.OBSIDIAN);
+    }
+
+    /**
      * A leaf inside a frame he is finishing (a bush of the player's, a leaf set down there): cleared as any block he breaks, with the
      * tool of the leaf — the shears from his bag, not the pickaxe in his hand — so it comes down as itself, the shears wear and no
      * pickaxe does, and the frame is lit after it. The frame is chosen while that cell is still free (a leaf is no free cell to its
@@ -283,7 +333,11 @@ public final class CompanionPortalBuildTests {
             h.assertTrue(step != null && step.size() == 1 && step.getFirst().type().equals("build_portal") && wanted.equals(step.getFirst().item()),
                     "«" + said + "» is not build_portal " + wanted + " but " + route);
         }
-        for (String model : List.of("построй портал и зайди в него", "не строй портал", "сломай портал", "где портал", "построй два портала"))
+        for (String said : List.of("зажги портал", "Олег, активируй портал", "разожги этот портал", "зажги портал в Незер")) {
+            String route = CompanionLocalCommands.route(said, "Олег");
+            h.assertTrue("companion work build_portal 1 light".equals(route), "«" + said + "» → " + route);
+        }
+        for (String model : List.of("не зажигай портал", "зажги портал и зайди в него", "ты зажжёшь портал?", "построй портал и зайди в него", "не строй портал", "сломай портал", "где портал", "построй два портала"))
             h.assertTrue(CompanionLocalCommands.route(model, "Олег") == null || !CompanionLocalCommands.route(model, "Олег").contains("build_portal"),
                     "«" + model + "» is not left to the model: " + CompanionLocalCommands.route(model, "Олег"));
         h.succeed();
