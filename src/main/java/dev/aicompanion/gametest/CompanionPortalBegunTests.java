@@ -48,18 +48,21 @@ public final class CompanionPortalBegunTests {
     public static void toLightItNoSecondFrameIsBuiltAfterTheFlintAndSteelIsMade(GameTestHelper h) {
         ground(h);
         frameOnTheGrass(h, 2);
-        h.setBlock(new BlockPos(4, GROUND + 1, 22), Blocks.CRAFTING_TABLE);
+        h.setBlock(new BlockPos(8, GROUND + 1, 18), Blocks.FURNACE);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.OBSIDIAN, 10));
         c.setItem(1, new ItemStack(Items.DIRT, 4));
-        c.setItem(2, new ItemStack(Items.IRON_INGOT));
+        c.setItem(2, new ItemStack(Items.RAW_IRON));
+        c.setItem(4, new ItemStack(Items.COAL));
         c.setItem(3, new ItemStack(Items.FLINT));
         int stood = blocks(h, Blocks.OBSIDIAN).size();
         var future = run(h, c, "[{\"action\":\"build_portal\",\"item\":\"light\"}]");
+        // The iron is smelted first, ten seconds: the player is gone long before the flint and steel is made.
         BlockPos off = h.absolutePos(new BlockPos(20, GROUND + 1, 27));
-        h.runAfterDelay(2, () -> h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()).teleportTo(off.getX() + .5, off.getY(), off.getZ() + .5));
+        h.runAfterDelay(40, () -> h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()).teleportTo(off.getX() + .5, off.getY(), off.getZ() + .5));
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone(), "Running: " + c.getLastTaskResult());
+            h.assertTrue(h.getTick() > 40 && count(c, Items.RAW_IRON) == 0, "No iron smelted");
             h.assertTrue(blocks(h, Blocks.OBSIDIAN).size() == stood && count(c, Items.OBSIDIAN) == 10,
                     "A second frame: " + blocks(h, Blocks.OBSIDIAN).size() + " obsidian set, " + count(c, Items.OBSIDIAN) + " carried");
             putOut(h);
