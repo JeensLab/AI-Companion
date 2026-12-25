@@ -18,7 +18,7 @@ final class CompanionBridge {
     /** The speed modifier of a crouched step: a mob's pace goes by its square, and a player crouching walks at three tenths of his pace. */
     private static final double CROUCHED = .55;
     /** From the centre of the last cell that holds him: where he lays the next block from, and where he walks to till then. */
-    private static final double LAYS_AT = .4, EDGE = .62;
+    private static final double LAYS_AT = .4, EDGE = .62, LOW_EDGE = .1;
     /** Something alive stands where the block goes (a strider in the lava): it is waited out this long. */
     private static final int WAIT = 100;
 
@@ -42,9 +42,12 @@ final class CompanionBridge {
         // step over the edge; the way is searched again. So is one he is not by any more.
         if (c.getTarget() != null || CompanionLava.plugsCarried(c) < ahead(level, path, at) || Math.abs(along) > 1.6 || aside > 1.6 || waited > WAIT) return stop(nav, c);
         c.getLookControl().setLookAt(cell.getX() + .5, cell.getY() + .5, cell.getZ() + .5, 30, 40);
-        c.getMoveControl().setWantedPosition(from.x + .5 + dx * EDGE, c.getY(), from.z + .5 + dz * EDGE, CROUCHED);
+        // On soul sand or a slab his feet are under the lava's surface beside: he keeps his body off the lava's cell and lays from there.
+        boolean low = c.getY() < cell.getY() + .99;
+        double edge = low ? LOW_EDGE : EDGE;
+        c.getMoveControl().setWantedPosition(from.x + .5 + dx * edge, c.getY(), from.z + .5 + dz * edge, CROUCHED);
         waited++;
-        if (along < LAYS_AT || aside > .35 || !c.onGround()) return true;
+        if (along < (low ? 0 : LAYS_AT) || aside > (low ? .18 : .35) || !c.onGround()) return true;
         if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(cell), LivingEntity::isAlive).isEmpty()) return true;
         return !nav.layOwn(cell, () -> CompanionLava.lay(c, level, cell)) && stop(nav, c);
     }

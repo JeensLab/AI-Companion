@@ -102,14 +102,15 @@ public final class CompanionLavaSeaTests {
         long id = lead(h, c);
         watch(h, c, 20);
         Ghast[] ghast = {null};
+        long[] seen = {0};
         h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 8, "Not in the middle yet: " + laid(h, 20)))
-                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, SHORE + 24, 10, LINE + 6); ghast[0].setNoAi(true); })
+                .thenExecute(() -> { ghast[0] = h.spawn(EntityType.GHAST, SHORE + 24, 10, LINE + 6); ghast[0].setNoAi(true); seen[0] = h.getTick(); })
                 .thenWaitUntil(() -> h.assertTrue(x(h, c) < SHORE && c.isWorking(), "Still on the bridge: " + x(h, c)))
-                .thenExecute(() -> ghast[0].discard())
+                .thenExecute(() -> { h.assertTrue(h.getTick() - seen[0] < 400, "Off the bridge too late: " + (h.getTick() - seen[0])); ghast[0].discard(); })
                 .thenWaitUntil(() -> { arrived(h, c, id); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
     }
 
-    /** A rock with sheer sides eight high: he cuts stairs down inside it, no fall, none of his blocks spent. */
+    /** A rock with sheer sides eight high: he cuts stairs down inside it, no fall deeper than one he may take, none of his blocks spent. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
     public static void offARockWithSheerSidesHeCutsStairsDown(GameTestHelper h) {
         CompanionEntity c = arena(h, 0);
@@ -117,10 +118,10 @@ public final class CompanionLavaSeaTests {
         c.moveTo(c.getX(), c.getY() + 8, c.getZ());
         c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
         long id = lead(h, c);
-        double[] top = {0};
+        double[] top = {c.getY()};
         h.onEachTick(() -> {
             if (c.onGround()) top[0] = c.getY();
-            h.assertTrue(top[0] - c.getY() <= 1.5, "Fell off the rock: " + c.position());
+            h.assertTrue(top[0] - c.getY() <= CompanionMoves.LAND_DROP + .01, "Fell off the rock: " + c.position());
         });
         h.succeedWhen(() -> arrived(h, c, id));
     }

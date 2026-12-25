@@ -28,7 +28,7 @@ final class CompanionCrossing {
     /** Ways begun without coming this much nearer, and he gives it up. */
     private static final int TRIES = 6, NEARER = 4;
     /** Without a step, a block laid or dug for so long the way is searched anew. */
-    private static final int STILL = 20 * 20;
+    private static final int STILL = 20 * 20, GAINLESS = 20 * 30;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
     private static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
     /** The lava he is stopped by is tried again from another place only: this far off. */
@@ -47,7 +47,7 @@ final class CompanionCrossing {
     /** The digging by the shore: gather_block's own, ended here and not as an order. {@code dry}: it brought no more. */
     private CompanionPicking digging;
     private List<String> soils = List.of();
-    private int carried;
+    private int carried, seenPlugs;
     private boolean dry, said;
     /** The last cell he stood on that is no bridge, and since when the sky is clear and he has been waiting for it. */
     private BlockPos shore;
@@ -61,13 +61,15 @@ final class CompanionCrossing {
     CompanionCrossing(CompanionCourse course) { this.course = course; }
 
     boolean on() { return stage != null; }
+    /** It dug for blocks and got none: no walk along the shore helps. */
+    boolean starved() { return dry; }
     /** By the shore with the pickaxe: the player is not waited for. */
     boolean digs() { return stage == Stage.DIG; }
     /** «на мост не хватает блоков: ещё 7, а накопать тут негде.», or null. */
     String why() { return why; }
 
     /** A new walk: nothing of the last one. */
-    void reset() { stage = null; digging = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = false; }
+    void reset() { stage = null; digging = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; }
 
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
@@ -86,7 +88,7 @@ final class CompanionCrossing {
             case SEARCH -> look(level);
             case DIG -> {
                 digging.tick(level);
-                if (stage == Stage.DIG && standsStill(level)) { course.w.breaking.reset(); dug(false); }
+                if (stage == Stage.DIG && gainsNothing(level)) { course.w.breaking.reset(); soils = List.of(); dug(false); }
             }
             case WALK -> walk(level);
             case SHORE -> { }
@@ -112,9 +114,10 @@ final class CompanionCrossing {
         var nav = (CompanionNavigation) owner.getNavigation();
         if (bridge && owner.getTarget() instanceof Ghast) owner.setTarget(null);
         if (now % 10 == 0 && ghast(level)) seen = now;
-        if (owner.blockPosition().closerThan(shore, 1.5)) { if (now - seen >= QUIET) search(level); }
+        var feet = owner.blockPosition();
+        if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ()) { if (now - seen >= QUIET) search(level); }
         else if (nav.isDone()) {
-            Path back = nav.search(Set.of(shore), 1);
+            Path back = nav.search(Set.of(shore), 0);
             if (back != null && back != CompanionNavigation.BUSY) nav.moveTo(back, 1);
         }
         if (now - driven > BESIEGED) stop("гаст не даёт положить мост.");
@@ -159,7 +162,15 @@ final class CompanionCrossing {
         soils = level.dimension() == Level.NETHER ? List.of("minecraft:netherrack", "minecraft:basalt") : List.of("minecraft:dirt");
         course.w.owner.workStatus("Дальше лава, на мост не хватает блоков. Накопаю ещё " + short_ + ".");
         still(level);
+        seenPlugs = carried;
         next(short_);
+    }
+
+    /** Nothing new in the bag for so long: out of reach or too far, whatever he walks about. */
+    private boolean gainsNothing(ServerLevel level) {
+        int now = CompanionLava.plugsCarried(course.w.owner);
+        if (now > seenPlugs) { seenPlugs = now; moved = level.getGameTime(); }
+        return level.getGameTime() - moved > GAINLESS;
     }
 
     private void next(int short_) {
@@ -202,14 +213,19 @@ final class CompanionCrossing {
     /** On a bridge: no floor on two sides of the one he stands on. */
     private static boolean overSea(ServerLevel level, BlockPos feet) {
         int none = 0;
-        for (Direction side : Direction.Plane.HORIZONTAL) if (CompanionBridge.missing(level, feet.below().relative(side)) && CompanionBridge.missing(level, feet.below(2).relative(side))) none++;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos under = feet.below().relative(side);
+            // Lava one deep has a floor under it and is no floor all the same.
+            if (CompanionBridge.missing(level, under) && (!level.getFluidState(under).isEmpty() || CompanionBridge.missing(level, under.below()))) none++;
+        }
         return none >= 2;
     }
 
     private void stop(String why) {
         this.why = why;
         stoppedAt = course.w.owner.blockPosition();
-        stage = null; way = null; dry = false;
+        // {@code dry} stays: the same walk digs no second time after it brought nothing.
+        stage = null; way = null;
         course.w.owner.getNavigation().stop();
     }
 

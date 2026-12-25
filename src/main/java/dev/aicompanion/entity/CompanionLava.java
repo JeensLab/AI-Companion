@@ -194,11 +194,21 @@ final class CompanionLava {
         if (missing == 0 || owner.hasActiveWorkOrder() || owner.parked.hasRest() || !(owner.level() instanceof ServerLevel level)) return false;
         boolean nether = level.dimension() == Level.NETHER, pickaxe = owner.work.items.carriedItems().stream().anyMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES));
         var soil = nether ? net.minecraft.world.item.Items.NETHERRACK : net.minecraft.world.item.Items.DIRT;
-        boolean near = (pickaxe || !nether) && CompanionPicking.near(owner, level, CompanionPickable.sources(level, soil));
+        boolean near = (pickaxe || !nether) && besides(level, owner.blockPosition(), nether ? Blocks.NETHERRACK : Blocks.DIRT) && CompanionPicking.near(owner, level, CompanionPickable.sources(level, soil));
         if (!near && (nether || !pickaxe)) return false;
         owner.autonomySay("Между нами лава — накопаю " + (nether ? "незерака" : near ? "земли" : "камня") + " на мостик.", false);
         return (near ? owner.startWork("gather_block", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(soil).toString(), missing)
                 : owner.startWork("gather_stone", "", missing)).success();
+    }
+
+    /** Some of it lies open by him, about at his level: ground far below or across the land is no «накопаю» while the player waits. */
+    private static boolean besides(ServerLevel level, BlockPos feet, net.minecraft.world.level.block.Block soil) {
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-12, -3, -12), feet.offset(12, 2, 12))) {
+            if (!level.isLoaded(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if ((state.is(soil) || soil == Blocks.DIRT && state.is(Blocks.GRASS_BLOCK)) && level.getBlockState(pos.above()).isAir()) return true;
+        }
+        return false;
     }
 
     /** Plug blocks in his bag. */

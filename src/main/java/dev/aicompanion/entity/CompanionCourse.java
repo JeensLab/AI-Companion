@@ -449,6 +449,7 @@ public final class CompanionCourse {
             crossing.tick(level);
             lastAdvance = now;
             if (!crossing.on() && crossing.why() == null) { aside = failed = 0; closed = null; }
+            else if (!crossing.on() && crossing.starved()) { if (sites.active()) sites.closed(level); else closedWay(level, along); } // walking the shore brings no blocks
             return;
         }
         if (villageApproach != null) {
