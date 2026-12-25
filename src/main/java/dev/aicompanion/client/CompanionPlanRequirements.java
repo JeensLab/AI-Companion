@@ -19,7 +19,12 @@ public final class CompanionPlanRequirements {
     private static final Pattern JOINT_SEARCH = Pattern.compile("(?U)\\b(?:пойдем|пошли|идем|погнали|сходим|поищем|давай(?:те)?(?:-ка)? (?:искать|поискать))\\b");
     private CompanionPlanRequirements() { }
 
-    public static CompanionReply apply(String request, CompanionReply decoded) { return forPlayer(asAsked(request, decoded)); }
+    public static CompanionReply apply(String request, CompanionReply decoded) {
+        CompanionReply reply = forPlayer(asAsked(request, decoded));
+        // A repeated route may also contain one-time steps added here, such as placing a chest.
+        CompanionPlanCodec.requireValidSteps(reply.actions());
+        return reply;
+    }
 
     /**
      * «Сделай мне ещё одну кирку» right after his own: a hand-over of a single thing the plan crafts, the model's or the one added below, is of the

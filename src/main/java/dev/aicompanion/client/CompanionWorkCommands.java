@@ -14,6 +14,8 @@ public final class CompanionWorkCommands {
 
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
+    /** Whether the player is somewhere else than the Nether, set the same way. */
+    public static volatile java.util.function.BooleanSupplier outsideNether = () -> false;
     /** The same of a lit or open portal by the player, for «заходи первым». */
     public static volatile java.util.function.BooleanSupplier portalNear = () -> false;
 

@@ -502,7 +502,7 @@ public final class CompanionEvents {
             // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
-            case "go_to_place" -> companion.goToPlace(item);
+            case "go_to_place" -> CompanionSites.goToPlace(companion, item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
