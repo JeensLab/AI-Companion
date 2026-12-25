@@ -147,8 +147,7 @@ final class CompanionEntityNbt {
             c.noteDeed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT), false);
             // The plan that polls the work's id is told the same: a world loaded in the middle of the errand's crossing, not another command.
             if (tag.getBoolean("WorkActive") && c.errand.lostInTransit()) {
-                c.work.completedId = tag.getLong("WorkSequence");
-                c.work.completedResult = CompanionActionResult.failed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT));
+                c.work.results.record(tag.getLong("WorkSequence"), CompanionActionResult.failed(c.getEntityData().get(CompanionEntity.DATA_LAST_TASK_RESULT)));
             }
         }
         // His own harvest still lying round him (it carries his UUID) is picked up after the world is entered again, like a player
@@ -191,6 +190,6 @@ final class CompanionEntityNbt {
         c.social.inheritLines(memory); c.social.world.load(memory);
         // Only the record: the blocks the dead body held (HELD_KEY) were dropped by it, and are not part of the memory.
         c.work.mine.load(memory);
-        c.noteDeed("Вернулся к тебе после гибели.", true);
+        c.noteDeed(memory.getBoolean(CompanionLost.KEY) ? "Пропал из мира вместе с вещами и вернулся к тебе без них." : "Вернулся к тебе после гибели.", true);
     }
 }

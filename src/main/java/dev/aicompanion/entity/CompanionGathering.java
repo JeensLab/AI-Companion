@@ -129,6 +129,12 @@ final class CompanionGathering {
         return false;
     }
 
+    /** Room for a log of this very kind: a part stack of another wood holds none of it. */
+    boolean hasRoomFor(BlockState log) {
+        for (ItemStack stack : c.companionInventory) if (stack.isEmpty() || stack.is(log.getBlock().asItem()) && stack.getCount() < stack.getMaxStackSize()) return true;
+        return false;
+    }
+
     boolean mineLog(BlockPos pos) {
         return mineLog(pos, true);
     }
