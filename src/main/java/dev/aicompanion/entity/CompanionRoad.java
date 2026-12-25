@@ -99,12 +99,14 @@ public final class CompanionRoad {
         if (!to.equals(NETHER) && got(player, "story/follow_ender_eye") && !got(player, "story/enter_the_end")
                 && have(facts, player, Items.ENDER_EYE) < EYES) return ASK_MODEL;
         boolean mine = goal != null && goal.playbook.equals(DRAGON_GOAL);
-        List<Milestone> ahead = ahead(mine ? goal.book().milestones() : CompanionPlaybooks.of(DRAGON_GOAL, 0).milestones(), mine && goal.fallback, facts, player, here, to);
-        if (to.isEmpty()) return next(ahead) + offer(ahead.getFirst(), goal, to, facts);
+        // No diamonds were to be had: iron will do for the road too, whatever goal has found that out.
+        boolean fallback = goal != null && goal.fallback;
+        List<Milestone> ahead = ahead(mine ? goal.book().milestones() : CompanionPlaybooks.of(DRAGON_GOAL, 0).milestones(), fallback, facts, player, here, to);
+        if (to.isEmpty()) return next(ahead, fallback) + offer(ahead.getFirst(), goal, to, facts);
         String place = to.equals(NETHER) ? "Для Незера" : to.equals(END) ? "Для Края" : "Для дракона";
         if (ahead.isEmpty()) return place + " всё готово. Веди, я с тобой.";
         int size = ahead.size();
-        return place + (size <= LISTED ? " не хватает: " + labels(ahead) : " сперва нужно: " + labels(ahead.subList(0, 2)) + ". А под конец: " + labels(ahead.subList(size - 2, size)))
+        return place + (size <= LISTED ? " не хватает: " + labels(ahead, fallback) : " сперва нужно: " + labels(ahead.subList(0, 2), fallback) + ". А под конец: " + labels(ahead.subList(size - 2, size), fallback))
                 + "." + offer(ahead.getFirst(), goal, to, facts);
     }
 
@@ -114,7 +116,7 @@ public final class CompanionRoad {
         if (next == null) return "Дальше — закончить цель «" + goal.book().title() + "»." + offer(all.getLast(), goal, "", facts);
         if (goal.state == State.BLOCKED && next.supported()) return "Цель «" + goal.book().title() + "» стоит: " + goal.reason + " Скажи «продолжай», когда можно будет.";
         List<Milestone> ahead = all.subList(all.indexOf(next), all.size()).stream().filter(stage -> !stage.satisfied(facts, goal.fallback, all)).toList();
-        return next(ahead) + offer(next, goal, "", facts);
+        return next(ahead, goal.fallback) + offer(next, goal, "", facts);
     }
 
     /**
@@ -168,11 +170,11 @@ public final class CompanionRoad {
     /** By the last word of its key: the stage of the journey into the place, or the dragon itself. */
     private static boolean at(Milestone stage, String place) { return !place.isEmpty() && (stage.key().equals(place) || stage.key().endsWith(":" + place)); }
 
-    private static String next(List<Milestone> ahead) {
-        return "Дальше — " + ahead.getFirst().label(false) + (ahead.size() > 1 ? ", потом — " + ahead.get(1).label(false) : "") + ".";
+    private static String next(List<Milestone> ahead, boolean fallback) {
+        return "Дальше — " + ahead.getFirst().label(fallback) + (ahead.size() > 1 ? ", потом — " + ahead.get(1).label(fallback) : "") + ".";
     }
 
-    private static String labels(List<Milestone> stages) { return stages.stream().map(stage -> stage.label(false)).collect(Collectors.joining(", ")); }
+    private static String labels(List<Milestone> stages, boolean fallback) { return stages.stream().map(stage -> stage.label(fallback)).collect(Collectors.joining(", ")); }
 
     /** What he does about the stage: the goal it belongs to is at work or waits for the word, or there is none yet and the player hears how to set it. */
     private static String offer(Milestone stage, Goal goal, String to, CompanionFacts facts) {

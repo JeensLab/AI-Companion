@@ -404,7 +404,10 @@ public final class CompanionPillarPlan {
             if (keepVines && state.is(Blocks.VINE)) return false;
             // Foliage in the column's own cells is taken as it rises; his own blocks are taken back the same way. A solid block of
             // any other kind — the player's, or a natural ceiling — stands in the way for good, and the refusal says so.
-            if (!state.getCollisionShape(level, pos).isEmpty() && !CompanionPillarPlan.isFoliage(state) && !CompanionPillarPlan.ownWork(pillar, level, pos, state)) return false;
+            if (CompanionPillarPlan.isFoliage(state)) continue;
+            if (!state.getCollisionShape(level, pos).isEmpty()) { if (!CompanionPillarPlan.ownWork(pillar, level, pos, state)) return false; }
+            // A support takes the cell of what gives way (grass, a fern, thin snow: clearJumpSpace), not of a flower, a sapling or a torch.
+            else if (dy < steps && !state.isAir() && !state.canBeReplaced()) return false;
         }
         return true;
     }
@@ -436,7 +439,13 @@ public final class CompanionPillarPlan {
                 return true;
             }
             if (!state.getCollisionShape(level, pos).isEmpty()) return false;
-            if (dy == 0 && !state.isAir()) return false;
+            if (dy == 0 && !state.isAir()) {
+                if (!state.canBeReplaced()) return false;
+                // Grass, a fern or thin snow in the support's own cell comes out first, as for a stand (CompanionPillar.tickUp).
+                pillar.owner.swing(InteractionHand.MAIN_HAND);
+                level.destroyBlock(pos, true, pillar.owner);
+                return true;
+            }
         }
         return true;
     }

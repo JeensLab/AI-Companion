@@ -10,6 +10,8 @@ import java.util.Map;
 import net.minecraft.SharedConstants;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.ai.village.poi.PoiTypes;
+import net.minecraft.world.level.block.Blocks;
 import net.neoforged.fml.loading.FMLLoader;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -78,6 +80,26 @@ public final class CompanionKnowledgeTests {
         h.assertTrue(help.contains("[Справка по Minecraft " + minecraft + " (NeoForge " + neoforge + ")"),
                 "Help block does not name the running game version");
         h.assertTrue(help.contains("более новых версий"), "Help block does not ban advice from newer versions");
+        h.succeed();
+    }
+
+    /** The article called the villager of the blast furnace a weaponsmith who sells armour: the player paid iron for the wrong one. The jobs are asked of the game. */
+    @GameTest(template = "empty")
+    public static void theTradeArticleGivesEachSmithHisOwnBlockAndGoods(GameTestHelper h) {
+        String article = CompanionKnowledge.contextFor(CompanionKnowledge.match("Как сделать жителя оружейником?"));
+        h.assertTrue(PoiTypes.forState(Blocks.BLAST_FURNACE.defaultBlockState()).orElseThrow().is(PoiTypes.ARMORER)
+                && PoiTypes.forState(Blocks.GRINDSTONE.defaultBlockState()).orElseThrow().is(PoiTypes.WEAPONSMITH), "The game changed the smiths' blocks");
+        h.assertTrue(article.contains("бронник (плавильная печь)") && article.contains("оружейник (точило)") && !article.contains("доменная"), "Wrong block for a smith: " + article);
+        h.assertTrue(article.contains("Бронник продаёт зачарованную алмазную броню") && !article.contains("Оружейник продаёт зачарованную алмазную броню"), "Armour is not a weaponsmith's: " + article);
+        h.succeed();
+    }
+
+    /** He shoots a bow and fights a creeper that comes for them (CompanionArchery, CompanionCreeperGuard), and the prompt denied both. */
+    @GameTest(template = "empty")
+    public static void thePromptDoesNotDenyHisBowAndHisFightWithCreepers(GameTestHelper h) {
+        String prompt = OpenRouterClient.buildSystemPrompt(OpenRouterClient.buildPersona("Весёлый напарник.", "Гоша", Map.of()), true, "лучший друг");
+        h.assertTrue(prompt.contains("Лук и стрелы из сумки ты пускаешь в ход сам") && !prompt.contains("Стрельба и сложные боевые манёвры пока не реализованы"), "The prompt says he cannot shoot");
+        h.assertTrue(!prompt.contains("крипера сам не бьёшь") && prompt.contains("крипера бьёшь с отбегом и только когда он идёт на вас"), "The prompt says he does not fight creepers");
         h.succeed();
     }
 

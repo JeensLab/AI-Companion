@@ -243,6 +243,26 @@ public final class CompanionRoadGuideTests {
         h.succeed();
     }
 
+    /** No diamonds were to be had and the goal goes on with iron: what is left is named by iron things, for the goal itself and for a place. */
+    @GameTest(template = "tall_tree", batch = "road_guide", timeoutTicks = 100)
+    public static void aGoalThatFellBackToIronNamesNoDiamonds(GameTestHelper h) {
+        Rig r = rig(h);
+        for (String goal : List.of("gear_up", "prepare_nether", "defeat_ender_dragon")) {
+            r.c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); r.c.setItem(1, new ItemStack(Items.IRON_SWORD));
+            r.c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET)); r.c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+            r.c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+            h.assertTrue(CompanionEvents.executeAction(r.p, "pursue_goal", goal, goal.equals("gear_up") ? 2 : 1).status() == CompanionActionResult.Status.ACCEPTED, goal + " was not taken");
+            h.assertTrue(r.ask("road").toLowerCase().contains("алмаз"), "Diamonds are not on the road of " + goal + " at all: " + r.ask("road"));
+            CompanionAgenda.goal(h.getLevel().getServer(), r.p.getUUID()).settleForIron();
+            for (String asked : List.of("road", "road nether", "road end", "road dragon")) {
+                String said = r.ask(asked), low = said.toLowerCase();
+                h.assertTrue(low.contains("желез") && !low.contains("алмаз"), goal + ", «" + asked + "»: " + said);
+            }
+            r.order("goal_cancel");
+        }
+        h.succeed();
+    }
+
     private static void earn(GameTestHelper h, ServerPlayer p, String id) {
         var advancement = h.getLevel().getServer().getAdvancements().get(ResourceLocation.withDefaultNamespace(id));
         for (String criterion : advancement.value().criteria().keySet()) p.getAdvancements().award(advancement, criterion);
