@@ -127,6 +127,13 @@ public final class CompanionDiveDig {
         return null;
     }
 
+    /** {@link #choose} among those within {@link #NEAR} of him on the level: the stairs come before a swim to a far one. */
+    BlockPos chooseNear(ServerLevel level, List<BlockPos> nearestFirst) {
+        List<BlockPos> near = nearestFirst.stream().filter(pos -> Math.hypot(pos.getX() + .5 - w.owner.getX(), pos.getZ() + .5 - w.owner.getZ()) <= NEAR).toList();
+        if (near.isEmpty() && !nearestFirst.isEmpty()) refusal = " Камень под водой есть, но дальше " + NEAR + " блоков: подведи меня ближе к воде.";
+        return choose(level, near);
+    }
+
     /**
      * For a block under water, as CompanionReach.reachBlock for a dry one: 1 — swing now, 0 — on the way (filling his lungs, or
      * after what the last block gave), -1 — not to be had ({@link #refusal} says why).

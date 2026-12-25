@@ -560,8 +560,7 @@ final class CompanionStoneMining {
             if (group.isEmpty() || w.stoneChoice != null && w.stoneSearches >= CompanionWork.STONE_SEARCHES) {
                 BlockPos dry = takeChoice();
                 // Dived for only close by (stone and soil have the stairs); ore has no such limit.
-                return dry != null ? dry : w.dive.choose(level, byWater.get(true).stream()
-                        .filter(pos -> Math.hypot(pos.getX() + .5 - w.owner.getX(), pos.getZ() + .5 - w.owner.getZ()) <= CompanionDiveDig.NEAR).toList());
+                return dry != null ? dry : w.dive.chooseNear(level, byWater.get(true));
             }
             if (searches >= 5 || w.route.busy()) { w.selectingStone = true; return null; }
             if (single) w.stoneSingles.removeFirst();

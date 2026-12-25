@@ -178,6 +178,9 @@ public final class CompanionDiveDigTests {
             } else if (stopped[0] > 0 && !again[0] && h.getTick() > stopped[0] + 100) {
                 h.assertTrue(!c.isEyeInFluid(FluidTags.WATER) && h.getBlockState(stone).is(Blocks.STONE), "Still down after the stop");
                 again[0] = true;
+                // By the water, as a player who asks again stands: he dives only for stone close by.
+                BlockPos by = h.absolutePos(new BlockPos(13, 5, 16));
+                c.teleportTo(by.getX() + .5, by.getY(), by.getZ() + .5);
                 h.assertTrue(c.startWork("gather_stone", "", 1).success(), "Second order not accepted");
             }
         });
