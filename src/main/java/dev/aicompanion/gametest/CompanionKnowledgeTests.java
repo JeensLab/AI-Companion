@@ -88,4 +88,16 @@ public final class CompanionKnowledgeTests {
     private static List<String> names(String text) {
         return CompanionKnowledge.match(text).stream().map(CompanionKnowledge.Article::name).toList();
     }
+
+    /** «Край» is the game's own Russian name of the End: the road's questions carry the article, a nether one goes with «ад», and everyday talk of what is next none. */
+    @GameTest(template = "empty")
+    public static void theRoadToTheEndIsAskedAboutByItsRussianName(GameTestHelper h) {
+        for (String question : List.of("Как попасть в Край?", "Что нужно для Края?", "Сколько нужно очей Края?", "Как сделать око Края?", "Пошли в Край", "Где взять жемчужины Края?", "Далеко нам до Края?"))
+            assertFinds(h, question, "end-dragon.md");
+        for (String question : List.of("Как нам пройти игру?", "Давай пройдём игру", "Пройдём майнкрафт вместе?", "Как дойти до дракона?")) assertFinds(h, question, "guide-speedrun.md");
+        assertFinds(h, "Пошли в ад", "nether.md");
+        for (String talk : List.of("Что дальше?", "Встань с краю", "Подойди к краю", "Поставь блок с края крыши", "Строй дальше"))
+            h.assertTrue(CompanionKnowledge.match(talk).isEmpty(), "Everyday talk pulled an article: " + talk);
+        h.succeed();
+    }
 }

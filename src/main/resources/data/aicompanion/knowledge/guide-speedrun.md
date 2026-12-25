@@ -1,4 +1,4 @@
-keywords: спидран*, пройти игру, пройти майнкрафт, пройти minecraft, убить дракон*, победить дракон*, убить эндер* дракон*, победить эндер* дракон*, как дойти до энда, speedrun*, beat the game, defeat the dragon
+keywords: спидран*, пройти игру, пройти майнкрафт, пройти minecraft, пройдем игру, пройдем майнкрафт, дойти до дракон*, попасть в край, убить дракон*, победить дракон*, убить эндер* дракон*, победить эндер* дракон*, как дойти до энда, speedrun*, beat the game, defeat the dragon
 source: https://minecraft.wiki/w/Tutorial:Hardcore_mode https://minecraft.wiki/w/Ender_Dragon https://minecraft.wiki/w/Eye_of_Ender https://minecraft.wiki/w/Piglin
 
 Быстрое честное прохождение: обычный случайный мир, одна попытка, без читов и багов.
