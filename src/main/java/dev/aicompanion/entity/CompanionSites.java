@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -36,7 +37,9 @@ public final class CompanionSites {
     /** What he finds so: another building is one more line here. */
     enum Site {
         FORTRESS("fortress", "к адской крепости", "Крепость", "Адской крепости", Level.NETHER, BuiltinStructures.FORTRESS,
-                "Адская крепость — в Незере: сначала нужен портал туда.");
+                "Адская крепость — в Незере: сначала нужен портал туда."),
+        /** Not on the map: the portal he remembers, the way back he came by («веди к порталу», «домой» in the Nether). */
+        PORTAL("portal", "к порталу", "Портал", null, null, null, null);
 
         /** The item of the order; «к …»; its name as he says it on the way; the same for «… нет»; the answer in another world. */
         final String item, to, name, none, elsewhere;
@@ -55,6 +58,8 @@ public final class CompanionSites {
 
     /** Cells of the map looked through to each side of his own (a fortress's cell is 432 blocks wide, two of five have one): so far at least. */
     private static final int CELLS = 2, REACH = 800;
+    /** The portal itself is walked to from this near it; short of it by so much he stops, as when he leads to one he built. */
+    private static final int LAST_STEPS = 24, SHORT_OF = 3;
     /** Come to: this near a piece of it across the ground. That much above or below him is told. */
     private static final int BESIDE = 8, LEVEL = 6;
     /** The next point of the walk, {ahead, aside}: straight on, then round by the side he goes by, by the other, at last aside and back. Those of a line are asked together. */
@@ -88,6 +93,9 @@ public final class CompanionSites {
     private int group;
     private Map<BlockPos, Integer> asked;
     private boolean waits;
+    /** The portal he leads to; no way to it was found from where he stands: round by the points first. */
+    private BlockPos portal;
+    private boolean noWay;
     /** A column of this search was not loaded; he stands waiting for such ground; no new look before this time. */
     private boolean unseen, waited;
     private long again;
@@ -100,9 +108,25 @@ public final class CompanionSites {
 
     boolean active() { return site != null; }
 
+    /**
+     * The walk to a named place. «Пошли домой», «иди к порталу» in the Nether with no mark of that name and no home there is the
+     * walk to the portal they came by: the home and the player's marks lie behind it.
+     */
+    static CompanionActionResult goToPlace(CompanionEntity companion, String name) {
+        boolean home = name != null && CompanionMarkerNames.isHome(name);
+        if (companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER
+                && (home || name != null && name.toLowerCase(Locale.ROOT).contains("портал"))
+                && !(home && companion.placeTarget(name).refusal().isEmpty())
+                && !(companion.markersEnabled() && companion.getOwnerId() != null && CompanionMarkers.get(level.getServer())
+                        .matching(companion.getOwnerId(), name).stream().anyMatch(mark -> mark.dimension().equals(level.dimension()))))
+            return companion.startWork("walk_heading", Site.PORTAL.item, 0);
+        return companion.goToPlace(name);
+    }
+
     /** Begins the walk to the nearest one; null, or why not. */
     String begin(ServerLevel level, Site wanted) {
-        said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; again = 0; pieces = arena; left = List.of();
+        said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; again = 0; pieces = arena; left = List.of(); portal = null; noWay = false;
+        if (wanted == Site.PORTAL) return beginPortal(level);
         if (arena == null) {
             if (level.dimension() != wanted.world) return wanted.elsewhere;
             if (!on) return "Постройки не ищу: «Находит постройки» выключено в настройках.";
@@ -113,7 +137,44 @@ public final class CompanionSites {
         return null;
     }
 
-    void end() { site = null; pieces = null; left = null; }
+    void end() { site = null; pieces = null; left = null; portal = null; }
+
+    /** The nearest to the player of the portals he has been by; however far: across the Nether it is the only way home. */
+    private String beginPortal(ServerLevel level) {
+        // The End has no portal of this kind, and «выйдем к нему» would promise one.
+        if (level.dimension() == Level.END) return "Из Края выход — посреди острова, открывается после дракона.";
+        var owner = course.w.owner;
+        portal = CompanionPortalBuild.known(owner, level, CompanionPortalBuild.center(owner), Integer.MAX_VALUE);
+        if (portal == null) return "Не знаю, где тут горящий портал. Выйдем к нему — запомню.";
+        while (level.hasChunkAt(portal) && level.getBlockState(portal.below()).is(Blocks.NETHER_PORTAL)) portal = portal.below();
+        pieces = List.of(new BoundingBox(portal));
+        site = Site.PORTAL;
+        return null;
+    }
+
+    /** The player knew the way and went through first: the walk after him is CompanionPortals', as when he follows. */
+    boolean wentThrough() {
+        BlockPos last = portal == null ? null : course.w.owner.portals.lastHere();
+        if (last == null || !last.closerThan(portal, 4)) return false;
+        course.w.owner.portals.playerWentThrough(portal);
+        return true;
+    }
+
+    /** By the portal: to it and no further, it takes whoever steps in; true when it took the tick. */
+    private boolean portalTick(ServerLevel level) {
+        var owner = course.w.owner;
+        if (level.hasChunkAt(portal) && !level.getBlockState(portal).is(Blocks.NETHER_PORTAL)) { course.w.finish(false, "Портала там больше нет."); return true; }
+        if (!said) {
+            said = true;
+            int far = (int) Math.round(course.line(portal));
+            owner.workStatus("Веду к порталу: " + CompanionWorkItems.blocks(far) + ", направление — " + course.side() + ".");
+        }
+        if (noWay || owner.fighting() || far(owner.getX(), owner.getZ()) > LAST_STEPS) return false;
+        var step = course.w.route.legs(portal, SHORT_OF);
+        if (step == CompanionTravel.Step.NEAR) { course.w.route.legsEnd(true); course.w.finish(true, CompanionPortalBuild.LED); }
+        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = true; }
+        return true;
+    }
 
     /** The places round here where the game may have put one, the nearest first. */
     private static List<Place> places(ServerLevel level, Site wanted, BlockPos from) {
@@ -165,6 +226,7 @@ public final class CompanionSites {
 
     /** Before the walk's own tick; true when it took the tick: the map is read, there is none, he is there. */
     boolean tick(ServerLevel level) {
+        if (portal != null) return portalTick(level);
         if (pieces == null) { search(level); return true; }
         var owner = course.w.owner;
         if (pieces.isEmpty()) { course.w.finish(false, site.none + " поблизости нет: блоков на " + REACH + " вокруг ни одной."); return true; }
@@ -247,7 +309,7 @@ public final class CompanionSites {
     }
 
     /** He has been to this point, or there was no way to it: not again till he comes nearer to the building. */
-    void done(BlockPos point) { if (active()) been.add(point); }
+    void done(BlockPos point) { if (active()) been.add(point); noWay = false; }
     void nearer() { been.clear(); }
 
     /** No way is left: what is in the way, on which side it is and how far about. Not remembered: ordered again, he looks for a way anew. */
@@ -261,9 +323,18 @@ public final class CompanionSites {
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();
-        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл. "
-                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
-                + ". Подойдём с другого места — скажи «веди " + site.to + "».");
+        String rest = portal != null ? whereItIs() : " " + site.name + " ещё блоков за " + left + " на " + course.side() + ".";
+        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл."
+                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу." : "Дальше не пройти, обхода не нашёл.") + rest
+                + " Подойдём с другого места — скажи «веди " + site.to + "».");
+    }
+
+    /** The portal he leads to, for a walk that ends short of it: how far and which side, above or below, and the coordinates. Empty for another walk. */
+    String whereItIs() {
+        if (portal == null) return "";
+        int far = (int) Math.round(course.line(portal)), up = portal.getY() - course.w.owner.blockPosition().getY();
+        return " Портал: " + CompanionWorkItems.blocks(far) + " на " + course.side()
+                + (Math.abs(up) < LEVEL ? "" : ", " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up)) + " — " + portal.toShortString() + ".";
     }
 
     /** The place of the nearest piece nearest to him, at his level where the piece is as high. */
