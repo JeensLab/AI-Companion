@@ -150,6 +150,9 @@ public final class CompanionAutonomy {
     public BlockPos workArea() { return workArea; }
     /** A player's temporary request still works around the saved workplace and must keep its exit. */
     boolean protectsReturn() { return enabled && workArea != null && here() && inArea(owner.blockPosition()); }
+    /** The last answer of {@link CompanionMiningNavigation#keepsReturnWhileSwinging} and when it was found. */
+    CompanionMiningNavigation.ReturnKept returnKept;
+    long returnKeptAt;
     /** The help with a tree stays round the player's tree, wherever his own workplace is. */
     BlockPos center() { return chopHelp.helping() ? chopHelp.foot() : workArea == null ? owner.blockPosition() : workArea; }
     /** How far from {@link #center} a deed of his own reaches. */
