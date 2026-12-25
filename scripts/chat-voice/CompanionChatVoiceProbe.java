@@ -32,7 +32,7 @@ public final class CompanionChatVoiceProbe {
             new Scenario("стоп, а теперь добудь камень", List.of("stop", "gather_stone")),
             // The short phrase goes to the model. The offline fixture has no provider key.
             new Scenario("за мной", List.of()));
-    private static boolean started;
+    private static boolean started, finished;
     private static int ticks, index;
     private static long firstId, generation, sentBeforeInput;
     private static boolean sent;
@@ -40,7 +40,7 @@ public final class CompanionChatVoiceProbe {
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
-        if (!Boolean.getBoolean("aicompanion.chatVoiceProbe")) return;
+        if (finished || !Boolean.getBoolean("aicompanion.chatVoiceProbe")) return;
         var client = Minecraft.getInstance();
         if (!started && client.screen instanceof TitleScreen) {
             started = true;
@@ -54,14 +54,13 @@ public final class CompanionChatVoiceProbe {
         try {
             if (++ticks == 400) throw new IllegalStateException("Timed out at case " + index + " with " + tasks());
             if (index == 0 && !sent && ticks < 40) return;
-            if (advance(client)) {
-                AICompanionMod.LOGGER.info("CHAT_VOICE_PASSED");
-                client.stop();
-            }
+            if (!advance(client)) return;
+            AICompanionMod.LOGGER.info("CHAT_VOICE_PASSED");
         } catch (RuntimeException failure) {
             AICompanionMod.LOGGER.error("CHAT_VOICE_FAILED: {}", failure.getMessage());
-            client.stop();
         }
+        finished = true;
+        client.stop();
     }
 
     private static boolean advance(Minecraft client) {

@@ -17,7 +17,7 @@ diagnosticLogging = true
 '@, $utf8)
     [IO.File]::WriteAllText((Join-Path $game 'options.txt'), @'
 renderDistance:4
-simulationDistance:4
+simulationDistance:5
 maxFps:30
 pauseOnLostFocus:false
 onboardAccessibility:false
@@ -32,7 +32,8 @@ lang:ru_ru
         $ErrorActionPreference = 'Stop'
     }
     Select-String -LiteralPath $log -Pattern 'CHAT_VOICE_|BUILD (FAILED|SUCCESSFUL)|error:' | ForEach-Object { $_.Line }
-    if ($result -ne 0 -or !(Select-String -LiteralPath $log -Pattern 'CHAT_VOICE_PASSED' -Quiet)) {
+    if ($result -ne 0 -or (Select-String -LiteralPath $log -Pattern 'CHAT_VOICE_FAILED' -Quiet) -or
+        !(Select-String -LiteralPath $log -Pattern 'CHAT_VOICE_PASSED' -Quiet)) {
         throw "Chat and voice comparison failed. See $log"
     }
     # The two short requests must reach the model route even with no key in this offline fixture.
