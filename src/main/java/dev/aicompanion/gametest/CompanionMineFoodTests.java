@@ -35,7 +35,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.count;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineFoodTests {
-    private static final int HUNT_TIMEOUT = 12000, STOP_TIMEOUT = 2400, FOOD = 4, PIGS = 5, SURFACE_MARGIN = 2;
+    private static final int HUNT_TIMEOUT = 12000, STOP_TIMEOUT = 2400, FOOD = 4, PIGS = 10, SURFACE_MARGIN = 2;
     /** The pocket off his stairs: this far to the side (beyond his own way) and this deep under the ground (the hunt looks twelve up). */
     private static final int ASIDE = 10, DEEP = 16;
     private static final float HURT = 5;
@@ -176,7 +176,7 @@ public final class CompanionMineFoodTests {
     }
 
     private static void pigs(GameTestHelper h) {
-        for (int i = 0; i < PIGS; i++) h.spawn(EntityType.PIG, new BlockPos(CENTER + 6 + i, GROUND + 1, CENTER + 6)).setNoAi(true);
+        for (int i = 0; i < PIGS; i++) h.spawn(EntityType.PIG, new BlockPos(CENTER + 6 + i % 5 * 2, GROUND + 1, CENTER + 6 + i / 5 * 2)).setNoAi(true);
     }
 
     private static BlockPos cave() { return new BlockPos(CENTER + ASIDE, GROUND - DEEP, CENTER); }

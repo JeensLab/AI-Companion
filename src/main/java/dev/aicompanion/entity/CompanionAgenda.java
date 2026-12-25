@@ -620,14 +620,7 @@ public final class CompanionAgenda {
             return;
         }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
-        if (ASCEND.equals(run.milestone)) {
-            if (error == null && !CompanionFacts.of(c).belowMine()) { if (goal.foodClimb) goal.foodClimbs++; }
-            else {
-                String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
-                block(data, owner, goal, c, goal.foodClimb ? CompanionAgendaWaits.noWayToFood(why) : "не выбраться наверх: " + why);
-            }
-            return;
-        }
+        if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return;

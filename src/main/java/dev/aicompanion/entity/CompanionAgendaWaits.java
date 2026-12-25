@@ -53,10 +53,18 @@ final class CompanionAgendaWaits {
         data.setDirty();
     }
 
-    /** The goal's reason when the way up for food did not end on the surface: only what the climb says of itself. */
-    static String noWayToFood(String why) {
-        int at = why.indexOf(CLIMB_FAILED);
-        return "нет еды, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + BRING_FOOD;
+    /** The way up is over: one for food is counted; one that did not end on the surface stops the goal, for food with only what the climb says of itself. */
+    static void climbed(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
+        if (error == null && !CompanionFacts.of(c).belowMine()) {
+            if (goal.foodClimb) goal.foodClimbs++;
+            return;
+        }
+        String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
+        if (goal.foodClimb) {
+            int at = why.indexOf(CLIMB_FAILED);
+            why = "нет еды, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + BRING_FOOD;
+        } else why = "не выбраться наверх: " + why;
+        CompanionAgenda.block(data, owner, goal, c, why);
     }
 
     /** The meal for the trip is in his furnace (a fight or a long batch ended the step): it is waited for, not hunted again. */
