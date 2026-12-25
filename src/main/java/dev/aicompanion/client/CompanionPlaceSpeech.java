@@ -74,7 +74,7 @@ public final class CompanionPlaceSpeech {
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
     /** «Пошли в ад», «идём к дракону», «пойдём в пещеру»: with no marker named so it is the place the game has, never a name to ask about. */
-    private static final Pattern GAME_PLACE = Pattern.compile("(?U)(?:ада?|аду|кра[йяю]|энда?|энду|(?:нижн|верхн|адск)\\p{L}* мир\\p{L}*|эндер мир\\p{L}*|(?:эндер )?дракон\\p{L}*|шахт\\p{L}*|пещер\\p{L}*)(?: \\p{L}+)?");
+    private static final Pattern GAME_PLACE = Pattern.compile("(?U)(?:ада?|аду|кра[йяю]|энда?|энду|(?:нижн|верхн|адск)\\p{L}* мир\\p{L}*|эндер мир\\p{L}*|(?:эндер )?дракон\\p{L}*|шахт(?:[аеуы]|ой|ою|ам|ами|ах)?|пещер(?:[аеуы]|ой|ою|ам|ами|ах)?)(?: \\p{L}+)?");
     /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
     private static final Pattern WITH_ME = Pattern.compile("(?U)\\b(?:со|за)\\s+мной\\b");
     /** «Отнеси вещи в сундук», «отнеси железо в печь»: a block that takes things, not an unknown marker. */
