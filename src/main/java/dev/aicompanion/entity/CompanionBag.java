@@ -383,8 +383,14 @@ final class CompanionBag {
         return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), ground::matches, c::leashAllows) != null;
     }
 
+    /** Soil about him for a column: a small box under and around his feet, not the whole radius the way search reads. */
     private boolean dirtAvailable(ServerLevel level) {
-        return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), CompanionGround.SOIL::matches, c::leashAllows) != null;
+        BlockPos origin = c.blockPosition();
+        for (int dy = -8; dy <= 8; dy++) for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) {
+            BlockPos pos = origin.offset(dx, dy, dz);
+            if (CompanionGround.SOIL.matches(level.getBlockState(pos)) && c.leashAllows(pos)) return true;
+        }
+        return false;
     }
 
     /** How many scan batches the last {@link #stoneAvailable} asked for (the search stops at the first face). */
