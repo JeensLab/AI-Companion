@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
@@ -407,6 +408,7 @@ final class CompanionExpeditionCave {
             return finish("Пролом заделать до конца не вышло.");
         }
         if (onCaveSide(level)) return stepBack(level, open.get(0));
+        if (sealLavaBehind(level, open)) return true;
         boolean occupied = false;
         for (BlockPos cell : open) {
             if (!CompanionSeal.replaceable(level, cell)) {
@@ -436,6 +438,22 @@ final class CompanionExpeditionCave {
         if (spot != null) owner.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, 1);
         else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
         return true;
+    }
+
+    /** A lava source by a hole, in sight now, is plugged before the hole: the plug would hide it for good, right beside the next step. */
+    private boolean sealLavaBehind(ServerLevel level, List<BlockPos> open) {
+        // The holes come first when a mob may come through them or the blocks are only enough for them.
+        if (hostile || CompanionSeal.available(owner) <= open.size()) return false;
+        for (BlockPos cell : open) {
+            for (BlockPos near : BlockPos.betweenClosed(cell.offset(-1, -1, -1), cell.offset(1, 1, 1))) {
+                if (!level.getFluidState(near).is(FluidTags.LAVA) || !level.getFluidState(near).isSource() || !CompanionSeal.place(owner, near).placed()) continue;
+                w.mine.sealed(near.immutable());
+                work++;
+                idle = 0;
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
