@@ -74,6 +74,11 @@ final class CompanionAgendaTogether {
         return goal.reached.contains(SET_OUT);
     }
 
+    /** An unmet milestone that is no step to take for «продолжай»: the bow put off, or only some of its arrows shot since they set out. */
+    static boolean noStepOn(Goal goal, Milestone milestone, CompanionFacts facts) {
+        return milestone.kind() == Kind.BOW && (goal.bowPutOff || goal.reached.contains(SET_OUT) && facts.carried(Items.BOW) > 0);
+    }
+
     /** The answer to the goal just taken: the place they are already at counts, and what is made at home is not promised away from it. */
     static String summary(Goal goal, ServerPlayer player, CompanionEntity c) {
         CompanionFacts facts = CompanionFacts.of(c);
