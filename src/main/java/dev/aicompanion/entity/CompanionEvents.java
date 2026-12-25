@@ -43,7 +43,7 @@ public final class CompanionEvents {
     }
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
+        if (event.getEntity() instanceof ServerPlayer player) { CompanionLost.find(player); resolveCanonical(player, true); }
     }
 
     /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
@@ -65,7 +65,7 @@ public final class CompanionEvents {
         ServerPlayer owner = server.getPlayerList().getPlayer(companion.getOwnerId());
         if (owner == null) return;
         var data = owner.getPersistentData();
-        if (!data.hasUUID(CANONICAL_COMPANION)) {
+        if (CompanionLost.found(owner, companion) || !data.hasUUID(CANONICAL_COMPANION)) {
             data.putUUID(CANONICAL_COMPANION, companion.getUUID());
         } else if (!data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) {
             UUID canonicalId = data.getUUID(CANONICAL_COMPANION);
@@ -144,7 +144,7 @@ public final class CompanionEvents {
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся после гибели, когда рядом с тобой будет где встать."
+                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся, когда рядом с тобой будет где встать."
                             : "Компаньон сейчас выгружен из мира; он не создан повторно."
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
@@ -341,11 +341,7 @@ public final class CompanionEvents {
         if ("pet_location".equals(action)) return petLocation(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
-        if ("recall_death".equals(action)) {
-            if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
-                return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
-            return CompanionPlayerDeaths.recall(player, "explain".equals(item)).answer();
-        }
+        if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
         net.minecraft.core.GlobalPos deathPlace = null;
         if ("guide_death".equals(action) || "offer_death_guide".equals(action)) {
             if (!"auto".equals(slot) || !"near_player".equals(location))
@@ -359,6 +355,8 @@ public final class CompanionEvents {
         // Said from another world than his: only what needs no player near him is done.
         CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
         if (away != null) return away;
+        // An order to attack in a danger he weighs too great is held once with his line (CompanionDanger). A plan's first step was weighed before it took the place of the long goal (CompanionServerPlanPort.begin). The client has already cancelled or parked his queue for it (priorityOrder, cancelsPlans): only the order's effects on the server stop here.
+        if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action, item, count); if (held != null) return held; }
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
@@ -454,11 +452,16 @@ public final class CompanionEvents {
                 yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
             }
             case "craft_item" -> {
-                CompanionActionResult repeat = count == 1 && !goalDispatch ? companion.alreadyMade(item) : null;
+                boolean anew = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot), more = dev.aicompanion.client.PlannedAction.FOR_PLAYER_MORE.equals(slot);
+                // For the player, only what was made for them and still not given counts; for himself, a second single thing right after the first.
+                if (anew && companion.owed(item) >= count) yield companion.recordActionResult(CompanionActionResult.ok("«" + CompanionWork.itemName(item) + "» для тебя уже сделал, лежит у меня."));
+                CompanionActionResult repeat = count == 1 && !goalDispatch && !anew && !more ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
+                companion.forPlayer.order(anew || more ? item : null, anew);
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
+                if (made != null) companion.forPlayer.orderOver();
                 yield made != null ? made : companion.startWork("bench_craft", item, count);
             }
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
@@ -530,7 +533,11 @@ public final class CompanionEvents {
             }
             // Handed over physically: walked to the player and tossed at their feet, never put into their inventory.
             case "give_wood" -> companion.startWork("give_items", "logs", 64);
-            case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> companion.startWork(action, item, count);
+            case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> {
+                // Of a craft by name only what the order brought goes, however many were said: his own named one does not make up for a burnt one.
+                int most = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot) ? companion.forPlayer.ofNamed(item, count) : count;
+                yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, item, most);
+            }
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
             // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).
             case "collect_smelt" -> item.matches("\\d+") ? companion.startWork("collect_smelt", item, 1)
