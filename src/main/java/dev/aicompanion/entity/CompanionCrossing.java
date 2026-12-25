@@ -26,7 +26,7 @@ final class CompanionCrossing {
     /** Past the end of a leg over the sea its far shore is looked for this far, to dig enough at once; and no more than this is carried for it. */
     private static final int SHORE_WITHIN = 96, MOST = 192;
     /** Ways begun without coming this much nearer, and he gives it up. */
-    private static final int TRIES = 6, NEARER = 4;
+    private static final int TRIES = 6, NEARER = 4, PART = 12;
     /** Without a step, a block laid or dug for so long the way is searched anew. */
     private static final int STILL = 20 * 20, GAINLESS = 20 * 30, DIG_REACH = 8;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
@@ -75,7 +75,7 @@ final class CompanionCrossing {
     boolean begin(ServerLevel level) {
         var owner = course.w.owner;
         if (!owner.lavaBridgeOn || stoppedAt != null && stoppedAt.closerThan(owner.blockPosition(), ELSEWHERE)) return false;
-        why = null; tries = 0; best = course.along(); shore = null;
+        why = null; tries = 0; best = course.along();
         search(level);
         return true;
     }
@@ -125,7 +125,7 @@ final class CompanionCrossing {
             Path back = nav.search(Set.of(shore), 0);
             if (back != null && back != CompanionNavigation.BUSY) nav.moveTo(back, 1);
         }
-        if (now - driven > BESIEGED) stop("гаст не даёт положить мост.");
+        if (stage == Stage.SHORE && now - driven > BESIEGED) stop("гаст не даёт положить мост.");
         return stage == Stage.SHORE;
     }
 
@@ -137,7 +137,9 @@ final class CompanionCrossing {
         if (ends == null) { nav.stop(); nav.forget(); ends = ends(level, LEGS[leg]); }
         var search = ends.isEmpty() ? null : nav.cross(ends, stone);
         if (!ends.isEmpty() && (search == null || search.state() == CompanionSearch.State.RUNNING)) return;
-        Path found = search != null && search.reached() ? search.from(owner.position()) : null;
+        // A leg longer than one search sees over a sea: the part of it that leads well nearer is walked, and searched on from its end.
+        Path found = search == null ? null : search.from(owner.position());
+        if (found != null && !search.reached() && !nearer(found.getEndNode(), course.ahead(LEGS[leg][0], LEGS[leg][1]))) found = null;
         // His tools do not last for the stone in the way: the same leg without it.
         if (found != null && stone && CompanionDigging.verdict(owner, CompanionDigging.hardBlocks(found)) != CompanionDigging.Verdict.OK) { stone = false; return; }
         if (found == null) {
@@ -149,7 +151,15 @@ final class CompanionCrossing {
         int take = 0;
         for (int i = 0; i < way.getNodeCount(); i++) if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, way.getNode(i).asBlockPos().below())) take++;
         int have = CompanionLava.plugsCarried(owner), wanted = Math.min(Math.max(take, MOST), take + (way.getEndNode() instanceof CompanionNodeEvaluator.Laid ? sea(level) : 0));
-        if (have < wanted && !dry) { dig(level, wanted - have); return; }
+        // Out on the sea there is nothing to dig: with enough for this leg he goes on, short of it he walks back to the shore first.
+        boolean out = shore != null && overSea(level, owner.blockPosition());
+        if (have < (out ? take : wanted) && !dry) {
+            if (!out) { dig(level, wanted - have); return; }
+            course.w.owner.workStatus("Блоки на мост кончились. Вернусь на берег и накопаю ещё.");
+            stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
+            nav.stop();
+            return;
+        }
         if (have < take) { stop("на мост не хватает блоков: ещё " + (take - have) + ", а накопать тут негде."); return; }
         if (++tries > TRIES) { stop("и мост не получается."); return; }
         if (take > 0 && !said) {
@@ -159,6 +169,12 @@ final class CompanionCrossing {
         stage = Stage.WALK;
         still(level);
         nav.moveTo(way, 1);
+    }
+
+    /** The part of a way ends this much nearer to the end of its leg than he is. */
+    private boolean nearer(net.minecraft.world.level.pathfinder.Node end, BlockPos column) {
+        var owner = course.w.owner;
+        return end != null && Math.hypot(end.x - column.getX(), end.z - column.getZ()) + PART < Math.hypot(owner.getX() - column.getX(), owner.getZ() - column.getZ());
     }
 
     /** What he is short of is dug by the shore: the Nether's stone there, elsewhere the ground's own dirt. */
