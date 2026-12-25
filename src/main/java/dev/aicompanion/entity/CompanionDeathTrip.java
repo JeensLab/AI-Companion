@@ -150,6 +150,8 @@ public final class CompanionDeathTrip {
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
     public boolean begin() {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
+        // Waiting for the player on the far side of a portal, he does not leave his place (CompanionFirstThrough).
+        if (c.firstThrough.waiting()) return false;
         var server = level.getServer();
         // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
         if (server == null || level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;

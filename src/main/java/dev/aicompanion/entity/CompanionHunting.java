@@ -64,19 +64,19 @@ final class CompanionHunting {
         if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 
-    /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
+    /** Badly hurt on hunt_mobs or hunt_drop he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
     private static final float RETREAT_BELOW = 10, FIGHT_AGAIN = 16;
     /** Out of the fight to eat: no goal may hand him a target meanwhile (CompanionEntity.setTarget). Cleared when a hunt begins. */
     boolean retreating;
 
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
-    boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+    boolean retreats() { return w.job == CompanionWork.Job.HUNT && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
 
     /**
      * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
      * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
      */
-    private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
+    boolean retreat(ServerLevel level, List<? extends net.minecraft.world.entity.Mob> remaining) {
         var c = w.owner;
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
         if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
@@ -208,18 +208,28 @@ final class CompanionHunting {
 
     /** One route search to all of them at once: the animal nearest on foot, not across the river by the straight line. */
     private boolean gameBusy;
+    /** Where the animals were when the search going on was begun: asked for these cells till it answers, as a step of one of the herd is a new search. */
+    private final java.util.Map<net.minecraft.world.entity.animal.Animal, BlockPos> asked = new java.util.LinkedHashMap<>();
+    private long askedAt;
     private net.minecraft.world.entity.animal.Animal nearestGameOnFoot(List<net.minecraft.world.entity.animal.Animal> game) {
+        long now = w.owner.level().getGameTime();
+        if (!gameBusy || now - askedAt > 40) asked.clear();
+        // Killed, skipped, or out of the hunt since.
+        asked.keySet().retainAll(new java.util.HashSet<>(game));
+        if (asked.isEmpty()) {
+            askedAt = now;
+            for (var animal : game) asked.put(animal, animal.blockPosition());
+        }
         gameBusy = false;
-        java.util.Map<BlockPos, net.minecraft.world.entity.animal.Animal> at = new java.util.HashMap<>();
-        for (var animal : game) at.putIfAbsent(animal.blockPosition(), animal);
-        var reach = w.route.cells(at.keySet(), 1);
+        var reach = w.route.cells(java.util.Set.copyOf(asked.values()), 1);
         if (reach.busy()) { gameBusy = true; return null; }
-        var best = reach.found() ? at.get(reach.path().getTarget()) : null;
+        BlockPos at = reach.found() ? reach.path().getTarget() : null;
+        var best = game.stream().filter(animal -> at != null && at.equals(asked.get(animal))).findFirst().orElse(null);
         if (best == null && reach.found()) best = game.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (best == null) {
             // That search may spend its steps on one it cannot reach: the nearest few on their own.
-            for (var animal : game.stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).limit(3).toList()) {
-                var single = w.route.cells(java.util.Set.of(animal.blockPosition()), 1);
+            for (var animal : asked.keySet().stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).limit(3).toList()) {
+                var single = w.route.cells(java.util.Set.of(asked.get(animal)), 1);
                 if (single.busy()) { gameBusy = true; break; }
                 if (single.found()) { best = animal; reach = single; break; }
                 w.gameSkipped.put(animal.getUUID(), w.owner.level().getGameTime() + 20 * 10);

@@ -150,6 +150,9 @@ public final class CompanionAutonomy {
     public BlockPos workArea() { return workArea; }
     /** A player's temporary request still works around the saved workplace and must keep its exit. */
     boolean protectsReturn() { return enabled && workArea != null && here() && inArea(owner.blockPosition()); }
+    /** The last answer of {@link CompanionMiningNavigation#keepsReturnWhileSwinging} and when it was found. */
+    CompanionMiningNavigation.ReturnKept returnKept;
+    long returnKeptAt;
     /** The help with a tree stays round the player's tree, wherever his own workplace is. */
     BlockPos center() { return chopHelp.helping() ? chopHelp.foot() : workArea == null ? owner.blockPosition() : workArea; }
     /** How far from {@link #center} a deed of his own reaches. */
@@ -200,9 +203,9 @@ public final class CompanionAutonomy {
      */
     void playerOrder(String action) {
         idleTicks = 0;
-        if ("verify_item".equals(action) || "autonomy".equals(action)) return;
+        if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
         owner.sleep.giveWayToOrder();
-        owner.portals.stop();
+        owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action);
         owner.parked.heard(action, halted);
         if (deed != null) drop("player_order:" + action);

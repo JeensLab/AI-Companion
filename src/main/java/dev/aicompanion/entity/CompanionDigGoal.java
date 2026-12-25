@@ -127,7 +127,7 @@ final class CompanionDigGoal extends Goal {
         c.movementIntent(target);
         c.getLookControl().setLookAt(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
         double distance = c.distanceToSqr(target.getX() + 0.5D, target.getY() + 0.5D, target.getZ() + 0.5D);
-        if (!CompanionMiningNavigation.preservesAutonomousReturn(c, target)) {
+        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(c, target)) {
             unreachable.add(target.immutable()); c.dirtBreaking.reset(); target = null; approachPath = null; c.work.route.stop(); return;
         }
         if (distance + .05 < targetBest) { targetBest = distance; targetProgress = c.tickCount; }

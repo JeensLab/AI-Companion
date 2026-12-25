@@ -310,7 +310,7 @@ final class CompanionStoneMining {
                 return true;
             }
         }
-        if (!autonomousReturnAllows(w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил.")); else w.rejectTarget(); return true; }
+        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил.")); else w.rejectTarget(); return true; }
         return false;
     }
 

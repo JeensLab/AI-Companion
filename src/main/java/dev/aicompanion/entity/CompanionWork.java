@@ -167,15 +167,9 @@ public final class CompanionWork {
     int huntKills;
     net.minecraft.world.phys.Vec3 orderProgressPosition;
     long orderProgressTime;
-    /**
-     * Watchdog for every work (game log 21.10: two minutes on one spot with «Проверяю подход к камню», then a faceless
-     * timeout). Counted in work ticks, so paused work, wood gathering and an open bag do not age it.
-     */
+    /** Work ticks without progress before the order is blocked. */
     public static final int STALL_TICKS = 20 * 90;
-    int stallTicks;
-    net.minecraft.world.phys.Vec3 stallAnchor;
-    long stallSignature;
-    final Set<String> stallSeen = new HashSet<>();
+    final CompanionWorkProgress progress = new CompanionWorkProgress(this);
     /** Surface stone that is never reached: this long without stone and without walking anywhere new, then the own stairs. */
     public static final int SURFACE_STONE_TICKS = 20 * 20;
     /** Walking from face to face without a single new stone: this long, then the own stairs too. */
@@ -563,7 +557,14 @@ public final class CompanionWork {
             case "mine_obsidian" -> { CompanionActionResult refusal = obsidian.begin(count); if (refusal != null) return refusal; job = Job.OBSIDIAN; phase = Phase.OBSIDIAN; }
             case "build_cobble_gen" -> { CompanionActionResult refusal = cobbleGen.begin(item); if (refusal != null) return refusal; job = Job.COBBLE_GEN; phase = Phase.COBBLE; }
             case "build_golem" -> { CompanionActionResult refusal = golem.begin(item); if (refusal != null) return refusal; job = Job.GOLEM; phase = Phase.GOLEM; }
-            case "build_portal" -> { CompanionActionResult answer = portal.begin(item); if (answer != null) return answer; job = Job.PORTAL; phase = Phase.PORTAL; }
+            case "build_portal" -> {
+                CompanionActionResult answer = portal.begin(item);
+                // Over the Nether, hundreds of blocks under a roof, he leads by points (CompanionSites).
+                boolean course = answer == null && portal.leadTo != null && level.dimension() == net.minecraft.world.level.Level.NETHER;
+                if (course) answer = beginCourse(item = CompanionSites.Site.PORTAL.item, 0);
+                if (answer != null) return answer;
+                if (!course) { job = Job.PORTAL; phase = Phase.PORTAL; }
+            }
             case "open_end_portal" -> { CompanionActionResult answer = endPortal.begin(); if (answer != null) return answer; job = Job.PORTAL; phase = Phase.PORTAL; }
             case "compost_items" -> { CompanionActionResult refusal = composting.begin(item, count); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
@@ -677,7 +678,7 @@ public final class CompanionWork {
         stoneSearch = null; quarrySoil.clear(); quarryTried = selectingStone = false; exitCell = null; stairs = 0;
         resetTarget();
         craftingStation = null; benchHere = false; shore = null; owner.allowNewBench(false); owner.places.lookAgainForTables(); cutter = "cutter_craft".equals(action) ? owner.cutterWalk(item, Math.max(1, count)) : null;
-        stallTicks = 0; stallAnchor = owner.position(); stallSignature = progressSignature(); stallSeen.clear();
+        progress.reset();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
         oreOffFoot.clear(); oreNoTunnel.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
         oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
@@ -853,14 +854,7 @@ public final class CompanionWork {
         }
     }
 
-        boolean stalled() { return CompanionWorkWay.stalled(this); }
-    /** What the work has to show: the bag and hands item by item, and its own counters. */
-    long progressSignature() {
-        long hash = 17;
-        for (ItemStack stack : items.carriedItems()) hash = hash * 31 + (stack.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(stack.getItem()) * 131L + stack.getCount());
-        for (int counter : new int[]{gathered, transferred, newChests, huntKills, furnacesPlaced, owner.collectedStone(), oreMined, gameKills, expedition.progress(), obsidian.mined(), picking.due()}) hash = hash * 31 + counter;
-        return hash;
-    }
+    boolean stalled() { return CompanionWorkWay.stalled(this); }
 
     boolean orderHasStalled(ServerLevel level, int limit) {
         if (orderProgressPosition == null || owner.position().distanceToSqr(orderProgressPosition) > .25) {
@@ -1091,7 +1085,7 @@ public final class CompanionWork {
         return rememberedChest.toShortString();
     }
 
-    boolean reportsResult() { return job != Job.SLEEP || !owner.sleep.preparingAutomatically(); }
+    boolean reportsResult() { return !(job == Job.SLEEP && owner.sleep.preparingAutomatically() || job == Job.COME && owner.roomShelter.comingIn()); } // begun on his own without a word, ended without one
     public void save(CompoundTag tag) {
         tag.putBoolean("WorkActive", isActive());
         tag.putLong("WorkSequence", taskId);

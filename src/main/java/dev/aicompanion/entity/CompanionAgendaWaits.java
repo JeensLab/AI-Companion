@@ -56,8 +56,12 @@ final class CompanionAgendaWaits {
         return true;
     }
 
-    /** The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here. */
-    static boolean ironBeyondReach(String report) {
-        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
+    /**
+     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here.
+     * Only a goal that digs a mine has a way down to look from: for gear alone nothing changes by asking again, and it counts as any failure.
+     */
+    static boolean ironIsDownTheMine(CompanionPlaybooks.Playbook book, String report) {
+        return book.milestones().stream().anyMatch(milestone -> milestone.kind() == Kind.EXPEDITION)
+                && report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 }
