@@ -28,7 +28,7 @@ final class CompanionCrossing {
     /** Ways begun without coming this much nearer, and he gives it up. */
     private static final int TRIES = 6, NEARER = 4;
     /** Without a step, a block laid or dug for so long the way is searched anew. */
-    private static final int STILL = 20 * 20, GAINLESS = 20 * 30;
+    private static final int STILL = 20 * 20, GAINLESS = 20 * 30, DIG_REACH = 8;
     /** A ghast this near that he sees: off the bridge, till none is seen for a while; one that stays that long ends the way. */
     private static final int GHAST = 48, QUIET = 20 * 8, BESIEGED = 20 * 75;
     /** The lava he is stopped by is tried again from another place only: this far off. */
@@ -87,7 +87,12 @@ final class CompanionCrossing {
         switch (stage) {
             case SEARCH -> look(level);
             case DIG -> {
+                // Near by only: all the Nether about him is netherrack, and looked over whole it stood the server for seconds a tick.
+                var owner = course.w.owner;
+                int far = owner.searchRadius;
+                owner.searchRadius = DIG_REACH;
                 digging.tick(level);
+                owner.searchRadius = far;
                 if (stage == Stage.DIG && gainsNothing(level)) { course.w.breaking.reset(); soils = List.of(); dug(false); }
             }
             case WALK -> walk(level);
@@ -128,7 +133,8 @@ final class CompanionCrossing {
     private void look(ServerLevel level) {
         var owner = course.w.owner;
         var nav = (CompanionNavigation) owner.getNavigation();
-        if (ends == null) { nav.stop(); ends = ends(level, LEGS[leg]); }
+        // A new leg is searched in the world as it is now: an answer kept from before he dug led over a floor no longer there.
+        if (ends == null) { nav.stop(); nav.forget(); ends = ends(level, LEGS[leg]); }
         var search = ends.isEmpty() ? null : nav.cross(ends, stone);
         if (!ends.isEmpty() && (search == null || search.state() == CompanionSearch.State.RUNNING)) return;
         Path found = search != null && search.reached() ? search.from(owner.position()) : null;

@@ -93,9 +93,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     boolean layOwn(BlockPos pos, java.util.function.BooleanSupplier lay) {
         if (!breakOwn(pos, lay)) return false;
         changes++;
-        searches.clear(); explored.clear(); awaiting.clear();
+        forget();
         return true;
     }
+
+    /** No answer of a search is kept: the next one is asked anew. */
+    void forget() { searches.clear(); explored.clear(); awaiting.clear(); }
 
     /** Run up to a jump ahead: read by the stroke, which sets sprinting. */
     boolean sprintsToJump() { return jumps.sprints(); }

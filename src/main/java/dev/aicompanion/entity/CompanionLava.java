@@ -305,8 +305,12 @@ final class CompanionLava {
         return new Vec3(0, step.y, deadly(c, box.move(0, 0, step.z), rises) ? 0 : step.z);
     }
 
-    /** The place he steers to (no farther than the next cell of a walk) lies over such a drop itself: he means to go there, no run takes him. */
+    /**
+     * The place he steers to lies over such a drop itself: he means to go there, no run takes him. Not on a way he walks: no way leads over
+     * such a place, and one that does is older than the world (a floor dug since), or has a cell of a bridge yet to lay.
+     */
     private static boolean steersOver(net.minecraft.world.entity.Mob c, AABB box, boolean rises) {
+        if (!c.getNavigation().isDone()) return false;
         double x = c.getMoveControl().getWantedX() - c.getX(), z = c.getMoveControl().getWantedZ() - c.getZ();
         return x * x + z * z <= 4 && deadly(c, box.move(x, 0, z), rises);
     }
