@@ -23,7 +23,7 @@ import java.util.Set;
 final class CompanionFirstThrough {
     private static final String KEY = "FirstThrough";
     /** The second call; a foe farther than this from his place is not chased; the way back to it is looked for no more often than this. */
-    private static final int CALL_AGAIN_TICKS = 20 * 120, LEASH = 12, RETRY_TICKS = 40;
+    private static final int CALL_AGAIN_TICKS = 20 * 120, LEASH = 16, RETRY_TICKS = 40;
 
     private final CompanionEntity c;
     /** Sent in first and not yet there. */
