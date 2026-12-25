@@ -20,6 +20,7 @@ import static dev.aicompanion.gametest.CompanionMarathonFixTests.spawn;
 public final class CompanionCurrentTests {
     private CompanionCurrentTests() { }
 
+    private static final double NUDGE = .6;
     /** The tick he is put into the water: the spring has spread by then. */
     private static final int SPREAD = 80;
 
@@ -29,6 +30,25 @@ public final class CompanionCurrentTests {
         ground(h, 1);
         set(h, 16, 2, 16, Blocks.WATER);
         follow(h, new Vec3(21.5, 2, 16.5), new Vec3(4.5, 2, 16.5), 5, 260);
+    }
+
+    /** Ankle deep, five blocks down the same spill and doing nothing: moved as a player is, not swept (under .4 of a block in a second; a mob's whole push: 1.0). */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void ankleDeepHeIsOnlyNudged(GameTestHelper h) {
+        ground(h, 1);
+        set(h, 16, 2, 16, Blocks.WATER);
+        CompanionEntity c = spawn(h, 2, 8, 2);
+        var start = h.absoluteVec(new Vec3(21.5, 2, 16.5));
+        h.runAtTickTime(SPREAD, () -> {
+            c.teleportTo(start.x, start.y, start.z);
+            c.setDeltaMovement(Vec3.ZERO);
+            // Left to himself he wades out of the water: told to stay, only the water moves him.
+            h.assertTrue(dev.aicompanion.entity.CompanionEvents.executeAction(player(h, c), "wait", "", 1).success(), "Not told to stay");
+        });
+        h.runAtTickTime(SPREAD + 20, () -> {
+            h.assertTrue(c.isInWater() && c.position().distanceTo(start) <= NUDGE, "Swept " + c.position().distanceTo(start) + " in a second");
+            h.succeed();
+        });
     }
 
     /** Bedrock floor and rim, stone to {@code top}, air over it. */

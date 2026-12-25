@@ -174,7 +174,9 @@ final class CompanionSwimming {
                     sum = sum.add(height < .4 ? flow.scale(height) : flow);
                     cells++;
                 }
-        Vec3 current = cells == 0 ? Vec3.ZERO : push.scale(sum.length() / cells);
+        // A liquid of another mod with no water tag: the game's push stays.
+        if (cells == 0) return;
+        Vec3 current = push.scale(sum.length() / cells);
         // As for a player standing still: the weakest of currents still shifts him.
         if (current.lengthSqr() > 0 && Math.abs(before.x) < .003 && Math.abs(before.z) < .003 && current.length() < .0045) current = current.normalize().scale(.0045);
         c.setDeltaMovement(before.add(current));
