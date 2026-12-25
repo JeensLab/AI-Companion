@@ -1010,6 +1010,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
     /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
     public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return bag.obtainPlan(item, count, barren); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;

@@ -192,6 +192,165 @@ public final class CompanionObtainTests {
         h.succeed();
     }
 
+    /** Plan only: nuggets are an ingot taken apart. Nobody who asks for a lantern wants iron tools made for the furnace, or his own melted. */
+    @GameTest(template = "empty")
+    public static void nuggetsComeOfAnIngotNotOfTools(GameTestHelper h) {
+        var lantern = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.IRON_INGOT, 10), new ItemStack(Items.COAL, 3), new ItemStack(Items.OAK_LOG, 5),
+                new ItemStack(Items.IRON_PICKAXE)), true, "minecraft:lantern", 1);
+        var chain = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.IRON_INGOT, 3), new ItemStack(Items.IRON_PICKAXE)), true, "minecraft:chain", 1);
+        var nugget = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.IRON_INGOT, 3), new ItemStack(Items.IRON_PICKAXE)), true, "minecraft:iron_nugget", 1);
+        var carrot = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.GOLD_INGOT, 3), new ItemStack(Items.CARROT), new ItemStack(Items.GOLDEN_SHOVEL)), true, "minecraft:golden_carrot", 1);
+        for (var plan : List.of(lantern, chain, nugget, carrot))
+            h.assertTrue(!plan.refused() && plan.steps().stream().allMatch(step -> step.type().equals("craft_item") && !step.item().matches(".*_(shovel|pickaxe|axe|hoe|sword|helmet|chestplate|leggings|boots)")), "Gear for the furnace: " + plan);
+        h.succeed();
+    }
+
+    /** A chain with ingots and sticks in the bag: no pickaxe is made for the furnace, and his own stays his. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aChainDoesNotMeltHisPickaxe(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.COAL, 4)); companion.setItem(1, new ItemStack(Items.IRON_INGOT, 4)); companion.setItem(2, new ItemStack(Items.STICK, 4));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:chain\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.CHAIN) == 1 && count(companion, Items.IRON_PICKAXE) == 1 && count(companion, Items.IRON_INGOT) == 2 && count(companion, Items.STICK) == 4,
+                    future.join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** Plan only: a lever, a piston or the stone for bricks take cobblestone and no deepslate; a furnace takes either. */
+    @GameTest(template = "empty")
+    public static void cobbledDeepslateIsNoCobblestone(GameTestHelper h) {
+        var bag = List.of(new ItemStack(Items.COBBLED_DEEPSLATE, 40), new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.OAK_LOG, 3));
+        var lever = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.COBBLED_DEEPSLATE, 30), new ItemStack(Items.OAK_LOG, 3)), true, "minecraft:lever", 1);
+        var bricks = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:stone_bricks", 8);
+        var cobble = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:cobblestone", 32);
+        h.assertTrue(stone(lever) == 1 && stone(bricks) == 5 && stone(cobble) == 29, "Stone dug: " + lever + " " + bricks + " " + cobble);
+        // The other way round: cobblestone in the bag, or dug, is no blackstone.
+        var black = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:blackstone_stairs", 4);
+        h.assertTrue(black.refused(), "Blackstone out of cobblestone: " + black);
+        // In the Nether the digging brings blackstone, so there it is dug.
+        var nether = CompanionObtain.plan(h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER), bag, true, "minecraft:blackstone_stairs", 4);
+        h.assertTrue(!nether.refused() && stone(nether) == 6, "Blackstone in the Nether: " + nether);
+        var furnace = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.COBBLED_DEEPSLATE, 5), new ItemStack(Items.COBBLESTONE, 3)), true, "minecraft:furnace", 1);
+        var polished = CompanionObtain.plan(h.getLevel(), bag, true, "minecraft:polished_deepslate", 4);
+        h.assertTrue(types(furnace).equals(List.of("craft_item")) && types(polished).equals(List.of("craft_item")), "Had it all: " + furnace + " " + polished);
+        h.succeed();
+    }
+
+    private static int stone(CompanionObtain.Plan plan) {
+        return plan.steps().stream().filter(step -> step.type().equals("gather_stone")).mapToInt(CompanionObtain.Step::count).sum();
+    }
+
+    /** Back from the deep with deepslate only: the cobblestone of the lever is dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aLeverAfterADeepMineDigsItsCobblestone(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(20, GROUND + 1, z), Blocks.STONE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.COBBLED_DEEPSLATE, 30)); companion.setItem(1, new ItemStack(Items.STICK, 2));
+        var future = run(h, companion, "[{\"action\":\"craft_item\",\"item\":\"minecraft:lever\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.LEVER) == 1 && count(companion, Items.COBBLED_DEEPSLATE) == 30, future.join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** Plan only: short of stone, he smelts cobblestone. The step names it, for by the name of the stone the furnace melts the stone he has. */
+    @GameTest(template = "empty")
+    public static void missingStoneIsSmeltedOfCobblestone(GameTestHelper h) {
+        var stone = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.STONE, 20), new ItemStack(Items.COBBLESTONE, 10)), true, "minecraft:stone", 30);
+        h.assertTrue(stone.steps().equals(List.of(new CompanionObtain.Step("smelt_items", "minecraft:cobblestone", 10))), "Stone: " + stone);
+        // Smooth stone is stone melted, and any log makes charcoal: those steps are named by what comes out, as before.
+        var smooth = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.STONE, 4)), true, "minecraft:smooth_stone", 4);
+        var charcoal = CompanionObtain.plan(h.getLevel(), List.of(new ItemStack(Items.OAK_LOG, 2)), true, "minecraft:charcoal", 2);
+        h.assertTrue(smooth.steps().equals(List.of(new CompanionObtain.Step("smelt_items", "minecraft:smooth_stone", 4)))
+                && charcoal.steps().equals(List.of(new CompanionObtain.Step("smelt_items", "minecraft:charcoal", 2))), "Named by the result: " + smooth + " " + charcoal);
+        h.succeed();
+    }
+
+    /** Eight stone bricks with five stone in the bag: three cobblestone go into the furnace, no stone becomes smooth stone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600)
+    public static void stoneBricksKeepTheStoneHeHas(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        companion.setItem(0, new ItemStack(Items.STONE, 5)); companion.setItem(1, new ItemStack(Items.COBBLESTONE, 16)); companion.setItem(2, new ItemStack(Items.COAL, 8));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:stone_bricks\",\"count\":8}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.STONE_BRICKS) == 8 && count(companion, Items.SMOOTH_STONE) == 0 && count(companion, Items.COBBLESTONE) == 13,
+                    future.join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** The first evening: trees about, no coal ore in sight, planks in the bag and no log. The torches are made with charcoal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void torchesWithoutCoalAreMadeWithCharcoal(GameTestHelper h) { torches(h, workshop(h)); }
+
+    /** The only coal lies on lava, and he leaves it alone: charcoal again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void torchesWithCoalOutOfReachAreMadeWithCharcoal(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        h.setBlock(new BlockPos(26, GROUND, 26), Blocks.LAVA); h.setBlock(new BlockPos(26, GROUND + 1, 26), Blocks.COAL_ORE);
+        torches(h, companion);
+    }
+
+    /** Neither coal ore nor a tree about: both are said, for either would do. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void torchesWithNeitherCoalNorTreesNameBoth(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_AXE));
+        companion.setItem(0, new ItemStack(Items.WOODEN_PICKAXE)); companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 12));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:torch\",\"count\":8}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Не вижу рядом руды «угольная руда»") && report.contains("Не нашёл доступного дерева") && count(companion, Items.OAK_PLANKS) == 12, report);
+        });
+    }
+
+    /** The coal is walled in and there is no tree: no torches. The player opens the wall and asks again at once: he looks anew and mines it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void torchesAskedAgainWithTheCoalInSight(GameTestHelper h) {
+        CompanionEntity companion = workshop(h);
+        for (int x = 19; x <= 21; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) for (int z = 14; z <= 17; z++)
+            h.setBlock(new BlockPos(x, y, z), x == 20 && y == GROUND + 1 && (z == 15 || z == 16) ? Blocks.COAL_ORE : Blocks.STONE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_AXE));
+        companion.setItem(0, new ItemStack(Items.WOODEN_PICKAXE)); companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 12));
+        String order = "[{\"action\":\"obtain_item\",\"item\":\"minecraft:torch\",\"count\":8}]";
+        var first = run(h, companion, order);
+        var second = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.succeedWhen(() -> {
+            h.assertTrue(first.isDone() && !first.isCompletedExceptionally(), "First order still running: " + companion.getLastTaskResult());
+            if (second.get() == null) {
+                h.assertTrue(first.join().report().contains("Не вижу рядом руды «угольная руда»") && count(companion, Items.TORCH) == 0, first.join().report());
+                for (int z = 15; z <= 16; z++) h.setBlock(new BlockPos(19, GROUND + 1, z), Blocks.AIR);
+                second.set(run(h, companion, order));
+            }
+            h.assertTrue(second.get().isDone() && !second.get().isCompletedExceptionally(), "Second order still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.TORCH) == 8, second.get().join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
+    private static void torches(GameTestHelper h, CompanionEntity companion) {
+        for (int y = GROUND + 1; y <= GROUND + 5; y++) { h.setBlock(new BlockPos(20, y, 12), Blocks.OAK_LOG); h.setBlock(new BlockPos(20, y, 20), Blocks.OAK_LOG); }
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_AXE));
+        companion.setItem(0, new ItemStack(Items.WOODEN_PICKAXE)); companion.setItem(1, new ItemStack(Items.OAK_PLANKS, 12));
+        var future = run(h, companion, "[{\"action\":\"craft_item\",\"item\":\"minecraft:torch\",\"count\":8}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.TORCH) == 8, future.join().report() + " " + companion.getStoredItemsSummary());
+        });
+    }
+
+    /** A bench and a furnace beside him, nothing else. */
+    private static CompanionEntity workshop(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(13, GROUND + 1, 19), Blocks.FURNACE);
+        h.setBlock(new BlockPos(15, GROUND + 1, 19), Blocks.CRAFTING_TABLE);
+        return spawn(h);
+    }
+
     /**
      * A real flint and steel: the ingot is in the bag, the flint is dug out of a gravel patch, the craft follows. A gravel block dug is
      * one gravel or one flint item, and the craft eats one flint, so blocks plus items plus the flint inside the steel stay constant.

@@ -46,15 +46,12 @@ final class CompanionObtainRecipes {
      * from the Nether for it (the player 17.11: no player goes there for granite), and none in sight is said.
      */
     static boolean stone(CompanionObtain planner, Item item, String key, int count, int depth) {
-        // Cobbled deepslate is counted with the family in the bag: what he carries of it is taken off here, as for a stripped log.
-        int lacking = key(item).equals(STONE) ? count - CompanionObtain.carried(planner.carried, item) : count;
-        if (lacking <= 0) return true;
         // The pickaxe is no link of the stone's chain (deepslate tiles are four crafts deep): its own chain counts from the top.
-        if (planner.picked(item)) return planner.gather(item, key, lacking, 0);
+        if (planner.picked(item)) return planner.gather(item, key, count, 0);
         boolean wasHome = planner.home;
         planner.home = true;
         try {
-            if (CompanionObtainRecipes.craft(planner, item, lacking, depth)) return true;
+            if (CompanionObtainRecipes.craft(planner, item, count, depth)) return true;
         } finally {
             planner.home = wasHome;
         }
@@ -143,16 +140,15 @@ final class CompanionObtainRecipes {
         }
         for (var entry : needed.entrySet()) if (!planner.need(entry.getKey(), entry.getValue(), depth + 1)) return false;
         if (large) planner.bench = true;
-        return planner.add("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count);
+        return planner.addSplit("craft_item", BuiltInRegistries.ITEM.getKey(item).toString(), count, 64);
     }
 
     /** Of the items an ingredient takes, the one already carried, else the one with the shortest chain; null if none can be got. */
     static String cheapest(CompanionObtain planner, Ingredient ingredient, int count, int depth) {
         if (ingredient == null) return null;
-        // A recipe that names one stripped block (a hanging sign) takes no other log: that block, not the family of logs. So with
-        // cobbled deepslate (polished deepslate): that stone, not any.
+        // A recipe that names one stripped block (a hanging sign) takes no other log: that block, not the family of logs.
         ItemStack[] named = ingredient.getItems();
-        if (named.length == 1 && (CompanionChores.unstripped(named[0].getItem()) != null || CompanionPickable.stone(planner.level, named[0].getItem()))) return CompanionObtainRecipes.cheapest(planner, List.of(BuiltInRegistries.ITEM.getKey(named[0].getItem()).toString()), count, depth);
+        if (named.length == 1 && CompanionChores.unstripped(named[0].getItem()) != null) return CompanionObtainRecipes.cheapest(planner, List.of(BuiltInRegistries.ITEM.getKey(named[0].getItem()).toString()), count, depth);
         return CompanionObtainRecipes.cheapest(planner, CompanionWoodKeys.options(named, CompanionObtain::key), count, depth);
     }
 
@@ -177,7 +173,8 @@ final class CompanionObtainRecipes {
         for (var holder : planner.level.getRecipeManager().getAllRecipesFor(RecipeType.SMELTING)) {
             var recipe = holder.value();
             if (!recipe.getResultItem(planner.level.registryAccess()).is(item)) continue;
-            for (String key : CompanionWoodKeys.options(recipe.getIngredients().getFirst().getItems(), CompanionObtain::key)) if (!options.contains(key)) options.add(key);
+            // Only what stacks: nuggets come of an ingot, not of his pickaxe or armour melted down.
+            for (String key : CompanionWoodKeys.options(java.util.Arrays.stream(recipe.getIngredients().getFirst().getItems()).filter(ItemStack::isStackable).toArray(ItemStack[]::new), CompanionObtain::key)) if (!options.contains(key)) options.add(key);
         }
         // What he carries first, then raw materials before blocks (the ore block itself is not what a pickaxe gives).
         options.sort(java.util.Comparator.comparing((String key) -> !key.contains("raw_")));

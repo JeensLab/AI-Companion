@@ -279,17 +279,22 @@ final class CompanionBag {
     }
 
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false, true); }
+    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false, true, java.util.Set.of()); }
 
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return obtainPlan(item, count, newOnly, true); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return obtainPlan(item, count, newOnly, true, java.util.Set.of()); }
+
+    /** An order that looked for these mine_ore items in vain: what is made another way is made that way. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return obtainPlan(item, count, false, true, barren); }
+
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return obtainPlan(item, count, newOnly, allowOwnBuilds, java.util.Set.of()); }
 
     /**
      * The plan for an order. {@code allowOwnBuilds}: only a direct player's order may take the player's own blocks of the
      * item, and only as the last resort — growth, digging and crafting come first. A goal's top-up and a shortage inside
      * another order never take the player's build. The natural plan is tried first; the own blocks are planned only when
-     * that plan is refused or asks for a resource the world about him does not give.
+     * that plan is refused or asks for a resource the world about him does not give. {@code barren}: the ores mined in vain.
      */
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) {
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
         var ordered = ResourceLocation.tryParse(item == null ? "" : item.trim());
         net.minecraft.world.item.Item wanted0 = ordered == null ? null : BuiltInRegistries.ITEM.getOptional(ordered).orElse(null);
@@ -308,15 +313,15 @@ final class CompanionBag {
         java.util.function.Predicate<net.minecraft.world.item.Item> roams = wanted -> CompanionMobDrops.near(c, serverLevel, wanted);
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
-        var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false);
+        var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
         if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return natural;
-        var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true);
+        var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
         return fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback;
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,
             java.util.function.Predicate<net.minecraft.world.item.Item> grows, java.util.function.Predicate<net.minecraft.world.item.Item> roams,
-            CompanionObtain.Trip trip, net.minecraft.world.item.Item wanted0, boolean newOnly, boolean ownTargets) {
+            CompanionObtain.Trip trip, net.minecraft.world.item.Item wanted0, boolean newOnly, boolean ownTargets, java.util.Set<String> barren) {
         Set<net.minecraft.world.item.Item> own = ownItems(serverLevel, wanted0);
         java.util.function.Predicate<net.minecraft.world.item.Item> targetOwn = ownTargets ? own::contains : wanted -> false;
         // In the natural pass a standing block is taken only when it is a source the world grows or drops (a pumpkin, a flower,
@@ -331,7 +336,7 @@ final class CompanionBag {
                 wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0),
                 wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
-                newOnly);
+                newOnly, barren);
     }
 
     /**
