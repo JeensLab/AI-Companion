@@ -51,6 +51,10 @@ public final class CompanionGoals {
     public int failures() { return failures; }
     public int resultCount() { return results.size(); }
     public boolean outstanding() { return state != null && state != State.COMPLETED && state != State.CANCELLED; }
+    /** Said beside a refusal over this order: standing still it holds up every long goal, and only «отмени цель» lets go of it. */
+    String wayOut() { return stands() ? " Скажи «отмени цель», если кирки больше не нужны." : ""; }
+    /** Outstanding, and it will not go on by itself. */
+    boolean stands() { return outstanding() && state != State.ACTIVE && state != State.PAUSED_COMBAT; }
     public boolean ownsWork(long work) { return workId > 0 && workId == work && outstanding(); }
 
     public CompanionActionResult accept(ServerPlayer player) {
@@ -71,7 +75,7 @@ public final class CompanionGoals {
     public CompanionActionResult resume() {
         if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());
-        if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason);
+        if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason + wayOut());
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         state = State.ACTIVE; reason = ""; step = "reconcile"; workId = 0; safeTicks = 0; pickupWait = 0;
         return CompanionActionResult.accepted("Продолжу наш заказ по тому, что уже сделано.");
@@ -116,7 +120,7 @@ public final class CompanionGoals {
         return switch (state) {
             case COMPLETED -> "Заказ на кирки выполнен: твою получил ты, одну пригодную я оставил себе.";
             case CANCELLED -> "Заказ на кирки отменён. Сам его не возобновлю.";
-            case UNSUPPORTED -> "Заказ остановлен: " + reason;
+            case UNSUPPORTED -> "Заказ остановлен: " + reason + wayOut();
             case PAUSED_PLAYER, BLOCKED -> "Заказ на кирки на паузе. " + reason;
             case PAUSED_COMBAT -> "Сначала разберусь с опасностью, потом продолжу заказ на кирки.";
             case ACTIVE -> operation != null && !playerConfirmed ? "Твою кирку бросил рядом с тобой; жду, пока ты её подберёшь."

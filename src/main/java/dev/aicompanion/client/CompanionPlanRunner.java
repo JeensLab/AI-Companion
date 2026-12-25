@@ -77,6 +77,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Expansion> expand(PlannedAction action) {
             return CompletableFuture.completedFuture(new Expansion(List.of(), "Не умею добывать этот предмет."));
         }
+        /** The same for a chain that looked for these ores (its mine_ore items) in vain: what is made another way is made that way. */
+        default CompletableFuture<Expansion> expand(PlannedAction action, Set<String> barren) { return expand(action); }
         /** True when the queue lets this plan's long smelt park; a port without a queue never parks, so everything stands at the furnace as before. */
         default boolean parkable() { return false; }
         /** The plan owns the parked batch from now on, even if it is cancelled before it ever waits for it. */
@@ -233,8 +235,8 @@ public final class CompanionPlanRunner {
             }
             run.plan.remove(index);
             run.plan.addAll(index, expansion.steps());
-            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null;
-            run.gathered.clear();
+            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null; run.lastFailed = false;
+            run.gathered.clear(); run.barren.clear();
             return step(run, index, run.plan.get(index), false);
         });
         // A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint).
@@ -368,7 +370,8 @@ public final class CompanionPlanRunner {
                 run.noTree = result.message();
                 var kind = CompanionWoodKind.of(action.item());
                 if (kind == null) run.noTreeAny = true; else run.noTreeKinds.add(kind);
-                return giveUpObtain(run, index, result.message());
+                // The wood stood in for what had just failed (charcoal for coal none was found of): both are said, not the tree alone.
+                return giveUpObtain(run, index, run.lastFailed ? run.lastMessage + " " + result.message() : result.message());
             }
             // A step of an obtain chain that did not succeed is planned around, even a partial gather the plan would go on after:
             // the stop comes only if the new plan is the same as before the step (nothing was gained).
@@ -551,14 +554,18 @@ public final class CompanionPlanRunner {
         String message = run.lastMessage;
         rememberHelp(run, message);
         run.before = null;
-        return port.expand(run.obtain).thenCompose(expansion -> {
+        return port.expand(run.obtain, run.barren).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", run.obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
             // The same steps as before the one that just ran: it gained nothing, success or not. One such step may be chance (a cow that
             // dropped no leather); the same twice in a row is given up, with the failure's own message or, if both succeeded, a reason of ours.
             if (before != null && before.equals(expansion.steps())) {
                 if (failed) run.noGainFailure = message;
-                if (++run.noGain >= NO_GAIN_LIMIT) return giveUpObtain(run, index, run.noGainFailure != null ? run.noGainFailure : "Два раза подряд ничего не прибавилось.");
+                if (++run.noGain >= NO_GAIN_LIMIT) {
+                    // An ore this chain looked for in vain: before it is given up, what he makes another way (charcoal for coal) is made that way.
+                    if ("mine_ore".equals(before.getFirst().type()) && run.barren.add(before.getFirst().item())) { run.before = before; return replan(run, index); }
+                    return giveUpObtain(run, index, run.noGainFailure != null ? run.noGainFailure : "Два раза подряд ничего не прибавилось.");
+                }
             } else { run.noGain = 0; run.noGainFailure = null; }
             if (run.obtainSteps >= MAX_OBTAIN_STEPS)
                 return giveUpObtain(run, index, failed ? message : "слишком много шагов ради одного предмета.");
@@ -654,7 +661,8 @@ public final class CompanionPlanRunner {
     /**
      * What the chain's steps bring to the bag as their counts say, for an order that lacks the item: a wood search the logs it names, else the
      * lacked log when trees give it, else oak (it cuts trees, not stems); a stone search cobblestone; ore one item a block where a block gives one;
-     * any other counted step its item. Crafts are left out: the order's own plan makes them again from the rest.
+     * a smelt what comes out of the furnace, for stone is smelted by the name of its cobblestone (CompanionSmelting.named) and charcoal does for
+     * the coal lacked; any other counted step its item. Crafts are left out: the order's own plan makes them again from the rest.
      */
     static List<ItemStack> haul(List<PlannedAction> steps, Item lacked) {
         List<ItemStack> haul = new ArrayList<>();
@@ -663,6 +671,7 @@ public final class CompanionPlanRunner {
                 case "gather_wood" -> step.item() != null && !step.item().isEmpty() ? item(step.item())
                         : Block.byItem(lacked).defaultBlockState().is(BlockTags.OVERWORLD_NATURAL_LOGS) ? lacked : Items.OAK_LOG;
                 case "gather_stone" -> Items.COBBLESTONE;
+                case "smelt_items" -> "minecraft:cobblestone".equals(step.item()) ? Items.STONE : lacked == Items.COAL && "minecraft:charcoal".equals(step.item()) ? lacked : item(step.item());
                 case "mine_ore" -> {
                     var kind = dev.aicompanion.entity.CompanionOre.Kind.of(step.item());
                     yield kind != null && oneDrop(kind) ? kind.drop : Items.AIR;
@@ -736,6 +745,8 @@ public final class CompanionPlanRunner {
         boolean lastFailed;
         String lastMessage;
         int obtainEnd, obtainSteps, noGain;
+        /** The ores (mine_ore items) the running obtain_item looked for in vain. Its own: the next order looks again, he may see some by then. */
+        final Set<String> barren = new java.util.HashSet<>();
         /** The last failure message among the no-gain steps in a row, if any of them failed. */
         String noGainFailure;
         String helpWarning = "";
