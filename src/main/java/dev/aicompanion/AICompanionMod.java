@@ -50,6 +50,7 @@ public final class AICompanionMod {
                     .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build("aicompanion:bobber"));
 
     public AICompanionMod(IEventBus modEventBus, ModContainer modContainer) {
+        CompanionConfigLog.guard();
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
