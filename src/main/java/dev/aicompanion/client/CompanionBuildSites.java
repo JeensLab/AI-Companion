@@ -133,6 +133,12 @@ final class CompanionBuildSites {
         CompanionGhostPlacement.onServer(player -> CompanionBuildPlans.remove(player, site), removed -> ticks = 0);
     }
 
+    /** Stops the work and keeps the site, its chest and the memory of the walls for «Продолжить». */
+    static void pause(Site site) {
+        CompanionActionExecutor.stopBuild(site, false);
+        CompanionGhostPlacement.onServer(player -> CompanionBuildPlans.pause(player, site), stopped -> ticks = 0);
+    }
+
     static void tick(Minecraft mc) {
         if (world != mc.level || mc.player == null) clear();
         if (mc.level == null || mc.player == null || mc.getSingleplayerServer() == null || checking || ticks-- > 0) return;
@@ -296,11 +302,10 @@ final class CompanionBuildSites {
         placed.busyUntil = world.getGameTime() + 8;
         if (pointed.button == CompanionBuildBoard.Button.RESUME) {
             CompanionChatScreen.resumeBuild(site.item(), true);
-        } else {
-            CompanionActionExecutor.stopBuild(site, cancel);
-            if (cancel) remove(site);
-            else CompanionGhostPlacement.onServer(player -> CompanionBuildPlans.pause(player, site), stopped -> ticks = 0);
-        }
+        } else if (cancel) {
+            CompanionActionExecutor.stopBuild(site, true);
+            remove(site);
+        } else pause(site);
         ticks = 0;
         return true;
     }

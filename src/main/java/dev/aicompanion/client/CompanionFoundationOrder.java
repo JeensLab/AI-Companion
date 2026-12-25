@@ -36,6 +36,22 @@ public record CompanionFoundationOrder(Plan plan, Site house, String dimension) 
         }
     }
 
+    /** The house a finished foundation was laid for, until it can be shown. No client classes here, so the GameTests run it. */
+    public static final class NextHouse {
+        private CompanionFoundationOrder order;
+
+        public void ready(CompanionFoundationOrder done) { order = done; }
+        public void forget() { order = null; }
+
+        /** The order whose house is to be shown now, once. A window or another dimension only puts it off. */
+        public CompanionFoundationOrder take(String dimension, boolean windowOpen) {
+            if (order == null || windowOpen || !order.dimension().equals(dimension)) return null;
+            var next = order;
+            order = null;
+            return next;
+        }
+    }
+
     static String title(PlannedAction action) {
         var order = read(action.item(), action.slot(), action.location());
         if (order == null) return "Фундамент";

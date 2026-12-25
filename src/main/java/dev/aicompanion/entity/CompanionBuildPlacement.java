@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.BlockGetter;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.DoorBlock;
@@ -290,6 +291,12 @@ public final class CompanionBuildPlacement {
             return companion.work.buildPlans.remaining(player.serverLevel(), site, house);
         var summary = summary(player, site.name());
         return summary == null ? null : summary.rows();
+    }
+
+    /** The ground under what the crosshair of the ghost rests on: a floor is sunk into it, and snow and grass (a tall one is two cells) lie above it. */
+    public static BlockPos aimed(BlockGetter level, BlockPos hit) {
+        for (int cells = 0; cells < 2 && level.getBlockState(hit).canBeReplaced() && level.getFluidState(hit).isEmpty(); cells++) hit = hit.below();
+        return hit;
     }
 
     /** The building of the catalogue turned {@code rotation} quarter-turns clockwise, for the ghost; null for a name not in the catalogue or a turn that is none. */
