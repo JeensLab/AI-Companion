@@ -109,6 +109,46 @@ public final class CompanionFirstDayTests {
         h.runAfterDelay(200, h::succeed);
     }
 
+    /** Iron lies before the player and a wall hides it from him: he walks up to the player, sees it and mines it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oreOnlyThePlayerSeesIsFoundFromHisPlace(GameTestHelper h) {
+        CompanionEntity companion = behindTheWall(h);
+        h.setBlock(new BlockPos(16, 6, 10), Blocks.IRON_ORE);
+        companion.startWork("mine_ore", "iron", 1);
+        h.succeedWhen(() -> h.assertTrue(CompanionSingleRouteTests.count(companion, Items.RAW_IRON) == 1, "No iron: " + companion.getLastTaskResult()));
+    }
+
+    /** None by the player either: one walk to him, then the same honest refusal, the ore behind the stone not touched. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oreNobodySeesIsRefusedAfterOneWalk(GameTestHelper h) {
+        CompanionEntity companion = behindTheWall(h);
+        h.setBlock(new BlockPos(16, 3, 10), Blocks.IRON_ORE);
+        companion.startWork("mine_ore", "iron", 1);
+        long order = companion.activeWorkId();
+        boolean[] near = {false};
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.onEachTick(() -> near[0] |= companion.distanceToSqr(player) <= 9);
+        h.succeedWhen(() -> {
+            h.assertTrue(order > 0 && companion.activeWorkId() == 0, "The order goes on: " + companion.getLastTaskResult());
+            h.assertTrue(near[0], "He did not look from the player's place");
+            h.assertTrue(companion.getLastTaskResult().contains("Добыл 0 из 1"), "Not the refusal: " + companion.getLastTaskResult());
+            h.assertTrue(h.getBlockState(new BlockPos(16, 3, 10)).is(Blocks.IRON_ORE), "He dug for ore nobody saw");
+        });
+    }
+
+    /** He is west of a high wall with one gap at its south end, the player east of it. */
+    private static CompanionEntity behindTheWall(GameTestHelper h) {
+        CompanionSingleRouteTests.box(h, 4, 1, 8, 24, 5, 24, Blocks.STONE);
+        CompanionSingleRouteTests.box(h, 4, 6, 8, 24, 10, 24, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 10, 6, 8, 10, 10, 20, Blocks.BRICKS);
+        CompanionEntity companion = CompanionSingleRouteTests.spawn(h, 7, 6, 10);
+        companion.setLifestyle(false, false);
+        companion.setFollowing(false);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        stand(h, companion, 14, 10);
+        return companion;
+    }
+
     private static ServerPlayer stand(GameTestHelper h, CompanionEntity companion, int x, int z) {
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         BlockPos at = h.absolutePos(new BlockPos(x, 6, z));
