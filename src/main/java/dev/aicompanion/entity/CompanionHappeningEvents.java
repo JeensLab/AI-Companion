@@ -38,7 +38,7 @@ public final class CompanionHappeningEvents {
     private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
     private static final float DANGER_BELOW = 6, SAFE_ABOVE = 12;
     private static final Set<String> BIG_ADVANCEMENTS = Set.of("minecraft:story/mine_diamond", "minecraft:story/enter_the_nether",
-            "minecraft:story/enter_the_end", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
+            "minecraft:story/enter_the_end", "minecraft:end/kill_dragon", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
 
     private static final Map<UUID, String> DEATHS = new HashMap<>();
     /** Owners whose companion is still to come to them after a respawn, and the game time the order is forgotten at. */

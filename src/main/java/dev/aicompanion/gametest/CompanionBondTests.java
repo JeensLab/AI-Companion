@@ -15,7 +15,10 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /** Storage and pure rules of per-owner memory, bond and happenings: limits, secret filter, daily caps, gift ledger, NBT. */
@@ -374,6 +377,48 @@ public final class CompanionBondTests {
         h.assertTrue(bonds.bond(second.getOwnerId()).score() == CompanionBond.BASE + CompanionBond.RESCUE_POINTS, "New companion does not see the owner's bond");
         bonds.forget(owner);
         h.assertTrue(bonds.memory(second.getOwnerId()).isEmpty() && bonds.bond(owner).score() == 24, "Forget should clear memory and keep the bond");
+        h.succeed();
+    }
+
+    /**
+     * The client asks for the digest every 40 ticks, five times in 200. The stored memory is only read for it: an entry or a line of talk that
+     * is another object the next time was built anew, by a save, a load and every secret filter over the whole memory.
+     */
+    @GameTest(template="empty")
+    public static void theDigestOfEveryTwoSecondsDoesNotRebuildTheMemory(GameTestHelper h) {
+        var server = h.getLevel().getServer();
+        var bonds = CompanionBonds.get(server);
+        var owner = UUID.randomUUID();
+        for (int i = 0; i < CompanionMemory.MAX_MEMORIES; i++) bonds.remember(owner, CompanionMemory.PLAYER_FACT, "Факт о товарище номер " + i);
+        for (int i = 0; i < 8; i++) bonds.recordTalk(owner, i % 2 == 0, "Реплика номер " + i);
+        bonds.addLike(owner, "арбузы");
+        bonds.happened(owner, "dog", "Приручили пса", 0, CompanionHappenings.Importance.NORMAL);
+        var facts = Collections.<Object>newSetFromMap(new IdentityHashMap<>());
+        var lines = Collections.<Object>newSetFromMap(new IdentityHashMap<>());
+        var digest = CompanionMemoryDigest.Digest.EMPTY;
+        for (int tick = 0; tick < 200; tick += 40) {
+            digest = CompanionMemoryDigest.of(server, owner, true, tick);
+            facts.add(digest.memories().getFirst());
+            lines.add(digest.talk().getFirst());
+        }
+        h.assertTrue(digest.memories().size() == CompanionMemory.MAX_MEMORIES, "Fixture memory is not full: " + digest.memories().size());
+        h.assertTrue(facts.size() == 1 && lines.size() == 1, "In 200 ticks with nothing new five digests were made from " + facts.size()
+                + " builds of the memories and " + lines.size() + " of the talk");
+
+        // The client thread keeps the digest: what is stored later must not show in it.
+        String told = digest.toString();
+        bonds.remember(owner, CompanionMemory.PROMISE, "Обещал показать мост");
+        bonds.recordTalk(owner, true, "Пойдём к мосту");
+        bonds.addLike(owner, "мосты");
+        bonds.setCallMe(owner, "Шеф");
+        bonds.adapt(owner, Map.of(dev.aicompanion.CompanionPersonality.Trait.HUMOR, 2), List.of());
+        bonds.happened(owner, "bridge", "Построили мост", 200, CompanionHappenings.Importance.NORMAL);
+        h.assertTrue(digest.toString().equals(told), "A digest already handed out changed with the memory: " + digest);
+        var next = CompanionMemoryDigest.of(server, owner, true, 200);
+        h.assertTrue(next.memories().getFirst().text().equals("Обещал показать мост") && next.talk().getLast().text().equals("Пойдём к мосту")
+                        && next.likes().contains("мосты") && next.callMe().equals("Шеф") && next.happenings().getLast().endsWith("Построили мост")
+                        && next.character().get(dev.aicompanion.CompanionPersonality.Trait.HUMOR) == 1,
+                "The next digest does not show what is new: " + next);
         h.succeed();
     }
 

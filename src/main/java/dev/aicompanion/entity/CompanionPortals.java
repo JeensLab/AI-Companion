@@ -31,6 +31,8 @@ final class CompanionPortals {
     private static final double STEP_IN_FROM = 2.5, BEFORE_THE_PLANE = 1.5;
     /** An End portal this near at «зайди в портал» with no Nether portal about: the order is answered about the End. */
     private static final int END_NEAR = 12;
+    /** Gone farther than this in one tick, with no other world between: through a gateway. The outer islands begin a thousand blocks out. */
+    private static final int GATEWAY_FROM = 500;
 
     private final CompanionEntity c;
     private BlockPos playerSeen, portal, entry, lastHere;
@@ -54,14 +56,30 @@ final class CompanionPortals {
     /** The player's last cell in this world, seen every tick, kept after he left it (CompanionPortalBuild asks where he left from). */
     BlockPos lastHere() { return lastHere; }
 
-    /** The player's order: the nearest Nether portal, whoever lit it. What he works on ends here, as on «иди за мной». */
-    CompanionActionResult enter(ServerLevel level) {
-        BlockPos found = litNear(level, c.blockPosition(), WALKS_FROM);
-        // An order into the Nether is an errand he comes back from; from the End there is no way back while the dragon lives.
-        if (found == null) return CompanionActionResult.failed(level.dimension() != net.minecraft.world.level.Level.END && CompanionEndPortal.openNear(level, c.blockPosition(), END_NEAR)
-                ? "В Край первым не пойду: оттуда не вернуться, пока жив дракон. Иди — я за тобой." : "Рядом нет портала в Незер.");
+    /**
+     * The player's order: first into a portal, whoever lit it, the End's only by him or by the player (of two the one nearer to the player), and there he waits
+     * (CompanionFirstThrough).
+     * {@code where}: «nether» or «end» when the player named it, or the way into the End, with none back while the dragon lives, would be taken for
+     * the other. What he works on ends here, as on «иди за мной».
+     */
+    CompanionActionResult enter(ServerLevel level, ServerPlayer player, String where) {
+        BlockPos from = c.blockPosition(), nether = where.equals("end") ? null : litNear(level, from, WALKS_FROM), end = null;
+        // Out of the End he comes to the world's spawn point and the player to his bed: there is nowhere to wait, he goes after the player.
+        if (!where.equals("nether") && level.dimension() != net.minecraft.world.level.Level.END) {
+            end = CompanionEndPortal.openNear(level, from, END_NEAR);
+            if (end == null) end = CompanionEndPortal.openNear(level, player.blockPosition(), END_NEAR);
+            if (end != null && end.distSqr(from) > WALKS_FROM * WALKS_FROM) return CompanionActionResult.failed("Я слишком далеко от портала.");
+        }
+        boolean intoTheEnd = end != null && (nether == null || end.distSqr(player.blockPosition()) < nether.distSqr(player.blockPosition()));
+        BlockPos found = intoTheEnd ? end : nether;
+        if (found == null && level.dimension() == net.minecraft.world.level.Level.END && CompanionEndPortal.openNear(level, from, END_NEAR) != null)
+            return CompanionActionResult.failed("Из Края первым не пойду: ты выйдешь у своей кровати, а я на точке появления мира. Иди — я за тобой.");
+        if (found == null) return CompanionActionResult.failed(where.equals("end") ? "Рядом нет открытого портала Края." : "Рядом нет портала в Незер.");
+        String why = CompanionFirstThrough.refusal(c, level);
+        if (why != null) return CompanionActionResult.failed(why);
         c.setFollowing(true);
         goTo(level, found);
+        c.firstThrough.begin(intoTheEnd);
         return CompanionActionResult.ok("Иду к порталу.");
     }
 
@@ -96,6 +114,10 @@ final class CompanionPortals {
         if (owner == null || playerHere) {
             // Just come here, both or he alone: the portal they came by is noted while it is near, the way back is asked for far from it.
             if (owner != null && lastHere == null) CompanionPortalBuild.known(c, level, owner.blockPosition(), 0);
+            // A gateway of the End leads to the same world a thousand blocks off, over the void: no walk goes after him there.
+            if (owner != null && playerSeen != null && level.dimension() == net.minecraft.world.level.Level.END && (c.following || c.protecting)
+                    && !playerSeen.closerThan(owner.blockPosition(), GATEWAY_FROM) && c.blockPosition().closerThan(playerSeen, GATEWAY_FROM))
+                tell(owner, "Врата унесли тебя далеко, мне туда не пройти. Позови через /companion summon.");
             playerSeen = owner == null ? null : owner.blockPosition();
             if (owner != null) lastHere = owner.blockPosition();
             if (owner == null || !ordered) stop();
@@ -131,6 +153,7 @@ final class CompanionPortals {
     private void giveUp(ServerPlayer owner) {
         tell(owner, ordered ? "Не смог дойти до портала." : "Не смог дойти до портала. Позови через /companion summon.");
         stop();
+        c.firstThrough.stop();
     }
 
     private void tell(ServerPlayer owner, String text) { owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + text)); }
