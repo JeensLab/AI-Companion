@@ -308,13 +308,15 @@ final class CompanionBag {
         List<ItemStack> carried = carriedForPlan();
         if (newOnly && baseline > 0) carried = withoutBaseline(carried, item, baseline);
         boolean bench = c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16);
-        java.util.function.Predicate<net.minecraft.world.item.Item> grows = wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
+        java.util.function.Predicate<net.minecraft.world.item.Item> growsRaw = wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                 : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
                 : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
-                || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted))
-                || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.identity(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
+                || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.gathered(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
                 || CompanionFarming.reapableNear(c, serverLevel, wanted)
                 || CompanionChores.about(c, serverLevel, wanted);
+        // The natural plan and the own-block fallback ask the same questions: one search answers both (the leaf order's tick).
+        java.util.Map<net.minecraft.world.item.Item, Boolean> grownOnce = new java.util.HashMap<>();
+        java.util.function.Predicate<net.minecraft.world.item.Item> grows = wanted -> grownOnce.computeIfAbsent(wanted, w -> growsRaw.test(w));
         java.util.function.Predicate<net.minecraft.world.item.Item> roams = wanted -> CompanionMobDrops.near(c, serverLevel, wanted);
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
