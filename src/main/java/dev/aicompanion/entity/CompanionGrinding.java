@@ -74,7 +74,7 @@ public final class CompanionGrinding {
         return found;
     }
 
-    private static boolean matches(CompanionEntity c, ItemStack stack, String kind) {
+    static boolean matches(CompanionEntity c, ItemStack stack, String kind) {
         if (stack.isEmpty()) return false;
         return switch (kind) {
             case "pickaxe" -> stack.is(ItemTags.PICKAXES);
@@ -92,7 +92,7 @@ public final class CompanionGrinding {
     }
 
     /** The words for what the order names: the kind's own, the item's, or its name in quotes. */
-    private static CompanionItemWords.Forms words(String kind) {
+    static CompanionItemWords.Forms words(String kind) {
         CompanionItemWords.Forms forms = KIND_WORDS.get(kind);
         if (forms != null) return forms;
         ResourceLocation id = ResourceLocation.tryParse(kind);
