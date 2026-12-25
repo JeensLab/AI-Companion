@@ -9,6 +9,7 @@ import net.minecraft.world.item.Items;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * The closed catalog of long goals: the order of milestones a player learns from guides. Those Oleg does not make alone
@@ -21,12 +22,12 @@ public final class CompanionPlaybooks {
 
     public record Playbook(String id, int tier, String title, List<Milestone> milestones) {
         /** What he says when he takes the goal: what he will do alone and what he does only with the player. */
-        public String summary(CompanionFacts facts, boolean fallback) {
+        String summary(CompanionFacts facts, boolean fallback, Predicate<Milestone> skip) {
             List<String> todo = new ArrayList<>(), together = new ArrayList<>();
             for (Milestone milestone : milestones)
-                if (!milestone.satisfied(facts, fallback, milestones)) (milestone.supported() ? todo : together).add(milestone.label(fallback));
+                if (!milestone.satisfied(facts, fallback, milestones) && !skip.test(milestone)) (milestone.supported() ? todo : together).add(milestone.label(fallback));
             if (todo.isEmpty() && together.isEmpty()) return "Для цели «" + title + "» всё уже есть.";
-            String can = todo.isEmpty() ? "Для цели «" + title + "» всё, что делаю сам, уже сделано."
+            String can = todo.isEmpty() ? facts.home() ? "Для цели «" + title + "» всё, что делаю сам, уже сделано." : "Берусь: " + title + "."
                     : "Дело долгое: " + title + ". Сделаю: " + String.join(", ", todo) + ".";
             return can + (together.isEmpty() ? "" : " Дальше — вместе с тобой: " + String.join(", ", together) + ".") + (todo.isEmpty() ? "" : " Начинаю.");
         }
@@ -41,7 +42,9 @@ public final class CompanionPlaybooks {
             boolean covered = false;
             for (int i = met.size() - 1; i >= 0; i--) {
                 Milestone milestone = met.get(i);
-                if (milestone.supported() || !covered && !keys.contains(milestone.key())) continue;
+                // With the eyes made nobody is sent to build a way to the Nether either.
+                if (milestone.supported() ? !(covered && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
+                        : !covered && !keys.contains(milestone.key())) continue;
                 met.set(i, milestone.met());
                 covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
             }

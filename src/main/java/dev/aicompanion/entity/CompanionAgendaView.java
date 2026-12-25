@@ -84,6 +84,8 @@ public final class CompanionAgendaView {
         Milestone next = CompanionAgenda.next(goal, facts);
         String stage = next == null ? "" : goal.state == State.TOGETHER ? CompanionAgendaTogether.words(next, facts) : next.label(goal.fallback);
         for (Milestone milestone : all) {
+            // Away from home what is made there is not ahead of them.
+            if (!facts.home() && CompanionAgendaTogether.passes(goal, milestone, facts) && !milestone.satisfied(facts, goal.fallback, all)) continue;
             Mark mark = milestone.satisfied(facts, goal.fallback, all) ? Mark.DONE
                     : next != null && milestone.key().equals(next.key()) ? hindered ? Mark.OBSTACLE : Mark.CURRENT
                     : milestone.supported() ? Mark.LATER : Mark.TOGETHER;

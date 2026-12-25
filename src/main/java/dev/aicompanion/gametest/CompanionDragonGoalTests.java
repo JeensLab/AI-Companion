@@ -225,6 +225,134 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** «Стой здесь», then «продолжай» while he waits to be led: he comes along again. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void afterStayAndGoOnHeFollows(GameTestHelper h) {
+        var s = scene(h); s.kit(); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        int[] step = {0};
+        long[] at = {0};
+        h.onEachTick(() -> {
+            if (step[0] == 0 && s.state().equals(TOGETHER)) { s.order("wait"); s.order("goal_resume"); step[0] = 1; }
+            else if (step[0] == 1 && s.state().equals(TOGETHER)) { step[0] = 2; at[0] = h.getTick(); s.p.teleportTo(s.c.getX() - 12, s.c.getY(), s.c.getZ() - 12); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2 && h.getTick() > at[0] + 200, "Step " + step[0] + ": " + s.told());
+            h.assertTrue(s.c.isFollowing() && s.c.distanceTo(s.p) < 8, "He stands, distance " + s.c.distanceTo(s.p) + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** The player gone ahead into another world while the goal was at the common road: it waits for him together, with no term. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void thePlayerGoneAheadIsWaitedForTogether(GameTestHelper h) {
+        var s = scene(h); s.kit(); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0] || !s.state().equals(TOGETHER)) return;
+            s.order("stop"); s.order("goal_resume");
+            var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+            s.p.teleportTo(nether, 8.5, 100, 8.5, 0, 0);
+            gone[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(gone[0] && s.state().equals(TOGETHER), "Gone " + gone[0] + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+            s.leave(h);
+        });
+    }
+
+    /** Twelve eyes made, one thrown for the way, «стоп» and «продолжай»: nobody is sent for obsidian and a Nether portal. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
+    public static void anEyeThrownThenGoOnAsksForNoPortal(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
+        int[] step = {0};
+        long[] at = {0};
+        h.onEachTick(() -> {
+            if (step[0] != 0 || !s.state().equals(TOGETHER)) return;
+            s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 11));
+            s.order("stop"); s.order("goal_resume");
+            step[0] = 1; at[0] = h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 1 && h.getTick() > at[0] + 100, "Step " + step[0] + ": " + s.told());
+            h.assertTrue(s.state().equals(TOGETHER) && s.mark("портал в Незер").equals("DONE") && s.mark("10 обсидиана").equals("DONE"),
+                    "Sent for the Nether again: " + CompanionAgendaView.of(s.c).lines() + " " + s.told());
+        });
+    }
+
+    /** The bow put off stays so over a reload of the goal's record, and is made when the string is there. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void theBowPutOffIsTakenUpWithStringAfterAReload(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        boolean[] reloaded = {false};
+        h.onEachTick(() -> {
+            if (reloaded[0] || !s.state().equals(TOGETHER)) return;
+            s.reload();
+            s.c.setItem(11, new ItemStack(Items.STRING, 3)); s.c.setItem(12, new ItemStack(Items.STICK, 8));
+            reloaded[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(reloaded[0] && s.count(Items.BOW) == 1, "No bow: " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** The bow put off, some food eaten, the string there: he goes back for the bow alone, and «за мной» does not hold the goal. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2600)
+    public static void onTheRoadStringSendsHimForTheBowOnly(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        int[] step = {0};
+        h.onEachTick(() -> {
+            if (step[0] == 0 && s.state().equals(TOGETHER)) {
+                s.c.setItem(3, new ItemStack(Items.COOKED_BEEF, 10)); s.c.setItem(11, new ItemStack(Items.STRING, 3)); s.c.setItem(12, new ItemStack(Items.STICK, 8));
+                s.order("follow");
+                step[0] = 1;
+            } else if (step[0] == 1 && !s.state().equals(TOGETHER) && CompanionAgenda.running(s.p.getUUID())) {
+                h.assertTrue(s.mark("лук и 64 стрелы").equals("CURRENT") && !s.mark("запас готовой еды: 16").equals("CURRENT"), "Went not for the bow: " + CompanionAgendaView.of(s.c).lines());
+                s.order("follow");
+                h.assertTrue(s.state().equals(TOGETHER), "«За мной» held the goal: " + s.told());
+                step[0] = 2;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2, "Step " + step[0] + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** «Убей дракона» in the End in the middle of a fight: nothing made at home is promised, and the minute of danger does not stop the goal. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1800)
+    public static void saidInTheEndOnlyTheDragonIsAheadAndAFightDoesNotStopTheGoal(GameTestHelper h) {
+        var end = h.getLevel().getServer().getLevel(Level.END);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 100, 3104);
+        box(end, base);
+        Scene[] made = {null};
+        net.minecraft.world.entity.monster.Zombie[] foe = {null};
+        int[] since = {0};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!end.areEntitiesLoaded(new ChunkPos(base).toLong())) return;
+                var s = made[0] = in(h, end, base);
+                s.gear();
+                foe[0] = EntityType.ZOMBIE.create(end);
+                foe[0].moveTo(base.getX() + 12.5, base.getY() + 1, base.getZ() + 8.5, 0, 0); foe[0].setNoAi(true); foe[0].setInvulnerable(true);
+                end.addFreshEntity(foe[0]);
+                s.c.setTarget(foe[0]);
+                String said = s.start(), status = s.order("goal_status").message(), line = CompanionAgendaView.line(s.c);
+                for (String told : List.of(said, status, line)) h.assertTrue(!told.contains("запас готовой еды"), "Food is promised in the End: " + told);
+                h.assertTrue(said.contains("победить дракона Края") && !said.contains("портал в Незер") && !said.contains("поход в Незер"), "Promised in the End: " + said);
+                return;
+            }
+            made[0].c.setTarget(foe[0]);
+            since[0]++;
+            h.assertTrue(made[0].goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped in the fight: " + made[0].told());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(since[0] > 1400, "Fighting " + since[0]);
+            foe[0].discard(); made[0].leave(h); end.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
+        });
+    }
+
     // ---- Fixture ----
 
     private static void box(ServerLevel nether, BlockPos base) {
@@ -307,9 +435,21 @@ public final class CompanionDragonGoalTests {
 
         void kit() { kitWithoutBow(); c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); }
 
-        void start() {
+        String start() {
             var result = CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1);
             h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+            return result.message();
+        }
+
+        /** The goal the server holds is replaced by what a saved world would give back. */
+        @SuppressWarnings("unchecked")
+        void reload() {
+            var loaded = load(saved());
+            try {
+                var field = CompanionAgendaData.class.getDeclaredField("active");
+                field.setAccessible(true);
+                ((java.util.Map<UUID, CompanionAgendaData.Goal>) field.get(CompanionAgendaData.get(h.getLevel().getServer()))).put(p.getUUID(), loaded);
+            } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
         }
 
         CompanionAgendaData.Goal goal() { return CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID()); }

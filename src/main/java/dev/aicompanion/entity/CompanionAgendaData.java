@@ -82,10 +82,11 @@ public final class CompanionAgendaData extends SavedData {
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
-        /** What the two of them have made together, by the keys of the milestones, and that the goal has set out ({@link CompanionAgendaTogether}). */
+        /** What the two of them have made together, by the keys of the milestones, and how far the goal has set out ({@link CompanionAgendaTogether}). */
         final Set<String> reached = new LinkedHashSet<>();
-        /** The bow waits for what it lacks and the rest goes on without it; the last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
+        /** The bow waits for what it lacks and the rest goes on without it. */
         boolean bowPutOff;
+        /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
         long restUntil;
 
@@ -155,6 +156,7 @@ public final class CompanionAgendaData extends SavedData {
             });
             tag.put("Counters", counterList);
             if (shieldTrek) tag.putBoolean("ShieldTrek", true);
+            if (bowPutOff) tag.putBoolean("BowPutOff", true);
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
@@ -178,12 +180,14 @@ public final class CompanionAgendaData extends SavedData {
             // Stopped by a version that could not go on together: the first look finds what to wait for.
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
-                if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())) goal.reached.add(key.getAsString());
+                if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())
+                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString())) goal.reached.add(key.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
             goal.workTicks = Math.max(0, tag.getLong("WorkTicks"));
             goal.shieldTrek = tag.getBoolean("ShieldTrek");
+            goal.bowPutOff = tag.getBoolean("BowPutOff");
             ResourceLocation deathDimension = tag.contains("DeathPos", Tag.TAG_LONG) && tag.contains("DeathDim", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("DeathDim")) : null;
             if (deathDimension != null) {
                 goal.deathPlace = BlockPos.of(tag.getLong("DeathPos")); goal.deathDimension = ResourceKey.create(Registries.DIMENSION, deathDimension);
