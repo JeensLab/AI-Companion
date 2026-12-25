@@ -145,10 +145,11 @@ public final class CompanionLocalCommands {
         if (marked != null) return marked;
         String heading = CompanionHeadingCommands.parse(normalized, companionName);
         // «Веди к крепости» with a marker the player named so is about that marker (below), not the eye of ender's walk;
-        // «брось око» is the eye's whatever the markers.
+        // «брось око» is the eye's whatever the markers, and the Nether's fortress asked for by name is no «крепость у реки».
         if (heading != null && !(heading.matches(".* (?:stronghold|fortress.*)") && normalized.contains("крепост") && markersEnabled
-                && markers.stream().anyMatch(CompanionPlaceSpeech::fortress))
-                && !(heading.endsWith(" portal") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))) return heading;
+                && markers.stream().anyMatch(marker -> CompanionPlaceSpeech.fortress(marker)
+                && (!heading.endsWith(" fortress") || marker.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*(?:адск|незер|\\bад[ау]?\\b).*"))))
+                && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))) return heading;
         normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
@@ -233,6 +234,9 @@ public final class CompanionLocalCommands {
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
         String made = CompanionCraftOrder.route(text, companionName, names);
         if (made != null) return made;
+        // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
+        String gift = CompanionGiveOrder.route(text, companionName, names);
+        if (gift != null) return gift;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);

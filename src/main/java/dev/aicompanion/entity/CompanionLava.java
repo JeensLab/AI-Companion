@@ -259,48 +259,64 @@ final class CompanionLava {
     /**
      * The step he makes this tick, held at the edge of a drop into lava or one that would kill him, as a player crouches there: his run
      * carried him past the corner of a ledge into the sea of the Nether, six walks of eight (probe of ticket 69). No way leads over such an
-     * edge (CompanionMoves drops to a floor near or into water, and jumps only a safe pit); a step down to a floor is not held. Thrown up
-     * by a blow he flies off as a player would.
+     * edge (CompanionMoves drops to a floor near or into water, and jumps only a safe pit); a step down to a floor is not held. Nor is
+     * the step to a cell over such a drop that he steers to himself: off his column with his bucket (CompanionTreeDescent), into a
+     * portal over its lava (CompanionPortals). A blow throws him off as it would a player: up, and nothing holds him till he stands again,
+     * or along the ground for the four ticks such a push lasts, no longer, or a run under arrows would take him off. Fire and drowning
+     * come from no place and throw nobody.
      */
-    static Vec3 heldAtEdge(net.minecraft.world.entity.LivingEntity c, Vec3 step) {
+    static Vec3 heldAtEdge(CompanionEntity c, Vec3 step) {
+        var blow = c.hurtTime > 5 ? c.getLastDamageSource() : null;
+        if (blow != null && blow.getSourcePosition() != null) c.thrown = true;
+        else if (c.onGround()) c.thrown = false;
         boolean rises = step.y > 0;
-        if (rises && c.hurtTime > 0 || step.x == 0 && step.z == 0) return step;
+        if (c.thrown || step.x == 0 && step.z == 0) return step;
         AABB box = c.getBoundingBox().deflate(1e-3, 0, 1e-3);
-        if (!deadly(c, box.move(step.x, 0, step.z), rises) || deadly(c, box, rises)) return step;
+        if (!deadly(c, box.move(step.x, 0, step.z), rises) || deadly(c, box, rises) || steersOver(c, box, rises)) return step;
         if (!deadly(c, box.move(step.x, 0, 0), rises)) return new Vec3(step.x, step.y, 0);
         return new Vec3(0, step.y, deadly(c, box.move(0, 0, step.z), rises) ? 0 : step.z);
     }
 
+    /** The place he steers to (no farther than the next cell of a walk) lies over such a drop itself: he means to go there, no run takes him. */
+    private static boolean steersOver(net.minecraft.world.entity.Mob c, AABB box, boolean rises) {
+        double x = c.getMoveControl().getWantedX() - c.getX(), z = c.getMoveControl().getWantedZ() - c.getZ();
+        return x * x + z * z <= 4 && deadly(c, box.move(x, 0, z), rises);
+    }
+
     /**
-     * He would touch lava here; or no floor within a drop he may take, no water and nothing to hold on to is under any part of him, and
-     * lava or a fatal fall under some. {@code rises}: he is jumping, a block a step high is a floor to him.
+     * He would touch lava here, or come down to his death: no water and nothing to hold on to within a drop he may take, and the highest
+     * floor under any part of him, where a fall ends, lies under lava or so far down that it kills. {@code rises}: he is jumping, a block
+     * a step high is a floor to him.
      */
     private static boolean deadly(net.minecraft.world.entity.LivingEntity c, AABB box, boolean rises) {
         Level level = c.level();
-        boolean deadly = false;
-        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4);
-        for (int x = net.minecraft.util.Mth.floor(box.minX); x <= net.minecraft.util.Mth.floor(box.maxX); x++)
-            columns: for (int z = net.minecraft.util.Mth.floor(box.minZ); z <= net.minecraft.util.Mth.floor(box.maxZ); z++) {
+        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none;
+        boolean open = false;
+        int west = net.minecraft.util.Mth.floor(box.minX), east = net.minecraft.util.Mth.floor(box.maxX);
+        int north = net.minecraft.util.Mth.floor(box.minZ), south = net.minecraft.util.Mth.floor(box.maxZ);
+        // Lava at his feet first, under any part of him: a floor found under another part must not answer before it is seen.
+        for (BlockPos pos : BlockPos.betweenClosed(west, feet + 1, north, east, feet + 1, south)) if (at(level, pos)) return true;
+        for (int x = west; x <= east; x++)
+            columns: for (int z = north; z <= south; z++) {
                 BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, feet + 1, z);
-                if (at(level, pos)) return true;
                 if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
                     if (rises && level.getBlockState(pos.setY(feet + 2)).getCollisionShape(level, pos).isEmpty()) return false;
                     continue; // a wall he is pressed against is no floor
                 }
+                open = true;
                 for (int y = feet; y > feet - LOOK_DOWN; y--) {
                     BlockState state = level.getBlockState(pos.setY(y));
                     if (state.isAir()) continue;
-                    if (state.getFluidState().is(FluidTags.LAVA)) { deadly = true; continue columns; }
-                    boolean near = feet - y < CompanionMoves.LAND_DROP;
+                    if (state.getFluidState().is(FluidTags.LAVA)) { lava = Math.max(lava, y); continue columns; }
+                    boolean near = feet - y <= CompanionMoves.LAND_DROP;
                     if (!state.getFluidState().isEmpty() || near && state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
                     if (state.getCollisionShape(level, pos).isEmpty()) continue;
                     if (near) return false;
-                    if (feet - y - CompanionMoves.LAND_DROP >= c.getHealth()) deadly = true;
+                    floor = Math.max(floor, y);
                     continue columns;
                 }
-                deadly = true;
             }
-        return deadly;
+        return open && (lava > floor || floor == none || feet - floor - CompanionMoves.LAND_DROP >= c.getHealth());
     }
 
     /** A steady flow or fall still makes the things beside it unsafe. Only a settled lake is a safe shore. */

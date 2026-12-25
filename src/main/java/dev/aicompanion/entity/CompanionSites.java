@@ -25,6 +25,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * A building of the world an order names («веди к адской крепости», CompanionCourse): where the nearest one stands, by the game's own
@@ -78,6 +79,8 @@ public final class CompanionSites {
     List<BoundingBox> pieces;
     /** A GameTest, whose world has no buildings, puts the pieces of its arena here. */
     List<BoundingBox> arena;
+    /** And, its arena being loaded whole, names here the columns to count as not loaded. */
+    Predicate<BlockPos> unloaded = at -> false;
     /** Places of the map not asked yet: a chunk where the game may have put one, and the buildings it chooses from there. */
     private List<Place> left;
     private record Place(ChunkPos at, StructureSet set) { }
@@ -93,6 +96,9 @@ public final class CompanionSites {
     /** The portal he leads to; no way to it was found from where he stands: round by the points first. */
     private BlockPos portal;
     private boolean noWay;
+    /** A column of this search was not loaded; he stands waiting for such ground; no new look before this time. */
+    private boolean unseen, waited;
+    private long again;
 
     CompanionSites(CompanionCourse course) { this.course = course; }
 
@@ -102,7 +108,7 @@ public final class CompanionSites {
 
     /** Begins the walk to the nearest one; null, or why not. */
     String begin(ServerLevel level, Site wanted) {
-        said = false; been.clear(); side = 1; group = 0; asked = null; pieces = arena; left = List.of(); portal = null; noWay = false;
+        said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; again = 0; pieces = arena; left = List.of(); portal = null; noWay = false;
         if (wanted == Site.PORTAL) return beginPortal(level);
         if (arena == null) {
             if (level.dimension() != wanted.world) return wanted.elsewhere;
@@ -226,10 +232,15 @@ public final class CompanionSites {
      * way to it; null when there is none, or not known yet ({@link #waits}). Sent to the building itself he had no way at all: it lies
      * hundreds of blocks off in ground not loaded yet, and the legs of such a walk (CompanionTravel) lead by the top of the ground,
      * in the Nether the roof over the world.
+     *
+     * <p>Ground still loading is no «no way»: he waits for it ({@link #waits}), and goes off to a side or back (the lines of WAYS that
+     * make no step ahead) only when what lies ahead is all there. The walk's own limit of standing still ends the wait.
      */
     BlockPos way(ServerLevel level) {
-        waits = false;
-        for (; been.size() < TRIES && group < WAYS.length; group++, asked = null) {
+        waits = level.getGameTime() < again;
+        if (waits) return null;
+        if (group == 0 && asked == null) unseen = false;
+        for (; been.size() < TRIES && group < WAYS.length && !(unseen && WAYS[group][0][0] <= 0); group++, asked = null) {
             if (asked == null) asked = floors(level, WAYS[group]);
             if (asked.isEmpty()) continue;
             var nav = (CompanionNavigation) course.w.owner.getNavigation();
@@ -240,10 +251,12 @@ public final class CompanionSites {
             BlockPos to = path.getTarget();
             int aside = asked.getOrDefault(to, 0);
             if (aside != 0) side = Integer.signum(aside);
-            group = 0; asked = null;
+            group = 0; asked = null; waited = false;
             return to;
         }
         group = 0; asked = null;
+        waits = waited = unseen;
+        if (unseen) again = level.getGameTime() + 20;
         return null;
     }
 
@@ -251,7 +264,7 @@ public final class CompanionSites {
     boolean waits() { return waits; }
 
     /** The floors one over another at these points, with how far aside each is; none by a place he has been to or by lava. */
-    private Map<BlockPos, Integer> floors(ServerLevel level, int[][] ways) {
+    Map<BlockPos, Integer> floors(ServerLevel level, int[][] ways) {
         double left = course.line(nearest());
         Map<BlockPos, Integer> floors = new HashMap<>();
         for (int[] way : ways) {
@@ -259,8 +272,10 @@ public final class CompanionSites {
             // The building itself is walked to from a point right by it too.
             double apart = aside == 0 && left <= way[0] ? 1 : APART;
             BlockPos column = course.column(Math.min(way[0], left), aside);
-            if (been.stream().anyMatch(at -> Math.hypot(at.getX() - column.getX(), at.getZ() - column.getZ()) < apart)
-                    || level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(column.getX()), SectionPos.blockToSectionCoord(column.getZ())) == null) continue;
+            // Loaded as far round as lava is looked for (CompanionCourse.lavaNear): a block read in a chunk that is not there waits for it.
+            if (been.stream().anyMatch(at -> Math.hypot(at.getX() - column.getX(), at.getZ() - column.getZ()) < apart)) continue;
+            if (!ready(level, column.offset(-2, 0, -2)) || !ready(level, column.offset(2, 0, -2))
+                    || !ready(level, column.offset(-2, 0, 2)) || !ready(level, column.offset(2, 0, 2))) { unseen = true; continue; }
             int y = course.w.owner.blockPosition().getY();
             for (int at = y - HILL; at <= y + HILL; at++) {
                 BlockPos pos = column.atY(at);
@@ -268,6 +283,10 @@ public final class CompanionSites {
             }
         }
         return floors;
+    }
+
+    private boolean ready(ServerLevel level, BlockPos at) {
+        return !unloaded.test(at) && level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ())) != null;
     }
 
     /** He has been to this point, or there was no way to it: not again till he comes nearer to the building. */
@@ -279,13 +298,14 @@ public final class CompanionSites {
         var owner = course.w.owner;
         int left = Math.max(10, (int) Math.round(course.line(nearest()) / 10) * 10);
         boolean lava = false;
-        for (int at = 1; at <= AHEAD && !lava && level.hasChunkAt(course.column(at, 0)); at++) {
+        for (int at = 1; at <= AHEAD && !lava && ready(level, course.column(at, 0)); at++) {
             BlockPos pos = course.column(at, 0).atY(owner.blockPosition().getY() + 1);
             while (pos.getY() > level.getMinBuildHeight() && level.getBlockState(pos).isAir()) pos = pos.below();
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();
-        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
+        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл. "
+                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу. " : "Дальше не пройти, обхода не нашёл. ") + site.name + " ещё блоков за " + left + " на " + course.side()
                 + ". Подойдём с другого места — скажи «веди " + site.to + "».");
     }
 
