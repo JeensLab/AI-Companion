@@ -7,6 +7,7 @@ import net.minecraft.core.HolderLookup;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.resources.ResourceLocation;
@@ -17,6 +18,7 @@ import net.minecraft.world.level.saveddata.SavedData;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,6 +82,12 @@ public final class CompanionAgendaData extends SavedData {
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
+        /** What the two of them have made together, by the keys of the milestones, and that the goal has set out ({@link CompanionAgendaTogether}). */
+        final Set<String> reached = new LinkedHashSet<>();
+        /** The bow waits for what it lacks and the rest goes on without it; the last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
+        boolean bowPutOff;
+        String said = "";
+        long restUntil;
 
         Goal(UUID id, String playbook, int tier) { this.id = id; this.playbook = playbook; this.tier = tier; }
 
@@ -95,7 +103,7 @@ public final class CompanionAgendaData extends SavedData {
         public int resultCount() { return results.size(); }
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
-        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier); }
+        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier).reached(reached); }
         /** The goal by what is really made: diamond gear that fell back to iron is not called diamond. */
         String title() { return fallback && playbook.equals("gear_up") ? "железное снаряжение вместо алмазного, алмазы добыть не вышло" : book().title(); }
 
@@ -150,6 +158,9 @@ public final class CompanionAgendaData extends SavedData {
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
+            ListTag reachedList = new ListTag();
+            reached.forEach(key -> reachedList.add(StringTag.valueOf(key)));
+            tag.put("Reached", reachedList);
             return tag;
         }
 
@@ -164,6 +175,10 @@ public final class CompanionAgendaData extends SavedData {
             // The request that interrupted it and the fight that paused it ended with the world; the facts decide from here.
             if (goal.state == State.INTERRUPTED || goal.state == State.PAUSED_DANGER) goal.state = State.ACTIVE;
             goal.reason = tag.getString("Reason"); goal.fallback = tag.getBoolean("Fallback");
+            // Stopped by a version that could not go on together: the first look finds what to wait for.
+            if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
+            for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
+                if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())) goal.reached.add(key.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));

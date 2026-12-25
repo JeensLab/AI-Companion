@@ -25,6 +25,8 @@ public final class CompanionFacts {
      * the ore search itself does not see farther than {@link CompanionOre#SIGHT}.
      */
     private static final int IRON_IN_SIGHT_RADIUS = CompanionOre.SIGHT, OWN_WAY_SQR = 16;
+    /** The player this near has his bag counted with his own. */
+    private static final int BESIDE = 32;
     private final Map<Item, Integer> carried;
     private final Map<EquipmentSlot, Item> worn;
     private final boolean dragonDead;
@@ -82,6 +84,18 @@ public final class CompanionFacts {
 
     /** How many of the item he carries in the bag and in his hands; armour he wears is not counted here. */
     public int carried(Item item) { return carried.getOrDefault(item, 0); }
+
+    /** In his bag and the bag of the player beside him: what the two of them have for the road together. */
+    int ours(Item item) {
+        var player = c.getOwnerPlayer();
+        return carried(item) + (player != null && player.isAlive() && player.level() == c.level() && player.distanceToSqr(c) <= BESIDE * BESIDE ? player.getInventory().countItem(item) : 0);
+    }
+
+    /** One that drops the item is about him now ({@link CompanionMobDrops}). */
+    boolean prey(Item item) { return c.level() instanceof ServerLevel level && CompanionMobDrops.near(c, level, item); }
+
+    /** In the world where the gear, the food and the portal are made. */
+    boolean home() { return c.level().dimension() == Level.OVERWORLD; }
 
     public int carried(Predicate<Item> kind) {
         return carried.entrySet().stream().filter(entry -> kind.test(entry.getKey())).mapToInt(Map.Entry::getValue).sum();

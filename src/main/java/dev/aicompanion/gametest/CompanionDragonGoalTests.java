@@ -66,7 +66,9 @@ public final class CompanionDragonGoalTests {
     /** No spider about for the string: the bow is put off and the portal goes up, the goal does not stop at it. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
     public static void withNoSpiderAboutTheBowIsPutOffAndThePortalIsBuilt(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow();
+        // Ground he can dig: the bottom of the portal's frame goes into it.
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow();
         s.c.setItem(10, new ItemStack(Items.ARROW, 64));
         s.start();
         h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
@@ -243,10 +245,12 @@ public final class CompanionDragonGoalTests {
         return bind(h, c, p);
     }
 
-    private static Scene scene(GameTestHelper h) {
+    private static Scene scene(GameTestHelper h) { return scene(h, 1); }
+
+    private static Scene scene(GameTestHelper h, int feet) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
-        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        h.setBlock(new BlockPos(17, feet, 16), Blocks.CRAFTING_TABLE);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, feet, 16);
         var p = player(h);
         p.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5);
         return bind(h, c, p);
