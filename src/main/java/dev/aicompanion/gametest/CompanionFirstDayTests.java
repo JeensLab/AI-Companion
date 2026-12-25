@@ -2,10 +2,15 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -18,6 +23,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFirstDayTests {
+    private static final String NIGHT = "aicompanion_first_night";
+    private static long clock;
     private static final BlockPos DOOR = new BlockPos(14, 6, 16);
 
     /** After the fight he says once that he is wounded and has nothing to eat: not in the first ten seconds, and not again a while later. */
@@ -54,6 +61,60 @@ public final class CompanionFirstDayTests {
             h.assertTrue(companion.getHealth() > 8, "He did not eat: " + companion.getHealth());
             h.succeed();
         });
+    }
+
+    @BeforeBatch(batch = NIGHT)
+    public static void nightfall(ServerLevel level) { clock = level.getDayTime(); level.setDayTime(18000); }
+    @AfterBatch(batch = NIGHT)
+    public static void morning(ServerLevel level) { level.setDayTime(clock); CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** The player shuts himself in a small house for the night: he comes in after him unasked, shuts the door and reports nothing; the player goes out and he follows. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = NIGHT)
+    public static void atNightHeComesIntoTheShutHouse(GameTestHelper h) {
+        CompanionEntity companion = yard(h);
+        String before = companion.getLastTaskResult();
+        ServerPlayer player = stand(h, companion, 16, 16);
+        companion.setFollowing(true);
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    h.assertTrue(companion.getX() >= h.absolutePos(DOOR).getX() + 1, "He is still outside at " + companion.position());
+                    h.assertTrue(companion.activeWorkId() == 0 && !h.getBlockState(DOOR).getValue(DoorBlock.OPEN), "Not settled inside with the door shut");
+                })
+                .thenIdle(100)
+                .thenExecute(() -> {
+                    h.assertTrue(companion.getX() >= h.absolutePos(DOOR).getX() + 1, "He left the house again");
+                    h.assertTrue(companion.isFollowing(), "He does not follow any more");
+                    h.assertTrue(before.equals(companion.getLastTaskResult()), "He reported an order nobody gave: " + companion.getLastTaskResult());
+                    BlockPos outside = h.absolutePos(new BlockPos(5, 6, 16));
+                    player.teleportTo(outside.getX() + .5, outside.getY(), outside.getZ() + .5);
+                })
+                .thenWaitUntil(() -> h.assertTrue(companion.getX() < h.absolutePos(DOOR).getX(), "He did not follow the player out"))
+                .thenSucceed();
+    }
+
+    /** With «Понимание помещений» off he does not come in by himself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260, batch = NIGHT)
+    public static void withTheRoomSwitchOffHeStaysOutAtNight(GameTestHelper h) { staysOut(h, false); }
+
+    /** By day the player in his house is only busy there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 260)
+    public static void byDayHeDoesNotComeIntoTheHouseUnasked(GameTestHelper h) { staysOut(h, true); }
+
+    private static void staysOut(GameTestHelper h, boolean rooms) {
+        CompanionEntity companion = yard(h);
+        CompanionEvents.setRoomEntry(companion, rooms);
+        stand(h, companion, 16, 16);
+        companion.setFollowing(true);
+        h.onEachTick(() -> h.assertTrue(companion.activeWorkId() == 0, "He started to come in unasked"));
+        h.runAfterDelay(200, h::succeed);
+    }
+
+    private static ServerPlayer stand(GameTestHelper h, CompanionEntity companion, int x, int z) {
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos at = h.absolutePos(new BlockPos(x, 6, z));
+        player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        player.setInvulnerable(true);
+        return player;
     }
 
     private static boolean aboutFood(CompanionEntity companion) {
