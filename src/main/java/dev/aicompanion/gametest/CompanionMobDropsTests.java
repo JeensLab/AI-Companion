@@ -228,7 +228,7 @@ public final class CompanionMobDropsTests {
     @GameTest(template = "tall_tree", timeoutTicks = 4800)
     public static void bySpawnerHeWaitsForTheNextBlazes(GameTestHelper h) {
         ground(h);
-        spawner(h, 100, 200);
+        spawner(h, 300, 400);
         CompanionEntity c = spawn(h, 12, 16);
         c.setItem(0, new ItemStack(Items.IRON_SWORD));
         var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:blaze_rod\",\"count\":5}]");
