@@ -149,6 +149,8 @@ final class CompanionCover extends Goal {
         until = c.level().getGameTime() + RUN + HOLD;
         nextCheck = begun + 20;
         c.work.route.walk(path);
+        // Standing hidden is no walk that got stuck: the route's self-rescue does not dig or pillar him out of it (CompanionRecovery).
+        c.movementIntent(null);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "cover_run", "at", c.blockPosition().toShortString(),
                 "to", end.toShortString(), "shooter", hiding.get(0).getType().toShortString(), "shooters", hiding.size(), "health", c.getHealth());
     }
@@ -161,6 +163,7 @@ final class CompanionCover extends Goal {
     @Override public void stop() {
         c.getNavigation().stop();
         path = null;
+        for (LivingEntity from : hiding) c.waterBucket.shooters.stillOutOfReach(from, 2 * HOLD);
         hiding = List.of();
         // The time in the cover is not the order's: its deadline moves by it, as for the creeper guard.
         c.work.credit(c.level().getGameTime() - begun);

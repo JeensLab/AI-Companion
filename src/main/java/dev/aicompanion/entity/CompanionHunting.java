@@ -59,7 +59,7 @@ final class CompanionHunting {
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
         // Not towards a shooter there is no way to (CompanionCover): the walk only goes further under its fire.
-        if (w.owner.waterBucket.shooters.keptFrom(target)) w.owner.getNavigation().stop();
+        if (w.owner.waterBucket.shooters.keptFrom(target)) { w.owner.movementIntent(null); w.owner.getNavigation().stop(); }
         else if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 

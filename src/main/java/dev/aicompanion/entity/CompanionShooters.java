@@ -51,6 +51,9 @@ public final class CompanionShooters {
 
     void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, c.tickCount + ticks); }
 
+    /** The same from now, if it is still so: the wait in the cover is over, and he does not walk straight back at it. */
+    void stillOutOfReach(LivingEntity from, int ticks) { outOfReach.computeIfPresent(from, (who, till) -> c.tickCount + ticks); }
+
     /** The way to it, or an arrow of his, has been found since. */
     void inReach(LivingEntity from) { outOfReach.remove(from); }
 
