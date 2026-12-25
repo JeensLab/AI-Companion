@@ -261,14 +261,6 @@ final class CompanionBag {
         return carriedCount(id);
     }
 
-    /** Whether the item has a block of its own in the world: only such an order counts new ones from the bag. */
-    public boolean hasBlockItem(String item) {
-        if (!(c.level() instanceof ServerLevel level)) return false;
-        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
-        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return wanted != null && (!CompanionPickable.identity(level, wanted).isEmpty() || !CompanionPickable.sources(level, wanted).isEmpty());
-    }
-
     /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
     public int obtainBaseline(String item) {
         return obtainBaselines.getOrDefault(item == null ? "" : item.trim(), 0);
@@ -329,8 +321,10 @@ final class CompanionBag {
         java.util.function.Predicate<net.minecraft.world.item.Item> targetOwn = ownTargets ? own::contains : wanted -> false;
         // In the natural pass a standing block is taken only when it is a source the world grows or drops (a pumpkin, a flower,
         // clay): identity and storage blocks (a wall, a pen, rails, a house of sandstone) wait for the direct-order fallback.
+        // In the fallback only the order's own items (and what the world itself gives) may take standing blocks: a pickaxe
+        // order does not break the player's iron block for the ingots of its chain.
         java.util.function.Predicate<net.minecraft.world.item.Item> standing = ownTargets
-                ? wanted -> true
+                ? wanted -> own.contains(wanted) || !CompanionPickable.sources(serverLevel, wanted).isEmpty()
                 : wanted -> !CompanionPickable.sources(serverLevel, wanted).isEmpty();
         return CompanionObtain.plan(serverLevel, carried, bench, item, count, grows, roams, trip,
                 stack -> !c.carriedForPlayer(stack),
@@ -343,7 +337,7 @@ final class CompanionBag {
     /**
      * Whether the resources an order names are really about him: wood, loose ground and ores are looked for the way the
      * work itself finds them (not through the site check of {@code grows}, which misses trees beside a house and falling
-     * blocks the source table bans). Stone, crops and animals are left to the planner.
+     * blocks the source table bans). Crops and animals are left to the planner.
      */
     private boolean planResourcesAvailable(ServerLevel serverLevel, CompanionObtain.Plan plan, java.util.function.Predicate<net.minecraft.world.item.Item> grows) {
         for (CompanionObtain.Step step : plan.steps()) {
@@ -393,21 +387,43 @@ final class CompanionBag {
         return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), CompanionGround.SOIL::matches, c::leashAllows) != null;
     }
 
-    /** Natural stone the mine can come at: an exposed stone face that is safe to dig and not a block of the player's build. */
-    private boolean stoneAvailable(ServerLevel level) {
+    /** How many scan batches the last {@link #stoneAvailable} asked for (the search stops at the first face). */
+    int lastStoneScanBatches;
+
+    /**
+     * Natural stone the mine can come at. First the shallow stair the quarry looks for (twelve blocks down); then the mine's
+     * own stone search a batch of sections at a time, stopping at the first face the gathering itself would accept — the
+     * same rule as gather_stone, no own depth floor: stone six blocks below a sand base is stone he descends to.
+     */
+    boolean stoneAvailable(ServerLevel level) {
+        lastStoneScanBatches = 0;
+        if (CompanionQuarry.find(c, 1) != null) return true;
         CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c));
-        while (!search.scan(level)) { }
-        for (BlockPos pos : search.results()) {
-            // A face well below his own floor is no stone the walk about him sees: the stair down is the quarry's, not this search.
-            if (pos.getY() < c.blockPosition().getY() - 3) continue;
-            if (!c.leashAllows(pos) || !CompanionQuarry.safeCell(level, pos)) continue;
-            if (CompanionLighting.supportsLight(level, pos) || CompanionLava.at(level, pos)) continue;
-            if (!c.isInWater() && CompanionLava.floods(level, pos, List.of())) continue;
-            if (level.getBlockEntity(pos.above()) != null || level.getBlockState(pos.above()).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) continue;
-            if (CompanionBuildings.nearCrafted(level, pos)) continue;
-            return true;
+        while (true) {
+            boolean done = search.scan(level);
+            lastStoneScanBatches++;
+            for (BlockPos pos : search.results()) if (stoneUsable(level, pos)) return true;
+            if (done) return false;
         }
-        return CompanionQuarry.find(c, 1) != null;
+    }
+
+    /** A stone face the gather accepts: safe to dig, exposed (the search's own rule), not the player's build. */
+    private boolean stoneUsable(ServerLevel level, BlockPos pos) {
+        if (!CompanionWork.isStone(level.getBlockState(pos)) || !c.leashAllows(pos) || !c.work.foundation.allowsDig(level, pos)) return false;
+        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || CompanionLava.at(level, pos)) return false;
+        if (!c.isInWater() && CompanionLava.floods(level, pos, List.of())) return false;
+        for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+            BlockPos neighbor = pos.relative(direction);
+            if (!level.hasChunkAt(neighbor) || CompanionLava.at(level, neighbor)) return false;
+        }
+        if (CompanionLighting.supportsLight(level, pos) || CompanionQuarry.mineFloor(c, pos)) return false;
+        BlockPos above = pos.above();
+        if (level.getBlockEntity(above) != null || level.getBlockState(above).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) return false;
+        if (CompanionBuildings.nearCrafted(level, pos)) return false;
+        return level.getEntities((net.minecraft.world.entity.Entity) null,
+                new net.minecraft.world.phys.AABB(pos).move(0, 1, 0).inflate(0, 0.1D, 0),
+                e -> e.isAlive() && ((e instanceof net.minecraft.world.entity.LivingEntity && e != c)
+                        || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
     }
 
     private static net.minecraft.world.item.Item itemOf(String id) {

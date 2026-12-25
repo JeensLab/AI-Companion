@@ -79,6 +79,8 @@ public final class CompanionPlanRunner {
         }
         /** The same for an order that counts only what it brings; a nested obtain is no such order. */
         default CompletableFuture<Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action); }
+        /** {@code ownBuilds}: this is a direct player's order, so its own blocks may serve as the last resort. */
+        default CompletableFuture<Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) { return expand(action, newOnly); }
         /** A new obtain_item begins: the bag as it is now is not part of what this order brings. */
         default CompletableFuture<Void> beginObtain(PlannedAction action) { return CompletableFuture.completedFuture(null); }
         /** The same, with whether this order counts only what it brings (a craft turned into «get» counts the bag it has). */
@@ -220,13 +222,19 @@ public final class CompanionPlanRunner {
             boolean first = run.obtain == null;
             boolean continuing = first && run.lastObtain != null && run.lastObtain.item() != null
                     && run.lastObtain.item().equals(action.item()) && action.count() > run.lastObtain.count();
-            boolean requested = continuing ? !run.obtainTotal
+            // «Принеси N стрел» (obtain_item + give_items того же предмета): the bag he already has answers, as before;
+            // «добудь ещё» without the hand-over counts only what it brings. The own-block fallback stays for direct orders.
+            boolean givesNext = index + 1 < run.plan.size() && "give_items".equals(run.plan.get(index + 1).type())
+                    && action.item() != null && action.item().equals(run.plan.get(index + 1).item());
+            boolean directOrder = run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains();
+            boolean requested = givesNext ? false
+                    : continuing ? !run.obtainTotal
                     : first ? run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains()
                     : !run.obtainTotal;
             boolean resumed = first && (action.interrupted() || continuing);
             return port.beginObtain(action, requested, resumed).thenCompose(newOnly -> {
                 if (first) { run.obtainTotal = !newOnly; run.obtainTotalPending = false; run.obtainBag = null; }
-                return port.expand(action, newOnly).thenCompose(expansion -> {
+                return port.expand(action, newOnly, directOrder).thenCompose(expansion -> {
             CompanionDiagnostics.event(port.trace(), "obtain_planned", "step", number, "action", action, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) {
                 run.obtain = action; run.obtainEnd = index + 1;
@@ -574,7 +582,8 @@ public final class CompanionPlanRunner {
         run.before = null;
         PlannedAction obtain = run.obtain;
         String item = obtain.item();
-        return port.expand(obtain, !run.obtainTotal).thenCompose(expansion -> port.carried(item).thenCompose(have -> {
+        boolean directOrder = run.craftRequested == null && !run.obtainTotalPending && !port.wholeBagObtains();
+        return port.expand(obtain, !run.obtainTotal, directOrder).thenCompose(expansion -> port.carried(item).thenCompose(have -> {
             CompanionDiagnostics.event(port.trace(), "obtain_replanned", "step", index + 1, "action", obtain, "steps", expansion.steps(), "refusal", expansion.refusal());
             if (expansion.refusal() != null) return giveUpObtain(run, index, expansion.refusal());
             // The same steps as before the one that just ran and nothing more in the bag: it gained nothing, success or not. One such step

@@ -63,7 +63,7 @@ public final class CompanionArrowsOnRequestTests {
         });
     }
 
-    /** Handed over from under his own bow (a direct order counts only new arrows): sixteen new arrows are made and given, and the ten he already had stay for the bow. */
+    /** Handed over from under his own bow (the step gives what the order names: the bag he already has counts): the gift is made up to what was asked, and he says how few are left for the bow. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void givingArrowsFromUnderHisBowSaysHowManyAreLeft(GameTestHelper h) {
         ground(h);
@@ -78,8 +78,23 @@ public final class CompanionArrowsOnRequestTests {
         ServerPlayer owner = owner(h, c);
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
-            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && count(c, Items.ARROW) == 10
-                    && future.join().report().contains("Для лука у меня осталось стрел: 10."), "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && count(c, Items.ARROW) == 2
+                    && future.join().report().contains("Для лука у меня осталось стрел: 2."), "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 3 хлеба» with ten in the bag: the hand-over takes three from the bag, not three new loaves (review 2). */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void threeBreadFromTheBagAreHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.BREAD, 10));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:bread\",\"count\":3},{\"action\":\"give_items\",\"item\":\"minecraft:bread\",\"count\":3}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.BREAD) == 3 && count(c, Items.BREAD) == 7,
+                    "At the player " + atPlayer(h, owner, Items.BREAD) + ", his " + count(c, Items.BREAD) + ": " + future.join().report());
         });
     }
 

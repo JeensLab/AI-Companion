@@ -849,6 +849,64 @@ public final class CompanionObtainTests {
         });
     }
 
+    /** Review 2 (1): stone six blocks below a sand base, with a stair down to it, is mined before the player's wall. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void stoneSixBlocksBelowASandBaseIsMinedBeforeTheWall(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {
+            boolean border = x == 0 || x == 31 || z == 0 || z == 31;
+            for (int y = 0; y <= GROUND + 6; y++) {
+                if (y == 0) h.setBlock(new BlockPos(x, y, z), border ? Blocks.BEDROCK : Blocks.STONE);
+                else if (y <= GROUND) h.setBlock(new BlockPos(x, y, z), border ? Blocks.BEDROCK : y == GROUND ? Blocks.SAND : Blocks.SANDSTONE);
+                else if (border) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+            }
+        }
+        coverOutside(h);
+        for (int x = 9; x <= 11; x++) for (int z = 18; z <= 21; z++) for (int y = GROUND + 1 - (z - 17); y <= GROUND + 6; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 8; x <= 14; x++) for (int z = 22; z <= 28; z++) for (int y = 1; y <= GROUND + 6; y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        List<BlockPos> wall = new java.util.ArrayList<>();
+        for (int x = 8; x <= 22; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++) {
+            BlockPos cell = new BlockPos(x, y, 30);
+            placedByPlayer(h, companion, cell, Blocks.COBBLESTONE);
+            wall.add(cell);
+        }
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":16}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 16, "Not sixteen cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
+            for (BlockPos cell : wall) h.assertBlockPresent(Blocks.COBBLESTONE, cell);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
+    /** Review 2 (4): the fallback breaks only the order's own items: an iron pickaxe leaves the player's iron blocks whole. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void ironPickaxeOrderLeavesThePlayersIronBlocksAlone(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(1, new ItemStack(Items.STICK, 2));
+        companion.setItem(2, new ItemStack(Items.CRAFTING_TABLE, 1));
+        List<BlockPos> blocks = new java.util.ArrayList<>();
+        for (int i = 0; i < 9; i++) {
+            BlockPos cell = new BlockPos(8 + i, GROUND + 1, 22);
+            placedByPlayer(h, companion, cell, Blocks.IRON_BLOCK);
+            blocks.add(cell);
+        }
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:iron_pickaxe\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.IRON_PICKAXE) == 0, "A pickaxe was made without ore: " + report);
+            for (BlockPos cell : blocks) h.assertBlockPresent(Blocks.IRON_BLOCK, cell);
+            h.assertTrue(report.toLowerCase(java.util.Locale.ROOT).contains("руд"), "No word about the ore: " + report);
+        });
+    }
+
     private static int indexOf(CompanionObtain.Plan plan, String type, String item) {
         for (int i = 0; i < plan.steps().size(); i++) if (plan.steps().get(i).type().equals(type) && plan.steps().get(i).item().equals(item)) return i;
         return -1;
@@ -883,6 +941,16 @@ public final class CompanionObtainTests {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             if (y <= GROUND) h.setBlock(new BlockPos(x, y, z), y == 0 || border ? Blocks.BEDROCK : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.DIRT);
             else if (border) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        }
+        coverOutside(h);
+    }
+
+    /** The GameTest world's own stone lies a block under the arena floor: cover it, or a search about him sees stone no way reaches. */
+    private static void coverOutside(GameTestHelper h) {
+        for (int x = -18; x <= 50; x++) for (int z = -18; z <= 50; z++) {
+            if (x >= 0 && x < 32 && z >= 0 && z < 32) continue;
+            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, -1, z), Blocks.BEDROCK);
         }
     }
 
