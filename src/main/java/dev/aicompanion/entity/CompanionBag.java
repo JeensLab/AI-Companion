@@ -151,12 +151,17 @@ final class CompanionBag {
                 remaining.shrink(moved);
             }
         }
-        refreshInventorySummary();
+        // Nothing went in (a stack at his feet the full bag has no room for is offered every tick): the summaries stand.
+        if (remaining.getCount() != stack.getCount()) refreshInventorySummary();
         stack.setCount(remaining.getCount());
         return remaining.isEmpty();
     }
 
+    /** Summaries built so far: counted for the GameTest of a full bag's tick, read by nothing else. */
+    static int summaries;
+
     void refreshInventorySummary() {
+        summaries++;
         c.getEntityData().set(CompanionEntity.DATA_INVENTORY_SUMMARY, buildInventorySummary());
         java.util.Map<String, Integer> items = new java.util.LinkedHashMap<>();
         for (ItemStack stack : c.companionInventory) {
@@ -213,8 +218,8 @@ final class CompanionBag {
         return fallen;
     }
 
-    /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) {
+    /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). Barren: the ores it looked for in vain. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
         return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
@@ -224,7 +229,7 @@ final class CompanionBag {
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
                 stack -> !c.carriedForPlayer(stack),
-                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted));
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted), barren);
     }
     /** The end of obtain_item: success only by the bag, never by the plan. */
     public CompanionActionResult carriedCheck(String item, int count) {

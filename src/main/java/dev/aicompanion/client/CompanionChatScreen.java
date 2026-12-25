@@ -34,6 +34,7 @@ public final class CompanionChatScreen extends Screen {
     private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
+    private CompanionChatRows rows;
     private static DiscussedDeaths discussedDeaths;
     private static long deathConversationTurn;
     private EditBox input;
@@ -49,6 +50,7 @@ public final class CompanionChatScreen extends Screen {
 
     @Override
     protected void init() {
+        rows = new CompanionChatRows(); // a resize or reloaded resources (another font) wraps it anew
         int panelWidth = Math.min(420, this.width - 32);
         int left = (this.width - panelWidth) / 2;
         int inputY = this.height - 42;
@@ -94,6 +96,8 @@ public final class CompanionChatScreen extends Screen {
         // A message typed while the last answer is still coming used to vanish silently (review 22.10, М8). It is queued,
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
+        var stop = CompanionAfterStop.split(text, companionName());
+        if (stop != null) { stopThenOrder(stop, trace, sampleInHand(), aimedBlock(), CompanionActionExecutor.askedNow()); return; }
         // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
         boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
         if (!answer && trySampleCraftReply(text, trace, pendingSampleCraft())) return;
@@ -132,11 +136,12 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> Minecraft.getInstance().execute(() -> {
             CompanionThinking.answered();
-            if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
+            // Called off by a newer order: whatever came of it, a failure too, is no longer news to him.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) dropThinkingLine();
+            else if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 dropThinkingLine();
             } else if (error == null) {
-                if (answerDropped(sent, promised, text, trace)) { dropThinkingLine(); return; }
                 if (runDeathModelAction(reply, trace, deathTurn)) {
                     dropThinkingLine();
                     return;
@@ -172,7 +177,7 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A plan the codec rejected must not dead-end for a «подбери» phrase: the ground is taken locally instead.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) {
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) {
                     dropThinkingLine();
                     return;
                 }
@@ -509,7 +514,7 @@ public final class CompanionChatScreen extends Screen {
             if (answerDropped(sent, promised, text, trace)) return;
             PlannedAction action = error == null ? CompanionPickUpCommands.chosen(ask, drops, answer) : null;
             if (action == null) {
-                String line = "Не понял, что подобрать: «" + ask.noun() + "». Лежит рядом: " + lying(drops) + ".";
+                String line = "Не понял, что подобрать: «" + ask.noun() + "». Лежит рядом: " + CompanionPickUpCommands.lying(drops) + ".";
                 OpenRouterClient.recordLocalExchange(text, line);
                 addVoiceReply(line, trace, "local_pickup_meaning");
                 return;
@@ -526,16 +531,6 @@ public final class CompanionChatScreen extends Screen {
         var found = minecraft.level.getEntitiesOfClass(CompanionEntity.class, minecraft.player.getBoundingBox().inflate(128.0D),
                 entity -> minecraft.player.getUUID().equals(entity.getOwnerId()));
         return found.isEmpty() ? null : found.getFirst();
-    }
-
-    /** «Курица (2), Гнилая плоть (1)»: what lies here, in the names the game shows the player. */
-    private static String lying(List<CompanionPickUp.Drop> drops) {
-        StringBuilder line = new StringBuilder();
-        for (CompanionPickUp.Drop drop : drops) {
-            if (line.length() > 0) line.append(", ");
-            line.append(drop.name()).append(" (").append(drop.count()).append(')');
-        }
-        return line.toString();
     }
 
     /** The model's plan for a «подбери» phrase was rejected: the pickup is taken locally, with its own honest answer. */
@@ -604,7 +599,9 @@ public final class CompanionChatScreen extends Screen {
                     current.gui.setOverlayMessage(Component.literal("Предложение уже сменилось или истекло."), false);
                     return;
                 }
-                sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
+                var stop = CompanionAfterStop.split(text, companionName());
+                if (stop != null) stopThenOrder(stop, trace, sample, aimed, askedAt);
+                else sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
             }
         }));
     }
@@ -678,6 +675,12 @@ public final class CompanionChatScreen extends Screen {
         return true;
     }
 
+    /** «Стоп. А теперь добудь камень»: he stops as at the bare word, and once he has, the order goes on as the next phrase; its line is in the chat already. */
+    private static void stopThenOrder(CompanionAfterStop.Said said, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
+        sendVoiceMessage(said.stop(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths);
+        CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
+    }
+
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
                                          PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
@@ -725,6 +728,8 @@ public final class CompanionChatScreen extends Screen {
         long sessionGeneration = OpenRouterClient.generation();
         OpenRouterClient.send(text, context, trace).whenComplete((reply, error) -> minecraft.execute(() -> {
             CompanionThinking.answered();
+            // As for a typed message: called off by a newer order, a failure of it is no news either.
+            if (OpenRouterClient.generation() == sessionGeneration && answerDropped(sent, promised, text, trace)) return;
             if (OpenRouterClient.sessionEnded(error, sessionGeneration)) {
                 CompanionDiagnostics.event(trace, "reply_discarded", "reason", "session_changed");
                 return;
@@ -733,13 +738,12 @@ public final class CompanionChatScreen extends Screen {
                 CompanionDiagnostics.failure(trace, "voice_chat_response", error);
                 Throwable cause = error.getCause() == null ? error : error.getCause();
                 // A rejected plan for a «подбери» phrase is taken from the ground locally, not left as a red error.
-                if (CompanionPlanCodec.rejected(error) && (answerDropped(sent, promised, text, trace) || pickupFallback(text, trace))) return;
+                if (CompanionPlanCodec.rejected(error) && pickupFallback(text, trace)) return;
                 Component message = Component.literal("Не удалось получить ответ: " + cause.getMessage()).withStyle(ChatFormatting.RED);
                 appendHistory(message);
                 minecraft.gui.getChat().addMessage(message);
                 return;
             }
-            if (answerDropped(sent, promised, text, trace)) return;
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
             String replyText = modelText(reply);
@@ -1079,6 +1083,7 @@ public final class CompanionChatScreen extends Screen {
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
         CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
+        CompanionAbilities.findsBuildings(OpenRouterConfig.FIND_BUILDINGS.get());
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),
                 OpenRouterConfig.PET_HORSE.get(), OpenRouterConfig.BOAT_CROSSING.get(), CompanionActivityClient.enabled(), OpenRouterConfig.ROOM_ENTRY.get(),
@@ -1180,10 +1185,7 @@ public final class CompanionChatScreen extends Screen {
         graphics.drawCenteredString(font, title, this.width / 2, 14, 0xFFFFFF);
 
         int y = bottom - 8;
-        List<FormattedCharSequence> wrappedLines = new ArrayList<>();
-        for (Component line : conversation) {
-            wrappedLines.addAll(font.split(line, panelWidth));
-        }
+        List<FormattedCharSequence> wrappedLines = rows.of(conversation, panelWidth, font::split);
         int visibleRows = Math.max(1, (bottom - top - 8) / font.lineHeight);
         int end = Math.max(0, wrappedLines.size() - scrollOffset);
         int start = Math.max(0, end - visibleRows);
@@ -1197,7 +1199,7 @@ public final class CompanionChatScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int wrappedRows = conversation.stream().mapToInt(line -> font.split(line, Math.min(420, width - 32)).size()).sum();
+        int wrappedRows = rows.of(conversation, Math.min(420, width - 32), font::split).size();
         int visibleRows = Math.max(1, (height - 122) / font.lineHeight);
         int maximum = Math.max(0, wrappedRows - visibleRows);
         scrollOffset = Math.max(0, Math.min(maximum, scrollOffset + (int) Math.signum(scrollY) * 3));

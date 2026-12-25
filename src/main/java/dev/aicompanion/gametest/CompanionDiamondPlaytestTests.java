@@ -46,15 +46,22 @@ public final class CompanionDiamondPlaytestTests {
 
     /** The diamonds are the player's: with a find_diamonds goal outstanding, three diamonds and iron in the bag do not become a pickaxe at a bench. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void diamondsOfAnActiveGoalAreNotMadeIntoAPickaxe(GameTestHelper h) {
+    public static void diamondsOfAnActiveGoalAreNotMadeIntoAPickaxe(GameTestHelper h) { diamondsStayDiamonds(h, false); }
+
+    /** The goal put aside («отложи цель») is still a promise: its diamonds stay the player's too. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void diamondsOfAGoalPutAsideAreNotMadeIntoAPickaxe(GameTestHelper h) { diamondsStayDiamonds(h, true); }
+
+    private static void diamondsStayDiamonds(GameTestHelper h, boolean putAside) {
         var r = CompanionDiamondGoalTests.rig(h, true, new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.IRON_INGOT, 3), new ItemStack(Items.STICK, 8));
         CompanionEntity c = r.c();
         h.setBlock(new BlockPos(CENTER + 1, GROUND + 1, CENTER), Blocks.CRAFTING_TABLE);
         h.setBlock(new BlockPos(CENTER + 3, GROUND + 1, CENTER), Blocks.COAL_ORE);
         CompanionDiamondGoalTests.start(h, r, 5);
+        var goal = CompanionAgenda.goal(h.getLevel().getServer(), r.p().getUUID());
+        if (putAside) h.assertTrue(dev.aicompanion.entity.CompanionEvents.executeAction(r.p(), "goal_defer", "", 1).success(), "The goal was not put aside: " + goal.state());
         var order = dev.aicompanion.entity.CompanionEvents.executeAction(r.p(), "mine_ore", "coal", 1);
         h.assertTrue(order.status() == CompanionActionResult.Status.ACCEPTED, "Coal order not accepted: " + order.message());
-        var goal = CompanionAgenda.goal(h.getLevel().getServer(), r.p().getUUID());
         h.assertTrue(goal != null && goal.state().outstanding(), "The goal is not outstanding");
         h.onEachTick(() -> h.assertTrue(CompanionDiamondGoalTests.count(c, Items.DIAMOND_PICKAXE) == 0, "Diamonds went into a pickaxe: " + c.getStoredItemsSummary()));
         h.runAfterDelay(WATCH, () -> {
