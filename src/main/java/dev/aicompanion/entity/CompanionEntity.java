@@ -144,6 +144,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCombat combat = new CompanionCombat(this);
     final CompanionArchery archery = new CompanionArchery(this);
     final CompanionEndCrystals endCrystals = new CompanionEndCrystals(this);
+    final CompanionStuckArrows stuckArrows = new CompanionStuckArrows(this);
     final CompanionPortals portals = new CompanionPortals(this); final CompanionFirstThrough firstThrough = new CompanionFirstThrough(this);
     /** The errand into the Nether: its record, and the crossing that keeps the work that walked in (CompanionErrand). */
     final CompanionErrand errand = new CompanionErrand(this);
@@ -457,6 +458,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
         this.goalSelector.addGoal(2, new CompanionEntityGoals.PickupLootGoal(this));
         this.goalSelector.addGoal(3, new CompanionEndCrystals.CrystalGoal(this));
+        this.goalSelector.addGoal(3, new CompanionStuckArrows.PickUpGoal(this));
         this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this)); this.goalSelector.addGoal(3, new CompanionFirstThrough.HoldGoal(this));
         this.goalSelector.addGoal(3, new CompanionGatherGoals.GatherLogsGoal(this));
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
