@@ -90,7 +90,7 @@ public final class CompanionActivityClient {
         ClientLevel level = offeredWorld;
         offered = null;
         offeredWorld = null;
-        var answer = session.answer(text, client.level.getGameTime());
+        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime());
         if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;
         var speaker = CompanionVoiceAudio.speaker();
         if (client.level != level || speaker == null || !speaker.getUUID().equals(offer.companion())

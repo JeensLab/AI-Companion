@@ -778,7 +778,7 @@ public final class CompanionDialogue {
         var hunt = HUNTED.matcher(last);
         boolean hunted = hunt.find();
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type())) && (hunted || last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED))) {
-            String why = last.contains("детёныш") ? "остальные — детёныши"
+            String why = last.contains(dev.aicompanion.entity.CompanionGame.PENNED) ? "остальные в загоне. Открой калитку, если их можно брать" : last.contains("детёныш") ? "остальные — детёныши"
                     : last.contains("чьи-то") ? "остальные чьи-то, с именем или на поводке" : last.contains("не нашёл пути") ? "до остальных не добраться" : "больше рядом не нашёл";
             return hunted ? "Добыл только " + hunt.group(1) + " — " + why + "." : "Никого не добыл — " + why + ".";
         }
