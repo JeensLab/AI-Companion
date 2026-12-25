@@ -287,10 +287,13 @@ final class CompanionLava {
         Level level = c.level();
         int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none;
         boolean open = false;
-        for (int x = net.minecraft.util.Mth.floor(box.minX); x <= net.minecraft.util.Mth.floor(box.maxX); x++)
-            columns: for (int z = net.minecraft.util.Mth.floor(box.minZ); z <= net.minecraft.util.Mth.floor(box.maxZ); z++) {
+        int west = net.minecraft.util.Mth.floor(box.minX), east = net.minecraft.util.Mth.floor(box.maxX);
+        int north = net.minecraft.util.Mth.floor(box.minZ), south = net.minecraft.util.Mth.floor(box.maxZ);
+        // Lava at his feet first, under any part of him: a floor found under another part must not answer before it is seen.
+        for (BlockPos pos : BlockPos.betweenClosed(west, feet + 1, north, east, feet + 1, south)) if (at(level, pos)) return true;
+        for (int x = west; x <= east; x++)
+            columns: for (int z = north; z <= south; z++) {
                 BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos(x, feet + 1, z);
-                if (at(level, pos)) return true;
                 if (!level.getBlockState(pos).getCollisionShape(level, pos).isEmpty()) {
                     if (rises && level.getBlockState(pos.setY(feet + 2)).getCollisionShape(level, pos).isEmpty()) return false;
                     continue; // a wall he is pressed against is no floor

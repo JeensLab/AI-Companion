@@ -247,6 +247,32 @@ public final class CompanionFortressTests {
         h.succeed();
     }
 
+    /** Lava at the level of his feet and lava below the ledge hold him whichever side it is on, in whatever order the cells are looked at. */
+    @GameTest(template = "tall_tree", skyAccess = true)
+    public static void lavaHoldsHimOnEverySide(GameTestHelper h) {
+        box(h, 4, 1, 4, 16, 14, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(10, 9, 10), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, 10, 10);
+        c.setNoAi(true);
+        BlockPos at = h.absolutePos(new BlockPos(10, 10, 10));
+        c.setPos(at.getX() + .5, at.getY(), at.getZ() + .5);
+        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos beside = new BlockPos(10, 9, 10).relative(side);
+            h.setBlock(beside, Blocks.STONE);
+            h.setBlock(beside.above(), Blocks.LAVA);
+            Vec3 into = new Vec3(side.getStepX() * .5, 0, side.getStepZ() * .5);
+            h.assertTrue(!CompanionLava.heldAtEdge(c, into).equals(into), "Walked into lava at his feet to the " + side);
+            h.setBlock(beside.above(), Blocks.AIR);
+            h.setBlock(beside, Blocks.AIR);
+            h.setBlock(beside.below(), Blocks.LAVA);
+            Vec3 off = new Vec3(side.getStepX(), 0, side.getStepZ());
+            h.assertTrue(!CompanionLava.heldAtEdge(c, off).equals(off), "Walked off over lava below to the " + side);
+            h.setBlock(beside.below(), Blocks.AIR);
+        }
+        c.discard();
+        h.succeed();
+    }
+
     /** The ground where the next points lie is still loading: he stands and waits for it, not off to a side and not «no way». */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
     public static void heWaitsForTheGroundAheadAndDoesNotGoAside(GameTestHelper h) {
