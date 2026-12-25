@@ -514,7 +514,8 @@ final class CompanionExpeditionClimb {
             case STUCK -> { return cutOut(); }
             case NO_BLOCK -> {
                 if (stone.tickAround(level, w.owner.blockPosition()) || CompanionSeal.available(w.owner) > 0) return Result.WORKING;
-                return finish(" Подняться не вышло: в пути наверх нет пола, а блоков, чтобы его настелить, нет, остался где стою.");
+                // The rock of a staircase of his own is its floor, and gives the blocks for the rest of the way: only without a pickaxe is the want of them the end.
+                return rockTool() ? cutOut() : finish(" Подняться не вышло: в пути наверх нет пола, а блоков, чтобы его настелить, нет, остался где стою.");
             }
             case DONE -> { }
         }

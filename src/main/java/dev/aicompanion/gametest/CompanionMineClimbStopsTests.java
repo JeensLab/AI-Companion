@@ -167,10 +167,19 @@ public final class CompanionMineClimbStopsTests {
         climbAboveAGap(h, (c, stairs) -> airUnder(h, stairs), true, true, c -> { });
     }
 
-    /** The same gap with no block to lay: the climb ends once, said as it is, and he stays where he is. */
+    /** The same gap with no block to lay and no pickaxe to cut a way round it: the climb ends once, said as it is, and he stays where he is. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
     public static void endsTheClimbOnceWhenAGapOfAirHasNoBlockToBridgeIt(GameTestHelper h) {
-        climbAboveAGap(h, (c, stairs) -> airUnder(h, stairs), false, true, c -> { });
+        climbAboveAGap(h, (c, stairs) -> {
+            c.setItem(1, ItemStack.EMPTY);
+            airUnder(h, stairs);
+        }, false, false, true, c -> h.assertTrue(c.getLastTaskResult().contains("в пути наверх нет пола"), "He does not say what the way up wants | " + report(c)));
+    }
+
+    /** With the iron pickaxe in the bag the want of blocks is no end (ticket 187): he cuts his way round the gap through the rock beside it. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void cutsHisWayRoundAGapOfAirWithNoBlockToBridgeIt(GameTestHelper h) {
+        climbAboveAGap(h, (c, stairs) -> airUnder(h, stairs), false, true, true, c -> { });
     }
 
     /**
@@ -201,6 +210,11 @@ public final class CompanionMineClimbStopsTests {
      * changes the stairs and the bag between. With blocks he ends on the surface and {@code check} holds; with none the climb ends where he stands.
      */
     private static void climbAboveAGap(GameTestHelper h, BiConsumer<CompanionEntity, List<BlockPos>> twist, boolean hasBlocks, boolean cutRecord, java.util.function.Consumer<CompanionEntity> check) {
+        climbAboveAGap(h, twist, hasBlocks, hasBlocks, cutRecord, check);
+    }
+
+    /** As above; {@code out}: he gets out, blocks or not. */
+    private static void climbAboveAGap(GameTestHelper h, BiConsumer<CompanionEntity, List<BlockPos>> twist, boolean hasBlocks, boolean out, boolean cutRecord, java.util.function.Consumer<CompanionEntity> check) {
         mountain(h, true);
         CompanionEntity c = rig(h);
         c.setFollowing(false);
@@ -227,7 +241,7 @@ public final class CompanionMineClimbStopsTests {
                 id[0] = start(h, c, 1);
             }
             CompanionActionResult result = ended(h, c, id[0]);
-            if (hasBlocks) h.assertTrue(heightWhenEnded[0] >= surface, "He said «" + result.message() + "» at height " + heightWhenEnded[0] + ", below the surface at " + surface + " | " + report(c));
+            if (out) h.assertTrue(heightWhenEnded[0] >= surface, "He said «" + result.message() + "» at height " + heightWhenEnded[0] + ", below the surface at " + surface + " | " + report(c));
             else h.assertTrue(!result.success() && heightWhenEnded[0] < surface, "He did not end the climb at the gap: " + result.message() + " at height " + heightWhenEnded[0] + " | " + report(c));
             check.accept(c);
         });
