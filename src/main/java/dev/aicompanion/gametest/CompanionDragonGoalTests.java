@@ -19,6 +19,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -146,6 +147,9 @@ public final class CompanionDragonGoalTests {
                 fortress(nether, base);
                 step[0] = 1;
             }
+            // A blaze drops a rod every other time: six in a row left none in one copy of sixteen, so the fallen are replaced till he has it.
+            if (step[0] == 1 && h.getTick() % 40 == 0 && s.count(Items.ENDER_EYE) == 0 && s.count(Items.BLAZE_ROD) < 6
+                    && nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).size() < 3) blaze(nether, base, (int) (h.getTick() / 40 % 6));
         });
         h.succeedWhen(() -> {
             h.assertTrue(step[0] == 1, "Never at the fortress step: " + (made[0] == null ? "not loaded" : made[0].told()));
