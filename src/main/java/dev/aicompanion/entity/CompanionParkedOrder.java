@@ -401,9 +401,11 @@ final class CompanionParkedOrder {
     void save(CompoundTag tag) {
         tag.putBoolean("UrgentOrder", enabled);
         // A dig put aside with a plan goes with the plan, which is not saved: after a reload it must not come back on its own.
-        if (parked == null || forPlan) return;
-        int left = Math.min(leftOf(parked), MAX_REMAINING);
-        if (left < 1 && !parked.all()) return;
+        boolean way = parked != null && parked.action().equals(WAY);
+        // The way he leads is saved though it waits for «продолжай» as a plan's rest does: a world loaded anew must not lose it.
+        if (parked == null || forPlan && !way) return;
+        int left = way ? parked.remaining() : Math.min(leftOf(parked), MAX_REMAINING);
+        if (left < 1 && !parked.all() && !way) return;
         tag.putString("ParkedAction", parked.action());
         tag.putBoolean("ParkedWaits", waits);
         tag.putString("ParkedItem", parked.item());
@@ -426,8 +428,10 @@ final class CompanionParkedOrder {
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");
         boolean all = count == PlannedAction.ALL_CARRIED && tag.contains("ParkedCount") && action.equals("mine_ore");
-        boolean known = ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING)
+        boolean way = action.equals(WAY) && !item.isEmpty() && count >= 0;
+        boolean known = way || ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING)
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
+        forPlan = way;
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();
         if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),

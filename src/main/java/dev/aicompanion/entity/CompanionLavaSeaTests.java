@@ -94,6 +94,37 @@ public final class CompanionLavaSeaTests {
                 }).thenWaitUntil(() -> { arrived(h, c, id[0]); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
     }
 
+    /** The world loaded anew in the middle of the bridge, the way put aside: he is where he was, and «продолжай» takes him on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void theWorldLoadedAnewOnTheBridgeHeGoesOnWhenTold(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        lead(h, c);
+        CompanionEntity[] again = {null};
+        long[] id = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 9, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> {
+                    var player = owner(h, c);
+                    CompanionEvents.executeAction(player, "wait", "", 0);
+                    var saved = c.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+                    var sites = c.work.course.sites.arena;
+                    c.discard();
+                    again[0] = AICompanionMod.COMPANION.get().create(h.getLevel());
+                    again[0].load(saved);
+                    h.getLevel().addFreshEntity(again[0]);
+                    again[0].work.course.sites.arena = sites;
+                    CompanionEvents.getOwnedCompanion(player);
+                    h.onEachTick(() -> {
+                        h.assertTrue(again[0].isAlive() && !again[0].isInLava() && !again[0].isOnFire(), "Burns after the load");
+                        player.teleportTo(again[0].getX() - 2, again[0].getY(), again[0].getZ());
+                    });
+                }).thenExecuteAfter(40, () -> {
+                    var on = CompanionEvents.executeAction(owner(h, again[0]), "goal_resume", "", 0);
+                    h.assertTrue(on.success() && again[0].isWorking(), "Did not go on: " + on.message());
+                    id[0] = again[0].activeWorkId();
+                }).thenWaitUntil(() -> { arrived(h, again[0], id[0]); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
+    }
+
     /** A ghast over the sea: off the bridge, back to the shore; the sky clear again, on over the bridge. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
     public static void aGhastDrivesHimOffTheBridgeTillItIsGone(GameTestHelper h) {
@@ -183,7 +214,7 @@ public final class CompanionLavaSeaTests {
         ServerPlayer player = owner(h, c);
         var accepted = CompanionEvents.executeAction(player, "walk_heading", "fortress", 0);
         h.assertTrue(accepted.success(), "Not accepted: " + accepted.message());
-        h.onEachTick(() -> player.teleportTo(c.getX() - 2, c.getY(), c.getZ()));
+        h.onEachTick(() -> { if (!c.isRemoved()) player.teleportTo(c.getX() - 2, c.getY(), c.getZ()); });
         return c.activeWorkId();
     }
 
