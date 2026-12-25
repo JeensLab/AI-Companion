@@ -61,19 +61,19 @@ final class CompanionHunting {
         if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 
-    /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
+    /** Badly hurt on hunt_mobs or hunt_drop he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
     private static final float RETREAT_BELOW = 10, FIGHT_AGAIN = 16;
     /** Out of the fight to eat: no goal may hand him a target meanwhile (CompanionEntity.setTarget). Cleared when a hunt begins. */
     boolean retreating;
 
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
-    boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+    boolean retreats() { return w.job == CompanionWork.Job.HUNT && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
 
     /**
      * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
      * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
      */
-    private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
+    boolean retreat(ServerLevel level, List<? extends net.minecraft.world.entity.Mob> remaining) {
         var c = w.owner;
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
         if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
