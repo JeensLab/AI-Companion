@@ -323,11 +323,126 @@ public final class CompanionWholePhraseTests {
                 "забудь метку дачу", "удали метку дача");
         routes(h, dacha, "companion place forget колодец", "забудь этот колодец", "забудь наш колодец");
         routes(h, dacha, "companion place forget дачу и колодец", "забудь дачу и колодец");
-        h.assertTrue(CompanionPlaceSpeech.parse("забудь второй остров", "Олег", List.of("остров", "второй остров"), true).kind()
+        h.assertTrue(CompanionPlaceSpeech.parse("забудь метку колодца", "Олег", List.of("колодец", "колодцы"), true).kind()
                 == CompanionPlaceSpeech.Kind.AMBIGUOUS, "Two markers fit one place: the question is gone");
         // An unknown name, and a saved one with more beside it: a question, and the marker stays.
         for (String said : List.of("забудь озеро", "забудь дом", "забудь наш дом", "забудь дачу достроим завтра", "забудь старую дачу"))
             h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, dacha, true)), "No question for: " + said);
+        h.succeed();
+    }
+
+    /** «Иди к руинам» was answered «Не знаю метки «руинам». Известные метки: «руины»»: a name is known in any of its case forms. */
+    @GameTest(template = "empty")
+    public static void aMarkerIsKnownInEveryCaseForm(GameTestHelper h) {
+        String[][] table = {
+                {"руины", "иди к руинам", "сходи на руины", "доберись до руин"}, {"горы", "иди к горам", "сходи в горы"}, {"скалы", "проведи меня к скалам"},
+                {"острова", "отведи меня к островам", "иди на острова"}, {"поля", "иди к полям"}, {"грядки", "подойди к грядкам"}, {"колодцы", "иди к колодцам"},
+                {"остров", "иди к острову", "доберись до острова"}, {"сарай", "иди к сараю", "дойди до сарая"}, {"ручей", "иди к ручью", "дойди до ручья"},
+                {"яма", "иди к яме", "иди в яму", "дойди до ям"}, {"ад", "иди в ад", "дойди до ада", "иди к аду"}, {"дно", "сходи на дно", "иди ко дну"},
+                {"старая шахта", "сходи в старую шахту", "иди к старой шахте", "дойди до старой шахты"}, {"новая база", "беги на новую базу"},
+                {"верхняя дача", "иди на верхнюю дачу"}, {"большое озеро", "иди к большому озеру", "сходи на большое озеро"},
+                {"старые ворота", "иди к старым воротам"}, {"база2", "иди на базу2"}, {"дом2", "иди к дому2"},
+                // What was known before stays known.
+                {"дача", "иди на дачу"}, {"колодец", "иди к колодцу"}, {"замок", "иди к замку"}, {"вигвам", "иди к вигваму"}, {"башня", "иди к башне"},
+                {"станция", "сходи на станцию"}, {"железный рудник", "проведи меня до железного рудника"}, {"дом друга", "иди к дому друга"}};
+        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, List.of(row[0]), "companion place go " + row[0], row[at]);
+        routes(h, List.of("старая шахта"), "companion place guard старая шахта", "охраняй старую шахту");
+        routes(h, List.of("лесная поляна"), "companion place carry лесная поляна", "отнеси ресы на лесную поляну");
+        // Another word that only begins or ends like the name is still asked about, never walked to.
+        for (String[] pair : new String[][]{{"остров", "иди к островку"}, {"островок", "иди к острову"}, {"огород", "иди в город"}, {"город", "иди в огород"},
+                {"база", "иди на базар"}, {"гора", "иди в город"}, {"поле", "иди на поляну"}, {"шахта", "иди к шахтеру"}, {"кузница", "иди к кузнецу"},
+                {"дом", "иди к дыму"}, {"дом", "иди к дому2"}, {"дом2", "иди к дому22"}, {"мост", "иди к морю"}, {"старая шахта", "иди в шахту"}}) {
+            String route = CompanionLocalCommands.route(pair[1], "Олег", RU, List.of(pair[0]), true);
+            h.assertTrue(asks(route), "«" + pair[1] + "» with «" + pair[0] + "» → " + route);
+        }
+        // More than a walk, a question or a refusal is the model's, whatever form the name has.
+        routes(h, List.of("старая шахта"), null, "сходи в старую шахту за железом", "сходи в старую шахту и принеси угля", "не ходи в старую шахту",
+                "где старая шахта?", "далеко до старой шахты?", "ты был в старой шахте?", "иди в старую шахту, потом домой");
+        h.succeed();
+    }
+
+    /** With «шахта» and «старая шахта» saved, «иди к старой шахте» asked «какую ты имеешь в виду?» however often the full name was said. */
+    @GameTest(template = "empty")
+    public static void theLongerNameIsThePlaceMeant(GameTestHelper h) {
+        List<String> mines = List.of("шахта", "старая шахта"), homes = List.of("дом", "дом друга", "колодец"), dachas = List.of("дача", "дача 2");
+        routes(h, mines, "companion place go старая шахта", "иди к старой шахте", "сходи в старую шахту");
+        routes(h, mines, "companion place guard старая шахта", "охраняй старую шахту");
+        routes(h, mines, "companion place carry старая шахта", "отнеси ресы в старую шахту");
+        routes(h, mines, "companion place forget старая шахта", "забудь старую шахту");
+        routes(h, mines, "companion place go шахта", "иди к шахте");
+        routes(h, homes, "companion place go дом друга", "иди к дому друга");
+        routes(h, homes, "companion place forget дом друга", "забудь дом друга");
+        routes(h, homes, "companion place go дом", "иди домой", "иди к дому");
+        routes(h, dachas, "companion place go дача 2", "иди на дачу 2");
+        routes(h, dachas, "companion place go дача", "иди на дачу");
+        routes(h, List.of("сад", "огород", "сад и огород"), "companion place go сад и огород", "иди к саду и огороду");
+        // Two places in one phrase are still two, the shorter name among them.
+        routes(h, mines, null, "иди к старой шахте, потом к шахте", "иди к шахте, потом к старой шахте", "иди к новой шахте");
+        routes(h, mines, "companion place forget старую шахту и шахту", "забудь старую шахту и шахту");
+        // The name said word for word is that name; a form that both have is still one question.
+        List<String> wells = List.of("колодец", "колодцы");
+        routes(h, wells, "companion place forget колодец", "забудь колодец");
+        routes(h, List.of("остров", "острова"), "companion place go острова", "иди на острова");
+        for (String said : List.of("иди к колодцу", "забудь метку колодца", "охраняй колодцев"))
+            h.assertTrue(asks(CompanionLocalCommands.route(said, "Олег", RU, wells, true)), "Not asked which one: " + said);
+        h.assertTrue(asks(CompanionLocalCommands.route("дойди до лагеря", "Олег", RU, List.of("лагерь", "лагеря"), true)), "Not asked which camp");
+        // In a boat «тому» is the island under the crosshair and «другому» one that has no name: he does not sail back to the marker.
+        List<String> shores = List.of("остров", "ручей", "другой берег");
+        routes(h, shores, "companion work row_boat 1 ride:landmark", "плыви к тому острову", "греби к этому острову");
+        routes(h, shores, null, "плыви к другому острову", "отвези меня к соседнему острову");
+        routes(h, shores, "companion work row_boat 1 ride:marker:острову", "плыви к острову");
+        routes(h, shores, "companion work row_boat 1 ride:marker:другому берегу", "плыви к другому берегу");
+        // «Шахты» after «до» and «метку» is «шахта» as well: it is asked about, and nothing is forgotten by a guess.
+        List<String> pits = List.of("шахта", "шахты", "остров", "острова", "дача");
+        for (String said : List.of("дойди до шахты", "доберись до острова", "отнеси ресы до шахты", "охраняй вход у шахты", "забудь метку шахты", "удали точку острова",
+                "забудь метку шахты и дачу")) {
+            var place = CompanionPlaceSpeech.parse(said, "Олег", pits, true);
+            String both = said.contains("шахты") ? "«шахта», «шахты»" : "«остров», «острова»";
+            h.assertTrue(place.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS && place.question().contains(both), "Not asked which one: " + said + " → " + place);
+        }
+        routes(h, pits, "companion place go шахты", "иди на шахты");
+        routes(h, pits, "companion place go остров", "иди на остров");
+        routes(h, pits, "companion place forget шахты", "забудь шахты");
+        routes(h, pits, "companion place forget шахта", "забудь метку шахта");
+        routes(h, wells, "companion place forget колодцы", "забудь метку колодцы");
+        routes(h, List.of("шахта", "дача"), "companion place go шахта", "дойди до шахты");
+        routes(h, List.of("шахты", "дача"), "companion place forget шахты", "забудь метку шахты");
+        routes(h, pits, null, "дойди до шахты, потом до дачи");
+        h.succeed();
+    }
+
+    /** «Запомни это место, здесь спавнер» saved «здесь спавнер», and «иди к спавнеру» did not know it: only the name is the name. */
+    @GameTest(template = "empty")
+    public static void theNameIsWhatIsSaidAfterThePointer(GameTestHelper h) {
+        List<String> none = List.of();
+        String[][] table = {
+                {"спавнер", "запомни это место, здесь спавнер", "отметь это место на карте, тут спавнер", "запомни это место, вот тут спавнер"},
+                {"деревня", "запомни это место, тут деревня", "запомни это место, тут есть деревня", "запомни, тут деревня"},
+                {"дача", "запомни это место под названием дача", "запомни это место под названием «дача»", "запомни это место, называется дача",
+                        "запомни это место, это будет дача", "запомни это место, моя дача"},
+                {"ферма", "запомни это место, здесь будет ферма", "запомни, здесь теперь наша ферма"}, {"портал", "запомни это место, тут находится портал"},
+                {"железный рудник", "запомни это место под названием железный рудник"},
+                {"шахта", "запомни, это наша шахта"}, {"старая шахта", "запомни это место, это наша старая шахта"},
+                {"дом", "запомни, это наш дом", "запомни это место, это наш дом", "запомни это место, наш дом", "запомни, это мой дом", "Олег, запомни: это наш дом!"},
+                // A name that only begins like such a word keeps all of it.
+                {"тамбур", "запомни это место, тамбур"}, {"нашивка", "запомни это место, нашивка"}, {"море", "запомни это место, море"},
+                {"наташин дом", "запомни это место, Наташин дом"}, {"тутовая роща", "запомни это место, тутовая роща"}, {"дом друга", "запомни это место, дом друга"}};
+        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, none, "companion place remember " + row[0], row[at]);
+        for (String said : List.of("запомни это место, тут", "запомни это место, это наше")) {
+            var place = CompanionPlaceSpeech.parse(said, "Олег", none, true);
+            h.assertTrue(place.kind() == CompanionPlaceSpeech.Kind.EMPTY_NAME, "Not asked for the name: «" + said + "»: " + place);
+        }
+        // A sentence is still the model's, and the home that was understood as the home still is.
+        routes(h, none, null, "запомни это место, здесь я живу", "запомни это место, тут мы живём", "запомни, это там, где мы были", "запомни это место, там где рыба",
+                "запомни это место, назови его дача", "запомни это место, тут не копай", "запомни, это наш дом, не ломай его", "запомни, наш пароль вишня",
+                "запомни, что тут деревня", "запомни, что это наш дом", "запомни, наш дом у реки", "это наш дом?", "тут деревня", "ты запомнил это место?");
+        routes(h, none, "companion work set_home 1 resources", "это наш дом", "запомни, тут наш дом", "запомни это место как наш дом");
+        h.assertTrue(CompanionLocalCommands.route("запомни, это наш дом", "Олег", RU, none, false) == null, "The markers are off: the home is the model's to name");
+        // «Наш» in front of a known name is no second thing to do; «эта дача» may be the one he looks at, and «наша старая» another one.
+        routes(h, List.of("дом", "дача"), "companion place go дом", "иди в наш дом", "иди к моему дому");
+        routes(h, List.of("дом", "дача"), "companion place go дача", "иди на нашу дачу", "проведи меня к моей даче");
+        routes(h, List.of("дом", "дача"), "companion place carry дом", "отнеси ресы в наш дом");
+        routes(h, List.of("дом", "дача"), null, "иди на эту дачу", "иди на нашу старую дачу", "иди в наш дом и жди там", "иди на нашу дачу, потом домой");
         h.succeed();
     }
 }

@@ -12,6 +12,7 @@ import net.minecraft.world.level.pathfinder.Path;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 
 /** Digs soil or a loose block (sand, gravel) for the ordered amount; the ground comes from the gathering state. */
 final class CompanionDigGoal extends Goal {
@@ -217,18 +218,30 @@ final class CompanionDigGoal extends Goal {
     static boolean thickSoilNear(CompanionEntity c) {
         BlockPos origin = c.blockPosition();
         MutableBlockPos cursor = new MutableBlockPos();
+        Predicate<BlockPos> his = playersOwn(c);
         for (int x = origin.getX() - 12; x <= origin.getX() + 12; x++) for (int z = origin.getZ() - 12; z <= origin.getZ() + 12; z++)
             for (int y = origin.getY() - 1; y <= origin.getY() + 5; y++) {
                 cursor.set(x, y, z);
-                if (c.level().hasChunkAt(cursor) && CompanionGround.SOIL.matches(c.level().getBlockState(cursor)) && thickBelow(c.level(), cursor)) return true;
+                if (c.level().hasChunkAt(cursor) && CompanionGround.SOIL.matches(c.level().getBlockState(cursor)) && thickBelow(c.level(), cursor) && !his.test(cursor)) return true;
             }
         return false;
     }
 
+    /** What the player set down himself: a dirt hut, a bridge, a wall of sand. */
+    private static Predicate<BlockPos> playersOwn(CompanionEntity c) {
+        return CompanionPlayerBuilds.get(c.getServer()).placedNatural(c.getOwnerId(), (ServerLevel)c.level());
+    }
+
+    /**
+     * Natural ground first, however near a block the player laid is. His own go only when no other is left and the digging itself is the
+     * order (he puts sand down and asks for sand): never for a support under a crown, nor for a building.
+     */
     private BlockPos findNearestDirt() {
         BlockPos origin = c.blockPosition();
-        BlockPos best = null;
-        double bestScore = Double.MAX_VALUE;
+        BlockPos best = null, bestOfHis = null;
+        double bestScore = Double.MAX_VALUE, bestScoreOfHis = Double.MAX_VALUE;
+        Predicate<BlockPos> playersOwn = playersOwn(c);
+        boolean ordered = !c.supportSoilTask && c.work.job == CompanionWork.Job.DIRT;
         MutableBlockPos cursor = new MutableBlockPos();
         for (int x = origin.getX() - 12; x <= origin.getX() + 12; x++) {
             for (int z = origin.getZ() - 12; z <= origin.getZ() + 12; z++) {
@@ -239,7 +252,8 @@ final class CompanionDigGoal extends Goal {
                     if (c.supportSoilTask && !thickBelow(c.level(), cursor)) continue;
                     double score = c.distanceToSqr(x + 0.5D, y + 0.5D, z + 0.5D)
                             + (ground().isLoose() && CompanionGround.isLooseBlock(c.level().getBlockState(cursor.above())) ? BURIED_PENALTY : 0);
-                    if (score >= bestScore) continue;
+                    boolean his = playersOwn.test(cursor);
+                    if (his ? !ordered || best != null || score >= bestScoreOfHis : score >= bestScore) continue;
                     boolean exposed = false;
                     for (Direction direction : Direction.values()) {
                         BlockPos adjacent = cursor.relative(direction);
@@ -251,11 +265,12 @@ final class CompanionDigGoal extends Goal {
                     }
                     if (!exposed) continue;
                     if (!ground().safeCell((ServerLevel)c.level(), cursor, c)) continue;
-                    if (score < bestScore) { bestScore = score; best = cursor.immutable(); }
+                    if (his) { bestScoreOfHis = score; bestOfHis = cursor.immutable(); }
+                    else { bestScore = score; best = cursor.immutable(); }
                 }
             }
         }
-        return best;
+        return best != null ? best : bestOfHis;
     }
 
     /** Flint mode: gravel he put down comes first, then one from the bag goes down; natural gravel is dug only while he carries none. */

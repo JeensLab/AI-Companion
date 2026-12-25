@@ -265,9 +265,13 @@ public final class CompanionMemory {
     }
 
     private static int score(Entry entry, int position, Set<String> wanted) {
-        Set<String> own = stems(entry.text);
-        own.retainAll(wanted);
-        return own.size() * 1000 + entry.weight * 10 + (PROMISE.equals(entry.kind) ? 5 : 0) + position / 8;
+        int shared = 0;
+        if (!wanted.isEmpty()) {
+            Set<String> own = stems(entry.text);
+            own.retainAll(wanted);
+            shared = own.size();
+        }
+        return shared * 1000 + entry.weight * 10 + (PROMISE.equals(entry.kind) ? 5 : 0) + position / 8;
     }
 
     private static Set<String> stems(String text) {

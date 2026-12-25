@@ -94,6 +94,8 @@ final class CompanionBag {
 
     public void mergeStoredItemsFrom(CompanionEntity other) {
         if (other == c || c.level().isClientSide) return;
+        // One just loaded from a save in the middle of a column holds its blocks yet (CompanionMineSite#hold).
+        for (var held : other.work.mine.takeHeld()) c.dropHarvest(c.blockPosition(), held.drops());
         for (ItemStack stack : other.companionInventory) {
             if (stack.isEmpty()) continue;
             ItemStack remaining = stack.copy();
