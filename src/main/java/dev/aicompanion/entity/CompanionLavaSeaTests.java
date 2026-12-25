@@ -19,11 +19,16 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.VineBlock;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
 
 /**
  * «Веди к адской крепости» over a sea of lava with no way round (ticket 261): a bridge of his own blocks, laid crouching, one before him at
@@ -354,10 +359,102 @@ public final class CompanionLavaSeaTests {
         });
     }
 
+    /** A pickaxe at its last tenth and no way but through the Nether's own stone: that goes by hand, the pickaxe is kept. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void withAPickaxeAtItsEndHeBreaksNetherrackByHand(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        rock(h, 30, 84, Blocks.NETHERRACK);
+        ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
+        int worn = pick.getMaxDamage() - pick.getMaxDamage() / 10;
+        pick.setDamageValue(worn);
+        c.setItem(0, pick);
+        lead(h, c);
+        boolean[] said = {false};
+        h.onEachTick(() -> said[0] |= c.getLastTaskResult().contains("Кирка на исходе, дальше пробиваюсь руками."));
+        h.succeedWhen(() -> {
+            h.assertTrue(x(h, c) >= 36 && said[0], "Not into the rock by hand: " + x(h, c) + " " + c.getLastTaskResult());
+            ItemStack now = c.getMainHandItem().is(Items.IRON_PICKAXE) ? c.getMainHandItem() : c.getItem(0);
+            h.assertTrue(now.is(Items.IRON_PICKAXE) && now.getDamageValue() == worn, "The last tenth worn: " + now + " " + now.getDamageValue());
+        });
+    }
+
+    /** A step down under one side of him, lava level with the floor he stands on under the other: he does not take that step. */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void lavaLevelWithTheFloorBesideAStepDownHoldsHim(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        h.setBlock(new BlockPos(START_X + 1, 1, LINE + 1), Blocks.AIR);
+        BlockPos from = h.absolutePos(new BlockPos(START_X, 2, LINE));
+        c.moveTo(from.getX() + .7, from.getY(), from.getZ() + 1);
+        Vec3 step = new Vec3(.6, 0, 0);
+        h.setBlock(new BlockPos(START_X + 1, 1, LINE), Blocks.AIR);
+        h.assertTrue(CompanionLava.heldAtEdge(c, step).x == step.x, "Held at a plain step down");
+        h.setBlock(new BlockPos(START_X + 1, 1, LINE), Blocks.LAVA);
+        h.assertTrue(CompanionLava.heldAtEdge(c, step).x == 0, "Steps down into the lava");
+        h.succeed();
+    }
+
+    /** In the air after a hop by a wall on his bridge: the top of the wall, over his feet, is no floor, and he does not slide off along it. */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void theTopOfAWallBesideHisBridgeIsNoFloorInAHop(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        for (int x = START_X; x <= START_X + 1; x++) h.setBlock(new BlockPos(x, 1, LINE + 1), Blocks.LAVA);
+        h.setBlock(new BlockPos(START_X, 2, LINE + 1), Blocks.STONE);
+        BlockPos from = h.absolutePos(new BlockPos(START_X, 2, LINE));
+        c.moveTo(from.getX() + 1, from.getY() + .5, from.getZ() + .7);
+        c.setOnGround(false);
+        Vec3 held = CompanionLava.heldAtEdge(c, new Vec3(0, -.1, .6));
+        h.assertTrue(held.z == 0, "Slides off his bridge along the wall: " + held);
+        h.succeed();
+    }
+
+    /** A vine up a wall is a way on foot, and none over a sea: called off halfway up it he would slide down into the lava. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void aWayOverTheSeaDoesNotGoUpAVine(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        for (int x = START_X + 4; x <= START_X + 5; x++) for (int z = 1; z < 127; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(START_X + 3, y, LINE), Blocks.VINE.defaultBlockState().setValue(VineBlock.EAST, true));
+        Set<BlockPos> top = Set.of(h.absolutePos(new BlockPos(START_X + 4, 5, LINE)));
+        var nav = (CompanionNavigation) c.getNavigation();
+        boolean[] walks = {false};
+        h.succeedWhen(() -> {
+            if (!walks[0]) {
+                var walk = nav.search(top, 0);
+                h.assertTrue(walk != CompanionNavigation.BUSY && walk != null, "Still searching on foot");
+                h.assertTrue(walk.canReach(), "The vine is no way at all: the scene proves nothing");
+                walks[0] = true;
+            }
+            var over = nav.cross(top, false);
+            h.assertTrue(over != null && over.state() != CompanionSearch.State.RUNNING, "Still searching over the sea");
+            h.assertTrue(!over.reached(), "Goes up the vine");
+        });
+    }
+
+    /**
+     * The blocks asked for a sea wider than he looks, or running into ground not loaded: for all he looks over, 128 past the end of the leg.
+     * The count is asked directly, the arena being too small for such a sea: high in the air, nothing under any column of the way.
+     */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void aSeaWiderThanHeLooksIsCountedAsFarAsHeLooks(GameTestHelper h) throws Exception {
+        CompanionEntity c = arena(h, 0);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "walk_heading", "east", 300).success(), "Not accepted");
+        BlockPos end = h.absolutePos(new BlockPos(START_X, 40, LINE));
+        var crossing = c.work.course.crossing;
+        var way = CompanionCrossing.class.getDeclaredField("way");
+        way.setAccessible(true);
+        way.set(crossing, new Path(List.of(new Node(end.getX(), end.getY(), end.getZ())), end, true));
+        var sea = CompanionCrossing.class.getDeclaredMethod("sea", ServerLevel.class);
+        sea.setAccessible(true);
+        int counted = (int) sea.invoke(crossing, h.getLevel());
+        h.assertTrue(counted == 128, "Counted " + counted);
+        h.succeed();
+    }
+
     /** Lava over a rock from {@code from} to {@code to} across the whole arena, four high: no floor in it, none on it. */
-    private static void rock(GameTestHelper h, int from, int to) {
+    private static void rock(GameTestHelper h, int from, int to) { rock(h, from, to, Blocks.STONE); }
+
+    private static void rock(GameTestHelper h, int from, int to, Block stone) {
         for (int x = from; x <= to; x++) for (int z = 0; z < 128; z++) {
-            for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), z == 0 || z == 127 ? Blocks.BEDROCK : Blocks.STONE);
+            for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), z == 0 || z == 127 ? Blocks.BEDROCK : stone);
             h.setBlock(new BlockPos(x, 6, z), x == from || x == to || z == 0 || z == 127 ? Blocks.BEDROCK : Blocks.LAVA);
         }
     }
