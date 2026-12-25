@@ -580,7 +580,7 @@ public final class CompanionWorkCommands {
         var wood = Pattern.compile("^(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен)"
                 + "(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
         if (wood.matches()) {
-            int count = amount(said.count(), 8, 16, 16);
+            int count = said.trees(value) ? Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE) : amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
         var ore = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
