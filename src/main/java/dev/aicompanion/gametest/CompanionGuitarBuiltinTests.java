@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionCampfirePlayback;
 import dev.aicompanion.client.CompanionMusicPack;
 import dev.aicompanion.entity.CompanionMusicLibrary;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -271,6 +272,26 @@ public final class CompanionGuitarBuiltinTests {
             throw new IllegalStateException(error);
         } finally {
             CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The game's own music is counted down by the game: a world entered and every portal stop the guitar whether it sounds or not, and
+     * without a guitar the countdown runs on. Only after a tune, which held it at zero, does it get a new wait of ten to twenty minutes.
+     */
+    @GameTest(template = "empty")
+    public static void onlyATuneSetsTheGamesMusicCountdownAnew(GameTestHelper h) {
+        int min = 12000, max = 24000; // Musics.GAME
+        var random = RandomSource.create(5);
+        int first = CompanionCampfirePlayback.musicWait(false, 600, min, max, random);
+        h.assertTrue(first == 600, "On entering the world the wait for the first track of the game became " + first + " ticks instead of the 600 the menu left");
+        int left = 20000;
+        for (int portal = 1; portal <= 4; portal++) left = CompanionCampfirePlayback.musicWait(false, left - 6000, min, max, random);
+        h.assertTrue(left == 20000 - 4 * 6000, "After four portals in twenty minutes the game's music still has " + left + " ticks to wait");
+        for (int i = 0; i < 50; i++) {
+            int after = CompanionCampfirePlayback.musicWait(true, 0, min, max, random);
+            h.assertTrue(after >= min && after <= max, "After the guitar the game's music comes in " + after + " ticks");
         }
         h.succeed();
     }
