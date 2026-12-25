@@ -211,6 +211,12 @@ final class CompanionCover extends Goal {
 
     /** His bow takes it, his blade reaches it (from the eyes, as far as a block's width: a blaze three blocks over his head is not), or his way leads to it. */
     private boolean reaches(LivingEntity from) {
+        boolean found = reachesNow(from);
+        if (found) c.waterBucket.shooters.inReach(from);
+        return found;
+    }
+
+    private boolean reachesNow(LivingEntity from) {
         if (c.archery.wouldShoot(from) || c.isWithinMeleeAttackRange(from)) return true;
         // Resting after a retreat he hides from one he could walk to as well: he goes for it only where nothing hides him (CompanionExpeditionFight.metAtRest).
         if (c.work.expedition.fight.resting()) return false;

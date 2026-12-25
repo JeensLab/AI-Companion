@@ -58,7 +58,9 @@ final class CompanionHunting {
         w.owner.selectWeaponForCombat(); w.owner.setTarget(target); w.owner.movementIntent(target.blockPosition());
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
-        if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
+        // Not towards a shooter there is no way to (CompanionCover): the walk only goes further under its fire.
+        if (w.owner.waterBucket.shooters.keptFrom(target)) w.owner.getNavigation().stop();
+        else if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 
     /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */

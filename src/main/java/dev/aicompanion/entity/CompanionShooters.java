@@ -51,6 +51,9 @@ public final class CompanionShooters {
 
     void outOfReach(LivingEntity from, int ticks) { outOfReach.put(from, c.tickCount + ticks); }
 
+    /** The way to it, or an arrow of his, has been found since. */
+    void inReach(LivingEntity from) { outOfReach.remove(from); }
+
     /** A shooter there is no way to, not in the blade's reach: a walk at it only goes further under its fire. */
     boolean keptFrom(LivingEntity target) {
         Integer till = outOfReach.get(target);

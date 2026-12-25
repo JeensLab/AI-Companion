@@ -243,7 +243,7 @@ final class CompanionMobDrops {
         c.workStatus("Добываю «" + name() + "»: " + got + " из " + wanted + ".");
         // In the water with it he swims at it (watch); a route there would pull him back to the surface over it. The work's own
         // route does not wade him onto one he strikes from where he stands (a pufferfish by the bank stings who comes to it).
-        if (swims(target) && (target.isInWater() && c.isInWater() || c.isWithinMeleeAttackRange(target) && c.hasLineOfSight(target))) c.getNavigation().stop();
+        if (c.waterBucket.shooters.keptFrom(target) || swims(target) && (target.isInWater() && c.isInWater() || c.isWithinMeleeAttackRange(target) && c.hasLineOfSight(target))) c.getNavigation().stop();
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
 
