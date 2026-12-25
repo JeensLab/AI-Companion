@@ -8,15 +8,19 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.OwnableEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ArrowItem;
 import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
@@ -42,6 +46,8 @@ final class CompanionArchery {
     private static final double ARROW_GRAVITY = .05;
     /** Blocks of water over a foe's eyes an arrow still gets through to it. */
     private static final int ARROW_WATER_REACH = 4;
+    /** How far past the target a missed arrow is still looked after, in blocks: whoever is dear and stands there must not get it. */
+    private static final double PAST = 8;
     /** Someone stays on the line for this long: he goes in with the blade for the next ticks instead of standing there with a drawn bow. */
     private static final int HOLD_FIRE_TICKS = 30, BLADE_AFTER_HOLD_TICKS = 60;
 
@@ -107,9 +113,11 @@ final class CompanionArchery {
         else c.getNavigation().stop();
         ItemStack bow = c.getMainHandItem();
         if (!(bow.getItem() instanceof BowItem)) { c.selectWeaponForCombat(); return; }
+        // Someone dear is behind it before the bow is drawn: in with the blade at once, not after a draw and a wait. What flies the blade does not reach.
+        if (!c.isUsingItem() && !(target instanceof FlyingMob) && friendBehind(aim(target))) { bladeUntil = c.tickCount + BLADE_AFTER_HOLD_TICKS; return; }
         if (!drawn() || CompanionCombat.wakesLava(target)) return;
         Vec3 aim = aim(target);
-        if (loose(target, aim, List.of(c.getEyePosition(), aim))) held = 0;
+        if (!friendBehind(aim) && loose(target, aim, List.of(c.getEyePosition(), aim))) held = 0;
         else if (++held >= HOLD_FIRE_TICKS) { bladeUntil = c.tickCount + BLADE_AFTER_HOLD_TICKS; held = 0; }
     }
 
@@ -169,6 +177,25 @@ final class CompanionArchery {
                     && !(other instanceof Enemy) && !other.isSpectator() && other.getBoundingBox().inflate(.6).clip(from, to).isPresent()).isEmpty()) return true;
         }
         return false;
+    }
+
+    /**
+     * Someone dear stands behind the target, where the arrow goes on after a miss or when the target has just died. A cow or a villager there
+     * does not count: near a farm the bow would never be used.
+     */
+    private boolean friendBehind(Vec3 aim) {
+        Vec3 eye = c.getEyePosition(), way = aim.subtract(eye).normalize().scale(ARROW_SPEED);
+        double there = eye.distanceTo(aim) / ARROW_SPEED, past = there + PAST / ARROW_SPEED;
+        Vec3 from = eye.add(way.scale(there)).subtract(0, ARROW_GRAVITY / 2 * there * there, 0), to = eye.add(way.scale(past)).subtract(0, ARROW_GRAVITY / 2 * past * past, 0);
+        Vec3 end = c.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getLocation();
+        return !c.level().getEntitiesOfClass(LivingEntity.class, new AABB(from, end).inflate(1), other -> other != c && !other.isSpectator()
+                && (friend(other) || other instanceof IronGolem) && other.getBoundingBox().inflate(.6).clip(from, end).isPresent()).isEmpty();
+    }
+
+    /** A player, another companion, a pet of his player. */
+    boolean friend(LivingEntity one) {
+        return one instanceof Player || one instanceof CompanionEntity || CompanionPetBonds.belongsTo(c, one)
+                || one instanceof OwnableEntity pet && c.ownerId != null && c.ownerId.equals(pet.getOwnerUUID());
     }
 
     private void shoot(ServerLevel level, ItemStack bow, Vec3 aim, float spread) {
