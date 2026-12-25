@@ -42,6 +42,9 @@ final class CompanionRecovery {
     private BlockPos checkedIntent;
     private long nextRouteCheck;
     private boolean missing;
+    /** The land of the player's buildings, and whether this rescue may dig in it after all: asked once, at the first cell of it. */
+    private java.util.function.Predicate<BlockPos> sites = pos -> false;
+    private Boolean wild;
     /** Ticks he stands before a way is looked for, and before the rescue starts. */
     private static final int ASK_AFTER = 20, DUE = 60;
     /** Cutting steps up a wall: the direction kept while it works, the step being taken, and steps that failed. */
@@ -146,6 +149,7 @@ final class CompanionRecovery {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
         active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear();
         destination = owner.recoveryDestination(); start = owner.position();
+        sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
         jumpCell = digTarget = pickaxeCheckedFor = bench = null; breaking.reset(); owner.getNavigation().stop(); owner.syncWorkState();
@@ -419,9 +423,19 @@ final class CompanionRecovery {
         return null;
     }
     private record ListDirection(Direction direction, double score) { }
+    /**
+     * The land of the player's buildings is no way for him: the floor, the walls and the roof of a base dug into the rock look like any other rock. Only from a
+     * wild place with the goal above it the way out goes through the wall, by the home too; and his own blocks and the leaves of a tree are taken anywhere.
+     */
+    private boolean spared(ServerLevel level, BlockPos pos) {
+        if (!sites.test(pos) || owner.placedByMe(pos) || level.getBlockState(pos).is(net.minecraft.tags.BlockTags.LEAVES)) return false;
+        if (wild == null) wild = destination != null && destination.getY() - owner.getY() > 1.25 && CompanionClimbToPlayer.wild(level, owner.blockPosition(), destination);
+        return !wild;
+    }
     private boolean safeToDig(ServerLevel level, BlockPos pos) { return !ownStairFloor(pos) && diggable(level, pos); }
     private boolean theirs(ServerLevel level, BlockPos pos) {
         if (owner.getOwnerId() == null) return false;
+        if (spared(level, pos)) return true;
         var builds = CompanionPlayerBuilds.get(level.getServer());
         return builds.placedNatural(owner.getOwnerId(), level).test(pos) || builds.placedStone(owner.getOwnerId(), level).test(pos);
     }
@@ -431,7 +445,7 @@ final class CompanionRecovery {
         // A plug of his closes a cave: a way cut out of the rock does not go through it.
         if (owner.work.mine.seals().contains(pos) || owner.work.mine.forbidden(pos)) return false;
         BlockState state = level.getBlockState(pos);
-        if (!(CompanionQuarry.soil(state) || rock(state) || state.is(net.minecraft.tags.BlockTags.LEAVES)) || state.getDestroySpeed(level, pos) < 0) return false;
+        if (!(CompanionQuarry.soil(state) || rock(state) || state.is(net.minecraft.tags.BlockTags.LEAVES)) || CompanionPillarPlan.playerLeaf(state) || state.getDestroySpeed(level, pos) < 0) return false;
         for (Direction direction : Direction.values()) {
             BlockPos near = pos.relative(direction);
             var fluid = level.getFluidState(near);
