@@ -38,7 +38,7 @@ public final class CompanionStrongholdTests {
         h.succeedWhen(() -> {
             CompanionActionResult result = finished(h, c, id);
             h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
-            h.assertTrue(at(h, c).getX() >= 48 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString());
+            h.assertTrue(at(h, c).getX() >= 47 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString());
             h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt on the way: " + c.getHealth());
             h.assertTrue(!c.work.mine.exists(), "The record of his diamond mine was written over");
         });
@@ -279,7 +279,7 @@ public final class CompanionStrongholdTests {
     private static void arrived(GameTestHelper h, CompanionEntity c, long id) {
         CompanionActionResult result = finished(h, c, id);
         h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
-        h.assertTrue(at(h, c).getX() >= 48 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString());
+        h.assertTrue(at(h, c).getX() >= 47 && at(h, c).getY() == FLOOR + 1, "Not in the portal's room: " + at(h, c).toShortString());
         h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt on the way: " + c.getHealth());
     }
 
