@@ -19,8 +19,9 @@ final class CompanionAgendaWaits {
     private static final String NO_GAME = "больше не нашёл";
     /** Ways up for food in one hungry spell: the first, and one more if the hunt itself led him under the ground again. */
     private static final int FOOD_CLIMBS = 2;
-    private static final String UP_FOR_FOOD = "Еды нет, а под землёй её не найти: поднимаюсь наверх поохотиться.";
-    private static final String CLIMB_FAILED = "Подняться не вышло: ", BRING_FOOD = " Принеси еды.";
+    private static final String UP_FOR_FOOD = "Еды мало, а под землёй её не найти: поднимаюсь наверх поохотиться.";
+    private static final String CLIMB_FAILED = "Подняться не вышло: ";
+    static final String BRING_FOOD = " Принеси хотя бы " + CompanionMilestones.FOOD_MIN + " порции: хлеб или жареное мясо.";
 
     private CompanionAgendaWaits() { }
 
@@ -41,7 +42,7 @@ final class CompanionAgendaWaits {
         if (!hunts) return false;
         if (c.getHealth() <= CompanionCaveSense.HEALTH_WARY && c.satiety > 0) return true;
         if (goal.foodClimbs < FOOD_CLIMBS) { climbForFood(data, goal, c); return false; }
-        if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "нет еды, а я снова под землёй, хотя уже поднимался за ней." + BRING_FOOD);
+        if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "еды мало, а я снова под землёй, хотя уже поднимался за ней." + BRING_FOOD);
         return true;
     }
 
@@ -56,13 +57,15 @@ final class CompanionAgendaWaits {
     /** The way up is over: one for food is counted; one that did not end on the surface stops the goal, for food with only what the climb says of itself. */
     static void climbed(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
         if (error == null && !CompanionFacts.of(c).belowMine()) {
-            if (goal.foodClimb) goal.foodClimbs++;
+            // The next way up, if there is one, is said anew.
+            if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
             return;
         }
         String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
         if (goal.foodClimb) {
+            if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
-            why = "нет еды, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + BRING_FOOD;
+            why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + BRING_FOOD;
         } else why = "не выбраться наверх: " + why;
         CompanionAgenda.block(data, owner, goal, c, why);
     }
@@ -73,8 +76,10 @@ final class CompanionAgendaWaits {
     }
 
     /** The mine without the rest of its kit, but never without food (runs 8f6339b1 and h2c: down for iron with an empty bag, hurt there with nothing to mend). */
-    static List<PlannedAction> asIs(Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
-        if (!pick.foodShort(facts)) return List.of(plan.getLast());
+    static List<PlannedAction> asIs(CompanionEntity c, Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
+        // In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it: the dig alone, as before.
+        boolean shutFromGame = !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
+        if (!pick.foodShort(facts) || shutFromGame) return List.of(plan.getLast());
         return plan.stream().filter(step -> step == plan.getLast() || "hunt_animals".equals(step.type()) || "smelt_items".equals(step.type())).toList();
     }
 
@@ -108,13 +113,13 @@ final class CompanionAgendaWaits {
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
             if (handsOverShort(data, goal, c)) return true;
-            CompanionAgenda.block(data, owner, goal, c, penned ? "нет еды, а животные рядом заперты в загоне. Открой калитку или принеси еды, и я пойду вниз."
-                    : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
+            CompanionAgenda.block(data, owner, goal, c, penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + BRING_FOOD
+                    : "еды мало, а животных поблизости нет." + BRING_FOOD + " Тогда пойду вниз.");
             return true;
         }
-        if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а без неё вниз не пойду: подожду и поищу еду снова.");
+        if (goal.hungryWaits++ == 0) c.autonomySay("Еды мало, а без запаса вниз не пойду: подожду и поищу еду снова.");
         goal.waitUntil = c.level().getGameTime() + HUNGRY_WAIT_TICKS;
-        goal.reason = (hurt ? CompanionExpeditionRetreat.NO_FOOD : "нет еды для спуска") + ": " + CompanionAgenda.reason(outcome.report());
+        goal.reason = (hurt ? CompanionExpeditionRetreat.NO_FOOD : "мало еды для спуска") + ": " + CompanionAgenda.reason(outcome.report());
         data.setDirty();
         return true;
     }
