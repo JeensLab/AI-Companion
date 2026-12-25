@@ -162,7 +162,7 @@ public final class CompanionTasksScreen extends Screen {
             } else details.add(markGlyph(line.mark()) + " " + line.label());
         }
         details.add("");
-        details.add("✔ сделано  ▶ сейчас  · дальше  ✖ не умею  ! помеха");
+        details.add("✔ сделано  ▶ сейчас  · дальше  + вместе с тобой  ! помеха");
         if (!goal.deferredTitle().isEmpty()) { details.add(""); details.add("Отложена цель «" + goal.deferredTitle() + "»."); }
         int color = goal.state() == CompanionAgenda.State.BLOCKED ? 0xE0907A
                 : goal.deferredOnly() || goal.state() != CompanionAgenda.State.ACTIVE ? 0xE6C77C : 0x86BDE8;
@@ -171,13 +171,13 @@ public final class CompanionTasksScreen extends Screen {
                 goal.canDefer() ? () -> control("defer_goal") : null);
     }
     private static String markGlyph(CompanionAgendaView.Mark mark) {
-        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case CANNOT -> "✖"; case OBSTACLE -> "!"; };
+        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case TOGETHER -> "+"; case OBSTACLE -> "!"; };
     }
     private static String agendaState(CompanionAgendaView.View goal) {
         if (goal.deferredOnly()) return "Отложена";
         return switch (goal.state()) {
             case ACTIVE -> "Выполняется"; case INTERRUPTED -> "Отвлёкся на просьбу"; case HELD -> "На паузе";
-            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь";
+            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь"; case TOGETHER -> "Ждёт тебя";
             case COMPLETED -> "Выполнена"; case CANCELLED -> "Отменена";
         };
     }

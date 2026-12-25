@@ -2,7 +2,10 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionItemLookup;
 import dev.aicompanion.entity.CompanionPickUp;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.world.item.Item;
 
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -46,7 +49,7 @@ public final class CompanionPickUpCommands {
     }
 
     /** The same, by the names the game shows (or a stand-in for the language in a test). */
-    public static PlannedAction parse(String text, String name, Function<net.minecraft.world.item.Item, String> names) {
+    public static PlannedAction parse(String text, String name, Function<Item, String> names) {
         String[] but = allBut(text, name);
         if (but != null) return allBut(but, name, names);
         Said said = said(text, name);
@@ -79,15 +82,24 @@ public final class CompanionPickUpCommands {
      * word of the list is no item of the registry («…и отнеси в сундук» is a plan, «кроме фигнюшки» nothing known):
      * neither everything nor that thing is taken on a guess, the phrase is the model's.
      */
-    private static PlannedAction allBut(String[] but, String name, Function<net.minecraft.world.item.Item, String> names) {
+    private static PlannedAction allBut(String[] but, String name, Function<Item, String> names) {
+        // Share names across exclusions only within this order. A missing name is also a lookup.
+        var cache = new IdentityHashMap<Item, String>(BuiltInRegistries.ITEM.size());
+        Function<Item, String> read = item -> {
+            if (!cache.containsKey(item)) cache.put(item, names.apply(item));
+            return cache.get(item);
+        };
         Set<String> left = new java.util.LinkedHashSet<>();
         for (String part : but[1].replaceAll("[.!]+$", "").split("\\s*,\\s*|\\s+и\\s+|\\s+или\\s+")) {
             String noun = FILLER.matcher(part).replaceAll(" ").replaceAll("\\s+", " ").trim();
             if (noun.isEmpty()) continue;
-            for (String word : noun.split(" ")) if (isAll(word) || CompanionItemLookup.itemFor(word, names) == null) return null;
-            List<net.minecraft.world.item.Item> named = CompanionItemLookup.resolve(noun, names);
+            // For a single word resolve already checks whether the registry knows it.
+            for (String word : noun.split(" ")) {
+                if (isAll(word) || (!word.equals(noun) && CompanionItemLookup.itemFor(word, read) == null)) return null;
+            }
+            List<Item> named = CompanionItemLookup.resolve(noun, read);
             if (named.isEmpty() || named.size() > MAX_ALIKE) return null;
-            for (net.minecraft.world.item.Item item : named) left.add(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item).toString());
+            for (Item item : named) left.add(BuiltInRegistries.ITEM.getKey(item).toString());
         }
         if (left.isEmpty()) return null;
         return new PlannedAction("pick_up", 0, count(said(but[0], name).count()), CompanionPickUp.ANY_ITEM + CompanionPickUp.EXCEPT + String.join(",", left));
@@ -107,7 +119,7 @@ public final class CompanionPickUpCommands {
         return ask(text, name, CompanionClientNames.names());
     }
 
-    public static Ask ask(String text, String name, Function<net.minecraft.world.item.Item, String> names) {
+    public static Ask ask(String text, String name, Function<Item, String> names) {
         Said said = said(text, name);
         if (said == null || said.noun().isEmpty() || said.all() || allBut(text, name) != null) return null;
         return CompanionItemLookup.itemFor(said.noun(), names) == null ? new Ask(said.noun(), count(said.count())) : null;
@@ -122,6 +134,11 @@ public final class CompanionPickUpCommands {
         }
         return "Игрок сказал: «подбери " + ask.noun() + "». Рядом лежат: " + list + ". "
                 + "Что из этого он имел в виду? Ответь только одним id из списка, без пояснений и без другого текста.";
+    }
+
+    /** «Курица (2), Гнилая плоть (1)»: what lies here, in the names the game shows the player. */
+    static String lying(List<CompanionPickUp.Drop> drops) {
+        return String.join(", ", drops.stream().map(drop -> drop.name() + " (" + drop.count() + ")").toList());
     }
 
     /** The action for the model's answer: only a drop of the list, or null when it named none of them. */
@@ -225,6 +242,12 @@ public final class CompanionPickUpCommands {
     /** A routed phrase that is no pickup ends the «ещё» window: the next «ещё» belongs to the model. */
     public static void forget() {
         lastPickUp = null;
+    }
+
+    /** A look at a part of a phrase, which no one has ordered yet: the «ещё» window stays as it was. */
+    static <T> T keeping(java.util.function.Supplier<T> look) {
+        String item = lastPickUp;
+        try { return look.get(); } finally { lastPickUp = item; }
     }
 
     /**
