@@ -213,6 +213,26 @@ public final class CompanionFortressTests {
         h.succeedWhen(() -> h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Not through the portal: " + c.getLastTaskResult()));
     }
 
+    /** The floor for the next point lies by a chunk that is not there: looking for lava round it must not make the server load it. */
+    @GameTest(template = "empty")
+    public static void lookingForAPointLoadsNoChunk(GameTestHelper h) {
+        var level = h.getLevel();
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 3, 2, 3);
+        c.setNoAi(true);
+        int cx = c.blockPosition().getX() >> 4, cz = c.blockPosition().getZ() >> 4;
+        while (level.getChunkSource().getChunkNow(cx + 1, cz) != null) cx++;
+        int edge = (cx << 4) + 14, y = level.getMaxBuildHeight() - 1;
+        while (y > level.getMinBuildHeight() && level.getBlockState(new BlockPos(edge, y, (cz << 4) + 8)).isAir()) y--;
+        c.setPos(edge - 48 + .5, y + 1, (cz << 4) + 8.5);
+        var sites = c.work.course.sites;
+        sites.arena = List.of(new BoundingBox(edge + 300, y + 1, (cz << 4) + 4, edge + 320, y + 9, (cz << 4) + 12));
+        h.assertTrue(c.work.course.begin("fortress", 0) == null, "Refused");
+        sites.floors(level, new int[][]{{48, 0}});
+        h.assertTrue(level.getChunkSource().getChunkNow(cx + 1, cz) == null, "The chunk beyond was loaded within the tick");
+        c.discard();
+        h.succeed();
+    }
+
     private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {
         for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), block);
     }
