@@ -390,7 +390,7 @@ public final class OpenRouterClient {
             // The retry gets only what is left of the 90 s since the first request: past it he says «не понял», not later.
             return OpenRouterRetry.bounded(ask.apply(true), ANSWER_LIMIT.minusNanos(System.nanoTime() - started), timeoutNote()).thenApply(again -> {
                 CompanionReply retried = decoded(again, userText, true, trace);
-                return retried.actions().isEmpty() && !CompanionWorkCommands.SMELT.answers(retried.text()) ? honest : retried;
+                return retried.actions().isEmpty() && !CompanionWorkCommands.answers(retried.text()) ? honest : retried;
             }).exceptionally(error -> {
                 Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
                 if (cause instanceof CancellationException cancelled) throw cancelled;
@@ -420,7 +420,7 @@ public final class OpenRouterClient {
      */
     public static boolean wordsRefused(String userText, boolean forcePlan, CompanionReply reply) {
         // Our own question about the amount is not the model's words: it must reach the player.
-        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text()) && !CompanionWorkCommands.SMELT.answers(reply.text())
+        return forcePlan && reply.actions().isEmpty() && !CompanionWholeStockQuestion.isOne(reply.text()) && !CompanionWorkCommands.answers(reply.text())
                 && (!userText.contains("?") || userText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*(можешь|сможешь|давай|пожалуйста).*"));
     }
 
@@ -660,7 +660,7 @@ public final class OpenRouterClient {
                 + "Без всякого приказа ты сам встречаешь монстра, который стоит рядом с игроком или идёт на него или на тебя, пока ты не дальше 16 блоков от игрока; крипера сам не бьёшь (рядом с игроком он может взорваться), далеко от игрока за монстрами не бегаешь. "
                 + "hunt_animals — охота на животных ради мяса: item — вид (minecraft:cow, minecraft:pig, minecraft:sheep, minecraft:chicken, minecraft:rabbit; можно и ID мяса: minecraft:beef, minecraft:porkchop, minecraft:mutton) или any — любые ближайшие; "
                 + "count — сколько животных, 1–16 (цифрами или словами из просьбы; «сколько сможешь» — 16; без числа — 3). Ищешь в радиусе поиска из снимка мира (не меньше 32 блоков, до 128), идёшь к ближайшим по пути, даже если они далеко, догоняешь и бьёшь лучшим оружием; "
-                + "мясо, кожа, шерсть и перья выпадают на землю, ты их подбираешь. Детёнышей, животных с именем и на поводке не трогаешь — и честно говоришь, сколько их оставил; одинокое животное — тоже добыча. "
+                + "мясо, кожа, шерсть и перья выпадают на землю, ты их подбираешь. Детёнышей, животных с именем, на поводке и в закрытом загоне не трогаешь — и честно говоришь, сколько их оставил; одинокое животное — тоже добыча. "
                 + "Убежавшее туда, куда не дойти, бросаешь и берёшь другое. «Добудь мяса и пожарь» — hunt_animals, потом smelt_items с сырым мясом этого вида без count (minecraft:beef, minecraft:porkchop, minecraft:mutton, minecraft:chicken, minecraft:rabbit), "
                 + "а после охоты на any — smelt_items с item=minecraft:meat (жарится то сырое мясо, которого у тебя больше всего). Мирных животных без просьбы не трогаешь. Если никого не добыл, печь не нужна — скажи, что животных не нашёл. "
                 + "gather_dirt — добыть открытые блоки земли (minecraft:dirt или minecraft:grass_block) и подобрать дроп в сумку (1–64). Сам готовит лопату; при нехватке дерева собирает его, делает доски, палки и верстак. Одного действия достаточно для всей подготовки. "

@@ -99,10 +99,15 @@ final class CompanionEating {
     private void finishEating() {
         var properties = c.eating.get(net.minecraft.core.component.DataComponents.FOOD);
         for (ItemStack stack : c.companionInventory) if (ItemStack.isSameItemSameComponents(stack, c.eating)) {
-            stack.shrink(1); c.setChanged();
+            stack.shrink(1); c.setChanged(); c.forPlayer.used(c.eating);
             if (properties != null) { c.heal(properties.nutrition()); c.satiety = Math.min(40, c.satiety + Math.round(properties.saturation())); }
-            // Stew leaves its bowl: into the bag, else on the floor.
-            if (properties != null) properties.usingConvertsTo().ifPresent(left -> { ItemStack bowl = left.copy(); c.storeLoot(bowl); if (!bowl.isEmpty()) c.spawnAtLocation(bowl, .5F); });
+            // The rest of what a player gets: the effects of a golden apple, the bowl of a stew or the bottle of honey (into the bag, else on the floor).
+            if (properties != null) {
+                for (var effect : properties.effects()) if (c.getRandom().nextFloat() < effect.probability()) c.addEffect(effect.effect());
+                ItemStack left = properties.usingConvertsTo().orElseGet(c.eating::getCraftingRemainingItem).copy();
+                if (!left.isEmpty()) c.storeLoot(left);
+                if (!left.isEmpty()) c.spawnAtLocation(left, .5F);
+            }
             c.playSound(net.minecraft.sounds.SoundEvents.PLAYER_BURP, .4F, 1F);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "companion_ate", "entity", c.getUUID(),
                     "item", BuiltInRegistries.ITEM.getKey(c.eating.getItem()), "health", c.getHealth());
@@ -123,7 +128,7 @@ final class CompanionEating {
     static boolean hasMeal(CompanionEntity c) { return !new CompanionEating(c).bestFood(c.getMaxHealth() - c.getHealth()).isEmpty(); }
 
     /**
-     * His own food first. The player's food he carries from the chests only when he has none and is at half health or less: then a
+     * His own food first. The player's food (from the chests, or made for them) only when he has none and is at half health or less: then a
      * friend eats what there is rather than die (Oleg, 29.10; in the game he ate it at 15 and died at night with it uneaten).
      */
     private ItemStack bestFood(float missing) {
@@ -153,7 +158,7 @@ final class CompanionEating {
         ItemStack best = ItemStack.EMPTY;
         float bestScore = -Float.MAX_VALUE;
         for (ItemStack stack : c.companionInventory) {
-            if (!safeFood(stack) || !playersToo && c.carriedForPlayer(stack) || golden(stack) != goldenToo) continue;
+            if (!safeFood(stack) || !playersToo && (c.carriedForPlayer(stack) || c.forPlayer.playersFood(stack)) || golden(stack) != goldenToo) continue;
             if (c.work.activePet != null && c.getHealth() > c.getMaxHealth() / 2 && c.work.activePet.kind.accepts(stack)) continue;
             var food = stack.get(net.minecraft.core.component.DataComponents.FOOD);
             // The one that closes the missing health with the least left over; short of that, the one that closes most of it.

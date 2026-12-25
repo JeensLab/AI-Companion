@@ -5,6 +5,8 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -299,15 +301,67 @@ public final class CompanionPortalTests {
 
     /** An order in hand when the player goes: «я закончу» is said once, and only what will happen. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
-    public static void busyWithAnOrderHeSaysHeWillFinishIt(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь"); }
+    public static void busyWithAnOrderHeSaysHeWillFinishIt(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь", new BlockPos(15, GROUND + 1, 16)); }
+
+    /** The same when the player went by a way he cannot take (another mod's portal, a command). */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
+    public static void busyWithThePlayerGoneAnotherWayHeSaysTheSame(GameTestHelper h) { leftAtWork(h, true, "Закончу начатое и останусь здесь", new BlockPos(3, GROUND + 1, 26)); }
 
     /** With «Работа вдали от игрока» off nothing holds him: he must not promise to finish. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "portal")
-    public static void busyWithNoWorkFarAwayHeSaysItMayBreakOff(GameTestHelper h) { leftAtWork(h, false, "начатое может прерваться"); }
+    public static void busyWithNoWorkFarAwayHeSaysItMayBreakOff(GameTestHelper h) { leftAtWork(h, false, "начатое может прерваться", new BlockPos(15, GROUND + 1, 16)); }
 
-    private static void leftAtWork(GameTestHelper h, boolean worksAway, String words) {
+    private static void leftAtWork(GameTestHelper h, boolean worksAway, String words, BlockPos leftFrom) {
         ground(h);
         netherPortal(h);
+        Heard heard = heard(h);
+        CompanionEntity companion = heard.companion;
+        var owner = heard.owner;
+        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
+        h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
+        companion.setItem(1, new ItemStack(Items.COAL, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner, "smelt_items", "minecraft:raw_iron", 2).success(), "Smelt order not accepted");
+        h.runAfterDelay(2, () -> stepInto(h, companion, leftFrom));
+        h.runAfterDelay(4, () -> owner.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0, 0, 0));
+        h.runAtTickTime(100, () -> h.succeedIf(() -> h.assertTrue(heard.lines(words) == 1, "Said " + heard.lines())));
+    }
+
+    /**
+     * Gone with no portal of the game's by the place he left from: another mod's portal, whose block the game does not know, or a command.
+     * Oleg, who was following, cannot walk after him; he says that he stayed and how to call him, once.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void goneByAWayHeCannotTakeHeSaysHeStayed(GameTestHelper h) { goneWithNoPortalBy(h, true, 1); }
+
+    /** Told to wait, he stays as he was told: there is nothing to say. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "portal")
+    public static void toldToWaitHeSaysNothingOfIt(GameTestHelper h) { goneWithNoPortalBy(h, false, 0); }
+
+    private static void goneWithNoPortalBy(GameTestHelper h, boolean following, int lines) {
+        ground(h);
+        netherPortal(h);
+        Heard heard = heard(h);
+        heard.companion.setFollowing(following);
+        leaveFor(h, stepInto(h, heard.companion, new BlockPos(3, GROUND + 1, 26)), h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
+        h.runAtTickTime(100, () -> h.succeedIf(() -> {
+            h.assertTrue(heard.lines("/companion summon") == lines && heard.lines("Я остался в прежнем мире") == lines, "Said " + heard.lines());
+            h.assertTrue(h.getLevel().getEntity(heard.companion.getUUID()) == heard.companion, "He left");
+        }));
+    }
+
+    /** Oleg and his player, whose chat the test reads. */
+    private record Heard(CompanionEntity companion, net.minecraft.server.level.ServerPlayer owner, io.netty.channel.embedded.EmbeddedChannel channel) {
+        java.util.List<String> lines() {
+            var lines = new java.util.ArrayList<String>();
+            for (Object packet : channel.outboundMessages())
+                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) lines.add(chat.content().getString());
+            return lines;
+        }
+        long lines(String words) { return lines().stream().filter(line -> line.contains(words)).count(); }
+    }
+
+    private static Heard heard(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 6, GROUND + 1, 16);
         var server = h.getLevel().getServer();
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
@@ -320,20 +374,8 @@ public final class CompanionPortalTests {
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         companion.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
-        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
         CompanionEvents.getOwnedCompanion(owner);
-        h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
-        companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
-        companion.setItem(1, new ItemStack(Items.COAL, 1));
-        h.assertTrue(CompanionEvents.executeAction(owner, "smelt_items", "minecraft:raw_iron", 2).success(), "Smelt order not accepted");
-        h.runAfterDelay(2, () -> stepInto(h, companion, new BlockPos(15, GROUND + 1, 16)));
-        h.runAfterDelay(4, () -> owner.teleportTo(server.getLevel(Level.NETHER), 0, 100, 0, 0, 0));
-        h.runAtTickTime(100, () -> {
-            var heard = new java.util.ArrayList<String>();
-            for (Object packet : channel.outboundMessages())
-                if (packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat) heard.add(chat.content().getString());
-            h.succeedIf(() -> h.assertTrue(heard.stream().filter(line -> line.contains(words)).count() == 1, "Said " + heard));
-        });
+        return new Heard(companion, owner, channel);
     }
 
     /**
@@ -634,7 +676,64 @@ public final class CompanionPortalTests {
         boolean refused = false;
         try { CompanionPlanCodec.decode(plan("[{\\\"action\\\":\\\"enter_portal\\\"},{\\\"action\\\":\\\"wait\\\"}]")); } catch (IllegalStateException expected) { refused = true; }
         h.assertTrue(refused, "A step after the portal was let through");
+        // Two tool calls of one answer are one plan.
+        h.assertTrue(CompanionPlanCodec.decode(twoCalls("come", "enter_portal")).actions().size() == 2, "The portal in the last call was refused");
+        refused = false;
+        try { CompanionPlanCodec.decode(twoCalls("enter_portal", "wait")); } catch (IllegalStateException expected) { refused = true; }
+        h.assertTrue(refused, "A call after the portal's was let through");
         h.succeed();
+    }
+
+    /** What the wording adds to the model's plan goes before the portal: any later step would end the walk into it. */
+    @GameTest(template = "empty", timeoutTicks = 20)
+    public static void nothingIsAddedAfterThePortal(GameTestHelper h) {
+        h.assertValueEqual(amended(MAKE_A_SWORD_AND_GO, SWORD_AND_PORTAL).stream().map(PlannedAction::type).toList(),
+                java.util.List.of("craft_item", "give_items", "enter_portal"), "the steps with the hand-over");
+        h.assertValueEqual(amended("поставь сундук, сложи в него все вещи и зайди в портал", "[{\"action\":\"enter_portal\"}]").stream().map(PlannedAction::type).toList(),
+                java.util.List.of("place_block", "store_items", "enter_portal"), "the steps with the chest");
+        h.succeed();
+    }
+
+    /** «Сделай мне меч и зайди в портал»: the player has his sword, and Oleg is in the Nether. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void heHandsTheSwordOverAndGoesIn(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 6, 16);
+        companion.setItem(0, new ItemStack(Items.COBBLESTONE, 2));
+        companion.setItem(1, new ItemStack(Items.STICK));
+        h.setBlock(new BlockPos(5, GROUND + 1, 14), Blocks.CRAFTING_TABLE);
+        UUID id = companion.getUUID();
+        var server = h.getLevel().getServer();
+        var owner = server.getPlayerList().getPlayer(companion.getOwnerId());
+        var nether = server.getLevel(Level.NETHER);
+        lightPortal(h);
+        Runnable keepLanding = prepareLanding(h, nether, new BlockPos(15, GROUND + 2, 16));
+        var link = new CompanionParkLink();
+        link.bind(server, owner.getUUID());
+        h.runAfterDelay(2, () -> link.submit(amended(MAKE_A_SWORD_AND_GO, SWORD_AND_PORTAL), "test", () -> false));
+        h.succeedWhen(() -> {
+            keepLanding.run();
+            int given = owner.getInventory().countItem(Items.STONE_SWORD) + h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                    owner.getBoundingBox().inflate(6), item -> item.getItem().is(Items.STONE_SWORD)).size();
+            h.assertTrue(given == 1, "Swords the player got: " + given + ", " + companion.getLastTaskResult());
+            h.assertTrue(nether.getEntity(id) instanceof CompanionEntity, "The sword is given, he is still here: " + companion.blockPosition() + ", " + link.tasks());
+            link.close();
+        });
+    }
+
+    private static final String MAKE_A_SWORD_AND_GO = "сделай мне каменный меч и зайди в портал",
+            SWORD_AND_PORTAL = "[{\"action\":\"craft_item\",\"item\":\"minecraft:stone_sword\",\"count\":1},{\"action\":\"enter_portal\"}]";
+
+    /** The model's steps with what the player's wording adds to them. */
+    private static java.util.List<PlannedAction> amended(String said, String steps) {
+        return CompanionPlanRequirements.apply(said, new CompanionReply("", CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString(steps)))).actions();
+    }
+
+    /** One answer of the model with two calls of the plan tool, a step in each. */
+    private static com.google.gson.JsonObject twoCalls(String first, String second) {
+        var answer = plan("[{\\\"action\\\":\\\"" + first + "\\\"}]");
+        answer.getAsJsonArray("tool_calls").addAll(plan("[{\\\"action\\\":\\\"" + second + "\\\"}]").getAsJsonArray("tool_calls"));
+        return answer;
     }
 
     private static void ground(GameTestHelper h) {

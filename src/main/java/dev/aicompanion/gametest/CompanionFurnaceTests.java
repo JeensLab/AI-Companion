@@ -712,6 +712,22 @@ public final class CompanionFurnaceTests {
         h.assertTrue(started.success(), "Collection refused: " + started);
         return companion.activeWorkId();
     }
+    /** Two horse armours, a stack of one each, and a single furnace: the second one was cut off by the slot and blamed on the player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void thingsThatDoNotStackAreNotLostInTheFurnace(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.IRON_HORSE_ARMOR)); companion.setItem(1, new ItemStack(Items.IRON_HORSE_ARMOR)); companion.setItem(2, new ItemStack(Items.COAL));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "smelt_items", "minecraft:iron_horse_armor", PlannedAction.ALL_CARRIED).success(), "Smelt order not accepted");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            int nuggets = count(companion, Items.IRON_NUGGET), left = count(companion, Items.IRON_HORSE_ARMOR);
+            String after = companion.getLastTaskResult() + " Bag: " + companion.getStoredItemsSummary();
+            h.assertTrue(nuggets >= 1 && nuggets + left == 2, "Of two armours " + nuggets + " smelt and " + left + " left: " + after);
+            h.assertTrue(!after.contains("забрали из печи"), "The player is blamed: " + after);
+        });
+    }
+
     private static String name(Item item) { return new ItemStack(item).getHoverName().getString(); }
 
     private static CompanionEntity setup(GameTestHelper h) {

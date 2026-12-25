@@ -78,7 +78,10 @@ final class CompanionWholeWork {
         if (!ORDER.matcher(order).matches() || !left.stream().allMatch(part -> EXCEPTION.matcher(part).matches())) return List.of();
         // «Всё железо, золото, медь не трогай»: the gold may be of either.
         if (!left.isEmpty() && !order.substring(order.lastIndexOf(',') + 1).matches(".*[!*].*")) return List.of();
-        List<String> items = new ArrayList<>(things(order).flatMap(thing -> thing.items().stream()).distinct().toList());
+        List<Thing> ordered = things(order).distinct().toList();
+        // «Всю руду, железо»: all of them and one of them in a list is not clear.
+        if (ordered.size() > 1 && ordered.stream().anyMatch(thing -> thing.items().size() > 1)) return List.of();
+        List<String> items = new ArrayList<>(ordered.stream().flatMap(thing -> thing.items().stream()).distinct().toList());
         things(String.join(",", left)).forEach(thing -> items.removeAll(thing.items()));
         return List.copyOf(items);
     }
