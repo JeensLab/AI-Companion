@@ -65,17 +65,17 @@ public final class CompanionCreeperCrowdTests {
     }
 
     /**
-     * A way out, a zombie that has just struck him and his swing ready: a fuse just lit, its swelling still at nought, gets the blow (run
-     * p156/mobs: the first two swings of the fatal fuse went to a zombie at swell 0).
+     * The control: a way out, a zombie that has just struck him, his swing ready and a fuse just lit. His next swing still comes in time for the
+     * creeper, so this one is the zombie's (with every swing of the fuse at the creeper three zombies killed him in 29 fights of 256, not in 10).
      */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
-    public static void theFirstSwingOfAFreshFuseGoesToTheCreeper(GameTestHelper h) {
+    public static void aFuseJustLitLeavesTheSwingToTheZombie(GameTestHelper h) {
         CompanionEntity c = inTheRoom(h);
         Zombie zombie = zombie(h, c, 8, 4);
         Creeper creeper = creeper(h, c, new Vec3(6, Y, 5.5));
         guardTurn(h, c, zombie, creeper);
-        h.assertTrue(creeper.getHealth() < creeper.getMaxHealth() && zombie.getHealth() == TOUGH,
-                "The swing was not the creeper's: creeper " + creeper.getHealth() + ", zombie " + zombie.getHealth());
+        h.assertTrue(zombie.getHealth() < TOUGH && creeper.getHealth() == creeper.getMaxHealth(),
+                "The swing was not the zombie's: creeper " + creeper.getHealth() + ", zombie " + zombie.getHealth());
         h.succeed();
     }
 

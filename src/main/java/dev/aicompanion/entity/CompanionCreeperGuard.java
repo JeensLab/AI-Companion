@@ -65,8 +65,8 @@ final class CompanionCreeperGuard {
      */
     private static final float STRIKE_BEFORE = .3F;
     private static final double LUNGE = 4;
-    /** {@link Creeper#getSwelling} counts the fuse over this many ticks. */
-    private static final int SWELL_TICKS = 28;
+    /** {@link Creeper#getSwelling} counts the fuse over this many ticks; a creeper his blow has thrown back needs this many of them to land well off. */
+    private static final int SWELL_TICKS = 28, THROW_TICKS = 8;
     /**
      * A run that gains less than this many blocks on a lit creeper in this many ticks goes nowhere ({@link #stalled}): a wall instead. The
      * ticks are enough for a run along a wall to gain a block on a creeper three blocks off (in six it gains under one, from the first slow steps).
@@ -692,14 +692,14 @@ final class CompanionCreeperGuard {
      * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
      * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
      * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
-     * A burning creeper in his reach takes that blow instead and is thrown back before it blows, the one nearest to blowing first (a fuse just lit reads nought: mayStrike).
+     * A burning creeper in his reach takes the last blow that can still throw it off before it blows; not the ones before, with those the zombies killed him three times as often.
      */
     private void strikeBack(ServerLevel level) {
         // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
         if (threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
                 || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
-        Creeper burning = threats(level).stream().filter(creeper -> burns(creeper) && (mayStrike || creeper.getSwelling(0) > 0) && owner.isWithinMeleeAttackRange(creeper) && owner.hasLineOfSight(creeper))
+        Creeper burning = threats(level).stream().filter(creeper -> burns(creeper) && (1 - creeper.getSwelling(0)) * SWELL_TICKS < owner.combat.weaponCooldownTicks() + THROW_TICKS && owner.isWithinMeleeAttackRange(creeper) && owner.hasLineOfSight(creeper))
                 .max(Comparator.comparingDouble((Creeper creeper) -> creeper.getSwelling(0)).thenComparingDouble(creeper -> -owner.distanceToSqr(creeper))).orElse(null);
         boolean landed = strike(burning != null ? burning : foe);
         if (burning != null && landed) landed();
