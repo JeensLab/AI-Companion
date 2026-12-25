@@ -669,8 +669,8 @@ public final class CompanionPortalTests {
             h.assertTrue("companion enter_portal".equals(routed), "«" + phrase + "» went to " + routed);
             h.assertTrue("enter_portal".equals(CompanionLocalCommands.action(routed).type()), "«" + phrase + "» is another step");
         }
-        for (String phrase : new String[] {"не заходи в портал", "что такое портал", "построй портал", "зайди в портал и жди"})
-            h.assertTrue(!"companion enter_portal".equals(CompanionLocalCommands.route(phrase, "Олег")), "«" + phrase + "» sent him in");
+        for (String phrase : new String[] {"не заходи в портал", "что такое портал", "построй портал", "зайди в портал и жди", "не заходи в край", "не заходи первым в незер", "зайди в край деревни"})
+            h.assertTrue(!String.valueOf(CompanionLocalCommands.route(phrase, "Олег")).startsWith("companion enter_portal"), "«" + phrase + "» sent him in");
         h.assertValueEqual(CompanionLocalCommands.route("заходи в незер", "Олег"), "companion enter_portal nether", "«заходи в незер»");
         h.assertTrue(CompanionPlanCodec.ACTIONS.contains("enter_portal"), "The model cannot ask for it");
         h.assertTrue(CompanionPlanCodec.decode(plan("[{\\\"action\\\":\\\"come\\\"},{\\\"action\\\":\\\"enter_portal\\\"}]")).actions().size() == 2, "The last step was refused");
