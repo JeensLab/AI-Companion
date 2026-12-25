@@ -153,7 +153,7 @@ public final class CompanionPlanRunner {
         if (result.status() == Status.TIMEOUT && GATHER.contains(action.type())) {
             if (gained <= 0) return stop("timeout_without_progress");
             return new Verdict(Decision.RETRY, new PlannedAction(action.type(), action.seconds(), action.count() - gained,
-                    action.item(), action.slot(), action.location()), "timeout_after_progress");
+                    action.item(), action.slot(), action.location(), action.interrupted(), action.continuation()), "timeout_after_progress");
         }
         return stop("failed");
     }
@@ -222,8 +222,8 @@ public final class CompanionPlanRunner {
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
             boolean first = run.obtain == null;
-            boolean continuing = first && run.lastObtain != null && run.lastObtain.item() != null
-                    && run.lastObtain.item().equals(action.item()) && action.count() > run.lastObtain.count();
+            boolean continuing = first && action.continuation() && run.lastObtain != null && run.lastObtain.item() != null
+                    && run.lastObtain.item().equals(action.item());
             // «Принеси N стрел» (obtain_item + give_items того же предмета): the bag he already has answers, as before;
             // «добудь ещё» without the hand-over counts only what it brings. The own-block fallback stays for direct orders.
             boolean givesNext = index + 1 < run.plan.size() && "give_items".equals(run.plan.get(index + 1).type())
@@ -411,7 +411,7 @@ public final class CompanionPlanRunner {
                             PlannedAction finished = run.obtain;
                             PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                             boolean split = finished != null && next != null && "obtain_item".equals(next.type())
-                                    && finished.item() != null && finished.item().equals(next.item()) && next.count() > finished.count();
+                                    && next.continuation() && finished.item() != null && finished.item().equals(next.item());
                             run.obtain = null; run.gathered.clear(); run.craftRequested = null;
                             run.lastObtain = split ? finished : null;
                             if (!split && finished != null) port.endObtain(finished.item());
@@ -480,8 +480,8 @@ public final class CompanionPlanRunner {
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
         if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
             PlannedAction next = tail.getFirst();
-            if ("obtain_item".equals(next.type()) && run.lastObtain.item() != null && run.lastObtain.item().equals(next.item())
-                    && next.count() > run.lastObtain.count()) tail.set(0, next.asInterrupted());
+            if ("obtain_item".equals(next.type()) && next.continuation()
+                    && run.lastObtain.item() != null && run.lastObtain.item().equals(next.item())) tail.set(0, next.asInterrupted());
         }
         rest.addAll(tail);
         run.rest = List.copyOf(rest);

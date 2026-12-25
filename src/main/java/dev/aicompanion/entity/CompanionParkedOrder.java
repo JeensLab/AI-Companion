@@ -311,7 +311,7 @@ final class CompanionParkedOrder {
                 int left = leftOf(parked);
                 if (left < 1 && !parked.all()) steps.remove(at);
                 else {
-                    steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location()));
+                    steps.set(at, new PlannedAction(first.type(), first.seconds(), left, first.item(), first.slot(), first.location(), first.interrupted(), first.continuation()));
                     carried = parked.all() ? parked : null;
                 }
             }

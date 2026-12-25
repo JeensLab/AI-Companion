@@ -521,6 +521,34 @@ public final class CompanionObtainTests {
         bigOrderOfCobblestone(h, Blocks.COBBLESTONE, 128);
     }
 
+    /** Review Oleg (bc8f4d5e): two independent cobblestone orders, 2 then 3, bring five; the second has its own baseline. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void twoIndependentCobblestoneOrdersOfTwoAndThreeBringFive(GameTestHelper h) {
+        independentCobblestoneOrders(h, 2, 3);
+    }
+
+    /** The same in the other order: 3 then 2 is five as well. */
+    @GameTest(template = "empty", timeoutTicks = 6000)
+    public static void twoIndependentCobblestoneOrdersOfThreeAndTwoBringFive(GameTestHelper h) {
+        independentCobblestoneOrders(h, 3, 2);
+    }
+
+    private static void independentCobblestoneOrders(GameTestHelper h, int first, int second) {
+        ground(h);
+        stoneRows(h, Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        var future = run(h, companion, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":" + first
+                + "},{\"action\":\"obtain_item\",\"item\":\"minecraft:cobblestone\",\"count\":" + second + "}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.COBBLESTONE) == first + second,
+                    "Independent orders " + first + " then " + second + " ended with " + count(companion, Items.COBBLESTONE) + ": " + report);
+            h.assertTrue(report.contains("Готово"), "No success report: " + report);
+        });
+    }
+
     private static void bigOrderOfCobblestone(GameTestHelper h, Block block, int count) {
         ground(h);
         stoneRows(h, block);
