@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.entity.CompanionExpeditionStairsUp.Result;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
@@ -21,8 +22,6 @@ import java.util.function.Predicate;
  * level where no stair is fit, a step back out of a dead end. The way has a record of its own: the mine's is not touched.
  */
 final class CompanionStairsDown {
-    enum Result { WORKING, ARRIVED, STUCK, NO_TOOL }
-
     private record Move(BlockPos stand, Direction to, boolean down) { }
 
     private static final int MAX_STEPS = 256, MAX_BACK = 24, MAX_LOST = 8;
