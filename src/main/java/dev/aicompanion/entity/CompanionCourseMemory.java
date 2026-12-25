@@ -32,7 +32,7 @@ final class CompanionCourseMemory {
 
     /** A walk is over: kept unless it came to its end. {@code left}: blocks still to walk, 0 for no count. */
     void over(String item, int left) {
-        var result = w.completedId == w.taskId ? w.completedResult : null;
+        var result = w.results.lastId() == w.taskId ? w.results.last() : null;
         if (result == null || result.success()) return;
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
