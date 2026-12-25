@@ -294,11 +294,12 @@ final class CompanionLava {
      * carried him past the corner of a ledge into the sea of the Nether, six walks of eight (probe of ticket 69). No way leads over such an
      * edge (CompanionMoves drops to a floor near or into water, and jumps only a safe pit); a step down to a floor is not held. Nor is
      * the step to a cell over such a drop that he steers to himself: off his column with his bucket (CompanionTreeDescent), into a
-     * portal over its lava (CompanionPortals). A blow throws him off as it would a player, up or along the ground, and nothing holds him
-     * till he stands again; fire and drowning come from no place and throw nobody.
+     * portal over its lava (CompanionPortals). A blow throws him off as it would a player: up, and nothing holds him till he stands again,
+     * or along the ground for the four ticks such a push lasts, no longer, or a run under arrows would take him off. Fire and drowning
+     * come from no place and throw nobody.
      */
     static Vec3 heldAtEdge(CompanionEntity c, Vec3 step) {
-        var blow = c.hurtTime > 0 ? c.getLastDamageSource() : null;
+        var blow = c.hurtTime > 5 ? c.getLastDamageSource() : null;
         if (blow != null && blow.getSourcePosition() != null) c.thrown = true;
         else if (c.onGround()) c.thrown = false;
         boolean rises = step.y > 0;

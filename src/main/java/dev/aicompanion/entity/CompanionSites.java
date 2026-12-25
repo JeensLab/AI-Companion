@@ -213,7 +213,8 @@ public final class CompanionSites {
             return to;
         }
         group = 0; asked = null;
-        if (unseen) { waits = waited = true; again = level.getGameTime() + 20; }
+        waits = waited = unseen;
+        if (unseen) again = level.getGameTime() + 20;
         return null;
     }
 
