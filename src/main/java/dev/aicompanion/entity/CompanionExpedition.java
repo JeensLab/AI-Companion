@@ -475,7 +475,7 @@ final class CompanionExpedition {
                 owner.workStatus("Я в воде, выбираюсь на берег и начну шахту там.");
                 return;
             }
-            restartAtOrigin(level, CompanionExpeditionRecord.inWater(level, here) ? "Я в подземном озере, берега не нашёл." : why);
+            w.mine.deadEnd(here); restartAtOrigin(level, CompanionExpeditionRecord.inWater(level, here) ? "Я в подземном озере, берега не нашёл." : why);
             return;
         }
         restartAt(level, here, side, 0);
