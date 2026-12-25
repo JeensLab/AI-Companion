@@ -398,7 +398,11 @@ final class CompanionExpeditionCave {
         if (planCells.isEmpty()) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
         List<BlockPos> open = openTouching(level);
         if (open.isEmpty()) return finish("Пролом заделал.");
-        if (++idle > SEAL_PATIENCE) return finish("Пролом заделать до конца не вышло.");
+        if (++idle > SEAL_PATIENCE) {
+            dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "cave_left_open", "entity", owner.getUUID(), "feet", owner.position(), "cells", open.stream().limit(NOTES).map(BlockPos::toShortString).toList(),
+                    "open", open.size(), "stand", String.valueOf(CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0))), "advance", planCells.size(), "seals", CompanionSeal.available(owner));
+            return finish("Пролом заделать до конца не вышло.");
+        }
         if (onCaveSide(level)) return stepBack(level, open.get(0));
         boolean occupied = false;
         for (BlockPos cell : open) {
@@ -424,11 +428,10 @@ final class CompanionExpeditionCave {
         if (occupied) { plugBreach(level, planCells); return true; }
         BlockPos stand = CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0));
         if (stand == null) return hostile && plugBreach(level, planCells) || planCells.isEmpty();
-        // The normal arrival tolerance still lets his shoulder overlap the plug. Clear it before trying again.
-        if (stand.equals(owner.blockPosition()) && owner.getBoundingBox().intersects(new AABB(open.get(0)))) {
-            Vec3 aim = CompanionExpeditionLedge.aim(owner, stand);
-            if (aim != null) owner.getMoveControl().setWantedPosition(aim.x, aim.y, aim.z, 1);
-        } else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
+        // The normal arrival tolerance leaves him anywhere in the cell, his shoulder in the plug or the hole hidden by the wall: on to the very spot.
+        Vec3 spot = stand.equals(owner.blockPosition()) ? CompanionExpeditionStand.spot(level, stand, open.get(0)) : null;
+        if (spot != null) owner.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, 1);
+        else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
         return true;
     }
 

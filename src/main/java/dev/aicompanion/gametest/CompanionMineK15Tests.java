@@ -228,6 +228,38 @@ public final class CompanionMineK15Tests {
         });
     }
 
+    /**
+     * Ticket 237: only the lowest cell of the step opens into a cave, whose roof is at his knees. From the middle of the step the hole is just out of
+     * sight behind the wall over it: he stood there till his patience ran out and went on down past the open cave.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveOpenedAtHisFeet(GameTestHelper h) {
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y - 2, SLIT_Z), FLOOR_Y - 2, SLIT_Z, SLIT_Z + 2);
+    }
+
+    /** The same with the highest cell of the step and the floor of the cave over his head. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveOpenedOverHisHead(GameTestHelper h) {
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y, SLIT_Z), SLIT_Y, SLIT_Z - 4, SLIT_Z);
+    }
+
+    /** A cave three cells high from {@code floor}, beside the stairs so that {@code hole} is the one cell of it a step opens. */
+    private static void plugsTheHole(GameTestHelper h, BlockPos hole, int floor, int z0, int z1) {
+        mountain(h, false);
+        air(h, WEST_X0, SLIT_X1, floor, floor + 2, z0, z1);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        boolean[] met = {false};
+        h.onEachTick(() -> {
+            goesOnDown(h, c);
+            met[0] |= "SEAL".equals(c.expeditionCavePhase());
+            if (feet(h, c) >= hole.getY() - 3) return;
+            h.assertTrue(met[0], "SETUP: the cave was never met, the test proves nothing | " + report(c));
+            h.assertTrue(!h.getBlockState(hole).isAir(), "The way into the cave is left open | " + report(c));
+            h.succeed();
+        });
+    }
+
     private static void goesOnDown(GameTestHelper h, CompanionEntity c) {
         h.assertTrue(c.mineSite().retreats() == 0 && c.mineSite().backtracks() == 0, "He turned back from the cave for want of blocks, at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
         h.assertTrue(c.isWorking() || c.isGatheringTask(), "The order ended at the cave: " + report(c));
