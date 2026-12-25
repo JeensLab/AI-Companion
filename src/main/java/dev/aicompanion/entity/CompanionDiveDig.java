@@ -47,7 +47,7 @@ public final class CompanionDiveDig {
     private BlockPos block, stand, diving;
     /** The block of the order being swung at: slowed by the water (CompanionBlockBreaking). Mine, stairs and rescue are not. */
     private BlockPos slowed;
-    private long since, heldAt = -HOLD - 1, fetchSince;
+    private long since, asked, heldAt = -HOLD - 1, fetchSince;
     private int dives;
     private UUID fetching;
     private boolean lost;
@@ -130,7 +130,8 @@ public final class CompanionDiveDig {
     /** {@link #choose} among those within {@link #NEAR} of him on the level: the stairs come before a swim to a far one. */
     BlockPos chooseNear(ServerLevel level, List<BlockPos> nearestFirst) {
         List<BlockPos> near = nearestFirst.stream().filter(pos -> Math.hypot(pos.getX() + .5 - w.owner.getX(), pos.getZ() + .5 - w.owner.getZ()) <= NEAR).toList();
-        if (near.isEmpty() && !nearestFirst.isEmpty()) refusal = " Камень под водой есть, но дальше " + NEAR + " блоков: подведи меня ближе к воде.";
+        if (near.isEmpty() && !nearestFirst.isEmpty()) refusal = places(level, nearestFirst.getFirst()).isEmpty() ? why(level, nearestFirst.getFirst())
+                : " Камень под водой есть, но дальше " + NEAR + " блоков: подведи меня ближе к воде.";
         return choose(level, near);
     }
 
@@ -142,6 +143,9 @@ public final class CompanionDiveDig {
         CompanionEntity c = w.owner;
         long now = level.getGameTime();
         if (lost) return -1;
+        // A fight or a breath taken in between (nothing asked): the patience for this block starts over.
+        if (now - asked > HOLD) since = now;
+        asked = now;
         if (!pos.equals(block)) {
             ItemEntity left = left(level);
             if (left != null && fetch(left)) return 0;
