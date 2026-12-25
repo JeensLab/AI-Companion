@@ -24,6 +24,8 @@ final class CompanionExpeditionStand {
         for (BlockPos p : BlockPos.betweenClosed(target.offset(-3, -3, -3), target.offset(3, 3, 3))) {
             if (!mine.contains(p) || !CompanionShaftPlan.open(level, p) || !CompanionShaftPlan.open(level, p.above())) continue;
             if (!level.getBlockState(p.below()).isFaceSturdy(level, p.below(), Direction.UP)) continue;
+            // The highest block of a step half dug is still in: he cannot go down there yet, however well the target is seen from it.
+            if (p.getY() < owner.blockPosition().getY() && !CompanionShaftPlan.open(level, p.above(2))) continue;
             if (spot(level, p, target) == null) continue;
             double key = creeper == null ? owner.distanceToSqr(Vec3.atBottomCenterOf(p)) : -creeper.distanceToSqr(Vec3.atBottomCenterOf(p));
             if (key < bestKey) { best = p.immutable(); bestKey = key; }
