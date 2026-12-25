@@ -2,6 +2,9 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
@@ -58,6 +61,29 @@ public final class CompanionLavaSeaTests {
             h.assertTrue(laid(h, 12) == 12, "Laid " + laid(h, 12));
             h.assertTrue(c.work.items.countCarried(Items.DIRT) <= 1, "Dug more than the bridge took: " + c.work.items.countCarried(Items.DIRT));
         });
+    }
+
+    /** A wall beside him by the shore and a floor that is no soil: what he is short of he cuts out of the wall. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void whatIsShortIsCutOutOfAWallByTheShore(GameTestHelper h) {
+        CompanionEntity c = arena(h, 12);
+        for (int x = 24; x <= 35; x++) for (int z = LINE + 5; z <= LINE + 6; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 5));
+        long id = lead(h, c);
+        watch(h, c, 12);
+        h.succeedWhen(() -> { arrived(h, c, id); h.assertTrue(laid(h, 12) == 12, "Laid " + laid(h, 12)); });
+    }
+
+    /** Something of his drops on the shore behind him: he goes for it and comes back to the bridge, the way not given up. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aDropPickedUpOnTheWayDoesNotEndTheBridge(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        long id = lead(h, c);
+        watch(h, c, 20);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 10, "Not out on the bridge yet: " + laid(h, 20)))
+                .thenExecute(() -> c.dropHarvest(h.absolutePos(new BlockPos(SHORE - 30, 2, LINE + 10)), List.of(new ItemStack(Items.FLINT))))
+                .thenWaitUntil(() -> { arrived(h, c, id); h.assertTrue(c.work.items.countCarried(Items.FLINT) == 1, "Left it lying"); }).thenSucceed();
     }
 
     /** No blocks and nothing to dig: he stops at the shore and says how many are short, nothing laid. */
@@ -125,6 +151,27 @@ public final class CompanionLavaSeaTests {
                 }).thenWaitUntil(() -> { arrived(h, again[0], id[0]); h.assertTrue(laid(h, 20) == 20, "Laid " + laid(h, 20)); }).thenSucceed();
     }
 
+    /** A blow on the bridge throws him off it, as it would a player: he gets out of the lava and goes on, never left standing in it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void struckOffTheBridgeHeDoesNotStayInTheLava(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        lead(h, c);
+        int[] burnt = {0};
+        h.onEachTick(() -> {
+            burnt[0] = c.isInLava() ? burnt[0] + 1 : 0;
+            h.assertTrue(c.isAlive() && burnt[0] < 60, "Stays in the lava at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
+        });
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 8 && c.onGround(), "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> {
+                    var type = h.getLevel().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DamageTypes.MOB_ATTACK);
+                    h.assertTrue(c.hurt(new DamageSource(type, c.position().add(0, 0, -3)), 1), "Not hurt");
+                    c.setDeltaMovement(0, .35, .2);
+                })
+                .thenWaitUntil(() -> h.assertTrue(c.isInLava(), "The blow did not throw him off: " + c.position()))
+                .thenWaitUntil(() -> h.assertTrue(!c.isInLava() && !c.isOnFire() && c.onGround(), "Not out of it: " + c.position() + " " + c.getHealth())).thenSucceed();
+    }
+
     /** A ghast over the sea: off the bridge, back to the shore; the sky clear again, on over the bridge. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
     public static void aGhastDrivesHimOffTheBridgeTillItIsGone(GameTestHelper h) {
@@ -184,7 +231,7 @@ public final class CompanionLavaSeaTests {
     private static void arrived(GameTestHelper h, CompanionEntity c, long id) {
         CompanionActionResult result = finished(h, c, id);
         h.assertTrue(result.success() && result.message().contains("Пришли") && result.message().contains("крепость"), result.message() + " at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
-        h.assertTrue(x(h, c) >= 80 && c.getHealth() == c.getMaxHealth(), "Not by the piece, or hurt: " + x(h, c) + ", " + c.getHealth());
+        h.assertTrue(x(h, c) >= 80 && c.getHealth() == c.getMaxHealth(), "Not by the piece, or hurt: " + x(h, c) + ", " + c.getHealth() + " " + result.message() + " z " + (c.blockPosition().getZ() - h.absolutePos(BlockPos.ZERO).getZ()) + " y " + (c.blockPosition().getY() - h.absolutePos(BlockPos.ZERO).getY()));
     }
 
     /** A stone floor over bedrock with a bedrock border, the sea from side to side {@code width} blocks wide, the fortress past it. */
