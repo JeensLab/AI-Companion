@@ -394,7 +394,7 @@ public final class CompanionFortressTests {
     }
 
     /** A stone floor over bedrock with a bedrock border; he stands at (START_X, 2, LINE), the player behind him. */
-    private static CompanionEntity arena(GameTestHelper h) {
+    static CompanionEntity arena(GameTestHelper h) {
         for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {
             h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
             boolean border = x == 0 || x == 127 || z == 0 || z == 127;
@@ -424,7 +424,7 @@ public final class CompanionFortressTests {
         return BoundingBox.fromCorners(h.absolutePos(new BlockPos(x0, 2, z0)), h.absolutePos(new BlockPos(x1, 9, z1)));
     }
 
-    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
+    static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
 
     /** The order, with the player three blocks behind him all the way. */
     private static long lead(GameTestHelper h, CompanionEntity c) {
@@ -435,7 +435,7 @@ public final class CompanionFortressTests {
         return c.activeWorkId();
     }
 
-    private static CompanionActionResult finished(GameTestHelper h, CompanionEntity c, long id) {
+    static CompanionActionResult finished(GameTestHelper h, CompanionEntity c, long id) {
         CompanionActionResult result = c.workResult(id);
         h.assertTrue(result != null && !c.isWorking(), "Still walking: " + c.getLastTaskResult() + " at " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString());
         return result;

@@ -80,7 +80,7 @@ final class CompanionPortalBuild {
     static final int OBSIDIAN = 10;
     /** A lit portal this near the player is his way to the Nether already; the frame goes up this near him (blocks). */
     private static final int NEAR = 16, SITE = 10;
-    /** A portal he knows this far from the player is led to instead of built; a player this far behind is waited for, this long. */
+    /** A portal he knows this far from the player (in the Nether, where no obsidian is made, however far) is led to instead of built; a player this far behind is waited for, this long. */
     private static final int FAR = 150, LAG = 16, LEAD_WAIT = 20 * 60;
     /** Ground levels looked at below and above the ground under the player. */
     private static final int BELOW = 3, ABOVE = 3;
@@ -109,7 +109,7 @@ final class CompanionPortalBuild {
     private final CompanionEntity c;
     private Frame frame;
     /** The portal he leads the player to, and since when he waits for the player. */
-    private BlockPos leadTo;
+    BlockPos leadTo;
     private long leadWait;
     /** The obsidian he set for a frame not lit yet: no obsidian order mines it (kept over orders, not over a reload). */
     private final Set<BlockPos> laid = new HashSet<>();
@@ -167,7 +167,7 @@ final class CompanionPortalBuild {
         Frame standing = CompanionPortalFrames.standing(c, level, center, SITE);
         if (!"new".equals(item)) {
             boolean lead = standing == null && !"here".equals(item) && !light && !item.contains(":");
-            BlockPos portal = known(c, level, center, lead ? FAR : NEAR);
+            BlockPos portal = known(c, level, center, !lead ? NEAR : level.dimension() == Level.NETHER ? Integer.MAX_VALUE : FAR);
             if (portal != null && portal.closerThan(center, NEAR)) return CompanionActionResult.ok(THERE);
             if (portal != null && lead) {
                 // The foot of its column: a portal seen from above was remembered by its top, three blocks over the floor before it.

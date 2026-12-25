@@ -114,6 +114,8 @@ final class CompanionPortals {
         // Through the End's exit for the first time he watches the credits: out of the world, though his player still says he is in it.
         boolean playerHere = owner != null && owner.level() == level && !owner.wonGame;
         if (owner == null || playerHere) {
+            // Just come here, both or he alone: the portal they came by is noted while it is near, the way back is asked for far from it.
+            if (owner != null && lastHere == null) CompanionPortalBuild.known(c, level, owner.blockPosition(), 0);
             // A gateway of the End leads to the same world a thousand blocks off, over the void: no walk goes after him there.
             if (owner != null && playerSeen != null && level.dimension() == net.minecraft.world.level.Level.END && (c.following || c.protecting)
                     && !playerSeen.closerThan(owner.blockPosition(), GATEWAY_FROM) && c.blockPosition().closerThan(playerSeen, GATEWAY_FROM))
