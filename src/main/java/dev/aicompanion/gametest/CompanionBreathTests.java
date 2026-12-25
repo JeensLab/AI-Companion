@@ -142,6 +142,15 @@ public final class CompanionBreathTests {
         });
     }
 
+    /** The same under soul soil a player laid: it is ground of the Nether he digs his way through, but not where it was set down. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void aPlayersSoulSoilOverTheWaterIsNotBrokenForAir(GameTestHelper h) {
+        noWayToAir(h, Blocks.SOUL_SOIL, () -> { }, c -> {
+            var builds = dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer());
+            for (int x = 7; x <= 25; x++) builds.record(c.getOwnerId(), h.getLevel(), h.absolutePos(new BlockPos(x, 4, 16)), Blocks.SOUL_SOIL.defaultBlockState());
+        });
+    }
+
     /** A torch stands on the stone over the water: breaking its block would pop the torch off, so the stone stays and the work stops. */
     @GameTest(template = "large_search", timeoutTicks = 400)
     public static void aBlockWithATorchOnItIsNotBrokenForAir(GameTestHelper h) {
@@ -150,10 +159,13 @@ public final class CompanionBreathTests {
 
     private static void noWayToAir(GameTestHelper h, Block ceiling) { noWayToAir(h, ceiling, () -> { }); }
 
-    private static void noWayToAir(GameTestHelper h, Block ceiling, Runnable setup) {
+    private static void noWayToAir(GameTestHelper h, Block ceiling, Runnable setup) { noWayToAir(h, ceiling, setup, c -> { }); }
+
+    private static void noWayToAir(GameTestHelper h, Block ceiling, Runnable setup, java.util.function.Consumer<CompanionEntity> his) {
         sealedTunnel(h, ceiling);
         setup.run();
         CompanionEntity c = oleg(h, 14, 24);
+        his.accept(c);
         h.runAfterDelay(5, () -> {
             h.assertTrue(c.startWork("come", "", 1).success(), "Come order not accepted");
             c.setAirSupply(80);

@@ -192,7 +192,12 @@ final class CompanionPortalBuild {
         int have = w.items.countCarried(Items.OBSIDIAN);
         // Obsidian in a chest near the frame is a source of its own: the plan gets only what the chest cannot give.
         int inChest = obsidianChestSupply(level, frame.fire());
-        if (have + inChest < need) return shortage("Для портала нужно " + need + " обсидиана, у меня " + have + ".", "minecraft:obsidian", need - inChest);
+        if (have + inChest < need) {
+            // What stands of a frame begun is kept out of the obsidian got for the rest, corners and all. As what he sets: till it is lit.
+            if (need < frame.obsidian().size()) for (int i = 0; i <= frame.wide() + 1; i++) for (int j = 0; j <= frame.high() + 1; j++)
+                if (level.getBlockState(frame.cell(i, j)).is(Blocks.OBSIDIAN)) laid.add(frame.cell(i, j).immutable());
+            return shortage("Для портала нужно " + need + " обсидиана, у меня " + have + ".", "minecraft:obsidian", need - inChest);
+        }
         // The gate reads the frame's cell, as the search in next() does: a chest found from the player and lost from the frame left him
         // building and then refusing the fire he had.
         if (!lighter() && w.items.countCarried(Items.FIRE_CHARGE) == 0 && chargeChest(level, frame.fire()) == null)

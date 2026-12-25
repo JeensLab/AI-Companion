@@ -35,7 +35,7 @@ import java.util.concurrent.CompletableFuture;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionPortalBuildTests {
-    private static final int GROUND = 5;
+    static final int GROUND = 5;
     /**
      * The tests that light a portal run by themselves: a lit portal is a way for the tests beside them while they run (the walk back
      * for his things across worlds, CompanionDeathRecoveryTests); each puts its portal out once it passes.
@@ -159,7 +159,7 @@ public final class CompanionPortalBuildTests {
     }
 
     /** Whole, with its corners, standing on the grass from x 13, its opening three high. */
-    private static void frameOnTheGrass(GameTestHelper h, int wide) {
+    static void frameOnTheGrass(GameTestHelper h, int wide) {
         for (int x = 0; x <= wide + 1; x++) for (int y = 1; y <= 5; y++)
             if (x == 0 || x == wide + 1 || y == 1 || y == 5) h.setBlock(new BlockPos(13 + x, GROUND + y, 14), Blocks.OBSIDIAN);
     }
@@ -736,14 +736,14 @@ public final class CompanionPortalBuildTests {
     }
 
     /** The cells of this block inside the walls (relative). */
-    private static List<BlockPos> blocks(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+    static List<BlockPos> blocks(GameTestHelper h, net.minecraft.world.level.block.Block block) {
         List<BlockPos> cells = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(1, 1, 1), new BlockPos(30, GROUND + 6, 30)))
             if (h.getBlockState(pos).is(block)) cells.add(pos.immutable());
         return cells;
     }
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             if (y <= GROUND) h.setBlock(new BlockPos(x, y, z), y == 0 || border ? Blocks.BEDROCK : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.DIRT);
@@ -752,7 +752,7 @@ public final class CompanionPortalBuildTests {
         }
     }
 
-    private static CompanionEntity spawn(GameTestHelper h) {
+    static CompanionEntity spawn(GameTestHelper h) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, GROUND + 1, 16);
         var owner = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(new BlockPos(8, GROUND + 1, 14));
@@ -764,7 +764,7 @@ public final class CompanionPortalBuildTests {
         return c;
     }
 
-    private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
+    static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
         return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-portal-build", () -> false));
     }
@@ -775,7 +775,7 @@ public final class CompanionPortalBuildTests {
         return c.getMainHandItem().is(Items.FLINT_AND_STEEL) ? c.getMainHandItem().getDamageValue() : -1;
     }
 
-    private static int count(CompanionEntity c, Item item) {
+    static int count(CompanionEntity c, Item item) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
         if (c.getMainHandItem().is(item)) count += c.getMainHandItem().getCount();

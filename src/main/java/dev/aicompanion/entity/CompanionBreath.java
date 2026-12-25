@@ -153,7 +153,8 @@ final class CompanionBreath {
         // A player's own: leaves he set (persistent), his buildings and the stone he placed.
         if (state.getBlock() instanceof LeavesBlock && state.getValue(LeavesBlock.PERSISTENT)) return false;
         if (level instanceof ServerLevel server && c.getOwnerId() != null
-                && (CompanionPicking.sites(c, server).test(block) || CompanionPlayerBuilds.get(server.getServer()).placedStone(c.getOwnerId(), server).test(block))) return false;
+                && (CompanionPicking.sites(c, server).test(block) || CompanionPlayerBuilds.get(server.getServer()).placedStone(c.getOwnerId(), server).test(block)
+                || CompanionPlayerBuilds.get(server.getServer()).placedNatural(c.getOwnerId(), server).test(block))) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = block.relative(side);
             if (side != Direction.DOWN) {

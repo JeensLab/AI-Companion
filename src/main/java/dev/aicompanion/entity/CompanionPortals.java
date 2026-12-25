@@ -35,10 +35,10 @@ final class CompanionPortals {
     private final CompanionEntity c;
     private BlockPos playerSeen, portal, entry, lastHere;
     private long giveUpAt, retryAt;
-    /** The player lay dead here when he was last seen in this world. */
-    private boolean diedHere;
     /** Sent by the player's order: the walk goes on with the player still here. */
     private boolean ordered;
+    /** The player lay dead here when he was last seen in this world. */
+    private boolean diedHere;
 
     CompanionPortals(CompanionEntity c) { this.c = c; }
 
