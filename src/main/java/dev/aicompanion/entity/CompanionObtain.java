@@ -201,6 +201,13 @@ public final class CompanionObtain {
         CompanionObtain planner = new CompanionObtain(level, carried, benchNearby || carried.stream().anyMatch(stack -> stack.is(Items.CRAFTING_TABLE)), grows, roams, trip, his, reachable, whyNot, loose);
         planner.newOnly = newOnly;
         planner.ordered = planner.name(item);
+        // Soil is dug by its own work (gather_dirt): a way search over every dirt block of the ground costs more than the
+        // order needs (review 2: one dirt order is planned in one tick).
+        if (item == Items.DIRT) {
+            int missing = Math.max(0, count - carried(carried, item));
+            if (missing > 0) planner.addSplit("gather_dirt", "", missing, 64);
+            return new Plan(List.copyOf(planner.steps), null);
+        }
         // What lies about him of this very item is taken by the one geometry way before anything is made of it — a planks
         // block, a lapis block, a pumpkin in the air, a stripped block as it lies: the same rule for every block, no names
         // (PATH7, #105). It comes before a chain of his own skills: what is already in the world is no work to make.
