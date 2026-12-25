@@ -26,6 +26,11 @@ public final class CompanionPlanGenerations {
     public long sent() { return moment; }
     /** The player's own order replaces the plans. */
     public synchronized long incrementAndGet() { ordered = ++moment; return ++current; }
+    /** {@code replace} does it; what he asked the model before it is dropped ({@link #stands}), so the message after it does not wait for those answers. */
+    public void byPlayer(Runnable replace) {
+        replace.run();
+        OpenRouterClient.dropAsked();
+    }
     /**
      * {@code replace} does it, for the reason it is given, for a {@code plan} of the model's that starts with a priority order. Not for the answer
      * to a message sent before the answer to an earlier one came, while the plan of that one is under way: this one was promised to be done next,

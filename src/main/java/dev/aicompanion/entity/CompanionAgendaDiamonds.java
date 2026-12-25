@@ -108,7 +108,7 @@ public final class CompanionAgendaDiamonds {
 
     /**
      * The mined diamonds go to the player by the ordinary give_items (a real drop at his feet); his tools stay in the bag. A player who is away
-     * (offline, in another dimension) is waited for like any wait of the goal, and counts as no failure.
+     * (offline, in another dimension, dead and not yet back) is waited for like any wait of the goal, and counts as no failure.
      */
     static void handOver(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, int diamonds) {
         int[] counter = goal.counter(CompanionAgenda.HAND_OVER);
@@ -117,7 +117,7 @@ public final class CompanionAgendaDiamonds {
         if (counter[1] >= CompanionAgenda.MAX_FAILURES || goal.counter(CompanionAgenda.STORE_HOME)[0] > 0) { fallBack(server, data, owner, goal, c, diamonds); return; }
         ServerPlayer player = server.getPlayerList().getPlayer(owner);
         // A player who is away is waited for; his absence uses none of the hand-over's time.
-        if (player == null || player.level() != c.level()) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать алмазы"); return; }
+        if (player == null || !player.isAlive() || player.level() != c.level()) { CompanionAgenda.waiting(data, owner, goal, c, "жду, пока ты будешь рядом, чтобы отдать алмазы"); return; }
         if (late(goal)) { fallBack(server, data, owner, goal, c, diamonds); return; }
         if (!CompanionAgenda.HAND_OVER.equals(goal.announced)) { c.autonomySay("Алмазы добыты, несу их тебе."); goal.announced = CompanionAgenda.HAND_OVER; }
         // Attempts are saved with the goal: a reload after the throw finds out from them that a hand-over was under way.

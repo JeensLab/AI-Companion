@@ -256,6 +256,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    private Runnable handOverWaits = () -> {};
+    void onHandOverWaits(Runnable say) { handOverWaits = say; }
+    @Override public void handOverWaits() { handOverWaits.run(); }
+
     @Override public String trace() { return trace; }
     @Override public boolean cancelled() { return cancelled.getAsBoolean(); }
 
@@ -364,7 +368,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) {
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, Set.of()); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, Set<String> barren) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
@@ -399,7 +405,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
-            var plan = companion.obtainPlan(item, need);
+            var plan = companion.obtainPlan(item, need, barren);
             if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
@@ -501,7 +507,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         // All the ore in sight has no number to time by: the server's deadline is renewed by every block mined, as for a build.
         if ("mine_ore".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         // The construction deadline on the server is renewed by progress, even for builds that take over eleven minutes.
-        if ("build_house".equals(action.type())) return 0;
+        if ("build_house".equals(action.type()) || CompanionFoundationOrder.ACTION.equals(action.type())) return 0;
         // A field of all the seeds in the bag is the same: every planted tile renews the server's deadline.
         if ("farm_crops".equals(action.type()) && action.count() == PlannedAction.ALL_CARRIED) return 0;
         int items = action.count() == PlannedAction.ALL_CARRIED ? 64 : action.count();

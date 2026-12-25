@@ -43,7 +43,7 @@ public final class CompanionAgendaData extends SavedData {
         UUID companion;
         String announced = "";
         int done;
-        /** Where the companion died with things on him, until the one try to fetch them is made (CompanionAgenda.recover); null otherwise. */
+        /** Where the companion died with things on him, until the one try to fetch them is made (CompanionAgendaBelongings.recover); null otherwise. */
         BlockPos deathPlace;
         ResourceKey<Level> deathDimension;
         long workTicks;

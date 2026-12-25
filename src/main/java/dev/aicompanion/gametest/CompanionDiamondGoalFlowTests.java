@@ -334,6 +334,26 @@ public final class CompanionDiamondGoalFlowTests {
         });
     }
 
+    /** The player is dead and not back yet: nothing is thrown to the body, the goal is neither done nor blocked, and the hand-over comes once he is alive. */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
+    public static void aDeadPlayerIsWaitedForWithTheDiamonds(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS);
+        r.p().setHealth(0);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (h.getTick() > ABSENT_TICKS) return;
+            h.assertTrue(count(c, Items.DIAMOND) == DIAMONDS, "The diamonds left the bag with the player dead, state " + state(h, r) + " | " + report(h, r));
+            h.assertTrue(state(h, r).outstanding() && state(h, r) != CompanionAgenda.State.BLOCKED, "The goal ended for a dead player | " + report(h, r));
+            if (h.getTick() == ABSENT_TICKS) r.p().setHealth(r.p().getMaxHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > ABSENT_TICKS && state(h, r) == CompanionAgenda.State.COMPLETED, "Goal not completed after the player came back | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
     /** The player is in another dimension: the diamonds wait in the bag, the goal is not blocked, and the hand-over comes when he is back. */
     @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
     public static void anAbsentPlayerDoesNotBlockTheHandOver(GameTestHelper h) {
