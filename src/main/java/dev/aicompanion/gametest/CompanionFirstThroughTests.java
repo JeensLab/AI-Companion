@@ -1,7 +1,9 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -168,6 +170,7 @@ public final class CompanionFirstThroughTests {
         for (String phrase : new String[] {"зайди в портал края", "прыгай в портал в край", "заходи в край первым", "иди в энд"})
             h.assertValueEqual(CompanionLocalCommands.route(phrase, "Олег"), "companion enter_portal end", "«" + phrase + "»");
         h.assertValueEqual(CompanionLocalCommands.action("companion enter_portal end").item(), "end", "the portal named");
+        h.assertValueEqual(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"enter_portal\",\"item\":\"minecraft:the_end\"}]")).getFirst().item(), "end", "the portal named by the model");
         h.succeed();
     }
 

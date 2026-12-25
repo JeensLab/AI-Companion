@@ -55,7 +55,8 @@ final class CompanionPortals {
     BlockPos lastHere() { return lastHere; }
 
     /**
-     * The player's order: first into the nearest portal, whoever lit it, the End's only by him or by the player, and there he waits (CompanionFirstThrough).
+     * The player's order: first into a portal, whoever lit it, the End's only by him or by the player (of two the one nearer to the player), and there he waits
+     * (CompanionFirstThrough).
      * {@code where}: «nether» or «end» when the player named it, or the way into the End, with none back while the dragon lives, would be taken for
      * the other. What he works on ends here, as on «иди за мной».
      */
@@ -67,7 +68,7 @@ final class CompanionPortals {
             if (end == null) end = CompanionEndPortal.openNear(level, player.blockPosition(), END_NEAR);
             if (end != null && end.distSqr(from) > WALKS_FROM * WALKS_FROM) return CompanionActionResult.failed("Я слишком далеко от портала.");
         }
-        boolean intoTheEnd = end != null && (nether == null || end.distSqr(from) < nether.distSqr(from));
+        boolean intoTheEnd = end != null && (nether == null || end.distSqr(player.blockPosition()) < nether.distSqr(player.blockPosition()));
         BlockPos found = intoTheEnd ? end : nether;
         if (found == null && level.dimension() == net.minecraft.world.level.Level.END && CompanionEndPortal.openNear(level, from, END_NEAR) != null)
             return CompanionActionResult.failed("Из Края первым не пойду: ты выйдешь у своей кровати, а я на точке появления мира. Иди — я за тобой.");

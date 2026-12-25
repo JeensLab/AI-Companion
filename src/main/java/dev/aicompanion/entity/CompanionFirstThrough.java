@@ -37,6 +37,12 @@ final class CompanionFirstThrough {
 
     boolean waiting() { return waiting; }
 
+    /**
+     * He has something to say to the player yet: his world is kept awake (CompanionChunks), a world with no player in it stops ticking its entities after
+     * fifteen seconds. Then it may: he waits on unharmed and for nothing, and the player's coming wakes it.
+     */
+    boolean calls() { return waiting && (post == null || callAt != 0); }
+
     /** Any order of the player ends the wait, and the way in to it. */
     void stop() { going = waiting = false; post = null; }
 
@@ -91,9 +97,6 @@ final class CompanionFirstThrough {
             callAt = 0;
             say(owner, "Всё ещё жду тебя " + where(level) + ". Никуда не ухожу, заходи.");
         }
-        // A world with no player in it stops ticking its entities after fifteen seconds. Once he has nothing more to say it may: he waits on
-        // unharmed and for nothing, and the player's coming wakes it.
-        if (callAt != 0) level.resetEmptyTime();
         if (c.getTarget() != null && !c.archery.armed() && c.getTarget().distanceToSqr(post.getCenter()) > LEASH * LEASH) c.setTarget(null);
     }
 
