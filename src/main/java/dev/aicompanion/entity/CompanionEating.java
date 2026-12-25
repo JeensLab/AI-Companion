@@ -36,8 +36,29 @@ final class CompanionEating {
         if (!urgent && (c.tickCount % 20 != 0 || missing < 4 && c.getHealth() > c.getMaxHealth() / 2 && !mends)) return;
         if (!urgent && c.getTarget() != null && c.getTarget().isAlive() && (expedition ? c.distanceToSqr(c.getTarget()) < ARMS_REACH_SQR : c.distanceToSqr(c.getTarget()) < 16 && c.getHealth() > 6)) return;
         ItemStack food = bestFood(missing);
-        if (food.isEmpty()) return;
+        if (food.isEmpty()) { tellHungry(serverLevel); return; }
         startMeal(food);
+    }
+
+    /** Between two words that he is wounded with nothing to eat. */
+    static final int HUNGRY_PAUSE = 6000;
+    static final java.util.List<String> HUNGRY = java.util.List.of("Я ранен, а есть нечего. Дай еды или скажи поохотиться.",
+            "Раны сами не заживают, а еды у меня нет. Поделишься — отъемся.", "Еле стою, и в сумке ни крошки. Мне бы поесть.");
+    private long nextHungry;
+
+    /** Half his health or less with no meal in the bag: the wound does not heal by itself. The task window tells it too (CompanionWhereabouts). */
+    static boolean woundedWithoutFood(CompanionEntity c) { return c.getHealth() <= c.getMaxHealth() / 2 && !hasMeal(c); }
+
+    /** The player hears once why he does not get better, when the fight is over and he is near; an order and a goal speak of food themselves. */
+    private void tellHungry(ServerLevel level) {
+        if (level.getGameTime() < nextHungry || c.satiety > 0 || c.tickCount - c.lastHurtTick <= 200 || !c.talksOnOwn() || !woundedWithoutFood(c)
+                || c.getTarget() != null && c.getTarget().isAlive() || c.isSleeping() || c.hasActiveWorkOrder()
+                || CompanionAgenda.goal(level.getServer(), c.ownerId) != null) return;
+        var player = c.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (player == null || !player.isAlive() || player.level() != level || c.distanceToSqr(player) > voice * voice) return;
+        nextHungry = level.getGameTime() + HUNGRY_PAUSE;
+        c.autonomySay(HUNGRY.get(c.getRandom().nextInt(HUNGRY.size())), false);
     }
 
     private void startMeal(ItemStack food) {

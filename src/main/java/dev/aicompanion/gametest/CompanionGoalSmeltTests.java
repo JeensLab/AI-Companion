@@ -5,6 +5,7 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -31,6 +32,34 @@ import java.util.concurrent.atomic.AtomicReference;
 @PrefixGameTestTemplate(false)
 public final class CompanionGoalSmeltTests {
     @AfterBatch(batch = "goal_smelt") public static void afterGoalSmelt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /**
+     * The iron of his first pickaxe for diamond gear is in the furnace, diamonds are in sight and no other iron is: he waits for the pickaxe. Before, he
+     * went for the diamonds without one every few seconds while the batch cooked, and each time spent an attempt of that stage.
+     */
+    @GameTest(template = "tall_tree", batch = "goal_smelt", timeoutTicks = 2400)
+    public static void diamondsForGearWaitForThePickaxeStillInTheFurnace(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE); h.setBlock(new BlockPos(16, 1, 21), Blocks.DIAMOND_ORE);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var p = player(h);
+        p.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5); c.setOwnerId(p.getUUID()); c.setSearchRadius(16); c.setLifestyle(false, false);
+        p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID()); CompanionEvents.getOwnedCompanion(p);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.RAW_IRON, 3)); c.setItem(2, new ItemStack(Items.COAL, 2)); c.setItem(3, new ItemStack(Items.STICK, 4));
+        h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "gear_up", 2).success(), "Goal not accepted");
+        boolean[] cooked = {false};
+        h.onEachTick(() -> {
+            if (CompanionAgendaTests.count(c, Items.IRON_PICKAXE) > 0) return;
+            cooked[0] |= c.batches().summaries().stream().anyMatch(batch -> batch.orphan());
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            int tries = goal.counter("materials:diamond")[0];
+            h.assertTrue(tries == 0, "He went for diamonds with the iron of his pickaxe still in the furnace, tries " + tries + ": " + goal.reason());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cooked[0], "The iron did not cook as a batch of his own: " + c.getLastTaskResult());
+            h.assertTrue(CompanionAgendaTests.count(c, Items.IRON_PICKAXE) == 1, "No iron pickaxe yet: " + c.getStoredItemsSummary() + " / " + c.getLastTaskResult());
+        });
+    }
 
     /** Eight logs cook 80 seconds, past the park limit: the first step ends parked, the stage's second run waits for the same furnace and sets down no other. */
     @GameTest(template = "tall_tree", batch = "goal_smelt", timeoutTicks = 4000)
