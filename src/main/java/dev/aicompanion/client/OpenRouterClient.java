@@ -142,8 +142,12 @@ public final class OpenRouterClient {
      * would work on it before the next one) and the ones behind it are never sent, so the next message goes out at once.
      */
     static void dropAsked() {
-        List<CompletableFuture<CompanionReply>> dropped = List.copyOf(ASKED.values());
-        ASKED.clear();
+        List<CompletableFuture<CompanionReply>> dropped;
+        // An answer that comes at this moment takes its request out on its own thread: a synchronizedMap does not guard the walk over its values.
+        synchronized (ASKED) {
+            dropped = List.copyOf(ASKED.values());
+            ASKED.clear();
+        }
         for (var asked : dropped) asked.completeExceptionally(new CancellationException("Просьба отменена до ответа модели."));
     }
 
