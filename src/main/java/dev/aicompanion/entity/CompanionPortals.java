@@ -31,6 +31,8 @@ final class CompanionPortals {
     private static final double STEP_IN_FROM = 2.5, BEFORE_THE_PLANE = 1.5;
     /** An End portal this near at «зайди в портал» with no Nether portal about: the order is answered about the End. */
     private static final int END_NEAR = 12;
+    /** Gone farther than this in one tick, with no other world between: through a gateway. The outer islands begin a thousand blocks out. */
+    private static final int GATEWAY_FROM = 500;
 
     private final CompanionEntity c;
     private BlockPos playerSeen, portal, entry, lastHere;
@@ -110,6 +112,10 @@ final class CompanionPortals {
         // Through the End's exit for the first time he watches the credits: out of the world, though his player still says he is in it.
         boolean playerHere = owner != null && owner.level() == level && !owner.wonGame;
         if (owner == null || playerHere) {
+            // A gateway of the End leads to the same world a thousand blocks off, over the void: no walk goes after him there.
+            if (owner != null && playerSeen != null && level.dimension() == net.minecraft.world.level.Level.END && (c.following || c.protecting)
+                    && !playerSeen.closerThan(owner.blockPosition(), GATEWAY_FROM) && c.blockPosition().closerThan(playerSeen, GATEWAY_FROM))
+                tell(owner, "Врата унесли тебя далеко, мне туда не пройти. Позови через /companion summon.");
             playerSeen = owner == null ? null : owner.blockPosition();
             if (owner != null) lastHere = owner.blockPosition();
             if (owner == null || !ordered) stop();
