@@ -140,6 +140,26 @@ public final class CompanionGoalTests {
         h.succeedWhen(f::done);
     }
 
+    /** Coming to the player after his respawn is not an order of his. */
+    @GameTest(template="tall_tree",timeoutTicks=200)
+    public static void respawnOfThePlayerDoesNotPauseTheOrder(GameTestHelper h) {
+        var f=fixture(h); materials(f,h); f.start();
+        h.runAfterDelay(10,()->{
+            net.neoforged.neoforge.common.NeoForge.EVENT_BUS.post(new net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerRespawnEvent(f.p,false));
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.ACTIVE,"The respawn paused the order: "+f.c.goals().status());h.succeed();
+        });
+    }
+
+    @GameTest(template="tall_tree",timeoutTicks=200)
+    public static void onlyAHitNearHimPausesTheOrder(GameTestHelper h) {
+        var f=fixture(h); materials(f,h); f.start(); double y=f.p.getY(); f.p.teleportTo(f.p.getX(),y+60,f.p.getZ());
+        h.onEachTick(()->{
+            f.p.hurtTime=10; if(h.getTick()==40)f.p.teleportTo(f.p.getX(),y,f.p.getZ());
+            if(h.getTick()<=40)h.assertTrue(f.c.goals().state()==CompanionGoals.State.ACTIVE,"A hit 60 blocks away paused the order: "+f.c.goals().status());
+            else if(f.c.goals().state()==CompanionGoals.State.PAUSED_COMBAT)h.succeed();
+        });
+    }
+
     @GameTest(template="tall_tree",timeoutTicks=1600)
     public static void temporaryCombatThenSafeResumeFinishesRealItems(GameTestHelper h) {
         var f=fixture(h); materials(f,h); f.start();
@@ -164,6 +184,24 @@ public final class CompanionGoalTests {
             h.assertTrue(f.c.goals().reason().contains("места") && f.c.goals().attempts()==1 && f.c.goals().countPicks()==0 && f.ground()==0,"Full bag refused without factual reason");
             h.assertTrue(dev.aicompanion.entity.CompanionTaskBoard.read(f.p).needs().equals("кирки — "+f.c.goals().reason()),"«Нужно» of a blocked pickaxe order: "+dev.aicompanion.entity.CompanionTaskBoard.read(f.p).needs());
             f.reload(); h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED && f.c.goals().attempts()==1,"Blocked state reset");
+        });
+    }
+
+    /** An order that stands still holds up every long goal: the refusal and a «продолжай» with no tries left both say how to let go of it, the refusal promises nothing, and those words cancel the order, not the long goal held beside it. */
+    @GameTest(template="tall_tree",timeoutTicks=650)
+    public static void aStandingOrderSaysHowToLetGoOfIt(GameTestHelper h) {
+        var f=fixture(h); for(int i=0;i<f.c.getContainerSize();i++) f.c.setItem(i,new ItemStack(Items.BEDROCK,64));
+        h.assertTrue(CompanionEvents.executeAction(f.p,"pursue_goal","gear_up",1).success(),"The long goal was refused");f.order("stop");
+        f.start();h.succeedWhen(()->{
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.BLOCKED,"The order does not stand: "+f.c.goals().status());
+            var refused=CompanionEvents.executeAction(f.p,"pursue_goal","gear_up",1);
+            h.assertTrue(refused.status()==CompanionActionResult.Status.BLOCKED && refused.message().contains("отмени цель") && !refused.message().contains("возьмусь"),"The refusal over a standing order: "+refused.message());
+            var resumed=CompanionEvents.executeAction(f.p,"goal_resume","",1);
+            h.assertTrue(f.c.goals().failures()==3,"Tries left after "+f.c.goals().failures());
+            h.assertTrue(!resumed.success() && resumed.message().contains("отмени цель"),"«Продолжай» with no tries left: "+resumed.message());
+            f.order("goal_cancel");
+            var goal=CompanionAgendaData.get(h.getLevel().getServer()).active(f.p.getUUID());
+            h.assertTrue(f.c.goals().state()==CompanionGoals.State.CANCELLED && goal!=null && goal.state()==CompanionAgenda.State.HELD,"«Отмени цель» took the wrong one: the order "+f.c.goals().state()+", the goal "+(goal==null?"none":goal.state()));
         });
     }
 

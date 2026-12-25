@@ -27,6 +27,10 @@ public final class CompanionTaskQueue {
     public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
         /** Still to be done: running, at its furnace or in line. */
         public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
+        /** The placed house this request builds; null for any other request. */
+        public CompanionBuildPlacement.Site site() {
+            return steps.size() == 1 && "build_house".equals(steps.getFirst().type()) ? CompanionBuildPlacement.Site.parse(steps.getFirst().item()) : null;
+        }
     }
     public record Result(String report, boolean success) { }
     /**
@@ -308,6 +312,12 @@ public final class CompanionTaskQueue {
     private void remember(Task task) { history.addFirst(task); while (history.size() > 12) history.removeLast(); }
     /** The id of the last request ever submitted; 0 before the first. */
     public synchronized long newest() { return sequence; }
+    /** Done when the «стоп» or the «стой» in line is carried out; at once with none in line. */
+    public synchronized CompletableFuture<String> stopped() {
+        return Stream.concat(Stream.ofNullable(active), waiting.stream())
+                .filter(task -> !task.cancelled && task.original.size() == 1 && List.of("stop", "wait").contains(task.original.getFirst().type()))
+                .findFirst().map(Task::completion).orElseGet(() -> CompletableFuture.completedFuture(""));
+    }
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
     public boolean cancel(long id) { return cancel(id, true, false); }

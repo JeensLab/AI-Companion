@@ -9,7 +9,7 @@ import net.minecraft.nbt.CompoundTag;
 
 /**
  * The rest of a dig that an urgent order of the player (come, wait, protect) put aside, issue #105. He does the order; once he follows
- * the player again and is free, he digs what was left, once. A stop, a cancel or another work order drops it. The job that was
+ * the player again and is free, he digs what was left, once. A stop, a cancel or another work order but a hand-over drops it. The job that was
  * interrupted ends as always; what is left is server work without a task of its own.
  * <p>The same order in a plan of several steps puts the rest of the plan aside instead (deferred plan): it waits for «продолжай», with the
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
@@ -52,6 +52,8 @@ final class CompanionParkedOrder {
     private int inLine;
     /** Game time of the «Отложил: …» line, a second after the last rest came, so the rests of one cancel are said once; 0 when none. */
     private long announceAt;
+    /** A hand-over lifted a «стой» over the dig and leaves him following at its end: the dig waits for «продолжай» or «за мной». */
+    private boolean waits;
     /** Counts the stops and the player's work orders: a rest of a plan that arrives after one of them is stale. */
     private long epoch;
 
@@ -76,6 +78,7 @@ final class CompanionParkedOrder {
         owner.noteDeed(line, false);
         parked = rest;
         this.forPlan = forPlan;
+        waits = false;
         parkedAt = owner.level().getGameTime();
         owner.gathering.stopGathering();
         if (!forPlan) owner.autonomySay(line);
@@ -141,7 +144,13 @@ final class CompanionParkedOrder {
             if (plan != null) owner.autonomySay("Отложил: " + CompanionDialogue.describeAll(plan) + ". Скажи «продолжай» — доделаю.", false);
             announceAt = 0;
         }
-        if (parked != null && !forPlan && free()) resume();
+        if (parked != null && !forPlan && !waits && free()) resume();
+    }
+
+    /** An order of the player as the autonomy hears it; {@code halted}: it finds him standing after «стой». */
+    void heard(String action, boolean halted) {
+        if (halted && "give_items".equals(action)) waits = true;
+        else if ("follow".equals(action)) waits = false;
     }
 
     /** Every hold ends in following the player, so this is also what «за мной», the end of a walk to the player and of a guard mean. */
@@ -331,10 +340,11 @@ final class CompanionParkedOrder {
         return List.copyOf(steps);
     }
 
-    /** Any work order but the walk to the player and a fight replaces the rest: said once, in one line, not kept for later. */
+    /** Any work order but the walk to the player, a hand-over and a fight replaces the rest: said once, in one line, not kept for later. */
     void replacedBy(String action) {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
-        if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || action.equals("give_items")
+                || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
         List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);
         if (parked != null && (plan == null || !forPlan)) gone.addFirst(digStep());
@@ -389,6 +399,7 @@ final class CompanionParkedOrder {
         int left = Math.min(leftOf(parked), MAX_REMAINING);
         if (left < 1 && !parked.all()) return;
         tag.putString("ParkedAction", parked.action());
+        tag.putBoolean("ParkedWaits", waits);
         tag.putString("ParkedItem", parked.item());
         tag.putInt("ParkedCount", left);
         tag.putString("ParkedLocation", parked.location());
@@ -404,6 +415,7 @@ final class CompanionParkedOrder {
         enabled = !tag.contains("UrgentOrder") || tag.getBoolean("UrgentOrder");
         parked = carried = null;
         resumedTask = 0;
+        waits = tag.getBoolean("ParkedWaits");
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");

@@ -126,10 +126,10 @@ final class CompanionBuildOrder {
     /** The next block: the nearest of the lowest layer with one that can be set down now. The plank house keeps to its lowest layer. */
     Choice choose(ServerLevel level) {
         var steps = house.steps;
-        int gate = house.template ? gate() : Integer.MAX_VALUE;
+        int gate = house.template ? gate() : house.room.heldStage(steps);
         List<Integer> open = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && !house.room.skips(index, steps) && (!house.template || buildable(index, gate))) open.add(index);
+            if (!house.placed.get(index) && !house.room.skips(index, steps) && (house.template ? buildable(index, gate) : steps.get(index).stage() <= gate)) open.add(index);
         if (open.isEmpty()) return Choice.NO_BLOCK;
         // On a column the nearest roof tile can hide the rest of its row. Work back towards the column.
         var distance = Comparator.<Integer>comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter()));
