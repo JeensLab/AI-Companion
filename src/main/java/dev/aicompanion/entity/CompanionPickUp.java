@@ -488,6 +488,8 @@ public final class CompanionPickUp {
             // Matching drops lie there, but none of them fits: the bag is full, not the ground empty.
             return CompanionActionResult.failed("Лежит рядом: " + meaning.name() + " (" + (total(found) + stuck.size()) + "), но сумка полна.");
         }
+        if (CompanionStuckArrows.onlyUntakeable(level, c.blockPosition(), c.pickUpRadius(), meaning::is))
+            return CompanionActionResult.failed("Стрелы тут торчат только от скелетов или от бесконечного лука: такие не вытащить.");
         String honest = "Рядом нет " + meaning.genitive() + ". " + lying(level, c.blockPosition(), c.pickUpRadius(), c.getOwnerId());
         if (!fallback) return CompanionActionResult.failed(honest);
         CompanionActionResult taken = c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
@@ -521,8 +523,9 @@ public final class CompanionPickUp {
             }
             // What is left lying is counted, never hidden behind a bare «не смог подобрать»: the pieces are still there,
             // and the next «подбери» takes them (game 08.11: three pieces in the water, one taken, «Не смог подобрать»).
+            String full = fits(w, level) ? "" : ", сумка полна";
             String report = gained > 0 ? "Подобрал " + w.pickUp.accusative() + " (" + gained + " шт.)" : "Не достал " + w.pickUp.accusative();
-            w.finish(gained > 0 && gained >= w.requestedCount, report + ", осталось " + left + " шт.");
+            w.finish(gained > 0 && gained >= w.requestedCount, report + ", осталось " + left + " шт." + full);
             return;
         }
         if (level.getGameTime() - w.pickUpSince > ORDER_TICKS) {
@@ -538,6 +541,15 @@ public final class CompanionPickUp {
         if (w.pickUp != EMPTY) return;
         for (ItemEntity drop : find(level, w.owner.blockPosition(), w.owner.pickUpRadius(), EMPTY, ALL_AT_ONCE, w.owner.getOwnerId()))
             drop.getPersistentData().putLong(UNREACHED, level.getGameTime());
+    }
+
+    /** Whether any of what is left would still go into the bag. */
+    private static boolean fits(CompanionWork w, ServerLevel level) {
+        var owner = w.owner;
+        return find(level, owner.blockPosition(), owner.pickUpRadius(), w.pickUp, ALL_AT_ONCE, owner.getOwnerId()).stream()
+                        .anyMatch(drop -> owner.canStoreDrops(List.of(drop.getItem().copyWithCount(1))))
+                || CompanionStuckArrows.find(level, owner.blockPosition(), owner.pickUpRadius(), w.pickUp::is).stream()
+                        .anyMatch(arrow -> owner.canStoreDrops(List.of(arrow.getPickupItemStackOrigin())));
     }
 
     /** What of the meaning still lies within the scan radius: the honest count of what the order left behind. */

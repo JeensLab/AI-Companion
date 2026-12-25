@@ -7,12 +7,19 @@ import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
+import net.minecraft.world.level.levelgen.feature.EndPodiumFeature;
+import net.minecraft.world.level.levelgen.feature.FeaturePlaceContext;
+import net.minecraft.world.level.levelgen.feature.configurations.NoneFeatureConfiguration;
+import java.util.Optional;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.projectile.AbstractArrow;
@@ -39,6 +46,8 @@ import java.util.function.Function;
 public final class CompanionStuckArrowTests {
     private static final Function<Item, String> RU = item -> item == Items.ARROW ? "Стрела" : item == Items.SPECTRAL_ARROW ? "Спектральная стрела"
             : item == Items.TIPPED_ARROW ? "Стрела с эффектом" : new ItemStack(item).getHoverName().getString();
+
+    @AfterBatch(batch = "stuck_arrows_sits") public static void afterSits(ServerLevel level) { for (EnderDragon dragon : level.getDragons()) dragon.discard(); }
 
     /** The words for it, with and without a number; a word that only looks like it stays what it was. */
     @GameTest(template = "large_search", timeoutTicks = 100)
@@ -129,7 +138,8 @@ public final class CompanionStuckArrowTests {
         AbstractArrow near = arrow(h, 10, 8, c, new ItemStack(Items.ARROW)), far = arrow(h, 15, 8, c, new ItemStack(Items.ARROW));
         h.startSequence().thenIdle(20).thenExecute(() -> CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 64))
                 .thenWaitUntil(() -> h.assertTrue(near.isRemoved(), "The near one not taken: " + c.workPhase()))
-                .thenExecute(() -> CompanionEvents.executeAction(player(h, c), "stop", "", 1))
+                // Walking to the far one for a while, so that the walk has its own clock running when it is broken off.
+                .thenIdle(8).thenExecute(() -> CompanionEvents.executeAction(player(h, c), "stop", "", 1))
                 .thenIdle(80).thenExecute(() -> {
                     h.assertTrue(!far.isRemoved() && bag(c) == 1, "Went on after «стоп»: bag " + bag(c));
                     CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 64);
@@ -198,6 +208,113 @@ public final class CompanionStuckArrowTests {
         h.startSequence().thenIdle(20).thenExecute(() -> h.getLevel().addFreshEntity(dragon))
                 .thenWaitUntil(() -> h.assertTrue(misses.stream().allMatch(Entity::isRemoved), "Misses still lie, bag " + bag(c)))
                 .thenExecute(dragon::discard).thenSucceed();
+    }
+
+    /** A shot in the middle of the order is not counted against what he picked up. */
+    @GameTest(template = "large_search", timeoutTicks = 600, batch = "stuck_arrows_shot")
+    public static void aShotOnTheWayDoesNotSpoilTheCount(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.BOW));
+        c.setItem(1, new ItemStack(Items.ARROW, 10));
+        AbstractArrow far = arrow(h, 16, 8, player(h, c), new ItemStack(Items.ARROW));
+        var husk = h.spawnWithNoFreeWill(EntityType.HUSK, new BlockPos(8, 1, 18));
+        husk.getAttribute(Attributes.MAX_HEALTH).setBaseValue(200);
+        husk.setHealth(200);
+        h.startSequence().thenIdle(20).thenExecute(() -> {
+            CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 1);
+            c.setTarget(husk);
+        }).thenWaitUntil(() -> h.assertTrue(count(c, Items.ARROW) <= 8, "No shot yet"))
+                .thenExecute(() -> { husk.discard(); c.setTarget(null); })
+                .thenWaitUntil(() -> h.assertTrue(far.isRemoved() && c.workPhase().isEmpty(), "Bag " + bag(c) + " " + c.getLastTaskResult()))
+                .thenExecute(() -> h.assertTrue(c.getLastTaskResult().contains("(1 шт.)"), "Report: " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    /** The bag filled on the way: the report says why the rest stayed. */
+    @GameTest(template = "large_search", timeoutTicks = 500)
+    public static void aBagFilledOnTheWayIsSaid(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        c.setItem(0, new ItemStack(Items.ARROW, 63));
+        AbstractArrow one = arrow(h, 11, 8, player(h, c), new ItemStack(Items.ARROW)), two = arrow(h, 14, 8, player(h, c), new ItemStack(Items.ARROW));
+        h.startSequence().thenIdle(20).thenExecute(() -> CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 64))
+                .thenWaitUntil(() -> h.assertTrue(one.isRemoved() && c.workPhase().isEmpty(), "Bag " + bag(c) + " " + c.getLastTaskResult()))
+                .thenExecute(() -> h.assertTrue(!two.isRemoved() && c.getLastTaskResult().contains("сумка полна"), "Report: " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    /** Only a skeleton's arrow about: the reason is named, not «nothing lies here». */
+    @GameTest(template = "large_search", timeoutTicks = 200)
+    public static void whyASkeletonsArrowStaysIsSaid(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        arrow(h, 12, 8, null, new ItemStack(Items.ARROW)).pickup = AbstractArrow.Pickup.DISALLOWED;
+        h.startSequence().thenIdle(20).thenExecute(() -> {
+            var result = CompanionEvents.executeAction(player(h, c), "pick_up", "minecraft:arrow", 64);
+            h.assertTrue(!result.success() && result.message().contains("скелет"), "Answer: " + result.message());
+        }).thenSucceed();
+    }
+
+    /** The player left through a portal while he was after his arrows: he goes after the player. */
+    @GameTest(template = "large_search", timeoutTicks = 300, batch = "stuck_arrows_portal")
+    public static void thePlayerThroughAPortalComesBeforeArrows(GameTestHelper h) {
+        arena(h);
+        for (int x = 1; x <= 4; x++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, 3), Blocks.OBSIDIAN);
+        for (int x = 2; x <= 3; x++) for (int y = 2; y <= 4; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 3)), Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+        for (int x = 2; x <= 3; x++) h.setBlock(new BlockPos(x, 1, 4), Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = player(h, c);
+        BlockPos by = h.absolutePos(new BlockPos(3, 1, 6)), portal = h.absolutePos(new BlockPos(3, 2, 3));
+        player.teleportTo(by.getX() + .5, by.getY(), by.getZ() + .5);
+        List<AbstractArrow> mine = new ArrayList<>();
+        for (int z = 7; z <= 9; z++) mine.add(arrow(h, 16, z, c, new ItemStack(Items.ARROW)));
+        double[] from = new double[1];
+        h.startSequence().thenIdle(2).thenExecute(() -> c.setFollowing(true))
+                .thenWaitUntil(() -> h.assertTrue(c.getX() > h.absoluteVec(new Vec3(10, 1, 8)).x, "Not on the way to the arrows"))
+                .thenExecute(() -> {
+                    from[0] = c.position().distanceTo(Vec3.atBottomCenterOf(portal));
+                    ServerLevel nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+                    player.teleportTo(nether, by.getX() + .5, 100, by.getZ() + .5, 0, 0);
+                }).thenIdle(25).thenExecute(() -> {
+                    double now = c.position().distanceTo(Vec3.atBottomCenterOf(portal));
+                    int lie = (int) mine.stream().filter(one -> !one.isRemoved()).count();
+                    player.teleportTo(h.getLevel(), by.getX() + .5, by.getY(), by.getZ() + .5, 0, 0);
+                    h.assertTrue(now < from[0] - 1 && lie == 3, "To the portal " + from[0] + " -> " + now + ", arrows lie " + lie);
+                }).thenSucceed();
+    }
+
+    /** The dragon sits down while he is after his arrows: the sword first. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "stuck_arrows_sits")
+    public static void theSittingDragonComesBeforeArrows(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < 32; y++) h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.END_STONE : Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 9, 1, 3);
+        own(h, c, 20, 1, 8);
+        player(h, c).setInvulnerable(true);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        c.setFollowing(true);
+        List<AbstractArrow> mine = new ArrayList<>();
+        for (int z = 2; z <= 4; z++) mine.add(arrow(h, 1, z, c, new ItemStack(Items.ARROW)));
+        ServerLevel level = h.getLevel();
+        BlockPos origin = h.absolutePos(new BlockPos(20, 1, 20));
+        EnderDragon dragon = EntityType.ENDER_DRAGON.create(level);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.getX() < h.absoluteVec(new Vec3(8, 1, 3)).x, "Not on the way to the arrows"))
+                .thenExecute(() -> {
+            new EndPodiumFeature(false).place(new FeaturePlaceContext<>(Optional.empty(), level, level.getChunkSource().getGenerator(), level.random, origin, NoneFeatureConfiguration.INSTANCE));
+            dragon.setFightOrigin(origin);
+            dragon.moveTo(origin.getX() + .5, origin.getY() + 4, origin.getZ() + .5, 180, 0);
+            dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
+            level.addFreshEntity(dragon);
+            h.onEachTick(() -> {
+                if (dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.SITTING_SCANNING) dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
+            });
+        }).thenWaitUntil(() -> h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow yet, arrows lie " + mine.stream().filter(one -> !one.isRemoved()).count()))
+                .thenExecute(() -> {
+                    long lie = mine.stream().filter(one -> !one.isRemoved()).count();
+                    dragon.discard();
+                    h.assertTrue(lie == 3, "Arrows first: " + lie + " left");
+                }).thenSucceed();
     }
 
     private static String route(String phrase) { return CompanionLocalCommands.route(phrase, "Олег", RU); }

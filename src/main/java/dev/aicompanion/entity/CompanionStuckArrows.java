@@ -1,7 +1,6 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -29,7 +28,7 @@ import java.util.function.Predicate;
 /**
  * Arrows stuck in a block, taken as a player takes them: walked up to, touched, into the bag with the pickup's look and sound. The arrow
  * leaves the world only once it is in the bag, so nothing is kept here that a stop or a reload could lose. An order for them takes anybody's
- * (CompanionPickUp); by himself, with nothing to do and nothing to fear, he takes only his own misses, under «Подбирать лежащее рядом».
+ * (CompanionPickUp); by himself, with nothing to do and nothing to fear, he takes only his own misses, under «Подбирать предметы с земли».
  */
 final class CompanionStuckArrows {
     private static final int LOOK_EVERY = 20;
@@ -46,7 +45,7 @@ final class CompanionStuckArrows {
     private AbstractArrow target;
     private Path path;
     private Vec3 pickupPoint, movedFrom;
-    private long movedAt, since, nextRoute;
+    private long movedAt, since, nextRoute, stepped;
     private boolean any, stopped;
     private int lookAt;
 
@@ -54,10 +53,11 @@ final class CompanionStuckArrows {
 
     /** Stuck and at rest, and a player could take it: no skeleton's, none of an Infinity bow, no trident. */
     private static boolean lies(AbstractArrow arrow) {
-        if (!arrow.isAlive() || arrow.pickup != AbstractArrow.Pickup.ALLOWED || arrow.shakeTime > 0
-                || !arrow.getPickupItemStackOrigin().is(ItemTags.ARROWS)) return false;
-        // inGround has no getter: read as the game saves it.
-        return arrow.saveWithoutId(new CompoundTag()).getBoolean("inGround");
+        return arrow.pickup == AbstractArrow.Pickup.ALLOWED && stuck(arrow);
+    }
+
+    private static boolean stuck(AbstractArrow arrow) {
+        return arrow.isAlive() && arrow.inGround && arrow.shakeTime <= 0 && arrow.getPickupItemStackOrigin().is(ItemTags.ARROWS);
     }
 
     /** The arrows of that kind stuck within the radius of {@code center}. */
@@ -70,15 +70,26 @@ final class CompanionStuckArrows {
     /** «Стоп» keeps him off them till another order (as off the crystals); «стоп» itself leaves him following. */
     void playerOrder(String action) { stopped = "stop".equals(action); any = false; lookAt = 0; }
 
+    /** Arrows of that kind stuck about that no player could take either: a skeleton's, an Infinity bow's. */
+    static boolean onlyUntakeable(ServerLevel level, BlockPos center, int radius, Predicate<ItemStack> wanted) {
+        return !level.getEntitiesOfClass(AbstractArrow.class, new AABB(center).inflate(radius), arrow ->
+                arrow.position().distanceToSqr(center.getCenter()) <= (double) radius * radius
+                        && arrow.pickup != AbstractArrow.Pickup.ALLOWED && stuck(arrow) && wanted.test(arrow.getPickupItemStackOrigin())).isEmpty();
+    }
+
     /** A new order tries every one of them again. */
     void retry() { givenUp.clear(); }
 
     /** One tick toward the nearest such arrow, or the taking of it; false when there is none left to go for. */
     boolean step(ServerLevel level, Predicate<AbstractArrow> wanted) {
+        // Broken off (a stop, a fight, the bag opened): the walk's clocks are old, so it starts anew.
+        long now = level.getGameTime();
+        if (now - stepped > 1) target = null;
+        stepped = now;
         if (target == null || !wanted.test(target) || !lies(target)) {
             target = next(level, wanted);
             if (target == null) return false;
-            path = null; pickupPoint = null; nextRoute = 0; movedFrom = c.position(); movedAt = since = level.getGameTime();
+            path = null; pickupPoint = null; nextRoute = 0; movedFrom = c.position(); movedAt = since = now;
         }
         c.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
         if (c.loot.touches(c.position(), target.getBoundingBox())) take(level);
@@ -89,8 +100,8 @@ final class CompanionStuckArrows {
     private AbstractArrow next(ServerLevel level, Predicate<AbstractArrow> wanted) {
         long now = level.getGameTime();
         givenUp.values().removeIf(until -> until <= now);
-        return find(level, c.blockPosition(), c.pickUpRadius(), stack -> c.canStoreDrops(List.of(stack))).stream()
-                .filter(arrow -> wanted.test(arrow) && !givenUp.containsKey(arrow.getUUID()))
+        return find(level, c.blockPosition(), c.pickUpRadius(), stack -> true).stream()
+                .filter(arrow -> wanted.test(arrow) && !givenUp.containsKey(arrow.getUUID()) && c.canStoreDrops(List.of(arrow.getPickupItemStackOrigin())))
                 .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
     }
 
@@ -160,7 +171,7 @@ final class CompanionStuckArrows {
         if (!(c.level() instanceof ServerLevel level) || !free()) return false;
         if (c.tickCount >= lookAt) {
             lookAt = c.tickCount + LOOK_EVERY;
-            any = safe(level) && next(level, this::mine) != null;
+            any = next(level, this::mine) != null && safe(level);
         }
         return any;
     }
@@ -168,7 +179,9 @@ final class CompanionStuckArrows {
     /** With the player and with nothing else to do. Told to wait, or after «стоп», he does not walk off after them. */
     private boolean free() {
         return !stopped && c.pickUpNearby() && c.canCollectItems() && (c.isFollowing() || c.isProtecting()) && !c.hasActiveWorkOrder() && !c.hasPendingLoot()
-                && c.getTarget() == null && !c.isSelfRescuing() && !c.isPassenger() && !c.isSleeping();
+                && c.getTarget() == null && !c.isSelfRescuing() && !c.isPassenger() && !c.isSleeping()
+                // After the player through a portal, and to the blade at a sitting dragon, first.
+                && !c.portals.walking() && !c.endCrystals.bladeIn();
     }
 
     private boolean safe(ServerLevel level) {
