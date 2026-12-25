@@ -66,6 +66,8 @@ final class CompanionCrossing {
     /** Why there was no way over, as he says it after «Дальше лава, обхода нет, »; null: not tried. */
     private String why;
     private BlockPos stoppedAt;
+    /** Where it was begun last: begun again round here with no gain (under a portal high over him), it is the same try going on. */
+    private BlockPos begunAt;
 
     CompanionCrossing(CompanionCourse course) { this.course = course; }
 
@@ -81,7 +83,7 @@ final class CompanionCrossing {
     void reset() {
         if (stage == Stage.DIG) quarry.stop();
         if (shore != null && !overSea((ServerLevel) course.w.owner.level(), course.w.owner.blockPosition())) shore = null;
-        stage = null; way = null; ends = null; why = null; stoppedAt = null; said = dry = dug = false; owed = 0; foe = null;
+        stage = null; way = null; ends = null; why = null; stoppedAt = begunAt = null; said = dry = dug = false; owed = 0; foe = null;
     }
 
     /** Begun over what closed the way: on the way to a building, and by compass in the Nether, whose lava has no way round. */
@@ -96,7 +98,8 @@ final class CompanionCrossing {
     boolean begin(ServerLevel level) {
         var owner = course.w.owner;
         if (!owner.lavaBridgeOn || stoppedAt != null && stoppedAt.closerThan(owner.blockPosition(), ELSEWHERE)) return false;
-        why = null; tries = 0; best = course.along();
+        why = null;
+        if (begunAt == null || !begunAt.closerThan(owner.blockPosition(), ELSEWHERE)) { begunAt = owner.blockPosition(); tries = 0; best = course.along(); }
         search(level);
         return true;
     }
@@ -286,7 +289,7 @@ final class CompanionCrossing {
 
     private void stop(String why) {
         this.why = why;
-        stoppedAt = course.w.owner.blockPosition();
+        stoppedAt = course.w.owner.blockPosition(); begunAt = null;
         // {@code dry} stays: the same walk digs no second time after it brought nothing.
         stage = null; way = null;
         course.w.owner.getNavigation().stop();
