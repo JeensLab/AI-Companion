@@ -27,6 +27,8 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
             return net.minecraft.world.level.pathfinder.PathType.BLOCKED;
         var type = super.getPathType(context, x, y, z);
         if (type == net.minecraft.world.level.pathfinder.PathType.DOOR_IRON_CLOSED) return ironDoor(context, cell, state, type);
+        if (type == net.minecraft.world.level.pathfinder.PathType.DANGER_TRAPDOOR && openHatch(context, cell.below())
+                || type == net.minecraft.world.level.pathfinder.PathType.TRAPDOOR && openHatch(context, cell) && !holds(context, cell.below())) return net.minecraft.world.level.pathfinder.PathType.OPEN;
         // A shut wooden gate he may open by hand is a way through, as a shut wooden door is (idea BDGLW, #105): the game judges
         // it a fence, so his search went round the garden. A gate a redstone signal decides stays a fence: he is not to touch it.
         boolean gates = !(mob instanceof CompanionEntity companion) || companion.fenceGates();
@@ -34,6 +36,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         return state.getBlock() instanceof net.minecraft.world.level.block.FenceGateBlock
                 && !state.getValue(net.minecraft.world.level.block.FenceGateBlock.OPEN) && !mob.level().hasNeighborSignal(cell)
                 ? net.minecraft.world.level.pathfinder.PathType.WALKABLE_DOOR : type;
+    }
+    /**
+     * An open hatch is air, and what is under it his floor. The game calls the cell of any trapdoor and the one over it safe, open or shut, and takes the
+     * top of an open plate for the floor: he walked in and fell (ticket 191, point 14). As air it is a drop like any other: stairs under it or a cellar
+     * within a safe fall are a way, a shaft is none. With something to stand on right under it the hatch's own cell stays what the game calls it.
+     */
+    private static boolean openHatch(net.minecraft.world.level.pathfinder.PathfindingContext context, net.minecraft.core.BlockPos cell) {
+        var state = context.getBlockState(cell);
+        return state.getBlock() instanceof net.minecraft.world.level.block.TrapDoorBlock && state.getValue(net.minecraft.world.level.block.TrapDoorBlock.OPEN);
+    }
+    private static boolean holds(net.minecraft.world.level.pathfinder.PathfindingContext context, net.minecraft.core.BlockPos cell) {
+        return switch (context.getPathTypeFromState(cell.getX(), cell.getY(), cell.getZ())) {
+            case OPEN, WALKABLE, WATER, LAVA -> false;
+            case TRAPDOOR -> !openHatch(context, cell);
+            default -> true;
+        };
     }
     /** What the search knows of each shut iron door cell it came to (CompanionIronDoors.verdict), by the cell of its lower half; one search's. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<CompanionIronDoors.Verdict> ironDoors = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
@@ -100,12 +118,13 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     double floorAt(int x, int y, int z) { return getFloorLevel(new net.minecraft.core.BlockPos(x, y, z)); }
     double floorAt(net.minecraft.core.BlockPos pos) { return getFloorLevel(pos); }
     /**
-     * A ladder, vine or other block a living thing climbs in (the game's own tag), but not scaffolding: a mob never sneaks, so it
-     * stands on scaffolding and could climb up the player's but never down it again.
+     * A ladder, vine or other block a living thing climbs in (the game's own rule: an open hatch over the top of a ladder too), but not
+     * scaffolding: a mob never sneaks, so it stands on scaffolding and could climb up the player's but never down it again.
      */
     boolean climbableAt(int x, int y, int z) {
-        var state = currentContext.level().getBlockState(new net.minecraft.core.BlockPos(x, y, z));
-        return state.is(net.minecraft.tags.BlockTags.CLIMBABLE) && !state.is(net.minecraft.world.level.block.Blocks.SCAFFOLDING);
+        var cell = new net.minecraft.core.BlockPos(x, y, z);
+        var state = currentContext.level().getBlockState(cell);
+        return state.isLadder(mob.level(), cell, mob) && !state.is(net.minecraft.world.level.block.Blocks.SCAFFOLDING);
     }
     /** A cell as a way lands on it from a fall of two blocks or more: a node of its own beside the plain one (CompanionMoves.fall). */
     static final class Landing extends Node {

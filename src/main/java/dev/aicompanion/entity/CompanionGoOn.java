@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.client.PlannedAction;
+import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -10,6 +12,9 @@ public final class CompanionGoOn {
     private static final String NEVER_STOPPED = "Я и не бросал.";
 
     private CompanionGoOn() { }
+
+    /** Server thread: the orders an urgent one took out of the queue before their turn wait for the word too ({@link CompanionParkedOrder}). */
+    public static void keepLine(CompanionEntity c, List<PlannedAction> orders) { c.parked.deferLine(orders); }
 
     /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
     public static String answer(ServerPlayer player, boolean queued) {

@@ -80,7 +80,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     static final EntityDataAccessor<String> DATA_SOCIAL = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     static final EntityDataAccessor<Integer> DATA_SOCIAL_SERIAL = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     static final EntityDataAccessor<Long> DATA_SOCIAL_TIME = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
-    private static final EntityDataAccessor<Boolean> DATA_AUTONOMY = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    static final EntityDataAccessor<Boolean> DATA_AUTONOMY = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<String> DATA_SAY = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> DATA_SAY_SERIAL = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> DATA_SAMPLE_CRAFT_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
@@ -226,7 +226,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean parkWork(boolean forPlan) { return parked.park(forPlan); }
     /** Server thread: the mark a rest of a plan put aside later must still find (CompanionParkedOrder#epoch). */
     public long planDeferToken() { return parked.epoch(); }
-    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferPlan(rest, token); }
+    public void deferPlan(java.util.List<dev.aicompanion.client.PlannedAction> rest, long token) { parked.deferCut(rest, token); }
     public java.util.List<dev.aicompanion.client.PlannedAction> takeDeferredPlan() { return parked.takePlan(); }
     /** Whether an urgent order of the player puts the dig aside (the setting); off, it stops the dig as before. */
     public boolean urgentOrder() { return parked.enabled(); }
@@ -382,6 +382,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean hasKnownCraftingTable() { return !places.tables(false).isEmpty(); }
     /** When each item was last crafted. A request repeated while the first answer was slow must not make a second tool. */
     final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
+    /** What he crafted for the player and has not handed over yet. */
+    final CompanionForPlayer forPlayer = new CompanionForPlayer(this);
     static final long REPEAT_WINDOW = 20 * 120;
     /** A single tool or armour piece that was just made and is still carried: a repeat of the same order is not a new one. */
 
@@ -736,7 +738,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public String releaseBatch(long id) { return batches.release(id); }
     public CompanionActionResult workResult(long id) { return work.taskResult(id); }
     /** The last finished work's result, saved with him: the goal reads from it what was handed over before a reload. */
-    CompanionActionResult completedWorkResult() { return work.completedResult; }
+    CompanionActionResult completedWorkResult() { return work.results.last(); }
     public boolean hasActiveWorkOrder() {
         return gatheringLogs || gatheringDirt || work.isActive() || temporaryPillar.isActive() || temporaryPillar.isRecovering();
     }
@@ -1004,10 +1006,14 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (level().getGameTime() - at > REPEAT_WINDOW) return null;
         boolean carried = getMainHandItem().is(item) || getOffhandItem().is(item);
         for (ItemStack stack : companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
+        if (!carried || forPlayer.kept(itemId) >= carriedCount(itemId)) return null;
         return recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
                 + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }
+    /** Of those he crafted for the player: how many he still owes them (CompanionForPlayer), {@code unknown} when none was crafted by an order. */
+    public int leftForPlayer(String itemId, int unknown) { return forPlayer.left(itemId, unknown); }
+    public int owed(String itemId) { return forPlayer.owed(itemId); }
+    @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }
@@ -1182,7 +1188,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
-                && !CompanionAgenda.suppressesDeeds(this)) deathTrip.begin();
+                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this)) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
         if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt) && !horse.keepsSeat()
@@ -1229,7 +1235,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // expedition is its own fight, wherever the player is: dropped here, it was his target again in the same tick, every tick.
         var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
-        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed()) setTarget(null);
+        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
@@ -1244,7 +1250,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             String where = blockPosition().toShortString();
             String cause = source.getLocalizedDeathMessage(this).getString();
             diagnostics.died(source);
-            work.cancel(); gatheringLogs = gatheringDirt = false; loot.cancel();
+            work.cancel(); gatheringLogs = gatheringDirt = false;
             if (deathTrip.active() && getOwnerId() != null)
                 CompanionDeathSpots.get(((ServerLevel) level()).getServer()).deathOnTheWay(getOwnerId(), deathTrip.spotId());
             deathTrip.stop();
@@ -1252,7 +1258,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             java.util.UUID spotId = java.util.UUID.randomUUID();
             // What falls is the manifest of the place: the entity, the exact point and the count of every stack, so the walk
             // fetches exactly these and judges each of them by its own existence.
-            java.util.List<ItemEntity> fallen = new java.util.ArrayList<>(bag.dropBelongings(spotId));
+            java.util.List<ItemEntity> fallen = bag.leaveHarvest(spotId);
+            for (ItemEntity harvest : fallen) worth += CompanionBelongings.worth(harvest.getItem());
+            fallen.addAll(bag.dropBelongings(spotId));
             fallen.addAll(playersThings.drop(spotId));
             boolean dropped = !fallen.isEmpty();
             // Every fall is remembered with its price; the walk back is decided when he is back on his feet.
@@ -1289,7 +1297,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
-            lastHurtTick = tickCount;
+            lastHurtTick = tickCount; combat.danger.landed(source);
             CompanionHappeningEvents.playerHit(this, source);
             // A touch from the player turns his eyes to him (CompanionGaze, owner 29.10).
             if (!level().isClientSide && source.getEntity() instanceof ServerPlayer player && player.getUUID().equals(ownerId)) gazeTalk();
@@ -1397,15 +1405,15 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public boolean canAttackType(net.minecraft.world.entity.EntityType<?> type) { return true; }
 
     /**
-     * A silverfish come by lava is let go by every goal of the game that holds a target: they ask this every tick they keep one
-     * (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off (CompanionCombat.wakesLava).
+     * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
+     * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
 
-    /** A last guard: whatever goal picked them, the player and his pets are never a target; none while he steps out of a hunt to eat. */
+    /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
         if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
-                || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
+                || combat.kept(target) || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);
     }
