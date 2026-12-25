@@ -638,6 +638,7 @@ public final class CompanionObtain {
 
 
 
+
     /** The recipe index is built once a plan, and only when two things are to be put in order. */
     boolean namesWood(String key) {
         if (key.startsWith("#")) return false;
