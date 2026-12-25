@@ -34,14 +34,16 @@ public final class CompanionActionExecutor {
         }
         return true;
     }
+    /** «Прервать дело»: a placed house is only paused, as by its board; the site is given up by «Отменить» alone. */
+    static void interruptTask(CompanionTaskQueue.View task) {
+        if (task.site() == null) { cancelTask(task.id()); return; }
+        CompanionGoOnMark.heard();
+        CompanionBuildSites.pause(task.site());
+    }
     /** A placed build has its own one-step request. A chat order without coordinates is stopped by the server. */
     static void stopBuild(Site site, boolean cancel) {
         for (var task : tasks()) {
-            if (task.steps().size() != 1) continue;
-            if (task.status() != CompanionTaskQueue.Status.RUNNING && task.status() != CompanionTaskQueue.Status.QUEUED
-                    && task.status() != CompanionTaskQueue.Status.WAITING) continue;
-            var step = task.steps().getFirst();
-            if (!"build_house".equals(step.type()) || !site.equals(Site.parse(step.item()))) continue;
+            if (!task.open() || !site.equals(task.site())) continue;
             if (cancel) link.cancel(task.id());
             else link.pauseBuild(task.id());
             return;
@@ -124,9 +126,19 @@ public final class CompanionActionExecutor {
         link.bind(client.getSingleplayerServer(), client.player == null ? null : client.player.getUUID());
         return link.submitActivity(offer, trace, () -> generation != planGeneration.get());
     }
+    /**
+     * The order said in one breath after a «стоп» or a «стой» goes on when the stop is carried out: at once, an order that replaces the plans would drop the stop
+     * before it reached the server. Not after a newer order or in another world.
+     */
+    static void afterStop(Runnable next) {
+        long generation = planGeneration.get();
+        var client = Minecraft.getInstance();
+        // Queued once more on the client: his answer to the stop comes from the same completion and is said first.
+        link.stopped().whenComplete((report, error) -> client.execute(() -> client.tell(() -> { if (generation == planGeneration.get()) next.run(); })));
+    }
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
     static String interrupt(List<PlannedAction> actions, String trace, String reason) {
-        return link.interrupt(actions, () -> cancelPendingPlans(trace, reason));
+        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason)));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
     static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {

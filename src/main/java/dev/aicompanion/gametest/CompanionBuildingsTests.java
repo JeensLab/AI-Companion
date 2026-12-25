@@ -121,12 +121,71 @@ public final class CompanionBuildingsTests {
         });
     }
 
+    /** «Накопай земли» beside the player's dirt hut: its wall is the nearest soil, and he walks to the open ground instead. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void theDirtWallThePlayerLaidIsNotDugForSoil(GameTestHelper h) {
+        floor(h, Blocks.STONE);
+        for (int x = 21; x <= 24; x++) for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.WOODEN_SHOVEL));
+        for (int z = 14; z <= 18; z++) for (int y = 1; y <= 3; y++) laid(h, c, new BlockPos(17, y, z), Blocks.DIRT);
+        h.assertTrue(c.startWork("gather_dirt", "", 8).success(), "Order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(count(h, Blocks.DIRT) == 15, "The player's wall was dug: " + count(h, Blocks.DIRT) + " of 15 blocks left");
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still digging: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed() && carried(c, Items.DIRT) == 8, c.getLastTaskResult());
+        });
+    }
+
+    /** The owner, 20.11: he put sand down and asked for sand. With no other about, the order takes what he laid. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void sandThePlayerLaidIsDugWhenThereIsNoOther(GameTestHelper h) {
+        floor(h, Blocks.STONE);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.WOODEN_SHOVEL));
+        for (int z = 14; z <= 17; z++) laid(h, c, new BlockPos(19, 1, z), Blocks.SAND);
+        h.assertTrue(c.startWork("gather_loose", "minecraft:sand", 4).success(), "Order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still digging: " + c.getLastTaskResult());
+            h.assertTrue(c.didLastTaskSucceed() && carried(c, Items.SAND) == 4, c.getLastTaskResult());
+        });
+    }
+
+    /** «Наруби дров» at a tall tree with no soil in the bag: the soil for the column comes from the ground, not from the player's wall by the tree. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theSoilForATallTreeIsNotTakenFromThePlayersWall(GameTestHelper h) {
+        final int top = 9; // thick ground: soil for a column is dug only over eight solid blocks
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < top; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        for (int x = 22; x <= 25; x++) for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(x, top - 1, z), Blocks.DIRT);
+        for (int y = top; y < top + 8; y++) h.setBlock(new BlockPos(14, y, 16), Blocks.OAK_LOG);
+        CompanionEntity c = spawn(h, top);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_AXE));
+        for (int z = 14; z <= 18; z++) for (int y = top; y <= top + 1; y++) laid(h, c, new BlockPos(17, y, z), Blocks.DIRT);
+        h.assertTrue(c.startWork("gather_wood", "", 8).success(), "Order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            int wall = 0;
+            for (int z = 14; z <= 18; z++) for (int y = top; y <= top + 1; y++) if (h.getBlockState(new BlockPos(17, y, z)).is(Blocks.DIRT)) wall++;
+            h.assertTrue(wall == 10, "The player's wall was dug: " + wall + " of 10 blocks left");
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask() && !c.isRecoveringSupports(), "Still chopping: " + c.getLastTaskResult());
+            h.assertTrue(carried(c, Items.OAK_LOG) == 8 && carried(c, Items.DIRT) > 0, "The tree was not taken whole: " + c.getLastTaskResult());
+        });
+    }
+
+    /** A block the player sets down himself, as the game tells it. */
+    static void laid(GameTestHelper h, CompanionEntity c, BlockPos cell, Block block) {
+        BlockSnapshot before = BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(cell));
+        h.setBlock(cell, block);
+        NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(before, Blocks.AIR.defaultBlockState(), h.getLevel().getPlayerByUUID(c.getOwnerId())));
+    }
+
     private static void floor(GameTestHelper h, Block top) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), x == 0 || z == 0 || x == 31 || z == 31 ? Blocks.BEDROCK : top);
     }
 
-    private static CompanionEntity spawn(GameTestHelper h) {
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+    private static CompanionEntity spawn(GameTestHelper h) { return spawn(h, 1); }
+
+    private static CompanionEntity spawn(GameTestHelper h, int y) {
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, y, 16);
         var owner = h.makeMockServerPlayerInLevel();
         owner.teleportTo(companion.getX() - 2, companion.getY(), companion.getZ() - 2);
         companion.setOwnerId(owner.getUUID());

@@ -243,7 +243,7 @@ final class CompanionHouse {
         if (template) owner.work.buildPlans.pauseWork(this);
         cooldown = 0;
         onScaffold = false; scaffold.reset();
-        clearing.reset(); cleared = false; room.reset(); walk.reset();
+        clearing.reset(); cleared = false; room.reset(); walk.reset(); site.reset();
         // An order that waited for its place and ended without one: what it was to replace is still his.
         if (stash != null && awaiting()) restoreDropped(); else stash = null;
         awaitUntil = -1;
@@ -283,6 +283,7 @@ final class CompanionHouse {
         return loaded == null ? Result.failed("Не нашёл в игре шаблон постройки «" + building.name() + "».") : null;
     }
 
+    /** Null once the building has its place (or waits for the player to set it down); working while the place is searched for. */
     Result ensureSite(ServerLevel level) {
         if (awaiting()) return null;
         Result unreadable = loadTemplate(level);
@@ -290,8 +291,9 @@ final class CompanionHouse {
         if (base != null) return null;
         int busy = owner.work.route.busyAnswers();
         base = findSite(level);
-        // A site it could not search to for want of this tick's cells is not rejected: tick() looks again next tick.
-        return base == null && owner.work.route.busyAnswers() == busy ? Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.") : null;
+        if (base != null) return null;
+        // A site it could not search to for want of this tick's cells is not rejected: it is looked at again next tick.
+        return owner.work.route.busyAnswers() != busy ? Result.working() : Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
     }
 
     Result tick(ServerLevel level) { touched = level.getGameTime(); return step(level); }
@@ -354,12 +356,6 @@ final class CompanionHouse {
         if (template) materials.settle();
         Result unreadable = loadTemplate(level);
         if (unreadable != null) return unreadable;
-        if (base == null) {
-            int busy = owner.work.route.busyAnswers();
-            base = findSite(level);
-            if (base == null && owner.work.route.busyAnswers() != busy) return Result.working();
-            if (base == null) return Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
-        }
         if (!prepared) {
             // A supply trip can take hundreds of ticks. Recheck the site at departure and after delivery.
             if (!multiLoad() || !cleared || steps.isEmpty() || !owner.work.buildPlans.fetching()) {
@@ -414,9 +410,9 @@ final class CompanionHouse {
             var pick = order.choose(level);
             if (pick.result() != null) return pick.result();
             if (pick.index() >= 0) { select(pick.index(), level); path = pick.path(); }
+            // Nothing more can be set down. A cell somebody stands in is waited for only when no material is left to get first (the plank house has it all).
+            else if (!room.isEmpty() && (!template || pick == CompanionBuildOrder.Choice.NO_BLOCK && (skipAffordable || !order.lacksMaterial()))) return room.wait(level, steps);
             else if (template && pick == CompanionBuildOrder.Choice.NO_BLOCK) {
-                // Nothing more can be set down. A cell somebody stands in is waited for only when no material is left to get first.
-                if (!room.isEmpty() && (skipAffordable || !order.lacksMaterial())) return room.wait(level, steps);
                 // The scaffolding comes down before the trip for materials.
                 if (onScaffold) { onScaffold = false; scaffold.startDescend(); return Result.working(); }
                 if (!room.isEmpty()) skipAffordable = true;
@@ -445,7 +441,7 @@ final class CompanionHouse {
             if (material.isEmpty()) { prepared = false; cancel(); return Result.working(); }
             if (!site.supported(level, step) || !step.state.canSurvive(level, step.pos)) return Result.failed("Опора дома изменилась. Сначала нужно восстановить площадку.");
             // Somebody standing in the cell (the player too) keeps the block out of it: the other blocks go first, this one when he steps aside.
-            if (template && room.occupant(level, step) != null) { room.add(target); target = -1; path = null; return Result.working(); }
+            if (room.occupant(level, step) != null) { room.add(target); target = -1; path = null; return Result.working(); }
             BlockState previous = level.getBlockState(step.pos);
             BlockPos second = step.second();
             BlockState beside = second == null ? null : level.getBlockState(second);
@@ -616,9 +612,9 @@ final class CompanionHouse {
 
     /** Stone the unfinished building still takes: not to be made into a tool. */
     int stoneReserve() { return readable() ? (int) unbuilt().filter(item -> new ItemStack(item).is(ItemTags.STONE_TOOL_MATERIALS)).count() : 0; }
-    /** The ground the building stands on and walks in from (its box and a block around it, two below the floor), and its scaffolding: no dirt is dug there. */
+    /** The ground the building stands on and walks in from (its box and a block around it, two below the floor), and its scaffolding: no dirt is dug and no path torch set there. */
     boolean holds(BlockPos pos) {
-        return base != null && (scaffold.owns(pos) || loaded != null && pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width() && pos.getZ() >= base.getZ() - 1
+        return base != null && (scaffold.owns(pos) || (!template || loaded != null) && pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width() && pos.getZ() >= base.getZ() - 1
                 && pos.getZ() <= base.getZ() + depth() && pos.getY() >= base.getY() - 2 && pos.getY() <= base.getY() + height());
     }
     /** The species of the logs being cut for the building; null for any. */
@@ -720,7 +716,7 @@ final class CompanionHouse {
         // A block is never set down into his own cell: it would lift him onto it, and the wall grows under his feet (the cell is asked for from where he stands beside it).
         // A fence's collision box extends into the empty cell above it. The site's vacancy test checks both
         // cells before placement; the room check still protects occupants, including the player.
-        return !owner.getBoundingBox().intersects(box) && (template ? site.free(level, step) : level.noCollision(box))
+        return !owner.getBoundingBox().intersects(box) && site.free(level, step)
                 && visible(level, owner.getEyePosition(), step.pos);
     }
     boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) { return site.visible(level, eye, pos); }
