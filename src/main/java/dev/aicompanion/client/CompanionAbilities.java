@@ -86,7 +86,7 @@ public final class CompanionAbilities {
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
-            new Ability("иду в нужную сторону и захожу в портал", List.of("walk_heading", "enter_portal"), List.of()),
+            new Ability("иду в нужную сторону и захожу первым в портал Незера или Края", List.of("walk_heading", "enter_portal"), List.of()),
             new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
             new Ability(FORTRESS_PHRASE, List.of("walk_heading"), List.of()),
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),

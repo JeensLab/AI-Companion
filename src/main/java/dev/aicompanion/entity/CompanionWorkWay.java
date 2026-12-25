@@ -30,10 +30,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-/**
- * The work's own gates: whether a swing or a scaffold holds the pickup off, whether the generic escape may act inside a stair,
- * and whether the work stood still. Split from the work itself so both stay within the size budget.
- */
+/** Movement rules and the outcome of an order that has stopped making progress. */
 final class CompanionWorkWay {
     private CompanionWorkWay() { }
 
@@ -56,26 +53,13 @@ final class CompanionWorkWay {
                 || w.workOrigin != null && w.owner.getY() < w.workOrigin.getY() - 1.25;
     }
 
-    /**
-     * True when the work was stopped: a minute and a half on the same spot (within two blocks), with the same bag and
-     * counters and no new status. Waiting at a loaded furnace is checked by its product instead.
-     */
+    /** Packing a field bench can time out after the order itself has already succeeded. */
     static boolean stalled(CompanionWork w) {
-        if (w.phase == Phase.COOK || w.phase == Phase.PET || w.awaitingHouse() != null || w.activeHouse() != null && w.activeHouse().waitingForRoom()) { w.stallTicks = 0; return false; }
-        // Coming down his own column, walking to the drop of what he just broke, or holding that column standing under the drop it
-        // was the way to, is not standing still (PATH7: the order stood on top of its column for ninety seconds waiting for a drop
-        // that lay below).
-        if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryPillar.isHeld() || w.owner.temporaryPillar.waitingForFight()) { w.stallTicks = 0; return false; }
-        long signature = w.progressSignature();
-        boolean news = w.stallSeen.size() < 256 && w.stallSeen.add(w.phase + "|" + w.owner.getLastTaskResult());
-        if (news || signature != w.stallSignature || w.stallAnchor == null || w.owner.position().distanceToSqr(w.stallAnchor) >= 2 * 2) {
-            w.stallAnchor = w.owner.position(); w.stallSignature = signature; w.stallTicks = 0; return false;
-        }
-        if (++w.stallTicks < w.STALL_TICKS) return false;
+        if (!w.progress.timedOut()) return false;
         String doing = w.owner.getLastTaskResult().strip();
         if (doing.endsWith(".")) doing = doing.substring(0, doing.length() - 1);
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "work_stalled", "entity", w.owner.getUUID(), "w.job", w.job, "w.phase", w.phase,
-                "status", doing, "seconds", w.STALL_TICKS / 20, "position", w.owner.blockPosition(), "state", w.diagnosticState());
+                "status", doing, "seconds", STALL_TICKS / 20, "position", w.owner.blockPosition(), "state", w.diagnosticState());
         if (w.phase == Phase.PACK && w.packResult != null) {
             String left = w.packTarget == null ? "" : " Походный верстак оставил на " + w.packTarget.toShortString() + ".";
             w.packTarget = null;

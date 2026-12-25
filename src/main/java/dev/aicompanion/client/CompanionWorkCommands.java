@@ -11,6 +11,8 @@ public final class CompanionWorkCommands {
 
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
+    /** The same of a lit or open portal by the player, for «заходи первым». */
+    public static volatile java.util.function.BooleanSupplier portalNear = () -> false;
 
     /** Said for politeness or haste, they change neither an order nor a ban. */
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
@@ -126,6 +128,46 @@ public final class CompanionWorkCommands {
     private static final int MAX_WATER = 16;
     private static final Pattern WATER = Pattern.compile("^(?:(принеси|дай|набери)( мне)?(?: (?:ведро|ведра|ведер))? воды(?: в (?:ведро|ведра))?( и (?:принеси|дай|отдай)(?: мне)?)?"
             + "|(сходи) за водой|наполни (?:ведро|ведра)(?: водой)?)$");
+
+    private static final Pattern FOR_ME = Pattern.compile("(?U)\\bмне\\b");
+
+    /**
+     * «Наруби мне дров», «накопай мне камня», «добудь мне железа», «переплавь мне железо», «сделай мне кровать»: the word says whose it is, so
+     * the command gets " give" as the water and the crafts do. «Нам», «себе» and no word at all leave it with him, as before.
+     * ponytail: an order of several things in one command (every ore, every metal) is not handed over; give each step its own gift when asked for.
+     */
+    static String forMe(String command, String text) {
+        if (command == null || !command.startsWith("companion work ") || !FOR_ME.matcher(text.toLowerCase(java.util.Locale.ROOT)).find()) return command;
+        String[] parts = command.split(" ");
+        return parts.length == 5 && (gift(parts[2], parts[4]) != null || "obtain_item".equals(parts[2]) && dev.aicompanion.entity.CompanionBeds.ANY.equals(parts[4]))
+                ? command + " give" : command;
+    }
+
+    /**
+     * The hand-over of what such a step brings: all that came into the bag by it, however little, not his own from before. Null for any other step.
+     * «Stone» is the kind, so that cobbled deepslate and blackstone are handed over as cobblestone is.
+     */
+    static PlannedAction gift(String step, String item) {
+        String brought = switch (step) {
+            case "gather_wood" -> "logs";
+            case "gather_stone" -> "stone";
+            case "gather_loose" -> item;
+            case "mine_ore" -> {
+                var kind = item.contains(",") ? null : dev.aicompanion.entity.CompanionOre.Kind.of(item);
+                yield kind == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(kind.drop).toString();
+            }
+            case "smelt_items" -> switch (item) {
+                case "minecraft:raw_iron" -> "minecraft:iron_ingot";
+                case "minecraft:raw_gold" -> "minecraft:gold_ingot";
+                case "minecraft:raw_copper" -> "minecraft:copper_ingot";
+                case "minecraft:sand" -> "minecraft:glass";
+                case "minecraft:cobblestone" -> "minecraft:stone";
+                default -> null;
+            };
+            default -> null;
+        };
+        return brought == null ? null : new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, brought);
+    }
 
     /**
      * «Принеси воды», «набери мне ведро воды», «набери воды» (FWR29, decided 07.11): "companion work obtain_item N minecraft:water_bucket",

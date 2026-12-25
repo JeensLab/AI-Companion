@@ -243,7 +243,7 @@ final class CompanionHouse {
         if (template) owner.work.buildPlans.pauseWork(this);
         cooldown = 0;
         onScaffold = false; scaffold.reset();
-        clearing.reset(); cleared = false; room.reset(); walk.reset();
+        clearing.reset(); cleared = false; room.reset(); walk.reset(); site.reset();
         // An order that waited for its place and ended without one: what it was to replace is still his.
         if (stash != null && awaiting()) restoreDropped(); else stash = null;
         awaitUntil = -1;
@@ -283,6 +283,7 @@ final class CompanionHouse {
         return loaded == null ? Result.failed("Не нашёл в игре шаблон постройки «" + building.name() + "».") : null;
     }
 
+    /** Null once the building has its place (or waits for the player to set it down); working while the place is searched for. */
     Result ensureSite(ServerLevel level) {
         if (awaiting()) return null;
         Result unreadable = loadTemplate(level);
@@ -290,8 +291,9 @@ final class CompanionHouse {
         if (base != null) return null;
         int busy = owner.work.route.busyAnswers();
         base = findSite(level);
-        // A site it could not search to for want of this tick's cells is not rejected: tick() looks again next tick.
-        return base == null && owner.work.route.busyAnswers() == busy ? Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.") : null;
+        if (base != null) return null;
+        // A site it could not search to for want of this tick's cells is not rejected: it is looked at again next tick.
+        return owner.work.route.busyAnswers() != busy ? Result.working() : Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
     }
 
     Result tick(ServerLevel level) { touched = level.getGameTime(); return step(level); }
@@ -354,12 +356,6 @@ final class CompanionHouse {
         if (template) materials.settle();
         Result unreadable = loadTemplate(level);
         if (unreadable != null) return unreadable;
-        if (base == null) {
-            int busy = owner.work.route.busyAnswers();
-            base = findSite(level);
-            if (base == null && owner.work.route.busyAnswers() != busy) return Result.working();
-            if (base == null) return Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
-        }
         if (!prepared) {
             // A supply trip can take hundreds of ticks. Recheck the site at departure and after delivery.
             if (!multiLoad() || !cleared || steps.isEmpty() || !owner.work.buildPlans.fetching()) {
