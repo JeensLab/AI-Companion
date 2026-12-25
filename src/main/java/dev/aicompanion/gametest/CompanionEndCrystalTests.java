@@ -1,6 +1,9 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionEndCrystals;
@@ -71,6 +74,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_stop") public static void afterStop(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_stop_fight") public static void afterStopFight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_sword") public static void afterSword(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_told") public static void afterTold(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_unreachable") public static void afterUnreachable(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", batch = "crystal_jokes")
@@ -413,6 +417,47 @@ public final class CompanionEndCrystalTests {
             h.assertTrue(answer.message().equals("Бью: сначала кристаллы, потом дракона."), "Said " + answer.message());
         });
         h.succeedWhen(() -> h.assertTrue(h.getTick() > 20 && crystal.isRemoved(), "Not shot; " + CompanionEndCrystals.state(companion) + ", at " + h.relativePos(companion.blockPosition())));
+    }
+
+    /** In the fight its orders are taken at once, with no model to wait for; away from it they are the model's, as is anything more than the order. */
+    @GameTest(template = "empty")
+    public static void theOrdersOfTheFightNeedNoModel(GameTestHelper h) {
+        var previous = CompanionWorkCommands.dragonFight;
+        try {
+            for (boolean fight : new boolean[] {true, false}) {
+                CompanionWorkCommands.dragonFight = () -> fight;
+                for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах", "убей дракона",
+                        "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
+                    String routed = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(java.util.Objects.equals(routed, fight ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
+                }
+                for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
+                    String routed = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(routed == null, "«" + phrase + "» → " + routed);
+                }
+                // Not after the wood he is on: the plans in the queue give way, to the model's order too.
+                h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon"))) == fight, "The model's order, fight " + fight);
+            }
+            h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon") && !CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"),
+                    "The order waits for the plans in the queue, or the diamonds do not");
+        } finally { CompanionWorkCommands.dragonFight = previous; }
+        h.succeed();
+    }
+
+    /** «Сколько кристаллов осталось?», «что ты делаешь?»: the model is told of the fight, the dragon's health and the crystals left, the caged ones apart. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_told")
+    public static void theModelIsToldOfTheFight(GameTestHelper h) {
+        arena(h);
+        onPillar(h, 1);
+        Vec3 at = h.absoluteVec(new Vec3(6.5, GROUND + 1, 26.5));
+        h.getLevel().addFreshEntity(new EndCrystal(h.getLevel(), at.x, at.y, at.z));
+        h.setBlock(new BlockPos(6, GROUND + 3, 26), Blocks.IRON_BARS);
+        EnderDragon dragon = dragon(h);
+        dragon.setHealth(150);
+        CompanionEntity companion = archer(h, 16, 4);
+        // The crystals heal it meanwhile.
+        h.succeedWhen(() -> h.assertTrue(companion.getActivityForAi().matches("сбивает кристаллы из лука;.*; дракон Края: здоровье 1[5-9]\\d/200, летает; кристаллов на колоннах 2, из них в клетках 1;.*"),
+                "Told " + companion.getActivityForAi()));
     }
 
     /** «Защищай меня»: with no arrow to the crystal from where he stands, he keeps by the player as she walks off, not by the crystal. */

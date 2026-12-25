@@ -89,6 +89,8 @@ public final class AICompanionClient {
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
+        CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
         // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
         CompanionWorkCommands.endFrameNear = () -> {
             Minecraft client = Minecraft.getInstance();

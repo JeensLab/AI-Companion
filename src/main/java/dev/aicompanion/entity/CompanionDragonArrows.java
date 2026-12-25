@@ -75,7 +75,7 @@ public final class CompanionDragonArrows {
     }
 
     /** Not by isSitting: hovering counts as that too, and is hurt by arrows. */
-    private static boolean flies(EnderDragon dragon) {
+    static boolean flies(EnderDragon dragon) {
         DragonPhaseInstance phase = dragon.getPhaseManager().getCurrentPhase();
         return dragon.isAlive() && !(phase instanceof AbstractDragonSittingPhase) && phase.getPhase() != EnderDragonPhase.DYING;
     }

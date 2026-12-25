@@ -564,6 +564,8 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion where_going")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
+                // Taken here only in the fight itself: it comes before the work he is on.
+                || command.equals("companion work pursue_goal 1 defeat_ender_dragon")
                 || command.equals("companion work build_portal 1 new");
     }
 
@@ -607,7 +609,8 @@ public final class CompanionLocalCommands {
     public static boolean priorityOrder(java.util.List<PlannedAction> actions) {
         return !actions.isEmpty() && (java.util.List.of("stop", "come", "enter_room", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
-                || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
+                || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item())
+                || "defeat_ender_dragon".equals(actions.getFirst().item()) && CompanionWorkCommands.dragonFight.getAsBoolean());
     }
 
     /** The words of the work questions answered here: «что ты делаешь», «чем занят», «как там кирки», «как идёт работа». */

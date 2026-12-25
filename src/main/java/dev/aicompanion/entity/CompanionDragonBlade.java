@@ -157,6 +157,7 @@ public final class CompanionDragonBlade {
     }
 
     boolean leaving() { return leaving; }
+    boolean engaged() { return engaged; }
 
     private double awayFrom() { return Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()); }
 

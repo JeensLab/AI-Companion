@@ -9,6 +9,9 @@ import java.util.regex.Pattern;
 public final class CompanionWorkCommands {
     private CompanionWorkCommands() { }
 
+    /** Whether the player is in the fight with the End's dragon: the client goes by the dragon's bar; tests set their own. */
+    public static volatile java.util.function.BooleanSupplier dragonFight = () -> false;
+
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
 
@@ -511,6 +514,10 @@ public final class CompanionWorkCommands {
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал (?:края|в край|в энд|в эндер|энда)$"
                 + "|^(?:вставь|поставь|вложи|положи)(?: свои| все)? (?:очи|око|глаза)(?: края| эндера)?(?: в (?:портал|рамки|рамку|рамки портала)(?: края)?)?$"))
             return new PlannedAction("open_end_portal", 0, 1);
+        // «Сбей кристаллы», «бей дракона» in the fight itself: the server takes the dragon's goal for the fight there (CompanionEndCrystals.ordered). Elsewhere the model's.
+        if (value.matches("^(?:(?:давай|теперь)[ ,]+)?(?:(?:сбей|сбивай|разбей|разбивай|бей|убей|убивай|добей|добивай|атакуй|руби|собьем|убьем|бьем)(?: по)?|стреляй (?:по|в))(?: все| эти| остальные| остальным)? "
+                + "(?:кристалл(?:ы|ам?)?|дракон[ау])(?: (?:края|энда))?(?: (?:на|с) (?:колонн|столб|баш)\\p{L}+)?(?: из лука)?$") && dragonFight.getAsBoolean())
+            return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
         // with none near it stays the model's, for the Nether's frame.
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал$") && endFrameNear.getAsBoolean())

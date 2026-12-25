@@ -162,7 +162,8 @@ public final class CompanionDialogue {
             case "disenchant_item" -> "Ага, сниму чары на точиле.";
             case "compost_items" -> "Ага, займусь компостером.";
             case "fish" -> "Ага, пойду порыбачу.";
-            case "pursue_goal" -> "Дело долгое. Прикину, докуда смогу дойти.";
+            // Beside the dragon it is the fight and no long goal: the server knows, and its answer comes at once.
+            case "pursue_goal" -> "defeat_ender_dragon".equals(actions.getFirst().item()) ? "" : "Дело долгое. Прикину, докуда смогу дойти.";
             default -> "Окей.";
         };
         // The count belongs to the walk wherever the steps start: a remembered place or a placed block is said once, then the route.

@@ -134,7 +134,7 @@ public final class CompanionEndCrystals {
         scannedAt = c.tickCount;
         if (crystal != null && !crystal.isAlive()) { if (spent > 0) broke++; crystal = null; }
         if (c.following || !c.blockPosition().equals(tried)) { notFromHere.clear(); tried = c.blockPosition(); }
-        List<EndCrystal> standing = level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
+        List<EndCrystal> standing = standing(level);
         crystalsLeft = !standing.isEmpty();
         List<EndCrystal> caged = standing.stream().filter(one -> caged(level, one)).toList();
         EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()) && !cutOff(one))
@@ -182,7 +182,7 @@ public final class CompanionEndCrystals {
         left.clear(); cutOff.clear(); crystal = null;
         toldLeft = toldCutOff = false;
         ServerLevel level = (ServerLevel) c.level();
-        List<EndCrystal> standing = level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
+        List<EndCrystal> standing = standing(level);
         int caged = (int) standing.stream().filter(one -> caged(level, one)).count();
         boolean bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
         String after = dragon.on() || blade.on() ? "" : " Самого дракона бить ты выключил в настройках.";
@@ -197,6 +197,21 @@ public final class CompanionEndCrystals {
         if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!");
         return sword ? CompanionActionResult.ok("Сядет на портал — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : ""))
                 : CompanionActionResult.blocked("Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч."));
+    }
+
+    /** What he is at in the fight, in the words of the model's snapshot, or null. */
+    String doing() {
+        return !fight ? null : shooting ? "сбивает кристаллы из лука" : dragon.shooting() ? "стреляет из лука по дракону" : blade.engaged() ? "рубит дракона, севшего на портал" : null;
+    }
+
+    /** The fight for the model's snapshot, once a second: the dragon, which the client's list of monsters has not, and the crystals left. */
+    String forAi() {
+        EnderDragon near = fight ? dragons.stream().filter(EnderDragon::isAlive).min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null) : null;
+        if (near == null || !(c.level() instanceof ServerLevel level)) return "";
+        List<EndCrystal> standing = standing(level);
+        return "; дракон Края: здоровье " + Math.round(near.getHealth()) + "/" + Math.round(near.getMaxHealth()) + (CompanionDragonArrows.flies(near) ? ", летает" : ", сел на портал")
+                + "; кристаллов на колоннах " + standing.size() + ", из них в клетках " + standing.stream().filter(one -> caged(level, one)).count()
+                + (stopped ? "; в бой не лезет: игрок сказал «стоп»" : "");
     }
 
     /** Whether the blade is to go in now, asked by the ring's goal before it keeps him out (CompanionDragonBreath): the crystals first, then the blade. */
@@ -228,6 +243,10 @@ public final class CompanionEndCrystals {
     private boolean cutOff(EndCrystal one) {
         CutOff place = cutOff.get(one.getUUID());
         return place != null && c.following && c.blockPosition().closerThan(place.from(), OFF_THE_PLACE);
+    }
+
+    private List<EndCrystal> standing(ServerLevel level) {
+        return level.getEntitiesOfClass(EndCrystal.class, c.getBoundingBox().inflate(SEEK), CompanionEndCrystals::pillars);
     }
 
     /** One of the pillars': the game sets them with their base shown; a player's own (EndCrystalItem) has none. */
