@@ -432,11 +432,19 @@ public final class CompanionPlanCodec {
     /** These rules apply to both the decoded plan and the steps produced by the player's wording. */
     static void requireValidSteps(List<PlannedAction> steps) {
         if (steps.size() > MAX_STEPS) throw invalid();
-        // A long goal, death conversation or boat order has its own execution path.
+        requireStandalone(steps);
+        requirePortalLast(steps);
+    }
+
+    /** A long goal, death conversation or boat order has its own execution path. */
+    private static void requireStandalone(List<PlannedAction> steps) {
         if (steps.size() > 1 && steps.stream().anyMatch(step ->
                 "pursue_goal".equals(step.type()) || "row_boat".equals(step.type())
                         || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
-        // Any later step would interrupt the walk into the portal or find him in another world.
+    }
+
+    /** Any step after it would end the walk to the portal at once, or find him in another world. */
+    private static void requirePortalLast(List<PlannedAction> steps) {
         for (int i = 0; i < steps.size() - 1; i++) if ("enter_portal".equals(steps.get(i).type())) throw invalid();
     }
 
