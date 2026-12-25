@@ -49,6 +49,20 @@ public final class CompanionFortressTests {
         h.assertTrue(marked != null && marked.startsWith("companion place go"), "With a marker of that name routed as " + marked);
         var noMarker = CompanionPlaceSpeech.parse("Олег, веди к адской крепости", "Олег", List.of("дача"), true);
         h.assertTrue(noMarker.kind() == CompanionPlaceSpeech.Kind.NONE, "Asked about a marker: " + noMarker.question());
+        // A marker with no «адская» in its name is not the fortress of the Nether, asked for by that word.
+        for (String nether : new String[]{"веди к адской крепости", "найди крепость в Незере", "отведи меня в крепость незера"}) {
+            var river = List.of("крепость у реки", "крепость");
+            String routed = CompanionLocalCommands.route(nether, "Олег", river, true);
+            h.assertTrue("companion work walk_heading 0 fortress".equals(routed), "«" + nether + "» with a marker routed as " + routed);
+            var asked = CompanionPlaceSpeech.parse(nether, "Олег", river, true);
+            h.assertTrue(asked.kind() == CompanionPlaceSpeech.Kind.NONE, "«" + nether + "»: " + asked.kind() + " " + asked.question());
+        }
+        for (String own : new String[]{"крепость Незера", "адская крепость"}) {
+            String routed = CompanionLocalCommands.route("веди к адской крепости", "Олег", List.of("крепость у реки", own), true);
+            h.assertTrue(routed == null || !routed.contains("walk_heading"), "Past the marker «" + own + "»: " + routed);
+        }
+        String bare = CompanionLocalCommands.route("веди к крепости", "Олег", List.of("крепость у реки"), true);
+        h.assertTrue(bare == null || !bare.contains("walk_heading"), "Past the marker of a bare «крепость»: " + bare);
         h.assertTrue(CompanionCourse.valid("fortress") && !CompanionCourse.valid("fortress:village") && !CompanionCourse.valid("bastion"), "The items of a plan");
         h.succeed();
     }

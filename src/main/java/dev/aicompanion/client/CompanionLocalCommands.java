@@ -147,7 +147,7 @@ public final class CompanionLocalCommands {
         // «Веди к крепости» with a marker the player named so is about that marker (below), not the eye of ender's walk;
         // «брось око» is the eye's whatever the markers.
         if (heading != null && !(heading.matches(".* (?:stronghold|fortress.*)") && normalized.contains("крепост") && markersEnabled
-                && markers.stream().anyMatch(CompanionPlaceSpeech::fortress))) return heading;
+                && markers.stream().anyMatch(marker -> CompanionPlaceSpeech.fortress(marker, text)))) return heading;
         normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
