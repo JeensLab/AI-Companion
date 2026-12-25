@@ -19,7 +19,36 @@ public final class CompanionPlanRequirements {
     private static final Pattern JOINT_SEARCH = Pattern.compile("(?U)\\b(?:пойдем|пошли|идем|погнали|сходим|поищем|давай(?:те)?(?:-ка)? (?:искать|поискать))\\b");
     private CompanionPlanRequirements() { }
 
-    public static CompanionReply apply(String request, CompanionReply decoded) {
+    public static CompanionReply apply(String request, CompanionReply decoded) { return forPlayer(asAsked(request, decoded)); }
+
+    /**
+     * «Сделай мне ещё одну кирку» right after his own: a hand-over of a single thing the plan crafts, the model's or the one added below, is of the
+     * new one, as in a craft by name (PlannedAction.FOR_PLAYER). Without it the craft was refused as a repeat and his only one given away.
+     * Not of things that stack: they are never refused, and a later step of the plan may use the new ones up.
+     */
+    private static CompanionReply forPlayer(CompanionReply reply) {
+        List<PlannedAction> steps = new ArrayList<>(reply.actions());
+        for (int at = 0; at < steps.size(); at++) {
+            PlannedAction give = steps.get(at);
+            if (!give.type().equals("give_items") || give.count() < 1 || !single(give.item())) continue;
+            int before = crafted(steps.subList(0, at), give.item());
+            // «Отдай свою кирку и сделай себе новую»: what is crafted after the hand-over is his.
+            if (before >= give.count() && before == crafted(steps, give.item()))
+                steps.set(at, new PlannedAction(give.type(), give.seconds(), give.count(), give.item(), PlannedAction.FOR_PLAYER, give.location()));
+        }
+        return steps.equals(reply.actions()) ? reply : new CompanionReply(reply.text(), List.copyOf(steps), reply.repeat());
+    }
+
+    private static int crafted(List<PlannedAction> steps, String item) {
+        return steps.stream().filter(step -> step.type().equals("craft_item") && step.item().equals(item)).mapToInt(PlannedAction::count).sum();
+    }
+
+    private static boolean single(String item) {
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item);
+        return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(thing -> thing.getDefaultMaxStackSize() == 1).isPresent();
+    }
+
+    private static CompanionReply asAsked(String request, CompanionReply decoded) {
         // A long goal is the whole plan: the wording of the request adds no step beside it.
         if (decoded.actions().stream().anyMatch(step -> step.type().equals("pursue_goal"))) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');

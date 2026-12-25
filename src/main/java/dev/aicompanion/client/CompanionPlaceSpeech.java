@@ -226,7 +226,9 @@ public final class CompanionPlaceSpeech {
         }
         // «Иди в портал»: the game's portal, not an unknown marker — going in is the router's enter_portal (#259).
         // One word may stand before it, as in the router's rule: «иди в этот портал», «иди в адский портал».
-        if (kind == Kind.GO && words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))) return Result.none();
+        // «Иди в край» and nothing more is the End, too.
+        if (kind == Kind.GO && (words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))
+                || words.size() == 1 && (words.getFirst().equals("край") || words.getFirst().equals("энд")))) return Result.none();
         // «Сходи в лес, наруби дров», «иди в дом, жди там»: more than one leg, so the model plans it all and no rule below takes a part.
         if (hasSteps(target)) return Result.model();
         // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.

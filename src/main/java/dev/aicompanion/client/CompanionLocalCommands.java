@@ -114,6 +114,10 @@ public final class CompanionLocalCommands {
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
+        // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
+        if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
+                .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
+                && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
@@ -271,7 +275,10 @@ public final class CompanionLocalCommands {
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
                 || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(зайди|заходи|войди|входи|шагни|прыгни|пройди|проходи|иди)\\s+(в|через)\\s+(\\p{L}+\\s+)?(портал|незер)\\b.*")) return "companion enter_portal";
+        String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
+        if (told.matches("(?sU).*(?<!\\bне\\s{1,3})\\b" + GO_IN + "(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*"
+                + "|(край|энд)(\\s+первым)?(?=\\s*(?:$|[,.!?;])|\\s+пожалуйста\\b).*)"))
+            return portalOrder(told);
         // «Не стой столбом» is no order; in «стой, не иди туда» only the negated verb is cut out, the rest is read below.
         normalized = normalized.replaceAll("(?U)\\bне\\s+(стой|останься|жди|защищай|защити|прикрывай|помогай|(?:пре)?следуй(?:те)?|иди|пойдем|пошли|приди|подойди|вернись|появись|телепортируйся)\\b", " ");
         if (normalized.matches("(?sU).*\\b(стой|останься|жди)\\b.*")
@@ -298,6 +305,24 @@ public final class CompanionLocalCommands {
         if (normalized.contains("погуляй") || normalized.contains("прогуляйся")) return "companion roam";
         if (normalized.matches("(?s).*\\d.*")) return null;
         return CompanionEquipmentCommands.parse(normalized, companionName);
+    }
+
+    private static final String GO_IN = "(зайди|заходи|войди|входи|шагни|прыгни|прыгай|пройди|проходи|иди)";
+    /** One part of a message that only sends him into a portal, or only asks him to wait there. */
+    private static final String PORTAL_PART = "(?:(?:(?:давай|ну|теперь|ладно)\\s+)?(?:пожалуйста\\s+)?(?:ты\\s+)?" + GO_IN + "(?:\\s+туда)?(?:\\s+первым)?\\s+(?:в|через)\\s+"
+            + "(?:(?:\\p{L}+\\s+)?(?:портал|незер\\p{L}*)(?:\\s+(?:в\\s+)?(?:края|край|энда?|незера?))?|край|энд)(?:\\s+первым)?(?:\\s+пожалуйста)?"
+            + "|(?:и\\s+)?(?:жди|подожди)(?:\\s+меня)?(?:\\s+там)?|давай|ну|ладно|пожалуйста)";
+
+    /**
+     * A message with a way into a portal in it. The End is taken only when that is the whole of the message: there is no way back from it, so a
+     * second thing to do, another's name, a retelling or a question goes to the model (null). The Nether's portal is entered as before, a question apart.
+     */
+    private static String portalOrder(String told) {
+        if (told.contains("?")) return null;
+        boolean whole = java.util.Arrays.stream(told.split("[,.!;—]+")).map(String::strip).allMatch(part -> part.isEmpty() || part.matches("(?U)" + PORTAL_PART));
+        // Which one, when it is said: the way into the End is not taken for the Nether's, nor the other way round.
+        if (whole) return "companion enter_portal" + (told.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : told.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
+        return told.matches("(?sU).*(\\b(в|через)\\s+(край|энд)\\b|\\bпортал\\s+(в\\s+)?(края|край|энда?)\\b).*") ? null : "companion enter_portal nether";
     }
 
     /**
@@ -366,6 +391,7 @@ public final class CompanionLocalCommands {
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "eat" -> new PlannedAction("eat_food", 0, 1);
+            case "enter_portal" -> new PlannedAction("enter_portal", 0, 1, parts.length > 2 ? parts[2] : "");
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
             case "work" -> {
@@ -570,6 +596,8 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion where_going")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
+                // Taken here only in the fight itself: it comes before the work he is on.
+                || command.equals("companion work pursue_goal 1 defeat_ender_dragon")
                 || command.equals("companion work build_portal 1 new");
     }
 
@@ -613,7 +641,8 @@ public final class CompanionLocalCommands {
     public static boolean priorityOrder(java.util.List<PlannedAction> actions) {
         return !actions.isEmpty() && (java.util.List.of("stop", "come", "enter_room", "equip_item", "unequip_item", "hunt_mobs", "follow", "wait", "protect", "stop_protect", "enter_portal")
                 .contains(actions.getFirst().type())
-                || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item()));
+                || "build_portal".equals(actions.getFirst().type()) && "new".equals(actions.getFirst().item())
+                || "defeat_ender_dragon".equals(actions.getFirst().item()) && CompanionWorkCommands.dragonFight.getAsBoolean());
     }
 
     /** The words of the work questions answered here: «что ты делаешь», «чем занят», «как там кирки», «как идёт работа». */
