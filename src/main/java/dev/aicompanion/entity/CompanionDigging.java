@@ -270,6 +270,23 @@ final class CompanionDigging {
 
     private static int left(ItemStack stack) { return stack.isDamageableItem() ? stack.getMaxDamage() - stack.getDamageValue() : Integer.MAX_VALUE; }
 
+    /** More than the last tenth of its wear left. */
+    private static boolean fit(ItemStack stack, int left) { return !stack.isDamageableItem() || left > stack.getMaxDamage() * RESERVE; }
+
+    /** The fastest tool of his for the block with more than its last tenth left; empty when he has none. */
+    private static ItemStack fitTool(CompanionEntity c, BlockState state) {
+        List<ItemStack> tools = new ArrayList<>(List.of(c.getMainHandItem(), c.getOffhandItem()));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) tools.add(c.getItem(slot));
+        ItemStack best = ItemStack.EMPTY;
+        float fastest = 1;
+        for (ItemStack stack : tools) {
+            if (stack.isEmpty() || !his(c, stack) || !fit(stack, left(stack)) || !stack.isCorrectToolForDrops(state)) continue;
+            float speed = CompanionTools.breakSpeed(c, stack, state);
+            if (speed > fastest || !best.isEmpty() && speed == fastest && left(stack) > left(best)) { best = stack; fastest = speed; }
+        }
+        return best;
+    }
+
     /**
      * Whether his tools last for the blocks of a way that give nothing without the right tool, in the way's order: each is broken with the
      * tool the walk takes for it (the fastest of his that takes its drop, the one with more wear left at the same speed, as
@@ -277,7 +294,10 @@ final class CompanionDigging {
      * do not pay for iron ore. NO when some block finds none; RESERVE when a tool would go into its last tenth and no wooden pickaxe can
      * be made: that is dug into only by a way with no other.
      */
-    static Verdict verdict(CompanionEntity c, List<BlockState> hard) {
+    static Verdict verdict(CompanionEntity c, List<BlockState> hard) { return verdict(c, hard, false); }
+
+    /** {@code sea}: on a way over a sea the Nether's own stone is for a tool with more than its last tenth left, while he has one (Walker). */
+    static Verdict verdict(CompanionEntity c, List<BlockState> hard, boolean sea) {
         if (hard.isEmpty()) return Verdict.OK;
         List<ItemStack> tools = new ArrayList<>();
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (!c.getItem(slot).isEmpty() && his(c, c.getItem(slot))) tools.add(c.getItem(slot));
@@ -288,10 +308,13 @@ final class CompanionDigging {
         for (BlockState state : hard) {
             int best = -1;
             float fastest = 1;
-            for (int i = 0; i < left.length; i++) {
-                if (left[i] <= 0 || !tools.get(i).isCorrectToolForDrops(state)) continue;
-                float speed = CompanionTools.breakSpeed(c, tools.get(i), state);
-                if (speed > fastest || best >= 0 && speed == fastest && left[i] > left[best]) { best = i; fastest = speed; }
+            for (boolean spared = sea && state.is(BlockTags.BASE_STONE_NETHER); best < 0; spared = false) {
+                for (int i = 0; i < left.length; i++) {
+                    if (left[i] <= 0 || spared && !fit(tools.get(i), left[i]) || !tools.get(i).isCorrectToolForDrops(state)) continue;
+                    float speed = CompanionTools.breakSpeed(c, tools.get(i), state);
+                    if (speed > fastest || best >= 0 && speed == fastest && left[i] > left[best]) { best = i; fastest = speed; }
+                }
+                if (!spared) break;
             }
             if (best < 0) return Verdict.NO;
             left[best]--;
@@ -371,11 +394,12 @@ final class CompanionDigging {
                     swinging = cell.immutable();
                 }
                 begin(c);
-                // On a way over a sea the last tenth of the pickaxe is not worn on the Nether's own stone: that goes by hand.
-                ItemStack best = rules.sea && state.is(BlockTags.BASE_STONE_NETHER) ? CompanionTools.bestToolForBlock(c, state) : null;
-                boolean bare = best != null && (best.isEmpty() || left(best) <= best.getMaxDamage() * RESERVE);
-                if (!bare) c.takeToolForBlock(state);
-                else if (c.getMainHandItem().isDamageableItem()) c.unequipForSupport("mainhand");
+                // On a way over a sea the last tenth of a pickaxe is not worn on the Nether's own stone: another of his goes for it, or his hand.
+                ItemStack spare = rules.sea && state.is(BlockTags.BASE_STONE_NETHER) ? fitTool(c, state) : null;
+                boolean bare = spare != null && spare.isEmpty();
+                if (bare) { if (c.getMainHandItem().isDamageableItem()) c.unequipForSupport("mainhand"); }
+                else if (spare == null || spare == CompanionTools.bestToolForBlock(c, state)) c.takeToolForBlock(state);
+                else if (spare != c.getMainHandItem()) c.equipment.equipStackForWork(spare);
                 ItemStack tool = c.getMainHandItem();
                 took = tool.getItem();
                 if (tool.isDamageableItem() && !his(c, tool) || !bare && state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);

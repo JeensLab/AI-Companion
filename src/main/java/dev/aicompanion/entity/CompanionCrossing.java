@@ -58,6 +58,8 @@ final class CompanionCrossing {
     /** The last cell he stood on that is no bridge, and since when the sky is clear and he has been waiting for it. */
     private BlockPos shore;
     private long seen, driven, moved, resumed, came;
+    /** A ghast that has shot him, not only been seen. */
+    private Ghast foe;
     /** Cells of the way left when it was last gone on with, and since when no fewer. */
     private int cells;
     private BlockPos at;
@@ -75,8 +77,12 @@ final class CompanionCrossing {
     /** «на мост не хватает блоков: ещё 7, а накопать тут негде.», or null. */
     String why() { return why; }
 
-    /** A new walk: nothing of the last one. */
-    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = dug = false; owed = 0; }
+    /** A new walk: nothing of the last one, but the shore while he is out over the sea («стой», «продолжай»): a ghast drives him back to it. */
+    void reset() {
+        if (stage == Stage.DIG) quarry.stop();
+        if (shore != null && !overSea((ServerLevel) course.w.owner.level(), course.w.owner.blockPosition())) shore = null;
+        stage = null; way = null; ends = null; why = null; stoppedAt = null; said = dry = dug = false; owed = 0; foe = null;
+    }
 
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
@@ -119,9 +125,13 @@ final class CompanionCrossing {
         }
         var nav = (CompanionNavigation) owner.getNavigation();
         if (bridge && owner.getTarget() instanceof Ghast) owner.setTarget(null);
-        if (now % 10 == 0 && ghast(level)) seen = now;
+        // One that has shot him is still about while it lives in reach, seen or not: it is heard from behind the wall he hides from it.
+        if (owner.waterBucket.shooters.latest() instanceof Ghast by) foe = by;
+        boolean about = foe != null && foe.isAlive() && foe.level() == level && foe.distanceToSqr(owner) <= GHAST * GHAST;
+        if (now % 10 == 0 && (about || ghast(level))) seen = now;
         var feet = owner.blockPosition();
-        if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ()) { if (now - seen >= QUIET) search(level); }
+        // Shot at, off the bridge and out of its sight (CompanionCover took him there) is shore enough: not walked back into the open.
+        if (feet.getX() == shore.getX() && feet.getZ() == shore.getZ() || foe != null && !bridge && nav.isDone() && !ghast(level)) { if (now - seen >= QUIET) search(level); }
         else if (nav.isDone()) {
             Path back = nav.search(Set.of(shore), 0);
             if (back != CompanionNavigation.BUSY) {
@@ -132,7 +142,8 @@ final class CompanionCrossing {
                     if (over != null && over.state() == CompanionSearch.State.RUNNING) return true;
                     // Beside it is as near as that search goes: the cell itself may be filled since.
                     if (feet.closerThan(shore, 1.8)) search(level);
-                    else if (over != null && over.reached()) nav.moveTo(over.from(owner.position()), 1);
+                    // The search back lays as if his blocks had no end: a bridge broken behind him is walked only with enough to patch it.
+                    else if (over != null && over.reached() && take(level, over.from(owner.position())) <= CompanionLava.plugsCarried(owner)) nav.moveTo(over.from(owner.position()), 1);
                     else { dry |= !dug; search(level); }
                 } else if (back != null) nav.moveTo(back, 1);
             }
@@ -154,7 +165,7 @@ final class CompanionCrossing {
         Path found = search == null ? null : search.from(owner.position());
         if (found != null && !search.reached() && !nearer(found.getEndNode(), course.ahead(LEGS[leg][0], LEGS[leg][1]))) found = null;
         // His tools do not last for the stone in the way: the same leg without it.
-        if (found != null && stone && CompanionDigging.verdict(owner, CompanionDigging.hardBlocks(found)) != CompanionDigging.Verdict.OK) { stone = false; if (CompanionDigging.byHand(owner, found)) bare = found; return; }
+        if (found != null && stone && CompanionDigging.verdict(owner, CompanionDigging.hardBlocks(found), true) != CompanionDigging.Verdict.OK) { stone = false; if (CompanionDigging.byHand(owner, found)) bare = found; return; }
         // No way without digging: that way all the same, what his pickaxe is not to be worn out on broken by hand, slowly.
         if (found == null && !stone && bare != null) { found = bare; owner.workStatus("Кирка на исходе, дальше пробиваюсь руками."); }
         bare = null;
@@ -164,8 +175,7 @@ final class CompanionCrossing {
             return;
         }
         way = found;
-        int take = 0;
-        for (int i = 0; i < way.getNodeCount(); i++) if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, way.getNode(i).asBlockPos().below())) take++;
+        int take = take(level, way);
         int have = CompanionLava.plugsCarried(owner), need = take + (way.getEndNode() instanceof CompanionNodeEvaluator.Laid ? sea(level) : 0);
         // Out on the sea there is nothing to dig: with enough for this leg he goes on, short of it he walks back to the shore first.
         boolean out = !dug && shore != null && overSea(level, owner.blockPosition());
@@ -190,6 +200,13 @@ final class CompanionCrossing {
         still(level);
         cells = way.getNodeCount(); came = level.getGameTime();
         nav.moveTo(way, 1);
+    }
+
+    /** The blocks still to be laid along a way. */
+    private static int take(ServerLevel level, Path path) {
+        int take = 0;
+        for (int i = 0; i < path.getNodeCount(); i++) if (path.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, path.getNode(i).asBlockPos().below())) take++;
+        return take;
     }
 
     /** The part of a way ends this much nearer to the end of its leg than he is. */

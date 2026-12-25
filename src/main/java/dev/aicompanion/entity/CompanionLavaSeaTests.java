@@ -14,6 +14,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.monster.Ghast;
+import net.minecraft.world.entity.projectile.LargeFireball;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -375,6 +376,111 @@ public final class CompanionLavaSeaTests {
             h.assertTrue(x(h, c) >= 36 && said[0], "Not into the rock by hand: " + x(h, c) + " " + c.getLastTaskResult());
             ItemStack now = c.getMainHandItem().is(Items.IRON_PICKAXE) ? c.getMainHandItem() : c.getItem(0);
             h.assertTrue(now.is(Items.IRON_PICKAXE) && now.getDamageValue() == worn, "The last tenth worn: " + now + " " + now.getDamageValue());
+        });
+    }
+
+    /** His bridge broken behind him and too few blocks to patch it: he says how many are short at once, and keeps what he has. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200)
+    public static void hisBridgeBrokenBehindHimHeSaysHowManyAreShort(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        long id = lead(h, c);
+        watch(h, c, 20);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 12, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> {
+                    c.setItem(0, new ItemStack(Items.COBBLESTONE, 1));
+                    for (int x = SHORE + 3; x <= SHORE + 4; x++) for (int z = LINE - 12; z <= LINE + 12; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.LAVA);
+                })
+                .thenWaitUntil(() -> {
+                    CompanionActionResult result = finished(h, c, id);
+                    h.assertTrue(!result.success() && result.message().contains("на мост не хватает блоков: ещё "), result.message());
+                    h.assertTrue(c.work.items.countCarried(Items.COBBLESTONE) == 1, "Spent his last block on a bridge he cannot patch");
+                }).thenSucceed();
+    }
+
+    /** «Стой» and «продолжай» on the bridge: he still knows where the shore is, and a ghast drives him back to it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2000)
+    public static void toldToGoOnOnTheBridgeAGhastStillDrivesHimOff(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        lead(h, c);
+        watch(h, c, 20);
+        long[] seen = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 8, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> CompanionEvents.executeAction(owner(h, c), "wait", "", 0))
+                .thenExecuteAfter(40, () -> {
+                    h.assertTrue(CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 0).success(), "Did not go on");
+                    h.spawn(EntityType.GHAST, SHORE + 24, 10, LINE + 6).setNoAi(true);
+                    seen[0] = h.getTick();
+                })
+                .thenWaitUntil(() -> h.assertTrue(x(h, c) < SHORE && c.isWorking(), "Still on the bridge: " + x(h, c)))
+                .thenExecute(() -> h.assertTrue(h.getTick() - seen[0] < 400, "Off the bridge too late: " + (h.getTick() - seen[0])))
+                .thenSucceed();
+    }
+
+    /** Shot at by a ghast with a wall to hide behind by the shore: he stays behind it, not walked back out under fire; the ghast gone, on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void behindAWallFromAGhastHeIsNotWalkedBackUnderFire(GameTestHelper h) {
+        CompanionEntity c = arena(h, 20);
+        // The crossing's own walk back is what is looked at: the sword he goes for the ghast with is another matter.
+        c.goalSelector.removeAllGoals(goal -> goal instanceof CompanionCombat.PlayerPaceAttackGoal);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.IRON_LEGGINGS));
+        long id = lead(h, c);
+        Ghast[] ghast = {null};
+        int[] charge = {0}, shots = {0}, behind = {0};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive() && !c.isInLava(), "Dead or in the lava at " + x(h, c));
+            if (ghast[0] == null || !ghast[0].isAlive()) return;
+            boolean sees = ghast[0].hasLineOfSight(c);
+            h.assertTrue(behind[0] == 0 || !sees, "Walked out from behind the wall " + (h.getTick() - behind[0]) + " ticks on, at " + x(h, c) + ", shot " + shots[0]);
+            if (behind[0] == 0 && shots[0] > 0 && !sees && x(h, c) < SHORE - 7) behind[0] = (int) h.getTick();
+            // As the game's own ghast shoots (Ghast.GhastShootFireballGoal), from where it hangs, once he is off the bridge.
+            if (shots[0] == 0 && x(h, c) >= SHORE) return;
+            if (!sees) { charge[0] = Math.max(0, charge[0] - 1); return; }
+            if (++charge[0] < 20) return;
+            charge[0] = -40;
+            shots[0]++;
+            Vec3 from = new Vec3(ghast[0].getX(), ghast[0].getY(.5) + .5, ghast[0].getZ());
+            LargeFireball ball = new LargeFireball(h.getLevel(), ghast[0], c.position().add(0, c.getBbHeight() / 2, 0).subtract(from).normalize(), 1);
+            ball.setPos(from);
+            h.getLevel().addFreshEntity(ball);
+        });
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(laid(h, 20) >= 8, "Not in the middle yet: " + laid(h, 20)))
+                .thenExecute(() -> {
+                    for (int z = LINE - 4; z <= LINE + 4; z++) for (int y = 2; y <= 6; y++) h.setBlock(new BlockPos(SHORE - 8, y, z), Blocks.BEDROCK);
+                    ghast[0] = h.spawn(EntityType.GHAST, SHORE + 24, 10, LINE + 6);
+                    ghast[0].setNoAi(true);
+                })
+                .thenWaitUntil(() -> h.assertTrue(behind[0] > 0, "Not behind the wall: " + x(h, c) + ", shot " + shots[0]))
+                .thenExecuteAfter(600, () -> ghast[0].discard())
+                .thenWaitUntil(() -> {
+                    // Not «unhurt»: the first fireballs found him on the shore.
+                    CompanionActionResult result = finished(h, c, id);
+                    h.assertTrue(result.success() && result.message().contains("крепость") && x(h, c) >= 80, result.message() + " " + x(h, c));
+                }).thenSucceed();
+    }
+
+    /** A pickaxe at its last tenth and a fresh one in the bag: the fresh one is taken for the Nether's own stone, his hands are not used. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800)
+    public static void aWornPickaxeWithAFreshOneInTheBagTakesTheFreshOne(GameTestHelper h) {
+        CompanionEntity c = arena(h, 0);
+        rock(h, 30, 84, Blocks.BLACKSTONE);
+        ItemStack pick = new ItemStack(Items.IRON_PICKAXE);
+        int worn = pick.getMaxDamage() - pick.getMaxDamage() / 10;
+        pick.setDamageValue(worn);
+        c.setItem(0, pick);
+        c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        lead(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(x(h, c) >= 34, "Not into the rock yet: " + x(h, c) + " " + c.getLastTaskResult());
+            int iron = 0, stone = 0;
+            for (ItemStack stack : List.of(c.getMainHandItem(), c.getItem(0), c.getItem(1), c.getItem(2), c.getItem(3))) {
+                if (stack.is(Items.IRON_PICKAXE)) iron = stack.getDamageValue();
+                if (stack.is(Items.STONE_PICKAXE)) stone = stack.getDamageValue();
+            }
+            h.assertTrue(iron == worn && stone > 0, "Iron " + iron + " of " + worn + ", stone " + stone);
         });
     }
 
