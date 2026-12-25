@@ -126,7 +126,7 @@ public final class CompanionAgenda {
         data.setActive(owner, goal);
         c.noteDeed("Взял долгую цель: " + book.title() + ".", true);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_accepted", "goal", book.id(), "tier", book.tier(), "id", goal.id);
-        return CompanionActionResult.accepted(book.summary(CompanionFacts.of(c), false) + note);
+        return CompanionActionResult.accepted(CompanionAgendaTogether.summary(goal, player, c) + note);
     }
 
     /**
@@ -152,7 +152,7 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         Goal goal = data.active(owner);
         if (goal == null || !goal.state.suppressesDeeds() && !(goal.state == State.TOGETHER && holds)) return;
-        State next = CompanionAgendaTogether.along(goal, by) && holds ? State.TOGETHER : holds ? State.HELD : State.INTERRUPTED;
+        State next = CompanionAgendaTogether.along(goal, c, by) && holds ? State.TOGETHER : holds ? State.HELD : State.INTERRUPTED;
         cancelRun(owner, c);
         if (goal.state == next) return;
         if (next == State.TOGETHER) CompanionAgendaTogether.led(goal, c);
@@ -338,7 +338,7 @@ public final class CompanionAgenda {
             List<String> done = new java.util.ArrayList<>(), later = new java.util.ArrayList<>(), together = new java.util.ArrayList<>();
             for (Milestone milestone : book.milestones()) {
                 if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
-                else if (next == null || !milestone.key().equals(next.key())) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
+                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
             }
             if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
             if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
@@ -402,7 +402,7 @@ public final class CompanionAgenda {
                 var enemy = c.getTarget();
                 cancelRun(owner, c);
                 // Beside the player on the common road a fight is a part of it, and no reason to stop the goal however long it takes.
-                goal.state = CompanionAgendaTogether.onTheRoad(goal) ? State.TOGETHER : State.PAUSED_DANGER;
+                goal.state = CompanionAgendaTogether.onTheRoad(goal, c) ? State.TOGETHER : State.PAUSED_DANGER;
                 c.setTarget(enemy);
                 goal.pausedTicks = 0;
                 data.setDirty();
@@ -423,7 +423,12 @@ public final class CompanionAgenda {
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
-        if (c.level() != player.level()) { waiting(data, owner, goal, c, "жду, пока окажемся в одном мире"); return; }
+        if (c.level() != player.level()) {
+            // On the common road the player gone ahead is waited for as long as it takes.
+            if (CompanionAgendaTogether.onTheRoad(goal, c)) { goal.state = State.TOGETHER; data.setDirty(); }
+            else waiting(data, owner, goal, c, "жду, пока окажемся в одном мире");
+            return;
+        }
         if (!free(c)) {
             if (CompanionAgendaDiamonds.keepWhenLate(data, owner, goal, c)) return;
             waiting(data, owner, goal, c, "занят другим делом"); return;
@@ -540,7 +545,7 @@ public final class CompanionAgenda {
         CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all)
-            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all)
+            if (milestone.kind() != Kind.FOOD && milestone.kind() != Kind.STOCK && !milestone.satisfied(facts, goal.fallback, all) && !CompanionAgendaTogether.noStepOn(goal, milestone, facts)
                     && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) return milestone.supported();
         return true;
     }
