@@ -118,6 +118,21 @@ public final class CompanionStrongholdTests {
         h.succeedWhen(() -> arrived(h, c, id));
     }
 
+    /** Silverfish in the rock on the way (the infested stone of the mountains): he gets down all the same, alive. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void silverfishInTheRockDoNotStopHim(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(3, new ItemStack(Items.STONE_SWORD));
+        for (int x = X0 + 2; x < X1 - 2; x++) for (int z = Z0 + 2; z < Z1 - 2; z++)
+            if ((x + z) % 3 == 0) for (int y : new int[]{24, 18, 12}) set(h, x, y, z, Blocks.INFESTED_STONE);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
+            h.assertTrue(c.isAlive(), "Died on the way");
+        });
+    }
+
     /** A player's cellar under his feet: round it, not a block of it gone. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
     public static void aCellarOfThePlayersOnTheWayIsLeftWhole(GameTestHelper h) {
