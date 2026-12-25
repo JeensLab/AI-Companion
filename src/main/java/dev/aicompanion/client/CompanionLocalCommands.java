@@ -455,7 +455,8 @@ public final class CompanionLocalCommands {
      * some of them with a sentence and no step at all, and the sound did not change.
      */
     private static String campfireCommand(String normalized, String companionName) {
-        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|поиграй|надо|нужно)\\b.*")) return null;
+        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|сгырай|згырай|поиграй|сбацай|забацай|слабай|смени"
+                + "|включи|включай|вруби|поставь|надо|нужно)\\b.*")) return null;
         String name = java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'));
         boolean play = normalized.matches("(?sU).*\\b(сыграй|сгырай|згырай|поиграй|сыграешь|поиграешь|сыграть|поиграть|сбацай|забацай|слабай)\\b.*");
         boolean music = normalized.matches("(?sU).*(гитар|песн|песен|мелоди|музык|кост[её]?р|что[- ]?(нибудь|то)).*");
