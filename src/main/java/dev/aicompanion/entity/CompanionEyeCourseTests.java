@@ -202,7 +202,8 @@ public final class CompanionEyeCourseTests {
         long[] id = {c.activeWorkId()};
         int[] left = {-1};
         h.onEachTick(() -> {
-            if (left[0] >= 0 || h.relativePos(c.blockPosition()).getX() < START_X + 60) return;
+            player.teleportTo(c.getX(), c.getY(), c.getZ());
+            if (left[0] >= 0 || c.getX() - h.absolutePos(BlockPos.ZERO).getX() < START_X + 60) return;
             CompanionEvents.executeAction(player, "stop", "", 1);
             left[0] = c.work.items.countCarried(Items.ENDER_EYE);
             var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
