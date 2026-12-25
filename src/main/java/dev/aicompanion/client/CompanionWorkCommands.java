@@ -312,9 +312,11 @@ public final class CompanionWorkCommands {
                 .replaceFirst("(?: (?:" + interjection + "))+$", "");
     }
 
+    /** «Собери», «добудь ресурсы» and nothing more: what and how much is asked back. With a purpose, a condition or a second order the phrase is the model's. */
     public static boolean asksToCollectWithoutItem(String text, String name) {
         return plain(text, name).replaceAll("[,!.?]+", " ").strip().replaceAll("\\s+", " ")
-                .matches("(?:собери|добудь)(?: пожалуйста)?");
+                .matches("(?:собери|добудь)(?: пожалуйста)?|(?:(?:давай|надо|нужно|можешь|иди) )?(?:собери|добудь|накопай|добывай|добыть|собрать)"
+                        + "(?: (?:мне|нам|еще|больше|побольше|немного|как(?:их|ие)[- ]нибудь))* ресурс(?:ы|ов)(?: пожалуйста)?");
     }
 
     public static String petTripAnswer(String text, String name) {
@@ -578,7 +580,7 @@ public final class CompanionWorkCommands {
         var wood = Pattern.compile("^(?:сруби|наруби|поруби|наколи)(?: мне| нам| себе)?\\s+(дерево|дерева|деревце|дров|дрова|дровец|бревна|бревен)"
                 + "(?:\\s+(?:рядом|поблизости))?$").matcher(bare);
         if (wood.matches()) {
-            int count = amount(said.count(), 8, 16, 16);
+            int count = said.trees(value) ? Math.min(CompanionPlanCodec.WOOD_STEP, said.count() * CompanionNumbers.LOGS_A_TREE) : amount(said.count(), 8, 16, 16);
             return count >= 1 && count <= 16 ? new PlannedAction("gather_wood", 0, count, "") : null;
         }
         var ore = Pattern.compile("^(?:(?:до|да)будь(?:ка)?|накопай|выкопай|наколи)(?: мне| нам| себе)?\\s+(угля|уголь|железа|железо|железной|меди|медь|медной|золота|золото|золотой"
