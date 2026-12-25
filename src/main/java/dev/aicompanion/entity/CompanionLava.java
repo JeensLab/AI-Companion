@@ -323,12 +323,12 @@ final class CompanionLava {
 
     /**
      * He would touch lava here, or come down to his death: no water and nothing to hold on to within a drop he may take, and the highest
-     * floor under any part of him, where a fall ends, lies under lava or so far down that it kills. {@code rises}: he is jumping, a block
+     * floor under any part of him, where a fall ends, lies under lava or so far down that it takes half his health (falls of 17 and 22 left him 7 hp and 1). {@code rises}: he is jumping, a block
      * a step high is a floor to him.
      */
     private static boolean deadly(net.minecraft.world.entity.LivingEntity c, AABB box, boolean rises) {
         Level level = c.level();
-        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none;
+        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none, landing = none;
         boolean open = false;
         int west = net.minecraft.util.Mth.floor(box.minX), east = net.minecraft.util.Mth.floor(box.maxX);
         int north = net.minecraft.util.Mth.floor(box.minZ), south = net.minecraft.util.Mth.floor(box.maxZ);
@@ -341,6 +341,8 @@ final class CompanionLava {
                     if (rises && level.getBlockState(pos.setY(feet + 2)).getCollisionShape(level, pos).isEmpty()) return false;
                     continue; // a wall he is pressed against is no floor
                 }
+                // Come down from a hop beside it, its top still over his feet: the same wall (a floor to him once, and he slid off his bridge along it, to his death).
+                if (!rises && level.getBlockState(pos.setY(feet)).getCollisionShape(level, pos).max(net.minecraft.core.Direction.Axis.Y) + feet > box.minY + (c.onGround() ? c.maxUpStep() : 1e-3)) continue;
                 open = true;
                 for (int y = feet; y > feet - LOOK_DOWN; y--) {
                     BlockState state = level.getBlockState(pos.setY(y));
@@ -349,13 +351,15 @@ final class CompanionLava {
                     boolean near = feet - y <= CompanionMoves.LAND_DROP;
                     if (!state.getFluidState().isEmpty() || near && state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
                     if (state.getCollisionShape(level, pos).isEmpty()) continue;
-                    if (near) return false;
+                    if (near) { landing = Math.max(landing, y); continue columns; }
                     floor = Math.max(floor, y);
                     continue columns;
                 }
             }
+        // Onto a floor he may step down to; but lava over it, at the side he comes down by, is at his feet there (twice in one walk by a sea, the second his death).
+        if (landing != none) return lava > landing;
         // Crouching, on a bridge he lays, he steps off no edge deeper than a step down, whatever the fall costs.
-        return open && (c.isCrouching() || lava > floor || floor == none || feet - floor - CompanionMoves.LAND_DROP >= c.getHealth());
+        return open && (c.isCrouching() || lava > floor || floor == none || feet - floor - CompanionMoves.LAND_DROP >= c.getHealth() / 2);
     }
 
     /** A steady flow or fall still makes the things beside it unsafe. Only a settled lake is a safe shore. */

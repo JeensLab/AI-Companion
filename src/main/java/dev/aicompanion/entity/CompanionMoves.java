@@ -65,7 +65,8 @@ final class CompanionMoves {
         int x = from.x, y = from.y, z = from.z;
         PathType here = eval.typeAt(x, y, z);
         int up = mob.getPathfindingMalus(eval.typeAt(x, y + 1, z)) >= 0 && here != PathType.STICKY_HONEY ? Mth.floor(Math.max(1F, mob.maxUpStep())) : 0;
-        boolean ladder = eval.climbableAt(x, y, z);
+        // Not on a way over a sea: a vine there ends in the air over it, and called off halfway up (a drop) he slid down it into the lava.
+        boolean ladder = !sea() && eval.climbableAt(x, y, z);
         // Holding a vine (nothing under his feet in the game's eyes) he is at the level of its cell, as on a ladder.
         double floor = ladder ? Math.max(eval.floorAt(x, y, z), y) : eval.floorAt(x, y, z);
         boolean floats = eval.typeAt(x, y - 1, z) == PathType.WATER;

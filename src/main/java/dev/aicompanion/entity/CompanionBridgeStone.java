@@ -40,7 +40,8 @@ final class CompanionBridgeStone {
     private final CompanionEntity c;
     private CompanionDigging rules;
     private BlockPos cell, stand, centre;
-    private int ring, index, height, bottom;
+    private int ring, index, height, bottom, batch;
+    private static final int BATCH = 12;
     private long walking;
     private final Set<BlockPos> left = new HashSet<>();
 
@@ -65,6 +66,8 @@ final class CompanionBridgeStone {
     boolean tick(ServerLevel level) {
         // Going for what he has dug already (CompanionLoot): the arm waits.
         if (c.loot.chaseTarget() != null) return true;
+        // So many dug, and they are picked up first: he went on till they were in the bag, and wore his pickaxe on twice what he needed.
+        if (batch >= BATCH) { if (c.loot.hasPending()) return true; batch = 0; }
         if (cell != null && (!stone(level, level.getBlockState(cell)) || !within(cell))) { cell = null; c.dirtBreaking.reset(); }
         if (cell == null && c.onGround()) cell = atHand(level);
         if (cell != null) { centre = stand = null; return dig(level); }
@@ -86,6 +89,7 @@ final class CompanionBridgeStone {
         c.dirtBreaking.reset();
         if (!((CompanionNavigation) c.getNavigation()).breakOwn(at, () -> level.destroyBlock(at, false, c, 512))) { left.add(at); return true; }
         c.loot.broke(at);
+        batch++;
         CompanionTools.wearOnBreak(tool, level, state, at, c);
         c.dropHarvest(at, drops);
         return true;
@@ -146,7 +150,7 @@ final class CompanionBridgeStone {
         var nav = (CompanionNavigation) c.getNavigation();
         if (stand != null) {
             if (walking == 0) {
-                Path way = nav.search(Set.of(stand), 0);
+                Path way = nav.unhurried(Set.of(stand), 2 * RINGS);
                 if (way == CompanionNavigation.BUSY) return true;
                 if (way == null || !way.canReach()) { left.add(stand); stand = null; return true; }
                 nav.moveTo(way, 1);

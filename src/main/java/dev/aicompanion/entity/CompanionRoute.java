@@ -85,6 +85,15 @@ public final class CompanionRoute {
         return found.found() || found.busy() || cells.isEmpty() ? found : failed(cells, found.reason());
     }
 
+    /** The same by a sea of lava, on foot only and its search spread over ticks: whole searches, and wider ones, for each drop out of reach there took ticks over 10 ms by the hundred. */
+    Reach beside(Set<BlockPos> cells) {
+        Path path = nav().unhurried(cells, NEAR);
+        if (path == CompanionNavigation.BUSY) return new Reach(Kind.NONE, null, null, 0, BUSY);
+        if (!reaches(path, cells, 0)) return new Reach(Kind.NONE, null, null, 0, "no route");
+        return new Reach(Kind.WALK, null, path, CompanionMiningNavigation.length(w.owner, path), "near");
+    }
+    private static final int NEAR = 64;
+
     private Reach find(Set<BlockPos> cells, int accuracy, java.util.function.Function<BlockPos, BlockPos> blockOf) {
         CompanionEntity owner = w.owner;
         Kind kind = Kind.WALK;

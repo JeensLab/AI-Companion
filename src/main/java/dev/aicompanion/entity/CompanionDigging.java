@@ -56,6 +56,10 @@ final class CompanionDigging {
     /** The doors, beds and glass of each cube of eight, as BlockPos longs: the zone is asked by distance to these, not by a scan of its cells. */
     private final it.unimi.dsi.fastutil.longs.Long2ObjectMap<long[]> triggers = new it.unimi.dsi.fastutil.longs.Long2ObjectOpenHashMap<>();
 
+    /** The rules of a way over a sea (CompanionCrossing): what his pickaxe is not to be worn out on goes by hand. */
+    CompanionDigging overSea(boolean sea) { this.sea = sea; return this; }
+    private boolean sea;
+
     /** {@code level}: the world the rules read (the search's snapshot, or the real one); {@code hardAllowed}: stone and ore too. */
     CompanionDigging(CompanionEntity owner, BlockGetter level, boolean hardAllowed) {
         this.owner = owner; this.level = level; this.hardAllowed = hardAllowed;
@@ -170,7 +174,9 @@ final class CompanionDigging {
         ItemStack tool = CompanionTools.bestToolForBlock(owner, state);
         // ponytail: stone and ore only with the switch «правильный инструмент» on: off, the walk takes no tool and would refuse the tunnel the search offered.
         // Upgrade: accept a pickaxe already in his hand.
-        if (hardness >= 0 && (!needs || hardAllowed && !tool.isEmpty() && owner.rightToolForBlock()) && his(owner, tool)) {
+        // On a way over a sea with no pickaxe left: the Nether's own stone goes by hand (Walker).
+        if (sea && tool.isEmpty() && hardAllowed && state.is(BlockTags.BASE_STONE_NETHER)) price = (float)Math.ceil(hardness * 100);
+        else if (hardness >= 0 && (!needs || hardAllowed && !tool.isEmpty() && owner.rightToolForBlock()) && his(owner, tool)) {
             float speed = Math.max(1, CompanionTools.breakSpeed(owner, tool, state));
             price = Math.max(1, (float)Math.ceil(hardness * (!needs || tool.isCorrectToolForDrops(state) ? 30 : 100) / speed));
         }
@@ -309,6 +315,13 @@ final class CompanionDigging {
         return CompanionCrafting.plan(level, own, "minecraft:wooden_pickaxe", 1, c.hasCraftingTableNearby()).success();
     }
 
+    /** His tools last for the way if the Nether's own stone is broken by hand (netherrack two seconds a block, basalt and blackstone six, no drop), as a player does with a pickaxe near its end. */
+    static boolean byHand(CompanionEntity c, Path path) {
+        List<BlockState> rest = hardBlocks(path);
+        rest.removeIf(state -> state.is(BlockTags.BASE_STONE_NETHER));
+        return verdict(c, rest) != Verdict.NO;
+    }
+
     /** The blocks of the way that give nothing without the right tool, in its order. */
     static List<BlockState> hardBlocks(Path path) {
         List<BlockState> hard = new ArrayList<>();
@@ -346,7 +359,7 @@ final class CompanionDigging {
             double dx = c.getX() - (next.x + .5), dz = c.getZ() - (next.z + .5);
             if (dx * dx + dz * dz > 1.6 * 1.6 || Math.abs(c.getY() - next.y) > 1.5 || !c.onGround()) { reset(c); return false; }
             if (!allowed(c)) return refuse(nav, c, null);
-            if (rules == null || of != path) { rules = new CompanionDigging(c, level, true); of = path; }
+            if (rules == null || of != path) { rules = new CompanionDigging(c, level, true).overSea(path instanceof CompanionSearch.Found found && found.sea); of = path; }
             // A stair down (CompanionMoves.dig): the block over the cell too, his head passes it on the step.
             boolean down = path.getNextNodeIndex() > 0 && path.getNode(path.getNextNodeIndex() - 1).y > next.y;
             for (int up = down ? 2 : 1; up >= 0; up--) {
@@ -358,10 +371,14 @@ final class CompanionDigging {
                     swinging = cell.immutable();
                 }
                 begin(c);
-                c.takeToolForBlock(state);
+                // On a way over a sea the last tenth of the pickaxe is not worn on the Nether's own stone: that goes by hand.
+                ItemStack best = rules.sea && state.is(BlockTags.BASE_STONE_NETHER) ? CompanionTools.bestToolForBlock(c, state) : null;
+                boolean bare = best != null && (best.isEmpty() || left(best) <= best.getMaxDamage() * RESERVE);
+                if (!bare) c.takeToolForBlock(state);
+                else if (c.getMainHandItem().isDamageableItem()) c.unequipForSupport("mainhand");
                 ItemStack tool = c.getMainHandItem();
                 took = tool.getItem();
-                if (tool.isDamageableItem() && !his(c, tool) || state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);
+                if (tool.isDamageableItem() && !his(c, tool) || !bare && state.requiresCorrectToolForDrops() && !tool.isCorrectToolForDrops(state)) return refuse(nav, c, cell);
                 if (c.digBreaking.tick(level, cell)) {
                     if (rules.asked(next, down) == null) return refuse(nav, c, cell);
                     var drops = CompanionTools.drops(state, level, cell, null, c, tool);

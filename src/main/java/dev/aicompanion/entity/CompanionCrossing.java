@@ -25,7 +25,7 @@ final class CompanionCrossing {
     /** A floor for the end of a leg is looked for this far above and below him. */
     private static final int HILL = 32;
     /** Past the end of a leg over the sea its far shore is looked for this far, to dig enough at once. */
-    private static final int SHORE_WITHIN = 96;
+    private static final int SHORE_WITHIN = 128;
     /** Dug over what the sea in sight takes, not to come back for a block or two. */
     private static final int MARGIN = 4;
     /** Ways begun without coming this much nearer, and he gives it up. */
@@ -47,11 +47,14 @@ final class CompanionCrossing {
     private Set<BlockPos> ends;
     private boolean stone;
     private Path way;
+    /** The way of this leg through more stone than his pickaxe is good for, what it is not good for being the Nether's own: taken if there is no other. */
+    private Path bare;
     /** The digging by the shore. {@code dry}: it brought no more. {@code aim}: the blocks he means to carry off from it. */
     private CompanionBridgeStone quarry;
     /** {@code owed}: what the rest of the sea takes, counted out on it, where he ran out of blocks: dug at the shore. */
     private int carried, seenPlugs, aim, owed;
-    private boolean dry, said;
+    /** {@code dug}: just now, by the shore, whatever the ground there looks like (he is not out on his bridge). */
+    private boolean dry, said, dug;
     /** The last cell he stood on that is no bridge, and since when the sky is clear and he has been waiting for it. */
     private BlockPos shore;
     private long seen, driven, moved, resumed, came;
@@ -73,7 +76,7 @@ final class CompanionCrossing {
     String why() { return why; }
 
     /** A new walk: nothing of the last one. */
-    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = false; owed = 0; }
+    void reset() { if (stage == Stage.DIG) quarry.stop(); stage = null; way = null; ends = null; why = null; stoppedAt = null; shore = null; said = dry = dug = false; owed = 0; }
 
     /** Over what lies ahead from here; false when it was tried from here already or he is not to lay bridges. */
     boolean begin(ServerLevel level) {
@@ -84,7 +87,7 @@ final class CompanionCrossing {
         return true;
     }
 
-    private void search(ServerLevel level) { stage = Stage.SEARCH; leg = 0; ends = null; stone = true; way = null; still(level); }
+    private void search(ServerLevel level) { stage = Stage.SEARCH; leg = 0; ends = null; stone = true; way = bare = null; still(level); }
 
     void tick(ServerLevel level) {
         if (course.along() >= best + NEARER) { best = course.along(); tries = 0; }
@@ -122,9 +125,16 @@ final class CompanionCrossing {
         else if (nav.isDone()) {
             Path back = nav.search(Set.of(shore), 0);
             if (back != CompanionNavigation.BUSY) {
-                // No way back (his own digging cut it off): the way is asked from here, not stood out.
-                if (seen == 0 && (back == null || !back.canReach())) search(level);
-                else if (back != null) nav.moveTo(back, 1);
+                // No way back on foot (his own digging cut it off, his bridge is a drop under the shore): with blocks and by a stair, as he came.
+                // None so either: on from here with what he has, not asked for more again and again, tick after tick.
+                if (seen == 0 && (back == null || !back.canReach())) {
+                    var over = nav.cross(Set.of(shore), false);
+                    if (over != null && over.state() == CompanionSearch.State.RUNNING) return true;
+                    // Beside it is as near as that search goes: the cell itself may be filled since.
+                    if (feet.closerThan(shore, 1.8)) search(level);
+                    else if (over != null && over.reached()) nav.moveTo(over.from(owner.position()), 1);
+                    else { dry |= !dug; search(level); }
+                } else if (back != null) nav.moveTo(back, 1);
             }
         }
         // No ghast held him there: the way back is what failed, and it is asked from where he is.
@@ -144,7 +154,10 @@ final class CompanionCrossing {
         Path found = search == null ? null : search.from(owner.position());
         if (found != null && !search.reached() && !nearer(found.getEndNode(), course.ahead(LEGS[leg][0], LEGS[leg][1]))) found = null;
         // His tools do not last for the stone in the way: the same leg without it.
-        if (found != null && stone && CompanionDigging.verdict(owner, CompanionDigging.hardBlocks(found)) != CompanionDigging.Verdict.OK) { stone = false; return; }
+        if (found != null && stone && CompanionDigging.verdict(owner, CompanionDigging.hardBlocks(found)) != CompanionDigging.Verdict.OK) { stone = false; if (CompanionDigging.byHand(owner, found)) bare = found; return; }
+        // No way without digging: that way all the same, what his pickaxe is not to be worn out on broken by hand, slowly.
+        if (found == null && !stone && bare != null) { found = bare; owner.workStatus("Кирка на исходе, дальше пробиваюсь руками."); }
+        bare = null;
         if (found == null) {
             stone = true; ends = null;
             if (++leg >= LEGS.length) stop("и моста тут не положить.");
@@ -155,7 +168,7 @@ final class CompanionCrossing {
         for (int i = 0; i < way.getNodeCount(); i++) if (way.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, way.getNode(i).asBlockPos().below())) take++;
         int have = CompanionLava.plugsCarried(owner), need = take + (way.getEndNode() instanceof CompanionNodeEvaluator.Laid ? sea(level) : 0);
         // Out on the sea there is nothing to dig: with enough for this leg he goes on, short of it he walks back to the shore first.
-        boolean out = shore != null && overSea(level, owner.blockPosition());
+        boolean out = !dug && shore != null && overSea(level, owner.blockPosition());
         // From the shore the leg may be all his bridge, with nothing to lay in it: what he ran short of out there is still to be dug.
         if (!out) need = Math.max(need, owed);
         if (have < (out ? take : need) && !dry) {
@@ -172,6 +185,7 @@ final class CompanionCrossing {
             said = true;
             course.say("Дальше лава, обхода нет. Кладу мост из своих блоков, по одному перед собой, и веду товарища по нему. Пусть идёт следом и смотрит под ноги.", "Дальше лава. Кладу мост, иди следом.");
         } else if (take > 0) owner.workStatus("Кладу мост.");
+        dug = false;
         stage = Stage.WALK;
         still(level);
         cells = way.getNodeCount(); came = level.getGameTime();
@@ -207,7 +221,7 @@ final class CompanionCrossing {
         quarry.stop();
         // Whatever it brought, the way is counted anew with it; nothing at all, and no more is dug on this walk.
         // The digging took him off the way: what he comes nearer by is counted from here, or the walk back alone used up all his tries.
-        best = course.along(); tries = 0;
+        best = course.along(); tries = 0; dug = true;
         dry = now <= carried;
         // Back to where the way was found from: the digging led him into its own tunnels and pits, and from there there may be none.
         stage = Stage.SHORE; driven = level.getGameTime(); seen = 0;
@@ -278,7 +292,7 @@ final class CompanionCrossing {
         int from = LEGS[leg][0], y = way.getEndNode().y, to = (int) Math.min(from + SHORE_WITHIN, course.left());
         for (int at = from + 1; at <= to; at++) {
             BlockPos column = course.ahead(at, LEGS[leg][1]);
-            if (!loaded(level, column)) return at - from - 1;
+            if (!loaded(level, column)) break; // not seen: sea as far as he looks
             // A floor under lava is no far shore: most of the sea of the Nether is a few blocks deep.
             for (int up = 1; up >= -CompanionMoves.LAND_DROP && !CompanionLava.at(level, column.atY(y - 1 + up)); up--)
                 if (!CompanionBridge.missing(level, column.atY(y - 1 + up))) return at - from;

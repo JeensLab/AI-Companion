@@ -307,6 +307,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
     Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, false); }
 
+    /** A walk of little haste, in a tick's plain share of cells: {@link #search} takes two and a half such shares, 10 ms and more in the open Nether. */
+    Path unhurried(Set<BlockPos> targets, float range) {
+        CompanionSearch search = advance(targets, 0, range, false, TICK_CELLS, false);
+        return search == null ? null : search.state() == CompanionSearch.State.RUNNING ? BUSY : search.from(mob.position());
+    }
+
     /** The way of a route (to the player, to work): it may bridge narrow lava with blocks from his bag (CompanionMoves.lay). */
     Path searchBridging(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false, true); }
 
@@ -526,7 +532,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     private CompanionSearch begin(Key key, long now, int limit) {
         CompanionNodeEvaluator own = evaluatorAround(key.range);
-        CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL);
+        CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL).overSea(key.plugs == CompanionMoves.SEA);
         CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
         if (search == null) own.done(); else search.budget = limit;
         return search;
