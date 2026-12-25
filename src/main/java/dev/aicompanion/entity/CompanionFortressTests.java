@@ -49,6 +49,20 @@ public final class CompanionFortressTests {
         h.assertTrue(marked != null && marked.startsWith("companion place go"), "With a marker of that name routed as " + marked);
         var noMarker = CompanionPlaceSpeech.parse("Олег, веди к адской крепости", "Олег", List.of("дача"), true);
         h.assertTrue(noMarker.kind() == CompanionPlaceSpeech.Kind.NONE, "Asked about a marker: " + noMarker.question());
+        // A marker with no «адская» in its name is not the fortress of the Nether, asked for by that word.
+        for (String nether : new String[]{"веди к адской крепости", "найди крепость в Незере", "отведи меня в крепость незера"}) {
+            var river = List.of("крепость у реки", "крепость");
+            String routed = CompanionLocalCommands.route(nether, "Олег", river, true);
+            h.assertTrue("companion work walk_heading 0 fortress".equals(routed), "«" + nether + "» with a marker routed as " + routed);
+            var asked = CompanionPlaceSpeech.parse(nether, "Олег", river, true);
+            h.assertTrue(asked.kind() == CompanionPlaceSpeech.Kind.NONE, "«" + nether + "»: " + asked.kind() + " " + asked.question());
+        }
+        for (String own : new String[]{"крепость Незера", "адская крепость"}) {
+            String routed = CompanionLocalCommands.route("веди к адской крепости", "Олег", List.of("крепость у реки", own), true);
+            h.assertTrue(routed == null || !routed.contains("walk_heading"), "Past the marker «" + own + "»: " + routed);
+        }
+        String bare = CompanionLocalCommands.route("веди к крепости", "Олег", List.of("крепость у реки"), true);
+        h.assertTrue(bare == null || !bare.contains("walk_heading"), "Past the marker of a bare «крепость»: " + bare);
         h.assertTrue(CompanionCourse.valid("fortress") && !CompanionCourse.valid("fortress:village") && !CompanionCourse.valid("bastion"), "The items of a plan");
         h.succeed();
     }
@@ -133,10 +147,12 @@ public final class CompanionFortressTests {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 3, 5, 3);
         double edge = h.absolutePos(new BlockPos(3, 5, 3)).getX();
         int[] ran = {0};
+        // Burning hurts him on the way and throws nobody: he is held all the same.
+        h.runAfterDelay(5, () -> c.hurt(c.damageSources().onFire(), 1));
         h.onEachTick(() -> { if (ran[0]++ > 5) c.setDeltaMovement(ran[0] <= 30 ? -.25 : .25, c.getDeltaMovement().y, 0); });
         h.startSequence().thenExecuteAfter(28, () -> h.assertTrue(c.getY() == h.absolutePos(new BlockPos(3, 5, 3)).getY() && c.getX() < edge + .3, "Not held at the edge: " + c.position()))
                 .thenWaitUntil(() -> h.assertTrue(c.getX() > edge + 1 && c.onGround() && c.getY() < h.absolutePos(new BlockPos(3, 4, 3)).getY(), "Held at a step down too: " + c.position()))
-                .thenExecute(() -> h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt")).thenSucceed();
+                .thenExecute(() -> h.assertTrue(c.getHealth() == c.getMaxHealth() - 1, "Hurt beyond the burn: " + c.getHealth())).thenSucceed();
     }
 
     /** A floor he can take under part of him is where he comes down, lava under it beside or not; lava over that floor holds him. */
@@ -231,6 +247,110 @@ public final class CompanionFortressTests {
         h.assertTrue(level.getChunkSource().getChunkNow(cx + 1, cz) == null, "The chunk beyond was loaded within the tick");
         c.discard();
         h.succeed();
+    }
+
+    /** A blow throws him over the edge as it would a player, off the ground or along it; on his own run after one he is held again. */
+    @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 300)
+    public static void aBlowThrowsHimOffALedge(GameTestHelper h) {
+        box(h, 0, 1, 0, 20, 8, 20, Blocks.AIR);
+        box(h, 0, 1, 0, 20, 1, 20, Blocks.STONE);
+        box(h, 1, 2, 1, 5, 2, 19, Blocks.LAVA);
+        for (int z : new int[]{4, 10, 16}) box(h, 6, 4, z - 1, 16, 4, z + 1, Blocks.STONE);
+        CompanionEntity bounced = h.spawn(AICompanionMod.COMPANION.get(), 9, 5, 4), pushed = h.spawn(AICompanionMod.COMPANION.get(), 9, 5, 10),
+                back = h.spawn(AICompanionMod.COMPANION.get(), 9, 5, 16);
+        double edge = h.absolutePos(new BlockPos(6, 5, 4)).getX(), top = h.absolutePos(new BlockPos(6, 5, 4)).getY();
+        boolean[] over = {false, false};
+        h.runAfterDelay(10, () -> {
+            struck(h, bounced, 3);
+            bounced.setDeltaMovement(-.9, .45, 0);
+            struck(h, pushed, 3);
+            pushed.setDeltaMovement(-1.6, 0, 0);
+            struck(h, back, -3);
+            back.setDeltaMovement(.4, .45, 0);
+        });
+        h.onEachTick(() -> {
+            over[0] |= bounced.getX() < edge && bounced.getY() < top - .5;
+            over[1] |= pushed.getX() < edge && pushed.getY() < top - .5;
+            if (h.getTick() > 45) back.setDeltaMovement(-.25, back.getDeltaMovement().y, 0);
+        });
+        h.runAfterDelay(110, () -> {
+            h.assertTrue(over[0], "Held in the air at the edge after a blow: " + bounced.position());
+            h.assertTrue(over[1], "Held at the edge against a push: " + pushed.position());
+            h.assertTrue(back.getY() == top && back.getX() < edge + .3, "His run after a blow took him off: " + back.position());
+            h.succeed();
+        });
+    }
+
+    /** A blow from {@code east} blocks to the east of him. */
+    private static void struck(GameTestHelper h, CompanionEntity c, int east) {
+        var type = h.getLevel().registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.DAMAGE_TYPE)
+                .getHolderOrThrow(net.minecraft.world.damagesource.DamageTypes.MOB_ATTACK);
+        h.assertTrue(c.hurt(new net.minecraft.world.damagesource.DamageSource(type, c.position().add(east, 0, 0)), 1), "Not hurt");
+    }
+
+    /** Lava at the level of his feet and lava below the ledge hold him whichever side it is on, in whatever order the cells are looked at. */
+    @GameTest(template = "tall_tree", skyAccess = true)
+    public static void lavaHoldsHimOnEverySide(GameTestHelper h) {
+        box(h, 4, 1, 4, 16, 14, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(10, 9, 10), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, 10, 10);
+        c.setNoAi(true);
+        BlockPos at = h.absolutePos(new BlockPos(10, 10, 10));
+        c.setPos(at.getX() + .5, at.getY(), at.getZ() + .5);
+        for (var side : net.minecraft.core.Direction.Plane.HORIZONTAL) {
+            BlockPos beside = new BlockPos(10, 9, 10).relative(side);
+            h.setBlock(beside, Blocks.STONE);
+            h.setBlock(beside.above(), Blocks.LAVA);
+            Vec3 into = new Vec3(side.getStepX() * .5, 0, side.getStepZ() * .5);
+            h.assertTrue(!CompanionLava.heldAtEdge(c, into).equals(into), "Walked into lava at his feet to the " + side);
+            h.setBlock(beside.above(), Blocks.AIR);
+            h.setBlock(beside, Blocks.AIR);
+            h.setBlock(beside.below(), Blocks.LAVA);
+            Vec3 off = new Vec3(side.getStepX(), 0, side.getStepZ());
+            h.assertTrue(!CompanionLava.heldAtEdge(c, off).equals(off), "Walked off over lava below to the " + side);
+            h.setBlock(beside.below(), Blocks.AIR);
+        }
+        c.discard();
+        h.succeed();
+    }
+
+    /** The ground where the next points lie is still loading: he stands and waits for it, not off to a side and not «no way». */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void heWaitsForTheGroundAheadAndDoesNotGoAside(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.work.course.sites.arena = List.of(piece(h, 90, 96, LINE - 3, LINE + 3));
+        int loaded = h.absolutePos(new BlockPos(30, 2, 0)).getX();
+        c.work.course.sites.unloaded = at -> at.getX() >= loaded;
+        BlockPos from = c.blockPosition();
+        long id = lead(h, c);
+        h.startSequence().thenExecuteAfter(120, () -> {
+            h.assertTrue(c.isWorking(), "Gave up: " + c.getLastTaskResult());
+            h.assertTrue(c.blockPosition().distManhattan(from) <= 2, "Went off before the ground ahead was there: " + c.blockPosition().subtract(from));
+            c.work.course.sites.unloaded = at -> false;
+        }).thenWaitUntil(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(result.success() && result.message().contains("Пришли"), result.message());
+        }).thenSucceed();
+    }
+
+    /** Ground that never loads (past how far the server sees) is waited for a minute, then told as it is. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void groundThatNeverLoadsIsToldAfterAMinute(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        for (int i = -3; i <= 3; i++) for (int y = 2; y <= 4; y++) {
+            h.setBlock(new BlockPos(START_X - 3, y, LINE + i), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + 3, y, LINE + i), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + i, y, LINE - 3), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(START_X + i, y, LINE + 3), Blocks.BEDROCK);
+        }
+        c.work.course.sites.arena = List.of(piece(h, 90, 96, LINE - 3, LINE + 3));
+        int loaded = h.absolutePos(new BlockPos(60, 2, 0)).getX();
+        c.work.course.sites.unloaded = at -> at.getX() >= loaded;
+        long id = lead(h, c);
+        h.startSequence().thenExecuteAfter(120, () -> h.assertTrue(c.isWorking(), "Gave up: " + c.getLastTaskResult())).thenWaitUntil(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("не прогрузилась") && h.getTick() >= 1100, h.getTick() + " " + result.message());
+        }).thenSucceed();
     }
 
     private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {

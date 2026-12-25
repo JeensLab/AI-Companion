@@ -214,6 +214,9 @@ public final class CompanionPlaceSpeech {
         String target = tail.strip();
         List<String> words = CompanionMarkerNames.tokens(target);
         if (words.isEmpty() || personWord(words)) return Result.none();
+        // «Веди к адской крепости» is not about a marker «крепость у реки»: only one that names the Nether too may be meant.
+        boolean toFortress = String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*");
+        if (toFortress) knownNames = knownNames.stream().filter(name -> !name.toLowerCase(Locale.ROOT).contains("крепост") || fortress(name, said)).toList();
         List<String> matches = matching(target, knownNames);
         if (matches.size() == 1) return new Result(kind, matches.getFirst(), null, CompanionMarkerNames.without(matches.getFirst(), target));
         if (matches.size() > 1) {
@@ -234,15 +237,23 @@ public final class CompanionPlaceSpeech {
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
-        if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        if (toFortress && knownNames.stream().noneMatch(name -> fortress(name, said))) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
         return words.size() > NAME_WORDS ? Result.model() : new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
     }
 
-    /** A marker with «крепость» in its name: «веди к крепости» is about the markers then, not the eye of ender's walk. */
-    static boolean fortress(String marker) { return marker.toLowerCase(Locale.ROOT).contains("крепост"); }
+    /**
+     * A marker «веди к крепости» may be about, not the walk to the game's own: with «крепость» in its name, and when the words name the
+     * Nether's («к адской крепости», «в Незере»), with the Nether in its name too.
+     */
+    static boolean fortress(String marker, String said) {
+        String name = marker.toLowerCase(Locale.ROOT);
+        return name.contains("крепост") && (!NETHER.matcher(said.toLowerCase(Locale.ROOT)).find() || NETHER.matcher(name).find());
+    }
+
+    private static final java.util.regex.Pattern NETHER = java.util.regex.Pattern.compile("адск|незер");
 
     private static List<String> matching(String target, List<String> knownNames) {
         List<String> matches = new ArrayList<>();

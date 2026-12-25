@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.function.Predicate;
 
 /**
  * A building of the world an order names («веди к адской крепости», CompanionCourse): where the nearest one stands, by the game's own
@@ -75,6 +76,8 @@ public final class CompanionSites {
     List<BoundingBox> pieces;
     /** A GameTest, whose world has no buildings, puts the pieces of its arena here. */
     List<BoundingBox> arena;
+    /** And, its arena being loaded whole, names here the columns to count as not loaded. */
+    Predicate<BlockPos> unloaded = at -> false;
     /** Places of the map not asked yet: a chunk where the game may have put one, and the buildings it chooses from there. */
     private List<Place> left;
     private record Place(ChunkPos at, StructureSet set) { }
@@ -87,6 +90,9 @@ public final class CompanionSites {
     private int group;
     private Map<BlockPos, Integer> asked;
     private boolean waits;
+    /** A column of this search was not loaded; he stands waiting for such ground; no new look before this time. */
+    private boolean unseen, waited;
+    private long again;
 
     CompanionSites(CompanionCourse course) { this.course = course; }
 
@@ -96,7 +102,7 @@ public final class CompanionSites {
 
     /** Begins the walk to the nearest one; null, or why not. */
     String begin(ServerLevel level, Site wanted) {
-        said = false; been.clear(); side = 1; group = 0; asked = null; pieces = arena; left = List.of();
+        said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; again = 0; pieces = arena; left = List.of();
         if (arena == null) {
             if (level.dimension() != wanted.world) return wanted.elsewhere;
             if (!on) return "Постройки не ищу: «Находит постройки» выключено в настройках.";
@@ -183,10 +189,15 @@ public final class CompanionSites {
      * way to it; null when there is none, or not known yet ({@link #waits}). Sent to the building itself he had no way at all: it lies
      * hundreds of blocks off in ground not loaded yet, and the legs of such a walk (CompanionTravel) lead by the top of the ground,
      * in the Nether the roof over the world.
+     *
+     * <p>Ground still loading is no «no way»: he waits for it ({@link #waits}), and goes off to a side or back (the lines of WAYS that
+     * make no step ahead) only when what lies ahead is all there. The walk's own limit of standing still ends the wait.
      */
     BlockPos way(ServerLevel level) {
-        waits = false;
-        for (; been.size() < TRIES && group < WAYS.length; group++, asked = null) {
+        waits = level.getGameTime() < again;
+        if (waits) return null;
+        if (group == 0 && asked == null) unseen = false;
+        for (; been.size() < TRIES && group < WAYS.length && !(unseen && WAYS[group][0][0] <= 0); group++, asked = null) {
             if (group == ROUND && asked == null && course.crossing.begin(level)) { group = 0; waits = true; return null; }
             if (asked == null) asked = floors(level, WAYS[group]);
             if (asked.isEmpty()) continue;
@@ -198,10 +209,11 @@ public final class CompanionSites {
             BlockPos to = path.getTarget();
             int aside = asked.getOrDefault(to, 0);
             if (aside != 0) side = Integer.signum(aside);
-            group = 0; asked = null;
+            group = 0; asked = null; waited = false;
             return to;
         }
         group = 0; asked = null;
+        if (unseen) { waits = waited = true; again = level.getGameTime() + 20; }
         return null;
     }
 
@@ -218,9 +230,9 @@ public final class CompanionSites {
             double apart = aside == 0 && left <= way[0] ? 1 : APART;
             BlockPos column = course.column(Math.min(way[0], left), aside);
             // Loaded as far round as lava is looked for (CompanionCourse.lavaNear): a block read in a chunk that is not there waits for it.
-            if (been.stream().anyMatch(at -> Math.hypot(at.getX() - column.getX(), at.getZ() - column.getZ()) < apart)
-                    || !ready(level, column.offset(-2, 0, -2)) || !ready(level, column.offset(2, 0, -2))
-                    || !ready(level, column.offset(-2, 0, 2)) || !ready(level, column.offset(2, 0, 2))) continue;
+            if (been.stream().anyMatch(at -> Math.hypot(at.getX() - column.getX(), at.getZ() - column.getZ()) < apart)) continue;
+            if (!ready(level, column.offset(-2, 0, -2)) || !ready(level, column.offset(2, 0, -2))
+                    || !ready(level, column.offset(-2, 0, 2)) || !ready(level, column.offset(2, 0, 2))) { unseen = true; continue; }
             int y = course.w.owner.blockPosition().getY();
             for (int at = y - HILL; at <= y + HILL; at++) {
                 BlockPos pos = column.atY(at);
@@ -230,8 +242,8 @@ public final class CompanionSites {
         return floors;
     }
 
-    private static boolean ready(ServerLevel level, BlockPos at) {
-        return level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ())) != null;
+    private boolean ready(ServerLevel level, BlockPos at) {
+        return !unloaded.test(at) && level.getChunkSource().getChunkNow(SectionPos.blockToSectionCoord(at.getX()), SectionPos.blockToSectionCoord(at.getZ())) != null;
     }
 
     /** He has been to this point, or there was no way to it: not again till he comes nearer to the building. */
@@ -249,7 +261,8 @@ public final class CompanionSites {
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();
-        course.w.finish(false, (lava ? "Дальше лава, обхода нет" : "Дальше не пройти, обхода нет") + (course.crossing.why() == null ? ". " : ", " + course.crossing.why() + " ") + site.name + " ещё блоков за " + left + " на " + course.side()
+        course.w.finish(false, (lava ? "Дальше лава, обхода нет" : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу" : "Дальше не пройти, обхода нет")
+                + (course.crossing.why() == null ? ". " : ", " + course.crossing.why() + " ") + site.name + " ещё блоков за " + left + " на " + course.side()
                 + ". Подойдём с другого места — скажи «веди " + site.to + "».");
     }
 
