@@ -591,7 +591,9 @@ final class CompanionRecovery {
         restoreHand();
         if (success && (placed > 0 || dug > 0)) owner.routeRecovered();
         active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null; breaking.reset();
-        retryAfter = owner.level().getGameTime() + (success ? 40 : 200);
+        // Not a step from where it began: a long pause, in which the work's own patience runs out and it ends with its reason.
+        // Every rescue pauses the work, which starts that patience over, so the two went round for good (ticket 272).
+        retryAfter = owner.level().getGameTime() + (success || start.distanceToSqr(owner.position()) > 2.25 ? 40 : 200);
         // With no work running, the status still holds the result of the finished one (game log 22.10: «Выбрался…» replaced it).
         if (owner.hasActiveWorkOrder()) owner.workStatus(success ? "Выбрался, продолжаю задачу." : "Здесь пока не получилось выбраться безопасным способом.");
     }

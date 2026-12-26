@@ -211,6 +211,8 @@ final class CompanionSwimming {
             c.getMoveControl().setWantedPosition(wallOnX ? c.getX() : bank.getX() + .5, c.getY(), wallOnX ? bank.getZ() + .5 : c.getZ(), 1.0);
     }
     private static final double ALIGNED = .12;
+    /** A bank is at most this far over his feet: two out of the water (CompanionMoves); a node higher up the way is none. */
+    private static final double BANK_UP = 2;
 
     /**
      * At a bank a block over the water, like a player: hold the jump while pressing against it, until out (marathon 23.10,
@@ -236,7 +238,7 @@ final class CompanionSwimming {
         if (routed)
             for (int index = path.getNextNodeIndex(); index < Math.min(path.getNodeCount(), path.getNextNodeIndex() + 3) && !bank; index++) {
                 BlockPos node = path.getNodePos(index);
-                bank = node.getY() > c.getY() + above && Math.abs(node.getX() + .5 - c.getX()) < 1.6 && Math.abs(node.getZ() + .5 - c.getZ()) < 1.6;
+                bank = node.getY() > c.getY() + (c.onGround() ? above : 0) && node.getY() <= c.getY() + BANK_UP && Math.abs(node.getX() + .5 - c.getX()) < 1.6 && Math.abs(node.getZ() + .5 - c.getZ()) < 1.6;
                 if (bank) bankNode = node;
             }
         // Bobbing at the bank, the game's navigation gives the route up as «stuck»: then the bank in front of him, if where he is
