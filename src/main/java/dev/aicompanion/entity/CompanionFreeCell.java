@@ -77,7 +77,7 @@ public final class CompanionFreeCell {
     private int owed(Item kind) {
         if (!on) return 0;
         int owed = marked.getOrDefault(kind, 0);
-        if (before != null && before.containsKey(kind)) owed += Math.max(0, carried(kind) - before.get(kind));
+        if (before != null) owed += Math.max(0, carried(kind) - before.getOrDefault(kind, 0));
         return Math.min(owed, carried(kind));
     }
 
@@ -221,7 +221,7 @@ public final class CompanionFreeCell {
     }
 
     /** The player threw him this and he took it up. */
-    void gave(Item kind, int count) { if (throwable().contains(kind)) marked.merge(kind, count, Integer::sum); }
+    void gave(Item kind, int count) { marked.merge(kind, count, Integer::sum); }
 
     private void mark(Map<Item, Integer> was, Map<Item, Integer> now) {
         now.forEach((kind, count) -> { if (count > was.getOrDefault(kind, 0)) marked.merge(kind, count - was.getOrDefault(kind, 0), Integer::sum); });
@@ -229,7 +229,8 @@ public final class CompanionFreeCell {
 
     private Map<Item, Integer> held() {
         Map<Item, Integer> held = new HashMap<>();
-        for (Item kind : throwable()) held.put(kind, carried(kind));
+        // Every kind he carries, not only the spare ones: throwing a named thing out asks about what the player gave (CompanionThrowOut).
+        for (Item kind : kinds()) held.put(kind, carried(kind));
         return held;
     }
 
@@ -246,7 +247,7 @@ public final class CompanionFreeCell {
     void save(CompoundTag tag) {
         CompoundTag kept = new CompoundTag();
         // The order still under way is not saved; what it has brought so far is.
-        for (Item kind : throwable()) {
+        for (Item kind : kinds()) {
             int owed = owed(kind);
             if (owed > 0) kept.putInt(BuiltInRegistries.ITEM.getKey(kind).toString(), owed);
         }
@@ -285,6 +286,38 @@ public final class CompanionFreeCell {
             for (String tool : TOOLS) all.add(BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(tier + tool)));
         return all;
     }
+
+    private Set<Item> kinds() {
+        Set<Item> kinds = new LinkedHashSet<>(marked.keySet());
+        for (ItemStack stack : c.companionInventory) if (!stack.isEmpty()) kinds.add(stack.getItem());
+        for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND})
+            if (!c.getItemBySlot(slot).isEmpty()) kinds.add(c.getItemBySlot(slot).getItem());
+        return kinds;
+    }
+
+    /** How many of this kind the player had him bring or gave him, whatever the setting says. */
+    int playersCount(Item kind) {
+        int count = marked.getOrDefault(kind, 0);
+        if (before != null) count += Math.max(0, carried(kind) - before.getOrDefault(kind, 0));
+        return Math.min(count, carried(kind));
+    }
+
+    /** «Выброси всё лишнее» (#271): the slots the rule of the full bag would let go of, asked for now, on or off. */
+    List<Integer> spareNow(ServerLevel level) {
+        List<Integer> slots = spare(materials(level));
+        Map<Item, Integer> left = new HashMap<>();
+        slots.removeIf(slot -> {
+            ItemStack stack = c.getItem(slot);
+            int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
+            if (rest < playersCount(stack.getItem())) return true;
+            left.put(stack.getItem(), rest);
+            return false;
+        });
+        return slots;
+    }
+
+    /** A wooden or stone tool with a better one of its kind: no gear he needs. */
+    boolean spareTool(ItemStack stack) { return outdated(stack); }
 
     /** Not on a deed of his own, nor while a house goes up: its template wants blocks of the spare kinds. */
     private boolean allowed() { return on && !c.autonomy().running() && c.work.job != CompanionWork.Job.HOUSE; }

@@ -65,6 +65,17 @@ final class CompanionAgendaWaits {
         return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 
+    /** The player had him throw things out (#271): a goal that stood for a full bag goes on; what is added to the answer. */
+    static String roomFreed(CompanionEntity c) {
+        var player = c.getOwnerPlayer();
+        if (player == null) return "";
+        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        if (goal == null || goal.state != CompanionAgenda.State.BLOCKED
+                || !goal.reason.matches("(?is).*(?:сумка (?:полна|заполнена)|в сумке нет места).*")) return "";
+        CompanionAgenda.resume(player, c);
+        return " Продолжаю цель.";
+    }
+
     /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
     static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
         if (!c.freeCell.takeHuntShut() || error != null) return false;

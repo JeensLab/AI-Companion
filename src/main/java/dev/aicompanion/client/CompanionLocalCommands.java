@@ -240,6 +240,9 @@ public final class CompanionLocalCommands {
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
         String made = CompanionCraftOrder.route(text, companionName, names);
         if (made != null) return made;
+        // «Выброси порох», «выкинь лишнее»: the whole phrase, or nothing.
+        String thrown = CompanionThrowOrder.route(text, companionName, names);
+        if (thrown != null) return thrown;
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;

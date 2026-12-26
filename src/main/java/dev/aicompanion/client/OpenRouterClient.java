@@ -799,7 +799,7 @@ public final class OpenRouterClient {
                 + "Брёвна отдавай через give_items с item=logs (старое give_wood не используй). "
                 + "Раненый ты сам ешь еду из своей сумки; если погибнешь, твои вещи останутся лежать на месте гибели, а ты вернёшься к игроку. "
                 + "give_items — подойти к игроку и бросить ему к ногам предмет из своей сумки: item — точный ID (или logs; food — любая еда из сумки; all — вся сумка, count не нужен), count — сколько. "
-                + "«Отдай мне все свои вещи», «отдай всё, что у тебя есть» — give_items с item=all, а не store_items в сундук; вещи в руках и надетое остаются у тебя. "
+                + "«Отдай мне все свои вещи», «отдай всё, что у тебя есть» — give_items с item=all, а не store_items в сундук; вещи в руках и надетое остаются у тебя. drop_items — «выброси», «выкинь» (без «мне»): выбросить вещь из своей сумки на землю, подбирать обратно не будешь; item — точный ID, logs, food или spare (всё лишнее), count — сколько, без count или 0 — всё. Подтверждение нужной вещи спрашиваешь не ты, а мод. "
                 + "«Всё/все/всю» без числа («из всех брёвен сделай доски», «отдай всё железо») — craft_item, give_items или take_items с этим предметом и count=0: крафт из всего в сумке, ничего не добывая; выдача и взятие — весь этот предмет. Брёвна разных пород в сумке — отдельный craft_item с count=0 на каждую породу досок. "
                 + "«Дай всё» сразу после разговора о каком-то предмете — весь этот предмет, а не вся сумка. "
                 + "Если просят сделать вещь для игрока («мне», «себе и мне», «нам обоим»), после craft_item добавь give_items с этой вещью; для обоих делай count=2 и отдай одну. "
@@ -1275,7 +1275,7 @@ public final class OpenRouterClient {
         itemId.addProperty("type", "string");
         itemId.addProperty("description", "Для предметов — полный minecraft ID, например minecraft:oak_planks. Для recall_landmark и guide_landmark — вид находки (например iron, ore, cave) или last для обсуждаемого места. Для pursue_goal — gear_up, prepare_nether, defeat_ender_dragon или find_diamonds.");
         itemProperties.add("item", itemId);
-        count.addProperty("description", count.get("description").getAsString() + " 0 — всё: craft_item, give_items и take_items с предметом.");
+        count.addProperty("description", count.get("description").getAsString() + " 0 — всё: craft_item, give_items, take_items и drop_items с предметом.");
         JsonObject slot = new JsonObject();
         slot.addProperty("type", "string");
         JsonArray slotNames = new JsonArray();

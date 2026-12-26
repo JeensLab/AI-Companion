@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionInstantLines.Event;
+import dev.aicompanion.entity.CompanionThrowOut;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
@@ -22,6 +23,9 @@ public final class CompanionDangerAnswer {
     /** Beyond a bare yes, what takes his proposal to leave. */
     private static final Set<String> FLEE = Set.of("бежим", "валим", "уходим", "убегаем", "отходим", "уходить", "валить", "давай бежим", "давай валим", "давай уходить", "давай уйдем", "да бежим", "да валим",
             "бежим отсюда", "валим отсюда", "уходим отсюда", "давай валить");
+    private static final long ASK_TICKS = 1200;
+    /** Beyond a bare yes, what takes the question about a thing to throw out. */
+    private static final Set<String> DROP_YES = Set.of("выбрасывай", "выбрось", "выкидывай", "выкинь", "да выбрасывай", "да выбрось", "да выкидывай", "да выкинь", "да точно", "точно");
     private static final long NONE = Long.MIN_VALUE / 2;
     private static final List<Event> DANGER_EVENTS = List.of(Event.DANGER, Event.DANGER_ARMOUR, Event.DANGER_HEALTH);
     private static boolean stoppedWork;
@@ -34,11 +38,13 @@ public final class CompanionDangerAnswer {
 
     /** A step of a plan ({@code trace}) was refused with his line (the plan port, at the tick of his line on the server): that step, with its item and count, waits to be heard. A later refusal replaces it. */
     public static synchronized void refused(PlannedAction step, String message, long tick, String trace) {
-        if (message == null || !saysDanger(message)) return;
+        if (message == null || !(step.type().equals("drop_items") ? message.endsWith(CompanionThrowOut.ASK) : saysDanger(message))) return;
         String order = switch (step.type()) {
             case "hunt_mobs" -> "companion work hunt_mobs 1 resources";
             case "hunt_drop" -> step.item().isBlank() ? null : "companion work hunt_drop " + step.count() + " " + step.item();
             case "protect" -> "companion guard";
+            // A thing he asks about before throwing it out (CompanionThrowOut): the same step with the yes in its slot.
+            case "drop_items" -> "companion work drop_items " + step.count() + " " + step.item() + " near_player confirm";
             default -> null;
         };
         if (order != null) { refused = order; refusedAt = tick; refusedTrace = trace; }
@@ -123,7 +129,9 @@ public final class CompanionDangerAnswer {
         String order = held;
         long since = tick - heldAt;
         held = null; heldAt = NONE;
-        return since >= 0 && since <= WINDOW_TICKS && isYes(text, name) ? order : null;
+        boolean drop = order.startsWith("companion work drop_items ");
+        // A question about a thing waits a minute, as «всё или числом?» does; a danger line is answered in the five seconds it promises.
+        return since >= 0 && since <= (drop ? ASK_TICKS : WINDOW_TICKS) && (isYes(text, name) || drop && !asks(text) && DROP_YES.contains(plain(text, name))) ? order : null;
     }
 
     /** A bare yes: «да», «давай», «ага», «го», «ну давай»; nothing else, so «да ну его» is a word for the model, and neither a yes that asks («Да?») nor one with a number («Да, 2») is a consent. */

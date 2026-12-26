@@ -95,7 +95,7 @@ final class CompanionGiveOrder {
     private static String squeezed(String text) { return text.replaceAll("\\s+", " ").trim(); }
 
     /** The one thing of the game the words name, or null. The game says «поножи» and «ботинки», its leather ones «штаны». */
-    private static Item only(String noun, Function<Item, String> names) {
+    static Item only(String noun, Function<Item, String> names) {
         List<Item> found = CompanionItemLookup.exactly(noun, names);
         if (found.isEmpty()) found = CompanionItemLookup.exactly(noun.replaceAll("(?U)\\bштан\\p{L}*", "поножи").replaceAll("(?U)\\bсапог\\p{L}*", "ботинки"), names);
         return found.size() == 1 ? found.getFirst() : null;

@@ -123,7 +123,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "drop_items", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
@@ -276,7 +276,7 @@ public final class CompanionDialogue {
             case "build_cobble_gen" -> "построить генератор булыжника";
             case "build_golem" -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема";
             case "hunt_mobs" -> "разобраться с монстрами";
-            case "give_wood" -> "отдать тебе дерево";
+            case "give_wood" -> "отдать тебе дерево"; case "drop_items" -> "выбросить вещи";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
                     : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
@@ -396,7 +396,7 @@ public final class CompanionDialogue {
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food", "drop_items").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
