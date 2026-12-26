@@ -52,9 +52,9 @@ public final class CompanionMilestones {
     /** Food for the mine ({@link CompanionFacts#foodPoints}): four pieces of {@link #READY_FOOD}, the leanest of which (bread, a baked potato) give five points. */
     private static final int READY_FOOD_POINTS = 5, FOOD_POINTS = 4 * READY_FOOD_POINTS;
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
-    private static final int SPARE_PICKAXE_INGOTS = 3;
+    private static final int SPARE_PICKAXE_INGOTS = 3, BUCKET_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
-    private static final int BUCKET_INGOTS = 3, SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
+    private static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
     /** Eyes for the twelve frames; arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it. */
     private static final int EYES = 12, ARROWS = 64, ARROW_LOT = 16;
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
