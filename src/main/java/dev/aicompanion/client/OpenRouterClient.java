@@ -315,7 +315,7 @@ public final class OpenRouterClient {
                 if (decoded.actions().isEmpty()) text = decoded.text(); else silence = "plan";
             } catch (IllegalStateException empty) { silence = "empty"; }
             CompanionDiagnostics.event(trace, "ambient_reply", "finishReason", scalar(choice, "finish_reason"),
-                    "reasoningTokens", reasoningTokens(response), "silence", silence);
+                    "reasoningTokens", usage(response, "completion_tokens_details", "reasoning_tokens"), "silence", silence);
             return text;
         });
         // Background speech has its own request slot. A player's message must not wait for it.
@@ -454,7 +454,9 @@ public final class OpenRouterClient {
     private static CompanionReply decoded(JsonObject response, String userText, boolean forcePlan, String trace) {
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
         CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
-                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
+                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"),
+                // How much of the prompt the provider took from its cache: without it nobody sees whether the unchanged beginning is worth anything.
+                "promptTokens", usage(response, "prompt_tokens"), "cachedTokens", usage(response, "prompt_tokens_details", "cached_tokens"));
         if ("length".equals(scalar(choice, "finish_reason"))) {
             throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
         }
@@ -497,11 +499,11 @@ public final class OpenRouterClient {
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "unknown";
     }
 
-    /** usage.completion_tokens_details.reasoning_tokens; providers omit it or send null. */
-    private static String reasoningTokens(JsonObject response) {
-        var usage = response.get("usage");
-        var details = usage != null && usage.isJsonObject() ? usage.getAsJsonObject().get("completion_tokens_details") : null;
-        return details != null && details.isJsonObject() ? scalar(details.getAsJsonObject(), "reasoning_tokens") : "unknown";
+    /** A number from the usage of an answer, {@code path} below it: completion_tokens_details, reasoning_tokens. Providers omit any part of it or send null. */
+    public static String usage(JsonObject response, String... path) {
+        JsonElement at = response.get("usage");
+        for (String key : path) at = at != null && at.isJsonObject() ? at.getAsJsonObject().get(key) : null;
+        return at != null && at.isJsonPrimitive() ? at.getAsString() : "unknown";
     }
 
     /** Words that put the sorting off («потом», «в следующий раз», not «потому») or make it «разложи по полочкам» (explain). */
@@ -1262,7 +1264,8 @@ public final class OpenRouterClient {
         JsonObject action = new JsonObject();
         action.addProperty("type", "string");
         JsonArray actionNames = new JsonArray();
-        ALLOWED_ACTIONS.forEach(actionNames::add);
+        // Set.of has another order in every launch, and the schema stands before the prompt: unsorted, the provider's cache of the whole beginning missed after each start of the game.
+        ALLOWED_ACTIONS.stream().sorted().forEach(actionNames::add);
         action.add("enum", actionNames);
         itemProperties.add("action", action);
         JsonObject count = new JsonObject();

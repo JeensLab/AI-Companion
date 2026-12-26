@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import com.google.gson.JsonArray;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
@@ -70,11 +71,24 @@ public final class CompanionResponsesTests {
         JsonObject response = response();
         response.getAsJsonArray("output").add(json("{\"type\":\"reasoning\",\"summary\":[]}"));
         response.getAsJsonArray("output").add(json("{\"type\":\"message\",\"role\":\"assistant\",\"status\":\"completed\",\"content\":[{\"type\":\"output_text\",\"text\":\"Привет!\"},{\"type\":\"output_text\",\"text\":\"Как дела?\"}]}"));
-        response.add("usage", json("{\"output_tokens\":12,\"output_tokens_details\":{\"reasoning_tokens\":0}}"));
+        response.add("usage", json("{\"input_tokens\":20000,\"input_tokens_details\":{\"cached_tokens\":19456},\"output_tokens\":12,\"output_tokens_details\":{\"reasoning_tokens\":0}}"));
         JsonObject decoded = OpenAiResponses.completion(response);
         h.assertTrue(OpenRouterClient.completionText(decoded).equals("Привет!\nКак дела?"), "Lost text parts");
         h.assertTrue(decoded.get("model").getAsString().equals("gpt-6-luna")
                 && decoded.getAsJsonObject("usage").getAsJsonObject("completion_tokens_details").get("reasoning_tokens").getAsInt() == 0, "Lost diagnostics");
+        h.assertTrue(OpenRouterClient.usage(decoded, "prompt_tokens").equals("20000")
+                && OpenRouterClient.usage(decoded, "prompt_tokens_details", "cached_tokens").equals("19456"), "Lost what the cache gave: " + decoded.get("usage"));
+        for (String none : new String[]{"{}", "{\"usage\":null}", "{\"usage\":{\"prompt_tokens_details\":null}}", "{\"usage\":{\"prompt_tokens_details\":{\"cached_tokens\":null}}}"})
+            h.assertTrue(OpenRouterClient.usage(json(none), "prompt_tokens_details", "cached_tokens").equals("unknown"), "A number out of nothing: " + none);
+        h.succeed();
+    }
+
+    /** The provider's cache works on an unchanged beginning, and the schema stands first in it: its order may not depend on the launch of the game (issue 390). */
+    @GameTest(template = "empty")
+    public static void theActionsOfTheSchemaHaveOneOrderInEveryLaunch(GameTestHelper h) {
+        var offered = OpenRouterClient.planTool().getAsJsonObject("function").getAsJsonObject("parameters").getAsJsonObject("properties").getAsJsonObject("steps")
+                .getAsJsonObject("items").getAsJsonObject("properties").getAsJsonObject("action").getAsJsonArray("enum").asList().stream().map(JsonElement::getAsString).toList();
+        h.assertTrue(offered.equals(CompanionPlanCodec.ACTIONS.stream().sorted().toList()), "An order of its own, or a lost action: " + offered);
         h.succeed();
     }
 
