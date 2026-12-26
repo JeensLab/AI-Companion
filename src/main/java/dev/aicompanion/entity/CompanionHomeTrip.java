@@ -102,6 +102,9 @@ final class CompanionHomeTrip {
         return false;
     }
 
+    /** Back to a chest passed by on the way: what it holds is wanted after all (CompanionRawStandIn). */
+    void backTo(BlockPos chest) { if (distance(chest) > NEAR_STATION) setOut(chest, false, "Возвращаюсь к сундуку."); }
+
     /** With a new block in hand: home first, so it stands there and not under his feet. A deed of his own stays on its leash. */
     boolean toHome() {
         if (!(w.owner.level() instanceof ServerLevel level) || goal != null || atHome || homeTried || w.insideHouse || w.owner.ownPlacesOnly()) return false;

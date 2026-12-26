@@ -65,6 +65,7 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        decoded = bareMetals(text, decoded);
         var whole = CompanionWholeStockOrder.apply(text, decoded);
         // A question about the amount is the whole answer: no later rule adds a step beside it.
         if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
@@ -113,6 +114,27 @@ public final class CompanionPlanRequirements {
         // A repeat the model asked for survives the rewritten wording: the same count, spoken with the new steps.
         if (result.equals(decoded.actions())) return decoded;
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
+    }
+
+    private static final java.util.Map<String, java.util.regex.Pattern> BARE_METALS = java.util.Map.of(
+            "minecraft:iron_ingot", java.util.regex.Pattern.compile("(?U)\\bжелез(?:о|а|у|ом)\\b"),
+            "minecraft:gold_ingot", java.util.regex.Pattern.compile("(?U)\\bзолот(?:о|а|у|ом)\\b"),
+            "minecraft:copper_ingot", java.util.regex.Pattern.compile("(?U)\\bмед(?:ь|и|ью)\\b"));
+    /** Roots that say what to take or where from («слитки», «без сырого», «руду не бери», «плавленое», «из печи»). */
+    private static final java.util.regex.Pattern KIND_SAID = java.util.regex.Pattern.compile("слит|сыр|руд|плав|готов|печ|коптил");
+
+    /**
+     * «Возьми железо»: said bare, its raw one may stand in for the ingot. Only in a plan of takes alone, so nothing spends
+     * what came instead, only for a thing taken in one step, and never out of a furnace. In doubt nothing is marked.
+     */
+    private static CompanionReply bareMetals(String text, CompanionReply decoded) {
+        if (KIND_SAID.matcher(text).find() || !decoded.actions().stream().allMatch(step -> "take_items".equals(step.type()))) return decoded;
+        var steps = decoded.actions().stream().map(step -> "auto".equals(step.slot()) && BARE_METALS.containsKey(step.item())
+                && !step.location().endsWith("furnace") && !step.location().endsWith("smoker")
+                && decoded.actions().stream().filter(other -> other.item().equals(step.item())).count() == 1
+                && BARE_METALS.get(step.item()).matcher(text).find()
+                ? new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.RAW_TOO, step.location()) : step).toList();
+        return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), steps, decoded.repeat());
     }
 
     /** Where a step the wording adds goes: at the end, but before the walk into a portal, which any later order would stop. */
