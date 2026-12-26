@@ -262,7 +262,7 @@ public final class CompanionPlanCodec {
                 // One golem a request, iron or snow (decision 12).
                 if ("build_golem".equals(type) && !dev.aicompanion.entity.CompanionGolem.KINDS.contains(item)) throw invalid();
                 // A new portal («построй новый»), one here («построй здесь»), or none named: then a portal near or known is enough or led to.
-                if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item)) throw invalid();
+                if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item) && !"light".equals(item)) throw invalid();
                 // Which portal, when the player named it; anything else written there is the nearest.
                 if ("enter_portal".equals(type)) item = item.contains("nether") ? "nether" : item.contains("end") ? "end" : "";
                 // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.

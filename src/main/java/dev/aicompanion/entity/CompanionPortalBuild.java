@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.entity.CompanionPortalFrames.Frame;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -69,6 +70,7 @@ final class CompanionPortalBuild {
     static final String NO_CHARGE_ROOM = "В сумке нет места для огненного шара.";
     static final String NO_PROP = "Нечем подпереть верх рамки — нужен блок земли, булыжника или досок.";
     static final String NOT_LIT = "Рамка не зажглась.";
+    static final String NO_FRAME = "Не вижу рядом рамки портала, зажигать нечего.";
     static final String LYING = "Не могу забрать то, что лежит в рамке, — убери, и я зажгу портал.";
     static final String CROWDED = "В рамке кто-то стоит — отойди, и я зажгу портал.";
     static final String FLUID = "К рамке подтекает вода или лава — место не годится.";
@@ -102,19 +104,6 @@ final class CompanionPortalBuild {
 
     private enum Kind { DIG, PROP, OBSIDIAN, CLEAR, PICK, FETCH, TAKE, LIGHT }
     private record Step(Kind kind, BlockPos cell) { }
-
-    /** The frame: its column 0 stands on {@code base}, it runs {@code along}, the way in is on the {@code front} side. */
-    record Frame(BlockPos base, Direction along, Direction front) {
-        BlockPos cell(int i, int j) { return base.relative(along, i).above(j); }
-        /** In the order he sets them: the bottom in the ground, the columns from below, the top. */
-        List<BlockPos> obsidian() {
-            return List.of(cell(1, 0), cell(2, 0), cell(0, 1), cell(0, 2), cell(0, 3), cell(3, 1), cell(3, 2), cell(3, 3), cell(1, 4), cell(2, 4));
-        }
-        List<BlockPos> inside() { return List.of(cell(1, 1), cell(2, 1), cell(1, 2), cell(2, 2), cell(1, 3), cell(2, 3)); }
-        AABB opening() { return new AABB(cell(1, 1)).minmax(new AABB(cell(2, 3))); }
-        BlockPos fire() { return cell(1, 1); }
-        AABB box() { return new AABB(cell(0, 0)).minmax(new AABB(cell(3, 4))); }
-    }
 
     private final CompanionWork w;
     private final CompanionEntity c;
@@ -165,7 +154,7 @@ final class CompanionPortalBuild {
      * build_portal: null when the work may start (a build, or the walk to a portal he knows), else the answer: a portal near already
      * (a success), a world no portal lights in, no place, or a shortage of obsidian or of a flint and steel, its evidence naming what
      * to get and how many he must carry. {@code item} "here" («построй здесь»): built here, not led; "new" («построй новый»): built
-     * though a portal stands near too; an item id: the plan got what the step lacked (CompanionPlanRunner), the portal he could lead
+     * though a portal stands near too; "light" («зажги портал»): only a frame standing here, whole or begun; an item id: the plan got what the step lacked (CompanionPlanRunner), the portal he could lead
      * to was looked for before, one near is looked for again (the player may have lit one meanwhile).
      */
     CompanionActionResult begin(String item) {
@@ -174,8 +163,10 @@ final class CompanionPortalBuild {
         if (level.dimension() == Level.END) return CompanionActionResult.failed(END);
         if (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER) return CompanionActionResult.failed(ELSEWHERE);
         BlockPos center = center(c);
+        boolean light = "light".equals(item);
+        Frame standing = CompanionPortalFrames.standing(c, level, center, SITE);
         if (!"new".equals(item)) {
-            boolean lead = !"here".equals(item) && !item.contains(":");
+            boolean lead = standing == null && !"here".equals(item) && !light && !item.contains(":");
             BlockPos portal = known(c, level, center, !lead ? NEAR : level.dimension() == Level.NETHER ? Integer.MAX_VALUE : FAR);
             if (portal != null && portal.closerThan(center, NEAR)) return CompanionActionResult.ok(THERE);
             if (portal != null && lead) {
@@ -194,20 +185,26 @@ final class CompanionPortalBuild {
         List<BlockPos> chests = w.chests.blockEntitiesNear(level, center, SITE + 4 + CHESTS).stream()
                 .filter(pos -> level.getBlockEntity(pos) instanceof net.minecraft.world.Container).toList();
         Predicate<BlockPos> site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
-        frame = choose(level, center, chests, site, player == null || player.level() != level ? null : player.getBoundingBox());
-        if (frame == null) return CompanionActionResult.failed(NO_PLACE);
+        frame = standing != null ? standing : choose(level, center, chests, site, player == null || player.level() != level ? null : player.getBoundingBox());
+        if (frame == null) return CompanionActionResult.failed(light ? NO_FRAME : NO_PLACE);
         int need = (int) frame.obsidian().stream().filter(cell -> !level.getBlockState(cell).is(Blocks.OBSIDIAN)).count();
+        if (light && need > OBSIDIAN / 2) return CompanionActionResult.failed(NO_FRAME);
         int have = w.items.countCarried(Items.OBSIDIAN);
         // Obsidian in a chest near the frame is a source of its own: the plan gets only what the chest cannot give.
         int inChest = obsidianChestSupply(level, frame.fire());
-        if (have + inChest < need) return shortage("Для портала нужно " + need + " обсидиана, у меня " + have + ".", "minecraft:obsidian", need - inChest);
+        if (have + inChest < need) {
+            // What stands of a frame begun is kept out of the obsidian got for the rest, corners and all. As what he sets: till it is lit.
+            if (need < frame.obsidian().size()) for (int i = 0; i <= frame.wide() + 1; i++) for (int j = 0; j <= frame.high() + 1; j++)
+                if (level.getBlockState(frame.cell(i, j)).is(Blocks.OBSIDIAN)) laid.add(frame.cell(i, j).immutable());
+            return shortage("Для портала нужно " + need + " обсидиана, у меня " + have + ".", "minecraft:obsidian", need - inChest);
+        }
         // The gate reads the frame's cell, as the search in next() does: a chest found from the player and lost from the frame left him
         // building and then refusing the fire he had.
         if (!lighter() && w.items.countCarried(Items.FIRE_CHARGE) == 0 && chargeChest(level, frame.fire()) == null)
             return shortage(NO_LIGHT, "minecraft:flint_and_steel", 1);
         // In sand there is no block to prop the top with: said now, not with eight obsidian set.
-        if (!propped(level)) return CompanionActionResult.failed(NO_PROP);
-        stands = standsFor(level, frame);
+        if (standing == null && !propped(level)) return CompanionActionResult.failed(NO_PROP);
+        stands = standing != null ? CompanionPortalFrames.stands(c, standing) : standsFor(level, frame);
         if (stands.isEmpty()) return CompanionActionResult.failed(NO_WAY);
         event("portal_site", "frame", frame.base().toShortString(), "along", frame.along(), "front", frame.front(), "need", need, "searchMs", (System.nanoTime() - started) / 1_000_000);
         return null;
@@ -220,7 +217,7 @@ final class CompanionPortalBuild {
     String jobName() {
         if (leadTo != null) return "дорогу к порталу";
         if (frame == null || !(c.level() instanceof ServerLevel level)) return "постройку портала";
-        return "постройку портала (" + frame.obsidian().stream().filter(cell -> level.getBlockState(cell).is(Blocks.OBSIDIAN)).count() + " из " + OBSIDIAN + ")";
+        return "постройку портала (" + frame.obsidian().stream().filter(cell -> level.getBlockState(cell).is(Blocks.OBSIDIAN)).count() + " из " + frame.obsidian().size() + ")";
     }
 
     void cancel() { if (fetchOpen != null) w.closeChest(); reset(); }
@@ -704,17 +701,17 @@ final class CompanionPortalBuild {
         AABB near = f.box().inflate(CHESTS);
         if (chests.stream().anyMatch(chest -> near.contains(Vec3.atCenterOf(chest)))) return -1;
         int placed = 0;
-        boolean propped = false;
+        boolean propped = false, raised = CompanionPortalFrames.raised(level, f);
         for (int i = 0; i < 4; i++) {
             BlockPos ground = f.cell(i, 0);
             if (!level.hasChunkAt(ground)) return -1;
             BlockState state = level.getBlockState(ground);
             boolean column = i == 0 || i == 3;
-            if (column) { if (!state.isFaceSturdy(level, ground, Direction.UP) || !state.getFluidState().isEmpty()) return -1; }
+            if (column) { if (!(raised && level.getBlockState(ground.above()).is(Blocks.OBSIDIAN)) && (!state.isFaceSturdy(level, ground, Direction.UP) || !state.getFluidState().isEmpty())) return -1; }
             else if (state.is(Blocks.OBSIDIAN)) placed++;
             else if (!free(level, ground) && !(natural(state, site.test(ground)) && diggable(state, level, ground))) return -1;
             if (!column) {
-                BlockPos before = ground.relative(f.front());
+                BlockPos before = ground.relative(f.front()).below(raised ? 1 : 0);
                 if (!level.getBlockState(before).isFaceSturdy(level, before, Direction.UP) || !free(level, before.above()) || !free(level, before.above(2))) return -1;
                 for (BlockPos beside : List.of(before, ground.relative(f.front().getOpposite()), ground.below()))
                     if (!level.getFluidState(beside).isEmpty()) return -1;

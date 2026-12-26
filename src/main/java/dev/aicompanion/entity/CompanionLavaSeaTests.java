@@ -352,7 +352,6 @@ public final class CompanionLavaSeaTests {
             CompanionEvents.executeAction(player, "follow", "", 0);
         });
         h.runAfterDelay(100, () -> {
-            h.assertTrue(c.parked.hasRest(), "The way is gone");
             h.assertTrue(CompanionActivityOffers.free(player, c, 64), "A way put aside holds his deeds");
             var on = CompanionEvents.executeAction(player, "goal_resume", "", 0);
             h.assertTrue(on.success() && c.isWorking(), "Did not go on: " + on.message());
