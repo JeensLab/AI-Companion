@@ -63,9 +63,9 @@ public final class CompanionHintPhraseTests {
         var fight = CompanionWorkCommands.dragonFight;
         try {
             CompanionWorkCommands.dragonFight = () -> false;
-            for (String hint : hints) if (!EXCEPTIONS.containsKey(hint) && CompanionLocalCommands.route(hint, "Олег") == null) wrong.add("«" + hint + "»");
+            for (String hint : hints) if (!EXCEPTIONS.containsKey(hint) && routed(hint) == null) wrong.add("«" + hint + "»");
             GOALS.forEach((phrase, goal) -> {
-                String routed = CompanionLocalCommands.route(phrase, "Олег");
+                String routed = routed(phrase);
                 if (!("companion work pursue_goal 1 " + goal).equals(routed)) wrong.add("«" + phrase + "» → " + routed);
                 // Away from the fight a long goal waits for the plans in the queue, as the model's order of it does.
                 else if (CompanionLocalCommands.cancelsPlans(routed)) wrong.add("«" + phrase + "» drops the plans in the queue");
@@ -83,7 +83,7 @@ public final class CompanionHintPhraseTests {
                 "не надо побеждать дракона", "не убивай дракона", "не готовься к Незеру", "мы вчера победили дракона", "я убил дракона", "дракона победи сначала в мечтах",
                 "победи дракона и собери опыт", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
                 "Боря, победи дракона", "победи дракона, Боря", "скажи, ты подготовился к Незеру?", "подготовься к Незеру без меня", "когда подготовишься, победи дракона"}) {
-            String routed = CompanionLocalCommands.route(phrase, "Олег");
+            String routed = routed(phrase);
             if (routed != null && routed.contains("pursue_goal")) wrong.add("«" + phrase + "» → " + routed);
         }
         h.assertTrue(wrong.isEmpty(), "a goal taken for more than the order: " + wrong);
@@ -106,7 +106,7 @@ public final class CompanionHintPhraseTests {
         CompanionParkLink link = new CompanionParkLink();
         link.bind(h.getLevel().getServer(), c.getOwnerId());
         List<String> said = new ArrayList<>();
-        var goal = CompanionLocalCommands.actions(CompanionLocalCommands.route("победи дракона", "Олег"));
+        var goal = CompanionLocalCommands.actions(routed("победи дракона"));
         try {
             link.submit(List.of(new PlannedAction("gather_stone", 0, 4)), "gametest-goal-in-line", () -> false, null, said::add);
             link.submit(goal, "gametest-goal-in-line", () -> false, null, said::add);
@@ -120,6 +120,9 @@ public final class CompanionHintPhraseTests {
             h.succeed();
         });
     }
+
+    /** With the markers on and none known: the client's copy of them is shared, and a scene beside this one switches it off. */
+    private static String routed(String phrase) { return CompanionLocalCommands.route(phrase, "Олег", List.of(), true); }
 
     private static Set<String> hints(List<String> wrong) {
         Path root = FMLPaths.GAMEDIR.get().toAbsolutePath();
