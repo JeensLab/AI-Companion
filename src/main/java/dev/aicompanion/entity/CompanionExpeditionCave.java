@@ -37,6 +37,8 @@ final class CompanionExpeditionCave {
     private final CompanionExpeditionOre ore;
     private final BooleanSupplier enough, stone;
     private final Set<BlockPos> sealed = new HashSet<>(), visited = new HashSet<>(), unreachable = new HashSet<>(), cleared = new HashSet<>();
+    /** The cells of the steps under way while this cave was dealt with: one of them may have opened another, looked for once it is plugged. */
+    private final Set<BlockPos> meanwhile = new LinkedHashSet<>();
     private final List<String> notes = new ArrayList<>();
     private Phase phase = Phase.IDLE;
     CompanionCaveSense.Cave cave;
@@ -103,8 +105,9 @@ final class CompanionExpeditionCave {
         if (danger != CompanionCaveSense.Danger.VERY_DANGEROUS) return;
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "cave_very_dangerous", "entity", owner.getUUID(), "where", where,
                 "reasons", CompanionCaveSense.veryReasons(facts), "breach", cave.breach(), "position", owner.blockPosition());
+        // A second cave with nothing to plug it does not make a retreat from the monsters of the first one a mere turn aside.
+        bareHanded = CompanionCaveSense.onlyBlocksLack(facts) && (bareHanded || !retreat);
         retreat = true;
-        bareHanded = CompanionCaveSense.onlyBlocksLack(facts);
         w.mine.shun(cave.air());
     }
 
@@ -123,6 +126,7 @@ final class CompanionExpeditionCave {
         waypoint = pit = null;
         retreat = false;
         seenBroken = dig.broken;
+        meanwhile.clear();
     }
 
     /** What the stall watchdog sees move: plugs placed and places reached. */
@@ -146,6 +150,7 @@ final class CompanionExpeditionCave {
         failure = null;
         sealed.clear();
         cleared.clear();
+        meanwhile.clear();
         visited.clear();
         unreachable.clear();
         notes.clear();
@@ -171,6 +176,7 @@ final class CompanionExpeditionCave {
             return mining && dig.lastBroken != null && detect(level, planCells, dig.lastBroken);
         }
         calm();
+        meanwhile.addAll(planCells);
         return switch (phase) {
             case WAIT -> waiting(level, planCells);
             case EXPLORE -> explore(level);
@@ -240,7 +246,8 @@ final class CompanionExpeditionCave {
         hostile = facts.hostiles() > 0;
         note("Наткнулся на пещеру (" + CompanionCaveSense.describe(cave, facts) + ").");
         markRetreat(danger, facts, "found");
-        phase = danger == CompanionCaveSense.Danger.SAFE ? Phase.WAIT : Phase.SEAL;
+        // On his way up from the cave before it he only plugs this one.
+        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat ? Phase.WAIT : Phase.SEAL;
         idle = 0;
     }
 
@@ -404,7 +411,7 @@ final class CompanionExpeditionCave {
         // The cave behind a cell that will not be dug any more is shut off by that very cell: no hole of his (it was told as one left open).
         if (planCells.isEmpty() || late) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
         List<BlockPos> open = openTouching(level);
-        if (open.isEmpty()) return finish("Пролом заделал.");
+        if (open.isEmpty()) return another(level, planCells) || finish("Пролом заделал.");
         if (++idle > SEAL_PATIENCE) {
             dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "cave_left_open", "entity", owner.getUUID(), "feet", owner.position(), "cells", open.stream().limit(NOTES).map(BlockPos::toShortString).toList(),
                     "open", open.size(), "stand", String.valueOf(CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0))), "advance", planCells.size(), "seals", CompanionSeal.available(owner));
@@ -498,8 +505,26 @@ final class CompanionExpeditionCave {
         return true;
     }
 
+    /**
+     * A cell opened while he dealt with this cave was never judged (ticket 264: two caves at one step, one plugged and called done): each
+     * open one is judged now, from where he stands, before the plugs are called done.
+     */
+    private boolean another(ServerLevel level, List<BlockPos> planCells) {
+        List<BlockPos> advance = new ArrayList<>(planCells);
+        for (BlockPos cell : meanwhile) if (level.isLoaded(cell) && CompanionShaftPlan.open(level, cell)) advance.add(cell);
+        for (var cells = meanwhile.iterator(); cells.hasNext();) {
+            BlockPos cell = cells.next();
+            cells.remove();
+            if (level.isLoaded(cell) && CompanionShaftPlan.open(level, cell) && detect(level, advance, cell)) return true;
+        }
+        return false;
+    }
+
     private boolean finish(String text) {
-        note(text);
+        meanwhile.clear();
+        // A breach left open is told however many notes there are already.
+        if (!text.startsWith("Пролом заделать")) note(text);
+        else if (!notes.contains(text)) notes.add(text);
         phase = Phase.IDLE;
         cave = null;
         waypoint = null;
