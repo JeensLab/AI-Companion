@@ -167,6 +167,10 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
             handOverWaits.run();
+        // A long goal in line says so at once: it is met with silence until its turn otherwise. Not behind a task only being cancelled.
+        if (!actions.isEmpty() && "pursue_goal".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED
+                && queue.snapshot().stream().anyMatch(view -> view.status() == CompanionTaskQueue.Status.RUNNING || view.status() == CompanionTaskQueue.Status.WAITING))
+            sortingNotice.accept("Сначала закончу то, что делаю, потом возьмусь за это.");
         return task.completion();
     }
 

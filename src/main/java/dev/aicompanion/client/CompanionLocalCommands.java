@@ -600,8 +600,8 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion where_going")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
-                // Taken here only in the fight itself: it comes before the work he is on.
-                || command.equals("companion work pursue_goal 1 defeat_ender_dragon")
+                // In the fight itself it comes before the work he is on; away from it the long goal waits its turn.
+                || command.equals("companion work pursue_goal 1 defeat_ender_dragon") && CompanionWorkCommands.dragonFight.getAsBoolean()
                 || command.equals("companion work build_portal 1 new");
     }
 
