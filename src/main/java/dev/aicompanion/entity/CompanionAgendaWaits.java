@@ -30,8 +30,9 @@ final class CompanionAgendaWaits {
         boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
-            // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends with them.
-            if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
+            // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends
+            // with them. Only the diamond goal has them to hand over: in a gear goal they are its own material, and it stops like any other.
+            if (goal.playbook().equals("find_diamonds") && CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
             CompanionAgenda.block(data, owner, goal, c, penned ? "нет еды, а животные рядом заперты в загоне. Открой калитку или принеси еды, и я пойду вниз."
                     : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
             return true;
@@ -58,10 +59,9 @@ final class CompanionAgendaWaits {
 
     /**
      * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here.
-     * Only a goal that digs a mine has a way down to look from: for gear alone nothing changes by asking again, and it counts as any failure.
+     * Only a goal that has a mine to dig has a way down to look from: without one nothing changes by asking again, and it counts as any failure.
      */
-    static boolean ironIsDownTheMine(CompanionPlaybooks.Playbook book, String report) {
-        return book.milestones().stream().anyMatch(milestone -> milestone.kind() == Kind.EXPEDITION)
-                && report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
+    static boolean ironOutOfReach(String report) {
+        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
 }
