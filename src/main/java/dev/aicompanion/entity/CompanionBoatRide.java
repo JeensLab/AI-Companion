@@ -52,6 +52,7 @@ final class CompanionBoatRide {
     boolean catchingUp() { return catchingUp; }
 
     void tick() {
+        c.work.course.water.tick();
         ServerPlayer owner = c.getOwnerPlayer();
         if (c.getVehicle() instanceof AbstractMinecart cart && leftBehind(owner)) {
             dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "left_vehicle", "entity", c.getUUID(), "vehicle", cart.getType().toShortString());

@@ -142,9 +142,11 @@ public final class CompanionCourse {
     /** Down to the stronghold and through its halls, once the eye has shown it. */
     final CompanionStronghold under = new CompanionStronghold(this);
     final CompanionCourseMemory memory;
+    /** «Плывём» to his own question: across by boat and on. */
+    final CompanionWaterAnswer water;
     final CompanionCourseEye eyes = new CompanionCourseEye(this);
 
-    CompanionCourse(CompanionWork w) { this.w = w; memory = new CompanionCourseMemory(w); }
+    CompanionCourse(CompanionWork w) { this.w = w; memory = new CompanionCourseMemory(w); water = new CompanionWaterAnswer(w); }
 
     /** «east», «east:village», «east:cow»: a heading and, after a colon, what to look for on the way. */
     public static boolean valid(String item) {
@@ -560,7 +562,9 @@ public final class CompanionCourse {
         while (closedWays.size() > 16) closedWays.removeFirst();
         boolean island = water && HEADINGS.values().stream().noneMatch(other -> dry(level, other));
         String more = island ? " Кругом вода, мы на острове. Плывём? Или скажи «переплыви на лодке»." : water && waters(level) >= 2 ? " " + ONLY_WATER : water ? " " + detour(level, along) : "";
+        double courseX = dirX, courseZ = dirZ;
         w.finish(false, "Дальше на " + heading.name + " " + reason + more);
+        if (water) memory.askedToSwim(courseX, courseZ);
     }
 
     /**

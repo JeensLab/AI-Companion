@@ -24,11 +24,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Predicate;
 
 /** A bounded search over the water surface. Both the hull and its rider must fit. */
 final class CompanionBoatRoute implements CompanionWaterRoute {
-    private static final int RANGE = 96, HALF_WIDTH = 16, VISITS = 4096, PER_TICK = 64;
+    private static final int RANGE = 96, HALF_WIDTH = 16, VISITS = 4096, PER_TICK = 64, ONWARD = 8;
     private static final double STEP = 2.5, LANDMARK_BANK_RANGE = 16, RIVER_MARGIN = .35;
     record Launch(BlockPos water, Vec3 bank) { }
 
@@ -117,11 +118,21 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         var steps = route.reversed();
         var direct = new ArrayList<BlockPos>();
         int offshore = steps.size() - 1;
-        while (offshore > 0 && horizontalDistanceSqr(Vec3.atCenterOf(steps.get(offshore)), landing) < 16) offshore--;
+        while (landing != null && offshore > 0 && horizontalDistanceSqr(Vec3.atCenterOf(steps.get(offshore)), landing) < 16) offshore--;
         appendShortcuts(owner, level, direct, steps.subList(0, offshore + 1), cell -> water(owner, level, cell));
         appendShortcuts(owner, level, direct, steps.subList(offshore + 1, steps.size()), cell -> water(owner, level, cell));
         path = direct.stream().map(Vec3::atCenterOf).toList();
     }
+
+    /** No bank in reach: the way to the farthest water seen ahead, to look again from there; null when it is hardly any farther. */
+    List<Vec3> onward(ServerLevel level) {
+        BlockPos far = parents.keySet().stream().max(Comparator.comparingDouble(this::ahead)).orElse(start);
+        if (ahead(far) < ONWARD) return null;
+        buildPath(level, far);
+        return path;
+    }
+
+    private double ahead(BlockPos cell) { return Vec3.atCenterOf(cell).subtract(Vec3.atCenterOf(start)).dot(direction); }
 
     static Vec3 pointedLandmark(ServerPlayer player) {
         var hit = aimedBlock(player, ClipContext.Fluid.NONE);
@@ -356,6 +367,29 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
                 BlockPos.containing(space.maxX, space.maxY, space.maxZ))) {
             if (CompanionLava.at(level, cell)) return false;
         }
+        return true;
+    }
+
+    /** The last step of a launch or a boarding: straight to the bank cell beside him. */
+    static boolean approachBank(CompanionEntity owner, ServerLevel level, Vec3 bank) {
+        Vec3 offset = bank.subtract(owner.position());
+        if (!owner.onGround() || offset.lengthSqr() <= .09 || offset.lengthSqr() > 4 || Math.abs(offset.y) >= .15
+                || !level.noBlockCollision(owner, owner.getBoundingBox().expandTowards(offset))
+                || !CompanionMiningNavigation.standable(owner, BlockPos.containing(owner.position().lerp(bank, .5)))) return false;
+        owner.getNavigation().stop();
+        owner.getMoveControl().setWantedPosition(bank.x, bank.y, bank.z, .7);
+        return true;
+    }
+
+    static boolean walkToBank(CompanionWork work, Vec3 bank) {
+        var owner = work.owner;
+        if (!work.route.legOver()) return true;
+        if (!owner.onGround() && !owner.isInWater()) return true;
+        // Launching needs the actual bank cell. A nearby higher step can still be out of reach.
+        var reach = work.route.cells(Set.of(BlockPos.containing(bank)), 0);
+        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) return true;
+        if (!reach.found() || reach.path().getNodeCount() < 2) return false;
+        work.route.walk(reach.path());
         return true;
     }
 
