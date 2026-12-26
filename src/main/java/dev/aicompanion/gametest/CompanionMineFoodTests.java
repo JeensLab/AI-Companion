@@ -336,6 +336,25 @@ public final class CompanionMineFoodTests {
     }
 
     /** All the dragon goal asks before its food is on him, and two of the sixteen portions. */
+    /**
+     * A live run: a mine begun anew under the ground leaves a record «buried», and home under a roof of the village he counted as down in it:
+     * «поднимаюсь наверх» from the surface, then «а наверх на охоту не выбраться». Under a roof someone built he is on the surface; under rock not.
+     */
+    @GameTest(template = "tall_tree", batch = "mine_food_roof", timeoutTicks = 20)
+    public static void underAHouseRoofHeIsNotDownInHisMine(GameTestHelper h) {
+        h.setBlock(new BlockPos(16, 0, 16), Blocks.STONE);
+        var c = h.spawn(dev.aicompanion.AICompanionMod.COMPANION.get(), 16, 1, 16);
+        BlockPos here = h.absolutePos(new BlockPos(16, 1, 16));
+        c.mineSite().start(here.north(20), Direction.NORTH);
+        c.mineSite().restart(here.below(40), Direction.NORTH);
+        c.mineSite().buried(true);
+        h.setBlock(new BlockPos(16, 4, 16), Blocks.ACACIA_STAIRS);
+        h.assertTrue(!CompanionFacts.of(c).belowMine(), "Under the roof of a house he is down in his mine");
+        h.setBlock(new BlockPos(16, 4, 16), Blocks.STONE);
+        h.assertTrue(CompanionFacts.of(c).belowMine(), "Under rock beside his buried mine he is not down in it");
+        h.succeed();
+    }
+
     private static ItemStack[] stageBag() {
         return new ItemStack[]{new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_PORKCHOP, READY),
                 new ItemStack(Items.FURNACE), new ItemStack(Items.COAL, 8), new ItemStack(Items.COBBLESTONE, 46), new ItemStack(Items.CRAFTING_TABLE)};
