@@ -42,6 +42,10 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
     private final Map<BlockPos, BlockPos> parents = new HashMap<>();
     private List<Vec3> path;
     private Vec3 landing;
+    /** The ferry's (CompanionFerryRoute): which land will do; null, any. */
+    private Predicate<Vec3> accepts;
+
+    void accept(Predicate<Vec3> land) { accepts = land; }
     private BlockPos bestDock;
     private double bestLandmarkDistance = LANDMARK_BANK_RANGE * LANDMARK_BANK_RANGE;
 
@@ -88,7 +92,9 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
                     && (landmark == null || horizontalDistanceSqr(landmark, Vec3.atCenterOf(cell))
                         <= (LANDMARK_BANK_RANGE + STEP) * (LANDMARK_BANK_RANGE + STEP))) {
                 Vec3 shore = bank(owner, level, surface(level, cell), bankDirection());
-                if (shore != null && (requiredSide == null || shore.subtract(Vec3.atCenterOf(start)).dot(requiredSide) >= 3)) {
+                // At the far corner of its reach there is no getting out once the boat stops a little short (the ferry leaves that margin).
+                if (shore != null && (accepts == null || accepts.test(shore) && horizontalDistanceSqr(shore, Vec3.atCenterOf(cell)) <= (STEP - .3) * (STEP - .3))
+                        && (requiredSide == null || shore.subtract(Vec3.atCenterOf(start)).dot(requiredSide) >= 3)) {
                     if (landmark == null) { landing = shore; buildPath(level, cell); return; }
                     double distance = horizontalDistanceSqr(landmark, shore);
                     if (distance <= bestLandmarkDistance && (bestDock == null || distance < bestLandmarkDistance)) {

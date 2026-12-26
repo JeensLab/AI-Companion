@@ -44,7 +44,7 @@ final class CompanionCourseMemory {
 
     /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
     CompanionActionResult resume() {
-        CompanionActionResult crossing = w.course.water.resume();
+        CompanionActionResult crossing = w.course.water.resume(true);
         if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
@@ -61,7 +61,7 @@ final class CompanionCourseMemory {
         var owner = w.owner;
         var player = owner.getOwnerPlayer();
         String walk = "ride:forward".equals(aim) && item != null && owner.level() instanceof ServerLevel level ? w.course.waterStop(level) : null;
-        if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem)
+        if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem && !stack.is(net.minecraft.tags.ItemTags.CHEST_BOATS))
                 && !(player.getVehicle() instanceof Boat) && CompanionBoatRoute.nearbyBoats(owner, player.serverLevel(), player, boat -> true).isEmpty())
             return owner.startWork("walk_heading", walk, left);
         return owner.startWork(CompanionBoatCrossing.ACTION, aim, count, location, cell);

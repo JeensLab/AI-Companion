@@ -29,6 +29,8 @@ public final class CompanionFerryTests {
         Scene s = new Scene(h);
         s.oleg.setItem(0, new ItemStack(Items.OAK_LOG, 3));
         s.oleg.setItem(1, new ItemStack(Items.CRAFTING_TABLE));
+        // A boat with a chest is no boat of two seats: it is not waited for.
+        s.player.getInventory().add(new ItemStack(Items.OAK_CHEST_BOAT));
         h.succeedWhen(() -> {
             if (!s.asked) s.answer();
             h.assertTrue(s.rowed, "Not rowing yet: " + s.state());
@@ -87,7 +89,7 @@ public final class CompanionFerryTests {
         s.oleg.setItem(1, new ItemStack(Items.CRAFTING_TABLE));
         h.succeedWhen(() -> {
             h.assertTrue(s.closed(), "Still walking: " + s.state());
-            h.assertTrue(CompanionEvents.executeAction(s.player, "follow", "", 1).success(), "«За мной» refused");
+            h.assertTrue(CompanionEvents.executeAction(s.player, "come", "", 1).success(), "«Иди сюда» refused");
             CompanionEvents.executeAction(s.player, "row_boat", "ride:forward", 1);
             h.assertTrue(s.oleg.carriedCount("minecraft:oak_log") == 3, "He made a boat for a question taken off: " + s.state());
         });
@@ -135,6 +137,182 @@ public final class CompanionFerryTests {
         });
     }
 
+    /** Two wide waters: after the first crossing he says the second question aloud. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void theSecondWaterIsAskedAboutAloud(GameTestHelper h) {
+        Scene s = new Scene(h, 6, 10, 44, "east", 112);
+        for (int x = 63; x <= 101; x++) for (int z = 1; z < 127; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            h.assertTrue(s.rowed && s.heard.stream().anyMatch(line -> line.contains("Плывём")), "Not asked aloud: " + s.state() + s.heard);
+        });
+    }
+
+    /** A rock in the water near the shore is not the other bank. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void theFerryPassesAnIsletNearTheShore(GameTestHelper h) { islet(h, 57, 59, 67, 69); }
+
+    /** Nor is an island aside of the course, at the corner of which there is no getting out. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void theFerryPassesAnIslandAside(GameTestHelper h) { islet(h, 56, 66, 73, 79); }
+
+    private static void islet(GameTestHelper h, int x0, int x1, int z0, int z1) {
+        Scene s = new Scene(h, START, WEST, 90, "east", 85);
+        for (int x = x0; x <= x1; x++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.STONE);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
+    /** A loaded save with both in the boat: the client's «продолжай» there is a helm order, and it takes them on. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void aSaveLoadedOnTheWaterGoesOnAtTheHelmWord(GameTestHelper h) {
+        Scene s = new Scene(h);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        s.look = 180;
+        boolean[] loaded = {false};
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            if (!loaded[0]) {
+                h.assertTrue(s.player.getVehicle() instanceof Boat && s.x() > WEST + 10, "Not on the water: " + s.state());
+                s.oleg.readAdditionalSaveData(s.oleg.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+                // Aboard with him at the oars the client makes «продолжай» a helm order (CompanionHeadingCommands.resumesRowing).
+                CompanionActionResult on = CompanionEvents.executeAction(s.player, "row_turn", "resume", 1);
+                h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
+                loaded[0] = true;
+                h.fail("going on");
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
+    /** An order refused on the water, «занят», does not take the road away. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void anOrderRefusedOnTheWaterKeepsTheRoad(GameTestHelper h) {
+        Scene s = new Scene(h);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        s.oleg.setItem(2, new ItemStack(Items.COOKED_BEEF, 5));
+        boolean[] asked = {false};
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            if (!asked[0]) {
+                h.assertTrue(s.player.getVehicle() instanceof Boat && s.x() > WEST + 10, "Not on the water: " + s.state());
+                h.assertTrue(!CompanionEvents.executeAction(s.player, "give_items", "minecraft:cooked_beef", 1).success(), "Not refused");
+                asked[0] = true;
+                h.fail("asked");
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
+    /** The player in a boat of his own as he answers: he is asked out, and the course is still the road's. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAnsweredFromThePlayersOwnBoatKeepsTheCourse(GameTestHelper h) {
+        Scene s = new Scene(h);
+        s.look = 180;
+        s.stays = true;
+        long[] sat = {0};
+        h.succeedWhen(() -> {
+            if (sat[0] == 0) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                s.player.startRiding(h.spawn(net.minecraft.world.entity.EntityType.BOAT, new net.minecraft.world.phys.Vec3(WEST + 1.5, 3, LINE + .5)));
+                sat[0] = h.getTick();
+                s.answer();
+            }
+            if (sat[0] > 0 && h.getTick() >= sat[0] + 40) {
+                sat[0] = -1;
+                s.player.stopRiding();
+                s.put(WEST - 3, LINE);
+                s.stays = false;
+            }
+            h.assertTrue(sat[0] < 0 && s.x() >= START + BLOCKS - 4 && !s.oleg.hasActiveWorkOrder(), "Not at the end of the road: " + s.state());
+        });
+    }
+
+    /** «Стоп» before the player sits, then «плывём» once more, not «продолжай»: the same road. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAgainAfterStopTakesTheSameRoad(GameTestHelper h) {
+        Scene s = new Scene(h);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        s.look = 180;
+        s.stays = true;
+        long[] stopped = {0};
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            if (stopped[0] == 0) {
+                h.assertTrue(s.oleg.getVehicle() instanceof Boat, "Not in the boat yet: " + s.state());
+                h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
+                stopped[0] = h.getTick();
+                h.fail("stopped");
+            }
+            if (stopped[0] > 0 && h.getTick() >= stopped[0] + 100) {
+                stopped[0] = -1;
+                s.stays = false;
+                CompanionActionResult again = CompanionEvents.executeAction(s.player, "row_boat", "ride:forward", 1);
+                h.assertTrue(again.success(), "«Плывём» refused: " + again.message());
+            }
+            h.assertTrue(stopped[0] < 0, "Standing");
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
+    /** A far shore two blocks high: he says so; «причали» brings them back, and the road is still his. */
+    @GameTest(template = "large_search", timeoutTicks = 5000, skyAccess = true)
+    public static void aShoreTooHighIsSaidAndTheRoadKept(GameTestHelper h) {
+        Scene s = new Scene(h);
+        for (int x = EAST + 1; x < 127; x++) for (int z = 1; z < 127; z++) for (int y = 3; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        int[] step = {0};
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            if (step[0] == 0) {
+                h.assertTrue(s.heard.stream().anyMatch(line -> line.contains("дорогу не забуду")), "Said nothing of the road: " + s.state() + s.heard);
+                CompanionActionResult dock = CompanionEvents.executeAction(s.player, "row_turn", "dock", 1);
+                h.assertTrue(dock.success(), "«Причали» refused: " + dock.message());
+                step[0] = 1;
+                h.fail("docking");
+            }
+            h.assertTrue(!s.oleg.hasActiveWorkOrder() && !s.oleg.isPassenger(), "Still docking: " + s.state());
+            CompanionActionResult on = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+            h.assertTrue(on.success() && s.oleg.hasActiveWorkOrder(), "The road is forgotten: " + on.message());
+        });
+    }
+
+    /** The player jumps out a few blocks short of the far shore: he says the road is kept, and «продолжай» takes it up. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void theRoadIsKeptWhenThePlayerJumpsOutShort(GameTestHelper h) {
+        Scene s = new Scene(h);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        int[] step = {0};
+        h.succeedWhen(() -> {
+            if (!s.asked) s.answer();
+            if (step[0] == 0) {
+                h.assertTrue(s.player.getVehicle() instanceof Boat && s.x() > EAST - 12, "Not near the far shore: " + s.state());
+                s.player.stopRiding();
+                s.put(EAST + 3, LINE);
+                s.stays = true;
+                step[0] = 1;
+                h.fail("out");
+            }
+            if (step[0] == 1) {
+                h.assertTrue(s.heard.stream().anyMatch(line -> line.contains("«продолжай»")) && !s.oleg.hasActiveWorkOrder(), "Said nothing: " + s.state() + s.heard);
+                step[0] = 2;
+                h.fail("said");
+            }
+            if (step[0] == 2) {
+                CompanionActionResult on = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
+                s.stays = false;
+                step[0] = 3;
+                h.fail("going on");
+            }
+            h.assertTrue(s.x() >= START + BLOCKS - 4 && !s.oleg.hasActiveWorkOrder(), "Not at the end of the road: " + s.state());
+        });
+    }
+
     /** A stone floor two thick, a strip of water two deep across the whole arena, he and the player on the west bank. */
     private static final class Scene {
         final GameTestHelper test;
@@ -143,6 +321,9 @@ public final class CompanionFerryTests {
         boolean asked, rowed, stays;
         private final int west, east, start, blocks;
         float look = -90;
+        /** What he has said aloud. */
+        final java.util.List<String> heard = new java.util.ArrayList<>();
+        private int line;
         private final long walk;
 
         Scene(GameTestHelper h) { this(h, START, WEST, EAST, "east", BLOCKS); }
@@ -213,6 +394,7 @@ public final class CompanionFerryTests {
         private void play() {
             player.setYRot(look);
             player.setYHeadRot(look);
+            if (oleg.autonomyLineSerial() != line) { line = oleg.autonomyLineSerial(); heard.add(oleg.autonomyLine()); }
             String status = oleg.getLastTaskResult();
             if (player.getVehicle() instanceof Boat seat) {
                 rowed |= seat.getX() - test.absolutePos(BlockPos.ZERO).getX() > west + 8;
