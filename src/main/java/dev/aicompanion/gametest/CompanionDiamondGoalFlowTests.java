@@ -5,14 +5,18 @@ import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.inventory.CompanionMenu;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -25,6 +29,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.*;
 
@@ -372,6 +377,119 @@ public final class CompanionDiamondGoalFlowTests {
             h.assertTrue(back[0] && state(h, r) == CompanionAgenda.State.COMPLETED, "Goal not completed after the player came back | " + report(h, r));
             h.assertTrue(givenToPlayer(h, r) == DIAMONDS && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
         });
+    }
+
+    /** The player does not wait for the hand-over and takes the diamonds out of his bag himself: that is the delivery, the goal is done and no other mine is dug. */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
+    public static void theDiamondsThePlayerTakesFromTheBagHimselfEndTheGoal(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS);
+        boolean[] taken = {false};
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, taken " + taken[0] + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (!taken[0] && CompanionAgenda.running(r.p().getUUID())) { taken[0] = true; inBagWindow(r, menu -> click(menu, r, 0, DIAMONDS, ClickType.QUICK_MOVE)); }
+            h.assertTrue(!c.mineSite().exists(), "He went to mine for diamonds the player already has | " + report(h, r));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0] && state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
+    /**
+     * Two of three taken from the bag on the way: the goal asks for one more, not for three, and a reload does not forget it. One put back is not with the
+     * player any more. The rest is handed over as ever, and that ends the goal.
+     */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
+    public static void aPartTakenFromTheBagIsNotMinedAgain(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS + 1);
+        inBagWindow(r, menu -> click(menu, r, 0, DIAMONDS, ClickType.QUICK_MOVE));
+        h.assertTrue(stillWanted(h, r) == 1, "With " + DIAMONDS + " taken the goal still wants " + stillWanted(h, r));
+        inBagWindow(r, menu -> {
+            click(menu, r, CompanionMenu.PLAYER_START, DIAMONDS, ClickType.PICKUP);
+            // The right button puts one of the two into his last slot, the other goes back to the player with the window.
+            menu.clicked(CompanionMenu.PLAYER_START - 1, 1, ClickType.PICKUP, r.p());
+        });
+        h.assertTrue(stillWanted(h, r) == 2 && count(c, Items.DIAMOND) == 1, "With one put back the goal wants " + stillWanted(h, r) + ", in the bag " + count(c, Items.DIAMOND));
+        // The third one, as if mined meanwhile.
+        c.getItem(c.getContainerSize() - 1).grow(1);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time | " + report(h, r)));
+        h.onEachTick(() -> h.assertTrue(!c.mineSite().exists(), "He went to mine for diamonds the player already has | " + report(h, r)));
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS + 1 && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
+    /** The two he has are thrown to the player at his word, not taken from the bag: the goal asks for one more all the same, and each diamond is counted once. */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = TIMEOUT)
+    public static void aPartGivenAtThePlayersWordIsNotMinedAgain(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS + 1);
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), r.p().getUUID(), "diamonds-by-word", () -> false);
+        var order = CompanionPlanRunner.run(List.of(new PlannedAction("give_items", 0, 64, "minecraft:diamond")), port);
+        boolean[] third = {false};
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time, order done " + order.isDone() + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(!c.mineSite().exists(), "He went to mine for diamonds the player already has | " + report(h, r));
+            if (third[0] || !order.isDone()) return;
+            third[0] = true;
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS && stillWanted(h, r) == 1, "With " + givenToPlayer(h, r) + " given at his word the goal still wants " + stillWanted(h, r));
+            // The third one, as if mined meanwhile.
+            c.setItem(c.getContainerSize() - 1, new ItemStack(Items.DIAMOND));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS + 1 && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
+    /** Two taken while he already digs for the third: the step under way counts what it dug, so the third one ends it and he digs for no more. */
+    @GameTest(template = "marathon_cave", batch = "flow_hand_over", timeoutTicks = 3000)
+    public static void whatIsTakenWhileHeDigsDoesNotLengthenTheDig(GameTestHelper h) {
+        Rig r = rig(h, false, bagWithDiamonds());
+        CompanionEntity c = r.c();
+        start(h, r, DIAMONDS + 1);
+        boolean[] taken = {false};
+        h.runAtTickTime(2995, () -> h.fail("Out of time, taken " + taken[0] + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (taken[0] || c.mineSite().opened() == 0) return;
+            taken[0] = true;
+            inBagWindow(r, menu -> click(menu, r, 0, DIAMONDS, ClickType.QUICK_MOVE));
+            // The third one, as if he had just dug it.
+            c.setItem(c.getContainerSize() - 1, new ItemStack(Items.DIAMOND));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0] && state(h, r) == CompanionAgenda.State.COMPLETED, "Goal incomplete | " + report(h, r));
+            h.assertTrue(givenToPlayer(h, r) == DIAMONDS + 1 && count(c, Items.DIAMOND) == 0, "Diamonds: player " + givenToPlayer(h, r) + ", bag " + count(c, Items.DIAMOND));
+        });
+    }
+
+    /** The player opens his bag, does this in it and closes it. */
+    private static void inBagWindow(Rig r, Consumer<CompanionMenu> what) {
+        CompanionMenu menu = new CompanionMenu(1, r.p().getInventory(), r.c());
+        what.accept(menu);
+        menu.removed(r.p());
+    }
+
+    /** A left click on the first slot from {@code from} on that holds this many diamonds. */
+    private static void click(CompanionMenu menu, Rig r, int from, int diamonds, ClickType type) {
+        for (int slot = from; slot < menu.slots.size(); slot++) {
+            ItemStack stack = menu.getSlot(slot).getItem();
+            if (stack.is(Items.DIAMOND) && stack.getCount() == diamonds) { menu.clicked(slot, 0, type, r.p()); return; }
+        }
+        throw new IllegalStateException("No " + diamonds + " diamonds in the window from slot " + from);
+    }
+
+    /** What the goal, saved and read again, asks the mine for. */
+    private static int stillWanted(GameTestHelper h, Rig r) {
+        var registries = h.getLevel().registryAccess();
+        var saved = CompanionAgendaData.get(h.getLevel().getServer()).save(new CompoundTag(), registries);
+        return CompanionAgendaData.load(saved, registries).active(r.p().getUUID()).book().milestones().getLast().count();
     }
 
     private static ItemStack[] bagWithDiamonds() {

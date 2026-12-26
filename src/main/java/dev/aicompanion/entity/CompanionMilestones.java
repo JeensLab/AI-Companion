@@ -41,14 +41,16 @@ public final class CompanionMilestones {
 
     private static final Set<Item> READY_FOOD = Set.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
             Items.COOKED_RABBIT, Items.COOKED_COD, Items.COOKED_SALMON, Items.BREAD, Items.BAKED_POTATO, Items.GOLDEN_CARROT);
-    private static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
+    static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
     /**
      * What a step of the mine starts with: below the minimum he tops up to the stock on the surface (supplies are never milestones,
      * they are used up below). Blocks to plug caves with, a bench and sticks for a pickaxe made on the spot belong to the kit.
      */
     static final int TORCHES_STOCK = 64;
-    private static final int TORCHES_MIN = 32, TORCHES_NIGHT = 8, TORCHES_WOODLESS = 16, STONE_PICKAXES_MIN = 2, STONE_PICKAXES_STOCK = 6, FOOD_MIN = 4, IRON_SWORD_INGOTS = 2;
+    private static final int TORCHES_MIN = 32, TORCHES_NIGHT = 8, TORCHES_WOODLESS = 16, STONE_PICKAXES_MIN = 2, STONE_PICKAXES_STOCK = 6, IRON_SWORD_INGOTS = 2;
     private static final int SEALS_MIN = 16, SEALS_STOCK = 32, STICKS_MIN = 8, STICKS_STOCK = 32, STICKS_PER_PICKAXE = 2;
+    /** Food for the mine ({@link CompanionFacts#foodPoints}): four pieces of {@link #READY_FOOD}, the leanest of which (bread, a baked potato) give five points. */
+    private static final int READY_FOOD_POINTS = 5, FOOD_POINTS = 4 * READY_FOOD_POINTS;
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
     private static final int SPARE_PICKAXE_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
@@ -138,7 +140,7 @@ public final class CompanionMilestones {
                 case MATERIALS -> output == effective(tier, fallback).material;
                 case FOOD -> READY_FOOD.contains(output);
                 case STOCK -> output == item;
-                case EXPEDITION -> READY_FOOD.contains(output) && facts.carried(READY_FOOD::contains) < FOOD_MIN;
+                case EXPEDITION -> READY_FOOD.contains(output) && facts.foodPoints() < FOOD_POINTS;
                 case PORTAL -> false;
                 case BOW, TRIP, PREY, EYES, DRAGON -> false;
             };
@@ -159,7 +161,7 @@ public final class CompanionMilestones {
                     yield carried != null ? List.of(equip(carried)) : List.of(obtain(wanted, 1), equip(wanted));
                 }
                 case MATERIALS -> List.of(obtain(tier.material, need(facts, fallback, all)));
-                case FOOD -> foodSteps(facts, count);
+                case FOOD -> foodSteps(facts, count - facts.carried(READY_FOOD::contains));
                 case EXPEDITION -> {
                     // Below the entrance only the sword is made up (after a death he comes back to his things down there and must not
                     // go on bare-handed); the rest of the kit waits, the way up is for a retreat or a pickaxe he cannot make there.
@@ -202,7 +204,7 @@ public final class CompanionMilestones {
                     || facts.carried(held -> new ItemStack(held).is(ItemTags.LOGS)) >= 1;
             boolean makeable = bench && facts.carried(Items.STICK) >= STICKS_PER_PICKAXE * need
                     && facts.carried(held -> new ItemStack(held).is(ItemTags.STONE_TOOL_MATERIALS)) >= PICKAXE_STONE;
-            return facts.carried(READY_FOOD::contains) >= FOOD_MIN && (need == 0 || makeable);
+            return facts.foodPoints() >= FOOD_POINTS && (need == 0 || makeable);
         }
 
         /**
@@ -210,12 +212,12 @@ public final class CompanionMilestones {
          * that is no stone one ({@link CompanionExpeditionDig#hasRockTool}).
          */
         boolean woodlessKit(CompanionFacts facts) {
-            return kind == Kind.EXPEDITION && facts.carried(READY_FOOD::contains) >= FOOD_MIN && facts.carried(Items.TORCH) >= TORCHES_WOODLESS;
+            return kind == Kind.EXPEDITION && facts.foodPoints() >= FOOD_POINTS && facts.carried(Items.TORCH) >= TORCHES_WOODLESS;
         }
 
         /** Food is what the kit lacks above the ground: a top-up that found no game waits and tries again, like a hurt goal that cannot eat. */
         public boolean foodShort(CompanionFacts facts) {
-            return !facts.inMine() && facts.carried(READY_FOOD::contains) < FOOD_MIN;
+            return !facts.inMine() && facts.foodPoints() < FOOD_POINTS;
         }
 
         /**
@@ -271,7 +273,7 @@ public final class CompanionMilestones {
             if (stockTorches) sticksLeft -= stockSticks;
             if (sticksLeft < STICKS_MIN) steps.add(obtain(Items.STICK, STICKS_STOCK));
             if (facts.carried(held -> CompanionSeal.seals(new ItemStack(held))) < SEALS_MIN) steps.add(obtain(Items.COBBLESTONE, SEALS_STOCK));
-            if (facts.carried(READY_FOOD::contains) < FOOD_MIN) steps.addAll(foodSteps(facts, FOOD_MIN));
+            if (facts.foodPoints() < FOOD_POINTS) steps.addAll(foodSteps(facts, Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS)));
             // The full stock last, and only for coal in sight: coal fetched from afar may not be found, and a failed step must not take the rest of the kit with it.
             if (stockTorches) steps.add(obtain(Items.TORCH, TORCHES_STOCK));
             steps.addAll(shieldSteps(facts, true));
@@ -334,8 +336,8 @@ public final class CompanionMilestones {
             return ingots >= 1 || facts.carried(Items.RAW_IRON) >= 1 && facts.carried(Items.FURNACE) >= 1;
         }
 
-        private static List<Step> foodSteps(CompanionFacts facts, int target) {
-            int missing = target - facts.carried(READY_FOOD::contains), raw = facts.carried(RAW_MEAT::contains);
+        private static List<Step> foodSteps(CompanionFacts facts, int missing) {
+            int raw = facts.carried(RAW_MEAT::contains);
             Step cook = new Step("smelt_items", CompanionGame.ANY_MEAT, CompanionWork.WHOLE_STOCK, "auto");
             return raw >= missing ? List.of(cook)
                     : List.of(new Step("hunt_animals", "food", Math.min(CompanionWork.MAX_GAME, missing - raw), "auto"), cook);
