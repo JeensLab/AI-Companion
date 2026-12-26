@@ -234,7 +234,7 @@ public final class CompanionAgenda {
             goal.counters.values().forEach(counter -> counter[1] = 0);
             goal.workTicks = 0; goal.deaths = 0;
         }
-        goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false; goal.dangerQuietUntil = 0;
+        goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false; goal.dangerQuietUntil = 0; goal.dangerStops = 0;
         data.setDirty();
         // The goal waits for one world (tick): «продолжаю» would not be true across two.
         return CompanionActionResult.accepted(c.level() == player.level() ? "Продолжаю: " + title + "." : "Продолжу «" + title + "», когда окажемся в одном мире.");
@@ -360,10 +360,10 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         for (UUID owner : data.owners()) {
             Goal goal = data.active(owner);
-            if (goal == null || !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.dangerStop) continue;
+            if (goal == null || !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.stoppedByDanger()) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(owner);
             CompanionEntity c = player == null ? null : CompanionEvents.getOwnedCompanion(player);
-            if (c == null || !c.isAlive()) continue;
+            if (c == null || !c.isAlive()) { goal.safeTicks = 0; continue; }
             try { if (goal.state == State.BLOCKED) CompanionAgendaDanger.watch(server, data, owner, goal, player, c); else if (goal.state != State.TOGETHER || CompanionAgendaTogether.over(server, data, owner, goal, player, c)) step(server, data, owner, goal, player, c); }
             catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Long goal tick failed: {}", error.toString()); }
         }
