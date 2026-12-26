@@ -524,10 +524,12 @@ final class CompanionRecovery {
     }
     private void dig(ServerLevel level) {
         BlockState state = level.getBlockState(digTarget);
-        // Stone with no pickaxe of his: one is made of the wood in the bag (netherrack goes in 2 s by hand, and so does what covers it: no wood
-        // and bench spent on it), then the rule takes the tool for the block.
-        if (rock(state) && CompanionTools.count(owner, ItemTags.PICKAXES) == 0 && state.getDestroySpeed(level, digTarget) > 1 && makePickaxe(level, state)) return;
-        owner.takeToolForBlock(state);
+        // Stone with no pickaxe of his, or only a diamond one: one is made of what the bag has (netherrack goes in 2 s by hand, and so
+        // does what covers it: no wood and bench spent on it), then the rule takes the tool for the block, the diamond one only with no other.
+        if (rock(state) && (CompanionTools.count(owner, ItemTags.PICKAXES) == 0 || owner.work.items.onlyDearPickaxe())
+                && state.getDestroySpeed(level, digTarget) > 1 && makePickaxe(level, state)) return;
+        // One choice of the tool, not the best one and then the spared one: that was two swaps every tick of a block.
+        if (!owner.work.items.holdSparePickaxe(state)) owner.takeToolForBlock(state);
         owner.getLookControl().setLookAt(digTarget.getX() + .5, digTarget.getY() + .5, digTarget.getZ() + .5);
         owner.workStatus(digTarget.equals(feet().below()) ? "Спускаюсь: раскапываю блок под ногами." : "Расчищаю небольшой проход, чтобы выбраться.");
         if (!breaking.tick(level, digTarget)) return;
@@ -543,7 +545,7 @@ final class CompanionRecovery {
     }
     /**
      * No pickaxe for the stone: one is made of the wood in the bag, even wood kept for the work — two logs' worth against some 7.5 s a
-     * stone by hand. A wooden one: stone may be the work's or the player's. Only when the craft will go through (a failed one would be a deed and a worried face each stone), not of the player's
+     * stone by hand. A wooden one: stone may be the work's or the player's. Beside a diamond pickaxe alone a stone one (ticket 273). Only when the craft will go through (a failed one would be a deed and a worried face each stone), not of the player's
      * things. True when a bench was set down for it: taken again first.
      */
     private boolean makePickaxe(ServerLevel level, BlockState state) {
@@ -555,13 +557,19 @@ final class CompanionRecovery {
             ItemStack stack = owner.getItem(slot);
             if ((stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS)) && owner.carriedForPlayer(stack)) return false;
         }
+        boolean stone = owner.work.items.onlyDearPickaxe();
+        String item = stone ? "minecraft:stone_pickaxe" : "minecraft:wooden_pickaxe";
         boolean benchHere = owner.hasCraftingTableNearby();
-        if (!CompanionCrafting.plan(level, owner.companionInventory, "minecraft:wooden_pickaxe", 1, benchHere).success()) return false;
+        // A stone one is only a saving: not of stone a stone order or a building counts, and not for a bench a full bag would leave
+        // down here (he has a pickaxe to get out with).
+        if (stone && (owner.work.job == CompanionWork.Job.STONE || owner.work.job == CompanionWork.Job.HOUSE
+                || owner.work.job == CompanionWork.Job.FOUNDATION || !benchHere && !owner.work.items.roomForTheBenchBack())) return false;
+        if (!CompanionCrafting.plan(level, owner.companionInventory, item, 1, benchHere).success()) return false;
         if (!benchHere && owner.placement.findPlacementPosition(level, Blocks.CRAFTING_TABLE, owner.blockPosition(), pos -> true) == null) return false;
         // Stuck down here, the bench he remembers up there is no walk: a new one is set down as for a work that cannot reach it.
         boolean newBench = owner.newBenchAllowed;
         owner.allowNewBench(true); owner.placement.benchSetDown = null;
-        boolean made = owner.craftFromBag("minecraft:wooden_pickaxe", 1).success();
+        boolean made = owner.craftFromBag(item, 1).success();
         owner.allowNewBench(newBench);
         bench = owner.placement.benchSetDown;
         if (made) CompanionTools.equip(owner, ItemTags.PICKAXES, state);

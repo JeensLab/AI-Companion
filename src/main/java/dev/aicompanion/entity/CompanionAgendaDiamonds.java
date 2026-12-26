@@ -36,7 +36,7 @@ public final class CompanionAgendaDiamonds {
     /** A step of the diamond goal is running for the player right now: what it crafts and sets down in it is the goal's own. */
     static boolean goalRuns(MinecraftServer server, UUID owner) {
         Goal goal = CompanionAgenda.goal(server, owner);
-        return goal != null && CompanionAgenda.running(owner) && (goal.playbook().equals("find_diamonds") || CompanionAgenda.mining(owner));
+        return goal != null && CompanionAgenda.running(owner);
     }
 
     /** The hand-over has begun and used up its time. */
