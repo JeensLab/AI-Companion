@@ -53,6 +53,12 @@ final class CompanionHomeTrip {
     /** Why the order was done where it was and not at home; empty when nothing got in the way. */
     String note() { return note; }
 
+    /** The note, taken: an order that words the failed walk itself must not have it said twice. */
+    String takeNote() { String taken = note; note = ""; return taken; }
+
+    /** Whether this order has got home (or set out from there). */
+    boolean atHome() { return atHome; }
+
     /** One tick of the walk under way: true while it goes on, false once it is over or there is none. */
     boolean walk() {
         if (goal == null) return false;

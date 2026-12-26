@@ -20,7 +20,11 @@ final class CompanionPlaces {
     private record Place(String dimension, BlockPos pos, String block, boolean placed) { }
     private record HomePlace(String dimension, BlockPos pos) { }
     /** Where home is, and what makes it home. */
-    record Home(BlockPos pos, String source) { }
+    record Home(BlockPos pos, String source) {
+        /** Worked out by him (a build of the player's, his own hut), not said by the player. */
+        boolean guessed() { return source.equals(PLAYER_BUILDS) || source.equals(OWN_HOUSE); }
+    }
+    private static final String PLAYER_BUILDS = "здесь строит игрок", OWN_HOUSE = "мой достроенный дом";
     private static final int HOME_FINDS = 16;
     private static final int HOME_FINDS_FROM = 24;
     private static final int HOME_FINDS_MAX = 24;
@@ -145,9 +149,9 @@ final class CompanionPlaces {
         // An entity is read on a worker thread while its chunk loads: the world's save is left to the next refresh on the tick.
         if (!level.getServer().isSameThread()) return null;
         BlockPos built = owner.getOwnerId() == null ? null : CompanionPlayerBuilds.get(level.getServer()).home(owner.getOwnerId(), level);
-        if (built != null) return new Home(built, "здесь строит игрок");
+        if (built != null) return new Home(built, PLAYER_BUILDS);
         BlockPos house = owner.work.house.finishedAnchor(level);
-        return house == null ? null : new Home(house, "мой достроенный дом");
+        return house == null ? null : new Home(house, OWN_HOUSE);
     }
     /**
      * The home the player named when it stands in another dimension, as he reads it («nether»), or "" when the home is
