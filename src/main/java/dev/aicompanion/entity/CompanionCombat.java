@@ -29,12 +29,13 @@ final class CompanionCombat {
     final CompanionFootwork footwork;
     final CompanionGuardWatch guardWatch;
     final CompanionCrit crit;
+    final CompanionDanger danger;
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     private LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -51,9 +52,11 @@ final class CompanionCombat {
             // and the target goals keep the one they chose (the far zombie that struck him first, the player's attacker) while it lives: a zombie on
             // him would strike unanswered. The player's defense lets go once he has another target; the guard's pick is not swapped, the guard
             // would pick its own again at once, every other tick.
-            if (c.combat.holdsBack(target)) {
+            // A shooter he keeps from (CompanionShooters.keptFrom) is such a target too.
+            boolean kept = c.waterBucket.shooters.keptFrom(target);
+            if (kept || c.combat.holdsBack(target)) {
                 LivingEntity held = target;
-                target = !c.combat.guardWatch.holds(target) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                target = (kept || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
                 // Held by the plug alone he drops the target: kept, it counts as a fight (no sleep, no deeds, «Сражается») until the next trip.
                 if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
@@ -62,7 +65,7 @@ final class CompanionCombat {
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -212,10 +215,19 @@ final class CompanionCombat {
         return goal != null && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER) && goal.playbook().equals("find_diamonds");
     }
 
-    /** Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard). */
-    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && unarmedOnTask(); }
+    /**
+     * Unarmed on a task he leaves a monster alone, save a creeper: that one is fought with the fists as anywhere, a blow and a run (CompanionCreeperGuard).
+     * In a danger he holds off from, a creeper is left alone like the rest (its fuse is still the guard's).
+     */
+    boolean leavesAlone(LivingEntity foe) { return !(foe instanceof net.minecraft.world.entity.monster.Creeper) && unarmedOnTask() || danger.holdsOff() && !c.archery.wouldShoot(foe); }
 
-    /** Unarmed on a task, with a monster on him: he walks away from it, the faster of the two, until it is left behind, and the work goes on from there. */
+    /**
+     * Two kinds of stepping off, both a walk away from a monster until it is left behind. Unarmed on a task, with a monster on him: the faster of
+     * the two, and the work goes on from there. In danger (CompanionDanger: the foes in sight outweigh him, he is not ordered into the fight): a foe
+     * within seven blocks (with a bow, within the blade's reach; at a job, only one set on him or the player) sets him walking, behind the player when he is near, and when there is no step
+     * left, cornered, he fights. The foes in sight are looked for within sixteen blocks every half second with a foe in sight and every second
+     * without, not every tick: this goal asks every tick but only reads the last look.
+     */
     static final class StepOffGoal extends Goal {
         private static final int GIVE_UP_TICKS = 40;
         final CompanionEntity c;
@@ -223,19 +235,23 @@ final class CompanionCombat {
         private int retryAt;
         StepOffGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE)); }
         @Override public boolean canUse() {
-            return c.tickCount >= retryAt && c.combat.unarmedOnTask() && c.level() instanceof ServerLevel level && c.combat.footwork.onHim(level);
+            if (c.tickCount < retryAt || !(c.level() instanceof ServerLevel level)) return false;
+            return c.combat.unarmedOnTask() ? c.combat.footwork.onHim(level) : c.combat.danger.retreats(false);
         }
         @Override public boolean canContinueToUse() {
-            return !cornered && c.combat.unarmedOnTask() && c.level() instanceof ServerLevel level && c.combat.footwork.near(level, CompanionFootwork.SAFE);
+            if (cornered || !(c.level() instanceof ServerLevel level)) return false;
+            return c.combat.unarmedOnTask() ? c.combat.footwork.near(level, CompanionFootwork.SAFE) : c.combat.danger.retreats(true);
         }
         @Override public boolean requiresUpdateEveryTick() { return true; }
-        @Override public void start() { cornered = false; c.combat.footwork.begin(); }
+        @Override public void start() { cornered = false; c.combat.footwork.begin(); if (!c.combat.unarmedOnTask()) c.combat.danger.backOffBegan(); }
         @Override public void tick() {
-            if (c.level() instanceof ServerLevel level && !c.combat.footwork.withdraw(level)) {
-                // Nowhere to step to: the work goes on for a while instead of this goal taking its turn every tick.
-                cornered = true;
-                retryAt = c.tickCount + GIVE_UP_TICKS;
-            }
+            if (!(c.level() instanceof ServerLevel level)) return;
+            boolean unarmed = c.combat.unarmedOnTask();
+            if (unarmed ? c.combat.footwork.withdraw(level) : c.combat.danger.fallBack(level)) return;
+            // Nowhere to step to: the work goes on for a while instead of this goal taking its turn every tick; in danger, he fights from the corner.
+            cornered = true;
+            retryAt = c.tickCount + GIVE_UP_TICKS;
+            if (!unarmed) c.combat.danger.cornered();
         }
     }
 
@@ -259,11 +275,24 @@ final class CompanionCombat {
     static final class HitBackGoal extends net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal {
         final CompanionEntity c;
         HitBackGoal(CompanionEntity c) { super(c); this.c = c; }
-        @Override public boolean canUse() { return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()); }
-        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159). */
+        /** A snow golem's stray snowball is no attack: whoever is no monster is hit back only while it goes for him or the player, as his own dog does (CompanionPetBonds). */
+        @Override public boolean canUse() {
+            return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()) && !playersComeFirst(c.getLastHurtByMob())
+                    && (c.getLastHurtByMob() instanceof net.minecraft.world.entity.monster.Enemy || c.combat.provokes(c.getLastHurtByMob()));
+        }
+        /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe)) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
+        }
+        /**
+         * A shooter he keeps from stays his target, to be met when it comes within reach, till another strikes the player: this goal would
+         * hold the target flag against the player's defence.
+         */
+        private boolean playersComeFirst(LivingEntity foe) {
+            var player = c.getOwnerPlayer();
+            return player != null && player.getLastHurtByMob() != null && player.getLastHurtByMob() != foe && player.tickCount - player.getLastHurtByMobTimestamp() < 100
+                    && c.waterBucket.shooters.keptFrom(foe);
         }
     }
 
@@ -279,7 +308,7 @@ final class CompanionCombat {
             if (player == null || c.inventoryViewers != 0) return false;
             timestamp = player.getLastHurtByMobTimestamp();
             attacker = player.getLastHurtByMob();
-            return timestamp != handledTimestamp && player.tickCount - timestamp < 100 && !c.combat.leavesAlone(attacker)
+            return timestamp != handledTimestamp && player.tickCount - timestamp < 100 && !c.combat.leavesAlone(attacker) && !c.waterBucket.shooters.keptFrom(attacker)
                     && hostile(attacker) && c.combat.fairTarget(attacker, true) && c.distanceToSqr(attacker) <= 18 * 18 && c.hasLineOfSight(attacker);
         }
         @Override public void start() {
@@ -289,7 +318,7 @@ final class CompanionCombat {
         @Override public boolean canContinueToUse() {
             var player = c.getOwnerPlayer();
             return player != null && attacker != null && attacker.isAlive() && c.getTarget() == attacker
-                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker);
+                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker) && !c.combat.kept(attacker) && !c.waterBucket.shooters.keptFrom(attacker);
         }
         @Override public void stop() { if (c.getTarget() == attacker) c.setTarget(null); attacker = null; c.combat.defended = null; }
     }
@@ -313,8 +342,20 @@ final class CompanionCombat {
         if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) return false;
         // Nobody but a player hurts the dragon (EnderDragon.hurt): a blade of his is spent for nothing. His arrows and its crystals are CompanionEndCrystals.
         if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) return false;
-        if (wakesLava(entity)) return false;
+        if (wakesLava(entity) || kept(entity)) return false;
         return !neutral(entity) || provoked;
+    }
+
+    /**
+     * Somebody's monster: a zombie villager being cured, or held in a boat or a cart for it, and one with a name tag. In its cell it is after the
+     * player all the same, so a target is no attack: only a named one that has struck him or the player is answered.
+     */
+    boolean kept(LivingEntity entity) {
+        if (entity instanceof net.minecraft.world.entity.monster.ZombieVillager villager && (villager.isConverting() || villager.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS)
+                || villager.getVehicle() instanceof net.minecraft.world.entity.vehicle.VehicleEntity)) return true;
+        if (!entity.hasCustomName() || entity == c.getLastHurtByMob()) return false;
+        ServerPlayer player = c.getOwnerPlayer();
+        return player == null || entity != player.getLastHurtByMob();
     }
 
     /** Endermen, (zombified) piglins and spiders: fought, and named as a foe (CompanionFoeSight), only once they attack. */
@@ -325,10 +366,10 @@ final class CompanionCombat {
 
     /**
      * An enderman or a zombified piglin angry at nobody and set on neither him nor the owner: no danger to put his deed off for, as he
-     * would not fight it either (PEACE). A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
+     * would not fight it either (PEACE); nor is somebody's monster. A piglin, a brute and a spider stay a danger: they turn on the player as soon as they see him.
      */
     boolean calm(LivingEntity entity) {
-        return (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
+        return kept(entity) || (entity instanceof net.minecraft.world.entity.monster.EnderMan || entity instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)
                 && ((net.minecraft.world.entity.NeutralMob) entity).getPersistentAngerTarget() == null && !provokes(entity);
     }
 

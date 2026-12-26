@@ -80,11 +80,14 @@ public final class CompanionEndPortal {
 
     String jobName() { return "очи в портал Края"; }
 
-    /** An End portal's block near him: «зайди в портал» is answered about the End then (CompanionPortals). */
-    static boolean openNear(ServerLevel level, BlockPos from, int radius) {
-        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-radius, -radius, -radius), from.offset(radius, radius, radius)))
-            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL)) return true;
-        return false;
+    /** The End portal's block nearest to the place, or null: where «зайди в портал» sends him then (CompanionPortals). */
+    static BlockPos openNear(ServerLevel level, BlockPos from, int radius) {
+        return BlockPos.findClosestMatch(from, radius, radius, pos -> level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL)).orElse(null);
+    }
+
+    /** A lit portal of the Nether or an open one of the End this near the player (the client asks): a bare «заходи первым» is then about it. */
+    public static boolean portalNear(net.minecraft.world.level.Level level, BlockPos from) {
+        return BlockPos.findClosestMatch(from, 6, 4, pos -> level.getBlockState(pos).is(net.minecraft.tags.BlockTags.PORTALS)).isPresent();
     }
 
     /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */

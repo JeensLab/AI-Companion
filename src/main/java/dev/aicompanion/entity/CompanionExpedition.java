@@ -235,7 +235,7 @@ final class CompanionExpedition {
         String danger = stage == Stage.CLIMB || stage == Stage.RETREAT || stage == Stage.LOCATE && !(w.mine.exists() && fight.hounded(level)) ? null : hazard.now();
         if (danger != null) { startRetreat(level, danger); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
-        if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir)) return;
+        if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir, List.of())) return;
         if (plan == null) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
             if (climbForLight()) {
@@ -263,7 +263,7 @@ final class CompanionExpedition {
     /** Stone from the walls where he stands, for the plugs of a cave: true while it is being cut. */
     private boolean cutStone() {
         Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir;
-        return stand != null && along != null && stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along);
+        return stand != null && along != null && stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
     }
 
     /** The rest of the step is the climb and the rest at the entrance: the step's time and the order's deadline grow to hold them. */
@@ -310,8 +310,8 @@ final class CompanionExpedition {
     private int gained() { return w.items.countCarried(Items.DIAMOND) - startDiamonds; }
 
     private void locate(ServerLevel level) {
-        if (level.dimension() != Level.OVERWORLD) { end(Ending.BLOCKED, "Шахту копаю только в Верхнем мире."); return; }
         CompanionMineSite mine = w.mine;
+        if (level.dimension() != Level.OVERWORLD || mine.exists() && !mine.buried() && CompanionShaftPlan.noDepth(level, mine.entrance())) { end(Ending.BLOCKED, level.dimension() != Level.OVERWORLD ? "Шахту копаю только в Верхнем мире." : CompanionShaftPlan.NO_DEPTH); return; }
         BlockPos here = owner.blockPosition();
         joining = joinedBelow = false;
         // Nothing to dig with and nothing to make a pickaxe of: the walk down his stairs would end at their foot with the climb back.
@@ -348,7 +348,7 @@ final class CompanionExpedition {
         for (int up = POOL_RISE; entrance == null && owner.isInWater() && up <= MAX_POOL_RISE; up += POOL_RISE) entrance = CompanionShaftPlan.chooseEntrance(level, here.above(up), NEAR_RADIUS);
         // No spot for a new entrance here (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
         if (entrance == null && mine.exists()) { stage = Stage.CHECK_NEAR; return; }
-        if (entrance == null) { end(Ending.BLOCKED, "Рядом нет места для входа в шахту: нужна твёрдая земля без построек и воды."); return; }
+        if (entrance == null || CompanionShaftPlan.noDepth(level, entrance.feet())) { end(Ending.BLOCKED, entrance == null ? "Рядом нет места для входа в шахту: нужна твёрдая земля без построек и воды." : CompanionShaftPlan.NO_DEPTH); return; }
         mine.start(entrance.feet(), entrance.direction());
         route = List.of(entrance.feet());
         routeIndex = -1;
