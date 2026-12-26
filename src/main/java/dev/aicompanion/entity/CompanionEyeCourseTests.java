@@ -178,12 +178,43 @@ public final class CompanionEyeCourseTests {
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
+        boolean[] said = {false};
+        h.onEachTick(() -> said[0] |= c.autonomyLine().contains("Моё око упало"));
         h.succeedWhen(() -> {
             CompanionActionResult result = c.workResult(id);
             h.assertTrue(result != null && !c.isWorking(), "Still walking: " + c.getLastTaskResult());
             var lying = h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, c.getBoundingBox().inflate(40), item -> item.getItem().is(Items.ENDER_EYE));
             h.assertTrue(lying.stream().noneMatch(item -> item.getPersistentData().contains("aicompanion:harvester")), "The eye on the leaves was claimed for his pickup");
+            h.assertTrue(lying.isEmpty() || said[0], "Said nothing about his eye up on the leaves");
             h.assertTrue(!result.success() && result.message().contains(lying.isEmpty() ? "разбилось" : "подобрать не смог") && result.message().contains("восток"), result.message());
+        });
+    }
+
+    /** «Стой» on the way after two throws, then «продолжай»: the walk goes on to the place, and no eye is spent on finding it anew. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void stoppedOnTheWayHeGoesOnWithoutThrowingAnew(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        // One place whereever it is asked from, as in the game; on this companion, the finder is shared by the scenes running at once.
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + FAR, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long[] id = {c.activeWorkId()};
+        int[] left = {-1};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX(), c.getY(), c.getZ());
+            if (left[0] >= 0 || c.getX() - h.absolutePos(BlockPos.ZERO).getX() < START_X + 60) return;
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            left[0] = c.work.items.countCarried(Items.ENDER_EYE);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(again.success(), "«Продолжай»: " + again.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(left[0] >= 0, "Not stopped yet");
+            CompanionActionResult result = c.workResult(id[0]);
+            h.assertTrue(result != null && !c.isWorking() && result.success(), "Still walking: " + c.getLastTaskResult());
+            h.assertTrue(c.work.items.countCarried(Items.ENDER_EYE) >= left[0] - 1, "More than the one eye over the place was spent after «продолжай»: " + left[0] + " -> " + c.work.items.countCarried(Items.ENDER_EYE));
         });
     }
 

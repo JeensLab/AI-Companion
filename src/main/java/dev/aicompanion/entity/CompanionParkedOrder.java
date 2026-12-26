@@ -1,10 +1,12 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 
 /**
@@ -14,15 +16,18 @@ import net.minecraft.nbt.CompoundTag;
  * <p>The same order in a plan of several steps puts the rest of the plan aside instead (deferred plan): it waits for «продолжай», with the
  * dig it was in, and is not kept in the save. It goes as the dig does: a stop, a cancel, another work order, another world.
  * The orders that only waited in the queue behind the dig or the plan wait for «продолжай» the same way.
+ * <p>A dig asked for the player («наруби мне дров», a plan of the dig and its hand-over) is put aside as a dig of one step, the hand-over with it.
  */
 final class CompanionParkedOrder {
     /**
      * {@code picked}: the pickup counter of the action when the rest was counted; what he picks up after that is no longer left to dig.
      * {@code mined}, {@code dropsBefore}: of an order for all the ore, the blocks mined before the park and the drops carried at its start.
+     * {@code give}: the hand-over that follows the dig, null when it is his own; with nothing left to dig only it is owed.
      */
-    record Parked(String action, String item, int remaining, String location, String dimension, int picked, int mined, int dropsBefore) {
+    record Parked(String action, String item, int remaining, String location, String dimension, int picked, int mined, int dropsBefore, PlannedAction give) {
         /** An order for all the ore stays one: no number is left of it. */
         boolean all() { return remaining == PlannedAction.ALL_CARRIED; }
+        Parked withGive(PlannedAction owed) { return new Parked(action, item, remaining, location, dimension, picked, mined, dropsBefore, owed); }
     }
 
     /** The rest of an order for all that has nothing left to dig: its plan drops the step. */
@@ -38,6 +43,8 @@ final class CompanionParkedOrder {
     private Parked parked;
     /** The work this order was resumed as, whose end he tells; 0 when none. */
     private long resumedTask;
+    /** The hand-over that follows {@link #resumedTask}; {@link #giving}: the one that task is. Put aside, either stays owed. */
+    private PlannedAction owed, giving;
     /** Game time of the park; a loaded park has none to wait for. */
     private long parkedAt;
     /** The dig was put aside with a plan: it waits for «продолжай» and gives the plan's first step its count. */
@@ -71,12 +78,15 @@ final class CompanionParkedOrder {
         // A dig of the errand's world is not put aside: what is left of it belongs to a world he is about to leave (a stop ends it).
         if (!enabled || !work.isActive() || owner.errand.away() || owner.goals.ownsWork(owner.activeWorkId()) || owner.autonomy.running()) return false;
         Parked rest = restOf(work, forPlan);
+        PlannedAction give = resumedTask != owner.activeWorkId() ? null : owed != null ? owed : giving;
+        if (give != null) rest = rest == null ? handOnly(give) : rest.withGive(give);
         if (rest == null) return false;
         String line = "Отложил " + work.jobName() + " — вернусь после.";
         // Set before the cancel: it keeps a result that is already there, and the task of the job reads this one.
         work.results.record(work.taskId, CompanionActionResult.cancelled(line));
         owner.noteDeed(line, false);
         parked = rest;
+        owed = giving = null;
         this.forPlan = forPlan;
         waits = false;
         parkedAt = owner.level().getGameTime();
@@ -92,29 +102,38 @@ final class CompanionParkedOrder {
         return switch (work.job) {
             // A broken block is not resumed after a reload: the player asks again for the block he means.
             case BREAK, FOUNDATION -> null;
-            case STONE -> rest("gather_stone", "", work.wantedStone - (owner.collectedStone() - work.stoneCollectedBefore), location);
+            case STONE -> rest("gather_stone", "", work.wantedStone - (owner.collectedStone() - work.stoneCollectedBefore), location, forPlan);
             case ORE -> {
                 // While iron is got for its pickaxe the order's own ore and numbers wait in goalOre.
                 boolean iron = work.goalOre != null;
                 // Not requestedItem: it holds the pickaxe once one was made for the order.
                 String item = "minecraft:" + (iron ? work.goalOre : work.ore).key() + "_ore";
                 int wanted = iron ? work.goalOreWanted : work.oreWanted, mined = iron ? work.goalOreMined : work.oreMined;
-                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location);
+                if (wanted != CompanionOreMining.ALL) yield rest("mine_ore", item, wanted - mined, location, forPlan);
                 // All of it mined, the bag full or the end decided: only the way up and the bench are left. Alone the order ends as it
                 // would; in a plan its step goes.
                 boolean over = work.phase == CompanionWork.Phase.PACK || !iron && work.oreDone;
                 yield over && !forPlan ? null : new Parked("mine_ore", item, over ? DONE : PlannedAction.ALL_CARRIED, location, dimension(),
-                        owner.planProgress("mine_ore"), mined, iron ? work.goalOreDropsBefore : work.oreDropsBefore);
+                        owner.planProgress("mine_ore"), mined, iron ? work.goalOreDropsBefore : work.oreDropsBefore, null);
             }
-            case WOOD -> rest("gather_wood", work.requestedItem, digging ? owner.logsRemaining : 0, location);
+            // While soil for a support is dug the logs still wanted wait aside.
+            case WOOD -> rest("gather_wood", work.requestedItem, owner.supportSoilTask ? owner.savedWoodRemaining : digging ? owner.logsRemaining : 0,
+                    location, forPlan && digging);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
-                    digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location);
+                    digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location, forPlan && digging);
             case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, SLEEP -> null;
         };
     }
 
-    private Parked rest(String action, String item, int remaining, String location) {
-        return remaining < 1 ? null : new Parked(action, item, Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action), 0, 0);
+    /** {@code done}: with nothing left the dig is still put aside, so that its plan drops the step and the hand-over stays. */
+    private Parked rest(String action, String item, int remaining, String location, boolean done) {
+        if (remaining < 1 && !done) return null;
+        return new Parked(action, item, remaining < 1 ? DONE : Math.min(remaining, MAX_REMAINING), location, dimension(), owner.planProgress(action), 0, 0, null);
+    }
+
+    /** Nothing left to dig, the hand-over still owed. */
+    private Parked handOnly(PlannedAction give) {
+        return new Parked("give_items", give.item(), DONE, "near_player", dimension(), -1, 0, 0, give);
     }
 
     /**
@@ -177,6 +196,12 @@ final class CompanionParkedOrder {
         return result;
     }
 
+    /** «Продолжай»: the rest put aside, or else the walk he led that was broken off. */
+    CompanionActionResult resumeOrWalk() {
+        CompanionActionResult rest = resume();
+        return rest != null ? rest : owner.work.course.memory.resume();
+    }
+
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
     private CompanionActionResult takeUp() {
         if (parked == null) return collectOrphan(true, "");
@@ -185,6 +210,12 @@ final class CompanionParkedOrder {
         parked = null;
         int left = leftOf(rest);
         if (left < 1 && !rest.all()) {
+            if (rest.give() != null) {
+                CompanionActionResult given = handOver(rest.give());
+                if (given == null) given = CompanionActionResult.ok(PlannedAction.noneLeft(CompanionWork.itemName(rest.give().item())));
+                owner.autonomySay(given.success() ? "Несу тебе, что добыл." : given.message(), false);
+                return given;
+            }
             String line = "Отложенную " + name(rest, false) + " уже не нужно: остаток подобрал по дороге.";
             owner.autonomySay(line, false);
             return CompanionActionResult.ok(line);
@@ -194,9 +225,12 @@ final class CompanionParkedOrder {
         if (!result.success()) {
             carried = null;
             owner.autonomySay(result.message(), false);
+            if (rest.give() != null) handOver(rest.give()); // what is dug already is still the player's
             return result;
         }
         resumedTask = owner.activeWorkId();
+        owed = rest.give();
+        giving = null;
         String line = "Возвращаюсь к " + name(rest, true) + (rest.all() ? "." : ", осталось " + left + ".");
         owner.autonomySay(line, false);
         return CompanionActionResult.accepted(line);
@@ -214,17 +248,35 @@ final class CompanionParkedOrder {
         CompanionActionResult result = owner.startWork("collect_smelt", String.valueOf(batch), 1);
         if (!result.success()) return result;
         String line = "Схожу заберу из печи то, что там плавилось.";
-        if (tell) { resumedTask = owner.activeWorkId(); owner.autonomySay(line, false); }
+        if (tell) { resumedTask = owner.activeWorkId(); owed = giving = null; owner.autonomySay(line, false); }
         return CompanionActionResult.accepted(line);
     }
 
     private void tellEnd() {
+        // On a column there is no result yet and no new order starts: the end and its hand-over wait for him to be down.
+        if (owner.temporaryPillar.isActive() || owner.temporaryPillar.isRecovering()) return;
         CompanionActionResult result = owner.work.taskResult(resumedTask);
+        PlannedAction give = owed;
         resumedTask = 0;
-        if (result != null && result.status() != CompanionActionResult.Status.CANCELLED) owner.autonomySay(result.message(), false);
+        owed = giving = null;
+        if (result == null || result.status() == CompanionActionResult.Status.CANCELLED) return;
+        // The hand-over follows, also of less than was asked: then he says why it is short. The hand-over's own end he tells too.
+        CompanionActionResult given = give == null ? null : handOver(give);
+        if (given == null || !result.success()) owner.autonomySay(result.message(), false);
+        if (given != null && !given.success()) owner.autonomySay(given.message(), false);
     }
 
-    void drop() { parked = carried = null; plan = null; epoch++; }
+    /** The hand-over owed, counted as the plan counts it ({@link PlannedAction#JUST_MADE}): what came since the order. Null: nothing did. */
+    private CompanionActionResult handOver(PlannedAction give) {
+        int count = give.count() >= PlannedAction.JUST_MADE ? give.count()
+                : owner.leftForPlayer(give.item(), owner.carriedCount(give.item()) - (PlannedAction.JUST_MADE - 1 - give.count()));
+        if (give.count() < PlannedAction.JUST_MADE && count <= 0) return null;
+        CompanionActionResult result = owner.startWork("give_items", give.item(), count);
+        if (result.success()) { resumedTask = owner.activeWorkId(); giving = give; owed = null; }
+        return result;
+    }
+
+    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; }
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }
@@ -260,6 +312,16 @@ final class CompanionParkedOrder {
     private void digFirst(List<PlannedAction> steps) {
         boolean digging = resumedTask != 0 && resumedTask == owner.activeWorkId() && park(true);
         if (!digging && (parked == null || forPlan)) return;
+        if (parked.give() != null) { // with its hand-over, after what is left of the dig
+            int left = leftOf(parked);
+            steps.addFirst(parked.give());
+            if (left > 0 || parked.all()) {
+                steps.addFirst(new PlannedAction(parked.action(), 0, left, parked.item(), "auto", parked.location()));
+                carried = parked.all() ? parked : null;
+            }
+            parked = null;
+            return;
+        }
         forPlan = true;
         steps.addFirst(digStep());
     }
@@ -274,7 +336,7 @@ final class CompanionParkedOrder {
      */
     void deferPlan(List<PlannedAction> rest, long token) {
         if (rest.isEmpty()) carried = null; // a resumed plan that is over: a part its ore step never took is nobody's
-        if (!enabled || token != epoch || rest.isEmpty()) return;
+        if (!enabled || token != epoch || rest.isEmpty() || keptWithGift(rest)) return;
         String raw = rest.size() == 1 ? everythingOf(rest.getFirst()) : null;
         if (raw != null && owner.batches().chainOf(raw) != null) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
@@ -286,6 +348,37 @@ final class CompanionParkedOrder {
         plan = List.copyOf(kept);
         planDimension = dimension();
         announceAt = owner.level().getGameTime() + 20;
+    }
+
+    /**
+     * A dig for the player cut short, or only its hand-over left: it comes back by itself and is saved as a dig of one step is, instead of
+     * waiting for «продолжай» as the rest of a plan does. A longer plan is left as it is.
+     */
+    private boolean keptWithGift(List<PlannedAction> rest) {
+        PlannedAction give = rest.getLast();
+        if (rest.size() > 2 || !"give_items".equals(give.type())) return false;
+        if (rest.size() == 1) {
+            // Under way the step holds the number already («отдать 6»): the same hand-over.
+            if (parked != null || !"auto".equals(give.slot()) || !dug(give.item())) return false; // another dig put aside keeps its place
+            parked = handOnly(give);
+            waits = false;
+            parkedAt = owner.level().getGameTime();
+        } else {
+            PlannedAction dig = rest.getFirst();
+            PlannedAction its = ACTIONS.contains(dig.type()) ? CompanionWorkCommands.gift(dig.type(), dig.item()) : null;
+            if (its == null || !its.item().equals(give.item()) || parked == null || !parked.action().equals(dig.type())) return false;
+            parked = parked.withGive(give);
+        }
+        forPlan = false;
+        owner.autonomySay("Отложил " + name(parked, false) + " — вернусь после.", false);
+        return true;
+    }
+
+    /** Whether a dig brings this item: what «наруби мне», «накопай мне», «добудь мне» hand over. */
+    private static boolean dug(String item) {
+        CompanionGround ground = CompanionGround.of(item);
+        return "logs".equals(item) || "stone".equals(item) || ground != null && ground.isLoose()
+                || java.util.Arrays.stream(CompanionOre.Kind.values()).anyMatch(kind -> BuiltInRegistries.ITEM.getKey(kind.drop).toString().equals(item));
     }
 
     /**
@@ -346,8 +439,12 @@ final class CompanionParkedOrder {
         if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || action.equals("give_items")
                 || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
         epoch++;
+        owed = giving = null;
         List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);
-        if (parked != null && (plan == null || !forPlan)) gone.addFirst(digStep());
+        if (parked != null && (plan == null || !forPlan)) {
+            if (parked.give() != null) gone.addFirst(parked.give());
+            if (parked.give() == null || leftOf(parked) > 0 || parked.all()) gone.addFirst(digStep());
+        }
         plan = null;
         parked = null;
         if (!gone.isEmpty()) owner.autonomySay("Отложенное отменяю: " + CompanionDialogue.describeAll(gone) + ".", false);
@@ -385,6 +482,7 @@ final class CompanionParkedOrder {
     private static String name(Parked rest, boolean toward) {
         String dig = toward ? "добыче " : "добычу ";
         return switch (rest.action()) {
+            case "give_items" -> toward ? "выдаче" : "выдачу";
             case "gather_stone" -> dig + "камня";
             case "gather_wood" -> toward ? "рубке дерева" : "рубку дерева";
             case "mine_ore" -> dig + "руды «" + CompanionOre.Kind.of(rest.item()).oreName + "»";
@@ -397,7 +495,14 @@ final class CompanionParkedOrder {
         // A dig put aside with a plan goes with the plan, which is not saved: after a reload it must not come back on its own.
         if (parked == null || forPlan) return;
         int left = Math.min(leftOf(parked), MAX_REMAINING);
-        if (left < 1 && !parked.all()) return;
+        if (left < 1 && !parked.all()) {
+            if (parked.give() == null) return;
+            left = DONE;
+        }
+        if (parked.give() != null) {
+            tag.putString("ParkedGiveItem", parked.give().item());
+            tag.putInt("ParkedGiveCount", parked.give().count());
+        }
         tag.putString("ParkedAction", parked.action());
         tag.putBoolean("ParkedWaits", waits);
         tag.putString("ParkedItem", parked.item());
@@ -415,17 +520,21 @@ final class CompanionParkedOrder {
         enabled = !tag.contains("UrgentOrder") || tag.getBoolean("UrgentOrder");
         parked = carried = null;
         resumedTask = 0;
+        owed = giving = null;
         waits = tag.getBoolean("ParkedWaits");
         String action = tag.getString("ParkedAction");
         int count = tag.getInt("ParkedCount");
         String item = tag.getString("ParkedItem");
         boolean all = count == PlannedAction.ALL_CARRIED && tag.contains("ParkedCount") && action.equals("mine_ore");
-        boolean known = ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING)
+        PlannedAction give = tag.contains("ParkedGiveItem")
+                ? new PlannedAction("give_items", 0, tag.getInt("ParkedGiveCount"), tag.getString("ParkedGiveItem")) : null;
+        boolean handOnly = give != null && count == DONE && (ACTIONS.contains(action) || action.equals("give_items"));
+        boolean known = (handOnly || ACTIONS.contains(action) && (all || count >= 1 && count <= MAX_REMAINING))
                 && (!action.equals("mine_ore") || CompanionOre.Kind.of(item) != null);
         // A save from before the dimension was kept is taken as made here.
         String dimension = tag.contains("ParkedDimension") ? tag.getString("ParkedDimension") : dimension();
         if (known) parked = new Parked(action, item, count, tag.getString("ParkedLocation"), dimension, owner.planProgress(action),
-                tag.getInt("ParkedMined"), tag.getInt("ParkedDropsBefore"));
+                tag.getInt("ParkedMined"), tag.getInt("ParkedDropsBefore"), give);
         parkedAt = owner.level().getGameTime() - PARK_GRACE_TICKS;
     }
 }
