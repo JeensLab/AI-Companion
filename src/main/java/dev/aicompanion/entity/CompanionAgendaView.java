@@ -85,6 +85,8 @@ public final class CompanionAgendaView {
             if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
             if (!together.isEmpty()) text.append(" Вместе с тобой: ").append(String.join(", ", together)).append('.');
         }
+        String aside = goal.state.outstanding() && goal.state != State.BLOCKED ? CompanionAgendaDetour.listed(goal, OBSTACLE_LIMIT) : "";
+        if (!aside.isEmpty()) text.append(" Отложил — ").append(aside);
         if (deferred != null) text.append(" Отложена цель «").append(deferred.book().title()).append("».");
         return text.toString();
     }
@@ -123,7 +125,8 @@ public final class CompanionAgendaView {
                     : milestone.supported() ? Mark.LATER : Mark.TOGETHER;
             lines.add(new Line(milestone.label(goal.fallback), mark));
         }
-        String obstacle = hindered && !stage.isEmpty() ? goal.reason.strip() : "";
+        String aside = CompanionAgendaDetour.listed(goal, OBSTACLE_LIMIT - "отложено: ".length());
+        String obstacle = hindered && !stage.isEmpty() ? goal.reason.strip() : aside.isEmpty() ? "" : "отложено: " + aside;
         // The reason is the tail of a mechanics report: kept short, it goes into every prompt and into synced entity data.
         if (obstacle.length() > OBSTACLE_LIMIT) obstacle = obstacle.substring(0, OBSTACLE_LIMIT - 1) + "…";
         return new View(goal.id, goal.book().title(), goal.state, deferredOnly, now(goal.state, deferredOnly, stage),

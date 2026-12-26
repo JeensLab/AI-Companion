@@ -121,10 +121,13 @@ final class CompanionAgendaMine {
         boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
         if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
             // The label is said by the detour itself.
-            if (!CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? goal.reason : why))
+            // A mine that gave up for good with him still down there stops the goal: he is stuck, and that is said at once.
+            if (milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal() && CompanionFacts.of(c).belowMine()
+                    || !CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? goal.reason : why))
                 CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }
+        CompanionAgendaDetour.fellBack(goal);
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
         // The trips spent on diamonds are not counted against the iron.

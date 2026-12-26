@@ -9,12 +9,16 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * A stage that did not come off without the player (no gravel, no water, no animals) does not stop the goal: it is put aside, said once, and
@@ -24,12 +28,15 @@ import java.util.UUID;
 final class CompanionAgendaDetour {
     /** The whole line that names what is lacking stays this short. */
     private static final int REASON_LIMIT = 200;
+    private static final Pattern COUNTS = Pattern.compile("^(Добыл|Никого не добыл|Алмазов в сумке|Железа в сумке|Ноги на высоте|Тоннел)");
 
     /** One stage put aside: why, what the bag held of what it takes, and whether it is being tried again or was. */
     static final class Aside {
         String why = "";
         final Map<Item, Integer> had = new HashMap<>();
         boolean retrying, retried;
+        /** Put aside because trips to the mine brought no iron: its one try does not set out on them again. */
+        boolean iron;
     }
 
     private CompanionAgendaDetour() { }
@@ -53,10 +60,15 @@ final class CompanionAgendaDetour {
         Set<String> held = new HashSet<>();
         if (goal.aside.isEmpty()) return held;
         List<Milestone> all = goal.book().milestones();
+        // The stages of the common road wait for everything made at home: the two of them do not set out without the food or the armour.
+        boolean homeHeld = false;
         for (Milestone stage : all) {
             if (stage.satisfied(facts, goal.fallback, all)) continue;
             Aside aside = goal.aside.get(stage.key());
-            if (aside != null && !aside.retrying || needs(stage, facts, goal.fallback).stream().anyMatch(held::contains)) held.add(stage.key());
+            if (aside != null && !aside.retrying || homeHeld && !stage.supported() || needs(stage, facts, goal.fallback).stream().anyMatch(held::contains)) {
+                held.add(stage.key());
+                homeHeld |= stage.supported() && !CompanionAgendaTogether.passes(goal, stage, facts);
+            }
         }
         return held;
     }
@@ -75,12 +87,23 @@ final class CompanionAgendaDetour {
             case STOCK -> stage.item() == Items.FLINT_AND_STEEL ? List.of(Items.FLINT, Items.GRAVEL, Items.IRON_INGOT, Items.RAW_IRON)
                     : stage.item() == Items.WATER_BUCKET ? List.of(Items.WATER_BUCKET, Items.BUCKET, Items.IRON_INGOT, Items.RAW_IRON)
                     : stage.item() == Items.OBSIDIAN ? List.of(Items.OBSIDIAN, Items.LAVA_BUCKET) : List.of(stage.item());
-            case FOOD -> List.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT, Items.BREAD, Items.COOKED_BEEF, Items.COOKED_PORKCHOP);
+            case FOOD -> food();
             case EXPEDITION -> List.of(Items.DIAMOND, Items.IRON_PICKAXE);
             case PORTAL -> List.of(Items.OBSIDIAN, Items.FLINT_AND_STEEL);
             case BOW -> List.of(Items.BOW, Items.ARROW, Items.STRING, Items.FEATHER, Items.FLINT);
             case TRIP, PREY, EYES, DRAGON -> List.of();
         };
+    }
+
+    private static List<Item> food() {
+        List<Item> food = new ArrayList<>(CompanionMilestones.READY_FOOD);
+        food.addAll(CompanionMilestones.RAW_MEAT);
+        return food;
+    }
+
+    /** The diamond gear is made of iron from here on: what was put aside for want of diamonds is another thing now. */
+    static void fellBack(Goal goal) {
+        goal.aside.keySet().removeIf(key -> goal.book().milestone(key).tier() == Tier.DIAMOND);
     }
 
     /**
@@ -112,10 +135,10 @@ final class CompanionAgendaDetour {
         return true;
     }
 
-    /** The one try of a stage put aside: it does not set out on a new round of trips for iron. */
-    static boolean retrying(Goal goal, Milestone stage) {
+    /** The one try of a stage put aside for want of iron does not set out on a new round of trips for it. */
+    static boolean noIronTrip(Goal goal, Milestone stage) {
         Aside aside = goal.aside.get(stage.key());
-        return aside != null && aside.retrying;
+        return aside != null && aside.retrying && aside.iron;
     }
 
     /** Back for one try: the next failure with nothing moved puts it aside again. */
@@ -126,24 +149,35 @@ final class CompanionAgendaDetour {
     }
 
     private static String lacking(Goal goal) {
-        String head = "без тебя не выходит. ";
-        int room = (REASON_LIMIT - head.length()) / Math.max(1, goal.aside.size()) - 2;
-        List<String> parts = new ArrayList<>();
-        for (Milestone stage : goal.book().milestones()) {
-            Aside aside = goal.aside.get(stage.key());
-            if (aside == null) continue;
-            String part = stage.label(goal.fallback) + " — " + first(aside.why);
-            parts.add(part.length() <= room ? part : part.substring(0, Math.max(1, room - 1)).stripTrailing() + "…");
-        }
-        String said = head + String.join("; ", parts);
-        if (said.length() > REASON_LIMIT) return said.substring(0, REASON_LIMIT - 1) + "…";
-        return said.endsWith(".") || said.endsWith("…") ? said : said + ".";
+        String head = "без тебя не выходит: ";
+        return head + listed(goal, REASON_LIMIT - head.length());
     }
 
-    /** The first sentence: what is lacking, without the words about asking again. */
-    private static String first(String why) {
-        int end = why.indexOf(". ");
-        String sentence = end < 0 ? why : why.substring(0, end);
+    /** What is put aside and why, stages of one reason together, no longer than {@code limit}; empty when nothing is. */
+    static String listed(Goal goal, int limit) {
+        Map<String, Set<String>> reasons = new LinkedHashMap<>();
+        for (Milestone stage : goal.book().milestones()) {
+            Aside aside = goal.aside.get(stage.key());
+            if (aside != null) reasons.computeIfAbsent(first(aside.why), unused -> new LinkedHashSet<>()).add(name(goal, stage, aside));
+        }
+        if (reasons.isEmpty()) return "";
+        int room = limit / reasons.size() - 2;
+        List<String> parts = new ArrayList<>();
+        reasons.forEach((why, names) -> parts.add(cut(String.join(", ", names) + " — " + why, room)));
+        String said = cut(String.join("; ", parts), limit - 1);
+        return said.endsWith("…") ? said : said + ".";
+    }
+
+    private static String name(Goal goal, Milestone stage, Aside aside) { return aside.iron ? "железо" : stage.label(goal.fallback); }
+
+    private static String cut(String text, int room) {
+        return text.length() <= room ? text : text.substring(0, Math.max(1, room - 1)).stripTrailing() + "…";
+    }
+
+    /** The first sentence that says what is lacking: a mechanics report opens with its counts, and ends with words about asking again. */
+    static String first(String why) {
+        String[] sentences = why.replaceFirst("^Выпало \\d+ из \\d+ [^:]*: ", "").split("(?<=\\.) ");
+        String sentence = Arrays.stream(sentences).filter(part -> !COUNTS.matcher(part).find()).findFirst().orElse(sentences[0]);
         return sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
     }
 
@@ -155,7 +189,8 @@ final class CompanionAgendaDetour {
         CompanionFacts facts = CompanionFacts.of(c);
         List<Milestone> all = goal.book().milestones();
         List<Milestone> stages = CompanionAgendaMine.ironTrip(milestone)
-                ? all.stream().filter(stage -> !stage.satisfied(facts, goal.fallback, all) && stage.iron(facts, goal.fallback) > 0).toList()
+                ? all.stream().filter(stage -> !stage.satisfied(facts, goal.fallback, all) && (stage.iron(facts, goal.fallback) > 0
+                        || stage.kind() == Kind.MATERIALS && CompanionMilestones.effective(stage.tier(), goal.fallback) == Tier.IRON)).toList()
                 : List.of(goal.book().milestone(milestone.key()));
         // A trip to the mine made while the stage it waits for is unmet was made for that stage (the ore for a pickaxe): that one goes aside.
         if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaMine.ironTrip(milestone)) {
@@ -173,18 +208,27 @@ final class CompanionAgendaDetour {
             } else aside.retried = true;
             aside.why = why;
             aside.retrying = false;
+            aside.iron |= CompanionAgendaMine.ironTrip(milestone);
+            aside.had.clear();
             for (Item item : makings(stage, goal.fallback)) aside.had.put(item, facts.carried(item));
+            // A mine he could not go down to for want of food is taken up again when food turns up.
+            if (milestone.kind() == Kind.EXPEDITION && milestone.foodShort(facts)) for (Item item : food()) aside.had.put(item, facts.carried(item));
         }
         if (!open(goal, facts)) {
             if (goal.aside.size() == added.size()) { added.forEach(goal.aside::remove); return false; }
+        }
+        // The attempts spent are not held against the try to come.
+        stages.forEach(stage -> goal.counter(stage.key())[0] = 0);
+        if (!open(goal, facts)) {
             added.forEach(key -> goal.aside.get(key).retried = true);
             forget(goal);
             return true;
         }
         forget(goal);
-        if (added.isEmpty()) return true;
+        // One reason is said once, however many stages it stops.
+        if (added.isEmpty() || goal.aside.entrySet().stream().anyMatch(entry -> !added.contains(entry.getKey()) && first(entry.getValue().why).equals(first(why)))) return true;
         Milestone next = CompanionAgenda.next(goal, facts);
-        String names = String.join(", ", stages.stream().map(stage -> stage.label(goal.fallback)).toList());
+        String names = String.join(", ", stages.stream().map(stage -> name(goal, stage, goal.aside.get(stage.key()))).distinct().toList());
         c.autonomySay("Пока отложу — " + names + ": " + first(why) + ". Тем временем займусь: " + next.label(goal.fallback) + ".");
         goal.announced = next.key();
         return true;

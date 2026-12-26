@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.gametest.CompanionPortalBuildTests;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -105,6 +106,115 @@ public final class CompanionGoalDetourTests {
         h.assertTrue(CompanionExpeditionDig.tossSpare(f.c, h.getLevel()) && f.count(Items.GRAVEL) == 0, "With a flint in the bag the gravel is rubble");
         h.succeed();
     }
+
+    /** No food and no animals beside a lit portal: the two of them do not set out for the Nether on an empty bag. Its own batch: a portal is a way for the tests beside it. */
+    @GameTest(template = "tall_tree", batch = "goal_detour_portal", timeoutTicks = 2000)
+    public static void theNetherWaitsForWhatIsPutAsideAtHome(GameTestHelper h) {
+        var f = scene(h);
+        for (int x = 4; x <= 7; x++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, 4), x == 4 || x == 7 || y == 1 || y == 5 ? Blocks.OBSIDIAN : Blocks.AIR);
+        h.setBlock(new BlockPos(5, 2, 4), Blocks.FIRE);
+        f.c.setItem(2, ItemStack.EMPTY);
+        f.c.setItem(8, new ItemStack(Items.BOW)); f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(10, new ItemStack(Items.WATER_BUCKET)); f.c.setItem(11, new ItemStack(Items.OBSIDIAN, 10)); f.c.setItem(13, new ItemStack(Items.FLINT_AND_STEEL));
+        f.start("defeat_ender_dragon", 0);
+        f.goal().counter("food")[1] = CompanionAgenda.MAX_FAILURES - 1;
+        h.succeedWhen(() -> {
+            h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED && f.goal().reason().contains("готовой еды"), "Not stopped for the food: " + f.state());
+            h.assertTrue(f.said("Дальше вместе") == 0, "Set out for the Nether: " + f.lines);
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** Diamonds put aside, then the gear turns to iron: the mark of the diamonds does not outlive them, nor do its counts. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 600)
+    public static void theMarkOfTheDiamondsDoesNotOutliveThem(GameTestHelper h) {
+        var f = scene(h);
+        for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) f.c.setItemSlot(slot, ItemStack.EMPTY);
+        f.c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); f.c.setDiamondMine(false);
+        f.start("gear_up", 2);
+        var aside = new CompanionAgendaDetour.Aside();
+        aside.retrying = true; aside.had.put(Items.DIAMOND, 0);
+        f.goal().aside.put("materials:diamond", aside);
+        f.goal().counter("materials:diamond")[1] = CompanionAgenda.FALLBACK_FAILURES - 1;
+        h.succeedWhen(() -> {
+            h.assertTrue(f.goal().fallback(), "No fallback yet: " + f.state());
+            h.assertTrue(!f.goal().aside.containsKey("materials:diamond"), "The mark of the diamonds stayed: " + f.state());
+        });
+    }
+
+    /** Empty trips for iron: all that is made of it goes aside, the material too, under one word; with nothing else left the goal stops as before. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 100)
+    public static void emptyTripsForIronPutAsideAllThatIsMadeOfIt(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(4, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Not put aside");
+        h.assertTrue(f.goal().aside.containsKey(FLINT) && f.goal().aside.containsKey(BUCKET), "Not all: " + f.goal().aside.keySet());
+        String listed = CompanionAgendaDetour.listed(f.goal(), 200);
+        h.assertTrue(listed.equals("железо — железа не нашёл."), "Not one word: " + listed);
+        h.assertTrue(CompanionAgendaDetour.noIronTrip(f.goal(), f.goal().book().milestone(FLINT)) == false, "Not being tried, yet barred");
+        f.goal().aside.get(FLINT).retrying = true;
+        h.assertTrue(CompanionAgendaDetour.noIronTrip(f.goal(), f.goal().book().milestone(FLINT)), "A new round of trips for iron");
+        f.goal().aside.get(FLINT).iron = false;
+        h.assertTrue(!CompanionAgendaDetour.noIronTrip(f.goal(), f.goal().book().milestone(FLINT)), "Put aside for gravel, barred from the mine");
+        h.assertTrue(CompanionAgendaView.statusText(CompanionAgendaData.get(h.getLevel().getServer()), f.p.getUUID(), f.c).contains("Отложил — "), "Not told in the status");
+        h.assertTrue(CompanionAgendaView.of(f.c).obstacle().startsWith("отложено: "), "Not told to the model");
+        h.succeed();
+    }
+
+    /** The reason said aloud is what is lacking, not the counts a report opens with. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theReasonIsWhatIsLackingNotTheCounts(GameTestHelper h) {
+        String flint = CompanionAgendaDetour.first("Выпало 0 из 1 кремня: гравия поблизости нет. Отведи меня.");
+        String iron = CompanionAgendaDetour.first("Железа в сумке: 0 сырого. Ноги на высоте 5, ступеней вниз 0. Рядом нет места для входа в шахту.");
+        String hunt = CompanionAgendaDetour.first("Никого не добыл из 16. Животных больше не нашёл.");
+        h.assertTrue(flint.equals("гравия поблизости нет") && iron.equals("Рядом нет места для входа в шахту") && hunt.equals("Животных больше не нашёл"),
+                flint + " | " + iron + " | " + hunt);
+        h.succeed();
+    }
+
+    /** No food for the mine and no animals: the flint and steel does not wait for the diamonds and is made. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 4000)
+    public static void noGameDoesNotStopWhatDoesNotWaitForTheMine(GameTestHelper h) {
+        var f = scene(h);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) f.c.setItemSlot(slot, ItemStack.EMPTY);
+        f.c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); f.c.setItem(2, ItemStack.EMPTY); f.c.setItem(8, new ItemStack(Items.FLINT));
+        f.start("prepare_nether", 0);
+        h.succeedWhen(() -> h.assertTrue(f.count(Items.FLINT_AND_STEEL) == 1, "No flint and steel: " + f.state()));
+    }
+
+    /** One reason is said once, however many stages it stops; the list names them together. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 100)
+    public static void oneReasonIsSaidOnce(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        for (String key : new String[]{FLINT, BUCKET}) {
+            h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, f.goal().book().milestone(key), "Нет дерева рядом."), "Not put aside");
+            f.listen();
+        }
+        h.assertTrue(f.said("Пока отложу") == 1, "Said again: " + f.lines);
+        h.succeed();
+    }
+
+    /** With gear all of iron, empty trips leave nothing to go round to, its material included: the goal stops with the one plain reason. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 100)
+    public static void emptyTripsLeaveNoMaterialToGoRoundTo(GameTestHelper h) {
+        var f = scene(h);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) f.c.setItemSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
+        f.start("gear_up", 1);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 29, "железо", true);
+        h.assertTrue(!CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Went round to the same iron: " + f.goal().aside.keySet());
+        h.succeed();
+    }
+
+    @AfterBatch(batch = "goal_detour_portal")
+    public static void afterPortal(ServerLevel level) { after(level); }
 
     private static void water(GameTestHelper h) {
         for (int x = 11; x <= 14; x++) for (int z = 11; z <= 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.WATER);

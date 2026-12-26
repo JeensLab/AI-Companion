@@ -667,7 +667,7 @@ public final class CompanionAgenda {
             return;
         }
         // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
-        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironOutOfReach(outcome.report()) && !CompanionAgendaDetour.retrying(goal, milestone)
+        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironOutOfReach(outcome.report()) && !CompanionAgendaDetour.noIronTrip(goal, milestone)
                 && CompanionAgendaMine.trip(goal, c, facts) != null) {
             goal.descendForOre = true; counter[1] = 0;
             return;
@@ -685,6 +685,7 @@ public final class CompanionAgenda {
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
+            CompanionAgendaDetour.fellBack(goal);
             goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;
