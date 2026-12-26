@@ -63,10 +63,19 @@ final class CompanionHorseBonds extends SavedData {
                 + ", измерение " + place.dimension().location() + ".";
     }
 
+    /** The keeper has another account (CompanionOtherAccount): a horse that is not loaded now is told when it joins. */
+    void handOver(MinecraftServer server, UUID from, UUID to) {
+        CompanionOtherAccount.move(bonds, from, to);
+        setDirty();
+        var bond = horse(to);
+        if (bond != null) for (var level : server.getAllLevels()) if (level.getEntity(bond.horse()) instanceof Horse horse) observe(level, horse);
+    }
+
     static void observe(ServerLevel level, Horse horse) {
-        var keeper = keeperOf(horse);
-        if (keeper == null) return;
+        if (keeperOf(horse) == null) return;
         var data = get(level.getServer());
+        data.bonds.forEach((keeper, bond) -> { if (bond.horse().equals(horse.getUUID())) horse.getPersistentData().putUUID(KEEPER, keeper); });
+        var keeper = keeperOf(horse);
         var old = data.horse(keeper);
         if (old == null || !old.horse().equals(horse.getUUID())) return;
         var updated = snapshot(level, horse);

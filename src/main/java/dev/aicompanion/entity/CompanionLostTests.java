@@ -328,12 +328,12 @@ public final class CompanionLostTests {
                 .thenSucceed();
     }
 
-    private static int carries(CompanionEntity companion, Item item) {
+    static int carries(CompanionEntity companion, Item item) {
         return companion.copyBag().stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum();
     }
 
     /** A floor of bedrock and a player on it, without the companion his login made at the world's spawn. */
-    private static ServerPlayer owner(GameTestHelper h) {
+    static ServerPlayer owner(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         ServerPlayer owner = h.makeMockServerPlayerInLevel();
         for (CompanionEntity made = owned(h, owner); made != null; made = owned(h, owner)) made.discard();
@@ -343,13 +343,13 @@ public final class CompanionLostTests {
         return owner;
     }
 
-    private static void load(GameTestHelper h, CompanionEntity companion, UUID owner, double x, double z) {
+    static void load(GameTestHelper h, CompanionEntity companion, UUID owner, double x, double z) {
         companion.setOwnerId(owner);
         companion.setPos(h.absoluteVec(new Vec3(x, 1, z)));
         h.getLevel().addFreshEntity(companion);
     }
 
-    private static CompanionEntity owned(GameTestHelper h, ServerPlayer owner) {
+    static CompanionEntity owned(GameTestHelper h, ServerPlayer owner) {
         for (var level : h.getLevel().getServer().getAllLevels()) for (var entity : level.getAllEntities())
             if (entity instanceof CompanionEntity companion && companion.isAlive() && owner.getUUID().equals(companion.getOwnerId())) return companion;
         return null;

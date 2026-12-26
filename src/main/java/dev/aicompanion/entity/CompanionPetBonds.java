@@ -115,7 +115,7 @@ public final class CompanionPetBonds extends SavedData {
         for (var kind : CompanionPet.values()) {
             String key = keeperKey(kind);
             if (kind.animal.isInstance(animal) && animal.getPersistentData().hasUUID(key))
-                get(level.getServer(), kind).install(level, animal, animal.getPersistentData().getUUID(key));
+                get(level.getServer(), kind).recognise(level, animal);
         }
     }
 
@@ -138,6 +138,20 @@ public final class CompanionPetBonds extends SavedData {
                 bonds.setDirty();
             }
         }
+    }
+
+    /** The keeper has another account (CompanionOtherAccount): a pet that is not loaded now is told when it joins. */
+    void handOver(MinecraftServer server, UUID from, UUID to) {
+        CompanionOtherAccount.move(pets, from, to);
+        setDirty();
+        Pet pet = pets.get(to);
+        if (pet != null) for (var level : server.getAllLevels()) if (level.getEntity(pet.id()) instanceof TamableAnimal animal) recognise(level, animal);
+    }
+
+    private void recognise(ServerLevel level, TamableAnimal animal) {
+        var data = animal.getPersistentData();
+        pets.forEach((keeper, pet) -> { if (pet.id().equals(animal.getUUID())) data.putUUID(keeperKey(kind), keeper); });
+        install(level, animal, data.getUUID(keeperKey(kind)));
     }
 
     private void install(ServerLevel level, TamableAnimal animal, UUID keeper) {

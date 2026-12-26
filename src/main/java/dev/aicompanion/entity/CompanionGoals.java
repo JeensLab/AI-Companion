@@ -90,6 +90,9 @@ public final class CompanionGoals {
         if (owns) owner.stopGathering();
     }
 
+    /** The player he works for has another account now (CompanionOtherAccount). */
+    void handOver(UUID player) { if (playerId != null) playerId = player; }
+
     public String nextTask() {
         if (!outstanding()) return "";
         if (operation != null && !playerConfirmed) return "Дождаться, пока ты подберёшь выданную кирку";

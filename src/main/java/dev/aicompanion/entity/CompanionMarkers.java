@@ -114,6 +114,27 @@ public final class CompanionMarkers extends SavedData {
         return List.copyOf(list);
     }
 
+    /**
+     * The world's new player gets the old one's markers beside his own; the old one keeps his. A name he has given himself stays with his
+     * place, and the other goes with a number.
+     */
+    void handOver(UUID from, UUID to) {
+        for (Marker marker : all(from)) {
+            List<Marker> mine = markers.computeIfAbsent(to, key -> new ArrayList<>());
+            Marker own = byId(to, marker.id());
+            if (own != null) { // his from the time before the other account: where it is now, by the name he gave it
+                mine.set(mine.indexOf(own), new Marker(own.id(), own.name(), marker.dimension(), marker.pos(), own.created()));
+                continue;
+            }
+            String name = marker.name();
+            for (int n = 2; taken(mine, name); n++) name = marker.name().substring(0, Math.min(marker.name().length(), CompanionMarkerNames.MAX - 3)) + " " + n;
+            mine.add(new Marker(marker.id(), name, marker.dimension(), marker.pos(), marker.created()));
+        }
+        setDirty();
+    }
+
+    private static boolean taken(List<Marker> list, String name) { return list.stream().anyMatch(marker -> marker.name().equalsIgnoreCase(name)); }
+
     public Marker byId(UUID owner, UUID markerId) {
         for (Marker marker : markers.getOrDefault(owner, List.of())) if (marker.id().equals(markerId)) return marker;
         return null;

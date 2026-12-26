@@ -70,6 +70,23 @@ public final class CompanionBonds extends SavedData {
         }
     }
 
+    /**
+     * The world's player has another account now (CompanionOtherAccount). Whom he already knows as a guest he knows as before, and that shows
+     * in the bond: only one's own companion moves it. What is remembered without it was said to a companion who was not his yet, in a world
+     * opened under the new account before he could go over: that is added to what the companion knew.
+     */
+    void handOver(UUID from, UUID to) {
+        Slot own = slots.get(to), kept = slots.get(from);
+        if (kept == null || own != null && (own.bond.ledgerKinds() > 0 || !own.bond.reasons().isEmpty())) return;
+        slots.remove(from);
+        slots.put(to, kept);
+        setDirty();
+        if (own == null) return;
+        kept.memory.append(own.memory);
+        own.happenings.all().forEach(event -> kept.happenings.add(event.key(), event.text(), event.gameTime(), event.importance()));
+        kept.lastSeen = Math.max(kept.lastSeen, own.lastSeen);
+    }
+
     public CompanionMemory memory(UUID owner) {
         Slot slot = slots.get(owner);
         return slot == null ? new CompanionMemory() : slot.memory.copy();
