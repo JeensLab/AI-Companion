@@ -62,7 +62,10 @@ public final class CompanionPlaybooks {
      * The goal by its catalog id; {@code tier} 2 asks gear_up for diamond, anything else for iron, and for find_diamonds it is the count
      * (a count out of range comes back as the nearest one in range, so a saved record with another count is not loaded). Null for an unknown id.
      */
-    public static Playbook of(String id, int tier) {
+    public static Playbook of(String id, int tier) { return of(id, tier, 0); }
+
+    /** The same goal with {@code given} of its diamonds already the player's: the mine is asked for the rest only. */
+    static Playbook of(String id, int tier, int given) {
         return switch (id == null ? "" : id) {
             case "gear_up" -> tier >= 2 ? new Playbook("gear_up", 2, "алмазное снаряжение", gear(Tier.DIAMOND))
                     : new Playbook("gear_up", 1, "железное снаряжение", gear(Tier.IRON));
@@ -70,7 +73,7 @@ public final class CompanionPlaybooks {
             case "defeat_ender_dragon" -> new Playbook("defeat_ender_dragon", 0, "победа над драконом Края", dragon());
             case "find_diamonds" -> {
                 int count = tier < 1 ? DIAMONDS_DEFAULT : Math.min(tier, DIAMONDS_MAX);
-                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(count));
+                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(Math.max(1, count - given)));
             }
             default -> null;
         };

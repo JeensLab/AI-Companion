@@ -414,7 +414,8 @@ public final class CompanionFurnaceBatches {
 
     /**
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
-     * or interrupted. A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
+     * or interrupted; under a long goal an interruption (a fight, the player's request) is no failure, the goal comes back for the batch after it.
+     * A plan's collection that finished has told its result: the batch is released. One that was interrupted stays the queue's
      * until the queue settles it: the player's cancel releases it, any other end orphans it (a reload or his death orphans it anyway).
      * A round of «всё» a finished work leaves half loaded means that work failed: it is kept, to be collected.
      */
@@ -424,7 +425,7 @@ public final class CompanionFurnaceBatches {
         if (batch == null || batch.lots.stream().noneMatch(CompanionWork.Lot::open)) return;
         if (batch.ownCollect) {
             batch.orphan = true;
-            batch.failures++;
+            if (finished || !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
         } else if (finished && round == null) {
             CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_batch_released", "entity", owner.getUUID(), "batch", batch.id, "reason", "collection_finished");
             return;
@@ -474,19 +475,37 @@ public final class CompanionFurnaceBatches {
         if (batch != null) batch.failures++;
     }
 
-    /** The batches, those in the hands of the collecting work too, for the save of the companion and for what he remembers after his death. */
+    /**
+     * The batches, those in the hands of the work too, for the save of the companion and for what he remembers after his death; and where the
+     * work a load cuts off has its things, for what he says then.
+     */
     void save(CompoundTag tag) {
         ListTag list = new ListTag();
         batches.values().forEach(batch -> list.add(CompanionFurnaceBatchNbt.save(batch)));
         Batch held = held();
-        if (held != null) list.add(CompanionFurnaceBatchNbt.save(held));
+        if (held != null) {
+            list.add(CompanionFurnaceBatchNbt.save(held));
+            tag.putString(CompanionFurnaceBatchNbt.CUT_NOTE, CompanionFurnaceReader.note(held.lots));
+        }
         if (!list.isEmpty()) tag.put(CompanionFurnaceBatchNbt.KEY, list);
     }
 
-    /** What the work in hand holds with something still in its furnaces: a round it is loading, else the batch it collects; null when neither. */
+    /** What the work in hand holds with something still in its furnaces: a round it is loading, the batch it collects or the smelt it stands at; null when none. */
     private Batch held() {
         Batch round = loadingRound(false), held = round != null ? round : inFlight;
-        return held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open) ? held : null;
+        return held != null && held.lots.stream().anyMatch(CompanionWork.Lot::open) ? held : standing();
+    }
+
+    /**
+     * A smelt the work stands at, a counted one too short to park or the iron step of a tool: the work names its furnaces only while it lives, so
+     * the save makes a batch of it. The iron step is part of another order, and the fields of a smelt may still be those of the one before.
+     */
+    private Batch standing() {
+        CompanionWork w = owner.work;
+        if (w.lots.stream().noneMatch(CompanionWork.Lot::open)) return null;
+        List<CompanionWork.Lot> loaded = w.lots.stream().filter(lot -> lot.loaded).toList();
+        return w.ironPrep ? new Batch(w.taskId, owner.level().dimension(), w.smelt, w.requestedCount, loaded.stream().mapToInt(lot -> lot.count).sum(),
+                false, false, false, w.furnacesShort, 0, 0, 0, 0, 0, Set.of(), loaded) : new Batch(w.taskId, owner.level().dimension(), w, loaded);
     }
 
     /** Every batch read is an orphan; one whose recipe the world lost is told to the player instead. An older save has no batches. */

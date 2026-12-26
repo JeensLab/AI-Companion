@@ -134,7 +134,8 @@ final class CompanionEntityNbt {
         c.setCanPickUpLoot(false);
         boolean crossed = c.errand.load(tag); c.firstThrough.load(tag);
         var work = new CompanionWorkRecovery(tag.getBoolean("WorkActive"), tag.getLong("WorkSequence"),
-                tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"));
+                tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"),
+                tag.contains(CompanionFurnaceBatchNbt.CUT_NOTE) ? tag.getString(CompanionFurnaceBatchNbt.CUT_NOTE) : " Вещи остались у меня.");
         boolean continuingBuild = work.resumeAfterLoad(c, crossed);
         c.goals.load(tag);
         // Interrupted gathering belongs to the outcome now: old remaining counts are not a new order.
