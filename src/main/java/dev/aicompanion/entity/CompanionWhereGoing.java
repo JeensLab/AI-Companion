@@ -35,6 +35,7 @@ public final class CompanionWhereGoing {
         }
         // Before the check of the world: «где ты?» is exactly the question to answer from another one.
         if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
+        if (item != null && item.startsWith(CompanionRoad.ASKED)) return CompanionActionResult.ok(CompanionRoad.answer(c, player, item.substring(CompanionRoad.ASKED.length()).strip()));
         if (c.level() != player.level()) return c.errand.away() ? CompanionActionResult.ok("Я в Незере, по твоему поручению.") : CompanionActionResult.failed(CompanionAway.ELSEWHERE + ".");
         return CompanionActionResult.ok(NOW.equals(item) ? now(c, player) : answer(c, player));
     }
@@ -81,7 +82,8 @@ public final class CompanionWhereGoing {
 
     /**
      * «Что ты делаешь?»: what he does this moment, by the same facts as the walk's answer; nothing is made up or started. A long
-     * goal or the pickaxe order answers only while it really works — a finished, deferred or paused one is no answer to «now».
+     * goal or the pickaxe order answers only while it really works — a finished, deferred or paused one is no answer to «now»; with nothing else to
+     * tell, the long goal that waits for the player's word is named after it.
      */
     static String now(CompanionEntity c, ServerPlayer player) {
         if (c.isSleeping()) return "Сплю.";
@@ -99,10 +101,10 @@ public final class CompanionWhereGoing {
         if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
         if (c.deathTrip.active()) return "Иду за своими вещами.";
         if (c.loot.hasPending()) return "Собираю выпавшие вещи.";
-        if (c.protecting) return "Охраняю тебя.";
+        if (c.protecting) return "Охраняю тебя." + CompanionRoad.waiting(c);
         if (c.roaming) return "Гуляю, осматриваюсь.";
-        if (c.following) return c.distanceTo(player) > NEAR ? "Иду к тебе." : "Ничем особенным, держусь рядом с тобой.";
-        return "Ничем, стою, жду.";
+        if (c.following) return (c.distanceTo(player) > NEAR ? "Иду к тебе." : "Ничем особенным, держусь рядом с тобой.") + CompanionRoad.waiting(c);
+        return "Ничем, стою, жду." + CompanionRoad.waiting(c);
     }
 
     /** Not walking: «Никуда», and the honest reason he is where he is. */

@@ -55,6 +55,7 @@ public final class CompanionHappeningEvents {
         WAITING.clear();
         PRESENT.clear();
         ENDANGERED.clear();
+        CompanionRoad.clear();
     }
 
     public static void onServerStopped(ServerStoppedEvent event) {
@@ -188,6 +189,7 @@ public final class CompanionHappeningEvents {
         if (lastSeen.isPresent() && nowMillis - lastSeen.getAsLong() > ABSENCE_MILLIS) {
             String text = "Товарищ вернулся в мир после отсутствия около " + absence(nowMillis - lastSeen.getAsLong()) + ".";
             tell(player, "return", text, text, Importance.HIGH);
+            CompanionRoad.returned(player);
         }
         bonds.markSeen(player.getUUID(), nowMillis);
     }
@@ -206,6 +208,7 @@ public final class CompanionHappeningEvents {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             rejoinRespawnedPlayer(player);
             checkDanger(player);
+            CompanionRoad.remind(player);
         }
     }
 

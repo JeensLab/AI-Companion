@@ -163,6 +163,7 @@ public final class CompanionAgenda {
         goal.state = next;
         goal.reason = next == State.HELD ? "Жду: скажи «продолжай», и вернусь к цели." : "";
         data.setDirty();
+        if (next == State.HELD) CompanionRoad.putOff(goal, c);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
 

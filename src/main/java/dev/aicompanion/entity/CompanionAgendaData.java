@@ -121,6 +121,9 @@ public final class CompanionAgendaData extends SavedData {
         /** Tests move the clock of the hand-over on instead of waiting for it. */
         public void spendHandOverTime(long ticks) { handOverSpent += ticks; }
 
+        /** Tests give up the diamonds at once instead of two empty searches. */
+        public void settleForIron() { fallback = true; }
+
         /** Tests leave a step's report on the goal, with a wait for food or without one, instead of working for it. */
         public void leaveReason(String why, long waitTo) { reason = why; waitUntil = waitTo; }
 
