@@ -59,6 +59,7 @@
   "config.aicompanion.guard_nearest_to_player": "Охрана: монстр ближе к игроку",
   "config.aicompanion.lively_habits": "Живые повадки",
   "config.aicompanion.other_containers": "Контейнеры, кроме сундуков",
+  "config.aicompanion.carry_home": "Относить добычу домой",
   "config.aicompanion.boat_clutch": "Лодка при падении",
   "config.aicompanion.diamond_mine": "Шахта за алмазами",
   "config.aicompanion.model_thinking": "Размышление модели",

@@ -479,9 +479,11 @@ public final class CompanionWork {
         chests.homeOnly = "store_items".equals(action) && CompanionChests.HOME.equals(location);
         if (!insideHouse && chests.kind == null && !chests.homeOnly && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
         if (chests.homeOnly) {
+            // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            if (home == null) return CompanionActionResult.failed("Не знаю, где наш дом.");
-            chests.homePos = home.pos();
+            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
+            chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = aimedBlock ? "auto" : cell;
