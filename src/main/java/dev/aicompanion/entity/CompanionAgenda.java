@@ -483,6 +483,7 @@ public final class CompanionAgenda {
             if (dig != null && pick.kind() != Kind.EXPEDITION) { pick = dig; goal.mineAsIs = true; }
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
+        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) { block(data, owner, goal, c, pick.label(goal.fallback) + " — попытки исчерпаны. " + goal.reason); return; }
         if (goal.workTicks >= STALL_TICKS) { block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + "."); return; }
@@ -645,6 +646,7 @@ public final class CompanionAgenda {
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;
+        if (CompanionAgendaFood.noGame(data, owner, goal, milestone, c, run.progress, outcome, error)) return;
         int[] counter = goal.counter(milestone.key());
         counter[0]++;
         CompanionFacts facts = CompanionFacts.of(c);
@@ -694,7 +696,7 @@ public final class CompanionAgenda {
         // The mine has another way to try from this stop: the next step takes it, and only when those are spent does the stop count.
         if (milestone.kind() == Kind.EXPEDITION && error == null && c.mineSite().stopWayLeft()) return;
         counter[1]++;
-        if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && hasFreeSlot(c)) {
+        if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
             goal.fallback = true; counter[1] = 0;
@@ -707,11 +709,6 @@ public final class CompanionAgenda {
 
     /** The run under way mines the diamonds of a gear milestone. */
     static boolean mining(UUID owner) { Run run = RUNS.get(owner); return run != null && run.mined != null; }
-
-    private static boolean hasFreeSlot(CompanionEntity c) {
-        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) return true;
-        return false;
-    }
 
     /** The last line of the report that says why, without the runner's prefixes; he says it aloud, so without places and the bag (issue 61). */
     static String reason(String report) {

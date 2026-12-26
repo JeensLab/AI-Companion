@@ -89,6 +89,7 @@ final class CompanionHomeTrip {
     boolean toStation(String block) {
         if (!(w.owner.level() instanceof ServerLevel level) || goal != null || w.insideHouse || trips >= MAX_TRIPS) return false;
         boolean chest = block.equals("minecraft:chest");
+        if (chest && w.chests.homeOnly) return false; // the order named the chests of the house
         Set<BlockPos> tried = chest ? w.triedChests : w.triedFurnaces;
         int limit = limit();
         for (BlockPos pos : w.owner.places.stations(block)) {
