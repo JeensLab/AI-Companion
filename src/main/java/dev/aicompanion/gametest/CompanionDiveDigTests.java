@@ -398,6 +398,125 @@ public final class CompanionDiveDigTests {
         });
     }
 
+    /** Dry ground: the pool filled in. A spring behind ore with air under it is plugged and the ore taken, as on main. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500)
+    public static void aSpringBehindOreOverAirIsPlugged(GameTestHelper h) {
+        CompanionEntity c = pool(h, 4);
+        box(h, 12, 1, 12, 20, 4, 20, Blocks.STONE_BRICKS);
+        for (BlockPos wall : new BlockPos[]{new BlockPos(14, 5, 16), new BlockPos(14, 7, 16), new BlockPos(15, 6, 16), new BlockPos(14, 6, 15), new BlockPos(14, 6, 17)})
+            h.setBlock(wall, Blocks.STONE_BRICKS);
+        h.setBlock(new BlockPos(14, 6, 16), Blocks.WATER);
+        h.setBlock(new BlockPos(13, 6, 16), Blocks.IRON_ORE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 8));
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.RAW_IRON) == 1, report(c));
+            h.assertTrue(count(c, Items.COBBLESTONE) == 7, "No plug: " + count(c, Items.COBBLESTONE));
+        });
+    }
+
+    /** Ore with an open face by a waterfall: falling water runs down past it and not into its cell, so it is taken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500)
+    public static void oreBesideAWaterfallIsMined(GameTestHelper h) {
+        CompanionEntity c = pool(h, 4);
+        box(h, 12, 1, 12, 20, 4, 20, Blocks.STONE_BRICKS);
+        box(h, 14, 1, 16, 14, 4, 16, Blocks.AIR);
+        for (int y = 5; y <= 8; y++) for (BlockPos wall : new BlockPos[]{new BlockPos(15, y, 16), new BlockPos(14, y, 15), new BlockPos(14, y, 17)})
+            h.setBlock(wall, Blocks.STONE_BRICKS);
+        h.setBlock(new BlockPos(13, 8, 16), Blocks.STONE_BRICKS);
+        h.setBlock(new BlockPos(13, 5, 16), Blocks.STONE_BRICKS);
+        BlockPos ore = new BlockPos(13, 6, 16);
+        h.setBlock(ore, Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(14, 8, 16), Blocks.WATER);
+        fallen(h, c, ore);
+    }
+
+    private static void fallen(GameTestHelper h, CompanionEntity c, BlockPos ore) {
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.runAfterDelay(80, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
+        h.runAfterDelay(100, () -> h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(!h.getBlockState(ore).is(Blocks.IRON_ORE), "Left: " + c.getLastTaskResult());
+        }));
+    }
+
+    /** A flooded room two high, a roof over it: no dive is to be had there, but he stands in it and the ore is in his reach. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500)
+    public static void oreInReachInAFloodedRoomIsMined(GameTestHelper h) {
+        CompanionEntity c = pool(h, 4);
+        box(h, 12, 3, 12, 20, 4, 20, Blocks.STONE_BRICKS);
+        h.setBlock(new BlockPos(16, 1, 16), Blocks.IRON_ORE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.runAfterDelay(5, () -> {
+            BlockPos in = h.absolutePos(new BlockPos(15, 1, 16));
+            c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted"));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.RAW_IRON) == 1, report(c));
+        });
+    }
+
+    /** Put out on the bank right beside the place on the bed: «over it» there is not in the water, the way is searched again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1500)
+    public static void putOutBesideThePlaceHeGoesBack(GameTestHelper h) {
+        CompanionEntity c = pool(h, 5);
+        // Bedrock, not bricks: stone beside crafted blocks is left alone.
+        box(h, 10, 1, 10, 22, 5, 22, Blocks.BEDROCK);
+        box(h, 12, 1, 12, 12, 5, 20, Blocks.WATER);
+        BlockPos stone = new BlockPos(12, 1, 16);
+        h.setBlock(stone, Blocks.STONE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_PICKAXE));
+        var watch = new Watch(h, c, stone);
+        boolean[] carried = {false};
+        h.onEachTick(() -> {
+            if (carried[0] || watch.firstUnder == 0) return;
+            carried[0] = true;
+            BlockPos bank = h.absolutePos(new BlockPos(11, 6, 16));
+            c.teleportTo(bank.getX() + .5, bank.getY(), c.getZ());
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("gather_stone", "", 1).success(), "Stone order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(carried[0], "Never on the bed: " + report(c) + " " + c.position().subtract(h.absolutePos(BlockPos.ZERO).getCenter()));
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.COBBLESTONE) >= 1 && watch.health >= c.getMaxHealth(), report(c));
+        });
+    }
+
+    /** A fight longer than the patience for a drop, while it lies on the bed: the patience is for diving after it, not for the fight. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void aLongFightDoesNotLoseTheDrop(GameTestHelper h) {
+        CompanionEntity c = pool(h, 5);
+        box(h, 12, 1, 12, 20, 1, 20, Blocks.STONE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        var watch = new Watch(h, c);
+        var foe = h.spawn(net.minecraft.world.entity.EntityType.HUSK, new BlockPos(4, 6, 4));
+        foe.setNoAi(true);
+        foe.setInvulnerable(true);
+        foe.setPersistenceRequired();
+        long[] began = {0};
+        boolean[] lay = {false};
+        h.onEachTick(() -> {
+            if (began[0] == 0 && c.getLastTaskResult().startsWith("Ныряю за выпавшим")) began[0] = h.getTick();
+            if (began[0] == 0 || foe.isRemoved()) return;
+            if (h.getTick() > began[0] + 700) {
+                lay[0] = !h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(h.absolutePos(new BlockPos(16, 2, 16))).inflate(7),
+                        item -> item.getItem().is(Items.COBBLESTONE)).isEmpty(); foe.discard(); c.setTarget(null); return; }
+            foe.teleportTo(c.getX() + 1, c.getY(), c.getZ());
+            c.setTarget(foe);
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("gather_stone", "", 2).success(), "Stone order not accepted"));
+        h.succeedWhen(() -> {
+            h.assertTrue(began[0] > 0 && foe.isRemoved(), "No fight yet " + began[0] + ": " + report(c));
+            h.assertTrue(lay[0], "The drop did not wait out the fight");
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && count(c, Items.COBBLESTONE) >= 2 && watch.air > 0, report(c));
+        });
+    }
+
     /** A pool nine by nine, {@code depth} blocks of water over a bedrock bed, in ground of stone bricks; Oleg and the player on the bank. */
     private static CompanionEntity pool(GameTestHelper h, int depth) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) {

@@ -32,8 +32,7 @@ final class CompanionBlockBreaking {
     private float water(BlockPos pos) {
         if (!owner.work.dive.slows(pos) || !owner.isEyeInFluid(FluidTags.WATER)) return 1;
         float speed = (float) owner.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
-        // Bobbed a little off a floor by the float is standing: a player there does not rise.
-        return owner.onGround() || !owner.level().noCollision(owner, owner.getBoundingBox().move(0, -.5, 0)) ? speed : speed / 5;
+        return owner.work.dive.afloat() ? speed / 5 : speed;
     }
     String diagnosticState() { return "target=" + target + ",ticks=" + ticks + ",block=" + state; }
 

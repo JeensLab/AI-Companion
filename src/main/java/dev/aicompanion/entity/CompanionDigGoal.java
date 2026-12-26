@@ -282,16 +282,24 @@ final class CompanionDigGoal extends Goal {
         return best != null ? best : bestOfHis;
     }
 
+    /** Where the last look under water found nothing to dive for, and until when it is not made again from there. */
+    private BlockPos barrenAt;
+    private int barrenUntil;
+
     /** No dry one about: a loose block on the bed of the water, dived for (CompanionDiveDig), deeper than the dry look goes. */
     private BlockPos underWater(Predicate<BlockPos> playersOwn) {
         ServerLevel level = (ServerLevel)c.level();
         BlockPos origin = c.blockPosition();
+        // Thousands of cells and a try at the nearest of them: not every tick of the wait for a dry one.
+        if (origin.equals(barrenAt) && c.tickCount < barrenUntil) return null;
         List<BlockPos> found = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-CompanionDiveDig.NEAR, -CompanionPicking.DEEP - 2, -CompanionDiveDig.NEAR), origin.offset(CompanionDiveDig.NEAR, 1, CompanionDiveDig.NEAR)))
             if (level.hasChunkAt(pos) && ground().matches(level.getBlockState(pos)) && c.leashAllows(pos) && !unreachable.contains(pos)
                     && c.work.dive.under(level, pos) && ground().safeCell(level, pos, c) && !playersOwn.test(pos)) found.add(pos.immutable());
         found.sort(Comparator.comparingDouble(pos -> pos.distSqr(origin)));
-        return c.work.dive.choose(level, found);
+        BlockPos chosen = c.work.dive.choose(level, found);
+        if (chosen == null) { barrenAt = origin; barrenUntil = c.tickCount + 30; }
+        return chosen;
     }
 
     /** Flint mode: gravel he put down comes first, then one from the bag goes down; natural gravel is dug only while he carries none. */

@@ -47,8 +47,8 @@ public final class CompanionDiveDig {
     private BlockPos block, stand, diving;
     /** The block of the order being swung at: slowed by the water (CompanionBlockBreaking). Mine, stairs and rescue are not. */
     private BlockPos slowed;
-    private long since, asked, heldAt = -HOLD - 1, fetchSince;
-    private int dives;
+    private long since, asked, heldAt = -HOLD - 1, fetchAt;
+    private int dives, fetched;
     private UUID fetching;
     private boolean lost;
     private Path path;
@@ -79,10 +79,13 @@ public final class CompanionDiveDig {
     /** A swing of the order's own block from where he is: true when, his eyes under water, it would outlast a breath. */
     boolean outlasts(ServerLevel level, BlockPos pos) {
         slowed = pos.immutable();
-        if (!on() || !w.owner.isEyeInFluid(FluidTags.WATER) || ticks(level, pos) <= w.owner.getMaxAirSupply() * 2 / 3) return false;
+        if (!on() || !w.owner.isEyeInFluid(FluidTags.WATER) || ticks(level, pos) * (afloat() ? 5 : 1) <= w.owner.getMaxAirSupply() * 2 / 3) return false;
         refusal = " Под водой это слишком долго копать: воздуха на один вдох не хватит.";
         return true;
     }
+
+    /** Off any floor in the water: the game digs another five times slower. Bobbed a little off one by the float is standing. */
+    boolean afloat() { return !w.owner.onGround() && w.owner.level().noCollision(w.owner, w.owner.getBoundingBox().move(0, -.5, 0)); }
 
     /**
      * A block in open water two deep or more, over it or beside it, with no dry room under it or beside it: nothing to flood,
@@ -90,13 +93,13 @@ public final class CompanionDiveDig {
      */
     boolean under(ServerLevel level, BlockPos pos) { return on() && loaded(level, pos) && deep(level, pos) && sealed(level, pos); }
 
-    /** Breaking it would let the water over or beside it into a dry place: left, even by one who stands in the water. */
+    /**
+     * Only for one who stands in the water; on dry land the miners judge the water as without diving. Breaking it would let water
+     * that runs (CompanionLava.floods) from over or beside it into a dry place: left.
+     */
     boolean drains(ServerLevel level, BlockPos pos) {
-        if (!on() || !loaded(level, pos)) return false;
-        if (deep(level, pos) && !sealed(level, pos)) return true;
-        if (!dry(level, pos.below())) return false;
-        for (Direction side : Direction.values()) if (side != Direction.DOWN && water(level, pos.relative(side))) return true;
-        return false;
+        if (!on() || !w.owner.isInWater() || !loaded(level, pos) || !CompanionLava.floods(level, pos, List.of())) return false;
+        return deep(level, pos) ? !sealed(level, pos) : dry(level, pos.below());
     }
 
     private static boolean loaded(ServerLevel level, BlockPos pos) { return level.hasChunksAt(pos.offset(-1, 0, -1), pos.offset(1, 0, 1)); }
@@ -120,10 +123,12 @@ public final class CompanionDiveDig {
     /** The first of these, nearest first, that he can dig on one breath; null when none, and why is kept. */
     BlockPos choose(ServerLevel level, List<BlockPos> nearestFirst) {
         if (lost) return null;
+        BlockPos refused = null;
         for (BlockPos pos : nearestFirst.subList(0, Math.min(LOOKED, nearestFirst.size()))) {
-            if (!places(level, pos).isEmpty()) return pos;
-            refusal = why(level, pos);
+            if (inHand(level, pos) || !places(level, pos).isEmpty()) return pos;
+            refused = pos;
         }
+        if (refused != null) refusal = why(level, refused);
         return null;
     }
 
@@ -158,15 +163,20 @@ public final class CompanionDiveDig {
         // The swings begun are finished: CompanionBreath at a third of the air is the guard.
         if (onBed && (w.breaking.swinging() || c.dirtBreaking.swinging())) return swing(now);
         List<BlockPos> places = places(level, pos);
-        if (places.isEmpty()) return give(why(level, pos));
-        if (onBed && (going || c.getAirSupply() >= need(level, pos, c.blockPosition(), 0))) {
+        if (places.isEmpty()) {
+            if (!inHand(level, pos)) return give(why(level, pos));
+            slowed = block; // no dive to be had, but it is in his reach where he is
+            return 1;
+        }
+        if (onBed && (going || c.getAirSupply() >= need(level, ticks(level, pos), c.blockPosition(), 0))) {
             diving = block;
             c.getNavigation().stop();
             return swing(now);
         }
         if (now - since > PATIENCE) return give(" До блока под водой не добрался.");
         if (onBed) return breathe(now);
-        if (stand == null || !places.contains(stand) || !going && !over(stand) && (path == null || w.route.legOver())) {
+        // Out on the bank right beside it, «over it» is not in the water: the way is searched again.
+        if (stand == null || !places.contains(stand) || !going && (path == null || w.route.legOver()) && (!c.isInWater() || !over(stand))) {
             // The place and the way to it are one choice: the route goes to the water over any of the places.
             Map<BlockPos, BlockPos> columns = new LinkedHashMap<>();
             for (BlockPos place : places)
@@ -188,7 +198,7 @@ public final class CompanionDiveDig {
         }
         if (!going) {
             // Settled here, once: the way down, the swings and the way up. Short of it the water lifts him to fill his lungs.
-            if (c.getAirSupply() < need(level, pos, stand, Math.max(0, c.getY() - stand.getY()))) return breathe(now);
+            if (c.getAirSupply() < need(level, ticks(level, pos), stand, Math.max(0, c.getY() - stand.getY()))) return breathe(now);
             if (++dives > DIVES) return give(" Под водой это слишком долго копать: воздуха на один вдох не хватит.");
             diving = block;
         }
@@ -234,8 +244,11 @@ public final class CompanionDiveDig {
         CompanionEntity c = w.owner;
         if (!on() || lost || !(c.level() instanceof ServerLevel level) || !onTheBed(item)) return false;
         long now = level.getGameTime();
-        if (!item.getUUID().equals(fetching)) { fetching = item.getUUID(); fetchSince = now; }
-        if (now - fetchSince > PATIENCE) {
+        if (!item.getUUID().equals(fetching)) { fetching = item.getUUID(); fetched = 0; fetchAt = now; }
+        // Only the ticks he is after it count: a fight in between is no patience spent.
+        if (now - fetchAt <= HOLD) fetched += (int) (now - fetchAt);
+        fetchAt = now;
+        if (fetched > PATIENCE) {
             lost = true;
             refusal = " Выпавшее со дна не достал: дальше под водой не копаю.";
             // The ore is not his while it lies there.
@@ -252,8 +265,8 @@ public final class CompanionDiveDig {
     }
 
     /** The air a dive needs: down to the place, the block, and what CompanionBreath keeps or the way up takes. */
-    private int need(ServerLevel level, BlockPos pos, BlockPos place, double down) {
-        return (int) (down * TICKS_DOWN_A_BLOCK) + ticks(level, pos) + 10
+    private int need(ServerLevel level, int swing, BlockPos place, double down) {
+        return (int) (down * TICKS_DOWN_A_BLOCK) + swing + 10
                 + Math.max(w.owner.getMaxAirSupply() / 3, wayUp(level, place) * CompanionSwimming.TICKS_UP_A_BLOCK);
     }
 
@@ -273,8 +286,17 @@ public final class CompanionDiveDig {
     /** The places on the bed the block is dug from on one breath. */
     private List<BlockPos> places(ServerLevel level, BlockPos pos) {
         List<BlockPos> beds = beds(level, pos);
-        beds.removeIf(bed -> need(level, pos, bed, wayUp(level, bed)) > w.owner.getMaxAirSupply());
+        if (beds.isEmpty()) return beds;
+        int swing = ticks(level, pos);
+        beds.removeIf(bed -> need(level, swing, bed, wayUp(level, bed)) > w.owner.getMaxAirSupply());
         return beds;
+    }
+
+    /** In the water with the block in reach and sight and its drop to be had from here: the swing of a miner afloat. */
+    private boolean inHand(ServerLevel level, BlockPos pos) {
+        CompanionEntity c = w.owner;
+        return c.isInWater() && c.distanceToSqr(pos.getCenter()) <= 3.8 * 3.8 && CompanionMiningNavigation.visible(c, c.getEyePosition(), pos)
+                && CompanionMiningNavigation.dropCollectable(level, pos, c.blockPosition());
     }
 
     /** The ticks the block takes standing under water with the best tool he carries. */
@@ -294,7 +316,7 @@ public final class CompanionDiveDig {
         return beds;
     }
 
-    /** Water to his feet and head, a sturdy floor that does not burn, no bubbles. */
+    /** Water to his feet and head, a sturdy floor that does not burn, no bubbles there and none beside. */
     private boolean bed(ServerLevel level, BlockPos feet) {
         if (!level.hasChunkAt(feet) || !w.owner.leashAllows(feet)) return false;
         for (BlockPos cell : new BlockPos[]{feet, feet.above()}) {
@@ -303,6 +325,8 @@ public final class CompanionDiveDig {
         }
         BlockPos floor = feet.below();
         BlockState under = level.getBlockState(floor);
+        for (Direction side : Direction.Plane.HORIZONTAL)
+            if (level.getBlockState(feet.relative(side)).is(Blocks.BUBBLE_COLUMN) || level.getBlockState(floor.relative(side)).is(Blocks.MAGMA_BLOCK)) return false;
         return under.isFaceSturdy(level, floor, Direction.UP) && !under.is(Blocks.MAGMA_BLOCK);
     }
 

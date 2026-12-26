@@ -303,11 +303,11 @@ final class CompanionOreMining {
             // Neither on foot nor by a tunnel from here (an ore already reported for lack of plugs is not counted again).
             if (w.oreOffFoot.contains(candidate) && w.oreNoTunnel.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); iterator.remove(); }
         }
-        // Dry ore first; what lies under water is dived for after it (CompanionDiveDig).
-        var byWater = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter())))
-                .collect(Collectors.partitioningBy(pos -> w.dive.under(level, pos)));
+        // What he can hit from here first, wet or dry; then dry ore; what lies under water is dived for after it (CompanionDiveDig).
+        List<BlockPos> all = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
+        var byWater = all.stream().collect(Collectors.partitioningBy(pos -> w.dive.under(level, pos)));
         List<BlockPos> sorted = byWater.get(false);
-        for (BlockPos candidate : sorted) {
+        for (BlockPos candidate : all) {
             if (w.owner.distanceToSqr(candidate.getCenter()) > 3.8 * 3.8) break;
             if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate)
                     && CompanionMiningNavigation.dropCollectable(level, candidate, w.owner.blockPosition())) return chosenOre(candidate, null);
