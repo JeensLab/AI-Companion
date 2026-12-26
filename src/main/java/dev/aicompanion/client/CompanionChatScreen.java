@@ -669,9 +669,13 @@ public final class CompanionChatScreen extends Screen {
         CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, sight, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
     }
 
+    /** {@code sight} of the voice message on its way to the model: the part that asks it is a method of its own in another open change. */
+    private static String voiceSight = "auto";
+
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
                                          PlannedAction aimed, String sight, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
+        voiceSight = sight;
         String again = answerToDanger(text, askedAt == null ? -1 : askedAt.tick());
         // A transcript may arrive after the offer it answered was replaced or consumed.
         if (heardContext != discussedDeaths
@@ -707,6 +711,7 @@ public final class CompanionChatScreen extends Screen {
 
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
+        String picture = voiceSight;
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
@@ -732,7 +737,7 @@ public final class CompanionChatScreen extends Screen {
             }
             if (answerDropped(sent, promised, text, trace)) return;
             if (runDeathModelAction(reply, trace, deathTurn)) return;
-            if (runModelBoatOrder(reply, trace, viewYaw, sight, pauseGeneration)) return;
+            if (runModelBoatOrder(reply, trace, viewYaw, picture, pauseGeneration)) return;
             String replyText = modelText(reply);
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");

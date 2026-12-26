@@ -196,6 +196,9 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         return nearest.isPresent();
     }
 
+    /** By the player's own look. */
+    static List<Boat> nearbyBoats(CompanionEntity owner, ServerLevel level, ServerPlayer player, Predicate<Boat> available) { return nearbyBoats(owner, level, player, "auto", available); }
+
     static List<Boat> nearbyBoats(CompanionEntity owner, ServerLevel level, ServerPlayer player, String slot, Predicate<Boat> available) {
         Vec3 eye = player.getEyePosition();
         var shown = CompanionOrderSight.parse(slot);
