@@ -52,7 +52,7 @@ public final class CompanionMilestones {
     /** Food for the mine ({@link CompanionFacts#foodPoints}): four pieces of {@link #READY_FOOD}, the leanest of which (bread, a baked potato) give five points. */
     private static final int READY_FOOD_POINTS = 5, FOOD_POINTS = 4 * READY_FOOD_POINTS;
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
-    private static final int SPARE_PICKAXE_INGOTS = 3;
+    private static final int SPARE_PICKAXE_INGOTS = 3, BUCKET_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
     private static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
     /** Eyes for the twelve frames; arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it. */
@@ -81,11 +81,23 @@ public final class CompanionMilestones {
             return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all), label(fallback), true);
         }
 
-        /** The piece's iron is in the bag only as ore: a furnace set down in the tunnels would be taken up by the mine with what cooks in it. */
-        boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
-            if (kind != Kind.PIECE || effective(tier, fallback) != Tier.IRON) return false;
-            int ingots = facts.carried(Items.IRON_INGOT);
-            return ingots < piece.cost && ingots + facts.carried(Items.RAW_IRON) >= piece.cost;
+        /** The iron ingots this unmet milestone is still to be made of; zero for one that takes none or is made already. */
+        int iron(CompanionFacts facts, boolean fallback) {
+            if (kind == Kind.PIECE) return effective(tier, fallback) == Tier.IRON && carriedAtLeast(facts, piece, Tier.IRON) == 0 ? piece.cost : 0;
+            if (kind != Kind.STOCK || facts.carried(item) >= count) return 0;
+            return item == Items.FLINT_AND_STEEL ? 1 : item == Items.WATER_BUCKET && facts.carried(Items.BUCKET) == 0 ? BUCKET_INGOTS : 0;
+        }
+
+        /**
+         * Below his entrance he climbs before this one: a furnace set down in the tunnels would be taken up by the mine with what cooks in it, and
+         * cobblestone is not to be had from the deepslate down there. The iron of {@code MATERIALS} is smelted where he stands all the same.
+         */
+        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback); }
+
+        /** The iron of a piece, a bucket or a flint and steel is in the bag only as ore. */
+        private boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
+            int cost = iron(facts, fallback), ingots = facts.carried(Items.IRON_INGOT);
+            return ingots < cost && ingots + facts.carried(Items.RAW_IRON) >= cost;
         }
 
         public String label(boolean fallback) {
@@ -154,7 +166,7 @@ public final class CompanionMilestones {
                 case PIECE -> carriedAtLeast(facts, piece, effective(tier, fallback)) == 0 && output == effective(tier, fallback).material;
                 case MATERIALS -> output == effective(tier, fallback).material;
                 case FOOD -> READY_FOOD.contains(output);
-                case STOCK -> output == item;
+                case STOCK -> output == item || output == Items.IRON_INGOT && iron(facts, fallback) > 0;
                 case EXPEDITION -> READY_FOOD.contains(output) && facts.foodPoints() < FOOD_POINTS;
                 case PORTAL -> false;
                 case BOW, TRIP, PREY, EYES, DRAGON -> false;
@@ -381,6 +393,12 @@ public final class CompanionMilestones {
 
     static Milestone materials(Tier tier) {
         return new Milestone("materials:" + tier.prefix, Kind.MATERIALS, null, tier, tier.material, 0, "", true);
+    }
+
+    /** Ready food still wanted: by the count of the food stage itself, at any other stage by the mine's points (zero or less: enough). */
+    static int portionsShort(Milestone stage, CompanionFacts facts) {
+        if (stage != null && stage.kind() == Kind.FOOD) return stage.count() - facts.carried(READY_FOOD::contains);
+        return Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS);
     }
 
     static Milestone food(int count) {

@@ -83,7 +83,7 @@ final class CompanionExpedition {
         this.climb = new CompanionExpeditionClimb(w, dig, supply);
         this.lead = new CompanionExpeditionWalk(dig).sealingLiquid(w);
         this.ore = new CompanionExpeditionOre(w, dig);
-        this.cave = new CompanionExpeditionCave(w, dig, ore, () -> gained() >= w.requestedCount, this::cutStone);
+        this.cave = new CompanionExpeditionCave(w, dig, ore, () -> CompanionExpeditionOre.enough(w, gained()), this::cutStone);
         this.fight = new CompanionExpeditionFight(w);
         this.hazard = new CompanionExpeditionDanger(owner, cave, fight);
         this.retreat = new CompanionExpeditionRetreat(w, dig);
@@ -227,7 +227,7 @@ final class CompanionExpedition {
             if (cave.failure() != null) end(Ending.BLOCKED, cave.failure());
             return;
         }
-        if (gained() >= w.requestedCount && !cave.busy()) { end(Ending.FOUND, ""); return; }
+        if (CompanionExpeditionOre.enough(w, gained()) && !cave.busy()) { end(Ending.FOUND, ""); return; }
         if (expired) return;
         // A bench he set down on a step shuts the stairs: it comes up before anything else, a retreat apart.
         if (stage != Stage.LOCATE && stage != Stage.RETREAT && bench.tick(level)) return;
