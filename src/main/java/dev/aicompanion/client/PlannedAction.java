@@ -1,12 +1,30 @@
 package dev.aicompanion.client;
 
 /** A validated, allowlisted action proposed by the model. */
-public record PlannedAction(String type, int seconds, int count, String item, String slot, String location, boolean interrupted) {
+public record PlannedAction(String type, int seconds, int count, String item, String slot, String location, boolean interrupted, boolean continuation) {
     /** smelt_items without a number: everything of that raw material carried when the step starts (at most a stack). */
     public static final int ALL_CARRIED = dev.aicompanion.entity.CompanionWork.ALL_CARRIED;
     public PlannedAction(String type, int seconds, int count, String item, String slot, String location) {
-        this(type, seconds, count, item, slot, location, false);
+        this(type, seconds, count, item, slot, location, false, false);
     }
+    public PlannedAction(String type, int seconds, int count, String item, String slot, String location, boolean interrupted) {
+        this(type, seconds, count, item, slot, location, interrupted, false);
+    }
+    /**
+     * give_items after a craft with no number said: all the craft made (CompanionForPlayer). For what was not crafted (a smelt, a reload in
+     * between) CompanionPlanRunner counts the bag before and keeps it in the step ({@link #JUST_MADE} - 1 - stock): then it is the growth.
+     * It becomes the number only at the hand-over, never 0 (that is «всё»). Local orders only: CompanionPlanCodec takes no count below zero.
+     */
+    public static final int JUST_MADE = -1;
+    /**
+     * The slot of the give_items step of a craft by name («сделай мне меч»), and of its craft as it is dispatched: for the player only
+     * things already made for them and not given yet are a repeat (CompanionForPlayer.owed), never his own.
+     */
+    public static final String FOR_PLAYER = "for_player";
+    /** The same craft as a step of its obtain_item chain: the order is under way, so what the step before made is no repeat. */
+    public static final String FOR_PLAYER_MORE = "for_player_more";
+    public static String noneLeft(String name) { return "«" + name + "»: из того, что я сделал, у меня ничего не осталось, своё не отдаю."; }
+    public PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location, interrupted, continuation); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
     }
@@ -17,5 +35,7 @@ public record PlannedAction(String type, int seconds, int count, String item, St
         this(type, seconds, count, "", "auto");
     }
     /** The root obtain_item put aside by an urgent order: resumed later with the stock and mode it started with. */
-    public PlannedAction asInterrupted() { return interrupted ? this : new PlannedAction(type, seconds, count, item, slot, location, true); }
+    public PlannedAction asInterrupted() { return interrupted ? this : new PlannedAction(type, seconds, count, item, slot, location, true, continuation); }
+    /** smelt_items of «всё»: the whole stock, a stack a round. Never the model's: the codec refuses a count below 1. */
+    public static final int WHOLE_STOCK = dev.aicompanion.entity.CompanionWork.WHOLE_STOCK;
 }

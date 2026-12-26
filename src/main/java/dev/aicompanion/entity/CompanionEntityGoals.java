@@ -53,8 +53,9 @@ final class CompanionEntityGoals {
     static final class RecoverRouteGoal extends Goal {
         final CompanionEntity c;
         RecoverRouteGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return c.recovery.canStart(); }
-        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems(); }
+        @Override public boolean canUse() { return c.recovery.canStart() && !c.combat.danger.fights(); }
+        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps (CompanionDanger.fights) is answered, not left to strike. */
+        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.fights(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
         @Override public void tick() { c.recovery.tick(); }
@@ -247,8 +248,8 @@ final class CompanionEntityGoals {
             // no time limit while he is in this world; never a teleport (marathon 23.10). With no way, he says so once and waits
             // where he stands until the player moves, then tries again.
             if (waitingFor != null) {
-                // Blocks given for a bridge over lava (he asked for them, CompanionLava.noWayLine) are a new chance too.
-                if (owner.blockPosition().distSqr(waitingFor) < 9 && CompanionLava.plugsCarried(companion) <= waitingPlugs) return;
+                // Blocks given for a bridge over lava (he asked for them, CompanionLava.noWayLine) are a new chance too, and so is a flame gone out in the way.
+                if (owner.blockPosition().distSqr(waitingFor) < 9 && CompanionLava.plugsCarried(companion) <= waitingPlugs && !nav().flameOut(waitingFlames)) return;
                 waitingFor = null;
             }
             if (companion.level().getGameTime() < retryAt) return;
@@ -287,6 +288,9 @@ final class CompanionEntityGoals {
                     // last time at the soonest: a falling one moves every tick (skyblock probe: 24 lines in 3 s), and one pacing by
                     // the lava came within four blocks and left again, each time a new occasion (issue #263: 8+ lines in a row).
                     long now = companion.level().getGameTime();
+                    // Flames go out one by one: a search for each, but no more often than every two seconds.
+                    waitingFlames = nav().flames();
+                    if (!waitingFlames.isEmpty()) retryAt = now + 40;
                     boolean passing = owner.fallDistance > 1 || owner.isFallFlying() || owner.getAbilities().flying || owner.isSwimming();
                     // Not waited for at a place he passes through: a fall ends within three blocks of its last place, and the wait
                     // would keep the landing unsaid. Asked again in a second instead.
@@ -318,6 +322,8 @@ final class CompanionEntityGoals {
         // Where the player was when there was no way to him; he waits until the player is elsewhere.
         private BlockPos waitingFor;
         private int waitingPlugs;
+        private it.unimi.dsi.fastutil.longs.LongSet waitingFlames = it.unimi.dsi.fastutil.longs.LongSets.EMPTY_SET;
+        private CompanionNavigation nav() { return (CompanionNavigation)companion.getNavigation(); }
         private static final int FOLLOW_NEAR = 3;
     }
 }

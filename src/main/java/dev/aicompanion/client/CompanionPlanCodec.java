@@ -98,8 +98,7 @@ public final class CompanionPlanCodec {
                 }
             } catch (RuntimeException exception) { throw refusedOrInvalid(exception, "json answer"); }
         }
-        if (actions.size() > MAX_STEPS) throw invalid();
-        requireStandalone(actions);
+        requireValidSteps(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
         String decent = CompanionDecency.clean(reply);
@@ -264,6 +263,8 @@ public final class CompanionPlanCodec {
                 if ("build_golem".equals(type) && !dev.aicompanion.entity.CompanionGolem.KINDS.contains(item)) throw invalid();
                 // A new portal («построй новый»), one here («построй здесь»), or none named: then a portal near or known is enough or led to.
                 if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item)) throw invalid();
+                // Which portal, when the player named it; anything else written there is the nearest.
+                if ("enter_portal".equals(type)) item = item.contains("nether") ? "nether" : item.contains("end") ? "end" : "";
                 // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.
                 if ("pursue_goal".equals(type) && (!dev.aicompanion.entity.CompanionPlaybooks.IDS.contains(item)
                         || count > ("find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX : 2))) throw invalid();
@@ -349,8 +350,9 @@ public final class CompanionPlanCodec {
                     int budget = MAX_STEPS - result.size() - (steps.size() - 1 - index);
                     int chunks = Math.min(budget, (count + 63) / 64);
                     if (chunks < 1) throw invalid();
-                    for (int part = 1; part < chunks; part++) result.add(new PlannedAction(type, 0, 64 * part, item, slot, location));
-                    result.add(new PlannedAction(type, 0, count, item, slot, location));
+                    for (int part = 1; part < chunks; part++)
+                        result.add(new PlannedAction(type, 0, 64 * part, item, slot, location, false, part > 1));
+                    result.add(new PlannedAction(type, 0, count, item, slot, location, false, chunks > 1));
                     if (result.size() > MAX_STEPS) throw invalid();
                     continue;
                 }
@@ -405,8 +407,7 @@ public final class CompanionPlanCodec {
                 if (result.size() > MAX_STEPS) throw invalid();
             }
             at = "steps";
-            requireStandalone(result);
-            requirePortalLast(result);
+            requireValidSteps(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
         } catch (RuntimeException exception) { throw refusedOrInvalid(exception, at); }
@@ -429,10 +430,18 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
+    /** These rules apply to both the decoded plan and the steps produced by the player's wording. */
+    static void requireValidSteps(List<PlannedAction> steps) {
+        if (steps.size() > MAX_STEPS) throw invalid();
+        requireStandalone(steps);
+        requirePortalLast(steps);
+    }
+
+    /** A long goal, death conversation or boat order has its own execution path. */
     private static void requireStandalone(List<PlannedAction> steps) {
         if (steps.size() > 1 && steps.stream().anyMatch(step ->
-                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
+                "pursue_goal".equals(step.type()) || "row_boat".equals(step.type())
+                        || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
     }
 
     /** Any step after it would end the walk to the portal at once, or find him in another world. */

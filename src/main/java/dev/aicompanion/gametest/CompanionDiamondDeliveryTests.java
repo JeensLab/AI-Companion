@@ -5,10 +5,12 @@ import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.item.ItemStack;
@@ -57,8 +59,17 @@ public final class CompanionDiamondDeliveryTests {
 
     /** No home: the goal still ends, the diamonds stay with him apart from the bag, and fall at the player's feet when he comes near. */
     @GameTest(template = "marathon_cave", batch = "delivery_meeting", timeoutTicks = TIMEOUT)
-    public static void withNoHomeTheDiamondsAreKeptAndThrownWhenThePlayerComes(GameTestHelper h) {
-        Rig r = unreachable(h, false, false);
+    public static void withNoHomeTheDiamondsAreKeptAndThrownWhenThePlayerComes(GameTestHelper h) { keptForTheMeeting(h, unreachable(h, false, false)); }
+
+    /** Two diamonds that do not stack (one is renamed) are kept and thrown both, as one stack of two is. */
+    @GameTest(template = "marathon_cave", batch = "delivery_meeting", timeoutTicks = TIMEOUT)
+    public static void aRenamedDiamondIsKeptForTheMeetingToo(GameTestHelper h) {
+        ItemStack renamed = new ItemStack(Items.DIAMOND);
+        renamed.set(DataComponents.CUSTOM_NAME, Component.literal("Мой"));
+        keptForTheMeeting(h, unreachable(h, false, false, new ItemStack(Items.DIAMOND), renamed));
+    }
+
+    private static void keptForTheMeeting(GameTestHelper h, Rig r) {
         boolean[] met = {false}, jumped = {false};
         h.onEachTick(() -> {
             watch(h, r, jumped);
@@ -124,11 +135,13 @@ public final class CompanionDiamondDeliveryTests {
         });
     }
 
+    private static Rig unreachable(GameTestHelper h, boolean home, boolean full) { return unreachable(h, home, full, new ItemStack(Items.DIAMOND, DIAMONDS)); }
+
     /** The goal with the diamonds in the bag and the player in a bedrock box; with the home, a chest there (full, if asked) and another near him that is not of the home. */
-    private static Rig unreachable(GameTestHelper h, boolean home, boolean full) {
+    private static Rig unreachable(GameTestHelper h, boolean home, boolean full, ItemStack... diamonds) {
         ItemStack[] kit = supplies(32, 4);
-        ItemStack[] bag = Arrays.copyOf(kit, kit.length + 1);
-        bag[kit.length] = new ItemStack(Items.DIAMOND, DIAMONDS);
+        ItemStack[] bag = Arrays.copyOf(kit, kit.length + diamonds.length);
+        System.arraycopy(diamonds, 0, bag, kit.length, diamonds.length);
         Rig r = rig(h, false, bag);
         h.setBlock(NEAR_CHEST, Blocks.CHEST);
         if (home) {

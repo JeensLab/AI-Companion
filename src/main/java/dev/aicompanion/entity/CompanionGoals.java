@@ -25,6 +25,8 @@ public final class CompanionGoals {
     public static final String OP = "aicompanion:delivery";
     private static final String RECEIPTS = "aicompanion:delivery_receipts";
     public static final int MAX_ATTEMPTS = 12, MAX_FAILURES = 3;
+    /** Wider than the 24 blocks he defends the player within (CompanionCombat.OwnerDefenseGoal). */
+    private static final int PLAYER_HURT_RADIUS = 32;
     public enum State { ACTIVE, PAUSED_PLAYER, PAUSED_COMBAT, BLOCKED, COMPLETED, CANCELLED, UNSUPPORTED }
     private final CompanionEntity owner;
     private UUID id, playerId, operation, giftEntity;
@@ -49,6 +51,10 @@ public final class CompanionGoals {
     public int failures() { return failures; }
     public int resultCount() { return results.size(); }
     public boolean outstanding() { return state != null && state != State.COMPLETED && state != State.CANCELLED; }
+    /** Said beside a refusal over this order: standing still it holds up every long goal, and only «отмени цель» lets go of it. */
+    String wayOut() { return stands() ? " Скажи «отмени цель», если кирки больше не нужны." : ""; }
+    /** Outstanding, and it will not go on by itself. */
+    boolean stands() { return outstanding() && state != State.ACTIVE && state != State.PAUSED_COMBAT; }
     public boolean ownsWork(long work) { return workId > 0 && workId == work && outstanding(); }
 
     public CompanionActionResult accept(ServerPlayer player) {
@@ -69,7 +75,7 @@ public final class CompanionGoals {
     public CompanionActionResult resume() {
         if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());
-        if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason);
+        if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason + wayOut());
         if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         state = State.ACTIVE; reason = ""; step = "reconcile"; workId = 0; safeTicks = 0; pickupWait = 0;
         return CompanionActionResult.accepted("Продолжу наш заказ по тому, что уже сделано.");
@@ -114,7 +120,7 @@ public final class CompanionGoals {
         return switch (state) {
             case COMPLETED -> "Заказ на кирки выполнен: твою получил ты, одну пригодную я оставил себе.";
             case CANCELLED -> "Заказ на кирки отменён. Сам его не возобновлю.";
-            case UNSUPPORTED -> "Заказ остановлен: " + reason;
+            case UNSUPPORTED -> "Заказ остановлен: " + reason + wayOut();
             case PAUSED_PLAYER, BLOCKED -> "Заказ на кирки на паузе. " + reason;
             case PAUSED_COMBAT -> "Сначала разберусь с опасностью, потом продолжу заказ на кирки.";
             case ACTIVE -> operation != null && !playerConfirmed ? "Твою кирку бросил рядом с тобой; жду, пока ты её подберёшь."
@@ -196,7 +202,11 @@ public final class CompanionGoals {
     private void invalid(String why) { state = State.UNSUPPORTED; reason = why; workId = 0; }
     private boolean danger(ServerPlayer player) {
         return owner.getTarget() != null && owner.getTarget().isAlive() || owner.isOnFire() || owner.isInLava()
-                || owner.getHealth() <= 6 || player.hurtTime > 0;
+                || owner.getHealth() <= 6 || playerHurtNear(owner, player);
+    }
+    /** A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself. */
+    static boolean playerHurtNear(CompanionEntity c, ServerPlayer player) {
+        return player.hurtTime > 0 && player.level() == c.level() && c.closerThan(player, PLAYER_HURT_RADIUS);
     }
     static boolean usable(ItemStack stack) { return stack.is(Items.STONE_PICKAXE) && stack.getDamageValue() < stack.getMaxDamage(); }
     public int countPicks() {

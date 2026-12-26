@@ -26,8 +26,6 @@ final class CompanionBag {
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;
-    final java.util.Map<String, Long> madeAt = new java.util.HashMap<>();
-    static final long REPEAT_WINDOW = 20 * 120;
 
     CompanionBag(CompanionEntity c) { this.c = c; }
 
@@ -100,6 +98,8 @@ final class CompanionBag {
 
     public void mergeStoredItemsFrom(CompanionEntity other) {
         if (other == c || c.level().isClientSide) return;
+        // One just loaded from a save in the middle of a column holds its blocks yet (CompanionMineSite#hold).
+        for (var held : other.work.mine.takeHeld()) c.dropHarvest(c.blockPosition(), held.drops());
         for (ItemStack stack : other.companionInventory) {
             if (stack.isEmpty()) continue;
             ItemStack remaining = stack.copy();
@@ -155,12 +155,17 @@ final class CompanionBag {
                 remaining.shrink(moved);
             }
         }
-        refreshInventorySummary();
+        // Nothing went in (a stack at his feet the full bag has no room for is offered every tick): the summaries stand.
+        if (remaining.getCount() != stack.getCount()) refreshInventorySummary();
         stack.setCount(remaining.getCount());
         return remaining.isEmpty();
     }
 
+    /** Summaries built so far: counted for the GameTest of a full bag's tick, read by nothing else. */
+    static int summaries;
+
     void refreshInventorySummary() {
+        summaries++;
         c.getEntityData().set(CompanionEntity.DATA_INVENTORY_SUMMARY, buildInventorySummary());
         java.util.Map<String, Integer> items = new java.util.LinkedHashMap<>();
         for (ItemStack stack : c.companionInventory) {
@@ -176,6 +181,30 @@ final class CompanionBag {
                 .map(entry -> entry.getValue() + "x " + entry.getKey()).collect(java.util.stream.Collectors.joining(", ")));
     }
 
+    /**
+     * He died, and the pickup ends: what it had still to take falls with his bag. The one who comes back is another entity, to whom the dead
+     * one's tag means somebody else's harvest for ever, so it comes off everything. What is worth something (raw iron and up) joins this
+     * fall; the rest lies like any drop, his if he comes by it. Things of an earlier fall, tagged when a goal sent him for them, are in the
+     * manifest of that fall already.
+     */
+    java.util.List<ItemEntity> leaveHarvest(java.util.UUID spot) {
+        java.util.List<ItemEntity> fallen = new java.util.ArrayList<>();
+        for (ItemEntity item : c.loot.tagged()) {
+            if (!c.loot.untag(item) || item.getPersistentData().hasUUID(BELONGINGS_SPOT) || CompanionBelongings.worth(item.getItem()) < 1) continue;
+            markFallen(item, spot);
+            fallen.add(item);
+        }
+        c.loot.cancel();
+        return fallen;
+    }
+
+    /** Part of his fall at this spot: it does not despawn, and whoever comes back in his place knows it for his. */
+    private void markFallen(ItemEntity item, java.util.UUID spot) {
+        item.setUnlimitedLifetime();
+        if (c.getOwnerId() != null) item.getPersistentData().putUUID(BELONGINGS, c.getOwnerId());
+        if (spot != null) item.getPersistentData().putUUID(BELONGINGS_SPOT, spot);
+    }
+
     /** Everything he carries falls where he died, marked with the fall it belongs to; the stacks themselves are the manifest. */
     java.util.List<ItemEntity> dropBelongings(java.util.UUID spot) {
         java.util.List<ItemEntity> fallen = new java.util.ArrayList<>();
@@ -185,9 +214,7 @@ final class CompanionBag {
         for (ItemStack stack : belongings) if (!stack.isEmpty()) {
             var item = c.spawnAtLocation(stack.copy(), 0.5F);
             if (item != null) {
-                item.setUnlimitedLifetime();
-                if (c.getOwnerId() != null) item.getPersistentData().putUUID(BELONGINGS, c.getOwnerId());
-                if (spot != null) item.getPersistentData().putUUID(BELONGINGS_SPOT, spot);
+                markFallen(item, spot);
                 fallen.add(item);
             }
         }
@@ -218,6 +245,9 @@ final class CompanionBag {
         obtainBaselines.put(id, id.startsWith("#") ? groupCarried(id) : carriedCount(id));
     }
 
+    /** The obtain order for this item is over: its starting count is no longer kept. */
+    public void endObtain(String item) { obtainBaselines.remove(item == null ? "" : item.trim()); }
+
     /**
      * What the running order for this item itself brought: the bag now, less what it held when the order began. A member of a
      * kind order («добудь калитку» takes one gate of the tag) is counted as the kind: the order asked for one more of it, and
@@ -234,14 +264,6 @@ final class CompanionBag {
                     return Math.max(0, groupCarried(entry.getKey()) - entry.getValue());
         }
         return carriedCount(id);
-    }
-
-    /** Whether the item has a block of its own in the world: only such an order counts new ones from the bag. */
-    public boolean hasBlockItem(String item) {
-        if (!(c.level() instanceof ServerLevel level)) return false;
-        var id = net.minecraft.resources.ResourceLocation.tryParse(item == null ? "" : item);
-        var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        return wanted != null && (!CompanionPickable.identity(level, wanted).isEmpty() || !CompanionPickable.sources(level, wanted).isEmpty());
     }
 
     /** What the bag held of this item when its obtain order began; 0 when no order for it is running. */
@@ -262,10 +284,22 @@ final class CompanionBag {
     }
 
     /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false); }
+    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, false, true, java.util.Set.of()); }
 
-    /** The plan for an explicit obtain order counts only what it brings; a nested step is planned as before. */
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) {
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return obtainPlan(item, count, newOnly, true, java.util.Set.of()); }
+
+    /** An order that looked for these mine_ore items in vain: what is made another way is made that way. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return obtainPlan(item, count, false, true, barren); }
+
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return obtainPlan(item, count, newOnly, allowOwnBuilds, java.util.Set.of()); }
+
+    /**
+     * The plan for an order. {@code allowOwnBuilds}: only a direct player's order may take the player's own blocks of the
+     * item, and only as the last resort — growth, digging and crafting come first. A goal's top-up and a shortage inside
+     * another order never take the player's build. The natural plan is tried first; the own blocks are planned only when
+     * that plan is refused or asks for a resource the world about him does not give. {@code barren}: the ores mined in vain.
+     */
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
         var ordered = ResourceLocation.tryParse(item == null ? "" : item.trim());
         net.minecraft.world.item.Item wanted0 = ordered == null ? null : BuiltInRegistries.ITEM.getOptional(ordered).orElse(null);
@@ -273,19 +307,146 @@ final class CompanionBag {
         int baseline = obtainBaselines.getOrDefault(item == null ? "" : item.trim(), 0);
         List<ItemStack> carried = carriedForPlan();
         if (newOnly && baseline > 0) carried = withoutBaseline(carried, item, baseline);
-        return CompanionObtain.plan(serverLevel, carried, c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
-                wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
-                        : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
-                        : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
-                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.sources(serverLevel, wanted))
-                        || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.identity(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
-                        || CompanionFarming.reapableNear(c, serverLevel, wanted)
-                        || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
-                new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
-                stack -> !c.carriedForPlayer(stack), wanted -> available(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
-                wanted -> whyNot(serverLevel, wanted, ownItems(serverLevel, wanted0).contains(wanted)),
+        boolean bench = c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16);
+        java.util.function.Predicate<net.minecraft.world.item.Item> growsRaw = wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
+                : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
+                : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
+                || CompanionPickingSearch.near(c, serverLevel, CompanionPickable.gathered(serverLevel, wanted)) || CompanionOre.liesAbout(c, serverLevel, wanted)
+                || CompanionFarming.reapableNear(c, serverLevel, wanted)
+                || CompanionChores.about(c, serverLevel, wanted);
+        // The natural plan and the own-block fallback ask the same questions: one search answers both (the leaf order's tick).
+        java.util.Map<net.minecraft.world.item.Item, Boolean> grownOnce = new java.util.HashMap<>();
+        java.util.function.Predicate<net.minecraft.world.item.Item> grows = wanted -> grownOnce.computeIfAbsent(wanted, w -> growsRaw.test(w));
+        java.util.function.Predicate<net.minecraft.world.item.Item> roams = wanted -> CompanionMobDrops.near(c, serverLevel, wanted);
+        CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
+                c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
+        var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return natural;
+        var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
+        return fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback;
+    }
+
+    private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,
+            java.util.function.Predicate<net.minecraft.world.item.Item> grows, java.util.function.Predicate<net.minecraft.world.item.Item> roams,
+            CompanionObtain.Trip trip, net.minecraft.world.item.Item wanted0, boolean newOnly, boolean ownTargets, java.util.Set<String> barren) {
+        Set<net.minecraft.world.item.Item> own = ownItems(serverLevel, wanted0);
+        java.util.function.Predicate<net.minecraft.world.item.Item> targetOwn = ownTargets ? own::contains : wanted -> false;
+        // In the natural pass a standing block is taken only when it is a source the world grows or drops (a pumpkin, a flower,
+        // clay): identity and storage blocks (a wall, a pen, rails, a house of sandstone) wait for the direct-order fallback.
+        // In the fallback only the order's own items (and what the world itself gives) may take standing blocks: a pickaxe
+        // order does not break the player's iron block for the ingots of its chain.
+        java.util.function.Predicate<net.minecraft.world.item.Item> standing = ownTargets
+                ? wanted -> own.contains(wanted) || !CompanionPickable.sources(serverLevel, wanted).isEmpty()
+                : wanted -> !CompanionPickable.sources(serverLevel, wanted).isEmpty();
+        return CompanionObtain.plan(serverLevel, carried, bench, item, count, grows, roams, trip,
+                stack -> !c.carriedForPlayer(stack),
+                wanted -> standing.test(wanted) ? available(serverLevel, wanted, targetOwn.test(wanted)) : new CompanionReach.Available(0, 0),
+                wanted -> whyNot(serverLevel, wanted, targetOwn.test(wanted)),
                 wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted),
-                newOnly);
+                newOnly, barren);
+    }
+
+    /**
+     * Whether the resources an order names are really about him: wood, loose ground and ores are looked for the way the
+     * work itself finds them (not through the site check of {@code grows}, which misses trees beside a house and falling
+     * blocks the source table bans). Crops and animals are left to the planner.
+     */
+    private boolean planResourcesAvailable(ServerLevel serverLevel, CompanionObtain.Plan plan, java.util.function.Predicate<net.minecraft.world.item.Item> grows) {
+        for (CompanionObtain.Step step : plan.steps()) {
+            switch (step.type()) {
+                case "gather_wood" -> { if (!woodAvailable(serverLevel, step.item())) return false; }
+                case "gather_dirt" -> { if (!dirtAvailable(serverLevel)) return false; }
+                case "gather_loose" -> { if (!looseAvailable(serverLevel, step.item())) return false; }
+                case "gather_stone" -> { if (!stoneAvailable(serverLevel)) return false; }
+                case "mine_ore" -> {
+                    var kind = CompanionOre.Kind.of(step.item());
+                    if (kind != null && !grows.test(kind.drop)) return false;
+                }
+                default -> { }
+            }
+        }
+        return true;
+    }
+
+    /** A tree the gather really chops stands in range: not only outside the house site, as the picking's search asks. */
+    private boolean woodAvailable(ServerLevel level, String id) {
+        net.minecraft.tags.TagKey<net.minecraft.world.level.block.Block> tag = net.minecraft.tags.BlockTags.LOGS;
+        if (id != null && !id.isBlank()) {
+            var log = itemOf(id);
+            if (log == null) return false;
+            var kind = CompanionWoodKind.of(BuiltInRegistries.ITEM.getKey(log).toString());
+            if (kind != null) tag = kind.blocks;
+        }
+        java.util.Set<BlockPos> seen = new java.util.HashSet<>();
+        for (BlockPos seed : CompanionLogSearch.find(level, c.blockPosition(), CompanionLogSearch.radius(c), tag)) {
+            if (seen.contains(seed)) continue;
+            java.util.Set<BlockPos> tree = CompanionLogSearch.connected(level, seed, tag);
+            seen.addAll(tree);
+            if (!tree.isEmpty() && !CompanionBuildings.builtLogs(level, c, tree)
+                    && (!c.ownPlacesOnly() || !CompanionBuildings.decorated(level, tree))) return true;
+        }
+        return false;
+    }
+
+    /** Loose ground (sand, gravel and flint out of gravel), the way its dig finds it — not through CompanionPickable, which bans falling blocks. */
+    private boolean looseAvailable(ServerLevel level, String id) {
+        var ground = CompanionGround.of(id == null ? "" : id);
+        if (ground == null || !ground.isLoose()) return false;
+        return CompanionObsidian.nearest(c, level, CompanionWaySearch.span(c), ground::matches, c::leashAllows) != null;
+    }
+
+    /** Soil about him for a column: a small box under and around his feet, not the whole radius the way search reads. */
+    private boolean dirtAvailable(ServerLevel level) {
+        BlockPos origin = c.blockPosition();
+        for (int dy = -8; dy <= 8; dy++) for (int dx = -8; dx <= 8; dx++) for (int dz = -8; dz <= 8; dz++) {
+            BlockPos pos = origin.offset(dx, dy, dz);
+            if (CompanionGround.SOIL.matches(level.getBlockState(pos)) && c.leashAllows(pos)) return true;
+        }
+        return false;
+    }
+
+    /** How many scan batches the last {@link #stoneAvailable} asked for (the search stops at the first face). */
+    int lastStoneScanBatches;
+
+    /**
+     * Natural stone the mine can come at. First the shallow stair the quarry looks for (twelve blocks down); then the mine's
+     * own stone search a batch of sections at a time, stopping at the first face the gathering itself would accept — the
+     * same rule as gather_stone, no own depth floor: stone six blocks below a sand base is stone he descends to.
+     */
+    boolean stoneAvailable(ServerLevel level) {
+        lastStoneScanBatches = 0;
+        if (CompanionQuarry.find(c, 1) != null) return true;
+        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c));
+        while (true) {
+            boolean done = search.scan(level);
+            lastStoneScanBatches++;
+            for (BlockPos pos : search.results()) if (stoneUsable(level, pos)) return true;
+            if (done) return false;
+        }
+    }
+
+    /** A stone face the gather accepts: safe to dig, exposed (the search's own rule), not the player's build. */
+    private boolean stoneUsable(ServerLevel level, BlockPos pos) {
+        if (!CompanionWork.isStone(level.getBlockState(pos)) || !c.leashAllows(pos) || !c.work.foundation.allowsDig(level, pos)) return false;
+        if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || CompanionLava.at(level, pos)) return false;
+        if (!c.isInWater() && CompanionLava.floods(level, pos, List.of())) return false;
+        for (net.minecraft.core.Direction direction : net.minecraft.core.Direction.values()) {
+            BlockPos neighbor = pos.relative(direction);
+            if (!level.hasChunkAt(neighbor) || CompanionLava.at(level, neighbor)) return false;
+        }
+        if (CompanionLighting.supportsLight(level, pos) || CompanionQuarry.mineFloor(c, pos)) return false;
+        BlockPos above = pos.above();
+        if (level.getBlockEntity(above) != null || level.getBlockState(above).is(net.minecraft.world.level.block.Blocks.CRAFTING_TABLE)) return false;
+        if (CompanionBuildings.nearCrafted(level, pos)) return false;
+        return level.getEntities((net.minecraft.world.entity.Entity) null,
+                new net.minecraft.world.phys.AABB(pos).move(0, 1, 0).inflate(0, 0.1D, 0),
+                e -> e.isAlive() && ((e instanceof net.minecraft.world.entity.LivingEntity && e != c)
+                        || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
+    }
+
+    private static net.minecraft.world.item.Item itemOf(String id) {
+        var key = id == null ? null : ResourceLocation.tryParse(id);
+        return key == null ? null : BuiltInRegistries.ITEM.getOptional(key).orElse(null);
     }
 
     /** The bag as the order sees it: the item's old count is the baseline, and only what came after it is counted. */
@@ -371,13 +532,12 @@ final class CompanionBag {
         if (wanted == null) return CompanionActionResult.failed("Не понял, какой предмет проверить.");
         int total = 0;
         for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) total += stack.getCount();
-        // An explicit block order counts only what it brought: the bag before it is the baseline, not the answer.
-        boolean newOrder = hasObtainBaseline(item) && hasBlockItem(item) && !"minecraft:obsidian".equals(item);
+        // An explicit order counts only what it brought: the bag before it is the baseline, not the answer.
+        boolean newOrder = hasObtainBaseline(item) && !"minecraft:obsidian".equals(item);
         int have = newOrder ? obtainGathered(item) : total;
         String name = new ItemStack(wanted).getHoverName().getString();
         decide(item, count, have, name);
         if (have >= count) {
-            obtainBaselines.remove(item);
             return CompanionActionResult.ok("Готово: «" + name + "» у меня, " + total + " шт.");
         }
         return CompanionActionResult.failed("Добыл не всё: «" + name + "» у меня " + have + " из " + count + ".");
@@ -393,7 +553,10 @@ final class CompanionBag {
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         int have = 0;
-        if (wanted != null) for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
+        // «logs» is the word of the gather and give orders for wood of any kind.
+        // And «stone» for whatever the gathering of stone brings (CompanionGiftKind).
+        boolean kind = "logs".equals(item) || "stone".equals(item);
+        if (wanted != null || kind) for (ItemStack stack : carriedForPlan()) if (kind ? CompanionGiftKind.matches(c, stack, item) : stack.is(wanted)) have += stack.getCount();
         return have;
     }
 
@@ -419,19 +582,6 @@ final class CompanionBag {
         for (int slot = 0; slot < c.getContainerSize(); slot++) carried.add(c.getItem(slot));
         carried.add(c.getMainHandItem()); carried.add(c.getOffhandItem());
         return carried;
-    }
-CompanionActionResult alreadyMade(CompanionEntity c, String itemId) {
-        var id = ResourceLocation.tryParse(itemId);
-        if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
-        var item = BuiltInRegistries.ITEM.get(id);
-        if (new ItemStack(item).getMaxStackSize() != 1) return null;
-        long at = madeAt.getOrDefault(itemId, Long.MIN_VALUE / 2);
-        if (c.level().getGameTime() - at > REPEAT_WINDOW) return null;
-        boolean carried = c.getMainHandItem().is(item) || c.getOffhandItem().is(item);
-        for (ItemStack stack : c.companionInventory) carried |= stack.is(item);
-        if (!carried) return null;
-        return c.recordActionResult(CompanionActionResult.ok("«" + new ItemStack(item).getHoverName().getString()
-                + "» я только что сделал, она у меня. Ещё одну не делаю — если нужна вторая, попроси отдельно чуть позже."));
     }
     CompanionReach.Available availableFor(CompanionEntity c, String item) {
         if (!(c.level() instanceof ServerLevel level)) return null;
