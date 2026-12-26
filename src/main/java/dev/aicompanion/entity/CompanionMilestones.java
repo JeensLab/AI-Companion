@@ -55,8 +55,13 @@ public final class CompanionMilestones {
     private static final int SPARE_PICKAXE_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
     private static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
-    /** Eyes for the twelve frames; arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it. */
-    private static final int EYES = 12, ARROWS = 64, ARROW_LOT = 16;
+    /**
+     * The twelve frames of the End, and the eyes he makes for them: with three to spare for those thrown for the way (the game breaks one throw in
+     * five, and the one over the stronghold stays in the ground). Arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it.
+     */
+    private static final int FRAMES = 12, EYES = FRAMES + 3, ARROWS = 64, ARROW_LOT = 16;
+    /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
+    static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
     private static final Set<Item> MINE_SWORDS = Set.of(Items.STONE_SWORD, Items.IRON_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD);
 
@@ -108,11 +113,27 @@ public final class CompanionMilestones {
                 case BOW -> facts.carried(Items.BOW) > 0 && facts.carried(Items.ARROW) >= count;
                 // The Nether is gone to for the rods: with enough of them in the two bags neither it nor its portal is needed.
                 case PORTAL -> facts.portal() || lacking(facts, Items.BLAZE_ROD) == 0;
-                case TRIP -> item != null && lacking(facts, item) == 0;
-                case PREY -> lacking(facts, item) == 0;
+                case TRIP -> item != null && toGet(facts) == 0;
+                case PREY -> toGet(facts) == 0;
                 case EYES -> facts.ours(Items.ENDER_EYE) >= count;
                 case DRAGON -> facts.dragonDead();
             };
+        }
+
+        /** Rods or pearls still to be got for the eyes this milestone of the way to them is counted for ({@link #wanting}). */
+        int toGet(CompanionFacts facts) {
+            int eyes = (count > 0 ? count : EYES) - facts.ours(Items.ENDER_EYE);
+            int need = item == Items.BLAZE_ROD ? (eyes - facts.ours(Items.BLAZE_POWDER) + 1) / 2 : eyes;
+            return Math.max(0, need - facts.ours(item));
+        }
+
+        /** The eyes, and what is got for them, counted for {@code eyes}; any other milestone as it is. */
+        Milestone wanting(int eyes) {
+            if (kind != Kind.EYES && kind != Kind.PREY && (kind != Kind.TRIP || item == null)) return this;
+            String text = kind == Kind.EYES ? amount(eyes, "очей Края", "очи Края")
+                    : kind == Kind.TRIP ? label
+                    : item == Items.BLAZE_ROD ? amount((eyes + 1) / 2, "огненных стержней", "огненные стержни") : amount(eyes, "жемчужин Края", "жемчуг Края");
+            return new Milestone(key, kind, piece, tier, item, eyes, text, supported, done);
         }
 
         /**
@@ -190,7 +211,7 @@ public final class CompanionMilestones {
                 case PORTAL -> List.of(new Step("build_portal", "", 1, "auto"));
                 case BOW -> bowSteps(facts);
                 // Only what is in his sight now; who it is hunted from is looked for together.
-                case PREY -> facts.prey(item) ? List.of(new Step("hunt_drop", BuiltInRegistries.ITEM.getKey(item).toString(), lacking(facts, item), "auto")) : List.of();
+                case PREY -> facts.prey(item) ? List.of(new Step("hunt_drop", BuiltInRegistries.ITEM.getKey(item).toString(), toGet(facts), "auto")) : List.of();
                 case EYES -> { int made = eyesToMake(facts); yield made == 0 ? List.of() : List.of(obtain(Items.ENDER_EYE, facts.carried(Items.ENDER_EYE) + made)); }
                 case TRIP, DRAGON -> List.of();
             };
@@ -410,13 +431,27 @@ public final class CompanionMilestones {
         return new Milestone("trip:" + name, Kind.TRIP, null, null, prey, 0, label, false);
     }
 
-    static Milestone prey(Item item, String label) {
-        return new Milestone("prey:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.PREY, null, null, item, 0, label, false);
+    static Milestone prey(Item item) {
+        return new Milestone("prey:" + BuiltInRegistries.ITEM.getKey(item).getPath(), Kind.PREY, null, null, item, 0, "", false).wanting(EYES);
     }
 
     static Milestone eyes() {
-        return new Milestone("eyes", Kind.EYES, null, null, Items.ENDER_EYE, EYES, EYES + " очей Края", false);
+        return new Milestone("eyes", Kind.EYES, null, null, Items.ENDER_EYE, 0, "", false).wanting(EYES);
     }
+
+    /** The eyes the dragon goal is after: those of the frames counted at the portal, no spare once the stronghold is found, else with the spare. */
+    static int eyesWanted(Set<String> reached) {
+        for (String key : reached) if (key.startsWith(FRAMES_LEFT)) return frames(key);
+        return reached.contains("trip:stronghold") || reached.contains("trip:end") ? FRAMES : EYES;
+    }
+
+    /** The count of a saved {@link #FRAMES_LEFT} key, or 0 for any other key or a broken one. */
+    static int frames(String key) {
+        for (int count = 1; count <= FRAMES; count++) if (key.equals(FRAMES_LEFT + count)) return count;
+        return 0;
+    }
+
+    private static String amount(int count, String many, String few) { return count < 5 ? few + ": " + count : count + " " + many; }
 
     /** Rods or pearls still to be got for the eyes: an eye is a pearl and a powder, a rod grinds into two of it, and what is made already counts. */
     static int lacking(CompanionFacts facts, Item item) {

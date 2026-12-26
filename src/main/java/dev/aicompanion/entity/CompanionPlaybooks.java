@@ -48,6 +48,8 @@ public final class CompanionPlaybooks {
                 met.set(i, milestone.met());
                 covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
             }
+            int eyes = CompanionMilestones.eyesWanted(keys);
+            met.replaceAll(milestone -> milestone.wanting(eyes));
             return new Playbook(id, tier, title, List.copyOf(met));
         }
 
@@ -111,9 +113,9 @@ public final class CompanionPlaybooks {
         list.add(CompanionMilestones.portal("портал в Незер"));
         list.add(CompanionMilestones.trip("nether", Items.BLAZE_ROD, "поход в Незер"));
         list.add(CompanionMilestones.trip("fortress", Items.BLAZE_ROD, "найти крепость Незера"));
-        // Twelve eyes take six rods: the seventh of the guides is a brewing stand's, and nothing is brewed here.
-        list.add(CompanionMilestones.prey(Items.BLAZE_ROD, "6 огненных стержней"));
-        list.add(CompanionMilestones.prey(Items.ENDER_PEARL, "12 жемчужин Края"));
+        // A rod grinds into two powders; a brewing stand's rod of the guides is not counted, nothing is brewed here.
+        list.add(CompanionMilestones.prey(Items.BLAZE_ROD));
+        list.add(CompanionMilestones.prey(Items.ENDER_PEARL));
         list.add(CompanionMilestones.eyes());
         list.add(CompanionMilestones.trip("stronghold", null, "найти крепость Края"));
         list.add(CompanionMilestones.trip("end", null, "открыть портал и войти в Край"));

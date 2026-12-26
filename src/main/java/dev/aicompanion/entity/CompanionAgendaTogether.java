@@ -162,6 +162,21 @@ final class CompanionAgendaTogether {
         return came;
     }
 
+    /**
+     * The frames still empty as his work at the portal found them (CompanionEndPortal): with eyes for them between the two, the dragon goal is done
+     * with the eyes; with fewer it makes that many, though it had made its eyes before.
+     */
+    static void framesCounted(CompanionEntity c, int empty) {
+        if (c.getServer() == null) return;
+        CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
+        Goal goal = data.active(c.getOwnerId());
+        if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
+        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT));
+        if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
+        else { goal.reached.remove("eyes"); goal.reached.add(CompanionMilestones.FRAMES_LEFT + empty); }
+        data.setDirty();
+    }
+
     private static boolean here(String trip, CompanionEntity c) {
         if (!(c.level() instanceof ServerLevel level)) return false;
         return switch (trip) {
@@ -195,7 +210,7 @@ final class CompanionAgendaTogether {
                 case END -> " Скажи «вставь очи», и я открою.";
                 default -> "";
             };
-            case PREY -> "На очи Края нужно ещё: " + left(next.item(), CompanionMilestones.lacking(facts, next.item()))
+            case PREY -> "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
                     + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.");
             case EYES -> {
                 int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);

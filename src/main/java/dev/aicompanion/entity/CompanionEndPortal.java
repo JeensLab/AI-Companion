@@ -68,7 +68,10 @@ public final class CompanionEndPortal {
                 : empty(level).isEmpty() ? CompanionActionResult.failed("Во всех рамках уже есть очи, а портал не открылся: рамка собрана не так.")
                 : w.items.countCarried(Items.ENDER_EYE) == 0 ? CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.") : null;
         // No work of his begins: the ring is not kept, or the next portal built for the Nether would be taken for this one (active()).
-        if (answer != null) ring = List.of();
+        if (answer != null) {
+            CompanionAgendaTogether.framesCounted(c, open(level) ? 0 : empty(level).size());
+            ring = List.of();
+        }
         else spawner = spawnerNear(level);
         return answer;
     }
@@ -281,6 +284,7 @@ public final class CompanionEndPortal {
         CompanionEntity c = w.owner;
         boolean opened = open(level);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "end_portal_done", "entity", c.getUUID(), "put", put, "empty", left, "opened", opened);
+        CompanionAgendaTogether.framesCounted(c, opened ? 0 : left);
         String did = put > 0 ? "Вставил " + eyes(put) : "Очей не вставил";
         if (opened) end(true, did + ". Портал Края открыт.");
         else if (left > 0) end(false, did + ", не хватает ещё " + left + " — дай мне или скажи сделать.");
