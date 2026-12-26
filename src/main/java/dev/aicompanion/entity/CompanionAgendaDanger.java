@@ -33,7 +33,8 @@ final class CompanionAgendaDanger {
 
     static void stop(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         long now = c.level().getGameTime();
-        goal.dangerSilent = now < goal.dangerQuietUntil;
+        // Hurt with nothing to eat this stop waits for «продолжай», so it is said whatever was said before.
+        goal.dangerSilent = now < goal.dangerQuietUntil && (c.getHealth() > 6 || CompanionEating.hasFood(c));
         if (goal.dangerSilent) {
             goal.state = State.BLOCKED; goal.reason = WHY;
             CompanionDiagnostics.event(c.diagnosticTrace(), "goal_blocked", "goal", goal.playbook, "reason", WHY, "silent", true);
