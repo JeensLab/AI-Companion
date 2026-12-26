@@ -40,6 +40,13 @@ final class CompanionStepReport {
         return count + (last == 1 && tens != 11 ? " бревно" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " бревна" : " брёвен");
     }
 
+    /** «лист», «листа», «листьев»: how a Russian player counts leaves. */
+    static String leavesWord(int count) {
+        int lastTwo = count % 100, last = count % 10;
+        if (lastTwo >= 11 && lastTwo <= 14) return "листьев";
+        return last == 1 ? "лист" : last >= 2 && last <= 4 ? "листа" : "листьев";
+    }
+
     /** «Набрал 37 брёвен из 48. »: what an order of wood gave before the trees ran out; empty when that was nothing or all. */
     static String woodCutShort(List<PlannedAction> actions, String report) {
         int got = felled(report), wanted = actions.stream().filter(step -> "gather_wood".equals(step.type())).mapToInt(PlannedAction::count).sum();
@@ -122,12 +129,5 @@ final class CompanionStepReport {
         String refusal = names.size() == 1 ? refusals.getFirst() : names.stream().map(name -> "«" + name + "»").collect(Collectors.joining(", "))
                 + " я только что сделал, они у меня. Ещё раз не делаю — если нужны вторые, попроси отдельно чуть позже.";
         return (tell.apply(rest, String.join("\n", others)) + " " + CompanionDialogue.speakable(refusal)).strip();
-    }
-
-    /** «лист», «листа», «листьев»: how a Russian player counts leaves. */
-    static String leavesWord(int count) {
-        int lastTwo = count % 100, last = count % 10;
-        if (lastTwo >= 11 && lastTwo <= 14) return "листьев";
-        return last == 1 ? "лист" : last >= 2 && last <= 4 ? "листа" : "листьев";
     }
 }
