@@ -71,10 +71,11 @@ final class CompanionWorkCrafting {
     }
 
     void preparePickaxe() {
-        if ((w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.pickaxeSense.tick(w.items.reservedStone()))) return;
+        boolean stone = w.items.holdStoneOverDiamond();
+        if (!stone && (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.pickaxeSense.tick(w.items.reservedStone()))) return;
         ItemStack best = ItemStack.EMPTY;
         double score = -1;
-        for (ItemStack stack : w.items.carriedItems()) {
+        for (ItemStack stack : stone ? java.util.List.of(w.owner.getMainHandItem()) : w.items.carriedItems()) {
             if (!w.items.usablePickaxe(stack)) continue;
             double speed = stack.getDestroySpeed(Blocks.STONE.defaultBlockState());
             if (speed > score) { score = speed; best = stack; }
