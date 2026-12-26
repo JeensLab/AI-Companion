@@ -14,6 +14,7 @@ import net.minecraft.world.item.component.BlockItemStateProperties;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.SnowLayerBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.BlockStateProperties;
@@ -64,7 +65,7 @@ final class CompanionPlacement {
     /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return walksToBench(atBench) ? null : craftItemResult(requestedItemId, requestedCount, atBench);
+        return walksToBench(atBench) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
     }
 
     /**
@@ -134,7 +135,8 @@ final class CompanionPlacement {
             var table = Blocks.CRAFTING_TABLE.defaultBlockState(); var sound = table.getSoundType();
             serverLevel.playSound(null, tablePosition, sound.getPlaceSound(), net.minecraft.sounds.SoundSource.BLOCKS, .7F, 1F);
         }
-        c.bag.madeAt.put(requestedItemId, c.level().getGameTime());
+        c.madeAt.put(requestedItemId, c.level().getGameTime());
+        c.forPlayer.crafted(requestedItemId, bag, plan.inventory());
         return recordCraftResult(CompanionActionResult.ok((plan.placeTable() ? "Сделал и поставил верстак. " : "")
                 + plan.message() + " В сумке: " + c.getStoredItemsSummary() + "."));
     }
@@ -356,6 +358,12 @@ final class CompanionPlacement {
         // Not on top of a bench in his mine: in a one-cell pocket that block hides the bench from his eyes and he can no longer craft at it.
         if (c.work.expedition.active() && level.getBlockState(pos.below()).is(Blocks.CRAFTING_TABLE)) return false;
         return level.getFluidState(pos).isEmpty() && level.getWorldBorder().isWithinBounds(pos);
+    }
+
+    /** Air, or one layer of snow: the game puts a player's block in its place (SnowLayerBlock.canBeReplaced). */
+    static boolean bare(ServerLevel level, BlockPos pos) {
+        BlockState state = level.getBlockState(pos);
+        return state.isAir() || state.is(Blocks.SNOW) && state.getValue(SnowLayerBlock.LAYERS) == 1;
     }
 
     /** Nobody stands in the cell. In his mine only what blocks building counts: a mob or the player, not an item lying there (a stone on every step of his stairs). */

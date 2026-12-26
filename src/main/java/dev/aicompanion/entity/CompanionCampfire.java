@@ -492,12 +492,12 @@ public final class CompanionCampfire {
 
     private static boolean isLit(ServerLevel level, BlockPos pos) { return level.hasChunkAt(pos) && CampfireBlock.isLitCampfire(level.getBlockState(pos)); }
 
-    /** A live monster near the place or near him. */
+    /** As on his own errands, a calm enderman or zombified piglin is no threat. */
     private boolean danger(ServerLevel level, BlockPos place) {
         AABB around = new AABB(place).inflate(MONSTER_RANGE).minmax(c.getBoundingBox().inflate(MONSTER_RANGE));
         return !level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, around,
-                mob -> mob instanceof Enemy && mob.isAlive() && (mob.distanceToSqr(place.getCenter()) <= MONSTER_RANGE * MONSTER_RANGE
-                        || mob.distanceToSqr(c) <= MONSTER_RANGE * MONSTER_RANGE)).isEmpty();
+                mob -> mob instanceof Enemy && mob.isAlive() && !c.combat.calm(mob)
+                        && (mob.distanceToSqr(place.getCenter()) <= MONSTER_RANGE * MONSTER_RANGE || mob.distanceToSqr(c) <= MONSTER_RANGE * MONSTER_RANGE)).isEmpty();
     }
 
     private boolean carries(net.minecraft.world.item.Item item) {
