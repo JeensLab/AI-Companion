@@ -14,7 +14,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** A diamond pickaxe is not worn on rock a stone one takes (ticket 273): in the mine and in a stone order. */
+/** A diamond pickaxe is not worn on rock a stone one takes (ticket 273): in the mine, and in a stone order with both. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionPickaxeSparingTests {
@@ -45,15 +45,45 @@ public final class CompanionPickaxeSparingTests {
         });
     }
 
-    /** «Добудь камень» with no stone pickaxe but the stone and sticks for one: it is made first. */
-    @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void stoneOrderMakesAStonePickaxeBesideTheDiamondOne(GameTestHelper h) {
-        CompanionEntity c = wall(h, new ItemStack(Items.COBBLESTONE, 3), new ItemStack(Items.STICK, 2));
+    /** Deep in his stairs, one block wide: the stone pickaxes are gone, stone, sticks and a bench are with him: a new one is made down there. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void mineMakesAStonePickaxeDeepInHisStairs(GameTestHelper h) {
+        CompanionMineArena.mountain(h);
+        CompanionEntity c = CompanionMineArena.rig(h);
+        var stairs = CompanionMineArena.carveMine(h, c, 0);
+        BlockPos foot = stairs.get(stairs.size() - 1);
+        deepBag(c);
+        c.teleportTo(foot.getX() + .5, foot.getY(), foot.getZ() + .5);
+        h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
         h.succeedWhen(() -> {
-            mined(h, c);
-            h.assertTrue(wear(c, Items.DIAMOND_PICKAXE) == 0 && wear(c, Items.STONE_PICKAXE) > 0,
-                    "Wear: diamond " + wear(c, Items.DIAMOND_PICKAXE) + ", stone " + wear(c, Items.STONE_PICKAXE) + " | " + c.getStoredItemsSummary());
+            h.assertTrue(wear(c, Items.STONE_PICKAXE) > 0, "No stone pickaxe made: " + c.getStoredItemsSummary() + " | " + c.getLastTaskResult());
+            h.assertTrue(CompanionMineArena.rel(h, c.blockPosition()).getY() < GROUND - DEPTH, "Made after a climb, at " + CompanionMineArena.rel(h, c.blockPosition()).toShortString());
         });
+    }
+
+    /** The way up his whole stairs is walked: no stop for a pickaxe there, though there is the stuff for one. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void climbUpWholeStairsMakesNoPickaxe(GameTestHelper h) {
+        CompanionMineArena.mountain(h);
+        CompanionEntity c = CompanionMineArena.rig(h);
+        var stairs = CompanionMineArena.carveMine(h, c, 0);
+        BlockPos foot = stairs.get(stairs.size() - 1);
+        deepBag(c);
+        c.teleportTo(foot.getX() + .5, foot.getY(), foot.getZ() + .5);
+        h.assertTrue(c.startWork("dig_for_diamonds", "surface", 1).success(), "Climb not accepted: " + c.getLastTaskResult());
+        h.onEachTick(() -> h.assertTrue(wear(c, Items.STONE_PICKAXE) < 0, "A pickaxe made on whole stairs: " + c.getStoredItemsSummary()));
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && !c.isGatheringTask(), "Still climbing: " + c.getLastTaskResult());
+            h.assertTrue(CompanionMineArena.rel(h, c.blockPosition()).getY() >= GROUND, "Not up: " + CompanionMineArena.rel(h, c.blockPosition()).toShortString());
+        });
+    }
+
+    private static void deepBag(CompanionEntity c) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
+        ItemStack[] bag = {new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.COBBLESTONE, 16), new ItemStack(Items.STICK, 8),
+                new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.TORCH, 16), new ItemStack(Items.BREAD, 8)};
+        for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);
     }
 
     private static CompanionEntity wall(GameTestHelper h, ItemStack... bag) {

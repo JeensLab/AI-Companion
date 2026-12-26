@@ -273,13 +273,9 @@ final class CompanionExpeditionDig {
 
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
-    /**
-     * Rock and soil with {@link #rockTool}; ore, and rock a stone pickaxe gets nothing of (obsidian), with the cheapest pickaxe that
-     * gets its drop.
-     */
+    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop. */
     private Item toolFor(BlockState state) {
-        boolean ore = state.is(Tags.Blocks.ORES);
-        if (!ore && (!state.requiresCorrectToolForDrops() || new ItemStack(Items.STONE_PICKAXE).isCorrectToolForDrops(state))) return rockTool();
+        if (!state.is(Tags.Blocks.ORES)) return rockTool();
         Item best = null;
         int least = Integer.MAX_VALUE;
         for (ItemStack stack : tools()) {
@@ -287,18 +283,18 @@ final class CompanionExpeditionDig {
             best = stack.getItem();
             least = stack.getMaxDamage();
         }
-        return best != null || ore ? best : rockTool();
+        return best;
     }
 
     /**
-     * Stone pickaxes; with none, and no new one made (CompanionExpeditionSupply.restockPickaxe), the iron one: beside a diamond pickaxe
-     * to its end, otherwise while it has wear to spare. The diamond or netherite one only when there is no other.
+     * Stone pickaxes; with none, and no new one made (CompanionExpeditionSupply.restockPickaxe), the iron one while it has wear to
+     * spare ({@link #reserve}): beside a diamond pickaxe at once, alone once that is allowed ({@link #ironForRock}). The diamond or
+     * netherite one only when there is no other.
      */
     private Item rockTool() {
         if (count(Items.STONE_PICKAXE) > 0) return Items.STONE_PICKAXE;
         Item hard = hardPickaxe();
-        if (hard != null) return ironLeft(0) ? Items.IRON_PICKAXE : hard;
-        return ironForRock && ironLeft(reserve()) ? Items.IRON_PICKAXE : null;
+        return (ironForRock || hard != null) && ironLeft(reserve()) ? Items.IRON_PICKAXE : hard;
     }
 
     /**

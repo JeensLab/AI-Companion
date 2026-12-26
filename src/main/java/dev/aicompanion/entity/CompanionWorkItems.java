@@ -37,10 +37,28 @@ final class CompanionWorkItems {
         return w.route.approach(level, block, forTheDrop);
     }
 
+    /**
+     * A stone order with a diamond or netherite pickaxe beside a stone one is dug with the stone one: true once that is in his hand.
+     * Nothing is made or fetched for it; every other choice of a tool stays as it is.
+     */
+    boolean holdStoneOverDiamond() {
+        if (w.job != CompanionWork.Job.STONE) return false;
+        boolean dear = false;
+        ItemStack stone = ItemStack.EMPTY;
+        for (ItemStack stack : carriedItems()) {
+            if (stack.is(Items.DIAMOND_PICKAXE) || stack.is(Items.NETHERITE_PICKAXE)) dear = true;
+            else if (stack.is(Items.STONE_PICKAXE) && usablePickaxe(stack) && !w.owner.carriedForPlayer(stack) && w.handOver.reserved(stack) == 0) stone = stack;
+        }
+        if (!dear || stone.isEmpty()) return false;
+        if (w.owner.getMainHandItem().is(Items.STONE_PICKAXE)) return usablePickaxe(w.owner.getMainHandItem());
+        if (w.owner.getOffhandItem() == stone) w.owner.unequipForSupport("offhand");
+        return w.owner.equipForWork("minecraft:stone_pickaxe").success() && usablePickaxe(w.owner.getMainHandItem());
+    }
+
     boolean prepareMiningTool(BlockState state) {
+        if (state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && holdStoneOverDiamond()) return false;
         boolean busy = state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_SHOVEL) ? keepingOrderStone(() -> w.shovelSense.tick(reservedStone()))
-                : (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && keepingOrderStone(() -> state.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)
-                        ? w.pickaxeSense.tick(reservedStone()) : w.pickaxeSense.tickRock(reservedStone()));
+                : (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && keepingOrderStone(() -> w.pickaxeSense.tick(reservedStone()));
         if (busy) { w.breaking.reset(); w.resetApproach(); }
         return busy;
     }
