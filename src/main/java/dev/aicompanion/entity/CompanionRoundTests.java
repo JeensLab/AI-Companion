@@ -63,7 +63,7 @@ public final class CompanionRoundTests {
         h.succeedWhen(() -> {
             if (!s.asked) { round(h, s); s.asked = true; h.fail("answered"); }
             if (stopped[0] == 0) {
-                h.assertTrue(beside ? s.x() > WEST + 8 && z(h, s) > SOUTH : z(h, s) > LINE + 20, "Not there yet: " + s.state());
+                h.assertTrue(beside ? s.x() > WEST + 16 && z(h, s) > LINE + 30 : z(h, s) > LINE + 20, "Not there yet: " + s.state());
                 h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
                 stopped[0] = h.getTick();
                 at[0] = beside ? s.x() : z(h, s);
@@ -73,7 +73,10 @@ public final class CompanionRoundTests {
                 h.assertTrue(h.getTick() >= stopped[0] + 100, "Standing");
                 h.assertTrue(Math.abs((beside ? s.x() : z(h, s)) - at[0]) < 3 && !s.oleg.hasActiveWorkOrder(), "«Стоп» did not stop him: " + s.state());
                 s.oleg.readAdditionalSaveData(s.oleg.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
-                CompanionActionResult on = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                // Beside the water he is still on his way round: «обходим» is read again there; before the corner «продолжай» will do.
+                String again = CompanionHeadingCommands.roundAnswer("Обходим", "Олег", s.oleg);
+                h.assertTrue(again != null, "The way round is forgotten: " + s.state());
+                CompanionActionResult on = CompanionEvents.executeAction(s.player, beside ? "walk_heading" : "goal_resume", beside ? "round" : "", 1);
                 h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
                 stopped[0] = -1;
                 h.fail("going on");
