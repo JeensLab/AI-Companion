@@ -286,7 +286,7 @@ public final class CompanionGrinding {
                     : "У меня нет " + words(kind).genitive() + " с чарами. Положи мне в сумку — сниму.");
         }
         List<Held> enchanted = things.stream().filter(held -> enchanted(held.stack)).toList();
-        String doubt = doubt(enchanted, unsaid);
+        String doubt = doubt(enchanted, unsaid == null ? "auto" : unsaid);
         if (doubt != null) return CompanionActionResult.failed(doubt);
         ordered = enchanted.stream().map(held -> unworn(held.stack)).toList();
         grindstone = c.placement.nearest(Blocks.GRINDSTONE, CompanionToolSense.BENCH_WALK);
