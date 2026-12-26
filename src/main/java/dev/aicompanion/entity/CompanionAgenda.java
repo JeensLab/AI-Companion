@@ -612,6 +612,7 @@ public final class CompanionAgenda {
         boolean neutral = run.cancelled || cause instanceof java.util.concurrent.CancellationException || error == null && (outcome == null || outcome.cancelled())
                 || goal == null || !goal.id.equals(run.goal) || goal.state != State.ACTIVE || c == null || !c.getUUID().equals(run.companion)
                 || danger(c, player);
+        if (neutral && c != null) c.freeCell.takeHuntShut();
         CompanionDiagnostics.event(run.port.trace(), "goal_step_finished", "milestone", run.milestone, "neutral", neutral,
                 "report", outcome == null ? "" : outcome.report(), "error", error == null ? "" : error.toString());
         if (HAND_OVER.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
@@ -646,6 +647,7 @@ public final class CompanionAgenda {
                 return;
             }
         }
+        if (CompanionAgendaWaits.forBag(data, owner, goal, c, error)) return;
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;

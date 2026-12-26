@@ -149,7 +149,7 @@ final class CompanionGatherGoals {
             if (!c.onGround() && !c.isInWater() && !c.temporaryPillar.isActive()) return;
             // Marathon 23.10: with the bag full to the last slot he went from log to log, «не удалось сломать, пропускаю», and never
             // said why. A player sees the full bag first: said at once, nothing thrown away.
-            if (!c.hasRoomForLogs()) { finish(CompanionEntity.FULL_BAG_FOR_LOGS); return; }
+            if (!c.hasRoomForLogs() && !c.freeCell.canFree()) { finish(CompanionEntity.FULL_BAG_FOR_LOGS); return; }
             if (retryDelay > 0) {
                 retryDelay--;
                 return;
@@ -232,6 +232,8 @@ final class CompanionGatherGoals {
                 if (c.getOffhandItem().is(ItemTags.AXES)) c.unequipForSupport("offhand");
                 c.selectToolForBlock(c.level().getBlockState(target));
                 if (!c.getMainHandItem().isEmpty() && !c.getMainHandItem().is(ItemTags.AXES)) {
+                    // A full bag: a cell for what the hand holds first.
+                    c.freeCell.forDrops(List.of(c.getMainHandItem()));
                     CompanionActionResult emptyHand = c.unequipForSupport("mainhand");
                     if (!emptyHand.success()) { finish("В сумке нет места, чтобы освободить руку для рубки."); return; }
                 }
@@ -431,7 +433,7 @@ final class CompanionGatherGoals {
         }
         /** Whether the bag has room for this log: without it the log would be chopped to the last crack and left standing. */
         private boolean fits(BlockPos log) {
-            boolean fits = c.gathering.hasRoomFor(c.level().getBlockState(log));
+            boolean fits = c.gathering.hasRoomFor(c.level().getBlockState(log)) || c.freeCell.canFree();
             noRoom |= !fits;
             return fits;
         }

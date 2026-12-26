@@ -408,7 +408,7 @@ final class CompanionOreMining {
         w.owner.takeToolForBlock(state);
         ItemStack tool = w.owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, pos, level.getBlockEntity(pos), w.owner, tool);
-        if (!drops.isEmpty() && !w.items.canStore(drops)) {
+        if (!drops.isEmpty() && !w.owner.freeCell.forDrops(drops)) {
             if (w.oreWanted == ALL) {
                 // Nothing more to dig for the order, and the way out does not fit either: it ends where he stands.
                 if (w.oreDone) { finishOre(); return false; }
