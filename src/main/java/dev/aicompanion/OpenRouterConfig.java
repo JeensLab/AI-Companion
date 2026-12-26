@@ -56,6 +56,10 @@ public final class OpenRouterConfig {
             .comment("Listen to the normal Minecraft chat: a message that names the companion goes into his own chat and is answered as an address to him. Off: the normal chat is not heard.")
             .translation("config.aicompanion.listen_normal_chat")
             .define("listenNormalChat", true);
+    public static final ModConfigSpec.BooleanValue SWEARING = BUILDER
+            .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead or is cut out.")
+            .translation("config.aicompanion.swearing")
+            .define("swearing", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -125,9 +129,17 @@ public final class OpenRouterConfig {
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
+    public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
+            .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
+            .translation("config.aicompanion.danger_sense")
+            .define("dangerSense", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
+    public static final ModConfigSpec.BooleanValue COMPANION_CAMERA = BUILDER
+            .comment("Allow the camera key to toggle a first-person view through your companion's eyes. Off returns to your view.")
+            .translation("config.aicompanion.companion_camera")
+            .define("companionCamera", true);
     public static final ModConfigSpec.BooleanValue MOOD_PANEL = BUILDER
             .comment("Show the companion's mood, bond and character as a thin panel on the right of the screen (toggled with the key N).")
             .define("moodPanel", true);
@@ -383,6 +395,12 @@ public final class OpenRouterConfig {
             .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
+
+    /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
+            .comment("«Lead me to the fortress» in the Nether: he knows on which side the nearest one stands by the game's own map of its structures (as /locate) and leads there on foot. Off: he does not look for it.")
+            .translation("config.aicompanion.find_buildings")
+            .define("findBuildings", true);
 
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER

@@ -16,6 +16,7 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Pose;
@@ -25,6 +26,7 @@ import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.phys.BlockHitResult;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -45,6 +47,10 @@ public final class CompanionSleepTests {
     @AfterBatch(batch = "companion_sleep_auto") public static void afterAuto(ServerLevel level) { endNight(level); }
     @BeforeBatch(batch = "companion_sleep_meal") public static void beforeMeal(ServerLevel level) { startNight(level); }
     @AfterBatch(batch = "companion_sleep_meal") public static void afterMeal(ServerLevel level) { endNight(level); }
+    @BeforeBatch(batch = "companion_sleep_storm") public static void beforeStorm(ServerLevel level) { startNight(level); level.setDayTime(6000); storm(level, true); }
+    @AfterBatch(batch = "companion_sleep_storm") public static void afterStorm(ServerLevel level) { storm(level, false); endNight(level); }
+    @BeforeBatch(batch = "companion_sleep_noon") public static void beforeNoon(ServerLevel level) { startNight(level); level.setDayTime(6000); }
+    @AfterBatch(batch = "companion_sleep_noon") public static void afterNoon(ServerLevel level) { endNight(level); }
 
     static void startNight(ServerLevel level) {
         previousTime = level.getDayTime();
@@ -79,6 +85,61 @@ public final class CompanionSleepTests {
             h.assertTrue(h.getLevel().getBlockState(borrowed).is(Blocks.RED_BED), "Borrowed bed taken");
             h.assertTrue(!h.getLevel().getBlockState(borrowed).getValue(BedBlock.OCCUPIED), "Borrowed bed remained occupied");
         }).thenSucceed();
+    }
+
+    /** One bed in the house, the player's, and he took it on the order: a click on either half of it gets him up and lays the player down. */
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_borrowed", timeoutTicks = 600)
+    public static void givesThePlayerTheBedBackOnAClick(GameTestHelper h) {
+        Scene scene = scene(h);
+        BlockPos head = bed(h, new BlockPos(16, 1, 14)), foot = h.absolutePos(new BlockPos(16, 1, 14));
+        var sequence = h.startSequence();
+        for (BlockPos half : new BlockPos[]{head, foot}) sequence.thenExecute(() -> sendToBed(h, scene))
+                .thenWaitUntil(() -> h.assertTrue(scene.companion().getSleepingPos().filter(head::equals).isPresent(), "Did not take the only bed"))
+                .thenExecute(() -> {
+                    click(scene, half);
+                    h.assertTrue(!scene.companion().isSleeping() && scene.player().getSleepingPos().filter(head::equals).isPresent(),
+                            "The bed stayed his after a click on its " + (half == head ? "head" : "foot") + ": he sleeps " + scene.companion().isSleeping()
+                                    + ", the player sleeps " + scene.player().isSleeping());
+                    h.assertTrue(h.getLevel().getBlockState(head).getValue(BedBlock.OCCUPIED), "The player's bed is not occupied");
+                    scene.player().stopSleepInBed(true, false);
+                }).thenIdle(5);
+        sequence.thenSucceed();
+    }
+
+    /** One layer of snow gives way to a bed, as it does under a player's hand. His own camp bed he does not give up on a click. */
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_borrowed", timeoutTicks = 400)
+    public static void laysHisBedOnThinSnowAndKeepsIt(GameTestHelper h) {
+        Scene scene = scene(h);
+        for (int x = 9; x <= 24; x++) for (int z = 9; z <= 24; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.SNOW);
+        scene.companion().setItem(0, new ItemStack(Items.BLUE_BED));
+        sendToBed(h, scene);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(scene.companion().isSleeping(), "No bed on the snow: " + scene.companion().getLastTaskResult()))
+                .thenExecute(() -> {
+                    BlockPos head = scene.companion().getSleepingPos().orElseThrow();
+                    h.assertTrue(h.getLevel().getBlockState(head).is(Blocks.BLUE_BED), "Not his own bed");
+                    click(scene, head);
+                    h.assertTrue(scene.companion().getSleepingPos().filter(head::equals).isPresent() && !scene.player().isSleeping(), "Gave up his own camp bed");
+                }).thenSucceed();
+    }
+
+    /** The game lets a player sleep in a thunderstorm at noon: he goes to bed on the order too, and stays there. */
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_storm", timeoutTicks = 400)
+    public static void sleepsInADaytimeStorm(GameTestHelper h) {
+        Scene scene = scene(h);
+        bed(h, new BlockPos(18, 1, 16));
+        sendToBed(h, scene);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(scene.companion().isSleeping(), "Not in bed in the storm: " + scene.companion().getLastTaskResult()))
+                .thenIdle(20).thenExecute(() -> h.assertTrue(scene.companion().isSleeping(), "Got up in the middle of the storm"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = TEMPLATE, batch = "companion_sleep_noon")
+    public static void doesNotSleepOnAClearNoon(GameTestHelper h) {
+        Scene scene = scene(h);
+        bed(h, new BlockPos(18, 1, 16));
+        var refused = CompanionEvents.executeAction(scene.player(), "sleep", "", 1, "auto", "", "near_player");
+        h.assertTrue(!refused.success() && refused.message().contains("Ещё светло"), "Went to bed on a clear noon: " + refused.message());
+        h.succeed();
     }
 
     @GameTest(template = TEMPLATE, batch = "companion_sleep_portable", timeoutTicks = 400)
@@ -290,6 +351,18 @@ public final class CompanionSleepTests {
         var result = CompanionEvents.executeAction(scene.player(), action.type(), action.item(), action.count(), action.slot(), "", action.location());
         h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, result.message());
         return scene.companion().activeWorkId();
+    }
+
+    /** The packet's own way: the game reads the block before the event of the click, so a call of the block alone would not show a stale state. */
+    private static void click(Scene scene, BlockPos pos) {
+        scene.player().gameMode.useItemOn(scene.player(), scene.player().level(), ItemStack.EMPTY, InteractionHand.MAIN_HAND,
+                new BlockHitResult(pos.getCenter(), Direction.UP, pos, false));
+    }
+
+    private static void storm(ServerLevel level, boolean on) {
+        level.setWeatherParameters(on ? 0 : 6000, on ? 6000 : 0, on, on);
+        level.setRainLevel(on ? 1 : 0);
+        level.setThunderLevel(on ? 1 : 0);
     }
 
     private static Scene scene(GameTestHelper h) {

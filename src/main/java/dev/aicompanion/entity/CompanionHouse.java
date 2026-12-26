@@ -64,6 +64,8 @@ final class CompanionHouse {
     BlockPos base;
     private String wood = "oak";
     final BitSet placed = new BitSet();
+    /** The plank house was finished once and the order puts back what is gone of it: the end is told as a repair (not saved). */
+    boolean repair;
     private final BitSet playerBreaks = new BitSet();
     List<Step> steps = List.of();
     private boolean prepared;
@@ -243,7 +245,7 @@ final class CompanionHouse {
         if (template) owner.work.buildPlans.pauseWork(this);
         cooldown = 0;
         onScaffold = false; scaffold.reset();
-        clearing.reset(); cleared = false; room.reset(); walk.reset();
+        clearing.reset(); cleared = false; room.reset(); walk.reset(); site.reset();
         // An order that waited for its place and ended without one: what it was to replace is still his.
         if (stash != null && awaiting()) restoreDropped(); else stash = null;
         awaitUntil = -1;
@@ -283,6 +285,7 @@ final class CompanionHouse {
         return loaded == null ? Result.failed("Не нашёл в игре шаблон постройки «" + building.name() + "».") : null;
     }
 
+    /** Null once the building has its place (or waits for the player to set it down); working while the place is searched for. */
     Result ensureSite(ServerLevel level) {
         if (awaiting()) return null;
         Result unreadable = loadTemplate(level);
@@ -290,8 +293,9 @@ final class CompanionHouse {
         if (base != null) return null;
         int busy = owner.work.route.busyAnswers();
         base = findSite(level);
-        // A site it could not search to for want of this tick's cells is not rejected: tick() looks again next tick.
-        return base == null && owner.work.route.busyAnswers() == busy ? Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.") : null;
+        if (base != null) return null;
+        // A site it could not search to for want of this tick's cells is not rejected: it is looked at again next tick.
+        return owner.work.route.busyAnswers() != busy ? Result.working() : Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
     }
 
     Result tick(ServerLevel level) { touched = level.getGameTime(); return step(level); }
@@ -354,12 +358,6 @@ final class CompanionHouse {
         if (template) materials.settle();
         Result unreadable = loadTemplate(level);
         if (unreadable != null) return unreadable;
-        if (base == null) {
-            int busy = owner.work.route.busyAnswers();
-            base = findSite(level);
-            if (base == null && owner.work.route.busyAnswers() != busy) return Result.working();
-            if (base == null) return Result.failed("Не нашёл ровную свободную площадку " + (width() + 2) + "×" + (depth() + 2) + " рядом. Давай выберем место попросторнее.");
-        }
         if (!prepared) {
             // A supply trip can take hundreds of ticks. Recheck the site at departure and after delivery.
             if (!multiLoad() || !cleared || steps.isEmpty() || !owner.work.buildPlans.fetching()) {
@@ -414,9 +412,9 @@ final class CompanionHouse {
             var pick = order.choose(level);
             if (pick.result() != null) return pick.result();
             if (pick.index() >= 0) { select(pick.index(), level); path = pick.path(); }
+            // Nothing more can be set down. A cell somebody stands in is waited for only when no material is left to get first (the plank house has it all).
+            else if (!room.isEmpty() && (!template || pick == CompanionBuildOrder.Choice.NO_BLOCK && (skipAffordable || !order.lacksMaterial()))) return room.wait(level, steps);
             else if (template && pick == CompanionBuildOrder.Choice.NO_BLOCK) {
-                // Nothing more can be set down. A cell somebody stands in is waited for only when no material is left to get first.
-                if (!room.isEmpty() && (skipAffordable || !order.lacksMaterial())) return room.wait(level, steps);
                 // The scaffolding comes down before the trip for materials.
                 if (onScaffold) { onScaffold = false; scaffold.startDescend(); return Result.working(); }
                 if (!room.isEmpty()) skipAffordable = true;
@@ -445,7 +443,7 @@ final class CompanionHouse {
             if (material.isEmpty()) { prepared = false; cancel(); return Result.working(); }
             if (!site.supported(level, step) || !step.state.canSurvive(level, step.pos)) return Result.failed("Опора дома изменилась. Сначала нужно восстановить площадку.");
             // Somebody standing in the cell (the player too) keeps the block out of it: the other blocks go first, this one when he steps aside.
-            if (template && room.occupant(level, step) != null) { room.add(target); target = -1; path = null; return Result.working(); }
+            if (room.occupant(level, step) != null) { room.add(target); target = -1; path = null; return Result.working(); }
             BlockState previous = level.getBlockState(step.pos);
             BlockPos second = step.second();
             BlockState beside = second == null ? null : level.getBlockState(second);
@@ -524,7 +522,9 @@ final class CompanionHouse {
     private Result finished() {
         if (template) owner.work.buildPlans.finish(this);
         if (template) return new Result(State.DONE, "Построил: " + building.name() + ". Место: " + base.toShortString() + ".", 0);
-        return new Result(State.DONE, "Дом готов. Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
+        String done = repair ? "Починил дом 5×5: чего не хватало, вернул на место." : "Дом готов.";
+        repair = false;
+        return new Result(State.DONE, done + " Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
     }
 
     private List<Step> blueprint() {
@@ -616,9 +616,9 @@ final class CompanionHouse {
 
     /** Stone the unfinished building still takes: not to be made into a tool. */
     int stoneReserve() { return readable() ? (int) unbuilt().filter(item -> new ItemStack(item).is(ItemTags.STONE_TOOL_MATERIALS)).count() : 0; }
-    /** The ground the building stands on and walks in from (its box and a block around it, two below the floor), and its scaffolding: no dirt is dug there. */
+    /** The ground the building stands on and walks in from (its box and a block around it, two below the floor), and its scaffolding: no dirt is dug and no path torch set there. */
     boolean holds(BlockPos pos) {
-        return base != null && (scaffold.owns(pos) || loaded != null && pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width() && pos.getZ() >= base.getZ() - 1
+        return base != null && (scaffold.owns(pos) || (!template || loaded != null) && pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width() && pos.getZ() >= base.getZ() - 1
                 && pos.getZ() <= base.getZ() + depth() && pos.getY() >= base.getY() - 2 && pos.getY() <= base.getY() + height());
     }
     /** The species of the logs being cut for the building; null for any. */
@@ -682,9 +682,10 @@ final class CompanionHouse {
             Step step = steps.get(index);
             if (!level.hasChunkAt(step.pos)) return Result.failed("Стройка сейчас за пределами загруженной области. Вернёмся поближе и продолжим.");
             if (edits != null && edits.steps().get(index)) { placed.set(index); continue; }
-            if (placed.get(index) && !site.matches(level, step)) placed.clear(index);
-            // A building is judged by its blocks in the world: one that already stands (a saved bit lost) is not placed again.
-            if (template && !placed.get(index) && site.matches(level, step)) placed.set(index);
+            // What the player set in place of a block of the plank house is his house now, not a hole in it.
+            if (placed.get(index) && (template ? !site.matches(level, step) : site.free(level, step))) placed.clear(index);
+            // A building is judged by its blocks in the world: one that already stands (a saved bit lost, a hole the player mended) is not placed again.
+            if (!placed.get(index) && site.matches(level, step)) placed.set(index);
             if (!placed.get(index) && !site.free(level, step)) {
                 if (!template) return Result.failed("На месте дома появились чужие блоки. Не буду их ломать; освободи площадку и попроси достроить дом.");
                 String why = obstruction(level, step);
@@ -720,7 +721,7 @@ final class CompanionHouse {
         // A block is never set down into his own cell: it would lift him onto it, and the wall grows under his feet (the cell is asked for from where he stands beside it).
         // A fence's collision box extends into the empty cell above it. The site's vacancy test checks both
         // cells before placement; the room check still protects occupants, including the player.
-        return !owner.getBoundingBox().intersects(box) && (template ? site.free(level, step) : level.noCollision(box))
+        return !owner.getBoundingBox().intersects(box) && site.free(level, step)
                 && visible(level, owner.getEyePosition(), step.pos);
     }
     boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) { return site.visible(level, eye, pos); }
@@ -777,7 +778,7 @@ final class CompanionHouse {
         return data;
     }
     void load(CompoundTag tag) {
-        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); elsewhere = null; unplaced = false; stash = null; touched = 0;
+        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); elsewhere = null; unplaced = false; stash = null; touched = 0; repair = false;
         if (template) { building = null; loaded = null; steps = List.of(); total = 0; materials.reset(); rotation = Rotation.NONE; }
         CompoundTag data = tag.getCompound(key());
         // The scaffolding of a building not set down yet (an order for another one was waiting for its place) is taken down by the next order.

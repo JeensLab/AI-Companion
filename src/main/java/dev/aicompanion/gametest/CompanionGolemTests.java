@@ -182,6 +182,28 @@ public final class CompanionGolemTests {
         h.succeed();
     }
 
+    /** Review: a golem's shortage is no direct order — with two iron ore about and nine iron blocks around, the player's blocks stay. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aGolemShortageLeavesThePlayersIronBlocksAlone(GameTestHelper h) {
+        platform(h);
+        h.setBlock(new BlockPos(20, TOP + 1, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(21, TOP + 1, 16), Blocks.IRON_ORE);
+        List<BlockPos> blocks = new ArrayList<>();
+        for (int x = 12; x <= 20; x++) {
+            BlockPos cell = new BlockPos(x, TOP + 1, 21);
+            h.setBlock(cell, Blocks.IRON_BLOCK);
+            blocks.add(cell);
+        }
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.CARVED_PUMPKIN));
+        var future = run(h, c, "сделай железного голема", "iron");
+        h.succeedWhen(() -> {
+            String report = report(h, future, c);
+            for (BlockPos cell : blocks) h.assertBlockPresent(Blocks.IRON_BLOCK, cell);
+            h.assertTrue(golems(h, IronGolem.class).isEmpty(), "A golem stood without its four blocks: " + report);
+        });
+    }
+
     /** Raw iron cooking in a parked smelt: an iron golem waits for those ingots rather than dig fresh ore; a snow golem does not wait (review). */
     @GameTest(template = "empty")
     public static void anIronGolemWaitsForTheIronInTheFurnace(GameTestHelper h) {

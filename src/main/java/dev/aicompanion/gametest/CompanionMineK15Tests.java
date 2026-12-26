@@ -39,7 +39,7 @@ public final class CompanionMineK15Tests {
             FAR_CHAMBER_X0 = 12, FAR_CHAMBER_X1 = 19, FAR_CHAMBER_Z0 = 11, FAR_CHAMBER_Z1 = 17, CORRIDOR_X = 3, DEEP_Y = 14, HIGH_Y = GROUND - 2, PAST_THE_CAVE = 13,
             OLD_STEPS = 15, TORCHES_SLOT = 3, BIG_STACK = 64, STRIP_FROM = 8, NICHE_BEHIND = 3,
             WEST_X0 = 14, WEST_X1 = 22, EAST_X0 = 26, EAST_X1 = 33, SIDE_Z0 = 12, SIDE_Z1 = 15, STRIP_ABOVE_CAVE = 9, DEEPER_THAN_THE_CAVE = 11,
-            STONE_USES = 70, IRON_WEAR = 5;
+            STONE_USES = 70, IRON_WEAR = 5, SLIT_STEP = CENTER - SLIT_Z;
 
     private CompanionMineK15Tests() { }
 
@@ -174,6 +174,63 @@ public final class CompanionMineK15Tests {
             if (site.backtracks() >= 1 && "DESCEND".equals(c.expeditionStage()) && feet(h, c) < DEEPER_THAN_THE_CAVE) h.succeed();
             h.assertTrue(c.isWorking() || c.isGatheringTask(), "The order ended at the cave: " + report(c));
         });
+    }
+
+    /**
+     * Ticket 188 (457on3x6/void-3 of seed 7): porous rock, a pocket of one block behind each wall of the stairs, the bag without a block and a cave
+     * beside the next step. He cuts stone out of a wall with a pocket behind it, takes no such pocket for a cave, plugs the cave and goes on down.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveWithStoneCutFromPorousWalls(GameTestHelper h) {
+        mountain(h, false);
+        for (int step = 1; step <= OLD_STEPS; step++) for (int x : new int[]{CENTER - 2, CENTER + 2}) h.setBlock(new BlockPos(x, stand(step).getY(), stand(step).getZ()), Blocks.AIR);
+        air(h, WEST_X0, SLIT_X1, SLIT_Y - 1, SLIT_Y - 1, SLIT_Z, SLIT_Z);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        boolean[] seen = {false, false, false}; // the bag was emptied of blocks; a wall was cut; the cave is plugged and done with
+        h.onEachTick(() -> {
+            goesOnDown(h, c);
+            if (!seen[0] && c.mineSite().stands().size() >= SLIT_STEP - 1) {
+                seen[0] = true;
+                stripBlocks(c);
+            }
+            seen[1] |= h.getBlockState(stand(SLIT_STEP - 1).east()).isAir();
+            boolean plugged = !h.getBlockState(new BlockPos(SLIT_X1, SLIT_Y - 1, SLIT_Z)).isAir(), idle = c.expeditionCavePhase().isEmpty() || "IDLE".equals(c.expeditionCavePhase());
+            h.assertTrue(!seen[2] || idle, "He took a pocket he had opened for a cave (" + c.expeditionCavePhase() + ") | " + report(c));
+            seen[2] |= plugged && idle;
+            if (feet(h, c) < DEEPER_THAN_THE_CAVE - 1) {
+                h.assertTrue(plugged, "The way into the cave is left open | " + report(c));
+                h.assertTrue(seen[0] && seen[1], "SETUP: no porous wall was cut, the test proves nothing");
+                h.succeed();
+            }
+        });
+    }
+
+    /** The same stop in the same run: no block in the bag, walls too thin to cut before a cave on either side. The stone of the very cell that opened the cave is the plug. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveWithTheStoneOfTheCellThatOpenedIt(GameTestHelper h) {
+        mountain(h, false);
+        air(h, SLIT_X1, SLIT_X1, SLIT_Y - 1, SLIT_Y - 1, SLIT_Z, SLIT_Z);
+        air(h, WEST_X0, WEST_X1, FLOOR_Y, TOP_Y, SIDE_Z0, SIDE_Z1);
+        air(h, EAST_X0, EAST_X1, FLOOR_Y, TOP_Y, SIDE_Z0, SIDE_Z1);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        boolean[] met = {false}; // the cave was met with no block in the bag
+        h.onEachTick(() -> {
+            goesOnDown(h, c);
+            met[0] |= "STOCK".equals(c.expeditionCavePhase());
+            if (!met[0] && c.mineSite().stands().size() >= SLIT_STEP - 1) stripBlocks(c);
+            if (feet(h, c) < DEEPER_THAN_THE_CAVE) {
+                h.assertTrue(met[0], "SETUP: the cave was not met with an empty bag, the test proves nothing | " + report(c));
+                h.assertTrue(!h.getBlockState(new BlockPos(SLIT_X1, SLIT_Y - 1, SLIT_Z)).isAir(), "The way into the cave is left open | " + report(c));
+                h.succeed();
+            }
+        });
+    }
+
+    private static void goesOnDown(GameTestHelper h, CompanionEntity c) {
+        h.assertTrue(c.mineSite().retreats() == 0 && c.mineSite().backtracks() == 0, "He turned back from the cave for want of blocks, at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+        h.assertTrue(c.isWorking() || c.isGatheringTask(), "The order ended at the cave: " + report(c));
     }
 
     private static void stripBlocks(CompanionEntity c) {

@@ -209,6 +209,28 @@ public final class CompanionMineK14Tests {
     }
 
     /**
+     * Runs s421c and rm421md of seed 7, mobs (ticket 182): over a pit, held by the last 0.0197 of a block, less than the check of a footing allows
+     * for. No push was let through, to the ledge that held him either, and the mine gave up there. He walks onto it; over the pit he is not pushed.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 200)
+    public static void heStepsOntoTheLedgeThatHoldsHimByASliver(GameTestHelper h) {
+        for (int x = 18; x <= 30; x++) for (int z = 16; z <= 30; z++) for (int y = 0; y <= 8; y++) {
+            h.setBlock(new BlockPos(x, y, z), y == 0 ? Blocks.BEDROCK : y <= 4 && z >= CENTER ? Blocks.STONE : Blocks.AIR);
+        }
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, 5, CENTER);
+        c.setFollowing(false);
+        BlockPos ledge = h.absolutePos(new BlockPos(CENTER, 5, CENTER));
+        var dig = new CompanionExpeditionDig(c.work);
+        c.teleportTo(ledge.getX() + .5, ledge.getY(), ledge.getZ() - .2803);
+        h.onEachTick(() -> {
+            if (!c.onGround()) return;
+            h.assertTrue(c.getY() == ledge.getY(), "He fell off the ledge: " + c.position());
+            if (!c.blockPosition().equals(ledge)) h.assertTrue(CompanionExpeditionLedge.aim(c, ledge.north(3)) == null, "Pushed out over the pit from " + c.position());
+            if (dig.walkTo(ledge)) h.succeed();
+        });
+    }
+
+    /**
      * Run retreat of seed 7 (series d, 21.11): a mine started again in a pit four blocks under the foot of his old stairs kept the wear of a staircase up to
      * the surface, a hundred blocks. The way out of it is a short staircase up to that foot: four steps up toward it, its wear the reserve. Old stairs far off,
      * or lower than the pit (the staircase only climbs), leave the staircase to the surface. Twelve stands down from forty: the foot at 28. A tunnel off the

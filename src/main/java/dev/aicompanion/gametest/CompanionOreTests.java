@@ -28,6 +28,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
+import net.minecraft.world.phys.Vec3;
 
 /** Ore like a player: the right pickaxe, ore in sight or behind a short tunnel, the whole vein, back up, nothing lost. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -401,6 +402,96 @@ public final class CompanionOreTests {
             new Ore("лазурита", Blocks.LAPIS_ORE, Items.LAPIS_LAZULI, "добудь лазурита"),
             new Ore("редстоуна", Blocks.REDSTONE_ORE, Items.REDSTONE, "добудь редстоуна"),
             new Ore("алмазов", Blocks.DIAMOND_ORE, Items.DIAMOND, "добудь алмазов"));
+    /** The same wall with a notch in it: the ore's face is open towards him with a clear line, so it is found and mined. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void oreWithAnOpenFaceTowardsHimIsFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(21, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.AIR);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success() && count(companion, Items.RAW_IRON) == 1, report(companion) + " | " + result);
+            h.assertTrue(h.getBlockState(ore).isAir(), "Ore still there");
+        });
+    }
+
+    /** Ore in plain sight but twenty blocks off: past what he picks out with his eyes, so it is not found. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void oreInPlainSightBeyondSixteenBlocksIsNotFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        companion.setFollowing(false);
+        Vec3 stand = h.absoluteVec(new Vec3(2.5, 1, 16.5));
+        companion.teleportTo(stand.x, stand.y, stand.z);
+        // The player beside him: he would look once more from the player's place.
+        h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()).teleportTo(stand.x, stand.y, stand.z);
+        BlockPos ore = new BlockPos(22, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        refused(h, companion, ore, ore);
+    }
+
+    /** The ore's only open face looks away from him, into the open air behind a wall two blocks thick: no line to it, so it is not found and the wall is not dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void oreWhoseOpenFaceLooksAwayFromHimIsNotFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        for (int x = 20; x <= 21; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        BlockPos ore = new BlockPos(21, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        refused(h, companion, ore, new BlockPos(20, 1, 16));
+    }
+
+    /** The ore's only open face looks into lava (a pocket in the wall, lava in it): lava is no open face, so it is not found. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void oreOpenOnlyIntoLavaIsNotFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(22, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        for (int x = 20; x <= 21; x++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, 16), Blocks.LAVA);
+        refused(h, companion, ore, ore);
+    }
+
+    /** The ore has an open face turned to him, but the line to it runs through lava (it has no shape, a player sees nothing through it): not found. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void oreSeenOnlyAcrossLavaIsNotFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos ore = new BlockPos(22, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(21, 1, 16), Blocks.AIR);
+        for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(20, y, 16), Blocks.LAVA);
+        refused(h, companion, ore, ore);
+    }
+
+    /** Water is clear: ore on the bottom of a pond one block deep, in plain sight, is found (whether it can be taken is another question). */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void oreUnderShallowWaterInSightIsFound(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
+        for (BlockPos around : new BlockPos[]{new BlockPos(19, 1, 16), new BlockPos(21, 1, 16), new BlockPos(20, 1, 15), new BlockPos(20, 1, 17)}) h.setBlock(around, Blocks.STONE);
+        h.setBlock(new BlockPos(20, 2, 16), Blocks.WATER);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && !result.message().contains("Не вижу рядом руды"), "Ore under water not seen: " + report(companion) + " | " + result);
+        });
+    }
+
+    /** Orders iron and expects the refusal «не вижу»: the ore stands, and so does the stone of {@code front} (nothing was dug towards it). */
+    private static void refused(GameTestHelper h, CompanionEntity companion, BlockPos ore, BlockPos front) {
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            done(h, companion);
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && !result.success() && result.message().contains("Не вижу рядом руды") && h.getBlockState(ore).is(Blocks.IRON_ORE), report(companion) + " | " + result);
+            h.assertTrue(front == ore || h.getBlockState(front).is(Blocks.STONE), "He dug towards ore he cannot see");
+        });
+    }
 
     /**
      * The owner's own report (26.11): «добудь редстоуна» over the one ore block the world gives said «добыть редстоун (4 бл.

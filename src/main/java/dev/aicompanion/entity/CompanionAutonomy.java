@@ -2,6 +2,8 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket;
+import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.ItemTags;
@@ -148,6 +150,9 @@ public final class CompanionAutonomy {
     public BlockPos workArea() { return workArea; }
     /** A player's temporary request still works around the saved workplace and must keep its exit. */
     boolean protectsReturn() { return enabled && workArea != null && here() && inArea(owner.blockPosition()); }
+    /** The last answer of {@link CompanionMiningNavigation#keepsReturnWhileSwinging} and when it was found. */
+    CompanionMiningNavigation.ReturnKept returnKept;
+    long returnKeptAt;
     /** The help with a tree stays round the player's tree, wherever his own workplace is. */
     BlockPos center() { return chopHelp.helping() ? chopHelp.foot() : workArea == null ? owner.blockPosition() : workArea; }
     /** How far from {@link #center} a deed of his own reaches. */
@@ -165,6 +170,10 @@ public final class CompanionAutonomy {
         boolean was = enabled;
         enabled = on;
         owner.syncAutonomy();
+        // The settings window pauses a single-player world, and entity data waits for its next tick: the owner is told at once.
+        ServerPlayer told = owner.getOwnerPlayer();
+        if (told != null) told.connection.send(new ClientboundSetEntityDataPacket(owner.getId(),
+                List.of(SynchedEntityData.DataValue.create(CompanionEntity.DATA_AUTONOMY, on))));
         if (on) {
             // Resume a paused workplace in the same area; a pit floor reached during an order is not a new surface.
             if (!was || workArea == null || !here() || held && !inArea(owner.blockPosition())) rememberArea();
@@ -182,6 +191,7 @@ public final class CompanionAutonomy {
         }
         idleTicks = 0;
         boolean dropped = deed != null;
+        owner.batches().endOwnChains();
         if (dropped) drop("autonomy_disabled");
         event("autonomy_disabled");
         return CompanionActionResult.ok(dropped ? "Понял, бросаю своё дело и просто буду рядом." : "Понял, просто буду рядом.");
@@ -193,12 +203,15 @@ public final class CompanionAutonomy {
      */
     void playerOrder(String action) {
         idleTicks = 0;
-        if ("verify_item".equals(action) || "autonomy".equals(action)) return;
+        if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
         owner.sleep.giveWayToOrder();
-        owner.portals.stop();
+        owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action);
+        owner.parked.heard(action, halted);
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
+        // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
+        if ("stop".equals(action)) owner.batches().endChains();
         boolean wasHeld = held;
         held = switch (action) {
             case "stop", "wait", "follow", "come", "enter_room", "walk_heading", "protect", "wander", "enter_portal" -> true;
@@ -452,7 +465,7 @@ public final class CompanionAutonomy {
             case FISH -> 3;
             case WOOD -> Math.max(1, Math.min(WOOD_BATCH, WOOD_RESERVE - reserve(ItemTags.LOGS)));
             case STONE -> Math.max(1, Math.min(STONE_BATCH, STONE_RESERVE - reserve(ItemTags.STONE_TOOL_MATERIALS)));
-            case COOK, SMELT_IRON -> CompanionWork.ALL_CARRIED;
+            case COOK, SMELT_IRON -> CompanionWork.WHOLE_STOCK;
         };
         String item = forcedItem != null ? forcedItem : switch (next) {
             case STORE -> CompanionWork.SURPLUS;
@@ -480,7 +493,7 @@ public final class CompanionAutonomy {
         event("autonomy_deed_started", "deed", next.action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
         if (!result.success() || id == 0) { if (next != Deed.COLLECT) finished(next, result); return; }
         deed = next; deedWorkId = id;
-        if (next == Deed.COOK || next == Deed.SMELT_IRON) owner.markDeedParkable(id);
+        if (next == Deed.COOK || next == Deed.SMELT_IRON) { owner.markDeedParkable(id); owner.work.ownChain = true; }
     }
 
     /** Observe this workId. Distance to the owner never cancels work. */
@@ -517,6 +530,8 @@ public final class CompanionAutonomy {
         // What did not work out in the help is not explained aloud: nobody asked for it.
         if (was == Deed.HELP_CHOP || was == Deed.HELP_GIVE) { chopHelp.finished(was, result); return; }
         if (result.status() == CompanionActionResult.Status.CANCELLED) return;
+        // A further round of «всё» he parks himself is no news each time: the status says it, the end is told.
+        if (was == Deed.COLLECT && result.status() == CompanionActionResult.Status.PARKED) return;
         if (was == Deed.COLLECT) { report(result.message()); return; }
         if (was == Deed.FISH && result.success()) { report(result.message()); return; }
         if (result.status() == CompanionActionResult.Status.PARKED) { reportedFailures.remove(was); report(result.message()); return; }

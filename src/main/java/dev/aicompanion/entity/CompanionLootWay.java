@@ -367,7 +367,7 @@ final class CompanionLootWay {
     private static boolean waits(CompanionLoot loot, ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
                 || loot.owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
-                && (loot.chaseable(level, id) || !loot.unreachable.contains(id) && loot.shunned.getOrDefault(id, 0L) <= level.getGameTime() && loot.settling(level, id, item)));
+                && (loot.chaseable(level, id) || !loot.unreachable.contains(id) && !loot.letLie(level, id) && loot.settling(level, id, item)));
     }
 
     /** Something to go for now, and nothing against it. */
@@ -391,7 +391,7 @@ final class CompanionLootWay {
         return !loot.owner.work.expedition.active() && underPlug(loot, item);
     }
 
-    private static boolean underPlug(CompanionLoot loot, ItemEntity item) {
+    static boolean underPlug(CompanionLoot loot, ItemEntity item) {
         if (!CompanionExpeditionRetreat.shutOut(loot.owner, item.blockPosition())) return false;
         CompoundTag data = item.getPersistentData();
         return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
