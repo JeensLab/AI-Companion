@@ -127,7 +127,7 @@ public final class CompanionGoalResumeAndPitTests {
         h.onEachTick(() -> {
             h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
-            h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.assertTrue(goal(h, r).reason().contains("Принеси хотя бы") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
             h.succeed();
         });
     }
@@ -168,7 +168,7 @@ public final class CompanionGoalResumeAndPitTests {
         h.onEachTick(() -> {
             h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
-            h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.assertTrue(goal(h, r).reason().contains("Принеси хотя бы") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
             h.assertTrue(r.c().getHealth() < r.c().getMaxHealth(), "The scratch healed, the test proves nothing");
             h.succeed();
         });

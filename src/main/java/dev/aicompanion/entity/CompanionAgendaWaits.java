@@ -1,11 +1,14 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.Items;
 
+import java.util.List;
 import java.util.UUID;
 
 /** The waits of a goal's mine step for food and game, and the iron the ore search could not reach (moved out of {@link CompanionAgenda}). */
@@ -14,8 +17,88 @@ final class CompanionAgendaWaits {
     private static final int GAME_WAITS = 4, HUNGRY_WAITS = 6, HUNGRY_WAIT_TICKS = 20 * 60;
     /** What the hunt reports when no game of the kind is in range at all (CompanionHunting.finishHunt). */
     private static final String NO_GAME = "больше не нашёл";
+    /** Ways up for food in one hungry spell: the first, and one more if the hunt itself led him under the ground again. */
+    private static final int FOOD_CLIMBS = 2;
+    private static final String UP_FOR_FOOD = "Еды мало, а под землёй её не найти: поднимаюсь наверх поохотиться.";
+    private static final String CLIMB_FAILED = "Подняться не вышло: ";
 
     private CompanionAgendaWaits() { }
+
+    /** The words that ask the player for food: as many portions as the stage still lacks. */
+    static String bringFood(Milestone stage, CompanionFacts facts) {
+        int count = Math.max(1, CompanionMilestones.portionsShort(stage, facts)), last = count % 10, tens = count % 100;
+        String word = last == 1 && tens != 11 ? "порцию" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "порции" : "порций";
+        return " Принеси хотя бы " + count + " " + word + ": хлеб или жареное мясо.";
+    }
+
+    /**
+     * The next step hunts, and he is under the ground, where the hunt sees no animal of the surface: up first, and the hunt from there. In his own
+     * mine with an unhurt body he digs on hungry, as before. Hurt, he first lets the stomach heal what it still can. True when there is no step to
+     * take now: he heals, or the ways up are spent and the goal has stopped.
+     */
+    static boolean hungryBelow(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
+        if (!facts.belowMine() || CompanionMilestones.portionsShort(null, facts) <= 0) goal.foodClimb = false;
+        if (goal.ascendForWood) return false;
+        if (!facts.belowMine()) {
+            if (!pick.foodShort(facts)) goal.foodClimbs = 0;
+            return false;
+        }
+        boolean hunts = goal.foodClimb || pick.kind() == Kind.FOOD
+                || pick.foodShort(facts) && (goal.descendForOre || CompanionAgendaMine.form(goal, c, pick, facts).kind() == Kind.EXPEDITION);
+        if (!hunts) return false;
+        if (c.getHealth() <= CompanionCaveSense.HEALTH_WARY && c.satiety > 0) return true;
+        if (goal.foodClimbs < FOOD_CLIMBS) { climbForFood(data, goal, c); return false; }
+        if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "еды мало, а я снова под землёй, хотя уже поднимался за ней." + bringFood(pick, facts));
+        return true;
+    }
+
+    private static void climbForFood(CompanionAgendaData data, Goal goal, CompanionEntity c) {
+        goal.ascendForWood = goal.foodClimb = true;
+        // Said once: a way up cut short by a fight begins again with the same reason standing.
+        if (!UP_FOR_FOOD.equals(goal.reason)) c.autonomySay(UP_FOR_FOOD);
+        goal.reason = UP_FOR_FOOD;
+        data.setDirty();
+    }
+
+    /** The way up is over: one for food is counted; one that did not end on the surface stops the goal, for food with only what the climb says of itself. */
+    static void climbed(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
+        if (error == null && !CompanionFacts.of(c).belowMine()) {
+            // The next way up, if there is one, is said anew.
+            if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
+            return;
+        }
+        String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
+        if (goal.foodClimb) {
+            if (handsOverShort(data, goal, c)) return;
+            int at = why.indexOf(CLIMB_FAILED);
+            why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + bringFood(CompanionAgenda.next(goal, CompanionFacts.of(c)), CompanionFacts.of(c));
+        } else why = "не выбраться наверх: " + why;
+        CompanionAgenda.block(data, owner, goal, c, why);
+    }
+
+    /** The meal for the trip is in his furnace (a fight or a long batch ended the step): it is waited for, not hunted again. */
+    static boolean mealCooking(CompanionEntity c, Milestone dig, CompanionFacts facts) {
+        return dig.foodShort(facts) && c.level() instanceof ServerLevel level && c.batches().cookingOutputs(level).stream().anyMatch(output -> dig.dependsOn(output, facts, false));
+    }
+
+    /** The mine without the rest of its kit, but never without food (runs 8f6339b1 and h2c: down for iron with an empty bag, hurt there with nothing to mend). */
+    static List<PlannedAction> asIs(CompanionEntity c, Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
+        // In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it: the dig alone, as before.
+        boolean shutFromGame = !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
+        if (!pick.foodShort(facts) || shutFromGame) return List.of(plan.getLast());
+        return plan.stream().filter(step -> step == plan.getLast() || "hunt_animals".equals(step.type()) || "smelt_items".equals(step.type())).toList();
+    }
+
+    /**
+     * Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends
+     * with them. Only the diamond goal has them to hand over: in a gear goal they are its own material, and it stops like any other.
+     */
+    private static boolean handsOverShort(CompanionAgendaData data, Goal goal, CompanionEntity c) {
+        if (!goal.playbook().equals("find_diamonds") || CompanionFacts.of(c).carried(Items.DIAMOND) == 0) return false;
+        goal.handOverShort = true;
+        data.setDirty();
+        return true;
+    }
 
     /**
      * The top-up stopped before the mine for lack of food, and the descent is not allowed without it. A hunt that found no game at all
@@ -24,32 +107,42 @@ final class CompanionAgendaWaits {
      * seen and however he feels: the goal stops at once and asks for the gate.
      */
     static boolean forGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
-        if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= GAME_WAITS
+        if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null
                 || outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type())) || !milestone.foodShort(CompanionFacts.of(c))) return false;
+        // The food of a trip for iron is what the goal comes back to, not the search for iron that sent him.
+        goal.descendForOre = true;
+        // The hunt led him under the ground: it says nothing of the animals above, and the next look takes him up (hungryBelow).
+        if (CompanionFacts.of(c).belowMine()) return true;
+        if (goal.hungryWaits >= GAME_WAITS) return false;
         // Under one missing health is no wound: passive healing (CompanionEating) has the same line, missing >= 1.
         boolean hurt = c.getMaxHealth() - c.getHealth() >= 1;
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
-            // Diamonds already in the bag (a death on the way up took the bread) are not held back behind the food: they go to the player, and the goal ends
-            // with them. Only the diamond goal has them to hand over: in a gear goal they are its own material, and it stops like any other.
-            if (goal.playbook().equals("find_diamonds") && CompanionFacts.of(c).carried(Items.DIAMOND) > 0) { goal.handOverShort = true; data.setDirty(); return true; }
-            CompanionAgenda.block(data, owner, goal, c, penned ? "нет еды, а животные рядом заперты в загоне. Открой калитку или принеси еды, и я пойду вниз."
-                    : "нет еды, а животных поблизости нет. Принеси еды, и я пойду вниз.");
+            if (handsOverShort(data, goal, c)) return true;
+            CompanionAgenda.block(data, owner, goal, c, penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + bringFood(milestone, CompanionFacts.of(c))
+                    : "еды мало, а животных поблизости нет." + bringFood(milestone, CompanionFacts.of(c)) + " Тогда пойду вниз.");
             return true;
         }
-        if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а без неё вниз не пойду: подожду и поищу еду снова.");
+        if (goal.hungryWaits++ == 0) c.autonomySay("Еды мало, а без запаса вниз не пойду: подожду и поищу еду снова.");
         goal.waitUntil = c.level().getGameTime() + HUNGRY_WAIT_TICKS;
-        goal.reason = (hurt ? CompanionExpeditionRetreat.NO_FOOD : "нет еды для спуска") + ": " + CompanionAgenda.reason(outcome.report());
+        goal.reason = (hurt ? CompanionExpeditionRetreat.NO_FOOD : "мало еды для спуска") + ": " + CompanionAgenda.reason(outcome.report());
         data.setDirty();
         return true;
     }
 
     /**
      * A mine step that ended in a rest he could not take (hurt, no food, a stomach too empty to mend) is no failure of the mine: a stop spent on it
-     * is gone for a wound that only food heals. The goal waits a minute and tries again, a few times, and says why once.
+     * is gone for a wound that only food heals. Under the ground there is no food to wait for: he goes up to hunt, unless he has shut himself in from
+     * the mobs. Elsewhere the goal waits a minute and tries again, a few times, and says why once.
      */
     static boolean forFood(CompanionAgendaData data, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
-        if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || goal.hungryWaits >= HUNGRY_WAITS || !outcome.report().contains(CompanionExpeditionRetreat.NO_FOOD)) return false;
+        if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null || !outcome.report().contains(CompanionExpeditionRetreat.NO_FOOD)) return false;
+        goal.descendForOre = true;
+        if (goal.foodClimbs < FOOD_CLIMBS && CompanionFacts.of(c).belowMine() && !outcome.report().contains(CompanionExpeditionRetreat.SHELTERED)) {
+            climbForFood(data, goal, c);
+            return true;
+        }
+        if (goal.hungryWaits >= HUNGRY_WAITS) return false;
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды нет, а рана сама не заживает: подожду и поищу еду снова.");
         goal.waitUntil = c.level().getGameTime() + HUNGRY_WAIT_TICKS;
         goal.reason = CompanionAgenda.reason(outcome.report());

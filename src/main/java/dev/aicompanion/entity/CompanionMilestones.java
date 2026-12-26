@@ -383,6 +383,12 @@ public final class CompanionMilestones {
         return new Milestone("materials:" + tier.prefix, Kind.MATERIALS, null, tier, tier.material, 0, "", true);
     }
 
+    /** Ready food still wanted: by the count of the food stage itself, at any other stage by the mine's points (zero or less: enough). */
+    static int portionsShort(Milestone stage, CompanionFacts facts) {
+        if (stage != null && stage.kind() == Kind.FOOD) return stage.count() - facts.carried(READY_FOOD::contains);
+        return Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS);
+    }
+
     static Milestone food(int count) {
         return new Milestone("food", Kind.FOOD, null, null, null, count, "запас готовой еды: " + count, true);
     }
