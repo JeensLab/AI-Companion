@@ -158,7 +158,7 @@ public final class CompanionRoadGuideTests {
         String next = r.ask("road");
         h.assertTrue(next.contains(first) && next.contains("«победи дракона»") && next.length() <= 200, "From nothing: " + next);
         String end = r.ask("road end");
-        h.assertTrue(end.startsWith("Для Края") && end.contains(first) && end.contains("12 очей Края") && !end.contains("победить дракона Края") && end.length() <= 260, "For the End: " + end);
+        h.assertTrue(end.startsWith("Для Края") && end.contains(first) && end.contains(CompanionPlaybooks.of("defeat_ender_dragon", 0).milestone("eyes").label(false)) && !end.contains("победить дракона Края") && end.length() <= 260, "For the End: " + end);
         String nether = r.ask("road nether");
         h.assertTrue(nether.startsWith("Для Незера") && nether.contains("портал в Незер") && !nether.contains("очей") && nether.length() <= 260, "For the Nether: " + nether);
         // With his gear made only the small things are left: they are named, and what the player carries is not asked for.
@@ -187,11 +187,12 @@ public final class CompanionRoadGuideTests {
         earn(h, r.p, "story/enter_the_nether");
         String end = r.ask("road end");
         h.assertTrue(!end.contains("поход в Незер") && r.ask("road nether").startsWith("Для Незера"), "Been in the Nether: " + end);
-        for (Item item : List.of(Items.ENDER_EYE, Items.ARROW)) r.p.getInventory().add(new ItemStack(item, item == Items.ARROW ? 64 : 12));
+        int enough = CompanionPlaybooks.of("defeat_ender_dragon", 0).milestone("eyes").count();
+        for (Item item : List.of(Items.ENDER_EYE, Items.ARROW)) r.p.getInventory().add(new ItemStack(item, item == Items.ARROW ? 64 : enough));
         r.p.getInventory().add(new ItemStack(Items.BOW));
         String next = r.ask("road"), eyes = r.ask("road end");
         for (String done : List.of("Незера", "портал", "стержней", "жемчужин", "очей", "обсидиан", "стрелы"))
-            h.assertTrue(!next.contains(done) && !eyes.contains(done), "«" + done + "» with 12 eyes in the bag: " + next + " / " + eyes);
+            h.assertTrue(!next.contains(done) && !eyes.contains(done), "«" + done + "» with the eyes in the bag: " + next + " / " + eyes);
         r.p.getInventory().clearContent();
         earn(h, r.p, "story/follow_ender_eye");
         for (String asked : List.of("road", "road end", "road dragon"))
