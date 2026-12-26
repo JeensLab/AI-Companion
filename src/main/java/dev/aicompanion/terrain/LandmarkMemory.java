@@ -144,6 +144,11 @@ public final class LandmarkMemory {
         return null;
     }
 
+    /** Every remembered place of this kind in this dimension; reading them selects nothing for «покажи». */
+    public List<Entry> all(String dimension, String kind) {
+        return entries.stream().filter(entry -> entry.dimension.equals(dimension) && entry.kind.equals(kind)).toList();
+    }
+
     /** Remove disproved evidence at this block; a separately confirmed neighbour can still be valid. */
     public void forget(Entry disproved) {
         if (entries.removeIf(entry -> entry.pos.equals(disproved.pos) && entry.dimension.equals(disproved.dimension)
