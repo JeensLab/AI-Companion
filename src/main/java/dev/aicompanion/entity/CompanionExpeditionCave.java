@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
@@ -49,6 +50,8 @@ final class CompanionExpeditionCave {
     private List<BlockPos> scanned;
     /** Mobs were in the cave when it opened: what lives there comes for him, so the breach is plugged before it is opened wider. */
     private boolean hostile;
+    /** The step's time is out: no more of the advance is dug, what is closed of it stays closed. */
+    private boolean late;
     /** A cave judged very dangerous has been dealt with: the expedition goes up his stairs. */
     private boolean retreat;
     /** That cave is very dangerous only for want of a block to plug it with: nothing in it drives him out of the mine. */
@@ -79,7 +82,7 @@ final class CompanionExpeditionCave {
      */
     void hurry() {
         if (phase == Phase.IDLE) return;
-        hostile = true;
+        hostile = late = true;
         if (phase == Phase.WAIT) sealing();
         else if (phase == Phase.EXPLORE) until = 0;
     }
@@ -149,7 +152,7 @@ final class CompanionExpeditionCave {
         ore.limit(pos -> true);
         seenBroken = dig.broken;
         idle = settle = taken = work = tries = 0;
-        hostile = retreat = stocked = resealing = bareHanded = false;
+        hostile = late = retreat = stocked = resealing = bareHanded = false;
         plugged = null;
         scanned = null;
         scanFrom = 0;
@@ -398,11 +401,17 @@ final class CompanionExpeditionCave {
     /** Plugs the cave air that touches his mine, nearest first; false once nothing is left to do, or while the advance has to open the way to it. */
     private boolean seal(ServerLevel level, List<BlockPos> planCells) {
         touch.addAll(planCells);
-        if (planCells.isEmpty()) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
+        // The cave behind a cell that will not be dug any more is shut off by that very cell: no hole of his (it was told as one left open).
+        if (planCells.isEmpty() || late) touch.removeIf(cell -> !CompanionShaftPlan.open(level, cell));
         List<BlockPos> open = openTouching(level);
         if (open.isEmpty()) return finish("Пролом заделал.");
-        if (++idle > SEAL_PATIENCE) return finish("Пролом заделать до конца не вышло.");
+        if (++idle > SEAL_PATIENCE) {
+            dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "cave_left_open", "entity", owner.getUUID(), "feet", owner.position(), "cells", open.stream().limit(NOTES).map(BlockPos::toShortString).toList(),
+                    "open", open.size(), "stand", String.valueOf(CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0))), "advance", planCells.size(), "seals", CompanionSeal.available(owner));
+            return finish("Пролом заделать до конца не вышло.");
+        }
         if (onCaveSide(level)) return stepBack(level, open.get(0));
+        if (sealLavaBehind(level, open)) return true;
         boolean occupied = false;
         for (BlockPos cell : open) {
             if (!CompanionSeal.replaceable(level, cell)) {
@@ -427,12 +436,27 @@ final class CompanionExpeditionCave {
         if (occupied) { plugBreach(level, planCells); return true; }
         BlockPos stand = CompanionExpeditionStand.standFor(owner, level, touch, cave.air(), open.get(0));
         if (stand == null) return hostile && plugBreach(level, planCells) || planCells.isEmpty();
-        // The normal arrival tolerance still lets his shoulder overlap the plug. Clear it before trying again.
-        if (stand.equals(owner.blockPosition()) && owner.getBoundingBox().intersects(new AABB(open.get(0)))) {
-            Vec3 aim = CompanionExpeditionLedge.aim(owner, stand);
-            if (aim != null) owner.getMoveControl().setWantedPosition(aim.x, aim.y, aim.z, 1);
-        } else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
+        // The normal arrival tolerance leaves him anywhere in the cell, his shoulder in the plug or the hole hidden by the wall: on to the very spot.
+        Vec3 spot = stand.equals(owner.blockPosition()) ? CompanionExpeditionStand.spot(level, stand, open.get(0)) : null;
+        if (spot != null) owner.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, 1);
+        else if (!dig.reach(stand) && dig.walkStuck()) idle = SEAL_PATIENCE;
         return true;
+    }
+
+    /** A lava source by a hole, in sight now, is plugged before the hole: the plug would hide it for good, right beside the next step. */
+    private boolean sealLavaBehind(ServerLevel level, List<BlockPos> open) {
+        // The holes come first when a mob may come through them or the blocks are only enough for them.
+        if (hostile || CompanionSeal.available(owner) <= open.size()) return false;
+        for (BlockPos cell : open) {
+            for (BlockPos near : BlockPos.betweenClosed(cell.offset(-1, -1, -1), cell.offset(1, 1, 1))) {
+                if (!level.getFluidState(near).is(FluidTags.LAVA) || !level.getFluidState(near).isSource() || !CompanionSeal.place(owner, near).placed()) continue;
+                w.mine.sealed(near.immutable());
+                work++;
+                idle = 0;
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
