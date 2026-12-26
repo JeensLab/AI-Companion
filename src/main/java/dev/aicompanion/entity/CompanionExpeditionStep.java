@@ -28,6 +28,8 @@ final class CompanionExpeditionStep {
     private final List<BlockPos> cells, floor;
     /** Cells before this index are opened from the old stand, the rest from the new one. */
     private final int stepAt;
+    /** The record of the way it is a step of: the diamond mine's, or that of other stairs down ({@link #of}). */
+    private CompanionMineSite mine;
     /** Why the advance was blocked, short, for the report. */
     String why = "";
     /** True when the advance failed for a reason that will not change by itself (a hazard, a plug, no floor to lay), not a stuck walk or a missing tool. */
@@ -46,7 +48,7 @@ final class CompanionExpeditionStep {
     CompanionExpeditionStep(CompanionWork w, CompanionExpeditionDig dig, Kind kind, BlockPos from, BlockPos to, Direction turn,
                             List<BlockPos> cells, List<BlockPos> floor, int stepAt) {
         this.w = w; this.dig = dig; this.kind = kind; this.from = from; this.to = to; this.turn = turn;
-        this.cells = cells; this.floor = floor; this.stepAt = stepAt;
+        this.cells = cells; this.floor = floor; this.stepAt = stepAt; this.mine = w.mine;
     }
 
     static CompanionExpeditionStep stair(CompanionWork w, CompanionExpeditionDig dig, BlockPos stand, Direction d) {
@@ -65,6 +67,9 @@ final class CompanionExpeditionStep {
         return new CompanionExpeditionStep(w, dig, Kind.TUNNEL, head, head.relative(t), t, CompanionShaftPlan.tunnelCells(head, t),
                 CompanionShaftPlan.tunnelFloor(head, t), 2);
     }
+
+    /** A step of a way with a record of its own, so that the mine's is left as it is. */
+    CompanionExpeditionStep of(CompanionMineSite way) { mine = way; return this; }
 
     List<BlockPos> cells() { return cells; }
 
@@ -91,7 +96,7 @@ final class CompanionExpeditionStep {
 
     private Result check(ServerLevel level) {
         if (!dig.reach(from)) return dig.walkStuck() ? lose() : Result.WORKING;
-        CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, from, cells, floor, w.mine.seals(), w.mine.avoid(), kind != Kind.TUNNEL);
+        CompanionShaftPlan.Hazard hazard = CompanionShaftPlan.assess(level, from, cells, floor, mine.seals(), mine.avoid(), kind != Kind.TUNNEL);
         switch (hazard.kind()) {
             case OK -> safe = true;
             case FLOOR -> { laying = new CompanionExpeditionFloor(hazard.cell()); safe = true; }
@@ -107,7 +112,7 @@ final class CompanionExpeditionStep {
 
     private Result seal(BlockPos liquid) {
         CompanionSeal.Result placed = CompanionSeal.place(w.owner, liquid);
-        if (placed.placed()) { w.mine.sealed(liquid); tries = 0; seals++; busyAt = w.owner.level().getGameTime(); }
+        if (placed.placed()) { mine.sealed(liquid); tries = 0; seals++; busyAt = w.owner.level().getGameTime(); }
         else if (placed == CompanionSeal.Result.NO_BLOCK) return fail("жидкость надо заделать, а блоков для этого в сумке нет");
         else if (++tries > SEAL_TRIES) { this.liquid = true; return refuse("не смог заделать жидкость: не дотянулся или клетка занята"); }
         if (seals > MAX_SEALS) { this.liquid = true; return refuse("жидкости слишком много: заделок уже больше " + MAX_SEALS); }
@@ -117,7 +122,7 @@ final class CompanionExpeditionStep {
     /** Null once the floor holds and the walk may go on; a hazard-like failure ends the advance, a missing block is only reported. */
     private Result layFloor(ServerLevel level) {
         return switch (laying.lay(w.owner, level)) {
-            case PLACED -> { w.mine.sealed(laying.cell); yield Result.WORKING; }
+            case PLACED -> { mine.sealed(laying.cell); yield Result.WORKING; }
             case LAID -> { laying = null; yield null; }
             case NO_BLOCK -> fail("пол под новой ступенью надо уложить, а блоков для этого в сумке нет");
             case FAILED -> {
@@ -132,7 +137,7 @@ final class CompanionExpeditionStep {
         BlockPos stand = moved ? to : from;
         if (!dig.reach(stand)) return dig.walkStuck() ? lose() : Result.WORKING;
         // Digging opens sources the check did not see: liquid that has flowed in since is sealed before the cell is broken.
-        CompanionShaftPlan.Hazard flowed = CompanionShaftPlan.classify(level, stand, cells.get(index), w.mine.seals(), w.mine.avoid(), null);
+        CompanionShaftPlan.Hazard flowed = CompanionShaftPlan.classify(level, stand, cells.get(index), mine.seals(), mine.avoid(), null);
         if (flowed.kind() == CompanionShaftPlan.Kind.SEAL) return seal(flowed.cell());
         switch (dig.dig(level, cells.get(index), kind == Kind.TUNNEL)) {
             case DONE -> { if (++index == limit) dig.flush(); }
@@ -167,12 +172,12 @@ final class CompanionExpeditionStep {
     /** The first cause that makes a cell of this advance impassable, in the order the hazard check looks at them. */
     private String diagnose(ServerLevel level) {
         for (BlockPos cell : cells) {
-            if (CompanionShaftPlan.classify(level, from, cell, w.mine.seals(), w.mine.avoid(), null).kind() != CompanionShaftPlan.Kind.BLOCKED) continue;
-            if (w.mine.forbidden(cell)) return "в этой клетке моя пробка: там пещера";
-            if (w.mine.carriesStand(cell)) return "в этой клетке пол моей же ступени";
+            if (CompanionShaftPlan.classify(level, from, cell, mine.seals(), mine.avoid(), null).kind() != CompanionShaftPlan.Kind.BLOCKED) continue;
+            if (mine.forbidden(cell)) return "в этой клетке моя пробка: там пещера";
+            if (mine.carriesStand(cell)) return "в этой клетке пол моей же ступени";
             if (!level.hasChunkAt(cell) || !level.getWorldBorder().isWithinBounds(cell) || level.isOutsideBuildHeight(cell)) return "дальше граница мира или незагруженная земля";
             if (liquidAround(level, cell)) return LIQUID;
-            if (!CompanionShaftPlan.open(level, cell) && !w.mine.seals().contains(cell) && !CompanionOre.tunnelable(level.getBlockState(cell))) return "на пути коренная порода или неподходящий блок";
+            if (!CompanionShaftPlan.open(level, cell) && !mine.seals().contains(cell) && !CompanionOre.tunnelable(level.getBlockState(cell))) return "на пути коренная порода или неподходящий блок";
             if (level.getBlockEntity(cell) != null || level.getBlockState(cell.above()).getBlock() instanceof FallingBlock) {
                 return level.getBlockEntity(cell) != null ? "на пути сундук или другой хозяйственный блок" : "над клеткой песок или гравий, он завалит ход";
             }

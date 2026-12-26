@@ -322,18 +322,18 @@ public final class CompanionPlaceMarkerTests {
         h.succeed();
     }
 
-    /** «Забудь колодец» with «колодец» and «колодцы» saved: one question «какую?», and both stay. */
+    /** «Забудь метку колодца» with «колодец» and «колодцы» saved: one question «какую?», and both stay. */
     @GameTest(template = "empty")
     public static void severalSimilarMarkersAskOnceAndBothStay(GameTestHelper h) {
         CompanionEntity c = spawn(h);
         var store = CompanionMarkers.get(h.getLevel().getServer());
         store.add(c.getOwnerId(), "колодец", h.getLevel().dimension(), c.blockPosition(), 1);
         store.add(c.getOwnerId(), "колодцы", h.getLevel().dimension(), c.blockPosition().offset(2, 0, 0), 2);
-        var speech = CompanionPlaceSpeech.parse("забудь колодец", "Олег", List.of("колодец", "колодцы"), true);
+        var speech = CompanionPlaceSpeech.parse("забудь метку колодца", "Олег", List.of("колодец", "колодцы"), true);
         h.assertTrue(speech.kind() == CompanionPlaceSpeech.Kind.AMBIGUOUS, "Similar markers: " + speech.kind());
         h.assertTrue(speech.question().contains("«колодец»") && speech.question().contains("«колодцы»"), "Both not named: " + speech.question());
         h.assertTrue(speech.question().chars().filter(ch -> ch == '?').count() == 1, "Not one question: " + speech.question());
-        h.assertTrue(asks(CompanionLocalCommands.route("забудь колодец", "Олег", List.of("колодец", "колодцы"), true)),
+        h.assertTrue(asks(CompanionLocalCommands.route("забудь метку колодца", "Олег", List.of("колодец", "колодцы"), true)),
                 "An ambiguous name became a command");
         h.assertTrue(store.all(c.getOwnerId()).size() == 2, "An ambiguous name forgot a marker: " + store.all(c.getOwnerId()));
         h.succeed();

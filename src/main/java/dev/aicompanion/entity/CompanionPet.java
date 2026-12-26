@@ -41,6 +41,19 @@ public enum CompanionPet {
         return action != null && action.startsWith("tame_") ? byId(action.substring("tame_".length())) : null;
     }
 
+    /** An order or a question about a pet as the list of what he is to do names it; any other action as it is. */
+    public static String describe(String action) {
+        if (action.equals("pet_location")) return "сказать, где питомец";
+        for (CompanionPet kind : values()) {
+            if (action.equals("tame_" + kind.id)) return "найти и приручить " + kind.whom;
+            if (action.equals("find_" + kind.id)) return "найти " + kind.whom;
+            if (action.equals("sit_" + kind.id)) return "усадить " + kind.whom;
+            if (action.equals("follow_" + kind.id)) return "позвать " + kind.whom + " за собой";
+            if (action.equals(kind.id + "_status")) return "рассказать о " + kind.about;
+        }
+        return action;
+    }
+
     boolean accepts(ItemStack stack) {
         return switch (this) {
             case CAT -> stack.is(Items.COD) || stack.is(Items.SALMON);

@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** World-level ownership survives unloading either entity and the companion returning with a new UUID. */
-final class CompanionPetBonds extends SavedData {
+public final class CompanionPetBonds extends SavedData {
     private static final Factory<CompanionPetBonds> CATS = factory(CompanionPet.CAT);
     private static final Factory<CompanionPetBonds> DOGS = factory(CompanionPet.DOG);
     private static final Factory<CompanionPetBonds> PARROTS = factory(CompanionPet.PARROT);
@@ -117,6 +117,12 @@ final class CompanionPetBonds extends SavedData {
             if (kind.animal.isInstance(animal) && animal.getPersistentData().hasUUID(key))
                 get(level.getServer(), kind).recognise(level, animal);
         }
+    }
+
+    /** The player's pets are never set on Oleg: after one slap or stray arrow of the player his dogs bit him to death, for he strikes no pet back. */
+    public static void onTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (event.getNewAboutToBeSetTarget() instanceof CompanionEntity companion && companion.getOwnerId() != null
+                && event.getEntity() instanceof net.minecraft.world.entity.OwnableEntity pet && companion.getOwnerId().equals(pet.getOwnerUUID())) event.setCanceled(true);
     }
 
     static void died(LivingDeathEvent event) {

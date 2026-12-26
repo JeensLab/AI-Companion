@@ -4,10 +4,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.state.BlockState;
 
 import java.util.ArrayList;
 import java.util.BitSet;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -52,7 +54,7 @@ public final class CompanionBuildSummary {
         var materials = new CompanionHouseMaterials(owner);
         materials.chooseWoods(level, read.cells());
         Map<Item, Integer> required = required(materials, read);
-        var player = materials.plan(level, required).lacking().keySet();
+        var player = owner.work.buildPlans.catalogue.of(level, owner, materials, required, 0);
         return new Summary(building.name(), read.sizeX(), read.sizeZ(), read.sizeY(), rows(owner, required, player, null));
     }
 
@@ -74,8 +76,10 @@ public final class CompanionBuildSummary {
         var cells = java.util.stream.IntStream.range(0, read.cells().size()).filter(i -> !placed.get(i))
                 .mapToObj(read.cells()::get).sorted(Comparator.comparingInt(CompanionTemplates.Cell::stage)).toList();
         Map<Item, Integer> required = new LinkedHashMap<>();
+        // Thousands of blocks are a few dozen states.
+        Map<BlockState, Item> items = new HashMap<>();
         for (boolean last : new boolean[]{false, true}) for (var cell : cells) {
-            Item item = materials.adapt(cell.state()).getBlock().asItem();
+            Item item = items.computeIfAbsent(cell.state(), state -> materials.adapt(state).getBlock().asItem());
             if (new ItemStack(item).is(ItemTags.PLANKS) == last) required.merge(item, 1, Integer::sum);
         }
         return required;

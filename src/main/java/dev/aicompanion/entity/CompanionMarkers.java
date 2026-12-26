@@ -87,6 +87,26 @@ public final class CompanionMarkers extends SavedData {
         return new Added(marker, evicted, false, "");
     }
 
+    /**
+     * The same for a name said aloud, which comes without «наш» and «здесь» ({@link CompanionMarkerNames#nameIn}). An older build
+     * stored «наш дом» whole: said again it is the «дом» of now, so that marker moves and takes the short name, and not before.
+     */
+    public Added addSaid(UUID owner, String said, ResourceKey<Level> dimension, BlockPos pos, long tick) {
+        String name = CompanionMarkerNames.nameIn(said);
+        Marker stored = stored(owner, name);
+        if (stored != null) renameChecked(owner, stored.id(), name);
+        return add(owner, name, dimension, pos, tick);
+    }
+
+    /** The marker a name said aloud moves: the one named so, else the only one stored with such a word before it. With two of those
+     * («наш дом» and «мой дом») nobody knows which is meant, so it is null as for a new place, and neither is lost. */
+    Marker stored(UUID owner, String name) {
+        List<Marker> known = all(owner);
+        for (Marker marker : known) if (marker.name().equalsIgnoreCase(name)) return marker;
+        List<Marker> older = known.stream().filter(marker -> CompanionMarkerNames.nameIn(marker.name()).equalsIgnoreCase(name)).toList();
+        return older.size() == 1 ? older.getFirst() : null;
+    }
+
     /** Every marker of the owner, oldest first. */
     public List<Marker> all(UUID owner) {
         List<Marker> list = new ArrayList<>(markers.getOrDefault(owner, List.of()));
@@ -120,12 +140,12 @@ public final class CompanionMarkers extends SavedData {
         return null;
     }
 
-    /** The markers a spoken or written name means, in any Russian case form. */
+    /** The markers a spoken or written name means, in any Russian case form; the longer name wins ({@link CompanionMarkerNames#named}). */
     public List<Marker> matching(UUID owner, String said) {
         if (said == null || said.isBlank()) return List.of();
-        List<Marker> found = new ArrayList<>();
-        for (Marker marker : all(owner)) if (CompanionMarkerNames.matches(marker.name(), said)) found.add(marker);
-        return List.copyOf(found);
+        List<Marker> known = all(owner);
+        List<String> named = CompanionMarkerNames.named(known.stream().map(Marker::name).toList(), said);
+        return known.stream().filter(marker -> named.contains(marker.name())).toList();
     }
 
     /** Renames a marker; a name another marker already has is refused, so one name never means two places. */

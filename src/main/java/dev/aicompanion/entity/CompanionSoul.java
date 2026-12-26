@@ -99,8 +99,6 @@ public final class CompanionSoul {
     void append(CompanionSoul later) { adapt(later.character, later.own); }
 
     // A topic he cannot say as a murmur must not enter the bank: it would be marked raised and lost.
-    private static boolean speakable(String text) { return speakable(text, true); }
-
     private static boolean speakable(String text, boolean shortMurmurs) {
         return CompanionTopics.speakable(text) && (!shortMurmurs || CompanionConversation.fitsMurmur(text)) && !CompanionMemory.isSensitive(text);
     }
@@ -128,7 +126,7 @@ public final class CompanionSoul {
 
     /**
      * For the condensing request: his character now and the topics he has or raised lately, to keep the one and not repeat the other.
-     * The raised ones are checked for secrets here, as they leave, not on every load: a copy of the memory is made every two seconds.
+     * The raised ones are checked for secrets here, as they leave, not on every load.
      */
     public String brief() {
         List<String> known = new ArrayList<>(own);
@@ -154,7 +152,10 @@ public final class CompanionSoul {
         return tag;
     }
 
-    /** Loading re-applies the checks (the raised topics are checked by brief): a hand-edited or damaged save must not smuggle in what live input could not. */
+    /**
+     * Loading re-applies the checks (the raised topics are checked by brief): a hand-edited or damaged save must not smuggle in what live input could not.
+     * The murmur limit is no such check: with short murmurs off a longer topic may enter, and the save does not know the setting.
+     */
     public static CompanionSoul load(CompoundTag tag) {
         CompanionSoul soul = new CompanionSoul();
         CompoundTag traits = tag.getCompound("Character");
@@ -163,7 +164,7 @@ public final class CompanionSoul {
             if (level != 0 && Math.abs(level) <= 2) soul.character.put(trait, level);
         }
         for (Tag text : tag.getList("Own", Tag.TAG_STRING)) {
-            if (soul.own.size() < OWN_TOPICS && speakable(text.getAsString()) && !soul.own.contains(text.getAsString())) soul.own.add(text.getAsString());
+            if (soul.own.size() < OWN_TOPICS && speakable(text.getAsString(), false) && !soul.own.contains(text.getAsString())) soul.own.add(text.getAsString());
         }
         for (Tag item : tag.getList("Raised", Tag.TAG_STRING)) {
             String key = item.getAsString();

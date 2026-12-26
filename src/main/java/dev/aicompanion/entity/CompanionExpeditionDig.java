@@ -83,6 +83,15 @@ final class CompanionExpeditionDig {
 
     boolean hasTool(BlockState state) { return toolFor(state) != null; }
 
+    /** The air that is his and no cave: the mine of the record, the cells of the advance under way, the holes of the ores and the niches. */
+    Set<BlockPos> mineAir(List<BlockPos> advance) {
+        Set<BlockPos> mine = CompanionMineSite.mineCells(w.mine);
+        mine.addAll(advance);
+        mine.addAll(minedOre);
+        mine.addAll(ownAir);
+        return mine;
+    }
+
     /** Forgets the cell being worked on, so a second try at it starts with fresh patience. */
     void forget() { cell = null; cellTicks = unseen = 0; }
 
