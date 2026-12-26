@@ -206,17 +206,32 @@ public final class CompanionExpeditionRecord {
     /**
      * The side of the entrance on the surface that stairs were not begun to yet, for a mine with no side left under the ground: the
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
+     * Of equal sides the one pointing furthest from where his stairs got stuck, as the first step shows nothing of a cave far down;
+     * with no such place, or a tie, the compass order.
      * Null when the restarts are used up, the entrance is unknown or unloaded, or every side was tried or is shut.
      */
-    static Direction originSide(ServerLevel level, CompanionMineSite mine) {
+    public static Direction originSide(ServerLevel level, CompanionMineSite mine) {
         BlockPos origin = mine.origin();
         if (!mine.exists() || origin == null || mine.restarts() >= MAX_RESTARTS || !level.hasChunkAt(origin)) return null;
+        // Only the order of the dot products matters, so the sum of the offsets stands for their average.
+        int x = 0, z = 0;
+        for (BlockPos stuck : mine.deadEnds()) {
+            x += stuck.getX() - origin.getX();
+            z += stuck.getZ() - origin.getZ();
+        }
         Direction best = null;
+        boolean bestWhole = false;
+        int bestToward = 0;
         for (Direction d : Direction.Plane.HORIZONTAL) {
             if (mine.originTried(d) || mine.refused(origin, d)) continue;
             CompanionShaftPlan.Kind kind = CompanionShaftPlan.assessStep(level, origin, d, mine.seals(), mine.avoid()).kind();
-            if (kind == CompanionShaftPlan.Kind.OK) return d;
-            if (kind != CompanionShaftPlan.Kind.BLOCKED && best == null) best = d;
+            if (kind == CompanionShaftPlan.Kind.BLOCKED) continue;
+            boolean whole = kind == CompanionShaftPlan.Kind.OK;
+            int toward = d.getStepX() * x + d.getStepZ() * z;
+            if (best != null && (whole == bestWhole ? toward >= bestToward : bestWhole)) continue;
+            best = d;
+            bestWhole = whole;
+            bestToward = toward;
         }
         return best;
     }
