@@ -315,7 +315,7 @@ public final class CompanionFirstThroughTests {
     }
 
     /** The game's own room with its portal open: an eye in every frame, the spawner broken. */
-    private static void portalRoom(GameTestHelper h) {
+    static void portalRoom(GameTestHelper h) {
         BlockPos corner = h.absolutePos(new BlockPos(ROOM_X, GROUND, ROOM_Z));
         var box = net.minecraft.world.level.levelgen.structure.BoundingBox.fromCorners(corner, corner.offset(10, 7, 15));
         new net.minecraft.world.level.levelgen.structure.structures.StrongholdPieces.PortalRoom(0, box, Direction.SOUTH).postProcess(h.getLevel(), h.getLevel().structureManager(),
