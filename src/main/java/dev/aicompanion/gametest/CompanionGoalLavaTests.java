@@ -56,16 +56,16 @@ public final class CompanionGoalLavaTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(phase[0] == 2, "Not stopped on the way: " + state(h, f));
-            h.assertTrue(CompanionAgendaTests.count(f.c, Items.OBSIDIAN) >= 10, "No obsidian from the pool he saw: " + state(h, f));
+            h.assertTrue(obsidian(f) >= 10, "No obsidian from the pool he saw: " + state(h, f));
         });
     }
 
     /**
-     * The nearest sighting has no way to it: it is walked at, forgotten, and the next one is down a flight of stairs, reached on foot.
-     * A third one, gone cold, is forgotten without a walk.
+     * The nearest sighting has no way to it: it is left for now, not forgotten, and the next one is down a flight of stairs, reached
+     * on foot. One seen to have gone cold is forgotten.
      */
     @GameTest(template = "tall_tree", batch = "goal_lava", timeoutTicks = 3000)
-    public static void aPlaceWithNoWayIsForgottenAndTheNextOneIsDownHisStairs(GameTestHelper h) {
+    public static void aPlaceWithNoWayIsKeptAndTheNextOneIsDownHisStairs(GameTestHelper h) {
         floor(h, 6);
         for (int x = 1; x <= 9; x++) for (int z = 1; z <= 7; z++) for (int y = 1; y <= 6; y++) h.setBlock(new BlockPos(x, y, z), y == 1 ? Blocks.STONE : Blocks.AIR);
         // The stairs out of the room, one block a step, towards him.
@@ -74,17 +74,78 @@ public final class CompanionGoalLavaTests {
         var f = fixture(h, new BlockPos(26, 7, 4));
         pool(h, 2, 1, 2);
         remember(h, f.c, new BlockPos(3, 1, 4), new BlockPos(6, 2, 4), 1);
-        // Still lava, but he saw it from a height there is no way up to.
-        h.setBlock(new BlockPos(24, 6, 24), Blocks.LAVA);
-        remember(h, f.c, new BlockPos(24, 6, 24), new BlockPos(24, 14, 20), 2);
-        remember(h, f.c, new BlockPos(20, 6, 26), new BlockPos(20, 7, 26), 3);
+        // Still lava, in a shut box.
+        for (int x = 23; x <= 25; x++) for (int z = 23; z <= 25; z++) for (int y = 7; y <= 10; y++)
+            h.setBlock(new BlockPos(x, y, z), x == 24 && z == 24 && y == 9 ? Blocks.AIR : x == 24 && z == 24 && y == 8 ? Blocks.LAVA : Blocks.BEDROCK);
+        remember(h, f.c, new BlockPos(24, 8, 24), new BlockPos(24, 9, 24), 2);
+        remember(h, f.c, new BlockPos(24, 6, 8), new BlockPos(24, 7, 8), 3);
         start(h, f.p);
         h.succeedWhen(() -> {
-            h.assertTrue(CompanionAgendaTests.count(f.c, Items.OBSIDIAN) >= 10, "No obsidian from the pool below: " + state(h, f));
-            for (BlockPos gone : new BlockPos[]{new BlockPos(24, 6, 24), new BlockPos(20, 6, 26)})
-                h.assertTrue(f.c.landmarks().all(dimension(h), "lava").stream().noneMatch(seen -> seen.pos().equals(h.absolutePos(gone))),
-                        "Still remembered: " + gone);
+            h.assertTrue(obsidian(f) >= 10, "No obsidian from the pool below: " + state(h, f));
+            h.assertTrue(remembered(h, f, new BlockPos(24, 8, 24)), "A place with no way to it was forgotten");
+            h.assertTrue(!remembered(h, f, new BlockPos(24, 6, 8)), "A place seen to be cold is still remembered");
         });
+    }
+
+    /** Shut in when the step begins: the goal stops, still names the place, and «продолжай» takes him there once the wall is open. */
+    @GameTest(template = "tall_tree", batch = "goal_lava", timeoutTicks = 4000)
+    public static void shutInHeKeepsThePlaceAndGoesAfterResume(GameTestHelper h) {
+        floor(h, 1);
+        var f = fixture(h, new BlockPos(26, 2, 26));
+        f.c.setItem(6, ItemStack.EMPTY);
+        pool(h, 2, 1, 2);
+        for (int x = 22; x <= 30; x++) for (int z = 22; z <= 30; z++) for (int y = 2; y <= 6; y++)
+            if (x == 22 || x == 30 || z == 22 || z == 30 || y == 6) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        remember(h, f.c, new BlockPos(3, 1, 4), new BlockPos(6, 2, 4), 1);
+        start(h, f.p);
+        int[] phase = {0, 0};
+        h.onEachTick(() -> {
+            if (phase[0] == 0 && goal(h, f.p).state() == CompanionAgenda.State.BLOCKED) {
+                String refusal = f.c.obtainPlan(OBSIDIAN, 10).refusal();
+                h.assertTrue(refusal != null && refusal.contains("веди туда"), "The place is lost to the player: " + refusal);
+                for (int z = 23; z <= 29; z++) for (int y = 2; y <= 5; y++) h.setBlock(new BlockPos(22, y, z), Blocks.AIR);
+                phase[0] = 1;
+            } else if (phase[0] == 1 && ++phase[1] == 60) {
+                f.c.setItem(6, new ItemStack(Items.OBSIDIAN, 8));
+                CompanionEvents.executeAction(f.p, "goal_resume", "", 1);
+                phase[0] = 2;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(phase[0] == 2 && obsidian(f) >= 10, "No obsidian after the way opened: " + state(h, f)));
+    }
+
+    /** His bag looked into for thirty-five seconds on the way: standing still is not «no way». */
+    @GameTest(template = "tall_tree", batch = "goal_lava", timeoutTicks = 3000)
+    public static void aLongLookIntoHisBagDoesNotLoseTheWay(GameTestHelper h) {
+        floor(h, 1);
+        var f = fixture(h, new BlockPos(26, 2, 26));
+        pool(h, 2, 1, 2);
+        remember(h, f.c, new BlockPos(3, 1, 4), new BlockPos(6, 2, 4), 1);
+        start(h, f.p);
+        int[] phase = {0, 0};
+        h.onEachTick(() -> {
+            if (phase[0] == 0 && f.c.getX() < h.absolutePos(new BlockPos(20, 2, 4)).getX()) {
+                f.c.startOpen(f.p);
+                phase[0] = 1;
+            } else if (phase[0] == 1 && ++phase[1] == 700) {
+                f.c.stopOpen(f.p);
+                phase[0] = 2;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(phase[0] == 2 && obsidian(f) >= 10, "No obsidian after the look into the bag: " + state(h, f)));
+    }
+
+    /** More than half a minute of loose obsidian mined on the way, then on to the lava. */
+    @GameTest(template = "tall_tree", batch = "goal_lava", timeoutTicks = 4000)
+    public static void obsidianMinedOnTheWayDoesNotLoseTheWay(GameTestHelper h) {
+        floor(h, 1);
+        var f = fixture(h, new BlockPos(28, 2, 28));
+        f.c.setItem(6, new ItemStack(Items.OBSIDIAN, 5));
+        pool(h, 1, 1, 26);
+        for (int x = 21; x <= 22; x++) for (int z = 12; z <= 13; z++) h.setBlock(new BlockPos(x, 2, z), Blocks.OBSIDIAN);
+        remember(h, f.c, new BlockPos(2, 1, 28), new BlockPos(6, 2, 28), 1);
+        start(h, f.p);
+        h.succeedWhen(() -> h.assertTrue(obsidian(f) >= 10, "Not ten obsidian: " + state(h, f)));
     }
 
     private record Fixture(CompanionEntity c, ServerPlayer p) { }
@@ -96,6 +157,12 @@ public final class CompanionGoalLavaTests {
 
     private static void pool(GameTestHelper h, int x, int y, int z) {
         for (int dx = 0; dx < 3; dx++) for (int dz = 0; dz < 5; dz++) h.setBlock(new BlockPos(x + dx, y, z + dz), Blocks.LAVA);
+    }
+
+    private static int obsidian(Fixture f) { return CompanionAgendaTests.count(f.c, Items.OBSIDIAN); }
+
+    private static boolean remembered(GameTestHelper h, Fixture f, BlockPos lava) {
+        return f.c.landmarks().all(dimension(h), "lava").stream().anyMatch(seen -> seen.pos().equals(h.absolutePos(lava)));
     }
 
     private static String dimension(GameTestHelper h) { return h.getLevel().dimension().location().toString(); }

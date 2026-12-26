@@ -76,7 +76,7 @@ final class CompanionObsidian {
 
     private final CompanionWork w;
     private final CompanionEntity c;
-    private final CompanionLavaSeen seen;
+    final CompanionLavaSeen seen;
     /** Obsidian wanted, in his bag at the order, blocks mined for it (picked up or not), pours and walks so far. */
     private int wanted, before, mined, pours, legs;
     private long nextLook, settleAt;

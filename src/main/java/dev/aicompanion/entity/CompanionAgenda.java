@@ -126,7 +126,7 @@ public final class CompanionAgenda {
             note = " Цель «" + current.book().title() + "» отложил" + (dropped == null ? "" : ", а про «" + dropped.book().title() + "» больше не помню") + ".";
         }
         Goal goal = new Goal(UUID.randomUUID(), book.id(), book.tier());
-        goal.companion = c.getUUID();
+        goal.companion = c.getUUID(); c.work.obsidian.seen.retry();
         data.setActive(owner, goal);
         c.noteDeed("Взял долгую цель: " + book.title() + ".", true);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_accepted", "goal", book.id(), "tier", book.tier(), "id", goal.id);
@@ -232,7 +232,7 @@ public final class CompanionAgenda {
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
-            goal.workTicks = 0; goal.deaths = 0;
+            goal.workTicks = 0; goal.deaths = 0; c.work.obsidian.seen.retry();
         }
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.idleTicks = 0; goal.idleSaid = false;
         data.setDirty();
