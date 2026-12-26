@@ -50,6 +50,7 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_swept_foe") public static void afterSweptFoe(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_danger_over") public static void afterDangerOver(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_danger_again") public static void afterDangerAgain(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_danger_hurt") public static void afterDangerHurt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_danger_stopped") public static void afterDangerStopped(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -491,7 +492,13 @@ public final class CompanionAgendaDeathTests {
      * stop and its end are silent. The record of the stop is saved; a save without it means «no».
      */
     @GameTest(template = "tall_tree", batch = "agenda_danger_over", timeoutTicks = 4000)
-    public static void aDangerStopEndsByItself(GameTestHelper h) {
+    public static void aDangerStopEndsByItself(GameTestHelper h) { twoDangerStops(h, false); }
+
+    /** The repeated stop is said after all when he is hurt with nothing to eat: that one waits for the player. */
+    @GameTest(template = "tall_tree", batch = "agenda_danger_again", timeoutTicks = 4000)
+    public static void aRepeatedStopOfAHurtManIsSaid(GameTestHelper h) { twoDangerStops(h, true); }
+
+    private static void twoDangerStops(GameTestHelper h, boolean hurtAtTheSecond) {
         var player = survivalPlayer(h);
         var c = body(h, player);
         ironFor(h, c);
@@ -504,6 +511,7 @@ public final class CompanionAgendaDeathTests {
             var goal = CompanionAgenda.goal(server, player.getUUID());
             if (foe[0] != null) {
                 c.setTarget(foe[0]);
+                if (hurtAtTheSecond && stops[0] == 1) c.setHealth(4);
                 if (goal.state() != CompanionAgenda.State.BLOCKED) return;
                 stops[0]++;
                 var list = CompanionAgendaData.get(server).save(new net.minecraft.nbt.CompoundTag(), h.getLevel().registryAccess())
@@ -517,10 +525,17 @@ public final class CompanionAgendaDeathTests {
         });
         h.succeedWhen(() -> {
             var goal = CompanionAgenda.goal(server, player.getUUID());
+            if (hurtAtTheSecond) {
+                h.assertTrue(stops[0] == 2, "No second stop: " + stops[0] + ", " + goal.state());
+                h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "Hurt, he went on: " + goal.state());
+                h.assertTrue(said(lines, "нужна твоя помощь. Скажи «продолжай»") == 1, "The hurt man did not ask: " + lines);
+                return;
+            }
             h.assertTrue(stops[0] == 2 && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.COMPLETED),
                     "The goal did not go on by itself: stops " + stops[0] + ", " + goal.state() + " " + goal.reason());
             h.assertTrue(saved[0], "The reason of the stop is not saved");
-            h.assertTrue(said(lines, "загвоздка: опасность") == 1 && said(lines, "Опасность прошла") == 1, "The chat repeats itself: " + lines);
+            h.assertTrue(said(lines, "пережидаю — отступит, продолжу сам") == 1 && said(lines, "Опасность прошла") == 1, "The chat repeats itself: " + lines);
+            h.assertTrue(said(lines, "Скажи «продолжай»") == 0, "He asks for a word he does not need: " + lines);
         });
     }
 
@@ -558,6 +573,7 @@ public final class CompanionAgendaDeathTests {
             }
             if (h.getTick() < stopped[0] + 400) {
                 h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "The goal went on unasked: " + goal.state());
+                h.assertTrue(!goal.reason().contains("продолжу сам"), "The status promises what he will not do: " + goal.reason());
                 return;
             }
             var result = CompanionEvents.executeAction(player, "goal_resume", "", 1);

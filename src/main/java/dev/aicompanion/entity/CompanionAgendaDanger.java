@@ -16,7 +16,9 @@ import java.util.UUID;
 final class CompanionAgendaDanger {
     /** After a spoken stop the next ones, and their ends, are silent this long: a foe that comes and goes must not fill the chat. */
     private static final int QUIET_TICKS = 20 * 60 * 10;
-    private static final String WHY = "опасность не отступает больше минуты, нужна твоя помощь.";
+    /** He goes on by himself, so he asks for nothing; hurt with nothing to eat he does ask. */
+    private static final String WAITS = "опасность не отступает, пережидаю — отступит, продолжу сам.";
+    private static final String HELP = "опасность не отступает больше минуты, нужна твоя помощь.";
 
     private CompanionAgendaDanger() { }
 
@@ -33,15 +35,20 @@ final class CompanionAgendaDanger {
 
     static void stop(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         long now = c.level().getGameTime();
-        // Hurt with nothing to eat this stop waits for «продолжай», so it is said whatever was said before.
-        goal.dangerSilent = now < goal.dangerQuietUntil && (c.getHealth() > 6 || CompanionEating.hasFood(c));
-        if (goal.dangerSilent) {
-            goal.state = State.BLOCKED; goal.reason = WHY;
-            CompanionDiagnostics.event(c.diagnosticTrace(), "goal_blocked", "goal", goal.playbook, "reason", WHY, "silent", true);
-        } else {
-            CompanionAgenda.block(data, owner, goal, c, WHY);
-            goal.dangerQuietUntil = now + QUIET_TICKS;
+        // Hurt with nothing to eat this stop waits for the player, so he is asked whatever was said before.
+        boolean hurt = c.getHealth() <= 6 && !CompanionEating.hasFood(c);
+        goal.dangerSilent = !hurt && now < goal.dangerQuietUntil;
+        if (hurt) CompanionAgenda.block(data, owner, goal, c, HELP);
+        else {
+            goal.state = State.BLOCKED; goal.reason = WAITS;
+            if (!goal.dangerSilent) {
+                String title = "«" + goal.book().title() + "»";
+                c.noteDeed("Долгая цель " + title + " стоит: " + WAITS, false);
+                c.autonomySay("С целью " + title + ": " + WAITS);
+            }
+            CompanionDiagnostics.event(c.diagnosticTrace(), "goal_blocked", "goal", goal.playbook, "reason", WAITS, "silent", goal.dangerSilent);
         }
+        if (!goal.dangerSilent) goal.dangerQuietUntil = now + QUIET_TICKS;
         goal.dangerStop = true; goal.safeTicks = 0;
         data.setDirty();
     }
@@ -61,7 +68,7 @@ final class CompanionAgendaDanger {
     /** «Стой», «за мной» and the like after a danger stop: from now on it waits for «продолжай». */
     static void held(CompanionAgendaData data, Goal goal) {
         if (goal == null || !goal.dangerStop) return;
-        goal.dangerStop = false;
+        goal.dangerStop = false; goal.reason = HELP;
         data.setDirty();
     }
 }
