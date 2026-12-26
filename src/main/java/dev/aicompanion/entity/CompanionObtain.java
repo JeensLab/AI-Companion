@@ -62,7 +62,6 @@ public final class CompanionObtain {
     static final String FLINT = "minecraft:flint";
     static final int FLINT_STEP = 8;
     static final String LOGS = CompanionWoodKeys.LOGS, PLANKS = CompanionWoodKeys.PLANKS, STONE = CompanionWoodKeys.STONE;
-
     final ServerLevel level;
     final List<ItemStack> carried;
     /** A bench stands within his reach: a 3x3 recipe needs no log for a new one. */
