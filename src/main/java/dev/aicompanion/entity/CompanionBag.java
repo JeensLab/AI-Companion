@@ -19,6 +19,8 @@ final class CompanionBag {
     static final String BELONGINGS_SPOT = "aicompanion:belongings_spot";
     /** On junk he let go to make room for his own things: never counted as part of a death place again. */
     static final String JUNK = "aicompanion:junk";
+    /** Junk thrown out of a full bag (#270): an order naming the thing takes it back. */
+    static final String SPARED = "aicompanion:spared";
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;

@@ -49,6 +49,7 @@ final class CompanionOreMining {
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
     /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
     static final String NOT_SEEN = "Не вижу рядом руды";
+    static final String NO_MORE = "Больше доступной руды";
     /**
      * Blocks wanted by an order for «всё» (CompanionWork.ALL_CARRIED): a number never reached, so it ends with the reachable ore in sight
      * or with the room in the bag. Each block of it mined gives the order its ten minutes anew.
@@ -407,7 +408,7 @@ final class CompanionOreMining {
         w.owner.takeToolForBlock(state);
         ItemStack tool = w.owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, pos, level.getBlockEntity(pos), w.owner, tool);
-        if (!drops.isEmpty() && !w.items.canStore(drops)) {
+        if (!drops.isEmpty() && !w.owner.freeCell.forDrops(drops)) {
             if (w.oreWanted == ALL) {
                 // Nothing more to dig for the order, and the way out does not fit either: it ends where he stands.
                 if (w.oreDone) { finishOre(); return false; }
@@ -663,7 +664,7 @@ final class CompanionOreMining {
                 : noPickaxe ? " Кирки не осталось, новую сделать не получилось."
                 : bagLeft ? " В сумке больше нет места, остальную руду оставил."
                 : w.oreFound == 0 && w.oreMined == 0 ? " " + NOT_SEEN + " «" + w.ore.oreName + "»: в пределах " + radius + " блоков и до " + depth + " блоков вниз ни одной на виду, а в породе наугад не ищу."
-                : " Больше доступной руды «" + w.ore.oreName + "» рядом нет.";
+                : " " + NO_MORE + " «" + w.ore.oreName + "» рядом нет.";
         if (w.ore == CompanionOre.Kind.DIAMOND && why.contains(NOT_SEEN)) why += CompanionAgendaMine.hint(w.owner, w.oreWanted - w.oreMined);
         if (standing(overLava) > 0) why += " " + CompanionWorkItems.blocks(standing(overLava)) + " руды над лавой — не трогал, добыча сгорит.";
         if (standing(lavaFalls) > 0) why += " У " + CompanionWorkItems.blocks(standing(lavaFalls)) + " рядом лавопад — пробкой его не остановить, не трогал.";

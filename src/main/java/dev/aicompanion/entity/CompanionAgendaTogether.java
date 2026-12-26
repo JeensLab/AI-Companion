@@ -143,12 +143,31 @@ final class CompanionAgendaTogether {
         goal.bowPutOff = true;
         if (!why.equals(goal.said)) c.autonomySay("Лук пока отложу: " + why + " Займусь остальным.");
         goal.said = why;
+        // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
+        Milestone next = CompanionAgenda.next(goal, CompanionFacts.of(c));
+        if (next != null && next.supported()) goal.announced = next.key();
         return true;
+    }
+
+    /**
+     * Before they set out through the portal, and at the End's door, the bow put off (at the door, nothing to shoot with) is tried once more:
+     * a full bag or bare ground is often behind him by then. True when the bow is the goal's next step.
+     */
+    static boolean bowOnceMore(Goal goal, Milestone next, CompanionFacts facts) {
+        boolean end = next.key().equals(END);
+        if (!facts.home() || !end && !next.key().equals(NETHER) || !(goal.bowPutOff || end && lack(facts) != null) || !goal.bowTried.add(next.key())) return false;
+        goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
+        return true;
+    }
+
+    /** What he has nothing to shoot the End's crystals with: no bow, or not one arrow; null when he can shoot. */
+    private static String lack(CompanionFacts facts) {
+        return facts.carried(Items.BOW) == 0 ? "лука нет" : facts.carried(Items.ARROW) == 0 ? "стрел нет" : null;
     }
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
-        goal.bowPutOff = false; goal.restUntil = 0; goal.said = "";
+        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowTried.clear();
         if (c.level().dimension() == Level.OVERWORLD && !goal.reached.contains(STRONGHOLD)) goal.reached.remove(SET_OUT);
     }
 
@@ -188,7 +207,8 @@ final class CompanionAgendaTogether {
     /** What the two of them do next: said once as the wait begins, and the same in «как там цель», on the screen and to the model. */
     static String words(Milestone next, CompanionFacts facts) {
         return switch (next.kind()) {
-            case TRIP -> "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
+            case TRIP -> (next.key().equals(END) && lack(facts) != null ? "Кристаллы в Краю сбивать нечем, " + lack(facts) + ": дай или скажи «продолжай», поищу. " : "")
+                    + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
                 case NETHER -> " Как соберёшься, веди меня в портал.";
                 case FORTRESS -> " Веди, я с тобой.";
                 case STRONGHOLD -> " Скажи «веди к крепости», и я брошу око.";

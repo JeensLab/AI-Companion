@@ -538,11 +538,11 @@ public final class CompanionAgendaTests {
         h.onEachTick(() -> {
             if (f.goal().state() != CompanionAgenda.State.BLOCKED) return;
             h.assertTrue(f.goal().reason().contains("попытки исчерпаны"), "Blocked for another reason: " + f.goal().reason());
+            if (resumes[0] == 0) f.goal().book().milestones().forEach(milestone -> f.goal().counter(milestone.key())[0] = attemptLimit); // #274: those put aside were reset
             var resumed = f.order("goal_resume");
             h.assertTrue(resumed.status() == CompanionActionResult.Status.ACCEPTED && f.goal().state() == CompanionAgenda.State.ACTIVE, "Resume refused: " + resumed.message());
             long fresh = f.goal().book().milestones().stream().filter(milestone -> f.goal().counter(milestone.key())[0] == 0).count();
-            h.assertTrue(++resumes[0] > 1 || fresh == 1, "The first resume reset " + fresh + " milestones, not the one it goes on with");
-        });
+            h.assertTrue(++resumes[0] > 1 || fresh == 1, "The first resume reset " + fresh + " milestones"); });
         h.succeedWhen(() -> { h.assertTrue(resumes[0] >= 1, "The goal never spent its attempts"); gearDone(f); });
     }
 

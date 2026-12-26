@@ -97,6 +97,8 @@ final class CompanionWorkItems {
         for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.MAINHAND, EquipmentSlot.OFFHAND}) {
             ItemStack stack = w.owner.getItemBySlot(slot);
             if (stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(Items.STICK)) {
+                // A full bag: a cell for what the hand holds first.
+                w.owner.freeCell.forDrops(List.of(stack));
                 CompanionActionResult result = w.owner.unequipForSupport(slot.getName());
                 if (!result.success()) { w.finish(false, result.message()); return false; }
             }
