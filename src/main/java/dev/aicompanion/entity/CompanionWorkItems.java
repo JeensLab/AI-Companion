@@ -39,7 +39,8 @@ final class CompanionWorkItems {
 
     boolean prepareMiningTool(BlockState state) {
         boolean busy = state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_SHOVEL) ? keepingOrderStone(() -> w.shovelSense.tick(reservedStone()))
-                : (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && keepingOrderStone(() -> w.pickaxeSense.tick(reservedStone()));
+                : (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) && keepingOrderStone(() -> state.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)
+                        ? w.pickaxeSense.tick(reservedStone()) : w.pickaxeSense.tickRock(reservedStone()));
         if (busy) { w.breaking.reset(); w.resetApproach(); }
         return busy;
     }

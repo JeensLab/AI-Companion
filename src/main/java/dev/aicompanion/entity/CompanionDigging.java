@@ -262,7 +262,9 @@ final class CompanionDigging {
             for (int i = 0; i < left.length; i++) {
                 if (left[i] <= 0 || !tools.get(i).isCorrectToolForDrops(state)) continue;
                 float speed = CompanionTools.breakSpeed(c, tools.get(i), state);
-                if (speed > fastest || best >= 0 && speed == fastest && left[i] > left[best]) { best = i; fastest = speed; }
+                if (speed <= 1) continue;
+                int dearer = best < 0 ? -1 : CompanionTools.dear(tools.get(i), state) - CompanionTools.dear(tools.get(best), state);
+                if (dearer < 0 || dearer == 0 && (speed > fastest || speed == fastest && left[i] > left[best])) { best = i; fastest = speed; }
             }
             if (best < 0) return Verdict.NO;
             left[best]--;

@@ -37,7 +37,7 @@ final class CompanionToolSense {
     private final java.util.Map<String, Integer> failed = new java.util.HashMap<>();
     private int walks;
     private static final int MAX_WALKS = 2;
-    private boolean woodOnly;
+    private boolean woodOnly, onRock;
 
     CompanionToolSense(CompanionEntity owner, String kind, TagKey<Item> tag, BlockState sample) {
         this.owner = owner; this.kind = kind; this.tag = tag; this.sample = sample;
@@ -55,17 +55,23 @@ final class CompanionToolSense {
         woodOnly = true;
         try { return tick(0); } finally { woodOnly = false; }
     }
+    /** As {@link #tick(int)}, before rock is dug: with only pickaxes too good for it carried ({@link #sparing}), a stone one is made first. */
+    boolean tickRock(int reservedStone) {
+        onRock = true;
+        try { return tick(reservedStone); } finally { onRock = false; }
+    }
     /** Already collected order materials are not spent on optional tool improvements. */
     boolean tick(int reservedStone) {
         this.reservedStone = Math.max(0, reservedStone) + owner.work.buildingStone();
         if (!(owner.level() instanceof ServerLevel level) || !owner.onGround()) return bench != null;
         if (bench != null) return walkToBench(level);
-        int hash = carriedHash();
+        // The same bag is judged anew before rock: a stone pickaxe may be wanted there and not for ore.
+        int hash = onRock ? ~carriedHash() : carriedHash();
         if (hash == evaluated) return false;
         evaluated = hash;
         String target = upgradeTarget();
         if (target == null) { equipBest(); return false; }
-        boolean replacing = bestSpeed() <= 0;
+        boolean replacing = bestSpeed() <= 0 || onRock && sparing();
         if (owner.hasCraftingTableNearby()) return craft(target);
         benchBusy = false;
         BlockPos known = walks < MAX_WALKS ? reachableBench() : null;
@@ -122,6 +128,10 @@ final class CompanionToolSense {
         // Like a player: iron and diamonds go into a pickaxe on their own, other tools from them only on request.
         // Diamonds mined for the player are not material: while a diamond hunt runs they stay in the bag.
         boolean diamondsWanted = diamondsWanted();
+        // Any stone in the bag but a building's: what an order has mined is mined again (CompanionWorkItems.keepingOrderStone).
+        if (onRock && sparing() && !blocked("minecraft:stone_pickaxe")
+                && CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) - owner.work.buildingStone() >= stoneCost()
+                && CompanionCrafting.plan(level, carried(), "minecraft:stone_pickaxe", 1, true).success()) return "minecraft:stone_pickaxe";
         for (String material : kind.equals("pickaxe") ? new String[]{"diamond", "iron", "stone", "wooden"} : new String[]{"stone", "wooden"}) {
             String id = "minecraft:" + material + "_" + kind;
             if (speed(id) <= best || blocked(id) || material.equals("wooden") && best > 0 || woodOnly && !material.equals("wooden") || diamondsWanted && material.equals("diamond")) continue;
@@ -134,6 +144,16 @@ final class CompanionToolSense {
             if (available && CompanionCrafting.plan(level, carried(), id, 1, true).success()) return id;
         }
         return null;
+    }
+
+    /**
+     * The rock would be dug with a pickaxe too good for it: in a stone order an iron one or better is all he has; for the rock in
+     * the way to ore only the diamond or netherite one is worth a stop to craft, the iron one just digs on.
+     */
+    private boolean sparing() {
+        if (!kind.equals("pickaxe")) return false;
+        int least = carried().stream().filter(stack -> stack.is(tag)).mapToInt(stack -> CompanionTools.dear(stack, sample)).min().orElse(0);
+        return least >= (owner.work.job == CompanionWork.Job.STONE ? 1 : 2);
     }
 
     private boolean craft(String target) {

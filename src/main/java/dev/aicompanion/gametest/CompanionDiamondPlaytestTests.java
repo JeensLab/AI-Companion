@@ -18,14 +18,16 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDiamondPlaytestTests {
-    private static final int SIZE = 48, CENTER = 24, GROUND = 21, DIAMOND_FEET = 2, TIMEOUT = 9000, CLIMB_TIMEOUT = 12000, PAST_GAP_BY = 220, WATCH = 300, STONE_KEPT = 9;
+    private static final int SIZE = 48, CENTER = 24, GROUND = 21, DIAMOND_FEET = 2, TIMEOUT = 9000, CLIMB_TIMEOUT = 12000, PAST_GAP_BY = 220, WATCH = 300, STONE_KEPT = 9, IRON_LEFT = 20;
     private static final String NO_TOOL = "Копать нечем";
 
-    /** No stone pickaxe and nothing to make one of: the diamond pickaxe digs the rock, the iron one stays for ore, and he does not go up for supplies. */
+    /** No stone pickaxe and nothing to make one of: the iron one digs the rock, then the diamond one, and he does not go up for supplies. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void diamondPickaxeDigsTheRockInsteadOfAClimb(GameTestHelper h) {
+    public static void ironThenDiamondPickaxeDigTheRockInsteadOfAClimb(GameTestHelper h) {
+        ItemStack iron = new ItemStack(Items.IRON_PICKAXE);
+        iron.setDamageValue(iron.getMaxDamage() - IRON_LEFT);
         var r = CompanionDiamondGoalTests.rig(h, true,
-                new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.TORCH, 16), new ItemStack(Items.BREAD, 8));
+                new ItemStack(Items.DIAMOND_PICKAXE), iron, new ItemStack(Items.TORCH, 16), new ItemStack(Items.BREAD, 8));
         CompanionEntity c = r.c();
         c.setItemSlot(EquipmentSlot.MAINHAND, ItemStack.EMPTY);
         h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
@@ -34,13 +36,13 @@ public final class CompanionDiamondPlaytestTests {
         h.onEachTick(() -> {
             deepest[0] = Math.min(deepest[0], h.relativePos(c.blockPosition()).getY());
             h.assertTrue(!c.getLastTaskResult().contains(NO_TOOL), "Climbed for supplies with a diamond pickaxe in the bag: " + c.getLastTaskResult());
+            h.assertTrue(wear(c, Items.DIAMOND_PICKAXE) <= 0 || wear(c, Items.IRON_PICKAXE) < 0, "Diamond pickaxe used while the iron one is whole");
         });
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "Work still active: " + c.getLastTaskResult());
             h.assertTrue(c.workResult(id) != null && CompanionDiamondGoalTests.count(c, Items.DIAMOND) >= 1, "No diamond: " + c.getLastTaskResult());
             h.assertTrue(deepest[0] <= DIAMOND_FEET + 1, "Never reached diamond depth, deepest " + deepest[0]);
-            h.assertTrue(wear(c, Items.DIAMOND_PICKAXE) > 0, "The rock was not dug with the diamond pickaxe");
-            h.assertTrue(wear(c, Items.IRON_PICKAXE) <= 3, "Iron pickaxe worn on rock: " + wear(c, Items.IRON_PICKAXE));
+            h.assertTrue(wear(c, Items.IRON_PICKAXE) < 0 && wear(c, Items.DIAMOND_PICKAXE) > 0, "Not the iron one first, then the diamond one: " + c.getStoredItemsSummary());
         });
     }
 

@@ -71,13 +71,15 @@ final class CompanionWorkCrafting {
     }
 
     void preparePickaxe() {
-        if ((w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.pickaxeSense.tick(w.items.reservedStone()))) return;
+        if ((w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.job == CompanionWork.Job.STONE
+                ? w.pickaxeSense.tickRock(w.items.reservedStone()) : w.pickaxeSense.tick(w.items.reservedStone()))) return;
         ItemStack best = ItemStack.EMPTY;
         double score = -1;
         for (ItemStack stack : w.items.carriedItems()) {
             if (!w.items.usablePickaxe(stack)) continue;
-            double speed = stack.getDestroySpeed(Blocks.STONE.defaultBlockState());
-            if (speed > score) { score = speed; best = stack; }
+            var stone = Blocks.STONE.defaultBlockState();
+            double speed = stack.getDestroySpeed(stone) - 1000 * CompanionTools.dear(stack, stone);
+            if (best.isEmpty() || speed > score) { score = speed; best = stack; }
         }
         if (best.isEmpty()) {
             if (approachCraftingTable()) return;

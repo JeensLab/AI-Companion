@@ -59,12 +59,12 @@ public final class CompanionTools {
             ItemStack stack = owner.getItem(slot);
             if (owner.carriedForPlayer(stack) || !takesTheDrop(stack, state)) continue;
             float speed = breakSpeed(owner, stack, state);
-            if (better(stack, speed, best, bestSpeed)) { best = stack; bestSpeed = speed; }
+            if (better(stack, speed, best, bestSpeed, state)) { best = stack; bestSpeed = speed; }
         }
         for (ItemStack held : new ItemStack[]{owner.getMainHandItem(), owner.getOffhandItem()}) {
             if (!takesTheDrop(held, state)) continue;
             float speed = breakSpeed(owner, held, state);
-            if (better(held, speed, best, bestSpeed)) { best = held; bestSpeed = speed; }
+            if (better(held, speed, best, bestSpeed, state)) { best = held; bestSpeed = speed; }
         }
         return best;
     }
@@ -101,11 +101,24 @@ public final class CompanionTools {
      * The better of two stacks of tool for a block: the faster one, and at the same speed the one with more use left, so a fresh
      * tool in the bag wears instead of a nearly broken one.
      */
-    private static boolean better(ItemStack stack, float speed, ItemStack best, float bestSpeed) {
+    private static boolean better(ItemStack stack, float speed, ItemStack best, float bestSpeed, BlockState state) {
         if (speed <= 1) return false;
         if (best.isEmpty()) return true;
+        if (dear(stack, state) != dear(best, state)) return dear(stack, state) < dear(best, state);
         if (speed != bestSpeed) return speed > bestSpeed;
         return left(stack) > left(best);
+    }
+
+    /**
+     * How dear a pickaxe is to wear on this block (ticket 273): on rock the stone one goes first, then the iron one, the diamond
+     * and netherite ones last, whatever their speed; one that gets no drop comes after all of them. Ore stays with the fastest
+     * (its Fortune counts), and so does everything no pickaxe mines.
+     */
+    static int dear(ItemStack stack, BlockState state) {
+        if (!state.is(net.minecraft.tags.BlockTags.MINEABLE_WITH_PICKAXE) || state.is(net.neoforged.neoforge.common.Tags.Blocks.ORES)) return 0;
+        if (!takesTheDrop(stack, state)) return 3;
+        if (stack.is(net.minecraft.world.item.Items.DIAMOND_PICKAXE) || stack.is(net.minecraft.world.item.Items.NETHERITE_PICKAXE)) return 2;
+        return stack.is(net.minecraft.world.item.Items.IRON_PICKAXE) ? 1 : 0;
     }
 
     /**
@@ -192,6 +205,7 @@ public final class CompanionTools {
     /** The better of two stacks of one tool class: the faster on this block, the one with more use left at the same speed. */
     private static boolean fresher(CompanionEntity owner, ItemStack candidate, ItemStack best, BlockState state) {
         if (best.isEmpty()) return true;
+        if (dear(candidate, state) != dear(best, state)) return dear(candidate, state) < dear(best, state);
         // The effective speed, as the break itself uses it: a worn Efficiency tool is still faster than a fresh plain one.
         float mine = breakSpeed(owner, candidate, state), theirs = breakSpeed(owner, best, state);
         return mine != theirs ? mine > theirs : left(candidate) > left(best);
