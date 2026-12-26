@@ -65,7 +65,7 @@ final class CompanionExpedition {
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
     private boolean joinedBelow;
     private long credited;
-    private int startDiamonds, progress, stairSteps, turns, routeIndex, softFails, fresh;
+    int startDiamonds; private int progress, stairSteps, turns, routeIndex, softFails, fresh;
     /** Landings left of the level way off from liquid under the stairs, and how many such ways this step has dug ({@link #wetTurn}: the last turn was for liquid). */
     private int drift, drifts;
     private BlockPos stand, head, sealCell;
