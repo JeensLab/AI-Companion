@@ -34,7 +34,7 @@ public final class CompanionHeadingCommands {
             + "(?:(?:веди|поведи|отведи|проведи|проводи|доведи|иди|пойди|пошли|пойдем|идем|погнали|вернемся|возвращаемся)(?:\\s+(?:нас|меня))?(?:\\s+(?:назад|обратно))?\\s+(?:к|до)"
             + "\\s+(?:(?:нашему|нашего|тому|того)\\s+)?портал[уа](?:\\s+(?:назад|обратно|домой))?|выведи(?:\\s+(?:нас|меня))?\\s+из\\s+(?:незера|ада))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     /** «Обходим», an answer to his own question only: no «потом», no «?», nothing more in the phrase. */
-    private static final Pattern ROUND = Pattern.compile("(?sU)(?:(?:ну|а|давай|тогда|лучше|пожалуйста)[\\s,]+)*"
+    private static final Pattern ROUND = Pattern.compile("(?sU)(?:(?:да|ну|а|давай|тогда|лучше|пожалуйста)[\\s,]+)*"
             + "(?:обходим|обойдем|(?:(?:пошли|пойдем|идем|веди)\\s+)?в\\s+обход)(?:[\\s,]+пожалуйста)?[\\s.!]*");
     private static final String ROW_START = "(?:переплыви|переплывем|переплыть)\\s+(?:(?<solo>сам)\\s+)?на\\s*(?:лодке|плоту)";
     private static final String ROW_POLITE = "(?:(?:ну|а|давай|пожалуйста|ты|тогда)[\\s,]+)*";
@@ -269,7 +269,14 @@ public final class CompanionHeadingCommands {
     public static String roundAnswer(String text, String companionName, dev.aicompanion.entity.CompanionEntity speaker) {
         if (speaker == null || !dev.aicompanion.entity.CompanionBoatSeats.asksAboutWater(speaker)) return null;
         String normalized = text.strip().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
+        if (!name.isEmpty()) normalized = normalized.replaceFirst("(?sU)[\\s,]+" + Pattern.quote(name) + "(?=[\\s.!]*$)", "");
         return ROUND.matcher(withoutName(normalized, companionName)).matches() ? "companion work walk_heading 0 round" : null;
+    }
+
+    /** «Плывём» while he walks round the water: it takes that walk's place in the queue, not the turn after it. */
+    public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
+        return speaker != null && "companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker);
     }
 
     private static String withoutName(String text, String companionName) {

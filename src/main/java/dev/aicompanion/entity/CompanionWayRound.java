@@ -12,7 +12,7 @@ final class CompanionWayRound {
     /** This near the side asked for, he turns along the course. */
     private static final double THERE = 5;
     /** Where the shore bends into the water, a point farther back from it, or a little on. */
-    private static final int[] BACK = {0, -6, -12, 6, -18};
+    private static final int[] BACK = {0, -8, -4, 4, -2};
 
     private final CompanionCourse course;
     boolean on, sideways;
@@ -25,19 +25,37 @@ final class CompanionWayRound {
 
     void end() { on = sideways = false; }
 
-    /** True when he is as far aside as asked: {@code lateral}, how far he is now. */
-    boolean there(double lateral) { return Math.abs(side - lateral) <= THERE; }
+    /** True when he is as far aside as asked, or past it: {@code lateral}, how far he is now. */
+    boolean there(double lateral) { return (side - lateral) * Integer.signum(side) <= THERE; }
+
+    /** The line he goes on by: the side asked for, or farther where the water across the way carried him. */
+    int turn(double lateral) {
+        if ((lateral - side) * Integer.signum(side) > 0) side = (int) Math.round(lateral);
+        return side;
+    }
 
     /**
-     * The next point of the way aside, a leg nearer the side, with {@code tried} points given up; null when there is none or it
-     * is not loaded yet.
+     * The next point of the way aside, a leg nearer the side, with {@code tried} points given up; water across the way is crossed
+     * as on the course, up to {@code crossing} wide. Null when there is none (wider water, lava) or it is not loaded yet.
      */
-    BlockPos point(ServerLevel level, double lateral, int leg, int tried) {
-        int next = (int) Math.round(lateral + Math.max(-leg, Math.min(leg, side - lateral)));
-        BlockPos column = course.column(BACK[tried], next);
-        if (!level.hasChunkAt(column)) return null;
-        BlockPos top = CompanionCourse.top(level, column, course.w.owner.blockPosition());
-        return top != null && CompanionCourse.stands(level, top) && !level.getFluidState(top.below()).is(FluidTags.WATER)
-                && !CompanionCourse.lavaNear(level, top) ? top : null;
+    BlockPos point(ServerLevel level, double lateral, int leg, int crossing, int tried) {
+        int from = (int) Math.round(lateral), sign = Integer.signum(side - from);
+        int ahead = Math.min(leg, Math.abs(side - from)), water = 0;
+        BlockPos floor = course.w.owner.blockPosition();
+        for (int step = 1; step <= ahead + crossing; step++) {
+            BlockPos column = course.column(BACK[tried], from + sign * step);
+            if (!level.hasChunkAt(column)) return null;
+            BlockPos top = CompanionCourse.top(level, column, floor);
+            if (top == null) continue;
+            floor = top;
+            if (CompanionCourse.lavaNear(level, top)) return null;
+            if (level.getFluidState(top.below()).is(FluidTags.WATER)) {
+                if (++water > crossing) return null;
+                continue;
+            }
+            water = 0;
+            if (step >= ahead && CompanionCourse.stands(level, top)) return top;
+        }
+        return null;
     }
 }

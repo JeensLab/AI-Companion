@@ -103,7 +103,9 @@ public final class CompanionBoatSeats {
     }
 
     /** His «Плывём или обходим?» still waits for an answer, or his way round was stopped (CompanionWaterAnswer). */
-    public static boolean asksAboutWater(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_WATER_QUESTION); }
+    public static boolean asksAboutWater(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_WATER_QUESTION) == 1; }
+    /** He is walking round that water now: «плывём» drops that walk rather than waiting behind it. */
+    public static boolean onWayRound(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_WATER_QUESTION) == 2; }
 
     public static boolean waitingForReady(CompanionEntity pilot, Player passenger) {
         return sharesBoat(pilot, passenger) && passenger.getVehicle().getFirstPassenger() == pilot

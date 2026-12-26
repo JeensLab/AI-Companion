@@ -216,7 +216,9 @@ public final class CompanionCourse {
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
         Closed told = w.owner.level() instanceof ServerLevel here ? swimTold(here) : null;
         // Going round, the water that closed the way is no reason to refuse it, and he does not swim it.
-        swim = told != null && !water.rounding;
+        swim = water.swimming || told != null && !water.rounding;
+        // His question is answered: the closing it was asked at stands in the way of nothing now.
+        if (water.rounding || water.swimming) closedWays.removeIf(closing -> water.askedAt(closing.x, closing.z));
         if (STRONGHOLD.equals(parts[0])) {
             CompanionActionResult refused = beginEye();
             if (refused == null) closedWays.remove(told);
@@ -230,7 +232,7 @@ public final class CompanionCourse {
         // then told to look for a village, the model sent him south again).
         if (w.owner.level() instanceof ServerLevel level) {
             Closed ahead = closedAhead(level, heading, told);
-            if (ahead != null && !water.rounding) {
+            if (ahead != null && !water.rounding && !water.swimming) {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed(far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
                         : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".");
@@ -439,9 +441,14 @@ public final class CompanionCourse {
     /** How far along the line from the start a place is; on the way to a building, how near it (less than nothing). */
     private double along(double x, double z) { return sites.active() ? -sites.far(x, z) : (x - startX) * dirX + (z - startZ) * dirZ; }
 
+    /** How far to the right of the line a place is. */
+    private double lateral(double x, double z) { return (x - startX) * -dirZ + (z - startZ) * dirX; }
+
     /** The player is far and not ahead of him: he waits. */
     private boolean lags(double x, double z, double along) {
-        return Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) > LAG && along(x, z) < along;
+        if (Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) <= LAG) return false;
+        // On the way aside he is led along the shore, not along the course.
+        return round.sideways ? (lateral(x, z) - lateral(w.owner.getX(), w.owner.getZ())) * Integer.signum(round.side) < 0 : along(x, z) < along;
     }
 
     /**
@@ -452,15 +459,15 @@ public final class CompanionCourse {
     private BlockPos nextPoint(ServerLevel level, double along) {
         double ahead = blocks > 0 ? Math.min(along + LEG, blocks + PAST) : along + LEG;
         if (round.sideways) {
-            double lateral = (w.owner.getX() - startX) * -dirZ + (w.owner.getZ() - startZ) * dirX;
+            double lateral = lateral(w.owner.getX(), w.owner.getZ());
             if (!round.there(lateral)) {
                 for (; aside < ASIDE.length; aside++) {
-                    BlockPos step = round.point(level, lateral, LEG, aside);
+                    BlockPos step = round.point(level, lateral, LEG, CROSSING, aside);
                     if (step != null) return step;
                 }
                 return null;
             }
-            round.sideways = false; shift = round.side; aside = 0; failed = 0;
+            round.sideways = false; shift = round.turn(lateral); aside = 0; failed = 0;
         }
         if (shift != 0 && aside == 0 && level.hasChunkAt(column(along + LEG + CROSSING, 0)) && !(round.on && waterAhead(level, along))) {
             BlockPos back = fit(level, along, ahead, 0);
@@ -487,10 +494,11 @@ public final class CompanionCourse {
         return null;
     }
 
-    /** Any water on the line itself within a leg and a crossing ahead. */
+    /** Any water on the line itself from here to a leg and a crossing past here, or past where he asked. */
     private boolean waterAhead(ServerLevel level, double along) {
         BlockPos from = w.owner.blockPosition();
-        for (double at = along + 1; at <= along + LEG + CROSSING; at++) {
+        double far = Math.max(along, water.askedAlong(startX, startZ, dirX, dirZ)) + LEG + CROSSING;
+        for (double at = along + 1; at <= far; at++) {
             BlockPos top = top(level, column(at, 0), from);
             if (top == null) continue;
             from = top;
@@ -593,10 +601,12 @@ public final class CompanionCourse {
     private void closedWay(ServerLevel level, double along) {
         if (round.on) { roundFailed(level); return; }
         boolean water = wideWater();
-        offered = 0;
         String reason = closed == null ? "не пройти: обойти не вышло." : closed;
+        offered = 0;
         if (water) {
             see(level, along);
+            // The way round answers «обходим» even where the question does not name it (the second water).
+            if (seenRound != 0) offered = shift + seenRound - (int) Math.round(lateral(w.owner.getX(), w.owner.getZ()));
             reason = "большая вода, " + (seenWidth > 0 ? "около " + seenWidth + " " + blocksWord(seenWidth) : "другого берега не видать") + ".";
         }
         closedWays.add(new Closed(heading, item, w.owner.getX(), w.owner.getZ(), level.getGameTime(),
@@ -690,10 +700,9 @@ public final class CompanionCourse {
         if (seenRound == 0) return "Обойти тут негде. Плывём?";
         // From where he stands, aside of the line (the line may be moved round water already). Positive aside is to the right of
         // the heading: (-z, x); the left is (z, -x).
-        int off = shift + seenRound - (int) Math.round((w.owner.getX() - startX) * -dirZ + (w.owner.getZ() - startZ) * dirX);
+        int off = offered;
         Heading turn = byVector(off > 0 ? -heading.z : heading.z, off > 0 ? heading.x : -heading.x);
         int walk = Math.abs(off) + 4;
-        offered = off;
         return "Можно обойти: примерно " + walk + " " + blocksWord(walk) + " на " + turn.name + ", потом снова на " + heading.name + ". Плывём или обходим?";
     }
 

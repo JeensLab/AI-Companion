@@ -46,8 +46,8 @@ final class CompanionWaterAnswer {
     private int left;
     /** The way round he named: blocks to the side of the course, right positive; 0 when he named none. */
     private int side;
-    /** The walk being begun is the way round (CompanionCourse.begin). */
-    boolean rounding;
+    /** The walk being begun is the way round, or one the player told him to swim (CompanionCourse.begin). */
+    boolean rounding, swimming;
     /** The course of the road, and where it was closed. */
     private double dirX, dirZ, x, z;
     private ResourceKey<Level> world;
@@ -99,9 +99,13 @@ final class CompanionWaterAnswer {
         ServerPlayer player = owner.getOwnerPlayer();
         // On the way round, stopped or not, he has changed his mind: the water after all.
         if (!(stage == Stage.ROUND || stage == Stage.ASKED && asking()) || !here() || !owner.boatCrossing() || player == null) return null;
-        CompanionActionResult result = boatAbout(player) ? row() : craftable() != null ? make() : null;
-        // Refused on the way round, the walk is cancelled already: the road waits.
-        if (stage == Stage.ROUND && result != null && !result.success()) { paused = true; mark = w.taskId; }
+        boolean boat = boatAbout(player), wood = !boat && craftable() != null;
+        boolean fromRound = stage == Stage.ROUND;
+        // The walk round, if it is still on, gives way: nothing else can begin under it.
+        if (fromRound && w.isActive() && w.activeTaskId() == job) owner.stopGathering();
+        CompanionActionResult result = boat ? row() : wood ? make() : fromRound ? swim() : null;
+        // Refused, the walk is gone: the road waits.
+        if (fromRound && !result.success()) { stage = Stage.ROUND; paused = true; mark = w.taskId; }
         return result;
     }
 
@@ -115,6 +119,22 @@ final class CompanionWaterAnswer {
         if (refused == null) { stage = Stage.ROUND; paused = false; job = 0; order = null; }
         return refused;
     }
+
+    /** No boat and nothing to make one of: along the road by swimming. */
+    private CompanionActionResult swim() {
+        w.owner.setFollowing(false);
+        swimming = true;
+        CompanionActionResult result = w.owner.startWork("walk_heading", item, rest());
+        swimming = false;
+        if (result.success()) drop();
+        return result;
+    }
+
+    /** The closing his question was asked at, wherever he answers from. */
+    boolean askedAt(double atX, double atZ) { return Math.hypot(atX - x, atZ - z) < 1; }
+
+    /** Blocks along the line from {@code fromX, fromZ} to where he asked. */
+    double askedAlong(double fromX, double fromZ, double lineX, double lineZ) { return (x - fromX) * lineX + (z - fromZ) * lineZ; }
 
     /** How far to the side of the line from where he stands the way round lies, a few blocks clear of the water's edge. */
     double aside(double lineX, double lineZ) {
@@ -130,7 +150,7 @@ final class CompanionWaterAnswer {
 
     /** A count of blocks less what the way has taken of it; 0 for none. */
     private int rest() {
-        return left == 0 ? 0 : (int) Math.max(1, Math.round(left - (w.owner.getX() - x) * dirX - (w.owner.getZ() - z) * dirZ));
+        return left == 0 ? 0 : (int) Math.clamp(Math.round(left - (w.owner.getX() - x) * dirX - (w.owner.getZ() - z) * dirZ), 1, CompanionCourse.MAX_BLOCKS);
     }
 
     /** «Продолжай»: the step broken off; null when there is none. {@code tell}: no queue waits for it, so he says its end. */
@@ -165,9 +185,10 @@ final class CompanionWaterAnswer {
     /** Every tick (CompanionBoatRide): a work of his own over is told, a step's work over begins the next. */
     void tick() {
         advance();
-        // The client reads «обходим» as an order only while this holds.
+        // The client reads «обходим» as an order only at 1; at 2, on the way round, «плывём» takes the walk's place.
+        boolean on = stage != Stage.NONE && here();
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
-                stage != Stage.NONE && here() && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused));
+                on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
         words = "";
@@ -204,7 +225,8 @@ final class CompanionWaterAnswer {
             case ASHORE -> { if (cancelled) halted(); else step(walk()); }
             // Over, and not on the far shore: no way out there, the player not aboard, the boat lost, «причали».
             case ROW -> halted();
-            case ROUND -> { if (result.success()) drop(); else halted(); }
+            // Cut off with no order yet: the player's doing (the queue ends the work first), nothing to say of it.
+            case ROUND -> { if (result.success()) drop(); else if (cancelled) paused = true; else halted(); }
             case NONE, ASKED -> { }
         }
     }
