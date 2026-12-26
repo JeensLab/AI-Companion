@@ -234,6 +234,8 @@ public final class CompanionAgendaData extends SavedData {
         setDirty();
     }
 
+    void handOver(UUID from, UUID to) { CompanionOtherAccount.move(active, from, to); CompanionOtherAccount.move(deferred, from, to); setDirty(); }
+
     /** A damaged or hand-edited file must not grow without bound: the oldest owners go first. */
     private static void trim(Map<UUID, Goal> goals) {
         while (goals.size() > MAX_OWNERS) goals.remove(goals.keySet().iterator().next());

@@ -75,7 +75,7 @@ Java 21, Minecraft 1.21.1, NeoForge 21.1.262. Номер версии мода (
 
 | Задача | С чего начать |
 | --- | --- |
-| Регистрация, события, владелец компаньона | `AICompanionMod.java`, `entity/CompanionEvents.java`; пропал из сохранения — `entity/CompanionLost.java`, `entity/CompanionChunks.java`, `entity/CompanionLastChunks.java`; тесты `entity/CompanionLostTests.java` |
+| Регистрация, события, владелец компаньона | `AICompanionMod.java`, `entity/CompanionEvents.java`; пропал из сохранения — `entity/CompanionLost.java`, `entity/CompanionChunks.java`, `entity/CompanionLastChunks.java`; тесты `entity/CompanionLostTests.java`; мир открыт под другим аккаунтом — `entity/CompanionOtherAccount.java`, тесты `entity/CompanionOtherAccountTests.java` |
 | Чат и прямые команды | `client/CompanionChatScreen.java`, `CompanionLocalCommands.java`, `CompanionWorkCommands.java`, `CompanionGoalCommands.java` |
 | Обращение в обычном чате (KRPEW, #105) | `CompanionChatAddress.java` (имя целым словом и его словоформы), `client/CompanionChatListener.java` (только сообщения самого игрока), вход — `client/CompanionChatScreen.fromNormalChat`; выключатель «Слушать обычный чат» — «Общение» → «Имя, характер и память», `OpenRouterConfig.LISTEN_NORMAL_CHAT`, `client/settings/CompanionSettingsCatalog.java`; тесты `gametest/CompanionChatAddressTests.java` |
 | Мат и оскорбления в речи | `client/CompanionDecency.java` (оскорбления вырезаются всегда), `client/CompanionSwearing.java` (замена мата, когда он выключен), `CompanionPersonality.spoken`; выключатель «Мат в речи» — «Общение» → «Имя, характер и память», `OpenRouterConfig.SWEARING`; тесты `gametest/CompanionDecencyTests.java`, `gametest/CompanionSwearingTests.java` |
