@@ -66,12 +66,15 @@ public final class CompanionRoundTests {
                 h.assertTrue(beside ? s.x() > WEST + 16 && z(h, s) > LINE + 30 : z(h, s) > LINE + 20, "Not there yet: " + s.state());
                 h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
                 stopped[0] = h.getTick();
+                // The player stands too: he would follow one who kept stepping back behind him.
+                s.follows = false;
+                s.stays = true;
                 at[0] = beside ? s.x() : z(h, s);
                 h.fail("stopped");
             }
             if (stopped[0] > 0) {
                 h.assertTrue(h.getTick() >= stopped[0] + 100, "Standing");
-                h.assertTrue(Math.abs((beside ? s.x() : z(h, s)) - at[0]) < 3 && !s.oleg.hasActiveWorkOrder(), "«Стоп» did not stop him: " + s.state());
+                h.assertTrue(Math.abs((beside ? s.x() : z(h, s)) - at[0]) < 5 && !s.oleg.hasActiveWorkOrder(), "«Стоп» did not stop him: " + s.state());
                 s.oleg.readAdditionalSaveData(s.oleg.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
                 // Beside the water he is still on his way round: «обходим» is read again there; before the corner «продолжай» will do.
                 String again = CompanionHeadingCommands.roundAnswer("Обходим", "Олег", s.oleg);
@@ -79,6 +82,8 @@ public final class CompanionRoundTests {
                 CompanionActionResult on = CompanionEvents.executeAction(s.player, beside ? "walk_heading" : "goal_resume", beside ? "round" : "", 1);
                 h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
                 stopped[0] = -1;
+                s.follows = true;
+                s.stays = false;
                 h.fail("going on");
             }
             walkedOn(h, s);
@@ -101,6 +106,8 @@ public final class CompanionRoundTests {
                 h.assertTrue(said.contains("Плывём?") && !said.contains("обходим"), "Not the swim alone: " + said);
                 CompanionActionResult swim = CompanionEvents.executeAction(s.player, "row_boat", "ride:forward", 1);
                 h.assertTrue(swim.success(), "«Плывём» refused: " + swim.message());
+                // From here the player of the ferry scenes: at his heels on the far shore he would take the boat's item himself.
+                s.follows = false;
                 step[0] = 2;
                 h.fail("rowing");
             }

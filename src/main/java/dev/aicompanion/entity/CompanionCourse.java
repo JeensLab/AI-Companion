@@ -209,9 +209,10 @@ public final class CompanionCourse {
         this.item = item.trim().toLowerCase(Locale.ROOT);
         if (FORTRESS_HERE.equals(this.item)) this.item = w.owner.level().dimension() == net.minecraft.world.level.Level.NETHER ? CompanionSites.Site.FORTRESS.item : STRONGHOLD;
         String[] parts = this.item.split(":");
-        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end(); round.end();
+        goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end();
         CompanionSites.Site site = CompanionSites.Site.of(this.item);
         if (site != null) return beginSite(site);
+        round.end();
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
         Closed told = w.owner.level() instanceof ServerLevel here ? swimTold(here) : null;
         // Going round, the water that closed the way is no reason to refuse it, and he does not swim it.
