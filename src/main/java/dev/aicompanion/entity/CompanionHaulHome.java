@@ -39,6 +39,13 @@ final class CompanionHaulHome {
      * Returns the goal's part of the report, empty when it held nothing back.
      */
     static String keepMore(CompanionEntity c, int[] keeps) {
+        String note = keepForGoal(c, keeps);
+        keepForPlayer(c, keeps);
+        return note;
+    }
+
+    /** The goal's part alone, for any store of what is left over (ticket 281): the arrows and buckets of the road stay too. */
+    static String keepForGoal(CompanionEntity c, int[] keeps) {
         var goal = c.getServer() == null || c.getOwnerId() == null ? null : CompanionAgenda.goal(c.getServer(), c.getOwnerId());
         boolean held = false;
         if (goal != null && goal.state.outstanding()) {
@@ -48,7 +55,12 @@ final class CompanionHaulHome {
             for (var want : wanted.entrySet()) held |= raise(c, keeps, stack -> stack.is(want.getKey()), want.getValue());
             // No milestone counts a bed, yet the nights of a long road are slept in it.
             held |= raise(c, keeps, stack -> stack.is(ItemTags.BEDS), 1);
+            held |= raise(c, keeps, CompanionHaulHome::gear, Integer.MAX_VALUE);
         }
+        return held ? " Нужное для цели «" + goal.book().title() + "» оставил себе." : "";
+    }
+
+    private static void keepForPlayer(CompanionEntity c, int[] keeps) {
         Set<Item> seen = new HashSet<>();
         for (int slot = 0; slot < keeps.length; slot++) {
             ItemStack stack = c.getItem(slot);
@@ -62,7 +74,6 @@ final class CompanionHaulHome {
                 keeps[i] += more; made -= more;
             }
         }
-        return held ? " Нужное для цели «" + goal.book().title() + "» оставил себе." : "";
     }
 
     /** At least {@code least} of the matching things stay; true when that held back more than stayed anyway. */

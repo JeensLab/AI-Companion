@@ -776,8 +776,8 @@ public final class CompanionDialogue {
     private static String storedReply(List<PlannedAction> actions, String last) {
         if (last.startsWith("Сложил дома ") || actions.stream().anyMatch(step -> "home".equals(step.location()))) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
-        return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
-                : "Сложил вещи " + CompanionContainers.into(place) + ".";
+        String kept = last.contains(" Нужное для цели") ? last.substring(last.indexOf(" Нужное для цели")) : "";
+        return (last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет." : "Сложил вещи " + CompanionContainers.into(place) + ".") + kept;
     }
 
     private static String partialGather(List<PlannedAction> actions, String report, String failure) {

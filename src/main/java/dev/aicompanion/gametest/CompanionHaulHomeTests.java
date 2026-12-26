@@ -326,6 +326,64 @@ public final class CompanionHaulHomeTests {
         }).thenExecute(link::close).thenSucceed();
     }
 
+    /** «Сложи лишнее» during a long goal: the eyes made for it and the arrows are not spare, the rest is, and he says so (ticket 281). */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void theGoalsThingsAreNotSpare(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container own = chest(h, STAND + 6, Z);
+        eyesAndJunk(c);
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, "defeat_ender_dragon", 0);
+        h.assertTrue(goal.success(), goal.message());
+        store(h, c, "resources");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && count(own, Items.OAK_SAPLING) == 3, "Not stored: " + c.getLastTaskResult());
+            h.assertTrue(carried(c, Items.ENDER_EYE) == 12 && carried(c, Items.ARROW) == 10 && carried(c, Items.BUCKET) == 1,
+                    "Kept: " + c.getStoredItemsSummary() + " / " + c.getLastTaskResult());
+            var asked = List.of(new PlannedAction("store_items", 0, 1, "resources"));
+            String said = dev.aicompanion.client.CompanionDialogue.summarize(asked, c.getLastTaskResult());
+            h.assertTrue(said.startsWith("Сложил вещи в сундук.") && said.contains("Нужное для цели"), said);
+        });
+    }
+
+    /** A goal on «стой» holds its things the same; the eyes named, and «всё», go as asked; his own deed does not count them as spare. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aPausedGoalHoldsItsThingsUntilTheyAreNamed(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container own = chest(h, STAND + 6, Z);
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, "defeat_ender_dragon", 0);
+        h.assertTrue(goal.success(), goal.message());
+        CompanionEvents.executeAction(owner(h, c), "wait", "", 1);
+        h.assertTrue(!dev.aicompanion.entity.CompanionAgenda.suppressesDeeds(c), "Not paused");
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 12));
+        for (int slot = 1; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "autonomy", "on", 1).success(), "No deeds of his own");
+        String next = c.autonomy().taskPreview();
+        h.assertTrue(!next.contains("сложить лишнее"), next);
+        CompanionEvents.executeAction(owner(h, c), "autonomy", "off", 1);
+        for (int slot = 1; slot < c.getContainerSize(); slot++) c.setItem(slot, ItemStack.EMPTY);
+        store(h, c, "resources");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(!c.isWorking() && c.getLastTaskResult().contains("Нужное для цели"), c.getLastTaskResult()))
+                .thenExecute(() -> {
+                    h.assertTrue(carried(c, Items.ENDER_EYE) == 12 && own.isEmpty(), "Spare: " + c.getStoredItemsSummary());
+                    store(h, c, "minecraft:ender_eye");
+                }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && count(own, Items.ENDER_EYE) == 12, "Named: " + c.getLastTaskResult()))
+                .thenExecute(() -> {
+                    c.setItem(0, new ItemStack(Items.ENDER_PEARL, 4));
+                    store(h, c, "all");
+                }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && count(own, Items.ENDER_PEARL) == 4, "All: " + c.getLastTaskResult()))
+                .thenSucceed();
+    }
+
+    private static void eyesAndJunk(CompanionEntity c) {
+        ItemStack[] bag = {new ItemStack(Items.ENDER_EYE, 12), new ItemStack(Items.ARROW, 10), new ItemStack(Items.BUCKET), new ItemStack(Items.OAK_SAPLING, 3)};
+        for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);
+    }
+
+    private static void store(GameTestHelper h, CompanionEntity c, String item) {
+        var result = CompanionEvents.executeAction(owner(h, c), "store_items", item, 1);
+        h.assertTrue(result.success(), result.message());
+    }
+
     private static List<PlannedAction> actions(String said) {
         String command = CompanionLocalCommands.route(said, "Олег");
         if (command == null) throw new net.minecraft.gametest.framework.GameTestAssertException("No local command for «" + said + "»");

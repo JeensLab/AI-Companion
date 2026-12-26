@@ -97,7 +97,7 @@ final class CompanionChests {
         int toStore = w.job == CompanionWork.Job.STORE ? eligibleCount() : 0;
         if (homeOnly && w.job == CompanionWork.Job.STORE && w.transferred == 0 && toStore > 0 && CompanionHaulHome.onTheWay(w)) return;
         if (w.job == CompanionWork.Job.STORE && (toStore == 0 || storeQuota() <= 0)) {
-            w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." : "Лишних вещей для " + name() + " сейчас нет.");
+            w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." + goalNote() : "Лишних вещей для " + name() + " сейчас нет." + goalNote());
             return;
         }
         if (w.target == null) {
@@ -240,7 +240,7 @@ final class CompanionChests {
             String remaining = eligibleCount() > 0 ? " Остальное осталось в сумке." : "";
             w.finish(true, "Сложил дома " + w.transferred + " предметов." + remaining);
         }
-        else if (eligibleCount() == 0) w.finish(true, homeOnly ? CompanionHaulHome.done(w) : "Сложил " + w.transferred + " предметов " + into() + ".");
+        else if (eligibleCount() == 0) w.finish(true, homeOnly ? CompanionHaulHome.done(w) : "Сложил " + w.transferred + " предметов " + into() + "." + goalNote());
         else w.phase = CompanionWork.Phase.STORE;
     }
 
@@ -641,8 +641,14 @@ final class CompanionChests {
             if (eligible(stack)) keeps[slot] = kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem));
         }
         if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
+        else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
         return keeps;
     }
+    /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
+    private boolean leftovers() {
+        return w.sample == null && (w.requestedItem.isBlank() || w.requestedItem.equals("resources") || w.requestedItem.equals(CompanionWork.SURPLUS));
+    }
+    private String goalNote() { return leftovers() ? CompanionHaulHome.keepForGoal(w.owner, new int[w.owner.getContainerSize()]) : ""; }
     /** What stays in the bag on a store order: soil for supports (8) and, for SURPLUS, his stock of logs and stone. */
     private static int[] reserves(String requested) {
         boolean surplus = CompanionWork.SURPLUS.equals(requested);
@@ -667,10 +673,12 @@ final class CompanionChests {
     /** What a SURPLUS store order would put away from his bag now (CompanionAutonomy: is the order worth giving). */
     static int surplusCount(CompanionEntity owner) {
         int count = 0;
-        int[] reserves = reserves(CompanionWork.SURPLUS);
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
+        int[] reserves = reserves(CompanionWork.SURPLUS), keeps = new int[owner.getContainerSize()];
+        for (int slot = 0; slot < keeps.length; slot++) if (resource(owner.getItem(slot))) keeps[slot] = kept(owner.getItem(slot), reserves, true);
+        CompanionHaulHome.keepForGoal(owner, keeps);
+        for (int slot = 0; slot < keeps.length; slot++) {
             ItemStack stack = owner.getItem(slot);
-            if (!stack.isEmpty() && resource(stack)) count += stack.getCount() - kept(stack, reserves, true);
+            if (!stack.isEmpty() && resource(stack)) count += stack.getCount() - keeps[slot];
         }
         return count;
     }
