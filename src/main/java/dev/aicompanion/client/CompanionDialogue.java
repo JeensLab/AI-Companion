@@ -77,7 +77,7 @@ public final class CompanionDialogue {
         String result = text.split("Известные места:|В сумке:|У меня в сумке:|Цепочка:|Координаты:|Материалы сохранены", 2)[0];
         // A smelt names its furnaces in a sentence of their own (issue 61: «Печь.» was left of it).
         result = names(cleanReply(result)).replaceAll("\\s*Печ(?:ь на|и:) " + PLACES + "\\.", "")
-                .replaceAll("(?:\\s(?:на|в))?\\s*\\(?" + PLACES + "\\)?", "")
+                .replaceAll("(?:\\s(?:на|в|у))?\\s*\\(?" + PLACES + "\\)?", "")
                 .replaceAll("\\s+([.,;:!?])", "$1").replaceAll("\\s+", " ").trim();
         if (result.length() <= 200) return result;
         int end = Math.max(result.lastIndexOf(". ", 200), Math.max(result.lastIndexOf("! ", 200), result.lastIndexOf("? ", 200)));
@@ -377,7 +377,7 @@ public final class CompanionDialogue {
     public static String summarize(List<PlannedAction> actions, String report) {
         String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
-        return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
+        return CompanionStepReport.withRaw(report, CompanionStepReport.takes(actions, report, report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken));
     }
 
     public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
@@ -565,7 +565,7 @@ public final class CompanionDialogue {
             var lack = LACK.matcher(rest);
             if (lack.find()) why = lack.group();
             // Two reasons at most: four parts with three reasons ran over two hundred characters.
-            if (!whys.contains(why) && whys.size() < 2) whys.add(why);
+            if (!whys.contains(why = speakable(why)) && whys.size() < 2) whys.add(why);
         }
         if (whys.isEmpty()) return "";
         if (names.isEmpty()) return "Часть не вышла: " + String.join(" ", whys);
