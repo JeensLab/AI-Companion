@@ -321,9 +321,9 @@ final class CompanionBag {
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
-        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return natural;
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
-        return fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback;
+        return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,
