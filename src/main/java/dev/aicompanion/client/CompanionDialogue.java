@@ -660,8 +660,8 @@ public final class CompanionDialogue {
                 return cleanReply(failure);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
-            // The hunt's lines are written for the player (kills, targets gone, a retreat): its longer one was heard as «не справился» (game 03.12).
-            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type()))) return speakable(failure);
+            // The hunt's and the grindstone's lines are written for the player and said whole: a longer one was heard as «не справился» (game 03.12).
+            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type())) || !actions.isEmpty() && actions.stream().allMatch(action -> action.type().equals("repair_item") || action.type().equals("disenchant_item"))) return speakable(failure);
             if (actions.size() == 1 && dev.aicompanion.entity.CompanionPet.forTamingAction(actions.getFirst().type()) != null)
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.

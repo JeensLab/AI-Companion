@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionPet;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -217,7 +218,7 @@ public final class CompanionWorkCommands {
     private static final Pattern REPAIR = Pattern.compile("^(?:почини|почини-ка|подлатай)(?: свою| свои| твою| твои)? (.+)$");
     private static final Pattern DISENCHANT = Pattern.compile("^(?:сними|снимай|убери|счисти)(?: все)? чары (?:с|со) (всех )?(.+)$");
     private static final String[][] KINDS = {{"кирк", "pickaxe"}, {"топор", "axe"}, {"меч", "sword"}, {"лопат", "shovel"}, {"мотыг", "hoe"},
-            {"шлем", "helmet"}, {"нагрудник", "chestplate"}, {"понож", "leggings"}, {"ботин", "boots"}};
+            {"шлем", "helmet"}, {"нагрудник", "chestplate"}, {"понож", "leggings"}, {"ботин", "boots"}, {"тяпк", "hoe"}, {"тяпок", "hoe"}, {"штан", "leggings"}, {"кирок", "pickaxe"}};
     private static final String[][] THINGS = {{"лук", "minecraft:bow"}, {"арбалет", "minecraft:crossbow"}, {"удочк", "minecraft:fishing_rod"},
             {"ножниц", "minecraft:shears"}, {"огнив", "minecraft:flint_and_steel"}, {"трезуб", "minecraft:trident"}, {"щит", "minecraft:shield"},
             {"элитр", "minecraft:elytra"}, {"книг", "minecraft:enchanted_book"}};
@@ -236,6 +237,9 @@ public final class CompanionWorkCommands {
         boolean fold = repair.matches();
         if (!fold && !disenchant.matches()) return null;
         String words = fold ? repair.group(1) : disenchant.group(2);
+        // A thing named by its own words («с деревянной кирки», «с волчьей брони») is that thing.
+        String exact = dev.aicompanion.entity.CompanionGrinding.named(words, !fold);
+        if (exact != null) return fold ? "companion work repair_item 1 " + exact : "companion work disenchant_item " + (disenchant.group(1) != null ? 64 : 1) + " " + exact;
         if (!words.matches("(?U)\\p{L}+(?: \\p{L}+)?")) return null;
         String[] parts = words.split(" ");
         String kind = word(KINDS, parts[parts.length - 1]), thing = word(THINGS, parts[parts.length - 1]);
@@ -245,6 +249,31 @@ public final class CompanionWorkCommands {
         // «Деревянный шлем», «кольчужный меч»: no such thing; the model says so better than «У меня нет …».
         if (item == null || item.contains(":") && !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(net.minecraft.resources.ResourceLocation.parse(item))) return null;
         return fold ? "companion work repair_item 1 " + item : "companion work disenchant_item " + (disenchant.group(1) != null ? 64 : 1) + " " + item;
+    }
+
+    private static final Pattern EVERY_ONE = Pattern.compile("(?U)\\b(?:всех|обе|обеих|оба|обоих|кажд\\p{L}*|двух|трех|\\d+)\\b");
+    private static final String[][] SAID_MATERIALS = {{"wooden", "деревя"}, {"stone", "камен"}, {"iron", "желез"}, {"golden", "золот"},
+            {"diamond", "алмаз"}, {"netherite", "незерит"}, {"leather", "кожа"}, {"chainmail", "кольчу"}};
+
+    /**
+     * The model's «disenchant_item» by the same rule as the words: a material he did not say is not chosen for him, nor «all
+     * of them» — the step is left general, and at the grindstone he is asked which.
+     */
+    static CompanionReply grindAsSaid(String request, CompanionReply decoded) {
+        String said = plain(request, "");
+        List<PlannedAction> steps = new java.util.ArrayList<>(decoded.actions());
+        steps.replaceAll(step -> {
+            if (!step.type().equals("disenchant_item")) return step;
+            String item = step.item();
+            for (String[] material : SAID_MATERIALS) {
+                String prefix = "minecraft:" + material[0] + "_";
+                if (item.startsWith(prefix) && dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item.substring(prefix.length()))
+                        && !said.contains(material[1])) item = item.substring(prefix.length());
+            }
+            int count = EVERY_ONE.matcher(said).find() ? step.count() : 1;
+            return new PlannedAction(step.type(), step.seconds(), count, item, step.slot(), step.location());
+        });
+        return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(steps), decoded.repeat());
     }
 
     private static final Pattern COMPOST_MEAL = Pattern.compile("^(?:сделай|наделай|приготовь|добудь) (?:(\\d{1,2}) )?костн(?:ую|ой) мук[уи] (?:в|на|из) компостер[ае]$");
