@@ -21,9 +21,15 @@ final class CompanionAgendaWaits {
     private static final int FOOD_CLIMBS = 2;
     private static final String UP_FOR_FOOD = "Еды мало, а под землёй её не найти: поднимаюсь наверх поохотиться.";
     private static final String CLIMB_FAILED = "Подняться не вышло: ";
-    static final String BRING_FOOD = " Принеси хотя бы 4 порции: хлеб или жареное мясо.";
 
     private CompanionAgendaWaits() { }
+
+    /** The words that ask the player for food: as many portions as the stage still lacks. */
+    static String bringFood(Milestone stage, CompanionFacts facts) {
+        int count = Math.max(1, CompanionMilestones.portionsShort(stage, facts)), last = count % 10, tens = count % 100;
+        String word = last == 1 && tens != 11 ? "порцию" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "порции" : "порций";
+        return " Принеси хотя бы " + count + " " + word + ": хлеб или жареное мясо.";
+    }
 
     /**
      * The next step hunts, and he is under the ground, where the hunt sees no animal of the surface: up first, and the hunt from there. In his own
@@ -31,7 +37,7 @@ final class CompanionAgendaWaits {
      * take now: he heals, or the ways up are spent and the goal has stopped.
      */
     static boolean hungryBelow(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
-        if (!facts.belowMine() || CompanionEating.hasFood(c)) goal.foodClimb = false;
+        if (!facts.belowMine() || CompanionMilestones.portionsShort(null, facts) <= 0) goal.foodClimb = false;
         if (goal.ascendForWood) return false;
         if (!facts.belowMine()) {
             if (!pick.foodShort(facts)) goal.foodClimbs = 0;
@@ -42,7 +48,7 @@ final class CompanionAgendaWaits {
         if (!hunts) return false;
         if (c.getHealth() <= CompanionCaveSense.HEALTH_WARY && c.satiety > 0) return true;
         if (goal.foodClimbs < FOOD_CLIMBS) { climbForFood(data, goal, c); return false; }
-        if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "еды мало, а я снова под землёй, хотя уже поднимался за ней." + BRING_FOOD);
+        if (!handsOverShort(data, goal, c)) CompanionAgenda.block(data, owner, goal, c, "еды мало, а я снова под землёй, хотя уже поднимался за ней." + bringFood(pick, facts));
         return true;
     }
 
@@ -65,7 +71,7 @@ final class CompanionAgendaWaits {
         if (goal.foodClimb) {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);
-            why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + BRING_FOOD;
+            why = "еды мало, а наверх на охоту не выбраться: " + (at < 0 ? why : why.substring(at + CLIMB_FAILED.length())) + bringFood(CompanionAgenda.next(goal, CompanionFacts.of(c)), CompanionFacts.of(c));
         } else why = "не выбраться наверх: " + why;
         CompanionAgenda.block(data, owner, goal, c, why);
     }
@@ -113,8 +119,8 @@ final class CompanionAgendaWaits {
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
             if (handsOverShort(data, goal, c)) return true;
-            CompanionAgenda.block(data, owner, goal, c, penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + BRING_FOOD
-                    : "еды мало, а животных поблизости нет." + BRING_FOOD + " Тогда пойду вниз.");
+            CompanionAgenda.block(data, owner, goal, c, penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + bringFood(milestone, CompanionFacts.of(c))
+                    : "еды мало, а животных поблизости нет." + bringFood(milestone, CompanionFacts.of(c)) + " Тогда пойду вниз.");
             return true;
         }
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды мало, а без запаса вниз не пойду: подожду и поищу еду снова.");

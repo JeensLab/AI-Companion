@@ -1,12 +1,14 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFacts;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -40,6 +42,8 @@ public final class CompanionMineFoodTests {
     /** The pocket off his stairs: this far to the side (beyond his own way) and this deep under the ground (the hunt looks twelve up). */
     private static final int ASIDE = 10, DEEP = 16;
     private static final float HURT = 5;
+    /** His own tunnel, and what the food stage of the dragon goal lacks with two portions in the bag. */
+    private static final int TUNNEL = 6, READY = 2;
 
     private CompanionMineFoodTests() { }
 
@@ -104,7 +108,7 @@ public final class CompanionMineFoodTests {
             if (!told[0]) {
                 h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED, "Not stopped yet | " + report(h, r));
                 String why = goal(h, r).reason();
-                if (!why.contains("наверх на охоту не выбраться") || !why.contains("Принеси хотя бы") || why.contains("поблизости")) h.fail("Stopped otherwise: " + report(h, r));
+                if (!why.contains("наверх на охоту не выбраться") || !why.contains("Принеси хотя бы 4 порции") || why.contains("поблизости")) h.fail("Stopped otherwise: " + report(h, r));
                 h.assertTrue(upForFoodAfterAReload(h, r), "The way up for food is forgotten by a reload | " + report(h, r));
                 shell(h, Blocks.STONE);
                 CompanionAgenda.resume(r.p(), r.c());
@@ -271,6 +275,102 @@ public final class CompanionMineFoodTests {
         });
     }
 
+    /**
+     * The path of the live game: a goal at its food stage, he in his own tunnel with two ready portions. No mine is being topped up there,
+     * yet the stage hunts, and the hunt sees nothing from below: up first.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_food_stage", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void comesUpFromHisTunnelForTheFoodStageOfTheDragonGoal(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, stageBag());
+        pigs(h);
+        Runnable started = inTheTunnel(h, r);
+        int surface = r.c().mineSite().entrance().getY();
+        h.onEachTick(() -> h.assertTrue(r.c().isAlive() && state(h, r) != CompanionAgenda.State.BLOCKED, "Died or stopped: " + report(h, r)));
+        h.succeedWhen(() -> {
+            started.run();
+            h.assertTrue(r.c().getY() >= surface - SURFACE_MARGIN && count(r.c(), Items.PORKCHOP) + count(r.c(), Items.COOKED_PORKCHOP) > READY, "Not up and hunting yet | " + report(h, r));
+        });
+    }
+
+    /** No way out of the cave at the food stage: he asks for all the stage lacks, not for the mine's four, or the goal would stop again at once. */
+    @GameTest(template = "marathon_cave", batch = "mine_food_stage_shut", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void asksForAllTheFoodStageLacks(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, stageBag());
+        dress(r.c());
+        Runnable started = inTheCave(h, r, () -> dragon(h, r));
+        shell(h, Blocks.BEDROCK);
+        h.succeedWhen(() -> {
+            started.run();
+            h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED, "Not stopped yet | " + report(h, r));
+            if (!goal(h, r).reason().contains("Принеси хотя бы 14 порций")) h.fail("Asked otherwise: " + report(h, r));
+        });
+    }
+
+    /**
+     * «Стоп» on the way up, after it has reached his stairs, with two loaves in the bag: «продолжай» goes on up. In the tunnels nothing else
+     * says he is short, so a way up forgotten there would dig on with them.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_food_resume", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void keepsTheWayUpOverStopWithAFewPortions(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, cavesBag());
+        give(r.c(), new ItemStack(Items.BREAD, READY));
+        pigs(h);
+        Runnable started = inTheCave(h, r);
+        CompanionEntity c = r.c();
+        int surface = c.mineSite().entrance().getY();
+        int[] opened = {-1};
+        h.succeedWhen(() -> {
+            started.run();
+            h.assertTrue(c.isAlive(), "Died | " + report(h, r));
+            if (opened[0] < 0) {
+                h.assertTrue(goal(h, r).reason().contains("поднимаюсь") && CompanionAgenda.running(r.p().getUUID()), "Not on his way up yet | " + report(h, r));
+                CompanionEvents.executeAction(r.p(), "stop", "", 1);
+                BlockPos end = c.mineSite().foot();
+                c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
+                opened[0] = c.mineSite().opened();
+                CompanionAgenda.resume(r.p(), c);
+            }
+            h.assertTrue(c.mineSite().opened() == opened[0] || c.getY() >= surface - SURFACE_MARGIN, "Dug on instead of going up | " + report(h, r));
+            h.assertTrue(c.getY() >= surface - SURFACE_MARGIN, "Not up yet | " + report(h, r));
+        });
+    }
+
+    /** All the dragon goal asks before its food is on him, and two of the sixteen portions. */
+    private static ItemStack[] stageBag() {
+        return new ItemStack[]{new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_PORKCHOP, READY),
+                new ItemStack(Items.FURNACE), new ItemStack(Items.COAL, 8), new ItemStack(Items.COBBLESTONE, 46), new ItemStack(Items.CRAFTING_TABLE)};
+    }
+
+    private static void dress(CompanionEntity c) {
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+    }
+
+    private static void dragon(GameTestHelper h, CompanionDiamondGoalTests.Rig r) {
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "defeat_ender_dragon", 1);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+    }
+
+    /** At the end of his own tunnel; the goal starts once the rock reads as roofing him over. */
+    private static Runnable inTheTunnel(GameTestHelper h, CompanionDiamondGoalTests.Rig r) {
+        CompanionEntity c = r.c();
+        dress(c);
+        c.setFollowing(false);
+        carveMine(h, c, TUNNEL);
+        BlockPos end = c.mineSite().foot().relative(Direction.WEST, TUNNEL);
+        c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
+        boolean[] started = {false};
+        return () -> {
+            if (started[0]) return;
+            CompanionFacts facts = CompanionFacts.of(c);
+            h.assertTrue(c.onGround() && facts.inMine(), "Not in his tunnel: below " + facts.belowMine() + ", in " + facts.inMine());
+            dragon(h, r);
+            started[0] = true;
+        };
+    }
+
     private static void downWithTheKit(GameTestHelper h, CompanionDiamondGoalTests.Rig r) {
         CompanionEntity c = r.c();
         if (!c.mineSite().exists() || c.mineSite().opened() == 0) return;
@@ -378,6 +478,10 @@ public final class CompanionMineFoodTests {
     private static Runnable inTheCave(GameTestHelper h, CompanionDiamondGoalTests.Rig r) { return inTheCave(h, r, 1); }
 
     private static Runnable inTheCave(GameTestHelper h, CompanionDiamondGoalTests.Rig r, int diamonds) {
+        return inTheCave(h, r, () -> start(h, r, diamonds));
+    }
+
+    private static Runnable inTheCave(GameTestHelper h, CompanionDiamondGoalTests.Rig r, Runnable order) {
         BlockPos floor = cave();
         pocket(h);
         CompanionEntity c = r.c();
@@ -390,7 +494,7 @@ public final class CompanionMineFoodTests {
             if (started[0]) return;
             CompanionFacts facts = CompanionFacts.of(c);
             h.assertTrue(c.onGround() && facts.belowMine() && !facts.inMine(), "Not in a cave of his yet: below " + facts.belowMine() + ", in " + facts.inMine());
-            start(h, r, diamonds);
+            order.run();
             started[0] = true;
         };
     }
