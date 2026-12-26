@@ -721,9 +721,9 @@ public final class CompanionDialogue {
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
         if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()) || "give_items".equals(action.type()) && action.count() < 0)) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
-            String got = CompanionStepReport.hunted(report);
+            String got = CompanionStepReport.hunted(report), of = CompanionStepReport.huntedOf(actions, report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
-            return (got.isEmpty() ? "С охотой закончил" : "Готово, добыл " + got) + (cooked ? " и пожарил мясо." : ".");
+            return (got.isEmpty() ? "С охотой закончил" : (of.isEmpty() ? "Готово, добыл " : "Добыл ") + got + of) + (cooked ? " и пожарил мясо." : ".");
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
             // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
