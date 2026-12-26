@@ -40,11 +40,15 @@ public final class CompanionPlaybooks {
             if (keys.isEmpty()) return this;
             List<Milestone> met = new ArrayList<>(milestones);
             boolean covered = false;
+            // Stronghold found and the frames not counted: the eyes are no step any more, the order for the frames counts them.
+            boolean uncounted = keys.contains("trip:stronghold") && keys.stream().noneMatch(key -> CompanionMilestones.frames(key) > 0);
+            // Eyes for every frame have been in the bags: no portal to the Nether is built for the spare (the walk to the stronghold spends eyes).
+            boolean twelve = keys.contains(CompanionAgendaTogether.TWELVE);
             for (int i = met.size() - 1; i >= 0; i--) {
                 Milestone milestone = met.get(i);
                 // With the eyes made nobody is sent to build a way to the Nether either.
-                if (milestone.supported() ? !(covered && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
-                        : !covered && !keys.contains(milestone.key())) continue;
+                if (milestone.supported() ? !((covered || twelve) && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
+                        : !covered && !keys.contains(milestone.key()) && !(uncounted && milestone.kind() == Kind.EYES)) continue;
                 met.set(i, milestone.met());
                 covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
             }

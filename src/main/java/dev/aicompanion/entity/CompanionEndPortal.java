@@ -69,7 +69,7 @@ public final class CompanionEndPortal {
                 : w.items.countCarried(Items.ENDER_EYE) == 0 ? CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.") : null;
         // No work of his begins: the ring is not kept, or the next portal built for the Nether would be taken for this one (active()).
         if (answer != null) {
-            CompanionAgendaTogether.framesCounted(c, open(level) ? 0 : empty(level).size());
+            count(level);
             ring = List.of();
         }
         else spawner = spawnerNear(level);
@@ -141,6 +141,9 @@ public final class CompanionEndPortal {
                 && net.minecraft.world.entity.EntityType.byString(block.getSpawner().save(new net.minecraft.nbt.CompoundTag()).getCompound("SpawnData").getCompound("entity").getString("id"))
                         .filter(type -> type == net.minecraft.world.entity.EntityType.SILVERFISH).isPresent();
     }
+
+    /** The frames still empty, for the dragon goal: however the work ends, this is what its eyes are made for. */
+    private void count(ServerLevel level) { CompanionAgendaTogether.framesCounted(w.owner, open(level) ? 0 : empty(level).size()); }
 
     private List<BlockPos> empty(ServerLevel level) {
         return ring.stream().filter(pos -> { BlockState state = level.getBlockState(pos); return state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE); }).toList();
@@ -246,6 +249,7 @@ public final class CompanionEndPortal {
 
     /** What he did of the spawner goes first in what he says at the end. */
     private void end(boolean done, String text) {
+        count((ServerLevel) w.owner.level());
         w.finish(done, (broke ? "Сломал спаунер. " : missed ? "К спаунеру не подойти — оставил. " : "") + text);
     }
 
@@ -284,7 +288,6 @@ public final class CompanionEndPortal {
         CompanionEntity c = w.owner;
         boolean opened = open(level);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "end_portal_done", "entity", c.getUUID(), "put", put, "empty", left, "opened", opened);
-        CompanionAgendaTogether.framesCounted(c, opened ? 0 : left);
         String did = put > 0 ? "Вставил " + eyes(put) : "Очей не вставил";
         if (opened) end(true, did + ". Портал Края открыт.");
         else if (left > 0) end(false, did + ", не хватает ещё " + left + " — дай мне или скажи сделать.");
