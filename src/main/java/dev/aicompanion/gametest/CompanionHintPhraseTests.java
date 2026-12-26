@@ -46,7 +46,7 @@ public final class CompanionHintPhraseTests {
             "clean", List.of("дача"),
             // CompanionGrinding: every item it can hold is walked in CompanionGrindingTests.
             "phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов"),
-            "phrase(items.getFirst())", List.of("сними чары с деревянной кирки"),
+            "phrase(named)", List.of("сними чары с деревянной кирки"),
             "CompanionMarkerNames.clean(said)", List.of("дача"));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(

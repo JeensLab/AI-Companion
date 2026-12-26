@@ -251,30 +251,45 @@ public final class CompanionWorkCommands {
         return fold ? "companion work repair_item 1 " + item : "companion work disenchant_item " + (disenchant.group(1) != null ? 64 : 1) + " " + item;
     }
 
-    private static final Pattern EVERY_ONE = Pattern.compile("(?U)\\b(?:всех|обе|обеих|оба|обоих|кажд\\p{L}*|двух|трех|\\d+)\\b");
-    private static final String[][] SAID_MATERIALS = {{"wooden", "деревя"}, {"stone", "камен"}, {"iron", "желез"}, {"golden", "золот"},
-            {"diamond", "алмаз"}, {"netherite", "незерит"}, {"leather", "кожа"}, {"chainmail", "кольчу"}};
+    /** The thing named right after the order («чары с моей алмазной…»): anything between («не с», «кроме») is not read. */
+    private static final String GRIND = "(?<!не )(?<!\\p{L})(?:сними|снимай|убери|счисти)(?: все)? чары (?:с|со) ";
+    private static final String SEVERAL = "(?:всех|обе|обеих|оба|обоих|кажд\\p{L}+|двух|трех|четырех|пяти|\\d+) ";
+    private static final String OWN = "(?:(?:мо|сво|тво)\\p{L}+ )?";
+    private static final String KIND_SAID = "(?<!\\p{L})(?:кирк|кирок|топор|меч|лопат|мотыг|тяпк|тяпок|шлем|нагрудник|понож|штан|ботин|лук|арбалет|удоч"
+            + "|ножниц|огнив|трезуб|щит|элитр|книг|панцир|булав|кист|кольчуг|койф)";
+    /** «Со всех кирок», and the order ends there: with a tail («…, кроме алмазной») it is not understood as «all». */
+    private static final Pattern EVERY_ONE = Pattern.compile(GRIND + SEVERAL + OWN + "(?:\\p{L}+(?:ых|их) )?" + KIND_SAID + "\\p{L}*$");
+    /** Adjectives only: «добудь железа» names no iron thing. */
+    private static final String[][] SAID_MATERIALS = {{"wooden", "деревянн"}, {"stone", "каменн"}, {"iron", "железн"},
+            {"golden", "золот(?:ой|ую|ых|ая|ые|ым)"}, {"diamond", "алмазн"}, {"netherite", "незер(?:ск|итов)"}, {"leather", "кожан"},
+            {"chainmail", "(?:кольчужн|кольчуг|койф)"}, {"turtle", "черепаш"}};
 
     /**
-     * The model's «disenchant_item» by the same rule as the words: a material he did not say is not chosen for him, nor «all
-     * of them» — the step is left general, and at the grindstone he is asked which.
+     * The model's «disenchant_item» keeps the very thing and is never widened. What the words did not say goes with the step
+     * (in its slot, free here), and at the order the bag decides whether to ask ({@code CompanionGrinding}).
      */
     static CompanionReply grindAsSaid(String request, CompanionReply decoded) {
-        String said = plain(request, "");
+        String said = plain(request, "").replaceAll("(?U)[\\s,]+(?:пожалуйста|плиз)(?!\\p{L})", "").replace(",", "");
         List<PlannedAction> steps = new java.util.ArrayList<>(decoded.actions());
         steps.replaceAll(step -> {
             if (!step.type().equals("disenchant_item")) return step;
-            String item = step.item();
-            for (String[] material : SAID_MATERIALS) {
-                String prefix = "minecraft:" + material[0] + "_";
-                if (item.startsWith(prefix) && dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item.substring(prefix.length()))
-                        && !said.contains(material[1])) item = item.substring(prefix.length());
-            }
+            String path = step.item().substring(step.item().indexOf(':') + 1), material = null;
+            boolean otherNamed = false;
+            for (String[] one : SAID_MATERIALS) if (path.startsWith(one[0] + "_")) material = one[1];
+            boolean named = material != null && found(GRIND + "(?:" + SEVERAL + ")?" + OWN + material, said);
+            // A material said anywhere else may be the one to keep («кроме алмазной»): the step's own, or any for a kind.
+            if (!named && material != null) otherNamed = found(material, said);
+            else if (!named) for (String[] one : SAID_MATERIALS) otherNamed |= found(one[1], said);
+            String unsaid = otherNamed ? dev.aicompanion.entity.CompanionGrinding.ASK
+                    : !found(KIND_SAID, said) ? dev.aicompanion.entity.CompanionGrinding.BARE
+                    : !named && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(step.item()) ? dev.aicompanion.entity.CompanionGrinding.UNNAMED : "auto";
             int count = EVERY_ONE.matcher(said).find() ? step.count() : 1;
-            return new PlannedAction(step.type(), step.seconds(), count, item, step.slot(), step.location());
+            return new PlannedAction(step.type(), step.seconds(), count, step.item(), unsaid, step.location());
         });
         return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(steps), decoded.repeat());
     }
+
+    private static boolean found(String pattern, String text) { return Pattern.compile(pattern).matcher(text).find(); }
 
     private static final Pattern COMPOST_MEAL = Pattern.compile("^(?:сделай|наделай|приготовь|добудь) (?:(\\d{1,2}) )?костн(?:ую|ой) мук[уи] (?:в|на|из) компостер[ае]$");
     private static final Pattern COMPOST_SCRAP = Pattern.compile("^(?:перегной|переработай|закинь|положи|кинь|засыпь) (?:весь )?(?:хлам|мусор|растительный хлам|растительный мусор) в компостер[е]?$");
