@@ -478,10 +478,15 @@ public final class CompanionPickUp {
         var found = find(level, c.blockPosition(), c.pickUpRadius(), meaning, count, c.getOwnerId());
         var room = new ArrayList<ItemEntity>();
         for (ItemEntity drop : found) if (c.canStoreDrops(List.of(drop.getItem().copyWithCount(1)))) room.add(drop);
-        var stuck = CompanionStuckArrows.find(level, c.blockPosition(), c.pickUpRadius(), meaning::is);
-        if (!room.isEmpty() || stuck.stream().anyMatch(arrow -> c.canStoreDrops(List.of(arrow.getPickupItemStackOrigin())))) {
+        if (!room.isEmpty()) {
             CompanionActionResult started = c.startWork("pick_up_nearby", item, count);
             if (started.success()) { c.loot.claim(room); c.stuckArrows.retry(); }
+            return started;
+        }
+        var stuck = CompanionStuckArrows.find(level, c.blockPosition(), c.pickUpRadius(), meaning::is);
+        if (stuck.stream().anyMatch(arrow -> c.canStoreDrops(List.of(arrow.getPickupItemStackOrigin())))) {
+            CompanionActionResult started = c.startWork("pick_up_nearby", item, count);
+            if (started.success()) c.stuckArrows.retry();
             return started;
         }
         if (!found.isEmpty() || !stuck.isEmpty()) {
