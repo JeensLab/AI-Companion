@@ -18,18 +18,18 @@ public final class CompanionOwnPitTests {
      * The owner's pit by the water, copied from the world (game 26.12, 22:45: corner 2988,58,2977): he stood in its corner for good,
      * «Возвращаюсь к верстаку» and «не получилось выбраться» in turn. Back from the stone he mined he now comes out and makes the bow.
      */
-    @GameTest(template = "pit_by_the_water", timeoutTicks = 600, batch = "own_pit")
+    @GameTest(template = "marathon_pit_by_the_water", timeoutTicks = 600, batch = "own_pit")
     public static void outOfThePitByTheWaterToTheBench(GameTestHelper h) { pit(h, true, false); }
 
     /** The same pit turned half round: another corner to be caught in. */
-    @GameTest(template = "pit_by_the_water", timeoutTicks = 600, rotationSteps = 2, batch = "own_pit_turned")
+    @GameTest(template = "marathon_pit_by_the_water", timeoutTicks = 600, rotationSteps = 2, batch = "own_pit_turned")
     public static void outOfThePitTurnedAround(GameTestHelper h) { pit(h, true, false); }
 
     /** The water has run into the pit: he is afloat under the step, and comes out all the same. */
-    @GameTest(template = "pit_by_the_water", timeoutTicks = 600, batch = "own_pit")
+    @GameTest(template = "marathon_pit_by_the_water", timeoutTicks = 600, batch = "own_pit")
     public static void outOfThePitFilledByTheWaterToTheBench(GameTestHelper h) { pit(h, false, false); }
 
-    @GameTest(template = "pit_by_the_water", timeoutTicks = 1200, batch = "own_pit")
+    @GameTest(template = "marathon_pit_by_the_water", timeoutTicks = 1200, batch = "own_pit")
     public static void outOfThePitUnderALowRoof(GameTestHelper h) { pit(h, true, true); }
 
     private static void pit(GameTestHelper h, boolean dry, boolean roof) {
@@ -57,8 +57,7 @@ public final class CompanionOwnPitTests {
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 5 && bow(c), "No bow: " + c.getLastTaskResult() + " at " + h.relativePos(c.blockPosition()).subtract(shift).toShortString());
             // Out on his own legs to the bench that stands there: a new one set down in the pit is no way out of it.
-            h.assertTrue(java.util.stream.IntStream.range(0, c.getContainerSize()).anyMatch(slot -> c.getItem(slot).is(Items.CRAFTING_TABLE)),
-                    "Set down his own bench instead of getting out: " + c.getLastTaskResult());
+            h.assertTrue(has(c, Items.CRAFTING_TABLE), "Set down his own bench instead of getting out: " + c.getLastTaskResult());
         });
     }
 
@@ -69,22 +68,41 @@ public final class CompanionOwnPitTests {
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "own_pit_held_bare")
     public static void heldShortOfTheBenchWithNoneOfHisOwnTheOrderEnds(GameTestHelper h) { held(h, false); }
 
-    private static void held(GameTestHelper h, boolean ownBench) {
+    /** The bench he knows of is walled in: no way to it at all, and his own is in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "own_pit_walled")
+    public static void theBenchWalledInHeSetsDownHisOwnAndTakesItBack(GameTestHelper h) {
+        floor(h);
+        BlockPos bench = new BlockPos(22, 6, 16);
+        for (BlockPos pos : BlockPos.betweenClosed(bench.offset(-1, 0, -1), bench.offset(1, 1, 1))) h.setBlock(pos, Blocks.BEDROCK);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        craftsAt(h, bench, new net.minecraft.world.phys.Vec3(16.5, 6, 20.5), true, false);
+    }
+
+    private static void floor(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.BEDROCK);
+    }
+
+    private static void held(GameTestHelper h, boolean ownBench) {
+        floor(h);
         BlockPos bench = new BlockPos(16, 6, 11);
         h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        craftsAt(h, bench, new net.minecraft.world.phys.Vec3(20.5, 6, 20.5), ownBench, true);
+    }
+
+    private static void craftsAt(GameTestHelper h, BlockPos bench, net.minecraft.world.phys.Vec3 player, boolean ownBench, boolean held) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 6, 16);
-        own(h, c, h.absoluteVec(new net.minecraft.world.phys.Vec3(20.5, 6, 20.5)));
+        own(h, c, h.absoluteVec(player));
         c.setFollowing(false); c.setLifestyle(false, false); c.rememberPlaced(h.absolutePos(bench));
         c.setItem(0, new ItemStack(Items.STICK, 3));
         c.setItem(1, new ItemStack(Items.STRING, 3));
         if (ownBench) c.setItem(2, new ItemStack(Items.CRAFTING_TABLE));
         var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(16.5, 6, 16.5));
         h.runAfterDelay(5, () -> h.assertTrue(c.startWork("bench_craft", "minecraft:bow", 1).success(), "Craft order not accepted: " + c.getLastTaskResult()));
-        h.onEachTick(() -> c.teleportTo(at.x, at.y, at.z));
+        if (held) h.onEachTick(() -> c.teleportTo(at.x, at.y, at.z));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 10 && !c.isWorking(), "Still at it after " + h.getTick() + " ticks: " + c.getLastTaskResult());
             h.assertTrue(bow(c) == ownBench, "Unexpected end: " + c.getLastTaskResult());
+            h.assertTrue(has(c, Items.CRAFTING_TABLE) == ownBench, "Left his own bench behind: " + c.getLastTaskResult());
             h.assertTrue(ownBench || c.getLastTaskResult().contains("Не смог добраться до верстака"), "Ended for another reason: " + c.getLastTaskResult());
         });
     }
@@ -98,8 +116,9 @@ public final class CompanionOwnPitTests {
         CompanionEvents.getOwnedCompanion(owner);
     }
 
-    private static boolean bow(CompanionEntity c) {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BOW)) return true;
-        return c.getMainHandItem().is(Items.BOW);
+    private static boolean bow(CompanionEntity c) { return has(c, Items.BOW) || c.getMainHandItem().is(Items.BOW); }
+
+    private static boolean has(CompanionEntity c, net.minecraft.world.item.Item item) {
+        return java.util.stream.IntStream.range(0, c.getContainerSize()).anyMatch(slot -> c.getItem(slot).is(item));
     }
 }
