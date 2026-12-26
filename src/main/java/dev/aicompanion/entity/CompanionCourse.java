@@ -441,9 +441,6 @@ public final class CompanionCourse {
     /** How far along the line from the start a place is; on the way to a building, how near it (less than nothing). */
     private double along(double x, double z) { return sites.active() ? -sites.far(x, z) : (x - startX) * dirX + (z - startZ) * dirZ; }
 
-    /** How far to the right of the line a place is. */
-    private double lateral(double x, double z) { return (x - startX) * -dirZ + (z - startZ) * dirX; }
-
     /** The player is far and not ahead of him: he waits. */
     private boolean lags(double x, double z, double along) {
         if (Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) <= LAG) return false;
@@ -518,6 +515,9 @@ public final class CompanionCourse {
     BlockPos column(double along, int aside) {
         return BlockPos.containing(startX + dirX * along - dirZ * aside, 0, startZ + dirZ * along + dirX * aside);
     }
+
+    /** How far to the right of the line a place is. */
+    private double lateral(double x, double z) { return (x - startX) * -dirZ + (z - startZ) * dirX; }
 
     /**
      * The standing place {@code ahead} on the line moved {@code aside}, or past a narrow water there; null (and the reason noted)
