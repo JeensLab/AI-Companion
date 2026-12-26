@@ -56,6 +56,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_jokes") public static void afterJokes(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_empty") public static void afterEmpty(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_flight") public static void afterFlight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_follow") public static void afterFollow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
@@ -535,6 +536,50 @@ public final class CompanionEndCrystalTests {
         companion.setItem(0, ItemStack.EMPTY);
         h.runAtTickTime(160, () -> h.succeedIf(() -> h.assertTrue(said(companion, "Нечем сбивать кристаллы: нужны лук и стрелы.") == 1,
                 "Said " + CompanionEndCrystals.said(companion))));
+    }
+
+    /**
+     * The arrows run out in the middle of a crystal and the player walks off: he goes after her instead of standing under it with an empty
+     * bow. With new arrows he takes the same crystal up again, for it was never «стрелой не достать», and a second shortage is told too.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1000, batch = "crystal_empty")
+    public static void outOfArrowsHeFollowsAndTakesTheCrystalUpAgainWithNewOnes(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        String none = "Нечем сбивать кристаллы: нужны лук и стрелы.";
+        int[] step = {0};
+        long[] since = {0};
+        h.onEachTick(() -> {
+            boolean at = CompanionEndCrystals.shooting(companion);
+            switch (step[0]) {
+                case 0, 2 -> {
+                    if (!at) { since[0] = h.getTick(); return; }
+                    // At it for half a second and more, a draw takes a whole one: no arrow has left yet.
+                    if (h.getTick() - since[0] < 12) return;
+                    companion.setItem(1, ItemStack.EMPTY);
+                    if (step[0] == 0) {
+                        Vec3 off = h.absoluteVec(new Vec3(2.5, GROUND + 1, 14.5));
+                        owner.teleportTo(off.x, off.y, off.z);
+                    }
+                }
+                case 1 -> {
+                    h.assertTrue(h.getTick() - since[0] < 200, "Out of arrows he stays " + companion.distanceTo(owner)
+                            + " blocks from the player: " + CompanionEndCrystals.state(companion));
+                    if (at || companion.distanceTo(owner) >= 5) return;
+                    companion.setItem(1, new ItemStack(Items.ARROW, 16));
+                }
+                default -> { return; }
+            }
+            step[0]++;
+            since[0] = h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 3 && said(companion, none) == 2, "Step " + step[0] + ", said " + CompanionEndCrystals.said(companion) + ", " + CompanionEndCrystals.state(companion));
+            h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(companion).stream().noneMatch(line -> line.contains("не достать")), "Said " + CompanionEndCrystals.said(companion));
+        });
     }
 
     /** No dragon: the crystals are no business of his. */
