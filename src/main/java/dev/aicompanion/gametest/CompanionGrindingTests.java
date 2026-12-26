@@ -266,7 +266,7 @@ public final class CompanionGrindingTests {
         var model = new CompanionReply("Снимаю.", List.of(new PlannedAction("disenchant_item", 0, count, item, "auto", "near_player")));
         PlannedAction step = CompanionPlanRequirements.apply(said, model).actions().getFirst();
         CompanionActionResult result = CompanionEvents.executeAction(owner(h, companion), step.type(), step.item(), step.count(), step.slot());
-        if (result.success() != taken) wrong.add("«" + said + "» " + item + " → " + step + " → " + result.message());
+        if (result.success() != taken || !taken && !result.message().contains("чар")) wrong.add("«" + said + "» " + item + " → " + step + " → " + result.message());
         companion.stopGatheringForPlayer();
     }
 
