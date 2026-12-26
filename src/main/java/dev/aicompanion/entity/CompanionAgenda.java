@@ -696,7 +696,7 @@ public final class CompanionAgenda {
         // The mine has another way to try from this stop: the next step takes it, and only when those are spent does the stop count.
         if (milestone.kind() == Kind.EXPEDITION && error == null && c.mineSite().stopWayLeft()) return;
         counter[1]++;
-        if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && hasFreeSlot(c)) {
+        if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
             goal.fallback = true; counter[1] = 0;
@@ -709,11 +709,6 @@ public final class CompanionAgenda {
 
     /** The run under way mines the diamonds of a gear milestone. */
     static boolean mining(UUID owner) { Run run = RUNS.get(owner); return run != null && run.mined != null; }
-
-    private static boolean hasFreeSlot(CompanionEntity c) {
-        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) return true;
-        return false;
-    }
 
     /** The last line of the report that says why, without the runner's prefixes; he says it aloud, so without places and the bag (issue 61). */
     static String reason(String report) {

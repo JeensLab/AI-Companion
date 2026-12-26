@@ -61,6 +61,11 @@ final class CompanionAgendaBelongings {
         return true;
     }
 
+    static boolean hasFreeSlot(CompanionEntity c) {
+        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) return true;
+        return false;
+    }
+
     /** A living hostile with a mind of its own near the place: without a weapon he would meet it with bare hands, as in the death before. */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
         return !level.getEntitiesOfClass(Monster.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe.isAlive() && !foe.isNoAi()).isEmpty();
