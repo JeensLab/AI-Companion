@@ -122,6 +122,10 @@ public final class CompanionCampfireTests {
     @AfterBatch(batch = "campfire_top") public static void topReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_slope") public static void slopeReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
     @AfterBatch(batch = "campfire_slope") public static void slopeReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
+    @BeforeBatch(batch = "campfire_passing") public static void passingReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
+    @AfterBatch(batch = "campfire_passing") public static void passingReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
+    @BeforeBatch(batch = "campfire_calm") public static void calmReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
+    @AfterBatch(batch = "campfire_calm") public static void calmReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
 
     /**
      * «Сыграй» by a lit fire: he sits down across the fire from the player and the guitar sounds; his eyes stay on the fire though the
@@ -430,6 +434,31 @@ public final class CompanionCampfireTests {
      */
     @GameTest(template = "empty", batch = "campfire_slope", timeoutTicks = 600)
     public static void playsWithoutAFireOnASlopeWithGrassAndLeaves(GameTestHelper h) {
+        playOnSlope(h, false);
+    }
+
+    @GameTest(template = "empty", batch = "campfire_passing", timeoutTicks = 400)
+    public static void aCalmEndermanDoesNotInterruptTheWalkToTheSeat(GameTestHelper h) {
+        playOnSlope(h, true);
+    }
+
+    @GameTest(template = "empty", batch = "campfire_calm", timeoutTicks = 300)
+    public static void onlyAnAngryEndermanStopsTheMusic(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        var enderman = h.spawn(EntityType.ENDERMAN, 14, GROUND + 1, 26);
+        enderman.setNoAi(true);
+        var result = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(result.success() && c.campfire().active(), "Refused beside a calm enderman: " + result.message());
+        h.startSequence().thenWaitUntil(() -> {
+            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING, "No music beside a calm enderman");
+        }).thenExecute(() -> enderman.setPersistentAngerTarget(player.getUUID())).thenWaitUntil(() -> {
+            h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()), "Kept playing beside an angry enderman");
+        }).thenSucceed();
+    }
+
+    private static void playOnSlope(GameTestHelper h, boolean passingEnderman) {
         ground(h);
         // A grass slope rising east, with a leaf canopy over it: the slope of the stream, no fire.
         for (int x = 10; x <= 20; x++) {
@@ -445,6 +474,7 @@ public final class CompanionCampfireTests {
         var result = CompanionEvents.executeAction(player, "campfire_song", "", 1);
         h.assertTrue(result.success() && c.campfire().active() && c.campfire().fire() == null,
                 "Not taken without a fire: " + result.message());
+        if (passingEnderman) h.spawn(EntityType.ENDERMAN, 20, GROUND + 1, 25).setNoAi(true);
         StringBuilder trace = new StringBuilder();
         int[] lastPose = {-1};
         h.onEachTick(() -> {
@@ -1571,6 +1601,20 @@ public final class CompanionCampfireTests {
         third.setPlaysByTheFire(false);
         third.load(new net.minecraft.nbt.CompoundTag());
         h.assertTrue(third.playsByTheFire(), "An old save loaded with the switch off");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aNegatedMusicRequestDoesNotStartOrChangeATune(GameTestHelper h) {
+        for (boolean guitarOut : new boolean[]{false, true}) {
+            for (String phrase : new String[]{"Олег, не включай музыку из Майнкрафта", "не включи Minecraft",
+                    "не вруби Майнкрафт", "не поставь музыку из Minecraft", "не сбацай песню", "не смени мелодию"}) {
+                String command = CompanionLocalCommands.route(phrase, "Олег", guitarOut);
+                h.assertTrue(command == null, phrase + " -> " + command);
+            }
+            h.assertTrue("companion campfire vanilla".equals(CompanionLocalCommands.route("Включи музыку из Майнкрафта", "Олег", guitarOut)), "Music requested");
+            h.assertTrue("companion campfire".equals(CompanionLocalCommands.route("Не важно, играй", "Олег", guitarOut)), "Insistence");
+        }
         h.succeed();
     }
 

@@ -1,6 +1,10 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionArrowFlight;
 import dev.aicompanion.entity.CompanionEndCrystals;
 import dev.aicompanion.entity.CompanionEntity;
@@ -57,7 +61,13 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_hers") public static void afterHers(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_lob") public static void afterLob(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_pocket") public static void afterPocket(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_platform") public static void afterPlatform(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_answers") public static void afterAnswers(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_aim") public static void afterAim(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_nobow") public static void afterNobow(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_ordered") public static void afterOrdered(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_near") public static void afterNear(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_own") public static void afterOwn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_quiet") public static void afterQuiet(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_shot") public static void afterShot(ServerLevel level) { clean(level); }
@@ -66,6 +76,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_stop") public static void afterStop(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_stop_fight") public static void afterStopFight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_sword") public static void afterSword(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_told") public static void afterTold(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_unreachable") public static void afterUnreachable(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", batch = "crystal_jokes")
@@ -254,6 +265,73 @@ public final class CompanionEndCrystalTests {
         });
     }
 
+    /**
+     * The usual start of the End: the game's platform often sits in a pocket inside the island, with no way out and no arrow either, till the
+     * player digs one. That says nothing of the crystal: once he has come off that place with her, he shoots it.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1400, batch = "crystal_pocket")
+    public static void fromAShutPocketHeKeepsTheCrystalForLaterAndShootsItOnceOut(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1);
+        for (int x = 11; x <= 18; x++) for (int z = 2; z <= 6; z++) for (int y = GROUND + 1; y <= GROUND + 4; y++)
+            if (x == 11 || x == 18 || z == 2 || z == 6 || y == GROUND + 4) h.setBlock(new BlockPos(x, y, z), Blocks.OBSIDIAN);
+        dragon(h);
+        shootsOnceOffThePlace(h, crystal, GROUND + 1, new Vec3(29.5, GROUND + 1, 21.5), () -> {
+            for (int x = 12; x <= 17; x++) for (int y = GROUND + 1; y <= GROUND + 3; y++) h.setBlock(new BlockPos(x, y, 6), Blocks.AIR);
+        });
+    }
+
+    /** Out of the pocket but still by the place he found no way from, as on digging out beside the platform: an arrow that gets there now is not held back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1400, batch = "crystal_near")
+    public static void outOfThePocketButStillNearItHeShootsAsSoonAsAnArrowGetsThere(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1);
+        for (int x = 11; x <= 18; x++) for (int z = 2; z <= 6; z++) for (int y = GROUND + 1; y <= GROUND + 4; y++)
+            if (x == 11 || x == 18 || z == 2 || z == 6 || y == GROUND + 4) h.setBlock(new BlockPos(x, y, z), Blocks.OBSIDIAN);
+        dragon(h);
+        shootsOnceOffThePlace(h, crystal, GROUND + 1, new Vec3(10.5, GROUND + 1, 11.5), () -> {
+            for (int x = 12; x <= 17; x++) for (int y = GROUND + 1; y <= GROUND + 3; y++) h.setBlock(new BlockPos(x, y, 6), Blocks.AIR);
+        });
+    }
+
+    /** The other start: the platform over the void beside the island, the crystal out of his arrows' reach (here a roof and the island's cliff stop them), till the player lays a bridge. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1400, batch = "crystal_platform")
+    public static void fromThePlatformOverTheVoidHeShootsTheCrystalOnceABridgeIsLaid(GameTestHelper h) {
+        arena(h);
+        int floor = GROUND + 20;
+        for (int x = 11; x <= 18; x++) for (int z = 2; z <= 9; z++) { if (z <= 6) h.setBlock(new BlockPos(x, floor, z), Blocks.OBSIDIAN); h.setBlock(new BlockPos(x, floor + 4, z), Blocks.OBSIDIAN); }
+        for (int x = 0; x < 32; x++) for (int z = 14; z < 32; z++) for (int y = floor; y <= (z == 14 ? floor + 12 : floor); y++) h.setBlock(new BlockPos(x, y, z), Blocks.END_STONE);
+        EndCrystal crystal = onPillar(h, 1, floor + 12);
+        dragon(h, floor + 24, -20.5);
+        shootsOnceOffThePlace(h, crystal, floor + 1, new Vec3(29.5, floor + 1, 21.5), () -> {
+            for (int x = 14; x <= 15; x++) {
+                for (int z = 7; z < 14; z++) h.setBlock(new BlockPos(x, floor, z), Blocks.COBBLESTONE);
+                for (int y = floor + 1; y <= floor + 3; y++) h.setBlock(new BlockPos(x, y, 14), Blocks.AIR);
+            }
+        });
+    }
+
+    /** Oleg at (16, 4) says that the crystal is out of reach; {@code open} makes a way, the player goes off along it to {@code to}, he comes after her and shoots the crystal. */
+    private static void shootsOnceOffThePlace(GameTestHelper h, EndCrystal crystal, int y, Vec3 to, Runnable open) {
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        Vec3 start = h.absoluteVec(new Vec3(16.5, y, 4.5)), beside = h.absoluteVec(new Vec3(13.5, y, 4.5)), off = h.absoluteVec(to);
+        companion.moveTo(start.x, start.y, start.z);
+        owner.teleportTo(beside.x, beside.y, beside.z);
+        boolean[] opened = {false};
+        h.onEachTick(() -> {
+            if (opened[0] || CompanionEndCrystals.said(companion).stream().noneMatch(line -> line.contains("не достать"))) return;
+            opened[0] = true;
+            open.run();
+            owner.teleportTo(off.x, off.y, off.z);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(crystal.isRemoved(), "Not shot; opened " + opened[0] + ", he at " + h.relativePos(companion.blockPosition()) + ", said " + CompanionEndCrystals.said(companion) + ", " + CompanionEndCrystals.state(companion));
+            h.assertTrue(opened[0], "Shot from the shut place: the test proves nothing");
+            h.assertTrue(said(companion, "Один кристалл стрелой не достать — он на тебе.") == 0, "Said " + CompanionEndCrystals.said(companion));
+        });
+    }
+
     /** «Стой» by a crystal no arrow gets to from there: he tries the next one, which he can hit from where he stands, and shoots it. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "crystal_stay_next")
     public static void toldToStayHePassesOverACrystalHeCannotHitForOneHeCan(GameTestHelper h) {
@@ -333,6 +411,102 @@ public final class CompanionEndCrystalTests {
                         + ", at " + h.relativePos(companion.blockPosition()) + ", crystal " + (crystal.isAlive() ? "alive" : "gone")));
     }
 
+    /**
+     * «Убей дракона» said beside the dragon is about this fight, not the long goal of diamonds, food and a way to the End: he drops the work he is
+     * on and the «стой», comes out from under the roof and shoots the crystal. The goal he was on waits for «продолжай».
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_ordered")
+    public static void toldToKillTheDragonInTheFightHeFightsAndTakesNoLongGoal(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1);
+        roof(h);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        companion.setFollowing(false);
+        dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, true);
+        h.runAtTickTime(5, () -> CompanionEvents.executeAction(owner, "pursue_goal", "gear_up", 1));
+        h.runAtTickTime(20, () -> {
+            var answer = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+            var goal = CompanionAgenda.goal(owner.server, owner.getUUID());
+            h.assertTrue(goal.playbook().equals("gear_up") && goal.state() == CompanionAgenda.State.HELD, "The goal now: " + goal.playbook() + " " + goal.state() + ", said " + answer.message());
+            h.assertTrue(answer.message().equals("Бью: сначала кристаллы, потом дракона."), "Said " + answer.message());
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 20 && crystal.isRemoved(), "Not shot; " + CompanionEndCrystals.state(companion) + ", at " + h.relativePos(companion.blockPosition())));
+    }
+
+    /** The order's answer promises only what he has the means for, and a guard is dropped, with a word of it, only for a fight he can join. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100, batch = "crystal_answers")
+    public static void theAnswerToTheOrderPromisesOnlyWhatHeCanDo(GameTestHelper h) {
+        arena(h);
+        onPillar(h, 1);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        ItemStack bow = companion.getItem(0).copy();
+        java.util.function.Consumer<String> answers = expected -> {
+            String said = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1).message();
+            h.assertTrue(said.equals(expected), "Expected «" + expected + "», said «" + said + "»");
+        };
+        answers.accept("Сбиваю кристаллы. Бить дракона нечем: дай меч.");
+        companion.setItem(2, new ItemStack(Items.IRON_SWORD));
+        companion.setProtecting(true);
+        answers.accept("Бью: сначала кристаллы, потом дракона. Охрану пока снял.");
+        h.assertTrue(!companion.isProtecting() && companion.isFollowing(), "Still guarding");
+        companion.setItem(0, ItemStack.EMPTY);
+        companion.setItem(2, ItemStack.EMPTY);
+        companion.setProtecting(true);
+        answers.accept("Дай лук и стрелы: кристаллы сбивать нечем.");
+        h.assertTrue(companion.isProtecting(), "Guard dropped for a fight he cannot join");
+        h.setBlock(new BlockPos(16, TOP + 2, 28), Blocks.IRON_BARS);
+        dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, true);
+        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Бить дракона нечем: дай лук и стрелы.");
+        companion.setItem(0, bow);
+        answers.accept("Кристалл в клетке — его только ты: залезть и разбить. Потом возьмусь за дракона. Охрану пока снял.");
+        h.succeed();
+    }
+
+    /** In the fight its orders are taken at once, with no model to wait for; away from it they are the model's, as is anything more than the order. */
+    @GameTest(template = "empty")
+    public static void theOrdersOfTheFightNeedNoModel(GameTestHelper h) {
+        var previous = CompanionWorkCommands.dragonFight;
+        try {
+            for (boolean fight : new boolean[] {true, false}) {
+                CompanionWorkCommands.dragonFight = () -> fight;
+                for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах", "убей дракона",
+                        "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
+                    String routed = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(java.util.Objects.equals(routed, fight ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
+                }
+                for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
+                    String routed = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(routed == null, "«" + phrase + "» → " + routed);
+                }
+                // Not after the wood he is on: the plans in the queue give way, to the model's order too.
+                h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon"))) == fight, "The model's order, fight " + fight);
+            }
+            h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon") && !CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"),
+                    "The order waits for the plans in the queue, or the diamonds do not");
+        } finally { CompanionWorkCommands.dragonFight = previous; }
+        h.succeed();
+    }
+
+    /** «Сколько кристаллов осталось?», «что ты делаешь?»: the model is told of the fight, the dragon's health and the crystals left, the caged ones apart. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_told")
+    public static void theModelIsToldOfTheFight(GameTestHelper h) {
+        arena(h);
+        onPillar(h, 1);
+        Vec3 at = h.absoluteVec(new Vec3(6.5, GROUND + 1, 26.5));
+        h.getLevel().addFreshEntity(new EndCrystal(h.getLevel(), at.x, at.y, at.z));
+        h.setBlock(new BlockPos(6, GROUND + 3, 26), Blocks.IRON_BARS);
+        EnderDragon dragon = dragon(h);
+        dragon.setHealth(150);
+        CompanionEntity companion = archer(h, 16, 4);
+        // The crystals heal it meanwhile.
+        h.succeedWhen(() -> h.assertTrue(companion.getActivityForAi().matches("сбивает кристаллы из лука;.*; дракон Края: здоровье 1[5-9]\\d/200, летает; кристаллов на колоннах 2, из них в клетках 1;.*"),
+                "Told " + companion.getActivityForAi()));
+    }
+
     /** «Защищай меня»: with no arrow to the crystal from where he stands, he keeps by the player as she walks off, not by the crystal. */
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "crystal_guard")
     public static void guardingThePlayerHeKeepsByHerRatherThanWaitingForACrystal(GameTestHelper h) {
@@ -391,6 +565,28 @@ public final class CompanionEndCrystalTests {
         shootTheWorkedOutFlight(h, crystal);
     }
 
+    /** Twenty blocks away, only pitches between 83 and 84 degrees clear the pillar and come down on the crystal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_flight")
+    public static void theLobBetweenWholeDegreesHitsTheCrystal(GameTestHelper h) {
+        arena(h);
+        shootTheWorkedOutFlight(h, onPillar(h, 4, 27), 6.5);
+    }
+
+    /** The same lob with his own bow, including the bow's spread. Standing still rules out a walk to an easier angle. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "crystal_aim")
+    public static void threeArrowsAreEnoughForAWidePillarTwentyBlocksAway(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 4, 27);
+        dragon(h, GROUND + 30, -20.5);
+        CompanionEntity companion = archer(h, 16, 6);
+        companion.setFollowing(false);
+        h.succeedWhen(() -> {
+            int spent = 16 - count(companion, Items.ARROW);
+            h.assertTrue(crystal.isRemoved(), "The crystal still stands after " + spent + " arrows");
+            h.assertTrue(spent >= 1 && spent <= 3, "Arrows spent: " + spent);
+        });
+    }
+
     /** A wide pillar hides the crystal from below: only an arrow sent high over its edge comes down on it. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "crystal_flight")
     public static void overAWidePillarTheArrowGoesHighAndComesDownOnIt(GameTestHelper h) {
@@ -419,7 +615,11 @@ public final class CompanionEndCrystalTests {
     }
 
     private static void shootTheWorkedOutFlight(GameTestHelper h, EndCrystal crystal) {
-        Vec3 from = h.absoluteVec(new Vec3(16.5, GROUND + 2.5, 4.5));
+        shootTheWorkedOutFlight(h, crystal, 4.5);
+    }
+
+    private static void shootTheWorkedOutFlight(GameTestHelper h, EndCrystal crystal, double z) {
+        Vec3 from = h.absoluteVec(new Vec3(16.5, GROUND + 2.5, z));
         CompanionArrowFlight.Flight flight = CompanionArrowFlight.toward(h.getLevel(), from, crystal.getBoundingBox());
         h.assertTrue(flight != null, "No flight to the crystal");
         Arrow arrow = new Arrow(h.getLevel(), from.x, from.y, from.z, new ItemStack(Items.ARROW), null);

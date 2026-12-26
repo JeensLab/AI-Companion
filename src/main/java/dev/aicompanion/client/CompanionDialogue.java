@@ -20,9 +20,6 @@ public final class CompanionDialogue {
     }
 
     private static final Pattern ID = Pattern.compile("\\b([a-z0-9_.-]+):([a-z0-9/._-]+)");
-    /** «добыл 2 коровы», «Добыл 1 свинью из 3», «3 животных»: the hunt's own count, not the blocks of stone or ore in the same report. */
-    private static final Pattern HUNTED = Pattern.compile("(?iu)добыл (\\d+ (?:" + java.util.Arrays.stream(dev.aicompanion.entity.CompanionGame.Kind.values())
-            .flatMap(kind -> java.util.stream.Stream.of(kind.one, kind.few, kind.many)).collect(java.util.stream.Collectors.joining("|")) + "|животное|животных))(?![а-яё])");
 
     /** «minecraft:crafting_table» becomes «Верстак»: a friend says the name, not the ID (game log 22.10). */
     static String names(String text) {
@@ -162,7 +159,7 @@ public final class CompanionDialogue {
             case "disenchant_item" -> "Ага, сниму чары на точиле.";
             case "compost_items" -> "Ага, займусь компостером.";
             case "fish" -> "Ага, пойду порыбачу.";
-            case "pursue_goal" -> "Дело долгое. Прикину, докуда смогу дойти.";
+            case "pursue_goal" -> "defeat_ender_dragon".equals(actions.getFirst().item()) ? "" : "Дело долгое. Прикину, докуда смогу дойти."; // the fight or the goal: the server's answer comes at once
             default -> "Окей.";
         };
         // The count belongs to the walk wherever the steps start: a remembered place or a placed block is said once, then the route.
@@ -217,7 +214,7 @@ public final class CompanionDialogue {
             case "gather_stone" -> "добыть камень (" + action.count() + " шт.)";
             case "mine_ore" -> {
                 var kind = dev.aicompanion.entity.CompanionOre.Kind.of(action.item());
-                yield "добыть " + (kind == null ? "руду" : kind.word) + " (" + action.count() + " бл. руды)";
+                yield "добыть " + (kind == null ? "руду" : kind.word) + (action.count() == PlannedAction.ALL_CARRIED ? " (всё, что вижу)" : " (" + action.count() + " бл. руды)");
             }
             case "hunt_animals" -> {
                 var game = dev.aicompanion.entity.CompanionGame.Kind.of(action.item());
@@ -248,7 +245,7 @@ public final class CompanionDialogue {
                     : "положить в компостер: " + switch (action.item()) { case "saplings" -> "саженцы"; case "seeds" -> "семена"; case "leaves" -> "листву"; default -> "«" + itemName(action.item()) + "»"; }
                     + (action.count() > 0 ? " (" + action.count() + " шт.)" : ", всё");
             case "verify_item" -> "проверить, что «" + itemName(action.item()) + "» у меня";
-            case "fill_bucket" -> "набрать воды в ведро (" + action.count() + " шт.)";
+            case "fill_bucket" -> action.count() == PlannedAction.ALL_CARRIED ? "набрать воды во все пустые вёдра" : "набрать воды в ведро (" + action.count() + " шт.)";
             case "mine_obsidian" -> "добыть обсидиан (" + action.count() + " шт.)";
             case "gather_block" -> "собрать «" + itemName(action.item()) + "» (" + action.count() + " шт.)";
             case "compost_meal" -> "сделать костную муку в компостере (" + action.count() + " шт.)";
@@ -282,9 +279,9 @@ public final class CompanionDialogue {
             case "give_wood" -> "отдать тебе дерево";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
-                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + "«" + itemName(action.item()) + "»";
+                    : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
-                    + (action.count() == PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
+                    + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
             case "tame_horse" -> "найти и приручить лошадь";
             case "ride_horse" -> "сесть на лошадь и ехать за тобой";
             case "dismount_horse" -> "слезть с лошади";
@@ -321,7 +318,7 @@ public final class CompanionDialogue {
             case "goal_status" -> "проверить сохранённую цель";
             case "autonomy" -> "on".equals(action.item()) ? "заняться полезными делами" : "закончить самостоятельную работу";
             case "stop" -> "остановиться";
-            default -> action.type();
+            default -> dev.aicompanion.entity.CompanionPet.describe(action.type());
         };
     }
 
@@ -333,6 +330,7 @@ public final class CompanionDialogue {
         List<String> parts = new java.util.ArrayList<>();
         List<String> stored = new java.util.ArrayList<>();
         int storeAt = -1;
+        String kinds = CompanionOreReport.allKinds(steps);
         for (PlannedAction step : steps) {
             if ("store_items".equals(step.type()) && step.item().contains(":")) {
                 if (storeAt < 0) { storeAt = parts.size(); parts.add(""); }
@@ -340,15 +338,21 @@ public final class CompanionDialogue {
                 if (!stored.contains(name)) stored.add(name);
                 continue;
             }
-            String said = describe(step);
+            String said = kinds != null && CompanionOreReport.forAll(step) ? kinds : describe(step);
             if (!parts.contains(said)) parts.add(said);
         }
         if (storeAt >= 0) parts.set(storeAt, "сложить в сундук " + String.join(", ", stored));
         return String.join(", ", parts);
     }
 
+    /** «кирку» for a kind of thing, «Каменная кирка» in quotes for one thing. */
+    private static String gift(String item) {
+        String kind = dev.aicompanion.entity.CompanionGiftKind.accusative(item);
+        return kind != null ? kind : "«" + itemName(item) + "»";
+    }
+
     public static String itemName(String id) {
-        if ("food".equals(id)) return "еда";
+        if ("food".equals(id) || "logs".equals(id)) return "food".equals(id) ? "еда" : "дрова";
         // «Всё, что лежит» has no item of its own in the registry: its name is the word, not the raw id.
         if (dev.aicompanion.entity.CompanionPickUp.ANY_ITEM.equals(id)) return "вещи";
         if (dev.aicompanion.entity.CompanionPickUp.EMPTY_BUCKET.equals(id)) return "пустое ведро";
@@ -371,7 +375,7 @@ public final class CompanionDialogue {
     }
 
     public static String summarize(List<PlannedAction> actions, String report) {
-        String spoken = summarizeReport(actions, report);
+        String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
         return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
     }
@@ -385,7 +389,7 @@ public final class CompanionDialogue {
                 : " В игре нажми " + catalogueKey + " и выбери другой вариант в каталоге «Постройки».");
     }
 
-    private static String summarizeReport(List<PlannedAction> actions, String report) {
+    static String summarizeReport(List<PlannedAction> actions, String report) {
         if (report != null && actions.size() == 1 && (CompanionSampleOrder.ACTION.equals(actions.getFirst().type())
                 || CompanionFoundationOrder.ACTION.equals(actions.getFirst().type()))) {
             String prefix = "План остановлен: ";
@@ -487,7 +491,7 @@ public final class CompanionDialogue {
     /** The craft's own refusal inside a chain, with the item it lacked named: «Не могу сделать «Факел»: не хватает «Уголь».» */
     private static final Pattern CRAFT_LACK = Pattern.compile("^Не могу сделать «[^»]+»: (?:для него нужен верстак, а )?не хватает «[^»]+»\\.");
     /** The general lines that say nothing more than the lack itself does. */
-    private static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
+    static final List<String> GENERAL = List.of("На всё пока не хватает материалов.", "Пока не хватает материалов, чтобы закончить.", "С этим пока не справился.");
 
     /** The count the leaf order asked for; 0 when it asked for everything carried. A long order is carried in steps of a stack, its last step the whole count. */
     private static int requestedLeaves(List<PlannedAction> actions) {
@@ -586,7 +590,7 @@ public final class CompanionDialogue {
         return action.type().startsWith("goal_") || "pursue_goal".equals(action.type());
     }
 
-    private static String summarizeSteps(List<PlannedAction> actions, String report) {
+    static String summarizeSteps(List<PlannedAction> actions, String report) {
         if (report.isBlank()) return "";
         if (actions.stream().anyMatch(CompanionDialogue::isGoalAction)) return report.replace("План остановлен: ", "");
         // «Подбери» says its own facts: what was taken, or what really lies around instead (the honest answer). A plan
@@ -621,6 +625,14 @@ public final class CompanionDialogue {
             String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
             if (receipt.startsWith("Переплавил ")) return speakable(receipt);
         }
+        // «Всё» cut short part way: how much is smelt and how much is left, with the server's own reason beside it. With nothing
+        // smelt there is no count, and the reason is said below.
+        var tally = Pattern.compile("Переплавил всего \\d+ из \\d+[^.]*\\.(?: \\d+ ушло на растопку\\.)?").matcher(lastLine);
+        if (tally.find()) {
+            String receipt = dev.aicompanion.CompanionFailureMessages.primary(lastLine);
+            // The smelt's own report starts with the count and goes on with why; any other starts with why.
+            return speakable(receipt.startsWith("Переплавил всего ") ? receipt : receipt.split("(?<=[.!?]) ", 2)[0] + " " + tally.group());
+        }
         // Sorting words its own refusals («Рядом с тобой сундуков не вижу.», «…Что не разложил — у меня в сумке.»): they are said as they are; the raw line of another step of the plan is not.
         if (sorting && last.contains("План остановлен:")) {
             String own = last.substring(last.indexOf("План остановлен:") + "План остановлен:".length()).strip();
@@ -635,12 +647,16 @@ public final class CompanionDialogue {
                 String why = reason.isEmpty() || reason.startsWith("Не знаю, ") ? "" : summarizeSteps(actions, "План остановлен: " + reason);
                 return GENERAL.contains(why) || CRAFT_LACK.matcher(why).find() ? lack.group() : (lack.group() + " " + why).strip();
             }
+            // «Погоди, доделаю …» names the work that turned the order away: the lines below would say «не нашёл камня» while he digs it.
+            if (failure.startsWith("Погоди, ")) return speakable(failure);
+            // A hand-over with nothing to give is said as it is: «нет дерева» below reads as a felling that found no tree.
+            if (!actions.isEmpty() && "give_items".equals(actions.getLast().type()) && (failure.startsWith("У меня нет ") || failure.startsWith("Лишнего "))) return speakable(failure);
             // A withdrawal says why the items stayed where they were. A zero in the work receipt is not a spoken confirmation.
             if (actions.size() == 1 && "take_items".equals(actions.getFirst().type()))
                 return speakable(failure.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", ""));
             if (failure.startsWith("Ты разбираешь дом,")) return cleanReply(failure);
             // Keep the building, progress, shopping list and resume instruction together, even over the short speech limit.
-            if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома")))
+            if (building && (failure.startsWith("Построил всё, что смог: ") || failure.startsWith("Не могу подойти к оставшимся блокам дома") || failure.startsWith("Простой дом 5×5 у нас уже стоит")))
                 return cleanReply(failure);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
@@ -652,7 +668,9 @@ public final class CompanionDialogue {
             if (actions.stream().anyMatch(action -> "build_pen".equals(action.type()) || "breed_animals".equals(action.type()) || "scout_traders".equals(action.type()) || "trade_items".equals(action.type()))) return speakable(failure);
             // A field sown in part says its count first: the materials and wood lines below would take its reason for the whole answer.
             if (failure.startsWith("Посадил ") && actions.stream().anyMatch(action -> "farm_crops".equals(action.type()))) return speakable(failure);
-            String partial = partialGather(actions, failure);
+            // «Всю руду» names no kind: the last one that gave nothing is not the whole answer.
+            if (CompanionOreReport.toldByKind(actions, report) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
+            String partial = partialGather(actions, report, failure);
             if (partial != null) return partial;
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
             if (failure.contains("сумке нет места") || failure.contains("сумка заполнена")) return "Бля, сумка забита. Нужно освободить место.";
@@ -666,7 +684,7 @@ public final class CompanionDialogue {
             // A craft inside a chain that names what it lacked says so; a bare «не хватает материалов» stays the general line.
             if (CRAFT_LACK.matcher(failure).find()) return speakable(failure);
             if (failure.contains("недостаточно") || failure.contains("не хватает") || failure.contains("Не хватает")) return "На всё пока не хватает материалов.";
-            if (failure.contains("дерев") || failure.contains("брёвен")) return "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
+            if (failure.contains("дерев") || failure.contains("брёвен")) return CompanionStepReport.woodCutShort(actions, report) + "Доступного дерева больше не нашёл. Давай поищем в другом месте.";
             // The farm's own words carry what is missing and why: no water, no seeds, no ripe crops.
             if (actions.stream().anyMatch(action -> "farm_crops".equals(action.type()) || "harvest_crops".equals(action.type()) || "use_bone_meal".equals(action.type()))) return speakable(failure);
             // The engine's own words for a reason that has no kind, if short, as in failedParts (game 29.10: «Не нашёл ровную свободную
@@ -678,9 +696,12 @@ public final class CompanionDialogue {
                     && own.length() <= 100 && !raw.matches("(?s).*[A-Za-z].*")) return Character.toUpperCase(own.charAt(0)) + own.substring(1);
             return dev.aicompanion.CompanionFailureMessages.explain(actions.isEmpty() ? "" : actions.getFirst().type(), failure);
         }
+        if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5: чего не хватало, вернул на место.";
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
                 || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
+        String refused = CompanionStepReport.refusedCrafts(actions, report, CompanionDialogue::summarizeSteps);
+        if (refused != null) return refused;
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
         if (!crafted.isEmpty() && actions.stream().anyMatch(action -> "give_items".equals(action.type()) || "give_wood".equals(action.type())))
             return actions.stream().anyMatch(action -> "equip_item".equals(action.type())) ? "Готово: сделал, своё надел, твоё отдал." : "Готово, сделал и отдал тебе.";
@@ -698,33 +719,30 @@ public final class CompanionDialogue {
         }
         // «Портал готов» or «Рядом уже есть портал», as the server says it.
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
-        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()))) return speakable(last);
+        if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()) || "give_items".equals(action.type()) && action.count() < 0)) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
-            var got = HUNTED.matcher(report);
+            String got = CompanionStepReport.hunted(report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
-            return (got.find() ? "Готово, добыл " + got.group(1) : "С охотой закончил") + (cooked ? " и пожарил мясо." : ".");
+            return (got.isEmpty() ? "С охотой закончил" : "Готово, добыл " + got) + (cooked ? " и пожарил мясо." : ".");
         }
-        if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) return "Готово, переплавил и забрал из печи.";
-        var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
-        if (ore.isPresent()) {
-            // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.
-            int blocks = Pattern.compile("Добыл (\\d+) блок").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();
-            var kind = dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item());
-            String what = kind == null ? "руды" : kind.genitive;
-            String still = report.contains("Наверх пока не выбрался") ? " Я пока внизу, в своём ходе." : "";
-            if (blocks <= 0) return report.contains("» у меня: ") ? speakable(last) : "С рудой закончил." + still;
-            return (blocks == 1 ? "Готово, накопал " + what + " — один блок руды." : "Готово, накопал " + what + ": " + blocks(blocks) + " руды.") + still;
+        if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
+            // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
+            // So is a thing of his «всё» he had none of, the others smelted.
+            var said = Pattern.compile("\\d+ ушло на растопку\\.|У меня нет (?:«[^»]*» для печи|сырого мяса, жарить нечего)\\.").matcher(report);
+            return "Готово, переплавил и забрал из печи." + said.results().map(found -> " " + found.group()).distinct().collect(java.util.stream.Collectors.joining());
         }
+        // Game log 22.10: «+1 «Рудное железо»» after every order sounded like a machine. A friend says what he dug.
+        if (actions.stream().anyMatch(action -> "mine_ore".equals(action.type()))) return CompanionOreReport.ofAll(report);
         if (actions.stream().anyMatch(action -> "gather_wood".equals(action.type()))) {
-            var count = Pattern.compile("(?iu)срубил (\\d+)").matcher(report);
-            return count.find() ? "Набрал " + count.group(1) + " брёвен. Возвращаюсь." : "С деревом закончил, возвращаюсь.";
+            int logs = CompanionStepReport.felled(report);
+            return logs > 0 ? "Набрал " + CompanionStepReport.logs(logs) + ". Возвращаюсь." : "С деревом закончил, возвращаюсь.";
         }
         if (actions.stream().anyMatch(action -> "gather_dirt".equals(action.type()))) return "Землю накопал, возвращаюсь.";
         if (actions.stream().anyMatch(action -> "gather_loose".equals(action.type()))) {
-            // The order is met only when that many of the item are in the bag, so the ordered counts are what he dug.
-            String dug = actions.stream().filter(action -> "gather_loose".equals(action.type()))
-                    .map(action -> looseGenitive(action) + ": " + action.count()).collect(java.util.stream.Collectors.joining(", "));
-            return "Готово, накопал " + dug + ". Возвращаюсь.";
+            // The order is met only when that many of the item are in the bag, so the ordered counts are what he dug; a large one is several steps.
+            var dug = new java.util.LinkedHashMap<String, Integer>();
+            for (var action : actions) if ("gather_loose".equals(action.type())) dug.merge(looseGenitive(action), action.count(), Integer::sum);
+            return "Готово, накопал " + dug.entrySet().stream().map(of -> of.getKey() + ": " + of.getValue()).collect(java.util.stream.Collectors.joining(", ")) + ". Возвращаюсь.";
         }
         if (actions.stream().anyMatch(action -> "gather_stone".equals(action.type()))) {
             int stone = Pattern.compile("Добыл (\\d+) блоков камня").matcher(report).results().mapToInt(match -> Integer.parseInt(match.group(1))).sum();
@@ -757,13 +775,14 @@ public final class CompanionDialogue {
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";
     }
 
-    private static String partialGather(List<PlannedAction> actions, String last) {
-        var hunt = HUNTED.matcher(last);
-        boolean hunted = hunt.find();
-        if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type())) && (hunted || last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED))) {
-            String why = last.contains("детёныш") ? "остальные — детёныши"
+    private static String partialGather(List<PlannedAction> actions, String report, String failure) {
+        String last = CompanionStepReport.whole(actions, report, failure);
+        if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))
+                && (last.contains(dev.aicompanion.entity.CompanionWork.NOTHING_HUNTED) || !CompanionStepReport.hunted(last).isEmpty())) {
+            String got = CompanionStepReport.hunted(report);
+            String why = last.contains(dev.aicompanion.entity.CompanionGame.PENNED) ? "остальные в загоне. Открой калитку, если их можно брать" : last.contains("детёныш") ? "остальные — детёныши"
                     : last.contains("чьи-то") ? "остальные чьи-то, с именем или на поводке" : last.contains("не нашёл пути") ? "до остальных не добраться" : "больше рядом не нашёл";
-            return hunted ? "Добыл только " + hunt.group(1) + " — " + why + "." : "Никого не добыл — " + why + ".";
+            return got.isEmpty() ? "Никого не добыл — " + why + "." : "Добыл только " + got + " — " + why + ".";
         }
         // Broken but not picked up (CompanionOreMining.finishOre): never «накопал».
         if (last.contains("Выпавшее не достал")) return "Руду сломал, но выпавшее не достал.";
@@ -782,9 +801,10 @@ public final class CompanionDialogue {
                     ? "Не добыл " + looseGenitive(loose.get()) + " — не нашёл открытого безопасного участка рядом."
                     : "Накопал только " + found.group(1) + " из " + found.group(2) + " " + looseGenitive(loose.get()) + " — больше безопасного участка рядом не нашёл.";
         }
-        var counts = Pattern.compile("Добыл (\\d+) из (\\d+)").matcher(last);
+        // An order for all has no «из»: it fails short of the whole only with nothing mined.
+        var counts = Pattern.compile("Добыл (?:(\\d+) из (\\d+)|0 (?=блоков «))").matcher(last);
         if (!counts.find()) return null;
-        String got = counts.group(1), wanted = counts.group(2).replaceAll("\\D+$", "");
+        String got = counts.group(1) == null ? "0" : counts.group(1), wanted = counts.group(2);
         var ore = actions.stream().filter(action -> "mine_ore".equals(action.type())).findFirst();
         // obtain_item expands on the server. The original request may only mention armour, while its failed step mined ore.
         if (last.contains("руд")) {
@@ -793,17 +813,10 @@ public final class CompanionDialogue {
                     .filter(value -> last.contains("«" + value.oreName + "»")).findFirst()
                     .orElse(ore.isPresent() ? dev.aicompanion.entity.CompanionOre.Kind.of(ore.get().item()) : null);
             String what = kind == null ? "руды" : kind.genitive;
-            boolean spring = last.toLowerCase(java.util.Locale.ROOT).contains("родник") && !dev.aicompanion.CompanionFailureMessages.mentionsLava(last);
-            String why = spring ? "у остальной рядом родник, а заткнуть нечем"
-                    : last.contains("заткнуть нечем") ? "у остальной лава рядом, а заткнуть её нечем — нужен булыжник или земля"
-                    : last.contains("лавопад") ? "у остальной рядом лавопад, пробкой его не остановить"
-                    : last.contains("над лавой") ? "остальная руда над лавой, добыча бы сгорела"
-                    : last.contains("рядом лава") ? "остальная у лавы, туда не полез"
-                    // Which ore (stream 29.11, #268): «до остальной» named none.
-                    : last.contains("безопасного хода") ? "до остальной " + (kind == null ? "" : "руды («" + kind.oreName + "») ") + "не докопаться безопасно"
-                    : "больше " + what + " рядом не нашёл";
-            if (!got.equals("0")) return "Накопал только " + got + " из " + wanted + " — " + why + ".";
-            return why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + (spring ? "рядом родник, а заткнуть нечем" : why) + ".";
+            String why = CompanionOreReport.why(last, kind), other = CompanionStepReport.otherOre(actions, report, kind);
+            if (!got.equals("0")) return (other.isEmpty() ? "Накопал только " : other + ", а " + what + " только ") + got + " из " + wanted + " — " + why + ".";
+            // Nothing got: «у остальной» of a spring would speak of an «остальное» there is none of.
+            return (other.isEmpty() ? "" : other + ". ") + (why.startsWith("больше") ? "Не нашёл " + what + " поблизости." : "Руду нашёл, но " + why.replace("у остальной рядом родник, а", "рядом родник, а") + ".");
         }
         if (actions.stream().anyMatch(action -> "gather_stone".equals(action.type())) && last.contains("камн"))
             return got.equals("0") ? "Камня не добыл — не нашёл, как безопасно к нему подобраться." : "Накопал только " + got + " из " + wanted + " камня — больше безопасного камня рядом не нашёл.";
@@ -817,13 +830,13 @@ public final class CompanionDialogue {
         return ground == null ? "сыпучие блоки" : ground.accusative();
     }
 
-    private static String looseGenitive(PlannedAction action) {
+    static String looseGenitive(PlannedAction action) {
         if (CompanionPlanCodec.FLINT.equals(action.item())) return "кремня";
         var ground = dev.aicompanion.entity.CompanionGround.of(action.item());
         return ground == null ? "сыпучих блоков" : ground.genitive();
     }
 
-    private static String blocks(int count) {
+    static String blocks(int count) {
         int last = count % 10, tens = count % 100;
         return count + (last == 1 && tens != 11 ? " блок" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? " блока" : " блоков");
     }

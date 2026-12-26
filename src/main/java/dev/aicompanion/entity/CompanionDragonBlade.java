@@ -124,6 +124,8 @@ public final class CompanionDragonBlade {
     /** The player's switch «Бить Дракона Края мечом» (not saved). Off, he does not go to the sitting dragon: the ring keeps him out. */
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.blade.on = on; }
 
+    boolean on() { return on; }
+
     /** A new fight: told about again from the start. */
     void newFight() { told = leaving = engaged = yielded = false; coolUntil = 0; stand = wayFor = null; reach = null; lookedAt = -LOOK_EVERY; }
 
@@ -155,6 +157,7 @@ public final class CompanionDragonBlade {
     }
 
     boolean leaving() { return leaving; }
+    boolean engaged() { return engaged; }
 
     private double awayFrom() { return Math.hypot(c.getX() - dragon.getX(), c.getZ() - dragon.getZ()); }
 

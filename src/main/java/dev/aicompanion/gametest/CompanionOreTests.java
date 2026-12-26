@@ -547,6 +547,8 @@ public final class CompanionOreTests {
         companion.setFollowing(false);
         Vec3 stand = h.absoluteVec(new Vec3(2.5, 1, 16.5));
         companion.teleportTo(stand.x, stand.y, stand.z);
+        // The player beside him: he would look once more from the player's place.
+        h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()).teleportTo(stand.x, stand.y, stand.z);
         BlockPos ore = new BlockPos(22, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
         refused(h, companion, ore, ore);
     }

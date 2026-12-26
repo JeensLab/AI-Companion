@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionFacts;
+import dev.aicompanion.entity.CompanionMilestones;
 import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.BeforeBatch;
@@ -18,6 +19,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
 
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.CENTER;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.GROUND;
@@ -166,6 +169,35 @@ public final class CompanionMineNightTests {
         c.setItem(4, new ItemStack(Items.TORCH, 8));
         h.assertTrue(mine.nightKit(CompanionFacts.of(c)), "Three made stone pickaxes with torches are held back for sticks");
         h.succeed();
+    }
+
+    /**
+     * Whatever he eats when hurt feeds the mine too: with apples, carrots, pies or melon in the bag he neither hunts first nor stands without food. A golden
+     * apple is no ration, a few apples are not enough, and raw meat is cooked first as before.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 200)
+    public static void applesCarrotsAndPiesFeedTheMineLikeBread(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
+        for (Item food : List.of(Items.APPLE, Items.CARROT, Items.PUMPKIN_PIE, Items.MELON_SLICE)) mineFood(h, c, true, "", new ItemStack(food, 32));
+        mineFood(h, c, true, "", new ItemStack(Items.BREAD, 2), new ItemStack(Items.APPLE, 3));
+        mineFood(h, c, false, "hunt_animals", new ItemStack(Items.APPLE, 2));
+        mineFood(h, c, false, "hunt_animals", new ItemStack(Items.GOLDEN_APPLE, 8), new ItemStack(Items.ENCHANTED_GOLDEN_APPLE, 8));
+        mineFood(h, c, false, "hunt_animals", new ItemStack(Items.ROTTEN_FLESH, 32), new ItemStack(Items.SUSPICIOUS_STEW));
+        mineFood(h, c, false, "smelt_items", new ItemStack(Items.BEEF, 8));
+        h.succeed();
+    }
+
+    /** {@code first}: the step his food begins with, empty when he has enough of it. */
+    private static void mineFood(GameTestHelper h, CompanionEntity c, boolean enough, String first, ItemStack... food) {
+        var all = CompanionPlaybooks.of("find_diamonds", 1).milestones();
+        var mine = all.getLast();
+        c.clearContent();
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        for (int i = 0; i < food.length; i++) c.setItem(2 + i, food[i]);
+        var facts = CompanionFacts.of(c);
+        String steps = mine.method(facts, false, all).stream().map(CompanionMilestones.Step::type).filter(type -> type.equals("hunt_animals") || type.equals("smelt_items")).findFirst().orElse("");
+        h.assertTrue(mine.kitMinimum(facts) == enough && mine.foodShort(facts) != enough && steps.equals(first),
+                "Food for the mine from " + List.of(food) + ": kit " + mine.kitMinimum(facts) + ", short " + mine.foodShort(facts) + ", first food step '" + steps + "'");
     }
 
     /**

@@ -1,15 +1,19 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
@@ -19,12 +23,15 @@ import java.util.function.Predicate;
  */
 public final class CompanionFacts {
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    private static final Set<Item> NO_RATION = Set.of(Items.COD, Items.SALMON, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE);
     /**
      * How far from where he stands iron counts as near, for what is optional: further than this and the goal goes on without it. At most half of
      * his search range, so that the wood for the same shield, fetched first, can take him off and the ore is still inside the range;
      * the ore search itself does not see farther than {@link CompanionOre#SIGHT}.
      */
     private static final int IRON_IN_SIGHT_RADIUS = CompanionOre.SIGHT, OWN_WAY_SQR = 16;
+    /** The player this near has his bag counted with his own. */
+    private static final int BESIDE = 32;
     private final Map<Item, Integer> carried;
     private final Map<EquipmentSlot, Item> worn;
     private final boolean dragonDead;
@@ -52,7 +59,8 @@ public final class CompanionFacts {
         for (EquipmentSlot slot : ARMOR) if (usable(c.getItemBySlot(slot))) worn.put(slot, c.getItemBySlot(slot).getItem());
         if (usable(c.getOffhandItem())) worn.put(EquipmentSlot.OFFHAND, c.getOffhandItem().getItem());
         var end = c.getServer() == null ? null : c.getServer().getLevel(Level.END);
-        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().hasPreviouslyKilledDragon();
+        // Dead now, not once: a dragon summoned again is alive, though one was killed before it.
+        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
         // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
         boolean belowMine = c.level().dimension() == Level.OVERWORLD && c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above())
                 && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried());
@@ -83,8 +91,36 @@ public final class CompanionFacts {
     /** How many of the item he carries in the bag and in his hands; armour he wears is not counted here. */
     public int carried(Item item) { return carried.getOrDefault(item, 0); }
 
+    /** In his bag and the bag of the player beside him: what the two of them have for the road together. */
+    int ours(Item item) {
+        var player = c.getOwnerPlayer();
+        return carried(item) + (beside(player, c) ? player.getInventory().countItem(item) : 0);
+    }
+
+    static boolean beside(Player player, CompanionEntity c) { return player != null && player.isAlive() && player.level() == c.level() && player.distanceToSqr(c) <= BESIDE * BESIDE; }
+
+    /** One that drops the item is about him now ({@link CompanionMobDrops}). */
+    boolean prey(Item item) { return c.level() instanceof ServerLevel level && CompanionMobDrops.near(c, level, item); }
+
+    /** In the world where the gear, the food and the portal are made. */
+    boolean home() { return c.level().dimension() == Level.OVERWORLD; }
+
     public int carried(Predicate<Item> kind) {
         return carried.entrySet().stream().filter(entry -> kind.test(entry.getKey())).mapToInt(Map.Entry::getValue).sum();
+    }
+
+    /**
+     * The food he has for the mine, in points of hunger: whatever he eats when hurt ({@link CompanionEating#safeFood}) but raw meat and fish, which are
+     * cooked first, and golden apples, which are no ration.
+     */
+    public int foodPoints() {
+        int points = 0;
+        for (var entry : carried.entrySet()) {
+            ItemStack food = new ItemStack(entry.getKey());
+            if (CompanionEating.safeFood(food) && !CompanionMilestones.RAW_MEAT.contains(entry.getKey()) && !NO_RATION.contains(entry.getKey()))
+                points += entry.getValue() * food.get(DataComponents.FOOD).nutrition();
+        }
+        return points;
     }
 
     /** He stands down in his mine, say after a reload: what is made on the surface waits for the next time he is up. */

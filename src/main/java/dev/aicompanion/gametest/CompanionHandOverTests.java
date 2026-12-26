@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -59,6 +60,16 @@ public final class CompanionHandOverTests {
         h.succeed();
     }
 
+    /** «Сруби дерево и сделай верстак» with logs in the bag: the cutting was dropped as unasked work, the tree stayed and nobody said so. */
+    @GameTest(template = "empty")
+    public static void theTreeAskedForBesideACraftIsStillCut(GameTestHelper h) {
+        var model = List.of(new PlannedAction("gather_wood", 0, 8), craft("minecraft:crafting_table"));
+        for (String cut : List.of("Сруби дерево", "Поруби деревья", "Набери дерева", "Спили дерево", "Наколи дров", "Надо срубить дерево"))
+            h.assertTrue(CompanionPlanRequirements.apply(cut + " и сделай верстак", new CompanionReply("Ок", model)).actions().equals(model), "Asked cutting removed: " + cut);
+        h.assertTrue(CompanionPlanRequirements.apply("Сделай верстак", new CompanionReply("Ок", model)).actions().equals(model.subList(1, 2)), "Unasked cutting kept");
+        h.succeed();
+    }
+
     /** Handing over is a real toss to the player's feet; Oleg never picks the gift back up. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void handOverIsATossNotATeleport(GameTestHelper h) {
@@ -85,6 +96,82 @@ public final class CompanionHandOverTests {
             h.assertTrue(onGround || owner.getInventory().contains(new ItemStack(Items.STONE_PICKAXE)), "Gift neither on the ground near the player nor picked up");
         });
     }
+
+    /**
+     * «Дай два алмаза» with one in the bag (issue 479): the one is thrown, and the player hears that there are no more. Said once and with no
+     * number: «дай алмазы» and «дай еды» are planned as 64, which is not the player's. Nothing is added when all asked for are thrown (a renamed
+     * diamond is a stack of its own), for «всё», and where the line about his bow has said what arrows are left.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aShortHandOverSaysItIsShort(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 10, 1, 10);
+        var player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(companion.getX() + 2, companion.getY(), companion.getZ() + 2);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        ItemStack renamed = new ItemStack(Items.DIAMOND);
+        renamed.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Мой"));
+        // The first four are short.
+        var bags = List.of(List.of(new ItemStack(Items.DIAMOND)), List.of(new ItemStack(Items.DIAMOND, 3)), List.of(new ItemStack(Items.BREAD, 3)),
+                List.of(new ItemStack(Items.OAK_LOG), new ItemStack(Items.BIRCH_LOG, 2)),
+                List.of(new ItemStack(Items.DIAMOND), renamed), List.of(new ItemStack(Items.BREAD, 3)), List.of(new ItemStack(Items.BOW), new ItemStack(Items.ARROW, 2)));
+        var orders = List.of(give(2, "minecraft:diamond"), give(64, "minecraft:diamond"), give(64, "food"), give(10, "logs"),
+                give(2, "minecraft:diamond"), give(PlannedAction.ALL_CARRIED, "minecraft:bread"), give(5, "minecraft:arrow"));
+        var told = new java.util.ArrayList<String>();
+        int[] given = {0};
+        h.onEachTick(() -> {
+            if (companion.isWorking() || told.size() == orders.size()) return;
+            if (given[0] > told.size()) {
+                h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
+                told.add(CompanionDialogue.summarize(List.of(orders.get(told.size())), companion.getLastTaskResult()));
+                if (told.size() == orders.size()) return;
+            }
+            int next = given[0]++;
+            for (int slot = 0; slot < bags.get(next).size(); slot++) companion.setItem(slot, bags.get(next).get(slot).copy());
+            var order = orders.get(next);
+            h.assertTrue(CompanionEvents.executeAction(player, order.type(), order.item(), order.count()).success(), "Hand-over not accepted");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(told.size() == orders.size(), "Still giving: " + told);
+            int diamonds = player.getInventory().countItem(Items.DIAMOND) + h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6),
+                    e -> e.getItem().is(Items.DIAMOND)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(diamonds == 6 && count(companion, Items.DIAMOND) == 0, diamonds + " of 6 diamonds thrown, in the bag " + count(companion, Items.DIAMOND));
+            for (int i = 0; i < orders.size(); i++) {
+                int said = told.get(i).split("Больше в сумке нет\\.", -1).length - 1;
+                h.assertTrue(said == (i < 4 ? 1 : 0) && !told.get(i).contains(" из "), "Hand-over " + i + " says it " + said + " times: " + told);
+            }
+        });
+    }
+
+    /** The player dies while the thing is being brought: nothing is thrown to the body, and it is handed over once the player is alive again. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void nothingIsThrownToADeadPlayer(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 10, 1, 10);
+        var player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(companion.getX() + 2, companion.getY(), companion.getZ() + 2);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        companion.setItem(0, new ItemStack(Items.DIAMOND, 2));
+        h.assertTrue(CompanionEvents.executeAction(player, "give_items", "minecraft:diamond", 2).success(), "Hand-over not accepted");
+        player.setHealth(0);
+        h.onEachTick(() -> {
+            if (h.getTick() > 100) return;
+            h.assertTrue(count(companion, Items.DIAMOND) == 2 && companion.isWorking(), "Thrown or given up with the player dead, in the bag " + count(companion, Items.DIAMOND) + ": " + companion.getLastTaskResult());
+            if (h.getTick() == 100) player.setHealth(player.getMaxHealth());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 100 && !companion.isWorking() && companion.didLastTaskSucceed(), "Not handed over yet: " + companion.getLastTaskResult());
+            int thrown = player.getInventory().countItem(Items.DIAMOND) + h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(6),
+                    e -> e.getItem().is(Items.DIAMOND)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+            h.assertTrue(thrown == 2 && count(companion, Items.DIAMOND) == 0, thrown + " of 2 diamonds thrown, in the bag " + count(companion, Items.DIAMOND));
+        });
+    }
+
+    private static PlannedAction give(int count, String item) { return new PlannedAction("give_items", 0, count, item); }
 
     /**
      * Game 27.10: two helmets made in a mine, the player 54 blocks off on the surface; the single direct path found no way and the

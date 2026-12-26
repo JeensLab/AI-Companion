@@ -316,11 +316,16 @@ public final class CompanionOre {
                 for (int y = Math.max(minY, bottom); y <= Math.min(maxY, bottom + 15); y++) for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
                     if (!kind.is(section.getBlockState(x, y & 15, z))) continue;
                     BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
-                    long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-                    if (dx * dx + dz * dz <= (long) radius * radius && eye.distanceToSqr(pos.getCenter()) <= (SIGHT + 1) * (SIGHT + 1)) unchecked.add(pos);
+                    if (covers(pos) && eye.distanceToSqr(pos.getCenter()) <= (SIGHT + 1) * (SIGHT + 1)) unchecked.add(pos);
                 }
             }
             return pending.isEmpty();
+        }
+
+        /** Within the radius of the look from its origin, and no deeper than it looks. */
+        boolean covers(BlockPos pos) {
+            long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
+            return pos.getY() >= minY && dx * dx + dz * dz <= (long) radius * radius;
         }
 
         /** One step of the search; true when it is done. */

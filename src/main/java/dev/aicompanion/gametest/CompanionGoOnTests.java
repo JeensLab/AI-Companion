@@ -8,11 +8,15 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionGoOn;
 import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -25,6 +29,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static dev.aicompanion.gametest.CompanionMultitaskSupport.*;
 
@@ -82,62 +88,138 @@ public final class CompanionGoOnTests {
     }
 
     /**
-     * The dragon goal with all up to its portal supplied stops at what he cannot do yet. Going on would block it again at once, so the word
-     * leaves the order he does now, the goal blocked or put aside. With the portal out the goal has a step to take and gets the word.
+     * The dragon goal with all up to its portal supplied waits for the player at the trip: it does not stand still, so the word said over an
+     * order he does now leaves the order. Put on hold by «стой» it has no step of its own to take, so the word takes the dig up; with the
+     * portal out it has one and gets the word.
      */
-    @GameTest(template = "tall_tree", batch = "go_on_stuck", timeoutTicks = 300)
+    @GameTest(template = "tall_tree", batch = "go_on_stuck", timeoutTicks = 600)
     public static void goOnLeavesTheOrderForAGoalThatCannotGoOn(GameTestHelper h) {
         CompanionEntity companion = miner(h);
         var player = owner(h, companion);
         pursueDragonToThePortal(h, companion);
-        String[] why = {null};
+        int[] stage = {0};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            if (stage[0] == 2 || goal.state() != CompanionAgenda.State.TOGETHER) return;
+            // Idle, the word goes its usual way: the goal is taken up, looks again and waits once more.
+            if (stage[0] == 0) {
+                h.assertTrue(CompanionGoOn.answer(player, false) == null, "Idle, the word was not passed on to the goal");
+                h.assertTrue(CompanionAgenda.resume(player, companion).success() && goal.state() == CompanionAgenda.State.ACTIVE, "The goal was not taken up");
+                stage[0] = 1;
+                return;
+            }
+            stage[0] = 2;
+            var order = CompanionEvents.executeAction(player, "mine_ore", "coal", ORES);
+            h.assertTrue(order.success() && companion.hasActiveWorkOrder() && goal.state() == CompanionAgenda.State.TOGETHER, "He does not work beside the wait: " + order.message() + ", goal " + goal.state());
+            long work = companion.activeWorkId();
+            assertLeft(h, player, "a goal that waits together");
+            CompanionPortalBuildTests.putOut(h);
+            assertLeft(h, player, "a waiting goal whose portal went out");
+            CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+            h.assertTrue(companion.activeWorkId() == work && companion.hasActiveWorkOrder(), "The word touched his work");
+            // A meal eaten, blocks laid and an arrow shot on the way: none of it is a step on.
+            companion.setItem(1, new ItemStack(Items.COOKED_BEEF, 15));
+            companion.setItem(2, new ItemStack(Items.COBBLESTONE, 60));
+            companion.setItem(8, new ItemStack(Items.ARROW, 63));
+            // «Стой» puts the dig aside and holds the goal: the word takes up the dig, not the goal.
+            CompanionEvents.executeAction(player, "wait", "", 1);
+            h.assertTrue(companion.activeWorkId() == 0 && goal.state() == CompanionAgenda.State.HELD, "«Стой»: goal " + goal.state());
+            var resumed = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(resumed.success() && companion.hasActiveWorkOrder() && goal.state() == CompanionAgenda.State.HELD,
+                    "The dig put aside is not taken up: " + resumed.message() + ", goal " + goal.state());
+            work = companion.activeWorkId();
+            CompanionPortalBuildTests.putOut(h);
+            String answer = CompanionGoOn.answer(player, true);
+            h.assertTrue(answer == null, "A held goal with a step to take was not offered the word: " + answer);
+            CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+            h.assertTrue(CompanionEvents.executeAction(player, "goal_defer", "", 1).success(), "The goal was not put aside");
+            assertLeft(h, player, "a goal put aside that cannot go on");
+            h.assertTrue(companion.activeWorkId() == work && companion.hasActiveWorkOrder(), "The word touched his work");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stage[0] == 2, "Stopped at stage " + stage[0] + ": " + companion.getLastTaskResult());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** A goal blocked at a step he does not make alone (too many deaths on the road) would stop again at once: the order and the dig go first. */
+    @GameTest(template = "tall_tree", batch = "go_on_blocked", timeoutTicks = 400)
+    public static void goOnLeavesTheOrderForABlockedGoal(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        pursueDragonToThePortal(h, companion);
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0] || CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID()).state() != CompanionAgenda.State.TOGETHER) return;
+            done[0] = true;
+            block(h, player);
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "Not blocked: " + goal.state());
+            digAndStop(h, companion);
+            var resumed = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(resumed.success() && companion.hasActiveWorkOrder() && goal.state() == CompanionAgenda.State.BLOCKED,
+                    "The dig put aside is not taken up: " + resumed.message() + ", goal " + goal.state());
+            assertLeft(h, player, "a blocked goal that cannot go on");
+            CompanionPortalBuildTests.putOut(h);
+            String answer = CompanionGoOn.answer(player, true);
+            h.assertTrue(answer == null, "A blocked goal with a step to take was not offered the word: " + answer);
+        });
+        h.succeedWhen(() -> h.assertTrue(done[0], "Never waited together: " + companion.getLastTaskResult()));
+    }
+
+    /** The bow put off for want of string is no step to take: after «стой» the word takes up the dig. */
+    @GameTest(template = "tall_tree", batch = "go_on_bow", timeoutTicks = 2400)
+    public static void goOnTakesTheDigUpWhileTheBowIsPutOff(GameTestHelper h) {
+        CompanionEntity companion = miner(h);
+        var player = owner(h, companion);
+        pursueDragonToThePortal(h, companion);
+        companion.setItem(7, ItemStack.EMPTY);
         boolean[] done = {false};
         h.onEachTick(() -> {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            if (done[0] || goal.state() != CompanionAgenda.State.BLOCKED) return;
-            // Idle, the word goes its usual way: the goal is taken up, stops again and he says why once more.
-            if (why[0] == null) {
-                why[0] = goal.reason();
-                h.assertTrue(CompanionGoOn.answer(player, false) == null, "Idle, the word was not passed on to the goal");
-                h.assertTrue(CompanionAgenda.resume(player, companion).success() && goal.state() == CompanionAgenda.State.ACTIVE, "The goal was not taken up");
-                return;
-            }
-            h.assertTrue(why[0].equals(goal.reason()), "Stopped for another reason: " + goal.reason());
+            if (done[0] || goal.state() != CompanionAgenda.State.TOGETHER) return;
             done[0] = true;
-            var order = CompanionEvents.executeAction(player, "mine_ore", "coal", ORES);
-            h.assertTrue(order.success() && companion.hasActiveWorkOrder(), "He does not work: " + order.message());
-            long work = companion.activeWorkId();
-            String answer = CompanionGoOn.answer(player, true);
-            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for a goal stopped at «" + goal.reason() + "»: " + answer);
-            // A meal eaten and blocks laid on the way: the supplies are short again, but the goal would stop where it stopped.
-            companion.setItem(1, new ItemStack(Items.COOKED_BEEF, 15));
-            companion.setItem(2, new ItemStack(Items.COBBLESTONE, 60));
-            answer = CompanionGoOn.answer(player, true);
-            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for one meal eaten: " + answer);
-            // «Стой» puts the dig aside: the word takes it up, not the goal that cannot go on.
-            CompanionEvents.executeAction(player, "wait", "", 1);
-            h.assertTrue(companion.activeWorkId() == 0, "«Стой» left him at work");
+            digAndStop(h, companion);
             var resumed = CompanionEvents.executeAction(player, "goal_resume", "", 1);
-            h.assertTrue(resumed.success() && companion.hasActiveWorkOrder(), "The dig put aside is not taken up: " + resumed.message() + ", goal " + goal.state());
-            work = companion.activeWorkId();
-            CompanionPortalBuildTests.putOut(h);
-            answer = CompanionGoOn.answer(player, true);
-            h.assertTrue(answer == null, "A blocked goal with a step to take was not offered the word: " + answer);
-            CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
-            h.assertTrue(CompanionEvents.executeAction(player, "goal_defer", "", 1).success(), "The goal was not put aside");
-            answer = CompanionGoOn.answer(player, true);
-            h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for a goal put aside that cannot go on: " + answer);
-            h.assertTrue(companion.activeWorkId() == work && companion.hasActiveWorkOrder(), "The word touched his work");
-            CompanionPortalBuildTests.putOut(h);
-            h.succeed();
+            h.assertTrue(resumed.success() && companion.hasActiveWorkOrder() && goal.state() == CompanionAgenda.State.HELD,
+                    "The dig put aside is not taken up: " + resumed.message() + ", goal " + goal.state());
         });
+        h.succeedWhen(() -> {
+            h.assertTrue(done[0], "Never waited together: " + companion.getLastTaskResult());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    private static void assertLeft(GameTestHelper h, ServerPlayer player, String what) {
+        String answer = CompanionGoOn.answer(player, true);
+        h.assertTrue(answer != null && answer.startsWith("Я и не бросал."), "The order is dropped for " + what + ": " + answer);
+    }
+
+    /** The goal read back from a record saying it is blocked, as after the third death on the road. */
+    @SuppressWarnings("unchecked")
+    private static void block(GameTestHelper h, ServerPlayer player) {
+        var data = CompanionAgendaData.get(h.getLevel().getServer());
+        CompoundTag file = data.save(new CompoundTag(), h.getLevel().registryAccess());
+        var all = file.getList("Active", Tag.TAG_COMPOUND);
+        for (int i = 0; i < all.size(); i++) {
+            CompoundTag goal = all.getCompound(i);
+            if (!goal.getUUID("Owner").equals(player.getUUID())) continue;
+            goal.putString("State", "BLOCKED");
+            goal.putString("Reason", "я погиб уже 3 раза, пока шёл к цели.");
+        }
+        try {
+            var field = CompanionAgendaData.class.getDeclaredField("active");
+            field.setAccessible(true);
+            ((Map<UUID, CompanionAgendaData.Goal>) field.get(data)).put(player.getUUID(),
+                    CompanionAgendaData.load(file, h.getLevel().registryAccess()).active(player.getUUID()));
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 
     /**
      * The dig put aside goes before the stuck goal only for a bare «продолжай», also when the goal was put aside by «отложи цель»; words that
      * name the goal take the goal up. A goal with a step to take is taken up as before.
      */
-    @GameTest(template = "tall_tree", batch = "go_on_named", timeoutTicks = 600)
+    @GameTest(template = "tall_tree", batch = "go_on_named", timeoutTicks = 900)
     public static void theDigGoesBeforeAStuckGoalUnlessTheGoalIsNamed(GameTestHelper h) {
         CompanionEntity companion = miner(h);
         var player = owner(h, companion);
@@ -148,15 +230,15 @@ public final class CompanionGoOnTests {
         int[] stage = {0};
         h.onEachTick(() -> {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            if (stage[0] == 0 && goal.state() == CompanionAgenda.State.BLOCKED) {
+            if (stage[0] == 0 && goal.state() == CompanionAgenda.State.TOGETHER) {
                 digAndStop(h, companion);
                 said.add(link.submit(List.of(word(named.remove(0))), "gametest-go-on-named-" + named.size(), () -> false));
                 stage[0] = 1;
             } else if (stage[0] == 1 && said.getLast().isDone()) {
-                h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && !companion.hasActiveWorkOrder(),
+                h.assertTrue(goal.state() != CompanionAgenda.State.HELD && !companion.hasActiveWorkOrder(),
                         "The words for the goal took up the dig: goal " + goal.state() + ", " + companion.getLastTaskResult());
                 stage[0] = named.isEmpty() ? 2 : 0;
-            } else if (stage[0] == 2 && goal.state() == CompanionAgenda.State.BLOCKED) {
+            } else if (stage[0] == 2 && goal.state() == CompanionAgenda.State.TOGETHER) {
                 h.assertTrue(CompanionEvents.executeAction(player, "goal_defer", "", 1).success(), "The goal was not put aside");
                 digAndStop(h, companion);
                 said.add(link.submit(List.of(word("Олег, продолжай")), "gametest-go-on-deferred", () -> false));
@@ -177,15 +259,17 @@ public final class CompanionGoOnTests {
 
     private static PlannedAction word(String said) { return CompanionLocalCommands.action(CompanionLocalCommands.route(said, "Олег")); }
 
-    /** A dig of coal, put aside by «стой». */
+    /** A dig of coal, put aside by «стой»; one put aside before he may have taken up again by himself while the goal waited together. */
     private static void digAndStop(GameTestHelper h, CompanionEntity companion) {
-        var order = CompanionEvents.executeAction(owner(h, companion), "mine_ore", "coal", ORES);
-        h.assertTrue(order.success() && companion.hasActiveWorkOrder(), "He does not work: " + order.message());
+        if (!companion.hasActiveWorkOrder()) {
+            var order = CompanionEvents.executeAction(owner(h, companion), "mine_ore", "coal", ORES);
+            h.assertTrue(order.success() && companion.hasActiveWorkOrder(), "He does not work: " + order.message());
+        }
         CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
         h.assertTrue(!companion.hasActiveWorkOrder(), "«Стой» left him at work");
     }
 
-    /** The dragon goal with all supplied and the portal lit: its next step is one he cannot do yet. */
+    /** The dragon goal with all supplied and the portal lit: its next step is one made with the player. */
     private static void pursueDragonToThePortal(GameTestHelper h, CompanionEntity companion) {
         Item[] bag = {Items.DIAMOND_SWORD, Items.COOKED_BEEF, Items.COBBLESTONE, Items.FLINT_AND_STEEL, Items.WATER_BUCKET};
         for (int i = 0; i < bag.length; i++) companion.setItem(i, new ItemStack(bag[i], Math.min(64, new ItemStack(bag[i]).getMaxStackSize())));
@@ -194,6 +278,8 @@ public final class CompanionGoOnTests {
         companion.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
         companion.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
         companion.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+        companion.setItem(7, new ItemStack(Items.BOW));
+        companion.setItem(8, new ItemStack(Items.ARROW, 64));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
     }
@@ -352,7 +438,7 @@ public final class CompanionGoOnTests {
         long[] at = {0, 0};
         h.onEachTick(() -> {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
-            if (at[0] == 0 && goal.state() == CompanionAgenda.State.BLOCKED) {
+            if (at[0] == 0 && goal.state() == CompanionAgenda.State.TOGETHER) {
                 link.submit(List.of(new PlannedAction("mine_ore", 0, ORES, "coal"), new PlannedAction("craft_item", 0, 4, "minecraft:torch")), "gametest-go-on-plan", () -> false);
                 at[0] = 1;
             } else if (at[0] == 1 && count(companion, Items.COAL) >= 1) {
@@ -363,7 +449,7 @@ public final class CompanionGoOnTests {
                 said.add(link.submit(List.of(word("Олег, вернись к цели")), "gametest-go-on-plan-goal", () -> false));
                 at[0] = 3;
             } else if (at[0] == 3 && said.getLast().isDone()) {
-                h.assertTrue(goal.state() == CompanionAgenda.State.ACTIVE && !companion.hasActiveWorkOrder(), "The plan was taken up for the goal: goal " + goal.state() + ", " + companion.getLastTaskResult());
+                h.assertTrue(goal.state() != CompanionAgenda.State.HELD && !companion.hasActiveWorkOrder(), "The plan was taken up for the goal: goal " + goal.state() + ", " + companion.getLastTaskResult());
                 h.assertTrue(CompanionEvents.executeAction(player, "goal_cancel", "", 1).success(), "The goal was not cancelled");
                 said.add(link.submit(List.of(word("Олег, вернись к цели")), "gametest-go-on-plan-none", () -> false));
                 at[0] = 4;

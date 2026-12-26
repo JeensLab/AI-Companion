@@ -302,9 +302,19 @@ final class CompanionPickable {
         return !all.isEmpty() && all.stream().allMatch(source -> stone(source.block()));
     }
 
-    /** Whether every block that gives the item wants a pickaxe (a coral block for the dead one). */
+    /** The blocks the gather for this item takes: its drops first, else the blocks that ARE the item (identity). */
+    static synchronized List<Source> gathered(ServerLevel level, Item item) {
+        ensure(level);
+        List<Source> all = sources.getOrDefault(item, List.of());
+        return all.isEmpty() ? identity(level, item) : all;
+    }
+
+    /**
+     * Whether the block the plan will gather wants a pickaxe — the dropped sources or the block that is the item itself
+     * (cobblestone comes as identity, so the old {@code sources()} alone planned no pickaxe for it).
+     */
     static boolean mined(ServerLevel level, Item item) {
-        List<Source> all = sources(level, item);
+        List<Source> all = gathered(level, item);
         return !all.isEmpty() && all.stream().allMatch(source -> source.block().defaultBlockState().is(BlockTags.MINEABLE_WITH_PICKAXE));
     }
 
