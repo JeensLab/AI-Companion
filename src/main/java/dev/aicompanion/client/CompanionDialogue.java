@@ -377,7 +377,7 @@ public final class CompanionDialogue {
     public static String summarize(List<PlannedAction> actions, String report) {
         String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
-        return CompanionStepReport.withRaw(report, report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken);
+        return CompanionStepReport.withRaw(report, CompanionStepReport.takes(actions, report, report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken));
     }
 
     public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
@@ -565,7 +565,7 @@ public final class CompanionDialogue {
             var lack = LACK.matcher(rest);
             if (lack.find()) why = lack.group();
             // Two reasons at most: four parts with three reasons ran over two hundred characters.
-            if (!whys.contains(why) && whys.size() < 2) whys.add(why);
+            if (!whys.contains(why = speakable(why)) && whys.size() < 2) whys.add(why);
         }
         if (whys.isEmpty()) return "";
         if (names.isEmpty()) return "Часть не вышла: " + String.join(" ", whys);

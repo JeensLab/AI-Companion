@@ -134,6 +134,51 @@ final class CompanionStepReport {
         return (notes + " " + spoken).strip();
     }
 
+    private static final java.util.regex.Pattern TOOK = java.util.regex.Pattern.compile("Забрал (\\d+)(?: из (\\d+))?(?: предметов)?[^.]*\\.\\s*");
+    private static final java.util.regex.Pattern MORE = java.util.regex.Pattern.compile("Ещё [^.]*\\.");
+    private static final java.util.Map<String, String> GROUPS = java.util.Map.of("food", "еда", "logs", "брёвна", "stone", "камень");
+
+    /**
+     * Several takes of which one fell short, told the same whichever it was: what came, what did not and why.
+     * {@code spoken} for any other plan or outcome.
+     */
+    static String takes(java.util.List<PlannedAction> actions, String report, String spoken) {
+        if (report == null || actions.size() < 2 || !actions.stream().allMatch(step -> "take_items".equals(step.type()))) return spoken;
+        var lines = report.lines().filter(line -> !line.startsWith(CompanionDialogue.SKIPPED_PREFIX)).toList();
+        String stopped = "План остановлен: ", lower = report.toLowerCase(java.util.Locale.ROOT);
+        if (lines.size() != actions.size() || lower.contains("отмен") || lower.contains("прерван")
+                || lines.stream().noneMatch(line -> line.startsWith(CompanionDialogue.PARTIAL_PREFIX) || line.startsWith(stopped))) return spoken;
+        var got = new java.util.ArrayList<String>();
+        var missed = new java.util.LinkedHashSet<String>();
+        var whys = new java.util.LinkedHashSet<String>();
+        var notes = new java.util.LinkedHashSet<String>();
+        for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i), item = took(line, actions.get(i).item()), rest = line;
+            boolean failed = true;
+            if (line.startsWith(stopped)) rest = line.substring(stopped.length());
+            else if (line.startsWith(CompanionDialogue.PARTIAL_PREFIX))
+                rest = line.substring(CompanionDialogue.PARTIAL_PREFIX.length()).replaceFirst("^«[^»]*»: ", "");
+            else failed = false;
+            String name = "«" + (item.contains(":") ? CompanionDialogue.itemName(item) : GROUPS.getOrDefault(item, "вещи")) + "»";
+            var took = TOOK.matcher(rest);
+            int count = 0;
+            if (took.lookingAt()) {
+                count = Integer.parseInt(took.group(1));
+                if (count > 0) got.add(count + (took.group(2) == null ? "" : " из " + took.group(2)) + " " + name);
+                rest = rest.substring(took.end());
+            }
+            if (failed) {
+                String why = CompanionDialogue.speakable(RAW_NOTE.matcher(rest).replaceAll(""));
+                if (count == 0) { missed.add(name); whys.add(why); } else notes.add(why);
+            } else MORE.matcher(rest).results().forEach(more -> notes.add(CompanionDialogue.speakable(more.group())));
+        }
+        String why = String.join(" ", whys);
+        String told = got.isEmpty() ? "" : "Забрал " + String.join(", ", got) + ".";
+        if (!missed.isEmpty()) told += " Не вышло: " + String.join(", ", missed)
+                + (why.isEmpty() ? "." : " — " + Character.toLowerCase(why.charAt(0)) + why.substring(1));
+        return (told + " " + String.join(" ", notes)).strip();
+    }
+
     /** The item of a take's line: the raw one when the line says it stood in. */
     static String took(String line, String item) {
         return RAW_NOTE.matcher(line).find() ? item.replace("minecraft:", "minecraft:raw_").replace("_ingot", "") : item;
@@ -148,7 +193,7 @@ final class CompanionStepReport {
     static boolean nextTake(PlannedAction action, CompanionPlanRunner.Attempt attempt, java.util.List<PlannedAction> later) {
         return attempt.started() && attempt.result().status() == dev.aicompanion.entity.CompanionActionResult.Status.FAILED
                 && "take_items".equals(action.type()) && !later.isEmpty()
-                && later.stream().allMatch(step -> "take_items".equals(step.type()));
+                && later.stream().allMatch(step -> "take_items".equals(step.type()) && !step.item().equals(action.item()));
     }
 
     /** The report line of a step the plan goes on after: a failed take is named as a part that did not come out. */

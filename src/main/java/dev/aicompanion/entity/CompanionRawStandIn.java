@@ -12,7 +12,8 @@ import java.util.Set;
 
 /**
  * «Возьми железо»: with no ingot in any chest he can get at, the raw metal of the same kind is taken, and said (ticket 276).
- * Ingots are looked for everywhere first; the chest with the raw metal is only remembered on the way.
+ * Ingots are looked for everywhere first; the chest with the raw metal is only remembered on the way. Ingots he sees and
+ * cannot get at (a shut lid, no way to them) are not «none»: the reason is told instead.
  */
 final class CompanionRawStandIn {
     private record Metal(Item raw, String of, String taken) { }
@@ -49,7 +50,7 @@ final class CompanionRawStandIn {
     /** Not one ingot anywhere: the order goes on for the raw metal, back at the chest it was seen in; true when it does. */
     boolean takeOver() {
         Metal metal = METALS.get(w.requestedItem);
-        if (!allowed || metal == null || seen == null || w.transferred > 0) return false;
+        if (!allowed || metal == null || seen == null || w.transferred > 0 || w.chests.unreachable != null || w.chests.lidShut != null) return false;
         allowed = false;
         note = " Слитков " + metal.of + " не нашёл, взял " + metal.taken + ".";
         w.requestedItem = BuiltInRegistries.ITEM.getKey(metal.raw).toString();
