@@ -121,9 +121,9 @@ public final class CompanionLocalCommands {
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
-        if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне будь самостоятельн.*")
-                || normalized.matches("(?sU).*\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
-        if (!normalized.matches("(?sU).*\\bне\\s+(делай|займись|занимайся|продолжай)\\b.*")
+        if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
+                || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
+        if (!normalized.matches("(?sU).*\\bне\\s+(делай|займись|занимайся|продолжай|включи|включай|стань|найди)\\b.*")
                 && (normalized.matches("(?sU).*\\b(будь|стань)\\s+самостоятельн.*") || normalized.matches("(?sU).*\\b(включи|включай)\\b.{0,12}самостоятельн.*")
                 // Game 23.10: «делай что хочешь» went to the model, which sent him for a walk instead; «займись пока чем нибудь» went
                 // there too, and the model sent him for stone. A word or two between («пока», «тут», «сам») is the same request.
@@ -152,7 +152,10 @@ public final class CompanionLocalCommands {
         // «брось око» is the eye's whatever the markers, and the Nether's fortress asked for by name is no «крепость у реки».
         if (heading != null && !(heading.matches(".* (?:stronghold|fortress.*)") && normalized.contains("крепост") && markersEnabled
                 && markers.stream().anyMatch(marker -> CompanionPlaceSpeech.fortress(marker)
-                && (!heading.endsWith(" fortress") || marker.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*(?:адск|незер|\\bад[ау]?\\b).*"))))) return heading;
+                && (!heading.endsWith(" fortress") || marker.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*(?:адск|незер|\\bад[ау]?\\b).*"))))
+                && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))
+                // «Веди к порталу» by a frame of the End is about that one; «выведи из незера» said outside it is no walk into a portal.
+                && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.endFrameNear : CompanionWorkCommands.outsideNether).getAsBoolean())) return heading;
         normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
@@ -194,7 +197,7 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*\\b(что ты (?:сейчас )?делаешь|чем ты (?:сейчас )?занят|как идет работа)\\b.*"))
             return "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW;
         if (normalized.matches("(?sU).*\\b(как там (?:наши )?кирки|как идет заказ)\\b.*")) return "companion goal status";
-        if (CompanionGoalCommands.pickaxesForTwo(normalized)) return "companion goal pickaxes";
+        if (CompanionGoalCommands.pickaxesForTwo(normalized, companionName)) return "companion goal pickaxes";
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
         String campfire = campfireCommand(normalized, companionName);
         if (campfire != null) return campfire;
@@ -452,7 +455,8 @@ public final class CompanionLocalCommands {
      * some of them with a sentence and no step at all, and the sound did not change.
      */
     private static String campfireCommand(String normalized, String companionName) {
-        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|поиграй|надо|нужно)\\b.*")) return null;
+        if (normalized.matches("(?sU).*\\bне\\s+(играй|сыграй|сгырай|згырай|поиграй|сбацай|забацай|слабай|смени"
+                + "|включи|включай|вруби|поставь|надо|нужно)\\b.*")) return null;
         String name = java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'));
         boolean play = normalized.matches("(?sU).*\\b(сыграй|сгырай|згырай|поиграй|сыграешь|поиграешь|сыграть|поиграть|сбацай|забацай|слабай)\\b.*");
         boolean music = normalized.matches("(?sU).*(гитар|песн|песен|мелоди|музык|кост[её]?р|что[- ]?(нибудь|то)).*");

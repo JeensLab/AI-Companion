@@ -52,9 +52,11 @@ final class CompanionCombat {
             // and the target goals keep the one they chose (the far zombie that struck him first, the player's attacker) while it lives: a zombie on
             // him would strike unanswered. The player's defense lets go once he has another target; the guard's pick is not swapped, the guard
             // would pick its own again at once, every other tick.
-            if (c.combat.holdsBack(target)) {
+            // A shooter he keeps from (CompanionShooters.keptFrom) is such a target too.
+            boolean kept = c.waterBucket.shooters.keptFrom(target);
+            if (kept || c.combat.holdsBack(target)) {
                 LivingEntity held = target;
-                target = !c.combat.guardWatch.holds(target) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                target = (kept || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
                 // Held by the plug alone he drops the target: kept, it counts as a fight (no sleep, no deeds, «Сражается») until the next trip.
                 if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
@@ -63,7 +65,7 @@ final class CompanionCombat {
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -275,13 +277,22 @@ final class CompanionCombat {
         HitBackGoal(CompanionEntity c) { super(c); this.c = c; }
         /** A snow golem's stray snowball is no attack: whoever is no monster is hit back only while it goes for him or the player, as his own dog does (CompanionPetBonds). */
         @Override public boolean canUse() {
-            return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob())
+            return super.canUse() && c.combat.fairTarget(c.getLastHurtByMob(), true) && !c.combat.leavesAlone(c.getLastHurtByMob()) && !playersComeFirst(c.getLastHurtByMob())
                     && (c.getLastHurtByMob() instanceof net.minecraft.world.entity.monster.Enemy || c.combat.provokes(c.getLastHurtByMob()));
         }
         /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe))) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
+        }
+        /**
+         * A shooter he keeps from stays his target, to be met when it comes within reach, till another strikes the player: this goal would
+         * hold the target flag against the player's defence.
+         */
+        private boolean playersComeFirst(LivingEntity foe) {
+            var player = c.getOwnerPlayer();
+            return player != null && player.getLastHurtByMob() != null && player.getLastHurtByMob() != foe && player.tickCount - player.getLastHurtByMobTimestamp() < 100
+                    && c.waterBucket.shooters.keptFrom(foe);
         }
     }
 
@@ -297,7 +308,7 @@ final class CompanionCombat {
             if (player == null || c.inventoryViewers != 0) return false;
             timestamp = player.getLastHurtByMobTimestamp();
             attacker = player.getLastHurtByMob();
-            return timestamp != handledTimestamp && player.tickCount - timestamp < 100 && !c.combat.leavesAlone(attacker)
+            return timestamp != handledTimestamp && player.tickCount - timestamp < 100 && !c.combat.leavesAlone(attacker) && !c.waterBucket.shooters.keptFrom(attacker)
                     && hostile(attacker) && c.combat.fairTarget(attacker, true) && c.distanceToSqr(attacker) <= 18 * 18 && c.hasLineOfSight(attacker);
         }
         @Override public void start() {
@@ -307,7 +318,7 @@ final class CompanionCombat {
         @Override public boolean canContinueToUse() {
             var player = c.getOwnerPlayer();
             return player != null && attacker != null && attacker.isAlive() && c.getTarget() == attacker
-                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker) && !c.combat.kept(attacker);
+                    && c.distanceToSqr(player) <= 24 * 24 && attacker.distanceToSqr(player) <= 18 * 18 && !wakesLava(attacker) && !c.combat.kept(attacker) && !c.waterBucket.shooters.keptFrom(attacker);
         }
         @Override public void stop() { if (c.getTarget() == attacker) c.setTarget(null); attacker = null; c.combat.defended = null; }
     }
