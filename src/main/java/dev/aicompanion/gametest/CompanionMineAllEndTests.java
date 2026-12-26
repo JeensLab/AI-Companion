@@ -115,7 +115,7 @@ public final class CompanionMineAllEndTests {
         companion.setItem(0, new ItemStack(Items.COAL, 63));
         // Room for the one stone over the coal, none for the stone of a stair.
         companion.setItem(1, new ItemStack(Items.COBBLESTONE, 63));
-        for (int slot = 2; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 2; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "coal", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         long id = companion.activeWorkId();
