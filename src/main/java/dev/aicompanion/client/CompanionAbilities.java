@@ -90,7 +90,7 @@ public final class CompanionAbilities {
             new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
             new Ability(FORTRESS_PHRASE, List.of("walk_heading"), List.of()),
             new Ability("помню портал, через который мы пришли, и веду к нему обратно", List.of("walk_heading"), List.of()),
-            new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
+            new Ability("веду по оку к крепости Края, до самого портала, и вставляю очи", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
             new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),

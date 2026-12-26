@@ -46,8 +46,8 @@ final class CompanionWorkWay {
         if (w.isActive() && w.phase == Phase.ORE && w.oreExit != null) return false;
         // The mine expedition walks and digs its own cells: its walls are the plan, not a trap, unless rock shuts the climb.
         if (w.isActive() && w.job == Job.EXPEDITION) return w.expedition.cuttingOut();
-        // The stairs cut up to a player who stands higher are the plan too.
-        if (w.isActive() && w.handOver.climb.running()) return false;
+        // The stairs cut up to a player who stands higher are the plan too, and those down to the stronghold.
+        if (w.isActive() && (w.handOver.climb.running() || w.job == Job.COURSE && w.course.under.active())) return false;
         // Roofs and crowns are interaction targets, not movement destinations.
         return !w.isActive() || w.job != Job.HOUSE && w.job != Job.PEN && w.phase != Phase.WOOD
                 || w.workOrigin != null && w.owner.getY() < w.workOrigin.getY() - 1.25;
