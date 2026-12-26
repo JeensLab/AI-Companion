@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -481,7 +482,7 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    private static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
+    static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
         var foe = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, 1, 25);
         foe.setNoAi(true);
         foe.setInvulnerable(true);
@@ -513,7 +514,7 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    private static void start(GameTestHelper h, ServerPlayer player) {
+    static void start(GameTestHelper h, ServerPlayer player) {
         var result = CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
         h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
     }
@@ -534,7 +535,7 @@ public final class CompanionAgendaDeathTests {
         zombie.setPersistenceRequired();
     }
 
-    private static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
+    static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         player.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5);
@@ -545,7 +546,7 @@ public final class CompanionAgendaDeathTests {
         return c;
     }
 
-    private static ServerPlayer survivalPlayer(GameTestHelper h) {
+    static ServerPlayer survivalPlayer(GameTestHelper h) {
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
         var p = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);

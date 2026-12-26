@@ -54,6 +54,14 @@ public final class CompanionAgendaData extends SavedData {
         int safeTicks;
         /** Time spent paused by danger since the last foe fell, so a fight that never ends stops the goal and asks for help. */
         int pausedTicks;
+        /** The goal stands for a danger that did not pass within the minute: only this stop ends by itself (CompanionAgendaDanger). */
+        boolean dangerStop;
+        /** Until this game time the next danger stop is silent, and whether the last one was. Not saved: after a reload it is said again. */
+        long dangerQuietUntil;
+        boolean dangerSilent;
+        /** He has asked for help in this stop, and the danger stops in a row with no milestone met since (at {@code done}). Not saved. */
+        boolean dangerAsked;
+        int dangerStops, dangerStopsDone;
         /** Foes he was seen fighting of late: entity id to the game time he was last on it. Not saved: a reload ends the pause. */
         final Map<Integer, Long> foes = new HashMap<>();
         /** Time the goal has waited without a step, and whether the player was already told: a goal that waits in silence looks dead. */
@@ -139,10 +147,20 @@ public final class CompanionAgendaData extends SavedData {
             while (results.size() > MAX_RESULTS) results.removeFirst();
         }
 
+        /** The mark counts only while the goal stands: cancelled, resumed, held or done since, it is nothing. */
+        boolean stoppedByDanger() { return state == State.BLOCKED && dangerStop; }
+
+        /** Tests end the silence after a spoken danger stop instead of waiting it out. */
+        public void quietOver() { dangerQuietUntil = 0; }
+
+        /** Tests count danger stops already made with no milestone met since, instead of making them. */
+        public void stoppedBefore(int times) { dangerStops = times; dangerStopsDone = done; }
+
         CompoundTag save() {
             CompoundTag tag = new CompoundTag();
             tag.putInt("Schema", SCHEMA); tag.putUUID("Id", id); tag.putString("Playbook", playbook); tag.putInt("Tier", tier);
             tag.putString("State", state.name()); tag.putString("Reason", reason); tag.putBoolean("Fallback", fallback);
+            if (stoppedByDanger()) tag.putBoolean("DangerStop", true);
             tag.putInt("Deaths", deaths); if (companion != null) tag.putUUID("Companion", companion);
             tag.putString("Announced", announced); tag.putInt("Done", done); tag.putLong("WorkTicks", workTicks);
             if (deathPlace != null && deathDimension != null) {
@@ -177,6 +195,7 @@ public final class CompanionAgendaData extends SavedData {
             // The request that interrupted it and the fight that paused it ended with the world; the facts decide from here.
             if (goal.state == State.INTERRUPTED || goal.state == State.PAUSED_DANGER) goal.state = State.ACTIVE;
             goal.reason = tag.getString("Reason"); goal.fallback = tag.getBoolean("Fallback");
+            goal.dangerStop = goal.state == State.BLOCKED && tag.getBoolean("DangerStop");
             // Stopped by a version that could not go on together: the first look finds what to wait for.
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
