@@ -42,4 +42,27 @@ public final class CompanionNeutralRequestTests {
         h.assertTrue(c.goals().state() == CompanionGoals.State.PAUSED_PLAYER, "«Просто будь рядом» did not pause it: " + c.goals().status());
         h.succeed();
     }
+
+    /** The settings window pauses the world: the button kept the old value, and a second click undid the choice. */
+    @GameTest(template = "empty")
+    public static void theSwitchIsShownToThePlayerWithoutAWorldTick(GameTestHelper h) {
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
+        var p = new net.minecraft.server.level.ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, p, cookie);
+        p.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5);
+        c.setOwnerId(p.getUUID());
+        for (boolean on : new boolean[]{true, false}) {
+            connection.flushChannel();
+            channel.outboundMessages().clear();
+            c.autonomy().setEnabled(on);
+            connection.flushChannel();
+            h.assertTrue(channel.outboundMessages().stream().anyMatch(sent -> sent instanceof net.minecraft.network.protocol.game.ClientboundSetEntityDataPacket data
+                    && data.id() == c.getId() && data.packedItems().size() == 1 && data.packedItems().getFirst().value().equals(on)),
+                    "The player was not told that it is " + (on ? "on: " : "off: ") + channel.outboundMessages());
+        }
+        h.succeed();
+    }
 }

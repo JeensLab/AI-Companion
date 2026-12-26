@@ -20,6 +20,40 @@ public final class CompanionPlanRequirements {
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
+        CompanionReply reply = forPlayer(asAsked(request, decoded));
+        // A repeated route may also contain one-time steps added here, such as placing a chest.
+        CompanionPlanCodec.requireValidSteps(reply.actions());
+        return reply;
+    }
+
+    /**
+     * «Сделай мне ещё одну кирку» right after his own: a hand-over of a single thing the plan crafts, the model's or the one added below, is of the
+     * new one, as in a craft by name (PlannedAction.FOR_PLAYER). Without it the craft was refused as a repeat and his only one given away.
+     * Not of things that stack: they are never refused, and a later step of the plan may use the new ones up.
+     */
+    private static CompanionReply forPlayer(CompanionReply reply) {
+        List<PlannedAction> steps = new ArrayList<>(reply.actions());
+        for (int at = 0; at < steps.size(); at++) {
+            PlannedAction give = steps.get(at);
+            if (!give.type().equals("give_items") || give.count() < 1 || !single(give.item())) continue;
+            int before = crafted(steps.subList(0, at), give.item());
+            // «Отдай свою кирку и сделай себе новую»: what is crafted after the hand-over is his.
+            if (before >= give.count() && before == crafted(steps, give.item()))
+                steps.set(at, new PlannedAction(give.type(), give.seconds(), give.count(), give.item(), PlannedAction.FOR_PLAYER, give.location()));
+        }
+        return steps.equals(reply.actions()) ? reply : new CompanionReply(reply.text(), List.copyOf(steps), reply.repeat());
+    }
+
+    private static int crafted(List<PlannedAction> steps, String item) {
+        return steps.stream().filter(step -> step.type().equals("craft_item") && step.item().equals(item)).mapToInt(PlannedAction::count).sum();
+    }
+
+    private static boolean single(String item) {
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item);
+        return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(thing -> thing.getDefaultMaxStackSize() == 1).isPresent();
+    }
+
+    private static CompanionReply asAsked(String request, CompanionReply decoded) {
         // A long goal is the whole plan: the wording of the request adds no step beside it.
         if (decoded.actions().stream().anyMatch(step -> step.type().equals("pursue_goal"))) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
@@ -37,6 +71,13 @@ public final class CompanionPlanRequirements {
         decoded = whole;
         decoded = smeltAfterOre(text, decoded);
         decoded = cookAfterHunt(text, decoded);
+        var unbanned = CompanionWorkCommands.SMELT.ban(text, decoded, "smelt_items");
+        // A ban that left nothing is the whole answer: no later rule adds a step.
+        if (unbanned.actions().isEmpty() && !decoded.actions().isEmpty()) return unbanned;
+        decoded = unbanned;
+        unbanned = CompanionWorkCommands.ORE.ban(text, decoded, "mine_ore");
+        if (unbanned.actions().isEmpty() && !decoded.actions().isEmpty()) return unbanned;
+        decoded = unbanned;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
         if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
@@ -55,21 +96,28 @@ public final class CompanionPlanRequirements {
         String objects = placementObjects(text);
         for (String[] block : new String[][]{{"сундук", "minecraft:chest"}, {"печ", "minecraft:furnace"}, {"верстак", "minecraft:crafting_table"}}) {
             if (objects.contains(block[0]) && result.stream().noneMatch(step -> step.type().equals("place_block") && step.item().equals(block[1]))) {
-                int beforeStorage = 0;
-                while (beforeStorage < result.size() && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
+                int beforeStorage = 0, end = endOf(result);
+                while (beforeStorage < end && !result.get(beforeStorage).type().equals("store_items")) beforeStorage++;
                 result.add(beforeStorage, new PlannedAction("place_block", 0, 1, block[1], "auto", location));
             }
         }
         if (text.matches("(?sU).*\\b(сложи|сложить|убери|убрать)\\b.*(вещ|предмет|ресурс).*")) {
-            String filter = text.matches("(?sU).*\\b(все|свои)\\b.*") ? "all" : "resources";
-            result.removeIf(step -> step.type().equals("store_items") && !CompanionContainers.NAMEABLE.contains(step.location()));
+            // What the model named to store stands: the wording speaks only for a step that names nothing, or for no step at all.
+            String filter = text.matches("(?sU).*\\b(все|свои)\\s+(\\p{L}+\\s+)?(вещ|предмет).*") && !text.matches("(?sU).*(кроме|остальн).*") ? "all" : "resources";
+            result.replaceAll(step -> step.type().equals("store_items") && step.item().isEmpty() && !CompanionContainers.NAMEABLE.contains(step.location())
+                    ? new PlannedAction(step.type(), step.seconds(), step.count(), filter, step.slot(), step.location()) : step);
             if (result.stream().noneMatch(step -> step.type().equals("store_items")))
-                result.add(new PlannedAction("store_items", 0, 1, filter, "auto", location));
+                result.add(endOf(result), new PlannedAction("store_items", 0, 1, filter, "auto", location));
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");
         // A repeat the model asked for survives the rewritten wording: the same count, spoken with the new steps.
         if (result.equals(decoded.actions())) return decoded;
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
+    }
+
+    /** Where a step the wording adds goes: at the end, but before the walk into a portal, which any later order would stop. */
+    private static int endOf(List<PlannedAction> steps) {
+        return !steps.isEmpty() && "enter_portal".equals(steps.getLast().type()) ? steps.size() - 1 : steps.size();
     }
 
     private static CompanionReply protectPetTrip(String text, CompanionReply decoded) {
@@ -117,7 +165,7 @@ public final class CompanionPlanRequirements {
         boolean make = text.matches("(?sU).*(сдела|скрафт|созда|изготов|смастер).*")
                 && decoded.actions().stream().anyMatch(step -> step.type().equals("craft_item"));
         if (!make) return decoded;
-        boolean gatherAsked = text.matches("(?sU).*(добуд|добыт|добыв|накопа|наруб|собер|собрат|выкопа|копа|натаска|принес).*")
+        boolean gatherAsked = text.matches("(?sU).*(добуд|добыт|добыв|накопа|наруб|руби|набер|спили|наколи|нарой|собер|собрат|выкопа|копа|натаска|принес).*")
                 || text.matches("(?sU).*\\d+\\s*(камн|бревен|бревн|блок|дерев|земл|песк|грави|кремн).*");
         boolean storeAsked = text.matches("(?sU).*(сундук|сложи|сложить|убери|положи).*");
         boolean both = text.matches("(?sU).*(себе и мне|мне и себе|нам обоим|нам двоим|для нас обоих|и мне и себе|и себе и мне).*");
@@ -137,7 +185,7 @@ public final class CompanionPlanRequirements {
             int made = java.util.stream.IntStream.range(0, result.size()).filter(at -> result.get(at).type().equals("craft_item") && result.get(at).item().equals(item)).max().orElse(-1);
             // «Сделай мне меч и отдай всё»: the sword goes with the whole bag given after it, not by a step of its own that finds nothing left.
             if (result.stream().noneMatch(step -> step.type().equals("give_items") && (step.item().equals(item) || "all".equals(step.item()) && result.indexOf(step) > made)))
-                result.add(new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
+                result.add(endOf(result), new PlannedAction("give_items", 0, 1, item, "auto", "near_player"));
         }
         if (result.equals(decoded.actions())) return decoded;
         if (result.size() > CompanionPlanCodec.MAX_STEPS) throw new IllegalStateException("Просьба содержит слишком много шагов. Раздели ее на части.");
@@ -214,6 +262,8 @@ public final class CompanionPlanRequirements {
 
     /** Steps that carry no count of their own, so a number in the request can only mean the gathering. */
     private static final java.util.Set<String> COUNTLESS = java.util.Set.of("set_home", "follow", "come", "wait", "store_items", "sort_chests", "stop", "protect", "stop_protect", "remember_place", "go_to_place", "survey_terrain", "recall_landmark", "guide_landmark", "find_cave_exit", "campfire_song");
+    /** «Сходи один за углём»: who goes, not how much. */
+    private static final Pattern ALONE = Pattern.compile("(?U)\\b(?:сходи|иди|пойди|сбегай|сам|ты|я)\\s+(?:за\\s+\\p{L}+\\s+)?(?:один|одна)\\b");
     static final int DEFAULT_ORE = 4;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
@@ -226,24 +276,11 @@ public final class CompanionPlanRequirements {
      */
     /**
      * A fresh villager's goods are fixed for good by the first trade: the model's consent stands only when the player's own words
-     * answer yes. Otherwise it is dropped, and the server asks the question first (CompanionTrading).
+     * answer yes. Otherwise it is dropped, and the server asks the question first (CompanionTrading). That he has asked it
+     * is checked before, by CompanionTradeYes.agreed.
      */
     static CompanionReply freshVillagerConsent(String text, CompanionReply decoded) {
-        boolean yes = text.matches("(?sU)\\s*(да|давай|меняем|меняй|бери|берем|покупай|продавай|ок|окей|хорошо|согласен|согласна|конечно|ага|угу|можно)\\b.*")
-                && !text.matches("(?sU).*\\b(нет|не)\\b.*");
-        if (yes) return decoded;
-        List<PlannedAction> result = new ArrayList<>();
-        boolean dropped = false;
-        for (PlannedAction step : decoded.actions()) {
-            var order = step.type().equals("trade_items") ? dev.aicompanion.entity.CompanionTradeOrder.parse(step.item()) : null;
-            if (order != null && order.consent()) {
-                order = new dev.aicompanion.entity.CompanionTradeOrder(order.get(), order.enchantment(), order.level(), order.pay(), order.profession(), false, order.count());
-                step = new PlannedAction(step.type(), step.seconds(), step.count(), order.pack(), step.slot(), step.location());
-                dropped = true;
-            }
-            result.add(step);
-        }
-        return dropped ? new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat()) : decoded;
+        return CompanionTradeYes.said(text) ? decoded : CompanionTradeYes.withoutConsent(decoded);
     }
 
     static CompanionReply spokenQuantity(String text, CompanionReply decoded) {
@@ -255,22 +292,29 @@ public final class CompanionPlanRequirements {
         PlannedAction first = gathering.getFirst();
         String type = first.type();
         int asked = gathering.stream().mapToInt(PlannedAction::count).sum();
-        var said = CompanionNumbers.parse(text);
+        var said = CompanionNumbers.parse(ALONE.matcher(text).replaceAll(" "));
         boolean game = type.equals("hunt_animals");
+        if (said.ofSomethingElse(game)) return decoded;
         boolean stoneLike = type.equals("gather_stone") || type.equals("gather_loose");
         boolean foodRun = game && said.count() == 0
                 && text.matches("(?sU).*(охот|мяс|ед[уы]|пожар|приготов).*");
         boolean flint = CompanionPlanCodec.FLINT.equals(first.item());
-        int most = type.equals("mine_ore") ? 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE : game ? dev.aicompanion.entity.CompanionWork.MAX_GAME : flint ? 2 * CompanionPlanCodec.FLINT_STEP : 64;
-        int total = said.count() > 0 ? said.count()
+        int chunk = type.equals("mine_ore") ? dev.aicompanion.entity.CompanionWork.MAX_ORE : game ? dev.aicompanion.entity.CompanionWork.MAX_GAME
+                : type.equals("gather_wood") ? CompanionPlanCodec.WOOD_STEP : flint ? CompanionPlanCodec.FLINT_STEP : 64;
+        // A number the player said is cut only by the steps of one plan; «много», «ещё» and what the model made up have the smaller limits.
+        // A hunt stays one step: a herd smaller than a step ends the plan at a second hunt, and the meat never gets to the furnace.
+        int most = game ? dev.aicompanion.entity.CompanionWork.MAX_GAME
+                : said.count() > 0 || said.count() == CompanionNumbers.UNCLEAR ? (CompanionPlanCodec.MAX_STEPS - decoded.actions().size() + gathering.size()) * chunk
+                : type.equals("mine_ore") ? 3 * dev.aicompanion.entity.CompanionWork.MAX_ORE : flint ? 2 * CompanionPlanCodec.FLINT_STEP : 64;
+        int wanted = type.equals("gather_wood") && said.trees(text) ? said.count() * CompanionNumbers.LOGS_A_TREE
+                : said.count() > 0 ? said.count()
                 : said.count() == CompanionNumbers.AS_MANY ? (type.equals("mine_ore") || game ? (game ? dev.aicompanion.entity.CompanionWork.MAX_GAME : dev.aicompanion.entity.CompanionWork.MAX_ORE) : stoneLike ? 64 : 32)
                 : said.count() == CompanionNumbers.MORE ? (type.equals("mine_ore") ? 8 : game ? 6 : stoneLike ? 32 : 16)
                 : said.count() == 0 && type.equals("mine_ore") ? DEFAULT_ORE
                 : said.count() == 0 && game && text.matches("(?sU).*(охот|мяс|ед[уы]|пожар|приготов).*") ? FOOD_RUN : asked;
-        total = Math.max(1, Math.min(most, total));
-        if (total == asked && !foodRun && !(game && said.count() > 0 && dev.aicompanion.entity.CompanionGame.foodRun(first.item()))) return decoded;
-        int chunk = type.equals("mine_ore") ? dev.aicompanion.entity.CompanionWork.MAX_ORE : game ? dev.aicompanion.entity.CompanionWork.MAX_GAME
-                : type.equals("gather_wood") ? CompanionPlanCodec.WOOD_STEP : flint ? CompanionPlanCodec.FLINT_STEP : 64;
+        int total = Math.max(1, Math.min(most, wanted));
+        boolean cut = said.count() > 0 && total < wanted;
+        if (total == asked && !cut && !foodRun && !(game && said.count() > 0 && dev.aicompanion.entity.CompanionGame.foodRun(first.item()))) return decoded;
         List<PlannedAction> result = new ArrayList<>();
         boolean placed = false;
         for (PlannedAction step : decoded.actions()) {
@@ -281,8 +325,9 @@ public final class CompanionPlanRequirements {
                 result.add(new PlannedAction(type, step.seconds(), Math.min(chunk, left), huntItem(step.item(), game, foodRun, said.count()), step.slot(), step.location()));
         }
         if (result.size() > CompanionPlanCodec.MAX_STEPS) return decoded;
-        if (result.equals(decoded.actions())) return decoded;
-        return new CompanionReply(decoded.text(), List.copyOf(result), decoded.repeat());
+        if (result.equals(decoded.actions()) && !cut) return decoded;
+        String told = cut ? (decoded.text() + " За один заказ осилю " + total + (game ? " животных." : ".")).strip() : decoded.text();
+        return new CompanionReply(told, List.copyOf(result), decoded.repeat());
     }
 
     private static String huntItem(String item, boolean hunt, boolean foodRun, int count) {

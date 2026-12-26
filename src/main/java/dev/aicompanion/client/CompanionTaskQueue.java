@@ -27,6 +27,10 @@ public final class CompanionTaskQueue {
     public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
         /** Still to be done: running, at its furnace or in line. */
         public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
+        /** The placed house this request builds; null for any other request. */
+        public CompanionBuildPlacement.Site site() {
+            return steps.size() == 1 && "build_house".equals(steps.getFirst().type()) ? CompanionBuildPlacement.Site.parse(steps.getFirst().item()) : null;
+        }
     }
     public record Result(String report, boolean success) { }
     /**
@@ -58,7 +62,7 @@ public final class CompanionTaskQueue {
         private int priority = 1, step = -1;
         private Status status = Status.QUEUED;
         private String report = "";
-        private volatile boolean cancelled, urgent;
+        private volatile boolean cancelled, urgent, keptWhole;
         private boolean hidden, finished, byPlayer = true, ready;
         /** The task that gave up the slot for this one and gets it back at this one's next boundary; null when none did. */
         private Task lender;
@@ -86,6 +90,8 @@ public final class CompanionTaskQueue {
         public void asked(CompanionAskedPoint point) { asked = point; }
         /** Cancelled for an order that cannot wait: the dig is put aside for later, not ended. */
         public boolean urgent() { return urgent; }
+        /** The urgent order puts it aside whole, even a plan of one step ({@link #markUrgent}). */
+        boolean keptWhole() { return keptWhole; }
         /** Cancelled by the player's own cancel (the word «отмена», the tasks window), not by the next order. */
         public boolean byPlayer() { return byPlayer; }
         public CompletableFuture<String> completion() { return completion; }
@@ -251,7 +257,7 @@ public final class CompanionTaskQueue {
             active = back; back.status = Status.RUNNING;
             return () -> back.resume.complete(null);
         }
-        Task task = waiting.stream().filter(candidate -> !isHeld(candidate)).min(ORDER).orElse(null);
+        Task task = waiting.stream().filter(candidate -> !candidate.urgent && !isHeld(candidate)).min(ORDER).orElse(null);
         if (task == null) return null;
         waiting.remove(task); active = task; task.status = Status.RUNNING;
         return () -> {
@@ -306,6 +312,12 @@ public final class CompanionTaskQueue {
     private void remember(Task task) { history.addFirst(task); while (history.size() > 12) history.removeLast(); }
     /** The id of the last request ever submitted; 0 before the first. */
     public synchronized long newest() { return sequence; }
+    /** Done when the «стоп» or the «стой» in line is carried out; at once with none in line. */
+    public synchronized CompletableFuture<String> stopped() {
+        return Stream.concat(Stream.ofNullable(active), waiting.stream())
+                .filter(task -> !task.cancelled && task.original.size() == 1 && List.of("stop", "wait").contains(task.original.getFirst().type()))
+                .findFirst().map(Task::completion).orElseGet(() -> CompletableFuture.completedFuture(""));
+    }
     /** A request is running or waits for its turn: parked ones, which wait for their furnaces and not for him, do not count. */
     public synchronized boolean busy() { return active != null || !waiting.isEmpty() || !yielded.isEmpty(); }
     public boolean cancel(long id) { return cancel(id, true, false); }
@@ -354,24 +366,32 @@ public final class CompanionTaskQueue {
     public void cancelAll(boolean clearHistory, boolean byPlayer) { cancelAll(clearHistory, byPlayer, false); }
     /**
      * An urgent order is coming: the running task is urgent from now on, before the new generation makes its plan stale. A plan cut
-     * between two steps ends at once, and its rest is put aside only when it already reads urgent.
+     * between two steps ends at once, and its rest is put aside only when it already reads urgent. {@code whole}: a plan of one step too.
      */
-    public synchronized void markUrgent() {
+    public synchronized void markUrgent(boolean whole) {
         // The plans at their furnaces or out of the slot too: a tick may resume one before the cancel reaches it.
         Stream.concat(Stream.ofNullable(active), Stream.concat(awaiting.stream(), yielded.stream())).filter(task -> !task.cancelled).forEach(task -> {
             task.urgent = true;
+            task.keptWhole |= whole;
             task.urgentMark.run();
         });
+        // The orders in line do not begin any more: one that did would end at once on its stale plan, before the cancel puts it aside.
+        waiting.forEach(task -> task.urgent = true);
     }
-    public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
+    /** Returns the orders it took out of the line, in their turn: they never began, so only the caller can put their steps aside. */
+    public List<List<PlannedAction>> cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         List<Long> queued;
-        synchronized (this) { queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id)); }
+        List<List<PlannedAction>> line;
+        synchronized (this) {
+            line = waiting.stream().sorted(ORDER).map(task -> CompanionServerPlanPort.askedAt(task.original, task.asked)).toList();
+            queued = new ArrayList<>(); waiting.forEach(task -> queued.add(task.id)); awaiting.forEach(task -> queued.add(task.id)); yielded.forEach(task -> queued.add(task.id));
+        }
         for (long id : queued) cancel(id, byPlayer, urgent);
         Long running;
         synchronized (this) { running = active == null ? null : active.id; }
         if (running != null) cancel(running, byPlayer, urgent);
-        if (!clearHistory) return;
-        synchronized (this) { history.clear(); if (active != null) active.hidden = true; }
+        if (clearHistory) synchronized (this) { history.clear(); if (active != null) active.hidden = true; }
+        return line;
     }
     /** Ids of the batches the tasks still own; a copy. */
     public synchronized Set<Long> ownedBatches() {

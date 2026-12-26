@@ -18,7 +18,7 @@ import java.util.Set;
  * selection drawn without repeats that says how many of the list it shows, so two asks do not read back the same
  * five and five lines are not taken for all of them (idea 4NTZD, issue #105).
  *
- * Scope: everything the player can ask him to do, including the local-only aimed block order, the plan codec's actions
+ * Scope: everything the player can ask him to do, including the local camera key and aimed block order, the plan codec's actions
  * and the autonomy deeds ({@link CompanionAutonomy.Deed}). Passive behaviour — the health
  * bar, damage numbers, his gaze, idle murmurs, music by the fire — is not something the player asks for and is
  * deliberately not an ability.
@@ -34,7 +34,15 @@ public final class CompanionAbilities {
     public static final int DEFAULT_COUNT = 5;
     /** An ability is one phrase of a list, not a paragraph: a longer one is a wall of text. */
     public static final int MAX_PHRASE = 70;
+    /** Bound only to a local key, never accepted from a model plan. */
+    public static final String CAMERA_ACTION = "companion_camera";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
+    private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
+    private static volatile boolean findsBuildings = true;
+
+    /** The player's switch «Находит постройки», noted before an answer. */
+    public static void findsBuildings(boolean on) { findsBuildings = on; }
+
     // ponytail: a field, not one more positional boolean; fold into a settings record with the rest when the answer() chain is reworked.
     private static volatile boolean swordAtDragon = true;
 
@@ -52,6 +60,7 @@ public final class CompanionAbilities {
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
+    private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
@@ -77,8 +86,10 @@ public final class CompanionAbilities {
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
-            new Ability("иду в нужную сторону и захожу в портал", List.of("walk_heading", "enter_portal"), List.of()),
+            new Ability("иду в нужную сторону и захожу первым в портал Незера или Края", List.of("walk_heading", "enter_portal"), List.of()),
             new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
+            new Ability(FORTRESS_PHRASE, List.of("walk_heading"), List.of()),
+            new Ability("помню портал, через который мы пришли, и веду к нему обратно", List.of("walk_heading"), List.of()),
             new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
@@ -96,6 +107,7 @@ public final class CompanionAbilities {
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
+            new Ability("могу показать тебе мир своими глазами по клавише камеры", List.of(CAMERA_ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
             new Ability(FOUNDATION_PHRASE, List.of("build_house"), List.of()),
             new Ability(SITE_CHEST_PHRASE, List.of("build_house"), List.of()),
@@ -103,6 +115,8 @@ public final class CompanionAbilities {
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
+            new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
+            new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
@@ -178,14 +192,25 @@ public final class CompanionAbilities {
                          boolean chopHelpEnabled, boolean buildWayEnabled) {
         return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
                 horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
-                foundationEnabled, chopHelpEnabled, buildWayEnabled, true);
+                foundationEnabled, chopHelpEnabled, buildWayEnabled, true, true);
     }
 
     static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
                          boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
                          boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
-                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled) {
+                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled) {
+        return answer(command, random, caveExitEnabled, sampleOrderEnabled, breakTargetEnabled, deathPlacesEnabled,
+                horseEnabled, boatCrossingEnabled, activityOffersEnabled, roomEntryEnabled, playerBlocksEnabled, siteChestEnabled,
+                foundationEnabled, chopHelpEnabled, buildWayEnabled, ironDoorsEnabled, cameraEnabled, true);
+    }
+
+    static String answer(String command, Random random, boolean caveExitEnabled, boolean sampleOrderEnabled, boolean breakTargetEnabled,
+                         boolean deathPlacesEnabled, boolean horseEnabled, boolean boatCrossingEnabled, boolean activityOffersEnabled,
+                         boolean roomEntryEnabled, boolean playerBlocksEnabled, boolean siteChestEnabled, boolean foundationEnabled,
+                         boolean chopHelpEnabled, boolean buildWayEnabled, boolean ironDoorsEnabled, boolean cameraEnabled,
+                         boolean dangerSenseEnabled) {
         List<Ability> available = ALL.stream()
+                .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
@@ -195,12 +220,14 @@ public final class CompanionAbilities {
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
                 .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
+                .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
-                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat")).toList();
+                .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
+                .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.
         StringBuilder text = new StringBuilder("Умею вот что (" + shown.size() + " из " + available.size() + "): ");
@@ -267,7 +294,7 @@ public final class CompanionAbilities {
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action))
+                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
@@ -280,6 +307,8 @@ public final class CompanionAbilities {
         for (String action : CompanionPlanCodec.ACTIONS)
             if (!claimedActions.contains(action))
                 throw new IllegalStateException("CompanionAbilities: the codec accepts " + action + ", but no ability names it");
+        if (!claimedActions.contains(CAMERA_ACTION))
+            throw new IllegalStateException("CompanionAbilities: no ability names " + CAMERA_ACTION);
         if (!claimedActions.contains(CompanionBlockOrder.ACTION))
             throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionBlockOrder.ACTION);
         for (String deed : knownDeeds)

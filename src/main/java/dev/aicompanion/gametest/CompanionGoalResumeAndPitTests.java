@@ -34,6 +34,7 @@ public final class CompanionGoalResumeAndPitTests {
     @AfterBatch(batch = "resume_fresh") public static void afterFresh(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "resume_repeat") public static void afterRepeat(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "kit_gate") public static void afterGate(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "kit_penned") public static void afterPenned(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "ore_pit") public static void afterPit(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /** «Продолжай» after the attempts ran out: the milestone starts afresh, and a final stop of the mine is forgotten with the counters. */
@@ -127,6 +128,31 @@ public final class CompanionGoalResumeAndPitTests {
             h.assertTrue(r.c().mineSite().opened() == 0, "Went down without food | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
             h.assertTrue(goal(h, r).reason().contains("Принеси еды") && !goal(h, r).reason().contains("рана"), "Not a hunger reason: " + goal(h, r).reason());
+            h.succeed();
+        });
+    }
+
+    /**
+     * The only cows about stand in the player's pen, a calf with them, its gate shut: they are not the food for the way down, and the goal stops saying where
+     * they are. Waiting opens no gate, for a hurt one neither.
+     */
+    @GameTest(template = "marathon_cave", batch = "kit_penned", timeoutTicks = HUNT_TICKS + 300)
+    public static void cowsInThePlayersPenAreNoFoodForTheMine(GameTestHelper h) {
+        ItemStack[] bag = supplies(32, 4);
+        bag[2] = ItemStack.EMPTY;
+        Rig r = rig(h, false, bag);
+        for (int x = 0; x <= 5; x++) for (int z = 0; z <= 5; z++) if (x == 0 || x == 5 || z == 0 || z == 5)
+            h.setBlock(new BlockPos(CENTER + 5 + x, GROUND + 1, CENTER + z), x == 0 && z == 2 ? Blocks.OAK_FENCE_GATE.defaultBlockState()
+                    .setValue(net.minecraft.world.level.block.FenceGateBlock.FACING, Direction.WEST) : Blocks.OAK_FENCE.defaultBlockState());
+        var cows = java.util.List.of(h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 7, GROUND + 1, CENTER + 2),
+                h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 8, GROUND + 1, CENTER + 3));
+        h.spawn(net.minecraft.world.entity.EntityType.COW, CENTER + 8, GROUND + 1, CENTER + 1).setAge(-24000);
+        r.c().setHealth(r.c().getMaxHealth() - 6);
+        start(h, r, 1);
+        h.onEachTick(() -> {
+            h.assertTrue(cows.stream().allMatch(net.minecraft.world.entity.LivingEntity::isAlive), "He slaughtered the player's cows | " + report(h, r));
+            if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
+            h.assertTrue(goal(h, r).reason().contains("в загоне. Открой калитку"), "Not said where the game is: " + goal(h, r).reason());
             h.succeed();
         });
     }

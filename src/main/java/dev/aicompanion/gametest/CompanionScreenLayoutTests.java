@@ -4,6 +4,8 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionModelLayout;
 import dev.aicompanion.client.settings.CompanionNumberInput;
+import dev.aicompanion.entity.CompanionMarkerBoard;
+import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -13,6 +15,16 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionScreenLayoutTests {
+    /** An emptied coordinate of a marker was saved as 0 and the place was lost: the markers screen saves three typed numbers or nothing. */
+    @GameTest(template = "empty")
+    public static void anEmptyMarkerCoordinateIsNoZero(GameTestHelper h) {
+        h.assertTrue(new BlockPos(12, 64, -7).equals(CompanionMarkerBoard.typed("12", "64", "-7")), "12 64 -7: " + CompanionMarkerBoard.typed("12", "64", "-7"));
+        h.assertTrue(BlockPos.ZERO.equals(CompanionMarkerBoard.typed("0", "0", "0")), "A typed zero is a zero");
+        for (String[] point : new String[][]{{"", "64", "-7"}, {"12", "", "-7"}, {"12", "64", ""}, {"-", "64", "-7"}, {"", "", ""}})
+            h.assertTrue(CompanionMarkerBoard.typed(point[0], point[1], point[2]) == null, "A point out of «" + String.join("», «", point) + "»");
+        h.succeed();
+    }
+
     /**
      * Idea NUMIN (#105): a number setting takes what is typed instead of a cycle of ready values. Only a whole number in the
      * setting's own range of the config is kept; «-5», «3.5», «abc», an empty field, 93 past the radius' 32 and a number too

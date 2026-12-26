@@ -22,6 +22,17 @@ import java.util.List;
 public final class CompanionColumnDropTests {
     private static final int LOW = 8, HIGH = 31;
 
+    /** For scenes outside this package: the work under way ends short while he stands on a support of his own, as after a climb. */
+    public static void endWorkOnColumn(GameTestHelper h, CompanionEntity c, String why) {
+        var feet = c.blockPosition();
+        h.getLevel().setBlockAndUpdate(feet, Blocks.DIRT.defaultBlockState());
+        c.teleportTo(c.getX(), feet.getY() + 1, c.getZ());
+        c.temporaryPillar.base = feet;
+        c.temporaryPillar.stand = true; // no way to a drop: the column is not held, it comes down
+        c.temporaryPillar.supports.add(new CompanionPillar.Support(feet, h.getLevel().getBlockState(feet), false));
+        c.work.finish(false, why);
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 300, skyAccess = true)
     public static void theBucketCatchesEveryFallItIsForecastToCatch(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(x, 0, z, Blocks.STONE);

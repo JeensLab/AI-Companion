@@ -525,13 +525,14 @@ public final class CompanionSingleRouteTests {
         CompanionEntity c = spawn(h, 6, 2, 6);
         var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         teleport(h, player, 24, 2, 24);
-        h.runAtTickTime(1100, () -> {
+        // He is back at the wall well past the minute kept between two such lines: at 1200 it was by some ten ticks.
+        h.runAtTickTime(1400, () -> {
             h.assertTrue(c.autonomyLineSerial() == 1, "Told " + c.autonomyLineSerial() + " times by now: " + c.autonomyLine());
             BlockPos home = h.absolutePos(new BlockPos(6, 2, 6));
             c.setPos(home.getX() + .5, home.getY(), home.getZ() + .5);
             player.teleportTo(home.getX() + 2.5, home.getY(), home.getZ() + .5);
         });
-        h.runAtTickTime(1200, () -> teleport(h, player, 24, 2, 24));
+        h.runAtTickTime(1500, () -> teleport(h, player, 24, 2, 24));
         h.runAtTickTime(3900, () -> {
             h.assertTrue(c.autonomyLineSerial() == 2, "Told " + c.autonomyLineSerial() + " times, not twice: " + c.autonomyLine() + " | " + state(c) + " at " + h.relativePos(c.blockPosition()).toShortString());
             h.succeed();
@@ -586,17 +587,16 @@ public final class CompanionSingleRouteTests {
         });
     }
 
-    /** Until this tick of the test the companion's cells of the next tick are spent before it can ask: every search is told «busy». */
-    private static void forceBusy(GameTestHelper h, CompanionEntity c, int untilTick) {
-        h.onEachTick(() -> {
-            if (h.getTick() > untilTick) return;
-            try {
-                var nav = c.getNavigation();
-                var tickOf = nav.getClass().getDeclaredField("tickOf"); tickOf.setAccessible(true);
-                var tickCells = nav.getClass().getDeclaredField("tickCells"); tickCells.setAccessible(true);
-                tickOf.setLong(nav, c.level().getGameTime() + 1); tickCells.setLong(nav, dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS);
-            } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
-        });
+    private static void forceBusy(GameTestHelper h, CompanionEntity c, int untilTick) { h.onEachTick(() -> { if (h.getTick() <= untilTick) spendCells(c); }); }
+
+    /** The companion's cells of the next tick are spent before it can ask: every search is told «busy». */
+    static void spendCells(CompanionEntity c) {
+        try {
+            var nav = c.getNavigation();
+            var tickOf = nav.getClass().getDeclaredField("tickOf"); tickOf.setAccessible(true);
+            var tickCells = nav.getClass().getDeclaredField("tickCells"); tickCells.setAccessible(true);
+            tickOf.setLong(nav, c.level().getGameTime() + 1); tickCells.setLong(nav, dev.aicompanion.entity.CompanionNavigation.CHOICE_CELLS);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
     }
 
     private static boolean noWayTo(CompanionEntity c, BlockPos target) {
