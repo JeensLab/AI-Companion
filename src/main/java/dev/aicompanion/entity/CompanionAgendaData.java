@@ -127,15 +127,6 @@ public final class CompanionAgendaData extends SavedData {
         /** Tests move the clock of the hand-over on instead of waiting for it. */
         public void spendHandOverTime(long ticks) { handOverSpent += ticks; }
 
-        /** The mark counts only while the goal stands: cancelled, resumed, held or done since, it is nothing. */
-        boolean stoppedByDanger() { return state == State.BLOCKED && dangerStop; }
-
-        /** Tests end the silence after a spoken danger stop instead of waiting it out. */
-        public void quietOver() { dangerQuietUntil = 0; }
-
-        /** Tests count danger stops already made with no milestone met since, instead of making them. */
-        public void stoppedBefore(int times) { dangerStops = times; dangerStopsDone = done; }
-
         /** Tests leave a step's report on the goal, with a wait for food or without one, instead of working for it. */
         public void leaveReason(String why, long waitTo) { reason = why; waitUntil = waitTo; }
 
@@ -155,6 +146,15 @@ public final class CompanionAgendaData extends SavedData {
             results.add(result);
             while (results.size() > MAX_RESULTS) results.removeFirst();
         }
+
+        /** The mark counts only while the goal stands: cancelled, resumed, held or done since, it is nothing. */
+        boolean stoppedByDanger() { return state == State.BLOCKED && dangerStop; }
+
+        /** Tests end the silence after a spoken danger stop instead of waiting it out. */
+        public void quietOver() { dangerQuietUntil = 0; }
+
+        /** Tests count danger stops already made with no milestone met since, instead of making them. */
+        public void stoppedBefore(int times) { dangerStops = times; dangerStopsDone = done; }
 
         CompoundTag save() {
             CompoundTag tag = new CompoundTag();
