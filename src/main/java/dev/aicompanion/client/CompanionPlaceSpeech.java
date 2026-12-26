@@ -2,7 +2,6 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionMarkerNames;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
@@ -17,6 +16,7 @@ import java.util.regex.Pattern;
  * no marker and stays the model's. A name that fits no marker, or one place that more than one marker fits, is answered
  * with one honest question and no walk; two markers
  * named as two legs («иди на второй остров потом на первый остров») are left to the model, which plans the whole route.
+ * So is a phrase whose tail is more than a name: «запомни, меня зовут Вася», «сходи в лес, наруби дров», «забудь, я сам».
  * <p>
  * No client classes, so the chat screen and the GameTests read the same phrases. Names are the player's own words: the
  * comparison is generic (stems and Russian case forms), never a list of known place words. What the phrase still says
@@ -24,8 +24,10 @@ import java.util.regex.Pattern;
  * model instead of walking only its first leg.
  */
 public final class CompanionPlaceSpeech {
-    /** {@code MODEL}: a ride for the player or a side of the world — the model's, read by no rule after the places. */
-    public enum Kind { NONE, REMEMBER, GO, GUARD, CARRY, FORGET, FORGET_ALL, UNKNOWN, AMBIGUOUS, HOME, EMPTY_NAME, TOO_LONG, COORDINATES, MODEL }
+    /** {@code MODEL}: a ride for the player, a side of the world, a fact to remember, an errand in a place — the model's, read by no
+     * rule after the places. {@code REWORDED}: no marker at all but an order the router knows in other words, and the name is that
+     * order: «сложи вещи в сундук» for «отнеси вещи в сундук». */
+    public enum Kind { NONE, REMEMBER, GO, GUARD, CARRY, FORGET, FORGET_ALL, UNKNOWN, AMBIGUOUS, HOME, EMPTY_NAME, TOO_LONG, COORDINATES, MODEL, REWORDED }
 
     /** kind: what the phrase means; name: the marker it names (for a forget of several, the phrase as said, which the
      * store resolves to every marker it means); question: the one honest question or line, or null; leftover: what the
@@ -33,18 +35,23 @@ public final class CompanionPlaceSpeech {
     public record Result(Kind kind, String name, String question, String leftover) {
         public Result(Kind kind, String name, String question) { this(kind, name, question, ""); }
         static Result none() { return new Result(Kind.NONE, "", null); }
+        static Result model() { return new Result(Kind.MODEL, "", null); }
     }
 
-    private static final Pattern REMEMBER = Pattern.compile("(?U)^(?:запомни|запомните|запиши|запишите|отметь|отметьте)\\b"
-            + "\\s*[,:;—-]?\\s*(?:(?:это|вот\\s+это|здесь|тут)\\b)?\\s*(?:место\\b)?\\s*[,:;—-]?\\s*(?:(?:это|вот)\\b\\s*)?(.*)$");
+    /** The group «here» is the word that points at the spot; without it the phrase is a fact to remember, not a place. */
+    private static final Pattern REMEMBER = Pattern.compile("(?U)^(?:запомни|запомните|запиши|запишите|отметь|отметьте)\\b\\s*[,:;—-]?\\s*"
+            + "(?<here>(?:(?:это|вот\\s+это|здесь|тут)\\b\\s*)?место\\b(?:\\s+как\\b)?|(?:это|вот\\s+это|здесь|тут)\\b)?"
+            + "\\s*[,:;—-]?\\s*(?<name>.*)$");
+    /** «Отметь это место на карте»: where the marker is shown, no part of its name. */
+    private static final Pattern ON_THE_MAP = Pattern.compile("(?U)[\\s,]*\\bна\\s+карт[еу]\\b");
     /** «Забудь дачу»: the bare word names a saved marker to take off the list. */
     private static final Pattern FORGET_BARE = Pattern.compile("(?U)^(?:забудь|забудьте)\\b"
-            + "\\s*[,:;—-]?\\s*(?:(?:эту|ту|мою|нашу|это)\\s+)?(.*)$");
+            + "(?<pause>\\s*[.!…,:;—-]+)?\\s*(?:(?:эту|ту|мою|нашу|этот|тот|мой|наш|это|мое|наше)\\s+)?(?<name>.*)$");
     /** «Забудь метку дачу», «удали точку дачу»: the object word says the name is a marker, not a thing to forget about. */
     private static final Pattern FORGET_NAMED = Pattern.compile("(?U)^(?:забудь|забудьте|удали|удалите)\\b"
             + "\\s*[,:;—-]?\\s*(?:(?:эту|ту|мою|нашу|это)\\s+)?(?:метк[ауие]|точк[ауие]|мест[оа])\\b\\s*[,:;—-]?\\s*(.*)$");
-    /** «Забудь всё», «забудь все метки»: every marker of the list goes. The tail is what follows «всё». */
-    private static final Pattern FORGET_ALL = Pattern.compile("(?U)^(?:забудь|забудьте|удали|удалите)\\b\\s*[,:;—-]?\\s*вс[её]\\b\\s*(.*)$");
+    /** «Забудь всё», «забудь все метки»: every marker of the list goes. The tail is what follows «всё». «Забудь, всё» drops the subject. */
+    private static final Pattern FORGET_ALL = Pattern.compile("(?U)^(?:забудь|забудьте|удали|удалите)\\s+вс[её]\\b\\s*(.*)$");
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
             + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
@@ -62,11 +69,23 @@ public final class CompanionPlaceSpeech {
             + "(?:\\s+\\p{L}+){0,4}?\\s+(?:в|во|к|ко|до|на)\\s+(.+)$");
     /** «Отвези меня», «отвези нас»: the player rides along, nothing is carried. */
     private static final Pattern RIDE = Pattern.compile("(?U)^(?:отвези|отвезите|отвезти)(?:\\s+\\p{L}+){0,2}?\\s+(?:меня|нас)\\b");
+    /** «Дойди до шахты», «иди к базе у шахты»: the place is asked for in the genitive, where «шахты» may be «шахта» too. */
+    private static final Pattern GENITIVE = Pattern.compile("(?U)\\b(?:до|у)\\b");
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
+    /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
+    private static final Pattern WITH_ME = Pattern.compile("(?U)\\b(?:со|за)\\s+мной\\b");
+    /** «Отнеси вещи в сундук», «отнеси железо в печь»: a block that takes things, not an unknown marker. */
+    private static final Pattern CONTAINER = Pattern.compile("(?U)\\b(?:сундук|сундуч|бочк|ящик|шалкер|воронк|раздатчик|выбрасывател|коптильн|печ[ьик]|стойк|компостер)");
     /** Words that point at a person, not at a place: «охраняй меня», «иди ко мне», «веди меня ко мне» name no marker. */
     private static final Set<String> PEOPLE = Set.of("меня", "нас", "себя", "его", "нее", "ее", "их", "вас", "тебя",
             "мне", "нам", "себе", "ему", "ей", "им", "вам", "тебе");
+    /** Who does something, and «не»: with one of them the words after «запомни это место» are a sentence, not a name. */
+    private static final Set<String> SUBJECTS = Set.of("я", "ты", "мы", "вы", "он", "она", "они", "не");
+    /** «Вернись к работе», «возвращайся к своим делам»: the order he was doing, not a place. */
+    private static final Set<String> WORK_WORDS = Set.of("работе", "заказу", "делу", "делам");
+    /** A longer tail is no name to ask about: «сходи в лес наруби дров», «сходи в шахту за железом». */
+    private static final int NAME_WORDS = 2;
     /** «Забудь про молоко», «забудь об этом»: the word is a thing he is told about, not a place to take off the list. */
     private static final Set<String> PREPOSITIONS = Set.of("про", "о", "об", "обо");
     /** «Забудь, что я говорил», «забудь, где дача»: a clause opener says what he is told about, not a place on the list. */
@@ -81,7 +100,7 @@ public final class CompanionPlaceSpeech {
     private static final Set<String> LIST_WORDS = Set.of("метки", "метку", "меток", "точки", "точку", "точек",
             "места", "место", "метками", "точками", "все", "всё");
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
-    private static final Set<String> SOFTENERS = Set.of("пожалуйста", "давай", "ну", "и", "всё", "все");
+    private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
     private CompanionPlaceSpeech() { }
 
@@ -100,16 +119,16 @@ public final class CompanionPlaceSpeech {
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди
         // там» never becomes a bare stay. With a marker of the name the boat ride is the heading grammar's, read before.
-        if (RIDE.matcher(said).find()) return new Result(Kind.MODEL, "", null);
+        if (RIDE.matcher(said).find()) return Result.model();
         for (Pattern order : List.of(CARRY, GUARD, GO)) {
             var m = order.matcher(said);
             if (!m.matches()) continue;
-            if (SIDE.matcher(m.group(1).strip()).find()) return new Result(Kind.MODEL, "", null);
+            if (SIDE.matcher(m.group(1).strip()).find()) return Result.model();
             break;
         }
         if (!enabled) return Result.none();
-        var remembered = REMEMBER.matcher(said);
-        if (remembered.matches()) return remember(remembered.group(1));
+        Result remembered = remember(said);
+        if (remembered.kind() != Kind.NONE) return remembered;
         var carried = CARRY.matcher(said);
         if (carried.matches()) return place(Kind.CARRY, carried.group(1), knownNames, said);
         var guarded = GUARD.matcher(said);
@@ -121,14 +140,17 @@ public final class CompanionPlaceSpeech {
 
     /** Only the remembering part of the phrase: used before the work grammar, so «запомни это дом2» keeps its digits. */
     public static Result remember(String text, String companionName, boolean enabled) {
-        if (!enabled || text == null) return Result.none();
-        String said = plain(text, companionName);
-        var remembered = REMEMBER.matcher(said);
-        return remembered.matches() ? remember(remembered.group(1)) : Result.none();
+        return !enabled || text == null ? Result.none() : remember(plain(text, companionName));
     }
 
-    private static Result remember(String tail) {
-        String name = CompanionMarkerNames.clean(tail);
+    private static Result remember(String said) {
+        var remembered = REMEMBER.matcher(ON_THE_MAP.matcher(said).replaceAll(""));
+        if (!remembered.matches()) return Result.none();
+        String name = CompanionMarkerNames.nameIn(remembered.group("name"));
+        List<String> words = CompanionMarkerNames.tokens(name);
+        // «Запомни, меня зовут Вася», «запомни это: я люблю кошек», «запомни это место и пойдём»: a fact or a second order.
+        if (remembered.group("here") == null || personWord(words) || words.stream().anyMatch(SUBJECTS::contains)
+                || !words.isEmpty() && (CLAUSE_WORDS.contains(words.getFirst()) || STEPS.contains(words.getFirst()))) return Result.model();
         if (name.isEmpty()) return new Result(Kind.EMPTY_NAME, "", "Как назвать это место? Скажи «запомни это место, " + "название».");
         // One validator for speech, the plan codec and the screen: a name they refuse is not a marker here either.
         if (!CompanionMarkerNames.valid(name)) {
@@ -151,20 +173,22 @@ public final class CompanionPlaceSpeech {
             return new Result(Kind.FORGET_ALL, "", null);
         }
         var named = FORGET_NAMED.matcher(said);
-        String target;
-        if (named.matches()) target = named.group(1).strip();
-        else {
-            var bare = FORGET_BARE.matcher(said);
-            if (!bare.matches()) return null;
-            target = bare.group(1).strip();
-        }
-        List<String> words = CompanionMarkerNames.tokens(target);
+        var bare = FORGET_BARE.matcher(said);
+        boolean asMarker = named.matches();
+        if (!asMarker && !bare.matches()) return null;
+        String target = (asMarker ? named.group(1) : bare.group("name")).strip();
+        List<String> words = CompanionMarkerNames.tokens(target), matches = CompanionMarkerNames.named(knownNames, target, asMarker);
+        // «Забудь», «забудь, я сам», «забудь, дачу потом достроим» drop the subject: without «метку» the phrase is about the list only
+        // when it names a marker right after the verb, or is one word that may be a name («забудь озеро»).
+        boolean more = !asMarker && !namesOnly(matches, target);
+        if (more && (bare.group("pause") != null || matches.isEmpty() && (words.size() != 1 || words.getFirst().equals("это")))) return Result.none();
         if (words.isEmpty()) return new Result(Kind.EMPTY_NAME, "", forgetEmpty(knownNames));
         // A person word, a clause opener, a preposition or an order's own word names no marker: «забудь меня»,
         // «забудь, что я говорил», «забудь про молоко», «забудь задачу» stay the model's.
         if (personWord(words) || CLAUSE_WORDS.contains(words.getFirst()) || PREPOSITIONS.contains(words.getFirst())
                 || ORDER_WORDS.contains(words.getFirst())) return Result.none();
-        List<String> matches = matching(target, knownNames);
+        // «Забудь старую дачу», «забудь дачу достроим завтра»: a marker's name with more beside it is asked about, never taken off.
+        if (more && !matches.isEmpty()) return new Result(Kind.AMBIGUOUS, target, forgetEmpty(knownNames));
         if (matches.isEmpty()) {
             // «Дом» is the home he knows: with no marker of that name the line says so, and the home is never forgotten.
             if (!stemOfFirstHomeWord(words).isEmpty()) return new Result(Kind.HOME, CompanionMarkerNames.clean(target), homeLine(target));
@@ -172,16 +196,27 @@ public final class CompanionPlaceSpeech {
         }
         if (matches.size() == 1) return new Result(Kind.FORGET, matches.getFirst(), null);
         // One place that several markers fit is a question; names that take different words are different markers, and
-        // both go («забудь дачу и колодец»), never a question.
-        if (sameWords(matches, target)) return new Result(Kind.AMBIGUOUS, target, ambiguous(target, matches));
+        // both go («забудь дачу и колодец»), never a question. «Метку шахты и дачу» with «шахта» and «шахты» is one all the same.
+        if (sameWords(matches, target) || matches.size() > CompanionMarkerNames.named(knownNames, target).size())
+            return new Result(Kind.AMBIGUOUS, target, ambiguous(target, matches));
         return new Result(Kind.FORGET, CompanionMarkerNames.clean(target), null);
+    }
+
+    /** True when the phrase names markers and says nothing more: «дачу и колодец», «дачу, ладно?», not «дачу потом достроим». */
+    private static boolean namesOnly(List<String> matches, String target) {
+        List<String> words = CompanionMarkerNames.tokens(target);
+        for (String name : matches) {
+            int[] span = CompanionMarkerNames.span(name, matches, target);
+            words.subList(span[0], span[1] + 1).replaceAll(word -> "и");
+        }
+        return !matches.isEmpty() && CompanionLocalCommands.oneStep(String.join(" ", words));
     }
 
     private static Result place(Kind kind, String tail, List<String> knownNames, String said) {
         String target = tail.strip();
         List<String> words = CompanionMarkerNames.tokens(target);
         if (words.isEmpty() || personWord(words)) return Result.none();
-        List<String> matches = matching(target, knownNames);
+        List<String> matches = CompanionMarkerNames.named(knownNames, target, GENITIVE.matcher(said).find());
         if (matches.size() == 1) return new Result(kind, matches.getFirst(), null, CompanionMarkerNames.without(matches.getFirst(), target));
         if (matches.size() > 1) {
             // Two markers named as two legs are no ambiguity: with a step word («потом», «и», «обратно», «так 5 раз») the
@@ -189,28 +224,29 @@ public final class CompanionPlaceSpeech {
             if (!sameWords(matches, target) && hasSteps(target)) return Result.none();
             return new Result(Kind.AMBIGUOUS, target, ambiguous(target, matches));
         }
-        // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
-        if (HOME_WORDS.contains(stemOfFirstHomeWord(words))) return Result.none();
         // «Иди в портал»: the game's portal, not an unknown marker — going in is the router's enter_portal (#259).
         // One word may stand before it, as in the router's rule: «иди в этот портал», «иди в адский портал».
-        if (kind == Kind.GO && words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))) return Result.none();
+        // «Иди в край» and nothing more is the End, too.
+        if (kind == Kind.GO && (words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))
+                || words.size() == 1 && (words.getFirst().equals("край") || words.getFirst().equals("энд")))) return Result.none();
+        // «Сходи в лес, наруби дров», «иди в дом, жди там»: more than one leg, so the model plans it all and no rule below takes a part.
+        if (hasSteps(target)) return Result.model();
+        // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
+        if (HOME_WORDS.contains(stemOfFirstHomeWord(words))) return Result.none();
         // A trade errand («сходи купи шлем у кузнеца», «сходи в деревню, проверь торговцев») or the village itself, with no marker of
         // that name, is the model's: it knows the traders and the way (game 18.11; review round 3 — the verb stands before the «у/в»).
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
-        if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
-        return new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
+        if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
+        if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
+        if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
+        return words.size() > NAME_WORDS ? Result.model() : new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
     }
 
     /** A marker with «крепость» in its name: «веди к крепости» is about the markers then, not the eye of ender's walk. */
     static boolean fortress(String marker) { return marker.toLowerCase(Locale.ROOT).contains("крепост"); }
-
-    private static List<String> matching(String target, List<String> knownNames) {
-        List<String> matches = new ArrayList<>();
-        for (String known : knownNames) if (CompanionMarkerNames.matches(known, target)) matches.add(known);
-        return matches;
-    }
 
     /**
      * True when every matched name takes the same words of the phrase: one place reference that several markers fit
@@ -219,7 +255,7 @@ public final class CompanionPlaceSpeech {
     private static boolean sameWords(List<String> matches, String target) {
         int[] first = null;
         for (String name : matches) {
-            int[] span = CompanionMarkerNames.span(name, target);
+            int[] span = CompanionMarkerNames.span(name, matches, target);
             if (span == null) continue;
             if (first == null) { first = span; continue; }
             if (span[0] > first[1] || span[1] < first[0]) return false;
@@ -293,11 +329,14 @@ public final class CompanionPlaceSpeech {
         return String.join(", ", names.stream().map(name -> "«" + name + "»").toList());
     }
 
-    /** Lower case, ё as е, without his name in front and the full stop or «!» at the end. */
+    /** Lower case, ё as е, without «пожалуйста», his name in front or at the end and the full stop or «!» at the end. */
     private static String plain(String text, String companionName) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').strip();
-        if (companionName != null && !companionName.isBlank())
-            value = value.replaceFirst("^" + Pattern.quote(companionName.toLowerCase(Locale.ROOT).replace('ё', 'е')) + "[,! ]+", "");
+        String name = companionName == null || companionName.isBlank() ? null : Pattern.quote(companionName.toLowerCase(Locale.ROOT).replace('ё', 'е'));
+        if (name != null) value = value.replaceFirst("^" + name + "[,! ]+", "");
+        value = value.replaceAll("(?U)(?<=\\S)[\\s,]*\\bпожалуйста\\b", "");
+        // «Забудь всё, Олег» keeps the address and stays the model's: read as «забудь всё», it would empty the list.
+        if (name != null) value = value.replaceFirst("(?U)(?<!\\bвсе[\\s,]{0,4})[\\s,]+" + name + "[\\s.!]*$", "");
         return value.replaceAll("[.!]+$", "").strip();
     }
 }

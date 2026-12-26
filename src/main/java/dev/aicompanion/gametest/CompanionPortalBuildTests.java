@@ -35,7 +35,7 @@ import java.util.concurrent.CompletableFuture;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionPortalBuildTests {
-    private static final int GROUND = 5;
+    static final int GROUND = 5;
     /**
      * The tests that light a portal run by themselves: a lit portal is a way for the tests beside them while they run (the walk back
      * for his things across worlds, CompanionDeathRecoveryTests); each puts its portal out once it passes.
@@ -107,6 +107,61 @@ public final class CompanionPortalBuildTests {
             h.assertTrue(c.level() == h.getLevel() && !blocks(h, Blocks.NETHER_PORTAL).contains(h.relativePos(c.blockPosition())), "He went into the portal");
             putOut(h);
         });
+    }
+
+    /**
+     * Road to the End, 25.12: a frame the player set on the grass, not into it, whole with its corners and a cell wider than Oleg's own. «Зажги
+     * портал» lights that one; before, he saw no frame there and asked for ten obsidian. With no frame by the player nothing is begun.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = PORTALS)
+    public static void aFrameThePlayerSetOnTheGrassIsLitAndNoSecondBegun(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(1, new ItemStack(Items.OBSIDIAN, 10));
+        c.setItem(2, new ItemStack(Items.DIRT, 4));
+        var none = CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "build_portal", "light", 1);
+        h.assertTrue(!none.success() && none.message().contains("Не вижу рядом рамки"), "With no frame: " + none.message());
+        // One block of obsidian lying about is no frame begun.
+        h.setBlock(new BlockPos(9, GROUND, 17), Blocks.OBSIDIAN);
+        var stray = CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "build_portal", "light", 1);
+        h.assertTrue(!stray.success() && stray.message().contains("Не вижу рядом рамки"), "A stray block of obsidian: " + stray.message());
+        h.setBlock(new BlockPos(9, GROUND, 17), Blocks.GRASS_BLOCK);
+        frameOnTheGrass(h, 3);
+        var future = run(h, c, "[{\"action\":\"build_portal\",\"item\":\"light\"}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Портал готов.") && blocks(h, Blocks.NETHER_PORTAL).size() == 9 && blocks(h, Blocks.OBSIDIAN).size() == 16 && count(c, Items.OBSIDIAN) == 10,
+                    "Not the player's frame: " + report + " " + blocks(h, Blocks.NETHER_PORTAL).size() + " of " + blocks(h, Blocks.OBSIDIAN).size());
+            h.assertTrue(steel(c) == 1 && c.level() == h.getLevel(), "Worn by " + steel(c));
+            putOut(h);
+        });
+    }
+
+    /** The same on the grass with two blocks of its top missing: finished with two obsidian, not left for a second one of ten. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = PORTALS)
+    public static void aFrameOnTheGrassShortOfItsTopIsFinished(GameTestHelper h) {
+        ground(h);
+        frameOnTheGrass(h, 2);
+        for (int x = 14; x <= 15; x++) h.setBlock(new BlockPos(x, GROUND + 5, 14), Blocks.AIR);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(1, new ItemStack(Items.OBSIDIAN, 2));
+        var future = run(h, c, "[{\"action\":\"build_portal\"}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("Портал готов.") && blocks(h, Blocks.NETHER_PORTAL).size() == 6 && blocks(h, Blocks.OBSIDIAN).size() == 14 && count(c, Items.OBSIDIAN) == 0,
+                    "Not finished: " + report + " " + blocks(h, Blocks.OBSIDIAN).size() + " obsidian");
+            putOut(h);
+        });
+    }
+
+    /** Whole, with its corners, standing on the grass from x 13, its opening three high. */
+    static void frameOnTheGrass(GameTestHelper h, int wide) {
+        for (int x = 0; x <= wide + 1; x++) for (int y = 1; y <= 5; y++)
+            if (x == 0 || x == wide + 1 || y == 1 || y == 5) h.setBlock(new BlockPos(13 + x, GROUND + y, 14), Blocks.OBSIDIAN);
     }
 
     /**
@@ -283,7 +338,11 @@ public final class CompanionPortalBuildTests {
             h.assertTrue(step != null && step.size() == 1 && step.getFirst().type().equals("build_portal") && wanted.equals(step.getFirst().item()),
                     "«" + said + "» is not build_portal " + wanted + " but " + route);
         }
-        for (String model : List.of("построй портал и зайди в него", "не строй портал", "сломай портал", "где портал", "построй два портала"))
+        for (String said : List.of("зажги портал", "Олег, активируй портал", "разожги этот портал", "зажги портал в Незер")) {
+            String route = CompanionLocalCommands.route(said, "Олег");
+            h.assertTrue("companion work build_portal 1 light".equals(route), "«" + said + "» → " + route);
+        }
+        for (String model : List.of("не зажигай портал", "зажги портал и зайди в него", "ты зажжёшь портал?", "построй портал и зайди в него", "не строй портал", "сломай портал", "где портал", "построй два портала"))
             h.assertTrue(CompanionLocalCommands.route(model, "Олег") == null || !CompanionLocalCommands.route(model, "Олег").contains("build_portal"),
                     "«" + model + "» is not left to the model: " + CompanionLocalCommands.route(model, "Олег"));
         h.succeed();
@@ -677,14 +736,14 @@ public final class CompanionPortalBuildTests {
     }
 
     /** The cells of this block inside the walls (relative). */
-    private static List<BlockPos> blocks(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+    static List<BlockPos> blocks(GameTestHelper h, net.minecraft.world.level.block.Block block) {
         List<BlockPos> cells = new ArrayList<>();
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(1, 1, 1), new BlockPos(30, GROUND + 6, 30)))
             if (h.getBlockState(pos).is(block)) cells.add(pos.immutable());
         return cells;
     }
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             if (y <= GROUND) h.setBlock(new BlockPos(x, y, z), y == 0 || border ? Blocks.BEDROCK : y == GROUND ? Blocks.GRASS_BLOCK : Blocks.DIRT);
@@ -693,7 +752,7 @@ public final class CompanionPortalBuildTests {
         }
     }
 
-    private static CompanionEntity spawn(GameTestHelper h) {
+    static CompanionEntity spawn(GameTestHelper h) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, GROUND + 1, 16);
         var owner = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(new BlockPos(8, GROUND + 1, 14));
@@ -705,7 +764,7 @@ public final class CompanionPortalBuildTests {
         return c;
     }
 
-    private static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
+    static CompletableFuture<CompanionPlanRunner.Outcome> run(GameTestHelper h, CompanionEntity c, String json) {
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString(json));
         return CompanionPlanRunner.run(plan, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-portal-build", () -> false));
     }
@@ -716,7 +775,7 @@ public final class CompanionPortalBuildTests {
         return c.getMainHandItem().is(Items.FLINT_AND_STEEL) ? c.getMainHandItem().getDamageValue() : -1;
     }
 
-    private static int count(CompanionEntity c, Item item) {
+    static int count(CompanionEntity c, Item item) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
         if (c.getMainHandItem().is(item)) count += c.getMainHandItem().getCount();

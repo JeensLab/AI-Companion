@@ -1,0 +1,93 @@
+package dev.aicompanion.entity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.item.BoatItem;
+import net.minecraft.world.level.Level;
+
+/**
+ * What he remembers past the end of a walk he led (CompanionCourse): the walk «стой» or a trouble on the way broke off, which «продолжай» takes
+ * up, and the place of the stronghold once two eyes have shown it, so that ordered there again he goes straight on and spends no eye anew.
+ */
+final class CompanionCourseMemory {
+    /** «Продолжай» is about a walk broken off no longer ago than this. */
+    private static final long KEPT = 20L * 60 * 30;
+
+    private static final String KEY = "CourseMemory";
+
+    private final CompanionWork w;
+    private String item;
+    private int left;
+    private ResourceKey<Level> world, placeWorld;
+    private long at;
+    private BlockPos place;
+    private boolean sunk;
+
+    CompanionCourseMemory(CompanionWork w) { this.w = w; }
+
+    /** A walk is over: kept unless it came to its end. {@code left}: blocks still to walk, 0 for no count. */
+    void over(String item, int left) {
+        var result = w.results.lastId() == w.taskId ? w.results.last() : null;
+        if (result != null && result.success()) return;
+        this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
+    }
+
+    void begun() { item = null; }
+
+    /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
+    CompanionActionResult resume() {
+        if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
+        if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        return w.owner.startWork("walk_heading", item, left);
+    }
+
+    /**
+     * «Плывём» to his own «Плывём или обходим?» is read as an order for the boat. With none anywhere about (in his bag, the player's, on the
+     * water near by) he does not stand waiting for one: the walk the water closed is taken up, swimming.
+     */
+    CompanionActionResult boatOrSwim(String aim, int count, String location, String cell) {
+        var owner = w.owner;
+        var player = owner.getOwnerPlayer();
+        String walk = "ride:forward".equals(aim) && item != null && owner.level() instanceof ServerLevel level ? w.course.waterStop(level) : null;
+        if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem)
+                && !(player.getVehicle() instanceof Boat) && CompanionBoatRoute.nearbyBoats(owner, player.serverLevel(), player, boat -> true).isEmpty())
+            return owner.startWork("walk_heading", walk, left);
+        return owner.startWork(CompanionBoatCrossing.ACTION, aim, count, location, cell);
+    }
+
+    /** Two eyes have shown the place; {@code sunk}: one went into the ground over it. */
+    void found(ServerLevel level, BlockPos place, boolean sunk) {
+        this.sunk = sunk || this.sunk && knows(level, place);
+        this.place = place; placeWorld = level.dimension();
+    }
+
+    boolean knows(ServerLevel level, BlockPos found) { return found.equals(place) && level.dimension() == placeWorld; }
+    boolean sunk(ServerLevel level, BlockPos found) { return sunk && knows(level, found); }
+    /** The place an eye went into the ground over, in this world; null when none has. */
+    BlockPos sunkPlace(ServerLevel level) { return sunk && level.dimension() == placeWorld ? place : null; }
+
+    /** Saved with the companion: down on the stairs with his last eye spent, a loaded save must still know where they lead. */
+    void save(CompoundTag tag) {
+        w.course.keep();
+        CompoundTag kept = new CompoundTag();
+        if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); }
+        if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
+        if (!kept.isEmpty()) tag.put(KEY, kept);
+    }
+
+    void load(CompoundTag tag) {
+        CompoundTag kept = tag.getCompound(KEY);
+        item = kept.contains("Item") ? kept.getString("Item") : null;
+        left = kept.getInt("Left"); at = kept.getLong("At"); world = item == null ? null : dimension(kept.getString("World"));
+        place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
+        placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
+        sunk = kept.getBoolean("Sunk");
+    }
+
+    private static ResourceKey<Level> dimension(String id) { return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id)); }
+}

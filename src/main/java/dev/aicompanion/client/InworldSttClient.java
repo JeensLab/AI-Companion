@@ -45,33 +45,39 @@ final class InworldSttClient {
         return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString())
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                        throw new IllegalStateException(readError(response.body(), response.statusCode()));
+                        throw new IllegalStateException(readError(response.body(), response.statusCode(), credential));
                     }
-                    JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
-                    return root.getAsJsonObject("transcription").get("transcript").getAsString().trim();
+                    try {
+                        JsonObject root = JsonParser.parseString(response.body()).getAsJsonObject();
+                        return root.getAsJsonObject("transcription").get("transcript").getAsString().trim();
+                    } catch (RuntimeException broken) {
+                        // Gson quotes the whole body in its message, and this one is shown to the player.
+                        throw new IllegalStateException("Inworld вернул некорректный результат распознавания.");
+                    }
                 });
     }
 
-    private static String readError(String body, int statusCode) {
+    static String readError(String body, int statusCode, String credential) {
         try {
             JsonObject root = JsonParser.parseString(body).getAsJsonObject();
             if (root.has("error")) {
                 var error = root.get("error");
                 if (error.isJsonObject() && error.getAsJsonObject().has("message")) {
                     return "Inworld STT (HTTP " + statusCode + "): "
-                            + error.getAsJsonObject().get("message").getAsString();
+                            + ProviderKey.hidden(error.getAsJsonObject().get("message").getAsString(), credential);
                 }
                 if (error.isJsonPrimitive()) {
-                    return "Inworld STT (HTTP " + statusCode + "): " + error.getAsString();
+                    return "Inworld STT (HTTP " + statusCode + "): " + ProviderKey.hidden(error.getAsString(), credential);
                 }
             }
             if (root.has("message")) {
-                return "Inworld STT (HTTP " + statusCode + "): " + root.get("message").getAsString();
+                return "Inworld STT (HTTP " + statusCode + "): " + ProviderKey.hidden(root.get("message").getAsString(), credential);
             }
         } catch (RuntimeException ignored) {
             // The service can return a plain-text error rather than a JSON object.
         }
-        String safeBody = body == null ? "" : body.replaceAll("[\\r\\n]+", " ").trim();
+        // Before the cut: half a key is not found any more.
+        String safeBody = body == null ? "" : ProviderKey.hidden(body, credential).replaceAll("[\\r\\n]+", " ").trim();
         if (safeBody.length() > 240) safeBody = safeBody.substring(0, 240) + "…";
         return safeBody.isEmpty()
                 ? "Inworld STT вернул HTTP " + statusCode
