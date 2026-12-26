@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -30,6 +31,23 @@ final class CompanionExpeditionOre {
     enum Result { NONE, WORKING, DONE, FULL }
 
     private static final int SCAN_RADIUS = 4, TUNNEL_BESIDE = 2, WALK_RADIUS = 12, SIGHT_RADIUS = 16, ORE_PATIENCE = 600;
+
+    /**
+     * The item of a long goal's dig step, followed by how many iron ingots and raw iron the stages ahead are made of: {@code IRON} takes the iron
+     * he sees on the way for diamonds, {@code IRON_ONLY} is a trip that ends with that much of it.
+     */
+    static final String IRON = "iron:", IRON_ONLY = "iron_only:";
+
+    static boolean ironShort(CompanionWork w) {
+        String item = w.requestedItem;
+        return (item.startsWith(IRON) || item.startsWith(IRON_ONLY))
+                && w.items.countCarried(Items.IRON_INGOT) + w.items.countCarried(Items.RAW_IRON) < Integer.parseInt(item.substring(item.indexOf(':') + 1));
+    }
+
+    /** The step has what it went for. */
+    static boolean enough(CompanionWork w, int diamondsGained) {
+        return w.requestedItem.startsWith(IRON_ONLY) ? !ironShort(w) : diamondsGained >= w.requestedCount;
+    }
 
     private final CompanionWork w;
     private final CompanionEntity owner;
@@ -153,11 +171,11 @@ final class CompanionExpeditionOre {
         BlockPos feet = owner.blockPosition();
         int radius = mode == Mode.NEAR ? SCAN_RADIUS : mode == Mode.WALK ? WALK_RADIUS : SIGHT_RADIUS;
         // Coal in the walls of the way down keeps the torch stock up without a climb: taken whenever the stock is short, in any mode (descent of seed 20261031: down with thirty-two torches, up for light at y -30, the coal on the way passed by).
-        boolean coal = w.items.countCarried(net.minecraft.world.item.Items.TORCH) < CompanionExpeditionSupply.TORCHES_STOCK;
+        boolean coal = w.items.countCarried(Items.TORCH) < CompanionExpeditionSupply.TORCHES_STOCK, iron = ironShort(w);
         Vec3 eye = owner.getEyePosition();
         List<BlockPos> candidates = new ArrayList<>();
         List<BlockPos> missed = new ArrayList<>();
-        Predicate<BlockState> wanted = state -> state.is(BlockTags.DIAMOND_ORES) || coal && state.is(BlockTags.COAL_ORES);
+        Predicate<BlockState> wanted = state -> state.is(BlockTags.DIAMOND_ORES) || coal && state.is(BlockTags.COAL_ORES) || iron && state.is(BlockTags.IRON_ORES);
         for (BlockPos pos : mode == Mode.NEAR ? cube(feet, radius) : about(level, feet, radius, wanted)) {
             looked++;
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;

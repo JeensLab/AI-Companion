@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
@@ -36,6 +37,8 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine_cap") public static void afterCap(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_paved") public static void afterPaved(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_below") public static void afterBelow(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_bucket") public static void afterBucket(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_wall") public static void afterWall(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_iron") public static void afterIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
@@ -217,6 +220,65 @@ public final class CompanionGearMineTests {
             }
             h.assertTrue(!said.contains("шахту"), "The shut mine is offered: " + said);
         });
+    }
+
+    /**
+     * The diamonds of the dragon goal are in, the bucket is next and no iron is in sight from the grass: he goes down his mine for it,
+     * takes the ore he sees in the walls of the stairs and makes the bucket.
+     */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_bucket", timeoutTicks = TIMEOUT)
+    public static void ironForTheBucketIsGotFromTheMineAfterTheDiamonds(GameTestHelper h) {
+        mountain(h, false);
+        ironBesideTheStairs(h);
+        CompanionEntity c = miner(h, new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_BEEF, 16),
+                new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.COAL, 16));
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No bucket | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Died | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + mine(h, c) + " | " + report(h, r));
+            if (count(c, Items.BUCKET) + count(c, Items.WATER_BUCKET) > 0) h.succeed();
+        });
+    }
+
+    /** On the way down for diamonds the iron in the walls is taken too, for the stages still ahead (flint and steel, the bucket). */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_wall", timeoutTicks = TIMEOUT)
+    public static void ironInTheWallsIsTakenForTheStagesAhead(GameTestHelper h) {
+        mountain(h, true);
+        ironBesideTheStairs(h);
+        CompanionEntity c = miner(h, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.COAL, 16));
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No diamonds | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Died | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (count(c, Items.DIAMOND) < 3 && count(c, Items.DIAMOND_PICKAXE) == 0) return;
+            h.assertTrue(count(c, Items.RAW_IRON) >= 4, "Passed the iron by: " + count(c, Items.RAW_IRON) + " | " + mine(h, c) + " | " + report(h, r));
+            h.succeed();
+        });
+    }
+
+    /** Ore in the side wall of the stairs that go north from the middle: seen once the step beside it is open, never from the grass. */
+    private static void ironBesideTheStairs(GameTestHelper h) {
+        for (int i = 4; i < 12; i++) h.setBlock(new BlockPos(CENTER + 1, GROUND + 1 - i, CENTER - i), Blocks.IRON_ORE);
+    }
+
+    private static String mine(GameTestHelper h, CompanionEntity c) {
+        var site = c.mineSite();
+        return !site.exists() ? "no mine" : "entrance " + rel(h, site.entrance()).toShortString() + " " + site.stairDirection()
+                + " stands " + site.stands().stream().limit(14).map(pos -> rel(h, pos).toShortString()).toList();
+    }
+
+    private static void dragon(GameTestHelper h, Rig r) {
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "defeat_ender_dragon", 1);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
     }
 
     /** A miner with the kit of a trip in the bag, on the grass. */

@@ -484,7 +484,7 @@ public final class CompanionAgenda {
             if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
             goal.descendForOre = false;
             // By key: a gear goal's diamonds are a mine too (form below), and after a hungry stop that trip is their own, with its kit.
-            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs = true; }
+            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs = !CompanionAgendaMine.ironTrip(dig); }
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
         int[] counter = goal.counter(pick.key());
@@ -514,12 +514,12 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.gear(pick)) c.autonomySay("За алмазами схожу в шахту.");
+            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
             else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
-        start(server, owner, goal, c, pick.key(), pick.progress(facts, goal.fallback, all), plan, CompanionAgendaMine.gear(pick) ? pick : null);
+        start(server, owner, goal, c, pick.key(), pick.progress(facts, goal.fallback, all), CompanionAgendaMine.withIron(goal, pick, facts, plan), CompanionAgendaMine.own(pick) ? pick : null);
     }
 
     /** What his own furnaces are cooking is not made again: the first unmet milestone that does not wait for it, null when there is none. */
@@ -663,7 +663,7 @@ public final class CompanionAgenda {
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
         if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
-            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
+            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без " + (CompanionAgendaMine.ironTrip(milestone) ? "железа" : "алмазов") + " (" + MAX_MINE_STEPS + "): " + why);
             return;
         }
         // Nothing spare was left to throw out for the ore: the next trip down would end the same way, new stairs or not (ticket 124: a dozen trips).

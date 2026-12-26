@@ -1,10 +1,12 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import dev.aicompanion.entity.CompanionMilestones.Tier;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
@@ -32,14 +34,41 @@ final class CompanionAgendaMine {
                 ? milestone.mined(facts, goal.fallback, goal.book().milestones()) : milestone;
     }
 
-    /** The mine of this goal that still has diamonds to bring, for the iron that lies down the same stairs; null when it has none. */
+    /**
+     * The mine that brings what this goal lacks under the ground: its diamonds, with the iron that lies down the same stairs; once they are in,
+     * a trip for the iron of the stages still ahead. Null when neither is wanted or he does not go down.
+     */
     static Milestone trip(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         for (Milestone milestone : all) {
             Milestone form = form(goal, c, milestone, facts);
             if (form.kind() == Kind.EXPEDITION && form.supported() && !form.satisfied(facts, goal.fallback, all)) return form;
         }
-        return null;
+        int raw = iron(goal, facts) - facts.carried(Items.IRON_INGOT);
+        if (!c.diamondMine() || c.level().dimension() != Level.OVERWORLD || raw <= facts.carried(Items.RAW_IRON)) return null;
+        return new Milestone("expedition:iron", Kind.EXPEDITION, null, null, Items.RAW_IRON, raw, "добыть железо: " + raw, true);
+    }
+
+    /** Iron ingots the unmet milestones of the goal are still to be made of. */
+    private static int iron(Goal goal, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        return all.stream().filter(milestone -> !milestone.satisfied(facts, goal.fallback, all)).mapToInt(milestone -> milestone.iron(facts, goal.fallback)).sum();
+    }
+
+    static boolean ironTrip(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.item() == Items.RAW_IRON; }
+
+    /** A trip the goal's book has no milestone for: the run keeps it, to be judged by it. */
+    static boolean own(Milestone milestone) { return gear(milestone) || ironTrip(milestone); }
+
+    static String words(Milestone milestone) { return ironTrip(milestone) ? "За железом схожу в шахту." : "За алмазами схожу в шахту."; }
+
+    /** The dig step of a goal's mine told how much iron to bring up with it ({@link CompanionExpeditionOre#IRON}); a shield wants an ingot too. */
+    static List<PlannedAction> withIron(Goal goal, Milestone milestone, CompanionFacts facts, List<PlannedAction> plan) {
+        if (milestone.kind() != Kind.EXPEDITION) return plan;
+        boolean shield = facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD;
+        int iron = iron(goal, facts) + (shield && !ironTrip(milestone) ? 1 : 0);
+        String item = (ironTrip(milestone) ? CompanionExpeditionOre.IRON_ONLY : CompanionExpeditionOre.IRON) + iron;
+        return iron == 0 ? plan : plan.stream().map(step -> "dig_for_diamonds".equals(step.type()) ? new PlannedAction(step.type(), 0, step.count(), item, step.slot()) : step).toList();
     }
 
     static boolean gear(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.tier() == Tier.DIAMOND; }
@@ -50,8 +79,8 @@ final class CompanionAgendaMine {
      */
     static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
         int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
-        // The second number of a mine step's progress is the diamonds in the bag as it began (Milestone.progress).
-        if (gear(milestone) && before != null && facts.carried(Items.DIAMOND) > before.get(1)) steps[0] = 0;
+        // The second number of a mine step's progress is what of its item was in the bag as it began (Milestone.progress).
+        if (own(milestone) && before != null && facts.carried(milestone.item()) > before.get(1)) steps[0] = 0;
         else steps[0]++;
         return steps[0] >= CompanionAgenda.MAX_MINE_STEPS;
     }

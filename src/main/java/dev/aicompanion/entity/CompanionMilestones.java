@@ -54,7 +54,7 @@ public final class CompanionMilestones {
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
     private static final int SPARE_PICKAXE_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
-    private static final int SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
+    private static final int BUCKET_INGOTS = 3, SHIELD_PLANKS = 6, BENCH_PLANKS = 4, STICK_PLANKS = 4, PLANKS_PER_LOG = 4, PICKAXE_STONE = 3;
     /** Eyes for the twelve frames; arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it. */
     private static final int EYES = 12, ARROWS = 64, ARROW_LOT = 16;
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
@@ -81,11 +81,17 @@ public final class CompanionMilestones {
             return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all), label(fallback), true);
         }
 
-        /** The piece's iron is in the bag only as ore: a furnace set down in the tunnels would be taken up by the mine with what cooks in it. */
+        /** The iron ingots this unmet milestone is still to be made of; zero for one that takes none or is made already. */
+        int iron(CompanionFacts facts, boolean fallback) {
+            if (kind == Kind.PIECE) return effective(tier, fallback) == Tier.IRON && carriedAtLeast(facts, piece, Tier.IRON) == 0 ? piece.cost : 0;
+            if (kind != Kind.STOCK || facts.carried(item) >= count) return 0;
+            return item == Items.FLINT_AND_STEEL ? 1 : item == Items.WATER_BUCKET && facts.carried(Items.BUCKET) == 0 ? BUCKET_INGOTS : 0;
+        }
+
+        /** The milestone's iron is in the bag only as ore: a furnace set down in the tunnels would be taken up by the mine with what cooks in it. */
         boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
-            if (kind != Kind.PIECE || effective(tier, fallback) != Tier.IRON) return false;
-            int ingots = facts.carried(Items.IRON_INGOT);
-            return ingots < piece.cost && ingots + facts.carried(Items.RAW_IRON) >= piece.cost;
+            int cost = iron(facts, fallback), ingots = facts.carried(Items.IRON_INGOT);
+            return ingots < cost && ingots + facts.carried(Items.RAW_IRON) >= cost;
         }
 
         public String label(boolean fallback) {
