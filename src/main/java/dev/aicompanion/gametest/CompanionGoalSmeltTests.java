@@ -14,6 +14,9 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.Container;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -86,6 +89,55 @@ public final class CompanionGoalSmeltTests {
             var bag = CompanionEvents.getOwnedCompanion(p);
             h.assertTrue(count(bag, Items.CHARCOAL) == 8 && count(bag, Items.OAK_LOG) == 8, "Not the first lot back as charcoal, the second lot untouched: " + bag.getStoredItemsSummary());
             h.assertTrue(bag.batches().summaries().isEmpty(), "A batch is left behind: " + bag.batches().summaries());
+        });
+    }
+
+    /**
+     * Three fights, each while he is on his way to the furnace with the goal's ingots, put the batch back and are no failure of it: the goal still takes its
+     * iron from there. Before, the third one gave the batch up, and the goal went for other iron.
+     */
+    @GameTest(template = "tall_tree", batch = "goal_smelt", timeoutTicks = 4000)
+    public static void threeFightsOnTheWayToTheFurnaceDoNotCostTheGoalItsIron(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        BlockPos furnace = new BlockPos(24, 1, 16);
+        h.setBlock(furnace, Blocks.FURNACE); h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var p = player(h);
+        p.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5); c.setOwnerId(p.getUUID()); c.setSearchRadius(16); c.setLifestyle(false, false);
+        p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID()); CompanionEvents.getOwnedCompanion(p);
+        // The set takes 29 ingots: the last four are the ones in the furnace.
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 25)); c.setItem(1, new ItemStack(Items.STICK, 3));
+        c.setItem(2, new ItemStack(Items.RAW_IRON, 4)); c.setItem(3, new ItemStack(Items.COAL, 2));
+        h.assertTrue(CompanionEvents.executeAction(p, "smelt_items", "minecraft:raw_iron", 4).success(), "Smelt order not accepted");
+        c.markDeedParkable(c.activeWorkId());
+        h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "gear_up", 1).success(), "Goal not accepted");
+        int[] fights = {0};
+        Zombie[] foe = {null};
+        Container oven = (Container) h.getBlockEntity(furnace);
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal.state() != CompanionAgenda.State.BLOCKED && c.autonomy().said().stream().noneMatch(line -> line.contains("Не вышло забрать")),
+                    "The iron in the furnace was given up after " + fights[0] + " fights: " + goal.state() + " " + goal.reason() + " " + c.autonomy().said());
+            if (foe[0] != null) {
+                if (goal.state() == CompanionAgenda.State.PAUSED_DANGER) {
+                    foe[0].discard(); foe[0] = null; c.setTarget(null); fights[0]++;
+                } else c.setTarget(foe[0]);
+                return;
+            }
+            // The collecting work holds the batch: it is out of the list with the ingots still in the furnace.
+            boolean collecting = CompanionAgenda.running(p.getUUID()) && c.hasActiveWorkOrder() && c.batches().summaries().isEmpty() && oven.getItem(2).getCount() == 4;
+            if (fights[0] >= 3 || !collecting) return;
+            BlockPos away = h.absolutePos(new BlockPos(10, 1, 16));
+            c.teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
+            foe[0] = h.spawn(EntityType.ZOMBIE, 8, 1, 16);
+            foe[0].setNoAi(true); foe[0].setInvulnerable(true); foe[0].setPersistenceRequired();
+            c.setTarget(foe[0]);
+        });
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(fights[0] == 3, "Only " + fights[0] + " fights on the way to the furnace: " + goal.state() + " " + c.getLastTaskResult());
+            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Goal incomplete: " + goal.state() + " " + goal.reason() + " / " + c.getLastTaskResult());
+            h.assertTrue(oven.isEmpty() && c.batches().summaries().isEmpty(), "Left in the furnace: " + oven.getItem(2) + " " + c.batches().summaries());
         });
     }
 
