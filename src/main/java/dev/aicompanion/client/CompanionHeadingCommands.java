@@ -7,7 +7,7 @@ import java.util.regex.Pattern;
  * «Веди на северо-восток», «пройди 200 блоков на запад», «веди на юг, пока не найдём деревню» (issue #71): the whole phrase is
  * the order, so a request with more in it («…и добудь дерево») goes to the model. «Веди к крепости», «брось око» the same.
  */
-final class CompanionHeadingCommands {
+public final class CompanionHeadingCommands {
     private static final String DISTANCE = "(\\d{1,4})\\s*(?:блок\\p{L}*|шаг\\p{L}*|метр\\p{L}*)?";
     private static final Pattern ORDER = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|двигай|двигаем|шагай|пройди|пройдем)(?:\\s+(?:нас|меня))?"
@@ -33,6 +33,9 @@ final class CompanionHeadingCommands {
     private static final Pattern PORTAL = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:(?:веди|поведи|отведи|проведи|проводи|доведи|иди|пойди|пошли|пойдем|идем|погнали|вернемся|возвращаемся)(?:\\s+(?:нас|меня))?(?:\\s+(?:назад|обратно))?\\s+(?:к|до)"
             + "\\s+(?:(?:нашему|нашего|тому|того)\\s+)?портал[уа](?:\\s+(?:назад|обратно|домой))?|выведи(?:\\s+(?:нас|меня))?\\s+из\\s+(?:незера|ада))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
+    /** «Обходим», an answer to his own question only: no «потом», no «?», nothing more in the phrase. */
+    private static final Pattern ROUND = Pattern.compile("(?sU)(?:(?:ну|а|давай|тогда|лучше|пожалуйста)[\\s,]+)*"
+            + "(?:обходим|обойдем|(?:(?:пошли|пойдем|идем|веди)\\s+)?в\\s+обход)(?:[\\s,]+пожалуйста)?[\\s.!]*");
     private static final String ROW_START = "(?:переплыви|переплывем|переплыть)\\s+(?:(?<solo>сам)\\s+)?на\\s*(?:лодке|плоту)";
     private static final String ROW_POLITE = "(?:(?:ну|а|давай|пожалуйста|ты|тогда)[\\s,]+)*";
     private static final String ROW_END = "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|друг))?[\\s,.!?]*(?:пожалуйста)?[\\s.!?]*";
@@ -260,6 +263,13 @@ final class CompanionHeadingCommands {
         String target = matcher.group(4) == null ? "" : target(matcher.group(4));
         if (heading == null || target == null || matcher.group(1) != null && matcher.group(3) != null) return null;
         return "companion work walk_heading " + (distance == null ? 0 : Integer.parseInt(distance)) + " " + heading + (target.isEmpty() ? "" : ":" + target);
+    }
+
+    /** The way round, while the companion's question about the water lives; null otherwise, and the model hears the phrase. */
+    public static String roundAnswer(String text, String companionName, dev.aicompanion.entity.CompanionEntity speaker) {
+        if (speaker == null || !dev.aicompanion.entity.CompanionBoatSeats.asksAboutWater(speaker)) return null;
+        String normalized = text.strip().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        return ROUND.matcher(withoutName(normalized, companionName)).matches() ? "companion work walk_heading 0 round" : null;
     }
 
     private static String withoutName(String text, String companionName) {

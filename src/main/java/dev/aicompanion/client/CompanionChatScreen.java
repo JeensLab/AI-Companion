@@ -237,7 +237,7 @@ public final class CompanionChatScreen extends Screen {
             }
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
-        if (again != null) return again;
+        if (again != null || (again = CompanionHeadingCommands.roundAnswer(text, companionName(), speaker)) != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";

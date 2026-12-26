@@ -314,11 +314,11 @@ public final class CompanionFerryTests {
     }
 
     /** A stone floor two thick, a strip of water two deep across the whole arena, he and the player on the west bank. */
-    private static final class Scene {
+    static final class Scene {
         final GameTestHelper test;
         final CompanionEntity oleg;
         final ServerPlayer player;
-        boolean asked, rowed, stays;
+        boolean asked, rowed, stays, follows;
         private final int west, east, start, blocks;
         float look = -90;
         /** What he has said aloud. */
@@ -406,7 +406,7 @@ public final class CompanionFerryTests {
                 return;
             } else if (oleg.getVehicle() instanceof Boat seat) {
                 if (status.startsWith("Жду тебя на втором месте")) player.startRiding(seat);
-            } else if (x() < west - 1 || x() > east + 2) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
+            } else if (x() < west - 1 || x() > east + 2 || follows && oleg.onGround() && !oleg.isInWater()) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
         }
     }
 }

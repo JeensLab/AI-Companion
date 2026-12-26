@@ -102,6 +102,9 @@ public final class CompanionBoatSeats {
         return player != null && player.getVehicle() instanceof Boat boat && companion.getVehicle() == boat;
     }
 
+    /** His «Плывём или обходим?» still waits for an answer, or his way round was stopped (CompanionWaterAnswer). */
+    public static boolean asksAboutWater(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_WATER_QUESTION); }
+
     public static boolean waitingForReady(CompanionEntity pilot, Player passenger) {
         return sharesBoat(pilot, passenger) && passenger.getVehicle().getFirstPassenger() == pilot
                 && CompanionBoatCrossing.READY_STATUS.equals(pilot.getLastTaskResult());

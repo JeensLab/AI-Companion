@@ -37,10 +37,10 @@ final class CompanionCourseMemory {
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
-    void begun() { item = null; w.course.water.drop(); }
+    void begun() { item = null; w.course.water.walking(w.taskId); }
 
     /** The walk just over was closed by wide water: «плывём» may answer it. */
-    void askedToSwim(double dirX, double dirZ) { if (item != null) w.course.water.asked(item, left, dirX, dirZ); }
+    void askedToSwim(double dirX, double dirZ, int side) { if (item != null) w.course.water.asked(item, left, dirX, dirZ, side); }
 
     /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
     CompanionActionResult resume() {
