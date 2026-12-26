@@ -26,6 +26,14 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     /** The slot of a take_items of an ingot whose metal was said bare («железо»): the raw one may stand in (CompanionRawStandIn). */
     public static final String RAW_TOO = "raw_too";
     public static String noneLeft(String name) { return "«" + name + "»: из того, что я сделал, у меня ничего не осталось, своё не отдаю."; }
+    /**
+     * The step as a repeat is told: the picture through his eyes (CompanionOrderSight) is a little different each time and makes no other order of the
+     * same words, as the player's own look makes none. A course by sight is another one with every look.
+     */
+    PlannedAction withoutPicture() {
+        return !dev.aicompanion.entity.CompanionOrderSight.picture(slot) || "ride:sight".equals(item) ? this
+                : new PlannedAction(type, seconds, count, item, "auto", location, interrupted, continuation);
+    }
     public PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location, interrupted, continuation); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");

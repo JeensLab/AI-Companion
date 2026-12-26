@@ -45,7 +45,6 @@ public final class CompanionBoatCrossing {
     private static final String RIDE = "ride:";
     private static final String NO_SEAT = "Нужна пустая двухместная лодка или плот. Оставь лодку у берега или положи её мне в сумку.";
     private static final String NO_WAY = "В этом направлении не нашёл безопасной переправы.";
-    private static final String NO_LANDMARK = "Наведи прицел на ориентир на другом берегу и повтори команду.";
     private static final double REACH = 3;
 
     private final CompanionWork work;
@@ -72,8 +71,10 @@ public final class CompanionBoatCrossing {
     private int hits;
     private ItemEntity drop;
     private boolean pickedUp;
+    private final String picture; // The one the order was given over (CompanionOrderSight), or «auto».
 
-    private CompanionBoatCrossing(CompanionWork work, Vec3 direction, Vec3 initialSide, Vec3 landmark, String aim, boolean passengerRide) {
+    private CompanionBoatCrossing(CompanionWork work, Vec3 direction, Vec3 initialSide, Vec3 landmark, String aim, boolean passengerRide, String slot) {
+        picture = slot;
         this.work = work;
         this.owner = work.owner;
         this.direction = direction;
@@ -85,7 +86,7 @@ public final class CompanionBoatCrossing {
     }
 
     public static boolean validOrder(String item, int count, String location, String slot) {
-        if (count != 1 || !"near_player".equals(location) || !"auto".equals(slot)) return false;
+        if (count != 1 || !"near_player".equals(location) || !CompanionOrderSight.valid(slot)) return false;
         String aim = rideRequest(item) ? item.substring(RIDE.length()) : item;
         return "look".equals(aim) || LANDMARK.equals(aim) || CompanionCoastRoute.isCoastal(aim) || turnAngle(aim) != 0
                 || CompanionCourse.compassVector(aim) != null || rideRequest(item) && (BOARD.equals(aim) || PASSENGER.equals(aim) || headingCourse(aim) || CompanionBoatChannelRoute.goal(aim) != null || CompanionBoatMarker.valid(aim));
@@ -116,13 +117,13 @@ public final class CompanionBoatCrossing {
         if (marker != null && marker.refusal() != null) return marker.refusal();
         if (marker != null) heading = CompanionBoatMarker.PREFIX + marker.name();
         boolean needsPoint = LANDMARK.equals(heading) || "island".equals(heading);
-        Vec3 landmark = marker != null ? marker.point() : needsPoint ? CompanionBoatRoute.pointedLandmark(player) : null;
+        Vec3 landmark = marker != null ? marker.point() : needsPoint ? CompanionBoatRoute.pointedLandmark(player, cell) : null;
         if (needsPoint && (landmark == null || horizontal(landmark, work.owner.position()) < 3))
-            return CompanionActionResult.blocked(NO_LANDMARK);
+            return CompanionActionResult.blocked(CompanionBoatRoute.noLandmark(cell));
         Vec3 direction = landmark == null ? CompanionCourse.compassVector(heading) : toward(work.owner.position(), landmark);
         Vec3 initialSide = null;
         if (direction == null) {
-            direction = CompanionBoatHeadingRoute.viewDirection(player, heading);
+            direction = CompanionBoatHeadingRoute.viewDirection(player, heading, cell);
             int angle = turnAngle(heading);
             if (angle != 0) {
                 initialSide = lateral(direction, angle);
@@ -133,7 +134,7 @@ public final class CompanionBoatCrossing {
             if (work.owner.getVehicle() instanceof Boat seat) direction = Vec3.directionFromRotation(0, seat.getYRot());
             direction = direction.scale(-1);
         }
-        CompanionBoatCrossing crossing = new CompanionBoatCrossing(work, direction, initialSide, landmark, heading, withPlayer);
+        CompanionBoatCrossing crossing = new CompanionBoatCrossing(work, direction, initialSide, landmark, heading, withPlayer, cell);
         if (work.owner.getVehicle() instanceof Boat seat && owns(work.owner, seat) && seat.getControllingPassenger() == work.owner) {
             if (withPlayer && seat instanceof ChestBoat) return CompanionActionResult.blocked(NO_SEAT);
             Vec3 water = CompanionBoatRoute.boardingPoint(work.owner, level, seat, crossing.awaitingCourse, withPlayer);
@@ -157,7 +158,7 @@ public final class CompanionBoatCrossing {
         int angle = turnAngle(aim);
         boolean boardingAnswer = READY.equals(aim) || WAIT_PASSENGER.equals(aim) || PAUSE.equals(aim) || RESUME.equals(aim);
         if (angle == 0 && !LANDMARK.equals(aim) && !DOCK.equals(aim) && !CompanionCoastRoute.isCoastal(aim) && !boardingAnswer && !SWAP.equals(aim)
-                || count != 1 || !"auto".equals(slot) || !"near_player".equals(location))
+                || count != 1 || !CompanionOrderSight.valid(slot) || !"near_player".equals(location))
             return CompanionActionResult.failed("Скажи «левее» или «правее».");
         var companion = CompanionEvents.getOwnedCompanion(player);
         if (companion == null || companion.level() != player.level())
@@ -165,11 +166,11 @@ public final class CompanionBoatCrossing {
         if (SWAP.equals(aim)) return CompanionBoatSeats.swap(companion, player);
         if (companion.work.rowing == null) return CompanionActionResult.blocked("Скажи это, когда я за вёслами.");
         return boardingAnswer ? companion.work.rowing.boardingReply(player, aim)
-                : companion.work.rowing.requestTurn(player, aim, angle);
+                : companion.work.rowing.requestTurn(player, aim, angle, slot);
     }
 
     /** Course changes affect the current ride. New trips still enter the task queue. */
-    public static CompanionActionResult retarget(ServerPlayer player, String aim) {
+    public static CompanionActionResult retarget(ServerPlayer player, String aim, String slot) {
         var companion = CompanionEvents.getOwnedCompanion(player);
         if (companion == null || companion.level() != player.level()) return null;
         if (CompanionCoastRoute.invalidOrder(aim)) return CompanionActionResult.failed(CompanionCoastRoute.setbackHint());
@@ -188,14 +189,14 @@ public final class CompanionBoatCrossing {
                         ? "Я за вёслами." : "Готовлю лодку. Позову, когда сяду.");
             }
             int angle = turnAngle(aim);
-            if (angle != 0) return crossing.requestTurn(player, aim, angle);
+            if (angle != 0) return crossing.requestTurn(player, aim, angle, slot);
             if (headingCourse(aim) || CompanionBoatChannelRoute.goal(aim) != null || CompanionBoatMarker.valid(aim)
-                    || LANDMARK.equals(aim) || "look".equals(aim)) return crossing.requestTurn(player, aim, 0);
+                    || LANDMARK.equals(aim) || "look".equals(aim)) return crossing.requestTurn(player, aim, 0, slot);
         }
-        return CompanionCoastRoute.isCoastal(aim) ? crossing.requestTurn(player, aim, 0) : null;
+        return CompanionCoastRoute.isCoastal(aim) ? crossing.requestTurn(player, aim, 0, slot) : null;
     }
 
-    private CompanionActionResult requestTurn(ServerPlayer player, String aim, int angle) {
+    private CompanionActionResult requestTurn(ServerPlayer player, String aim, int angle, String slot) {
         ServerLevel level = player.serverLevel();
         if (boat == null || !riding(boat) || boat.getControllingPassenger() != owner || !owns(owner, boat))
             return CompanionActionResult.blocked(waitingForBoat() ? "Готовлю лодку. Позову, когда сяду." : "Скажи это, когда я за вёслами.");
@@ -214,8 +215,8 @@ public final class CompanionBoatCrossing {
             return CompanionActionResult.ok("Ищу, где безопасно причалить.");
         }
         boolean needsPoint = LANDMARK.equals(aim) || "island".equals(aim);
-        Vec3 point = needsPoint ? CompanionBoatRoute.pointedLandmark(player) : null;
-        if (needsPoint && (point == null || horizontal(boat.position(), point) < 3)) return CompanionActionResult.blocked(NO_LANDMARK);
+        Vec3 point = needsPoint ? CompanionBoatRoute.pointedLandmark(player, slot) : null;
+        if (needsPoint && (point == null || horizontal(boat.position(), point) < 3)) return CompanionActionResult.blocked(CompanionBoatRoute.noLandmark(slot));
         if (CompanionBoatMarker.valid(aim)) {
             var marker = CompanionBoatMarker.resolve(owner, player, aim);
             if (marker.refusal() != null) return marker.refusal();
@@ -223,7 +224,7 @@ public final class CompanionBoatCrossing {
             return CompanionActionResult.ok("Ищу водный путь к метке «" + marker.name() + "».");
         }
         Vec3 facing = Vec3.directionFromRotation(0, boat.getYRot());
-        Vec3 look = CompanionBoatHeadingRoute.viewDirection(player, aim);
+        Vec3 look = CompanionBoatHeadingRoute.viewDirection(player, aim, slot);
         boolean sight = CompanionBoatHeadingRoute.sightCourse(aim);
         var goal = CompanionBoatChannelRoute.goal(aim);
         if (goal != null) {
@@ -357,7 +358,7 @@ public final class CompanionBoatCrossing {
         if (now < nextBoatCheck) return false;
         nextBoatCheck = now + 10;
         ServerPlayer player = owner.getOwnerPlayer();
-        var nearby = CompanionBoatRoute.nearbyBoats(owner, level, player, this::available);
+        var nearby = CompanionBoatRoute.nearbyBoats(owner, level, player, picture, this::available);
         for (Boat seat : nearby) {
             var water = CompanionBoatRoute.boardingPoint(owner, level, seat, awaitingCourse, passengerRide);
             if (water == null) continue;

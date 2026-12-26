@@ -5,6 +5,8 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.entity.CompanionBoatSeats;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionOrderSight;
+import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -382,6 +384,40 @@ public final class CompanionBoatRideTests {
         third.load(new net.minecraft.nbt.CompoundTag());
         h.assertTrue(third.boatRide(), "An old save loaded with the switch off");
         h.succeed();
+    }
+
+    /**
+     * «Мир глазами Олега»: the player sees through his eyes while his own body looks east, over the nearest boat. «Садись за вёсла» is about the
+     * boat in the picture, and «плыви вон туда» about where the picture looks, south.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600, batch = "boat_his_view")
+    public static void throughHisEyesHeTakesTheBoatAndTheCourseInHisView(GameTestHelper h) {
+        var scene = new CompanionBoatCrossingTests.Crossing(h, true, false);
+        scene.coast(false);
+        Boat near = h.spawn(EntityType.BOAT, new Vec3(8.5, 2.75, 10.5)), seen = h.spawn(EntityType.BOAT, new Vec3(8.5, 2.75, 15.5));
+        near.setYRot(-90);
+        seen.setYRot(-90);
+        scene.player.setYRot(-90);
+        scene.oleg.lookAt(EntityAnchorArgument.Anchor.EYES, seen.getBoundingBox().getCenter());
+        var order = CompanionEvents.executeAction(scene.player, "row_boat", "ride:board", 1, CompanionOrderSight.of(scene.oleg).slot());
+        h.assertTrue(order.success(), order.message());
+        h.startSequence()
+                .thenWaitUntil(() -> {
+                    h.assertTrue(near.getControllingPassenger() == null, "He took the boat nearest to the player, not the one in his view");
+                    h.assertTrue(seen.getControllingPassenger() == scene.oleg, scene.state());
+                })
+                .thenExecute(() -> h.assertTrue(scene.player.startRiding(seen), "The player could not board"))
+                .thenWaitUntil(() -> h.assertTrue(dev.aicompanion.entity.CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
+                .thenExecute(() -> {
+                    scene.player.setYRot(-90);
+                    var sky = dev.aicompanion.entity.CompanionBoatCrossing.retarget(scene.player, "ride:landmark", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, -90).slot());
+                    h.assertTrue(sky != null && !sky.success() && sky.message().contains("посередине экрана"), "Over his view of the sky the player is told to aim: " + sky);
+                    var aimed = dev.aicompanion.entity.CompanionBoatCrossing.retarget(scene.player, "ride:sight", new CompanionOrderSight(scene.oleg.getEyePosition(), 0, 0).slot());
+                    h.assertTrue(aimed != null && aimed.success(), "The course in his view was refused");
+                })
+                .thenWaitUntil(() -> h.assertTrue(scene.relative(seen).z >= 28 && Math.abs(scene.relative(seen).x - 8.5) < 1.5
+                        && scene.player.getVehicle() == seen, "The boat did not steer where his view looks: " + scene.relative(seen)))
+                .thenSucceed();
     }
 
     /**

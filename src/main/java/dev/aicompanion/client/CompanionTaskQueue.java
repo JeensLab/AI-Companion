@@ -200,11 +200,12 @@ public final class CompanionTaskQueue {
     public synchronized boolean contains(List<PlannedAction> actions) { return contains(actions, task -> true); }
     /** {@code same}: the task also counts as the request (a sorting asked at another place does not). */
     public synchronized boolean contains(List<PlannedAction> actions, Predicate<Task> same) {
-        return active != null && !active.cancelled && active.original.equals(actions) && same.test(active)
-                || waiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
-                || awaiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
-                || yielded.stream().anyMatch(task -> task.original.equals(actions) && same.test(task));
+        var order = order(actions);
+        Predicate<Task> repeat = task -> order(task.original).equals(order) && same.test(task);
+        return active != null && !active.cancelled && repeat.test(active)
+                || Stream.of(waiting, awaiting, yielded).flatMap(List::stream).anyMatch(repeat);
     }
+    private static List<PlannedAction> order(List<PlannedAction> steps) { return steps.stream().map(PlannedAction::withoutPicture).toList(); }
     public Task submit(List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
         Task task;
         synchronized (this) { task = new Task(++sequence, steps, runner); waiting.add(task); }
