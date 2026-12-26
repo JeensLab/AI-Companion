@@ -57,6 +57,7 @@ public final class CompanionObtain {
     }
 
     static final int MAX_STEPS = 16;
+    static final String NO_LAVA = "Рядом нечего копать: ни обсидиана, ни лавы — отведи меня туда, где они есть.";
     private static final int MAX_DEPTH = 6;
     private static final String FLINT = "minecraft:flint";
     private static final int FLINT_STEP = 8;
@@ -355,7 +356,7 @@ public final class CompanionObtain {
                     int have = carried(carried, Items.OBSIDIAN);
                     return refuse(have > 0
                             ? "Обсидиана у меня " + have + ", а лавы рядом и в вёдрах больше нет — принеси мне её в ведре."
-                            : "Рядом нечего копать: ни обсидиана, ни лавы — отведи меня туда, где они есть.");
+                            : NO_LAVA);
                 }
                 // With no obsidian lying about and no lava to cool, his own buckets are the only source: one bucket of lava makes one
                 // block, so no more is promised than they can give (the rest is planned again after, the player 19.11).

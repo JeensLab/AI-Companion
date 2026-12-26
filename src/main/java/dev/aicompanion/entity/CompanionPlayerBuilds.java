@@ -127,7 +127,7 @@ public final class CompanionPlayerBuilds extends SavedData {
     /** A block the player set down himself. Filling a hole, a pillar of soil and torches in a mine say nothing about a home. */
     public void record(UUID player, ServerLevel level, BlockPos pos, BlockState state) {
         // A mineshaft's own kinds of block set inside one are told from its timber only by this record (CompanionShaftPlan.nearBuilt).
-        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock())
+        if (CompanionDigging.natural(state) || state.is(BlockTags.LOGS) || CompanionPillarPlan.isSoilBlock(state.getBlock()) || CompanionRecovery.netherTop(state)
                 || CompanionShaftPlan.mineshaftMade(state) && CompanionShaftPlan.mineshaftReaches(level, pos)) {
             Placed key = new Placed(player, level.dimension().location().toString());
             LinkedHashSet<Long> cells = placed.remove(key);

@@ -93,6 +93,30 @@ public final class CompanionGoalTests {
         });
     }
 
+    @GameTest(template="empty")
+    public static void stonePickaxesLeaveOtherOrdersToThePlanner(GameTestHelper h) {
+        for (String phrase : new String[]{"Олег, сделай нам две каменные кирки и меч", "Скрафти нам топор и каменные кирки",
+                "Сделай нам каменные кирки, потом сруби дерево", "Возьми со склада две каменные кирки и сделай нам меч",
+                "Сделай нам две железные и одну каменную кирку"}) {
+            String command = CompanionLocalCommands.route(phrase, "Олег", item -> item == Items.STONE_PICKAXE ? "Каменная кирка" : item == Items.STONE_SWORD ? "Каменный меч" : "?");
+            h.assertTrue(command == null, "A partial order replaced the full request: " + phrase + " -> " + command);
+        }
+        String bricks = CompanionLocalCommands.route("Сделай нам каменные кирпичи", "Олег", item -> item == Items.STONE_BRICKS ? "Каменные кирпичи" : "?");
+        h.assertTrue("companion work craft_item 1 minecraft:stone_bricks".equals(bricks), "Stone bricks became pickaxes: " + bricks);
+        h.succeed();
+    }
+
+    @GameTest(template="empty")
+    public static void stonePickaxesForTwoRespectTheAmount(GameTestHelper h) {
+        for (String phrase : new String[]{"Олег, сделай нам две каменные кирки", "Сделай нам 2 кирки из камня, пожалуйста",
+                "Себе и мне скрафти по каменной кирке", "Нам обоим нужны каменные кирки", "Сделай, пожалуйста, нам пару каменных кирок"})
+            h.assertTrue("companion goal pickaxes".equals(CompanionLocalCommands.route(phrase, "Олег")), "Missed pair: " + phrase);
+        for (String phrase : new String[]{"Сделай нам одну каменную кирку", "Нам нужны четыре каменные кирки",
+                "Сделай нам 3 кирки из камня", "Сделай нам по две каменные кирки", "Не изготовь нам две каменные кирки"})
+            h.assertTrue(!"companion goal pickaxes".equals(CompanionLocalCommands.route(phrase, "Олег")), "Wrong pair: " + phrase);
+        h.succeed();
+    }
+
     @GameTest(template="tall_tree",timeoutTicks=1200)
     public static void duplicateNaturalRequestsKeepOneGoal(GameTestHelper h) {
         var f=fixture(h); materials(f,h); f.start(); UUID id=f.c.goals().id();
