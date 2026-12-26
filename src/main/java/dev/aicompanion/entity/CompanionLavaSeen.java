@@ -33,7 +33,7 @@ final class CompanionLavaSeen {
 
     CompanionLavaSeen(CompanionWork w) { this.w = w; }
 
-    /** A step of a goal, with a sighting near enough: the plan may count on lava (CompanionBag.obtainPlan). */
+    /** A step of a goal, with a sighting near enough: the plan may count on lava (CompanionChores.about). */
     static boolean goes(CompanionEntity c) {
         return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) && c.level() instanceof ServerLevel level && nearest(c, level) != null;
     }
