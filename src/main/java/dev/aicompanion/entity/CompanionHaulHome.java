@@ -57,7 +57,7 @@ final class CompanionHaulHome {
         private CompanionAgendaData.Goal of;
         private long at;
         private String title;
-        private boolean expedition;
+        private int plugs;
         private final Map<Item, Integer> items = new HashMap<>();
 
         /** Raises {@code keeps} for the goal; its title in quotes when that held back more than stayed anyway, else empty. */
@@ -69,19 +69,18 @@ final class CompanionHaulHome {
             for (var want : items.entrySet()) held |= raise(c, keeps, stack -> stack.is(want.getKey()), want.getValue());
             // No milestone counts a bed, yet the nights of a long road are slept in it.
             held |= raise(c, keeps, stack -> stack.is(ItemTags.BEDS), 1);
-            // Nor the plugs of a mine: any stone of theirs does, short of them the expedition digs for more.
-            if (expedition) held |= raise(c, keeps, CompanionSeal::seals, CompanionMilestones.SEALS_MIN);
+            held |= raise(c, keeps, CompanionSeal::seals, plugs);
             return held ? "«" + title + "»" : "";
         }
 
         private void count(CompanionEntity c, CompanionAgendaData.Goal goal, long now) {
-            of = goal; at = now; expedition = false; items.clear();
+            of = goal; at = now; plugs = 0; items.clear();
             CompanionFacts facts = CompanionFacts.of(c);
             var book = goal.book();
             title = book.title();
             for (var milestone : book.milestones()) {
                 milestone.counts(facts, goal.fallback, items);
-                expedition |= milestone.kind() == CompanionMilestones.Kind.EXPEDITION;
+                plugs = Math.max(plugs, milestone.plugs());
             }
         }
     }
