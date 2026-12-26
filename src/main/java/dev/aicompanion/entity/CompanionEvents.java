@@ -338,7 +338,7 @@ public final class CompanionEvents {
 
     public static CompanionActionResult executeAction(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
-        if ("pet_location".equals(action)) return petLocation(player, item, count);
+        if ("pet_location".equals(action)) return CompanionPetBonds.where(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
@@ -397,7 +397,7 @@ public final class CompanionEvents {
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
         // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
-        boolean meal = "eat_food".equals(action);
+        boolean meal = "eat_food".equals(action) || CompanionThrowOut.ACTION.equals(action);
         // An order of the player comes before the walk back for his own things too: the walk gives way and waits (CompanionDeathTrip).
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
@@ -424,7 +424,7 @@ public final class CompanionEvents {
         // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
         if (meal) companion.sleep.giveWayToOrder();
         // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
-        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
+        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food", CompanionThrowOut.ACTION).contains(action)
                 && companion.campfire().playerOrder(action);
         // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
@@ -458,6 +458,7 @@ public final class CompanionEvents {
                 CompanionActionResult repeat = count == 1 && !goalDispatch && !anew && !more ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 companion.forPlayer.order(anew || more ? item : null, anew);
+                companion.freeCell.forOrder(item, count, companion.hasCraftingTableNearby() || companion.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP));
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
@@ -554,10 +555,12 @@ public final class CompanionEvents {
             case dev.aicompanion.client.CompanionBlockOrder.ACTION -> companion.startWork(action, item, count, "near_player", slot);
             // «Почини кирку»: two alike folded where he stands, as in the crafting grid; no walk, so no work.
             case "repair_item" -> CompanionGrinding.repair(companion, item);
+            case CompanionThrowOut.ACTION -> CompanionThrowOut.order(companion, item, count, CompanionThrowOut.CONFIRMED.equals(slot));
             // «Будь самостоятельным» / «хватит, просто будь рядом»: a local command of the player, never a step of the model's plan.
             case "autonomy" -> companion.autonomy().setEnabled("on".equals(item));
             default -> CompanionActionResult.failed("Неподдерживаемое действие: " + action);
         };
+        if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
         String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
@@ -569,33 +572,6 @@ public final class CompanionEvents {
         if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
-    }
-
-    private static CompanionActionResult petLocation(ServerPlayer player, String item, int count) {
-        if (count != 1 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)
-            return CompanionActionResult.failed("Не понял, о каком питомце ты спрашиваешь.");
-        var server = player.getServer();
-        var locations = new ArrayList<String>();
-        for (var kind : CompanionPet.values()) {
-            if (!item.equals("all") && !item.equals(kind.id)) continue;
-            var lastSeen = CompanionPetBonds.get(server, kind).lastSeen(server, player.getUUID());
-            if (lastSeen != null) {
-                locations.add("Последний раз я видел " + kind.whom + " у " + lastSeen.pos().toShortString()
-                        + ", измерение " + lastSeen.dimension().location() + ".");
-            }
-        }
-        if ("horse".equals(item) || "all".equals(item)) {
-            String horse = CompanionHorseBonds.get(server).location(server, player.getUUID());
-            if (!horse.isEmpty()) locations.add(horse);
-        }
-        if (!locations.isEmpty()) return CompanionActionResult.ok(String.join(" ", locations));
-        return CompanionActionResult.ok(switch (item) {
-            case "cat" -> "Своего кота у меня пока нет.";
-            case "dog" -> "Своей собаки у меня пока нет.";
-            case "parrot" -> "Своего попугая у меня пока нет.";
-            case "horse" -> "Своей лошади у меня пока нет.";
-            default -> "Своих питомцев у меня пока нет.";
-        });
     }
 
     /** True while a deed of his own is being given (not an order of the player: it does not end itself). Server thread only. */

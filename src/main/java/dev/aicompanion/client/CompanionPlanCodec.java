@@ -21,7 +21,7 @@ public final class CompanionPlanCodec {
     /** The most one craft order makes, carried as steps of a stack (Oleg 02.12: ten stacks, as a trade; more is asked again). */
     public static final int MAX_CRAFT = 640;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food", "drop_items",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
@@ -204,7 +204,7 @@ public final class CompanionPlanCodec {
                         // «Забери/дай еду» without a number is all the food there is (issue 258).
                         : Set.of("take_items", "give_items").contains(type) && "food".equals(step.has("item") ? step.get("item").getAsString().trim() : "") ? 64
                         // A heading with no distance is walked until «стоп».
-                        : "walk_heading".equals(type) ? 0 : 1;
+                        : "walk_heading".equals(type) || "drop_items".equals(type) ? 0 : 1;
                 // «Всё» of one named thing is count 0 (CompanionWholeStockOrder): checked as any count, then put back.
                 boolean whole = count == PlannedAction.ALL_CARRIED && CompanionWholeStockOrder.takes(type) && step.has("item") && !step.get("item").getAsString().isBlank();
                 if (whole) count = 1;
@@ -217,10 +217,10 @@ public final class CompanionPlanCodec {
                         // «Отдай всё» is the whole bag whatever number the model wrote with it (issue 128).
                         : "give_items".equals(type) && Set.of("all", "minecraft:all").contains(step.has("item") ? step.get("item").getAsString().trim() : "") ? Integer.MAX_VALUE
                         // «Скрафти мне 128 досок»: the craft is handed over in one order of its count; the hand-over gives what he carries, cell by cell.
-                        : "give_items".equals(type) ? MAX_CRAFT : 64;
+                        : "give_items".equals(type) || "drop_items".equals(type) ? MAX_CRAFT : 64;
                 // farm_crops 0 is «посади всю пшеницу»: every seed of the bag, as far as the ground by the water goes (CompanionSowing).
                 if ("walk_heading".equals(type) ? count < 0 || count > dev.aicompanion.entity.CompanionCourse.MAX_BLOCKS
-                        : count < ("farm_crops".equals(type) ? PlannedAction.ALL_CARRIED : 1) || count > most) throw invalid();
+                        : count < ("farm_crops".equals(type) || "drop_items".equals(type) ? PlannedAction.ALL_CARRIED : 1) || count > most) throw invalid();
                 // "Smelt the iron" names no number: all of it, not a single piece (game log 22.10).
                 if ("smelt_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Закинь саженцы в компостер» names no number: all of them, not one (as the smelting above).
@@ -275,7 +275,7 @@ public final class CompanionPlanCodec {
                 if ("place_block".equals(type) && !"minecraft:chest".equals(item) && count != 1) throw invalid();
                 // «Еда» for take_items: the model does not see what lies in the chests, so it cannot name the id (issue 258).
                 // A live model wrote «minecraft:food» for it, an id no item has: the same word.
-                if (("take_items".equals(type) || "give_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
+                if (("take_items".equals(type) || "give_items".equals(type) || "drop_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
                 if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
                         && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
@@ -283,6 +283,9 @@ public final class CompanionPlanCodec {
                 // «Всё» sets its own count on the server.
                 if ("give_items".equals(type) && "all".equals(item)) count = 1;
                 if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                // «Выброси порох»: an item, any log, the food, or what the full-bag rule calls spare; the yes of a confirmed step is not the model's to write.
+                if ("drop_items".equals(type) && (!Set.of("logs", "food", "spare").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")
+                        || step.has("slot") && !"auto".equals(step.get("slot").getAsString()))) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();

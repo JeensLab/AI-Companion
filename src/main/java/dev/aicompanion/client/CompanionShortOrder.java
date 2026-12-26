@@ -10,6 +10,11 @@ final class CompanionShortOrder {
     private CompanionShortOrder() { }
 
     static String spoken(List<PlannedAction> actions, String report) {
+        // The question before a thing is thrown out (CompanionThrowOut) is heard word for word, whatever the names and the length.
+        if (report != null && report.endsWith(dev.aicompanion.entity.CompanionThrowOut.ASK)) {
+            int stopped = report.lastIndexOf("План остановлен: ");
+            return stopped < 0 ? report : report.substring(stopped + "План остановлен: ".length());
+        }
         int cut = report == null ? -1 : report.indexOf(CAME_SHORT);
         if (cut < 0) return CompanionDialogue.summarizeReport(actions, report);
         int end = report.indexOf('\n', cut);

@@ -64,4 +64,27 @@ final class CompanionAgendaWaits {
     static boolean ironOutOfReach(String report) {
         return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
     }
+
+    /**
+     * The player had him throw things out (#271): a goal that stood for a full bag goes on once a cell is free; what is added to
+     * the answer. After «стой» or «за мной» he only says there is room: the goal waits for «продолжай».
+     */
+    static String roomFreed(CompanionEntity c, boolean cellFreed) {
+        var player = c.getOwnerPlayer();
+        if (player == null || !cellFreed) return "";
+        Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        if (goal == null || goal.state != CompanionAgenda.State.BLOCKED
+                || !goal.reason.matches("(?is).*(?:сумка (?:полна|заполнена)|в сумке нет места).*")) return "";
+        if (c.autonomy().held()) return " Место есть, скажи «продолжай».";
+        var resumed = CompanionAgenda.resume(player, c);
+        return resumed != null && resumed.success() ? " Продолжаю цель." : "";
+    }
+
+    /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
+    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
+        if (!c.freeCell.takeHuntShut() || error != null) return false;
+        if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0 && goal.playbook().equals("find_diamonds")) { goal.handOverShort = true; data.setDirty(); return true; }
+        CompanionAgenda.block(data, owner, goal, c, "сумка полна, добыче с охоты некуда лечь. Освободи ячейку, и я продолжу.");
+        return true;
+    }
 }
