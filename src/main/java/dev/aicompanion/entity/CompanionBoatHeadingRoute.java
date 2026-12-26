@@ -58,9 +58,11 @@ final class CompanionBoatHeadingRoute implements CompanionWaterRoute {
 
     static boolean sightCourse(String aim) { return "sight".equals(aim) || sightYaw(aim) != null; }
 
-    static Vec3 viewDirection(net.minecraft.server.level.ServerPlayer player, String aim) {
+    /** {@code slot}: the picture the order was given over (CompanionOrderSight), or «auto» for the player's own look. */
+    static Vec3 viewDirection(net.minecraft.server.level.ServerPlayer player, String aim, String slot) {
         Float yaw = sightYaw(aim);
-        float direction = yaw != null ? yaw : "sight".equals(aim) ? player.getViewYRot(1) : player.getYRot();
+        var shown = CompanionOrderSight.parse(slot);
+        float direction = yaw != null ? yaw : shown != null ? shown.yaw() : "sight".equals(aim) ? player.getViewYRot(1) : player.getYRot();
         return Vec3.directionFromRotation(0, direction);
     }
 

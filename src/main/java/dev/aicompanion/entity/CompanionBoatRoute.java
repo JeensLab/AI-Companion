@@ -123,15 +123,22 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         path = direct.stream().map(Vec3::atCenterOf).toList();
     }
 
-    static Vec3 pointedLandmark(ServerPlayer player) {
-        var hit = aimedBlock(player, ClipContext.Fluid.NONE);
+    static Vec3 pointedLandmark(ServerPlayer player, String slot) {
+        var hit = aimedBlock(player, slot, ClipContext.Fluid.NONE);
         return hit == null ? null : hit.getLocation();
     }
 
-    static net.minecraft.world.phys.BlockHitResult aimedBlock(ServerPlayer player, ClipContext.Fluid fluids) {
+    static String noLandmark(String slot) {
+        return CompanionOrderSight.missing(slot, "Наведи прицел на ориентир на другом берегу и повтори команду.", "Не нашёл посередине экрана ориентира на другом берегу.");
+    }
+
+    /** {@code slot}: the picture the order was given over (CompanionOrderSight), or «auto» for the player's own look. */
+    static net.minecraft.world.phys.BlockHitResult aimedBlock(ServerPlayer player, String slot, ClipContext.Fluid fluids) {
         ServerLevel level = player.serverLevel();
-        Vec3 from = player.getEyePosition();
-        Vec3 to = from.add(player.getLookAngle().scale(128));
+        var shown = CompanionOrderSight.parse(slot);
+        if (shown != null && !shown.near(CompanionEvents.getOwnedCompanion(player), level)) return null;
+        Vec3 from = shown != null ? shown.eye() : player.getEyePosition();
+        Vec3 to = from.add((shown != null ? shown.look() : player.getLookAngle()).scale(128));
         ClipContext ray = new ClipContext(from, to, ClipContext.Block.COLLIDER, fluids, player);
         Optional<net.minecraft.world.phys.BlockHitResult> aimed = BlockGetter.traverseBlocks(from, to, ray, (context, pos) -> {
             if (!level.hasChunkAt(pos)) return Optional.empty();
@@ -189,12 +196,17 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         return nearest.isPresent();
     }
 
-    static List<Boat> nearbyBoats(CompanionEntity owner, ServerLevel level, ServerPlayer player, Predicate<Boat> available) {
+    /** By the player's own look. */
+    static List<Boat> nearbyBoats(CompanionEntity owner, ServerLevel level, ServerPlayer player, Predicate<Boat> available) { return nearbyBoats(owner, level, player, "auto", available); }
+
+    static List<Boat> nearbyBoats(CompanionEntity owner, ServerLevel level, ServerPlayer player, String slot, Predicate<Boat> available) {
         Vec3 eye = player.getEyePosition();
-        Vec3 sight = eye.add(player.getLookAngle().scale(16));
+        var shown = CompanionOrderSight.parse(slot);
+        Vec3 from = shown != null ? shown.eye() : eye;
+        Vec3 sight = from.add((shown != null ? shown.look() : player.getLookAngle()).scale(16));
         var boats = level.getEntitiesOfClass(Boat.class, owner.getBoundingBox().inflate(16),
                 boat -> boat.getBoundingBox().distanceToSqr(eye) <= 16 * 16 && available.test(boat));
-        boats.sort(Comparator.<Boat, Boolean>comparing(boat -> boat.getBoundingBox().inflate(.2).clip(eye, sight).isEmpty())
+        boats.sort(Comparator.<Boat, Boolean>comparing(boat -> boat.getBoundingBox().inflate(.2).clip(from, sight).isEmpty())
                 .thenComparingDouble(boat -> boat.getBoundingBox().distanceToSqr(eye)));
         return boats;
     }
