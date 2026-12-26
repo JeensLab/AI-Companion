@@ -20,6 +20,8 @@ import java.util.Set;
 /** A parked batch on disk. The recipe is not stored, only its item ids: the world's recipes decide again when the batch is read. */
 final class CompanionFurnaceBatchNbt {
     static final String KEY = "FurnaceBatches";
+    /** Where the work a save finds at its furnaces has things in them, in the words for the player; absent when it has none there. */
+    static final String CUT_NOTE = "WorkFurnaces";
     private static final int MAX_COUNT = 64 * 36;
 
     private CompanionFurnaceBatchNbt() { }
