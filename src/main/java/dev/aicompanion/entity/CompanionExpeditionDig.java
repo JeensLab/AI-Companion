@@ -234,7 +234,7 @@ final class CompanionExpeditionDig {
                 if (stack.is(SEALING_ROCK.get(k)) && owner.work.handOver.reserved(stack) == 0 && CompanionSeal.available(owner) - stack.getCount() > 0) { slot = i; break; }
             }
         }
-        if (slot < 0) return false;
+        if (slot < 0) return owner.freeCell.oneCell();
         ItemStack thrown = owner.getItem(slot);
         owner.setItem(slot, ItemStack.EMPTY);
         toss(owner, level, owner.blockPosition(), List.of(thrown));

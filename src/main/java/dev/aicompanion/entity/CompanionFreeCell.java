@@ -148,6 +148,15 @@ public final class CompanionFreeCell {
         return c.canStoreDrops(drops);
     }
 
+    /** The mine's own list ran dry for an ore: one cell of whatever else he can do without, as for any work. */
+    boolean oneCell() {
+        if (!(c.level() instanceof ServerLevel level) || !allowed()) return false;
+        List<Integer> spare = spare(materials(level));
+        if (spare.isEmpty()) return false;
+        toss(level, spare.subList(0, 1));
+        return true;
+    }
+
     /** On a hunt two cells are kept, for the meat and for the hide or feathers. True when something was thrown out now. */
     boolean forGame(CompanionGame.Kind kind) {
         if (!(c.level() instanceof ServerLevel level) || !allowed() || kind != null && c.canStoreDrops(loot(kind).stream().map(ItemStack::new).toList())

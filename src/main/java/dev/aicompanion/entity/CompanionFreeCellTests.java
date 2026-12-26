@@ -17,6 +17,18 @@ import java.util.List;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionFreeCellTests {
+    /** Game log of 26.12, 11:09: the mine ended «добытое некуда класть» with a worn wooden axe beside the stone one. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theMineThrowsOutAnOutdatedToolForOre(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.COAL, 64));
+        c.setItem(0, new ItemStack(Items.WOODEN_AXE));
+        c.setItem(1, new ItemStack(Items.STONE_AXE));
+        h.assertTrue(new CompanionExpeditionDig(c.work).makeRoom(h.getLevel()) && c.getItem(0).isEmpty(), "No cell for the ore");
+        h.assertTrue(!new CompanionExpeditionDig(c.work).makeRoom(h.getLevel()) && c.getItem(1).is(Items.STONE_AXE), "Coal or the good axe went");
+        h.succeed();
+    }
+
     /** The mine's throw with the setting off spares nothing for the marks, as before; with it on the marked bones stay. */
     @GameTest(template = "large_search", timeoutTicks = 100)
     public static void switchedOffTheMineThrowsAsBefore(GameTestHelper h) {
