@@ -211,6 +211,8 @@ final class CompanionArchery {
         level.addFreshEntity(arrow);
         level.playSound(null, c.getX(), c.getY(), c.getZ(), SoundEvents.ARROW_SHOOT, c.getSoundSource(), 1F, 1F / (c.getRandom().nextFloat() * .4F + 1.2F) + .5F);
         bow.hurtAndBreak(1, c, EquipmentSlot.MAINHAND);
+        // Shot in the middle of «собери стрелы»: what left the bag is not taken off what he picked up.
+        if (c.work.pickUp != null && c.work.pickUp.is(ammo)) c.work.pickUpBefore -= spent;
         ammo.shrink(spent);
         c.refreshInventorySummary();
     }

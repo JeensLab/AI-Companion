@@ -27,6 +27,11 @@ public final class CompanionPickUpCommands {
     private static final Pattern VERB = Pattern.compile("(?U)^(?:подбери|подберите|подобрать|подними|поднимите|поднять|подхвати)(?:-?ка)?\\b\\s*(.*)$");
     /** The same verb at the end: «жареная свининка в воде кусок подбери» is the same order as «подбери свининку». */
     private static final Pattern VERB_TAIL = Pattern.compile("(?U)^(.*?)\\s+(?:подбери|подберите|подобрать|подними|поднимите|поднять|подхвати)(?:-?ка)?\\s*$");
+    /** «Собери» is a gathering order for everything but arrows: those already lie here. */
+    private static final Pattern GATHER = Pattern.compile("(?U)^(?:собери|соберите|собрать)(?:-?ка)?\\b\\s*(.*)$");
+    private static final Pattern GATHER_TAIL = Pattern.compile("(?U)^(.*?)\\s+(?:собери|соберите|собрать)(?:-?ка)?\\s*$");
+    private static final Pattern ARROWS = Pattern.compile("(?U)стрел(?:а|ы|у)?");
+    private static final Pattern OWN = Pattern.compile("(?U)\\b(?:свои|свою|мои|мою|наши)\\b");
     /** «Подбери из сундука камень» is a take order, not this one. */
     private static final Pattern CONTAINER = Pattern.compile("(?U).*\\b(из|в)\\b\\s+(сундук|бочк|печ|шкаф|воронк|раздатчик|контейнер)\\p{L}*.*");
     /** Words around the thing: «вон ту курицу плавающую», «мне», «рядом», «с земли». */
@@ -55,7 +60,7 @@ public final class CompanionPickUpCommands {
         Said said = said(text, name);
         if (said == null) return null;
         if (said.noun().isEmpty()) return all(said.count());
-        String id = CompanionItemLookup.itemFor(said.noun(), names);
+        String id = ARROWS.matcher(said.noun()).matches() ? "minecraft:arrow" : CompanionItemLookup.itemFor(said.noun(), names);
         // «Подбери все вещи в воде»: the all-word still names the whole ground when the rest names nothing.
         if (id == null) return said.all() ? all(said.count()) : null;
         return new PlannedAction("pick_up", 0, count(said.count()), id);
@@ -121,7 +126,7 @@ public final class CompanionPickUpCommands {
 
     public static Ask ask(String text, String name, Function<Item, String> names) {
         Said said = said(text, name);
-        if (said == null || said.noun().isEmpty() || said.all() || allBut(text, name) != null) return null;
+        if (said == null || said.noun().isEmpty() || said.all() || allBut(text, name) != null || ARROWS.matcher(said.noun()).matches()) return null;
         return CompanionItemLookup.itemFor(said.noun(), names) == null ? new Ask(said.noun(), count(said.count())) : null;
     }
 
@@ -176,21 +181,29 @@ public final class CompanionPickUpCommands {
         var said = CompanionNumbers.parse(value);
         if (said.count() == CompanionNumbers.UNCLEAR) return null;
         String bare = said.rest().replaceAll("\\s+", " ").trim();
-        String rest;
-        var verb = VERB.matcher(bare);
-        if (verb.matches()) rest = verb.group(1).trim();
-        else {
-            // The verb last is the same order: «жареная свининка в воде кусок подбери».
-            var tail = VERB_TAIL.matcher(bare);
-            if (!tail.matches()) return null;
-            rest = tail.group(1).trim();
-        }
+        // The verb last is the same order: «жареная свининка в воде кусок подбери».
+        String rest = after(bare, VERB, VERB_TAIL);
+        boolean gather = rest == null;
+        if (gather) rest = after(bare, GATHER, GATHER_TAIL);
+        if (rest == null || gather && rest.isEmpty()) return null;
         // A bare «подбери» takes whatever lies around; «подбери из сундука камень» is a take order, not this one.
         if (rest.isEmpty()) return new Said("", said.count(), true);
         if (CONTAINER.matcher(rest).matches()) return null;
         String noun = FILLER.matcher(rest).replaceAll(" ").replaceAll("\\s+", " ").trim();
+        // «Свои стрелы», «мои стрелы» are the arrows; no other word takes these in.
+        String arrows = withoutAllWords(OWN.matcher(noun).replaceAll(" ").trim());
+        if (ARROWS.matcher(arrows).matches()) return new Said(arrows, said.count(), false);
+        if (gather) return null;
         // «Всё» names the whole ground; a noun after it («все алмазы») still names one thing.
         return new Said(withoutAllWords(noun), said.count(), hasAllWord(noun));
+    }
+
+    /** What stands beside the verb, first or last; null when the verb is not there. */
+    private static String after(String phrase, Pattern first, Pattern last) {
+        var verb = first.matcher(phrase);
+        if (verb.matches()) return verb.group(1).trim();
+        var tail = last.matcher(phrase);
+        return tail.matches() ? tail.group(1).trim() : null;
     }
 
     private static boolean hasAllWord(String noun) {
