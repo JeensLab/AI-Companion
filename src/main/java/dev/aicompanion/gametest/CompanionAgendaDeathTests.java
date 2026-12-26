@@ -415,7 +415,7 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    /** Iron gear with no iron in sight: this goal digs no mine to look for it from, so the same answer stops it after three tries. It used to ask all twelve times, standing on the spot. */
+    /** Iron gear with no iron in sight and the mine off (with it on he goes down for the iron, CompanionGearMineTests): the same answer stops it after three tries. It used to ask all twelve times, standing on the spot. */
     @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 1200)
     public static void ironGearWithNoIronInSightStopsAfterThreeTries(GameTestHelper h) {
         var player = survivalPlayer(h);
@@ -423,6 +423,7 @@ public final class CompanionAgendaDeathTests {
         c.setHealth(c.getMaxHealth());
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
         c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.COAL, 8)); c.setItem(2, new ItemStack(Items.STICK, 8));
+        c.setDiamondMine(false);
         start(h, player);
         h.succeedWhen(() -> {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());

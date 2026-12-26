@@ -243,7 +243,12 @@ public final class CompanionGearMineTests {
         h.onEachTick(() -> {
             h.assertTrue(c.isAlive(), "Died | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + mine(h, c) + " | " + report(h, r));
-            if (count(c, Items.BUCKET) + count(c, Items.WATER_BUCKET) > 0) h.succeed();
+            if (count(c, Items.BUCKET) + count(c, Items.WATER_BUCKET) == 0) return;
+            // The iron cooking in his furnace is waited for, not dug a second time: most of the eight ores still stand.
+            int left = 0;
+            for (int i = 4; i < 12; i++) if (h.getBlockState(new BlockPos(CENTER + 1, GROUND + 1 - i, CENTER - i)).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left >= 4, "Dug for iron again while it cooked, ores left " + left + " | " + report(h, r));
+            h.succeed();
         });
     }
 

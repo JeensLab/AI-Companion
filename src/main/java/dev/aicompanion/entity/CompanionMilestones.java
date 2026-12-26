@@ -160,7 +160,7 @@ public final class CompanionMilestones {
                 case PIECE -> carriedAtLeast(facts, piece, effective(tier, fallback)) == 0 && output == effective(tier, fallback).material;
                 case MATERIALS -> output == effective(tier, fallback).material;
                 case FOOD -> READY_FOOD.contains(output);
-                case STOCK -> output == item;
+                case STOCK -> output == item || output == Items.IRON_INGOT && iron(facts, fallback) > 0;
                 case EXPEDITION -> READY_FOOD.contains(output) && facts.foodPoints() < FOOD_POINTS;
                 case PORTAL -> false;
                 case BOW, TRIP, PREY, EYES, DRAGON -> false;
