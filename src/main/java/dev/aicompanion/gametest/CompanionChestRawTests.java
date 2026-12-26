@@ -63,6 +63,17 @@ public final class CompanionChestRawTests {
                 (c, said) -> h.assertTrue(c.countItem(Items.RAW_IRON) == 12 && said.contains("сырое железо"), "Not taken or not told: " + said));
     }
 
+    /** «Слитки» said: no raw iron for them, the coal beside it is taken all the same, and both are told. */
+    @GameTest(template = "empty", timeoutTicks = 600, batch = "chest_raw_ingots_named")
+    public static void oneThingNotFoundDoesNotCallOffTheRest(GameTestHelper h) {
+        take(h, "возьми слитки железа и уголь из сундука", BOTH, () -> {
+            chest(h, CHEST, new ItemStack(Items.RAW_IRON, 12), new ItemStack(Items.COAL, 5));
+        }, (c, said) -> {
+            h.assertTrue(c.countItem(Items.RAW_IRON) == 0 && c.countItem(Items.COAL) == 5, "Coal skipped or raw taken: " + said);
+            h.assertTrue(said.contains("Железный слиток") || said.contains("Iron Ingot"), "The missing one not named: " + said);
+        });
+    }
+
     private static void chest(GameTestHelper h, BlockPos at, ItemStack... stacks) {
         h.setBlock(at, Blocks.CHEST);
         Container chest = (Container) h.getBlockEntity(at);

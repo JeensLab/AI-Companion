@@ -127,7 +127,7 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
-        if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
+        if (attempt.goesOn() || CompanionStepReport.nextTake(action, attempt, later)) return new Verdict(Decision.CONTINUE, null, attempt.goesOn() ? "fallback_work_failed" : CompanionStepReport.NEXT_TAKE);
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
         // A gather out of time is first repeated for the rest, below; what its last try leaves is handed over.
         if (attempt.started() && (result.status() != Status.TIMEOUT || retried || recoveries >= MAX_RECOVERIES) && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
@@ -386,9 +386,9 @@ public final class CompanionPlanRunner {
             }
             return switch (verdict.decision()) {
                 case CONTINUE -> {
-                    run.failed |= attempt.goesOn() && !result.success();
+                    run.failed |= (attempt.goesOn() || CompanionStepReport.NEXT_TAKE.equals(verdict.reason())) && !result.success();
                     run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
-                    run.reports.add(run.cameShort == null ? result.message() : CompanionShortOrder.CAME_SHORT + result.message());
+                    run.reports.add(run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }

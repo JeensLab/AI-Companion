@@ -138,4 +138,23 @@ final class CompanionStepReport {
     static String took(String line, String item) {
         return RAW_NOTE.matcher(line).find() ? item.replace("minecraft:", "minecraft:raw_").replace("_ingot", "") : item;
     }
+
+    static final String NEXT_TAKE = "next_take";
+
+    /**
+     * «Возьми железо и уголь»: a take that failed does not call off the takes after it (ticket 276). Only when takes alone
+     * are left: any other step may need what did not come.
+     */
+    static boolean nextTake(PlannedAction action, CompanionPlanRunner.Attempt attempt, java.util.List<PlannedAction> later) {
+        return attempt.started() && attempt.result().status() == dev.aicompanion.entity.CompanionActionResult.Status.FAILED
+                && "take_items".equals(action.type()) && !later.isEmpty()
+                && later.stream().allMatch(step -> "take_items".equals(step.type()));
+    }
+
+    /** The report line of a step the plan goes on after: a failed take is named as a part that did not come out. */
+    static String goneOn(PlannedAction action, String reason, String message) {
+        if (!NEXT_TAKE.equals(reason)) return message;
+        String name = action.item().contains(":") ? "«" + CompanionDialogue.itemName(action.item()) + "»: " : "";
+        return CompanionDialogue.PARTIAL_PREFIX + name + message.replaceFirst("^Забрал 0 (?:из \\d+|предметов)\\. ", "");
+    }
 }
