@@ -445,7 +445,7 @@ public final class CompanionBoatCrossingTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 900, batch = "boat_passenger_own")
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2800, batch = "boat_passenger_own")
     public static void usesHisOwnRaftAndWaitsForThePlayerToGetOutBeforePackingIt(GameTestHelper h) {
         var scene = new Crossing(h, true, false);
         scene.player.setYRot(-90);
@@ -478,10 +478,10 @@ public final class CompanionBoatCrossingTests {
                     scene.dock();
                 })
                 .thenWaitUntil(() -> h.assertTrue(scene.oleg.autonomyLine().contains("Приплыли"), scene.state()))
-                .thenIdle(10)
+                .thenIdle(CompanionBoatCrossing.LIMIT_SECONDS * 20 + 50) // however long the player sits on
                 .thenExecute(() -> {
                     h.assertTrue(boat[0].isAlive() && scene.player.getVehicle() == boat[0] && scene.oleg.workResult(id) == null
-                            && scene.oleg.countItem(Items.BAMBOO_RAFT) == 0, "The boat was recovered before the player got out");
+                            && scene.oleg.countItem(Items.BAMBOO_RAFT) == 0, "He did not wait for the player to get out: " + scene.state());
                     scene.player.stopRiding();
                 })
                 .thenWaitUntil(() -> {
@@ -686,7 +686,6 @@ public final class CompanionBoatCrossingTests {
         scene.oleg.setItem(0, ItemStack.EMPTY);
         Boat boat = h.spawn(EntityType.BOAT, new Vec3(8.5, 2.75, 10.5));
         h.assertTrue(scene.player.startRiding(boat), "Could not prepare the player's boat");
-        h.assertTrue(scene.oleg.startRiding(boat), "Oleg did not start in the passenger seat");
         scene.player.setYRot(0);
         long id = scene.order("Провези меня на лодке вдоль берега");
         h.startSequence()
@@ -1189,7 +1188,7 @@ public final class CompanionBoatCrossingTests {
                 .thenSucceed();
     }
 
-    private static final class Crossing {
+    static final class Crossing {
         final GameTestHelper test;
         final CompanionEntity oleg;
         final ServerPlayer player;
