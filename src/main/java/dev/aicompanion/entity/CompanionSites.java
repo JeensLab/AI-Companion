@@ -64,6 +64,8 @@ public final class CompanionSites {
     private static final int BESIDE = 8, LEVEL = 6;
     /** The next point of the walk, {ahead, aside}: straight on, then round by the side he goes by, by the other, at last aside and back. Those of a line are asked together. */
     private static final int[][][] WAYS = {{{48, 0}, {44, 20}, {44, -20}}, {{24, 0}, {32, 40}, {20, 20}}, {{32, -40}, {20, -20}}, {{0, 48}, {-24, 40}}, {{0, -48}, {-24, -40}}};
+    /** From this line of them on it is no way nearer: over what lies ahead first, if it can be (CompanionCrossing). */
+    private static final int ROUND = 3;
     /** So many points without coming nearer, and no way is left. */
     private static final int TRIES = 16;
     /** A point nearer than this to one he has been to is the same; floors are looked for so far above and below him. */
@@ -260,6 +262,7 @@ public final class CompanionSites {
         if (waits) return null;
         if (group == 0 && asked == null) unseen = false;
         for (; been.size() < TRIES && group < WAYS.length && !(unseen && WAYS[group][0][0] <= 0); group++, asked = null) {
+            if (group == ROUND && asked == null && course.crossing.begin(level)) { group = 0; waits = true; return null; }
             if (asked == null) asked = floors(level, WAYS[group]);
             if (asked.isEmpty()) continue;
             var nav = (CompanionNavigation) course.w.owner.getNavigation();
@@ -278,6 +281,8 @@ public final class CompanionSites {
         if (unseen) again = level.getGameTime() + 20;
         return null;
     }
+
+    boolean unseenAhead() { return waited; }
 
     /** The search for the next point is going on. */
     boolean waits() { return waits; }
@@ -324,8 +329,9 @@ public final class CompanionSites {
         }
         course.w.route.stop();
         String rest = portal != null ? whereItIs() : " " + site.name + " ещё блоков за " + left + " на " + course.side() + ".";
-        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл."
-                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу." : "Дальше не пройти, обхода не нашёл.") + rest
+        course.w.finish(false, (lava ? "Дальше лава, обхода не нашёл"
+                : waited ? "Местность вокруг так и не прогрузилась, дороги не вижу" : "Дальше не пройти, обхода не нашёл")
+                + (course.crossing.why() == null ? "." : ", " + course.crossing.why()) + rest
                 + " Подойдём с другого места — скажи «веди " + site.to + "».");
     }
 
@@ -338,7 +344,7 @@ public final class CompanionSites {
     }
 
     /** The place of the nearest piece nearest to him, at his level where the piece is as high. */
-    private BlockPos nearest() {
+    BlockPos nearest() {
         BlockPos from = course.w.owner.blockPosition();
         BoundingBox box = pieces.stream().min(Comparator.comparingDouble(piece -> far(piece, from.getX(), from.getZ()))).orElseThrow();
         return new BlockPos(Mth.clamp(from.getX(), box.minX(), box.maxX()), Mth.clamp(from.getY(), box.minY(), box.maxY()), Mth.clamp(from.getZ(), box.minZ(), box.maxZ()));

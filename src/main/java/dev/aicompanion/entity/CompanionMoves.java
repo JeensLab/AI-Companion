@@ -15,7 +15,7 @@ import net.minecraft.world.phys.AABB;
  * beside it can be walked, a climb of one block (two out of the water onto a bank), a drop of as far as he may fall (any
  * depth into water; onto a ladder or vine too: he takes hold), swimming, a jump over a pit of one or two blocks, a climb up and down a ladder or vine, a swim straight up through water to air. What a cell is (walkable, a door, a fence, danger, water) is the game's own judgement of it,
  * the evaluator's; which neighbour a step may come to follows the game's walking search, so the same routes are found.
- * A bridge over narrow lava (blocks from his bag laid into it) and a dig through natural ground (CompanionDigging) change the world;
+ * A bridge over lava (blocks from his bag laid into it) and a dig through natural ground (CompanionDigging) change the world;
  * a new such move is one more method called from {@link #expand} that offers its cells with their cost.
  */
 final class CompanionMoves {
@@ -44,6 +44,11 @@ final class CompanionMoves {
 
     /** Extra ticks of each block laid into lava for a bridge: the walk of some four blocks, so a way round that short is walked, the world left alone. */
     private static final float PLACE = 20;
+    /**
+     * As many blocks to lay as this: a way over a sea (CompanionCrossing), searched once a leg when there is none on foot. It lays them over a drop
+     * too, may end on its own bridge, and digs on from it and stairs down. With fewer (every other way) a bridge is of narrow lava, to the ground on its far side.
+     */
+    static final int SEA = 256;
 
     private final CompanionNodeEvaluator eval;
     private final Mob mob;
@@ -58,12 +63,13 @@ final class CompanionMoves {
 
     void expand(Node from, Sink sink) {
         eval.inFlames = from.type == PathType.DAMAGE_FIRE && eval.flame(from.x, from.y, from.z) != null;
-        // Inside the rock only the next cell of the tunnel, or out of it (dig).
-        if (from instanceof CompanionNodeEvaluator.Dug) { dig(from, sink); return; }
+        // Inside the rock only the next cell of the tunnel, or out of it; on a bridge its next cell, or off it.
+        if (from instanceof CompanionNodeEvaluator.Dug || from instanceof CompanionNodeEvaluator.Laid) { on(from, sink); return; }
         int x = from.x, y = from.y, z = from.z;
         PathType here = eval.typeAt(x, y, z);
         int up = mob.getPathfindingMalus(eval.typeAt(x, y + 1, z)) >= 0 && here != PathType.STICKY_HONEY ? Mth.floor(Math.max(1F, mob.maxUpStep())) : 0;
-        boolean ladder = eval.climbableAt(x, y, z);
+        // Not on a way over a sea: a vine there ends in the air over it, and called off halfway up (a drop) he slid down it into the lava.
+        boolean ladder = !sea() && eval.climbableAt(x, y, z);
         // Holding a vine (nothing under his feet in the game's eyes) he is at the level of its cell, as on a ladder.
         double floor = ladder ? Math.max(eval.floorAt(x, y, z), y) : eval.floorAt(x, y, z);
         boolean floats = eval.typeAt(x, y - 1, z) == PathType.WATER;
@@ -93,55 +99,62 @@ final class CompanionMoves {
         }
         if (here == PathType.WALKABLE && from.costMalus >= 0) for (Direction d : Direction.Plane.HORIZONTAL) jump(from, d, floor, sink);
         // The edge of lava is «fire near» to the game (DANGER_FIRE); by a lava lake that stands its malus is cut (CompanionLava.SETTLED_MALUS).
-        if (plugs > 0 && (here == PathType.WALKABLE || here == PathType.DANGER_FIRE) && from.costMalus >= 0)
-            for (Direction d : Direction.Plane.HORIZONTAL) bridge(from, d, floor, sink);
-        if (digging != null && here == PathType.WALKABLE && from.costMalus >= 0) dig(from, sink);
+        boolean ground = here == PathType.WALKABLE || here == PathType.DANGER_FIRE;
+        if (from.costMalus < 0 || !ground) return;
+        if (plugs > 0 && y - floor <= mob.maxUpStep()) for (Direction d : Direction.Plane.HORIZONTAL) lay(from, d, sink);
+        if (digging != null && (here == PathType.WALKABLE || sea())) for (Direction d : Direction.Plane.HORIZONTAL) dig(from, d, sink);
+    }
+
+    boolean sea() { return plugs > JUMP_WIDTH; }
+
+    /** From a cell he dug out or laid on the way: out onto open ground (a step up off a bridge too), else the next cell of the tunnel or the bridge. */
+    private void on(Node from, Sink sink) {
+        boolean laid = from instanceof CompanionNodeEvaluator.Laid;
+        for (Direction d : Direction.Plane.HORIZONTAL) {
+            int x = from.x + d.getStepX(), z = from.z + d.getStepZ();
+            Node out = fall(from, accept(x, from.y, z, laid ? 1 : 0, from.y, d, PathType.WALKABLE, false));
+            if (out != null && out.costMalus >= 0) { sink.offer(out, cost(from, out)); continue; }
+            if (digging != null && (!laid || sea())) dig(from, d, sink);
+            if (laid || sea()) lay(from, d, sink);
+        }
     }
 
     /**
      * Into natural ground at his level (ticket 13): the next cell of a tunnel, its blocks broken as he comes to it (CompanionDigging.Walker),
-     * the price the swings with the tool he has and the step. From inside a tunnel the next cell may also be open ground: he is out. The
-     * floor under a dug cell is whole; none is dug at all where the rules say no. Whether a way that digs is taken at all is the
-     * navigation's choice against the walk (CompanionNavigation, «обход вдвое»), not a price here.
+     * the price the swings with the tool he has and the step. The floor under a dug cell is whole; none is dug at all where the rules say no.
+     * Whether a way that digs is taken at all is the navigation's choice against the walk (CompanionNavigation, «обход вдвое»), not a price
+     * here. On a way over a sea also a step down inside the rock: stairs off a ledge with nothing but drops round it.
      */
-    private void dig(Node from, Sink sink) {
-        boolean inside = from instanceof CompanionNodeEvaluator.Dug;
-        for (Direction d : Direction.Plane.HORIZONTAL) {
-            int x = from.x + d.getStepX(), z = from.z + d.getStepZ();
-            if (inside) {
-                Node out = fall(from, accept(x, from.y, z, 0, from.y, d, PathType.WALKABLE, false));
-                if (out != null && out.costMalus >= 0) { sink.offer(out, cost(from, out)); continue; }
-            }
-            CompanionDigging.Dig dig = digging == null ? null : digging.column(x, from.y, z);
-            if (dig != null && dig.ticks() > 0) sink.offer(eval.dug(x, from.y, z, dig.hard()), TICKS_PER_BLOCK + dig.ticks());
-        }
+    private void dig(Node from, Direction d, Sink sink) {
+        int x = from.x + d.getStepX(), z = from.z + d.getStepZ();
+        CompanionDigging.Dig dig = digging.column(x, from.y, z);
+        if (dig != null && dig.ticks() > 0) sink.offer(eval.dug(x, from.y, z, dig.hard()), TICKS_PER_BLOCK + dig.ticks());
+        CompanionDigging.Dig stair = sea() ? digging.stair(x, from.y - 1, z) : null;
+        if (stair != null && stair.ticks() > 0) sink.offer(eval.dug(x, from.y - 1, z, stair.hard()), TICKS_PER_BLOCK + DROP + stair.ticks());
     }
 
     /**
-     * Over lava one or two cells wide that lies a block under his feet (a lake, a stream across the way; stream 29.11, #263: «Не могу
-     * пройти к тебе» across lava two wide) to ground at the same level on its far side: a block from his bag into each cell of it, as a
-     * player lays them, then the walk over (CompanionNavigation.bridge lays them from the edge). Only with a block for every cell.
+     * The next cell of a bridge: over lava that lies a block under his feet (a lake, a stream across the way; stream 29.11, #263: «Не могу
+     * пройти к тебе» across lava two wide) a block from his bag laid into it from the cell before, as a player lays them (CompanionBridge
+     * does, when he comes to it). No more of them in a row than he may lay: one or two on every way, on a way over a sea as many as it takes.
      */
-    private void bridge(Node from, Direction d, double floor, Sink sink) {
-        for (int gap = 1; gap <= JUMP_WIDTH && gap <= plugs; gap++) {
-            int x = from.x + d.getStepX() * gap, z = from.z + d.getStepZ() * gap;
-            if (!lavaUnder(x, from.y, z)) return;
-            int lx = x + d.getStepX(), lz = z + d.getStepZ();
-            if (eval.floorAt(lx, from.y, lz) != floor) continue;
-            Node to = cell(lx, from.y, lz, 0, floor, d);
-            if (to != null && to.y == from.y && to.costMalus >= 0 && (to.type == PathType.WALKABLE || to.type == PathType.DANGER_FIRE))
-                // Each cell of the bridge is a step by the lava, dear as the edge and the landing are (their «fire near» malus, as
-                // cost() has it): else a new bridge was cheaper than the walk over the one just laid beside it (soul sand GameTest).
-                sink.offer(to, (gap + 1) * TICKS_PER_BLOCK * (1 + Math.max(from.costMalus, to.costMalus) / 2) + gap * PLACE);
-        }
+    private void lay(Node from, Direction d, Sink sink) {
+        int run = from instanceof CompanionNodeEvaluator.Laid before ? before.run : 0;
+        int x = from.x + d.getStepX(), y = from.y, z = from.z + d.getStepZ();
+        if (run >= plugs || !open(x, y, z) || !open(x, y + 1, z)) return;
+        boolean lava = eval.level().getBlockState(new BlockPos(x, y - 1, z)).is(net.minecraft.world.level.block.Blocks.LAVA);
+        if (!lava && !(sea() && open(x, y - 1, z))) return;
+        // By lava that comes down beside it there is no bridge: it burns whoever walks past.
+        if (sea()) for (Direction side : Direction.Plane.HORIZONTAL) for (int up = 0; up <= 1; up++)
+            if (eval.level().getFluidState(new BlockPos(x + side.getStepX(), y + up, z + side.getStepZ())).is(net.minecraft.tags.FluidTags.LAVA)) return;
+        Node to = eval.laid(x, y, z);
+        // A step by the lava, dear as the edge and the landing are (their «fire near» malus, as cost() has it): else a new bridge was
+        // cheaper than the walk over the one just laid beside it (soul sand GameTest).
+        to.costMalus = lava ? eval.malusAt(PathType.DANGER_FIRE, x, y, z) : CompanionLava.SETTLED_MALUS;
+        if (to.costMalus >= 0) sink.offer(to, TICKS_PER_BLOCK * (1 + to.costMalus / 2) + PLACE);
     }
 
-    /** Lava right under this cell, and room for his body over it: a block laid there is a floor at the level of the ground beside it. */
-    private boolean lavaUnder(int x, int y, int z) {
-        var level = eval.level();
-        if (!level.getBlockState(new BlockPos(x, y - 1, z)).is(net.minecraft.world.level.block.Blocks.LAVA)) return false;
-        return level.getBlockState(new BlockPos(x, y, z)).isAir() && level.getBlockState(new BlockPos(x, y + 1, z)).isAir();
-    }
+    private boolean open(int x, int y, int z) { return eval.level().getBlockState(new BlockPos(x, y, z)).isAir(); }
 
     /** Along the climbable column to the cell at {@code y} if it is climbable too (a vine or ladder needs no wall by it), with room for his head going up. */
     private void ladder(Node from, int y, float ticks, Sink sink) {

@@ -197,11 +197,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
     private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Dug> dugs = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
     Node dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { return dugs.computeIfAbsent(Node.createHash(x, y, z), key -> new Dug(x, y, z, hard)); }
+    /**
+     * A cell of a bridge he lays on the way (CompanionMoves.lay): over lava, or over a drop, the block under it put down from the cell before
+     * it as he comes to it (CompanionBridge). A node of its own beside the plain one; {@code run}: the blocks laid one after another up to it.
+     */
+    static final class Laid extends Node {
+        int run;
+        Laid(int x, int y, int z) { super(x, y, z); type = net.minecraft.world.level.pathfinder.PathType.WALKABLE; }
+    }
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Laid> laids = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    Laid laid(int x, int y, int z) { return laids.computeIfAbsent(Node.createHash(x, y, z), key -> new Laid(x, y, z)); }
     @Override
     public void prepare(net.minecraft.world.level.PathNavigationRegion level, net.minecraft.world.entity.Mob mob) {
         super.prepare(level, mob);
         landings.clear();
         dugs.clear();
+        laids.clear();
         ironDoors.clear();
         plates.clear();
     }

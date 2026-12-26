@@ -81,6 +81,24 @@ public final class CompanionLavaBridgeTests {
         });
     }
 
+    /** Ticket 68: an empty bag, and dirt on his side: he does not ask, he digs the two blocks away from the lava, lays them and is over. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void theBlocksForTheBridgeAreDugByHimself(GameTestHelper h) {
+        CompanionEntity c = lavaBetween(h, 0, Blocks.DIRT);
+        var said = new java.util.ArrayList<String>();
+        h.onEachTick(() -> {
+            if (!said.contains(c.autonomyLine())) said.add(c.autonomyLine());
+            h.assertTrue(!c.isOnFire() && !c.isInLava(), "In the lava at " + h.relativePos(c.blockPosition()).toShortString());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.distanceToSqr(owner(h, c)) <= 16, "Not across: at " + h.relativePos(c.blockPosition()).toShortString() + ", said " + said);
+            h.assertTrue(said.contains("Между нами лава — накопаю земли на мостик."), "Not told what he digs for: " + said);
+            int laid = 0;
+            for (int x = 15; x <= 16; x++) for (int z = 1; z <= 30; z++) if (h.getBlockState(new BlockPos(x, 5, z)).is(Blocks.DIRT)) laid++;
+            h.assertTrue(laid == 2, "Dirt in the lava: " + laid + ", not 2");
+        });
+    }
+
     /**
      * The switch «Мостик через лаву» off: five blocks in the bag, and the lava stays no way, as before the bridge: none is laid, he stays on his
      * side and says only that there is no way (no word asking for blocks). Without the check of the switch he lays two and crosses.

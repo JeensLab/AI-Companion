@@ -323,6 +323,8 @@ final class CompanionLoot {
     private final Map<UUID, BlockPos> unreachableFrom = new HashMap<>();
     private void giveUpFromHere(ServerLevel level, UUID id) {
         unreachable.add(id); unreachableFrom.put(id, owner.blockPosition()); patience.tried(id);
+        // By a sea of lava he moves on along his bridge, no nearer to it: not asked again every four blocks.
+        if (owner.work.course.crossing.on()) shun(id, level.getGameTime() + 20 * 300);
         // The drop is no destination any more: a self-rescue must not dig towards it.
         owner.movementIntent(null);
     }
@@ -481,7 +483,7 @@ final class CompanionLoot {
                     }
                 }
             }
-            var reach = feet.isEmpty() ? null : owner.work.route.cells(feet, 0);
+            var reach = feet.isEmpty() ? null : owner.work.course.crossing.on() ? owner.work.route.beside(feet) : owner.work.route.cells(feet, 0);
             // The tick's cells went elsewhere: asked again next tick, the drop is not given up for it.
             if (reach != null && reach.busy()) { nextRoute = level.getGameTime() + 1; return; }
             path = reach == null ? null : reach.path(); farRoute = reach != null && reach.kind() == CompanionRoute.Kind.FAR;

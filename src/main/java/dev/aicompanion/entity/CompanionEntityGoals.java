@@ -294,6 +294,7 @@ final class CompanionEntityGoals {
                     if (passing) { waitingFor = null; retryAt = now + 20; }
                     else if (now - toldAt >= 1200 && (toldAbout == null || owner.onGround() && toldAbout.distSqr(owner.blockPosition()) >= 9)) {
                         toldAbout = owner.blockPosition(); toldAt = now;
+                        if (CompanionLava.digsPlugs(companion, owner)) return;
                         companion.autonomySay(CompanionLava.noWayLine(companion, owner), companion.hasActiveWorkOrder());
                     }
                 } else { waitingFor = null; retryAt = companion.level().getGameTime() + 100; }
