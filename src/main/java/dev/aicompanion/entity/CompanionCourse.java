@@ -466,7 +466,7 @@ public final class CompanionCourse {
             }
             round.sideways = false; shift = round.turn(lateral); aside = 0; failed = 0;
         }
-        if (shift != 0 && aside == 0 && level.hasChunkAt(column(along + LEG + CROSSING, 0)) && !(round.on && waterAhead(level, along))) {
+        if (shift != 0 && aside == 0 && level.hasChunkAt(column(along + LEG + CROSSING, 0)) && !(round.on && round.waterAhead(level, along, water.askedAlong(startX, startZ, dirX, dirZ), LEG + CROSSING))) {
             BlockPos back = fit(level, along, ahead, 0);
             if (back != null) {
                 shift = 0; seenAt = Double.NaN; closed = null;
@@ -475,7 +475,7 @@ public final class CompanionCourse {
             }
         }
         // Back on the course, or taken up beside the water with nothing left to step aside: past it, the walk is an ordinary one.
-        if (round.on && shift == 0 && !waterAhead(level, along)) { round.end(); water.rounded(); }
+        if (round.on && shift == 0 && !round.waterAhead(level, along, water.askedAlong(startX, startZ, dirX, dirZ), LEG + CROSSING)) { round.end(); water.rounded(); }
         for (; aside < ASIDE.length; aside++) {
             if (!level.hasChunkAt(column(along + LEG + CROSSING, shift + ASIDE[aside]))) return null;
             BlockPos fit = fit(level, along, ahead, shift + ASIDE[aside]);
@@ -489,19 +489,6 @@ public final class CompanionCourse {
             }
         }
         return null;
-    }
-
-    /** Any water on the line itself from here to a leg and a crossing past here, or past where he asked. */
-    private boolean waterAhead(ServerLevel level, double along) {
-        BlockPos from = w.owner.blockPosition();
-        double far = Math.max(along, water.askedAlong(startX, startZ, dirX, dirZ)) + LEG + CROSSING;
-        for (double at = along + 1; at <= far; at++) {
-            BlockPos top = top(level, column(at, 0), from);
-            if (top == null) continue;
-            from = top;
-            if (level.getFluidState(top.below()).is(FluidTags.WATER)) return true;
-        }
-        return false;
     }
 
     /** The way round and the width of the wide water met here, looked for once (each is some ten thousand blocks looked at). */

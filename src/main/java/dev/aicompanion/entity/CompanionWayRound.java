@@ -58,4 +58,16 @@ final class CompanionWayRound {
         }
         return null;
     }
+
+    /** Any water on the course itself from {@code along} to {@code reach} past here, or past where he asked. */
+    boolean waterAhead(ServerLevel level, double along, double asked, int reach) {
+        BlockPos from = course.w.owner.blockPosition();
+        for (double at = along + 1; at <= Math.max(along, asked) + reach; at++) {
+            BlockPos top = CompanionCourse.top(level, course.column(at, 0), from);
+            if (top == null) continue;
+            from = top;
+            if (level.getFluidState(top.below()).is(FluidTags.WATER)) return true;
+        }
+        return false;
+    }
 }
