@@ -36,6 +36,9 @@ final class CompanionRecovery {
     private int dug;
     private int jumpTicks;
     private long retryAfter;
+    /** Rescues in a row that ended in nothing on one spot, and that spot. */
+    private int failed;
+    private Vec3 failedAt;
     private boolean active;
     private boolean exitingToPlayer;
     private String previousHand;
@@ -584,7 +587,11 @@ final class CompanionRecovery {
         restoreHand();
         if (success && (placed > 0 || dug > 0)) owner.routeRecovered();
         active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null; breaking.reset();
-        retryAfter = owner.level().getGameTime() + (success ? 40 : 200);
+        // Twice in a row on one spot and he lets it be for a minute: the work's own patience then runs out and it ends with its
+        // reason. Every rescue pauses the work, which starts that patience over, so the two went round for good (ticket 272).
+        failed = success ? 0 : failedAt != null && failedAt.distanceToSqr(owner.position()) < 1 ? failed + 1 : 1;
+        failedAt = owner.position();
+        retryAfter = owner.level().getGameTime() + (success ? 40 : failed < 2 ? 200 : 1200);
         // With no work running, the status still holds the result of the finished one (game log 22.10: «Выбрался…» replaced it).
         if (owner.hasActiveWorkOrder()) owner.workStatus(success ? "Выбрался, продолжаю задачу." : "Здесь пока не получилось выбраться безопасным способом.");
     }
