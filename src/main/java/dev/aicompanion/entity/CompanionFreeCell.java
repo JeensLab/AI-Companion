@@ -286,7 +286,7 @@ public final class CompanionFreeCell {
         return count;
     }
 
-    /** What the work under way is made of: the craft's chain, or the smelting's raw material and its furnace. */
+    /** What the work under way is made of or fills: the craft's chain, the smelting's raw material and furnace, the ground dug. */
     private Set<Item> materials(ServerLevel level) {
         Set<Item> keep = new HashSet<>();
         if (c.work.job == CompanionWork.Job.CRAFT) {
@@ -295,6 +295,10 @@ public final class CompanionFreeCell {
         } else if (c.work.job == CompanionWork.Job.SMELT && c.work.smelt != null) {
             keep.add(c.work.smelt.input());
             keep.addAll(CompanionCrafting.chainMaterials(level, Items.FURNACE));
+        } else if (c.work.job == CompanionWork.Job.DIRT) {
+            // The shovel for the dig is not paid for with the stack the dig is to fill.
+            keep.add(c.work.ground.item());
+            if (c.work.ground == CompanionGround.FLINT) keep.add(Items.GRAVEL);
         }
         return keep;
     }
