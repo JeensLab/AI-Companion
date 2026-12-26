@@ -484,7 +484,7 @@ public final class CompanionWork {
             chests.homePos = home.pos();
         }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
-        String containerCell = aimedBlock ? "auto" : cell;
+        String containerCell = chests.raw.begin(cell) || aimedBlock ? "auto" : cell;
         if (!CompanionContainers.cellOk(chests.kind, containerCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
         chests.cell = containerCell == null ? "auto" : containerCell;
         if (insideHouse && !house.interiorAvailable(level)) return CompanionActionResult.blocked("Не могу подтвердить, где сейчас наш дом. Снаружи вместо этого ставить не буду.");

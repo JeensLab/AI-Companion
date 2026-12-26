@@ -377,7 +377,7 @@ public final class CompanionDialogue {
     public static String summarize(List<PlannedAction> actions, String report) {
         String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
-        return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
+        return CompanionStepReport.withRaw(report, report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken);
     }
 
     public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {

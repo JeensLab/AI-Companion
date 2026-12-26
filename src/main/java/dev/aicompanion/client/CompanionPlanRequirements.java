@@ -65,6 +65,7 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        decoded = bareMetals(text, decoded);
         var whole = CompanionWholeStockOrder.apply(text, decoded);
         // A question about the amount is the whole answer: no later rule adds a step beside it.
         if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
@@ -113,6 +114,24 @@ public final class CompanionPlanRequirements {
         // A repeat the model asked for survives the rewritten wording: the same count, spoken with the new steps.
         if (result.equals(decoded.actions())) return decoded;
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
+    }
+
+    private static final java.util.Map<String, java.util.regex.Pattern> BARE_METALS = java.util.Map.of(
+            "minecraft:iron_ingot", bare("желез(?:о|а|у|ом)"), "minecraft:gold_ingot", bare("золот(?:о|а|у|ом)"),
+            "minecraft:copper_ingot", bare("мед(?:ь|и|ью)"));
+
+    /** The metal with no «слитки», «сырое» or «рудное» before it. */
+    private static java.util.regex.Pattern bare(String metal) {
+        return java.util.regex.Pattern.compile("(?U)(?<!(?:слит|сыр|руд)\\p{L}{0,8} (?:\\d{1,3} )?)\\b" + metal + "\\b(?! в слитк)");
+    }
+
+    /** «Возьми железо»: said bare, its raw one may stand in for the ingot; «слитки», «сырое», «рудное» name what to take. */
+    private static CompanionReply bareMetals(String text, CompanionReply decoded) {
+        if (text.matches("(?sU).*\\bне (?:сыр|руд).*")) return decoded;
+        var steps = decoded.actions().stream().map(step -> "take_items".equals(step.type()) && "auto".equals(step.slot())
+                && BARE_METALS.containsKey(step.item()) && BARE_METALS.get(step.item()).matcher(text).find()
+                ? new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.RAW_TOO, step.location()) : step).toList();
+        return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), steps, decoded.repeat());
     }
 
     /** Where a step the wording adds goes: at the end, but before the walk into a portal, which any later order would stop. */

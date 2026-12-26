@@ -17,6 +17,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     public static final String FOR_PLAYER = "for_player";
     /** The same craft as a step of its obtain_item chain: the order is under way, so what the step before made is no repeat. */
     public static final String FOR_PLAYER_MORE = "for_player_more";
+    /** The slot of a take_items of an ingot whose metal was said bare («железо»): the raw one may stand in (CompanionRawStandIn). */
+    public static final String RAW_TOO = "raw_too";
     public static String noneLeft(String name) { return "«" + name + "»: из того, что я сделал, у меня ничего не осталось, своё не отдаю."; }
     PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {

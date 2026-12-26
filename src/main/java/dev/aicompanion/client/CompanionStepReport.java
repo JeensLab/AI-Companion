@@ -123,4 +123,19 @@ final class CompanionStepReport {
                 + " я только что сделал, они у меня. Ещё раз не делаю — если нужны вторые, попроси отдельно чуть позже.";
         return (tell.apply(rest, String.join("\n", others)) + " " + CompanionDialogue.speakable(refusal)).strip();
     }
+
+    private static final java.util.regex.Pattern RAW_NOTE = java.util.regex.Pattern.compile("Слитков (?:железа|золота|меди) не нашёл, взял [^.]+\\.");
+
+    /** What raw metal was taken for ingots is said, however the outcome of the plan is worded. */
+    static String withRaw(String report, String spoken) {
+        if (report == null) return spoken;
+        String notes = RAW_NOTE.matcher(report).results().map(java.util.regex.MatchResult::group).distinct()
+                .filter(note -> !spoken.contains(note)).collect(java.util.stream.Collectors.joining(" "));
+        return (notes + " " + spoken).strip();
+    }
+
+    /** The item of a take's line: the raw one when the line says it stood in. */
+    static String took(String line, String item) {
+        return RAW_NOTE.matcher(line).find() ? item.replace("minecraft:", "minecraft:raw_").replace("_ingot", "") : item;
+    }
 }
