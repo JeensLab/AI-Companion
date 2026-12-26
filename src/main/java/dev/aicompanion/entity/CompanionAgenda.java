@@ -597,6 +597,7 @@ public final class CompanionAgenda {
         boolean neutral = run.cancelled || cause instanceof java.util.concurrent.CancellationException || error == null && (outcome == null || outcome.cancelled())
                 || goal == null || !goal.id.equals(run.goal) || goal.state != State.ACTIVE || c == null || !c.getUUID().equals(run.companion)
                 || danger(c, player);
+        if (neutral && c != null) c.freeCell.takeHuntShut();
         CompanionDiagnostics.event(run.port.trace(), "goal_step_finished", "milestone", run.milestone, "neutral", neutral,
                 "report", outcome == null ? "" : outcome.report(), "error", error == null ? "" : error.toString());
         if (HAND_OVER.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
@@ -607,7 +608,7 @@ public final class CompanionAgenda {
             CompanionAgendaDiamonds.storedAtHome(data, goal, c, run.port.ownedWorkId());
             return;
         }
-        if (neutral && c != null) c.freeCell.takeHuntShut(); if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
+        if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) {
             if (error != null || CompanionFacts.of(c).belowMine())
                 block(data, owner, goal, c, "не выбраться наверх за деревом: " + (error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report())));
