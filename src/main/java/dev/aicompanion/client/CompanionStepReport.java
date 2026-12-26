@@ -54,6 +54,14 @@ final class CompanionStepReport {
                 : of.getValue() + (of.getValue() % 10 == 1 && of.getValue() % 100 != 11 ? " животное" : " животных")).collect(Collectors.joining(" и "));
     }
 
+    private static final Pattern HUNT_CUT = Pattern.compile("(?m)^Добыл \\d+ [^\\n:]*? из (\\d+)");
+    /** « из 3» for the one hunt of the order that came short of the number asked; a food run has a number of its own, not the player's. */
+    static String huntedOf(List<PlannedAction> actions, String report) {
+        var hunts = actions.stream().filter(action -> "hunt_animals".equals(action.type())).toList();
+        var cut = HUNT_CUT.matcher(report);
+        return hunts.size() == 1 && !CompanionGame.foodRun(hunts.getFirst().item()) && cut.find() ? " из " + cut.group(1) : "";
+    }
+
     private static CompanionGame.Kind kind(String word) {
         return Arrays.stream(CompanionGame.Kind.values()).filter(kind -> Stream.of(kind.one, kind.few, kind.many).anyMatch(word::equalsIgnoreCase)).findFirst().orElse(null);
     }

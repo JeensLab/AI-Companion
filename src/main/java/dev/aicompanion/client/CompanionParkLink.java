@@ -217,8 +217,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                         if (companion != null) companion.deferPlan(List.of(), port.deferToken());
                     }));
                 }
-                CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
-                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed());
+                CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed(), outcome.partial());
             }).whenComplete((report, error) -> {
                 if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
                 CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
@@ -250,7 +250,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         long started = System.nanoTime();
         mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
-            CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+            CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
             return outcome.report();
         }).whenComplete((report, error) -> {
             if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);

@@ -195,7 +195,7 @@ public final class CompanionChatScreen extends Screen {
         if (death == null && CompanionDeathCommands.asksToGuide(text) && CompanionActionExecutor.tasks().stream().anyMatch(task ->
                 switch (task.status()) {
                     case QUEUED, RUNNING, WAITING -> task.steps().stream().anyMatch(step -> "guide_death".equals(step.type()));
-                    case CANCELLING, COMPLETED, BLOCKED, CANCELLED -> false;
+                    case CANCELLING, COMPLETED, PARTIAL, BLOCKED, CANCELLED -> false;
                 })) return CompanionDeathCommands.GUIDE_STATUS;
         if (death != null && (death.startsWith("companion work guide_death ") || death.startsWith("companion work offer_death_guide ")
                 || death.startsWith("companion work decline_death_guide "))) {
