@@ -23,7 +23,12 @@ final class CompanionHeadingCommands {
     private static final Pattern FORTRESS = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:(?:(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|погнали)(?:\\s+(?:нас|меня))?\\s+(?:к|в|до)"
             + "|(?:найди|ищи|поищи|найдем|поищем)(?:\\s+(?:нам|мне))?)\\s+(?:(?<hell>адск|незерск)\\p{L}*\\s+)?крепост[иь](?:\\s+(?:(?<end>края)|(?<nether>незера|в\\s+незере)))?"
-            + "|(?<eye>брось|бросай|кинь|кидай|запусти)\\s+око(?:\\s+(?:края|эндера))?)[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
+            + "|(?<eye>брось|бросай|кинь|кидай|запусти)\\s+око(?:\\s+(?:края|эндера))?"
+            // «Комната портала», «портал Края» name the stronghold; a bare «портал» may be the one to the Nether.
+            // «В портал Края» is a step through it (enter_portal, the model's): «в» goes with the room only.
+            + "|(?<room>(?:(?:(?:веди|поведи|отведи|проведи|пошли|пойдем|идем)(?:\\s+(?:нас|меня))?\\s+(?:в|к)|(?:найди|ищи|поищи|найдем|поищем))\\s+"
+            + "комнат\\p{L}*\\s+(?:с\\s+)?портал\\p{L}*(?:\\s+края)?"
+            + "|(?:(?:веди|поведи|отведи|проведи|пошли|пойдем|идем)(?:\\s+(?:нас|меня))?\\s+к|(?:найди|ищи|поищи|найдем|поищем))\\s+портал\\p{L}*\\s+(?:в\\s+)?края)))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     /** «Веди к порталу», «выведи нас из Незера»: the portal he remembers, the way back. «Иди в портал» is going in, another order. */
     private static final Pattern PORTAL = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:(?:веди|поведи|отведи|проведи|проводи|доведи|иди|пойди|пошли|пойдем|идем|погнали|вернемся|возвращаемся)(?:\\s+(?:нас|меня))?(?:\\s+(?:назад|обратно))?\\s+(?:к|до)"
@@ -245,7 +250,7 @@ final class CompanionHeadingCommands {
                     : "companion work row_boat 1 ride:landmark";
         }
         var fortress = FORTRESS.matcher(rest);
-        if (fortress.matches()) return "companion work walk_heading 0 " + (fortress.group("eye") != null || fortress.group("end") != null ? "stronghold"
+        if (fortress.matches()) return "companion work walk_heading 0 " + (fortress.group("eye") != null || fortress.group("room") != null || fortress.group("end") != null ? "stronghold"
                 : fortress.group("hell") != null || fortress.group("nether") != null ? "fortress" : "fortress_here");
         if (PORTAL.matcher(rest).matches()) return "companion work walk_heading 0 portal";
         var matcher = ORDER.matcher(rest);
