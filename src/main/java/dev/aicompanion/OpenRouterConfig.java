@@ -454,6 +454,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.break_target")
             .define("breakTargetBlock", true);
 
+    /** Whether a full bag is made room in by throwing spare things out in the middle of an order. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue TOSS_SPARE = BUILDER
+            .comment("Working on an order with a full bag, he throws what he can do without on the ground (rubble, mob leftovers, outdated tools) and goes on. Off: he throws nothing out and says the bag is full.")
+            .translation("config.aicompanion.toss_spare")
+            .define("tossSpare", true);
+
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER
             .comment("«Подбери <X>» takes what of it lies on the ground around the companion instead of starting a hunt or a dig. Off: the usual hunt or dig starts at once.")
