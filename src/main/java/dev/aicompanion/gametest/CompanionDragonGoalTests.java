@@ -68,6 +68,58 @@ public final class CompanionDragonGoalTests {
         h.succeedWhen(() -> h.assertTrue(s.count(Items.BOW) == 1 && s.count(Items.ARROW) == 64, "Bow " + s.count(Items.BOW) + ", arrows " + s.count(Items.ARROW) + ": " + s.told()));
     }
 
+    /**
+     * The arrows did not come off (a live run: a full bag) and the bow was put off with the bow in the bag: it is said aloud, not talked over by
+     * the next step's name, and the arrows are tried once more before he is led through the portal.
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void theArrowsPutOffAreTriedAgainBeforeTheNether(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW));
+        s.start();
+        boolean[] given = {false};
+        h.onEachTick(() -> {
+            if (given[0] || !s.saved().getBoolean("BowPutOff")) return;
+            h.assertTrue(s.c.autonomyLine().startsWith("Лук пока отложу"), "The bow was put off without a word: " + s.c.autonomyLine());
+            s.c.setItem(10, new ItemStack(Items.STICK, 19)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
+            given[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(given[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** At the End's door without arrows he says so before the player goes in, and «продолжай» sends him for them once more. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void atTheEndsDoorTheLackOfArrowsIsSaidAndTheyAreTriedAgain(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
+        boolean[] asked = {false};
+        h.onEachTick(() -> {
+            if (asked[0] || !s.state().equals(TOGETHER)) return;
+            String said = s.order("goal_status").message();
+            h.assertTrue(said.contains("вставь очи") && said.contains("стрел нет"), "Called into the End in silence: " + said);
+            s.c.setItem(10, new ItemStack(Items.STICK, 19)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
+            s.order("goal_resume");
+            asked[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(asked[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
+            h.assertTrue(!s.order("goal_status").message().contains("стрел нет"), "Still said: " + s.order("goal_status").message());
+        });
+    }
+
+    /** The places the two have come to, put into the goal as its record keeps them. */
+    @SuppressWarnings("unchecked")
+    private static void come(Scene s, String... keys) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField("reached");
+            field.setAccessible(true);
+            ((java.util.Set<String>) field.get(s.goal())).addAll(List.of(keys));
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
     /** No spider about for the string: the bow is put off and the portal goes up, the goal does not stop at it. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
     public static void withNoSpiderAboutTheBowIsPutOffAndThePortalIsBuilt(GameTestHelper h) {

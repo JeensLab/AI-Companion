@@ -442,7 +442,7 @@ public final class CompanionAgenda {
         if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
-        if (!next.supported()) { CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
+        if (!next.supported()) { if (!CompanionAgendaTogether.bowOnceMore(goal, next, facts)) CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;

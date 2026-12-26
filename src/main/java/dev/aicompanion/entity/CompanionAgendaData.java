@@ -92,6 +92,8 @@ public final class CompanionAgendaData extends SavedData {
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
         boolean bowPutOff;
+        /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
+        final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
         long restUntil;
