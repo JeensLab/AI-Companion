@@ -30,9 +30,12 @@ final class CompanionHunting {
         }
         if (w.huntTargets.isEmpty()) {
             // Not «закончил»: nothing was fought (stream 29.11, endermen stood by untouched).
-            boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, new AABB(w.placementAnchor).inflate(18),
+            var near = new AABB(w.placementAnchor).inflate(18);
+            boolean kept = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, near, mob -> mob.isAlive() && CompanionCombat.hostile(mob) && w.owner.combat.kept(mob)
+                    && mob.distanceToSqr(w.placementAnchor.getCenter()) <= 18 * 18).isEmpty();
+            boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, near,
                     mob -> mob.isAlive() && (mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)).isEmpty();
-            w.finish(true, "Монстров рядом не нашёл." + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
+            w.finish(true, (kept ? "Рядом только монстры, которых не трогаю: с биркой, в лодке, в вагонетке или на лечении." : "Монстров рядом не нашёл.") + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.
@@ -49,7 +52,9 @@ final class CompanionHunting {
             return;
         }
         if (w.orderHasStalled(level, 200)) { w.finish(false, "Не смог добраться до оставшихся монстров. Убил: " + w.huntKills + "."); return; }
-        var target = fightable.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        // Those he keeps from (a shooter there is no way to) come last.
+        var target = fightable.stream().min(Comparator.<net.minecraft.world.entity.Mob, Boolean>comparing(w.owner.waterBucket.shooters::keptFrom)
+                .thenComparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (target == null) {
             w.finish(false, (creeper ? "Остался крипер: здоровья мало, подойду — взорвётся рядом. Не трогаю его."
                     : "Остались чешуйницы у лавы: ударю — выпустят её на пол.") + " Убил: " + w.huntKills + ".");
@@ -58,22 +63,24 @@ final class CompanionHunting {
         w.owner.selectWeaponForCombat(); w.owner.setTarget(target); w.owner.movementIntent(target.blockPosition());
         w.owner.workStatus("Разбираюсь с ближайшими монстрами, осталось целей: " + remaining.size() + ".");
         // In legs, as far as the way goes; on a leg that fails the stall check above ends the order.
-        if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
+        // Not towards a shooter there is no way to (CompanionCover): the walk only goes further under its fire.
+        if (w.owner.waterBucket.shooters.keptFrom(target)) w.owner.waterBucket.shooters.holdBack(level);
+        else if (w.route.follow(target.blockPosition(), 2) != CompanionTravel.Step.WALKING) w.owner.travel().reset();
     }
 
-    /** Badly hurt on hunt_mobs he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
+    /** Badly hurt on hunt_mobs or hunt_drop he steps out of the fight; fed, he goes back to it (Oleg 03.12: in the End a pack of endermen killed him otherwise). */
     private static final float RETREAT_BELOW = 10, FIGHT_AGAIN = 16;
     /** Out of the fight to eat: no goal may hand him a target meanwhile (CompanionEntity.setTarget). Cleared when a hunt begins. */
     boolean retreating;
 
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
-    boolean retreats() { return w.isHunting() && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+    boolean retreats() { return w.job == CompanionWork.Job.HUNT && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
 
     /**
      * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
      * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
      */
-    private boolean retreat(ServerLevel level, List<net.minecraft.world.entity.Mob> remaining) {
+    boolean retreat(ServerLevel level, List<? extends net.minecraft.world.entity.Mob> remaining) {
         var c = w.owner;
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
         if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
@@ -101,6 +108,39 @@ final class CompanionHunting {
         if (stepTo != null && w.route.follow(stepTo, 1, true) != CompanionTravel.Step.WALKING) { stepTo = null; c.travel().reset(); }
         return true;
     }
+
+    /** A hunt under fire from where he cannot get, with no blow of his landed for this long, is over; so long a lull starts it anew (ticks). */
+    private static final int UNDER_FIRE = 600;
+    /** His tick of the first such hit with no blow of his since, and of the last one; 0 before any. */
+    int fireSince, fireLast;
+
+    /** Shot at by what he reaches neither with the blade nor with a bow (CompanionCover): he does not walk out under it again and again. */
+    void underFire() {
+        if (!w.fightsByOrder()) return;
+        var c = w.owner;
+        if (fireLast == 0 || c.tickCount - fireLast > UNDER_FIRE || c.getLastHurtMobTimestamp() > fireSince) fireSince = c.tickCount;
+        fireLast = c.tickCount;
+        // Held under that fire he stands: it is this end that is waited for, not the stall check's.
+        w.orderProgressTime = c.level().getGameTime();
+        if (c.tickCount - fireSince < UNDER_FIRE || c.tickCount - fireSince < 3 * UNDER_FIRE && w.phase == CompanionWork.Phase.DROPS && bySpawner()) return;
+        c.setTarget(null);
+        String done = w.phase == CompanionWork.Phase.DROPS ? w.drops.tally() : " Убил: " + w.huntKills + " из " + w.huntTargets.size() + ".";
+        w.finish(CompanionActionResult.blocked("По мне бьют оттуда, куда мне не дойти и не достать. Так не добыть, бросаю." + done));
+    }
+
+    /** A spawner within a chunk of him: new ones come out, some within his reach, so a hunt for a drop waits three times as long. */
+    private boolean bySpawner() {
+        var at = w.owner.blockPosition();
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
+            var chunk = w.owner.level().getChunk((at.getX() >> 4) + x, (at.getZ() >> 4) + z);
+            for (var entity : chunk.getBlockEntities().values())
+                if (entity instanceof net.minecraft.world.level.block.entity.SpawnerBlockEntity && entity.getBlockPos().closerThan(at, 16)) return true;
+        }
+        return false;
+    }
+
+    /** Such a hit is not long past: whatever ends the hunt now, it is part of why. */
+    boolean underFireLately() { return fireLast != 0 && w.owner.tickCount - fireLast <= UNDER_FIRE; }
 
     /** Where he steps back to; a new spot only when this one is reached or out of the way. */
     private BlockPos stepTo;

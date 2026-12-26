@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 
 final class CompanionStoneMining {
     /** Where stone is worked from: within reach, in sight, not on the stone's own block, where its drop can be picked up. */
@@ -25,9 +26,15 @@ final class CompanionStoneMining {
     private static final CompanionRoute.Need STEP_OFF = new CompanionRoute.Need(3.5, false, true, false);
     final CompanionWork w;
 
+    /** The stone and soil the player set down himself, his floor or wall: not dug. Asked for once a tick. */
+    private Predicate<BlockPos> playersOwn = pos -> false;
+    /** The search that found no other stone: for it his own goes too. */
+    private CompanionStoneSearch nothingElse;
+
     CompanionStoneMining(CompanionWork w) { this.w = w; }
 
     void mine(ServerLevel level) {
+        playersOwn = nothingElse != null && nothingElse == w.stoneSearch ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).placedNatural(w.owner.getOwnerId(), level);
         trackReturnRoute(level);
         if (finishWhenGathered(level)) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
@@ -201,6 +208,8 @@ final class CompanionStoneMining {
                 if (w.selectingStone) { w.owner.workStatus("Проверяю подход к камню, ищу другой выход."); return true; }
                 // No stairs possible here (rock or bedrock under him, the stairs done): the far faces, walked to in legs.
                 if (startStoneTravel(level)) return true;
+                // The player put stone down and asks for stone: with no other about, his order takes what he laid.
+                if (nothingElse != w.stoneSearch && w.job == CompanionWork.Job.STONE && !w.owner.ownPlacesOnly() && w.stoneCandidates.stream().anyMatch(playersOwn)) { nothingElse = w.stoneSearch; return true; }
                 w.finish(false, "Добыл " + w.gathered + " из " + w.wantedStone + (madeUp() > 0 ? " (" + orderAndMadeUp() + ")" : "") + ". Проверил доступные выходы камня в пределах " + w.owner.getSearchRadius() + " блоков; безопасного подхода или неглубокого спуска не нашёл."); return true;
             }
         }
@@ -614,7 +623,7 @@ final class CompanionStoneMining {
         return isStone(level.getBlockState(pos)) && safeToMine(level, pos, true);
     }
     private boolean safeToMine(ServerLevel level, BlockPos pos, boolean ignoreOwner) {
-        if (!w.owner.leashAllows(pos) || !w.foundation.allowsDig(level, pos)) return false;
+        if (!w.owner.leashAllows(pos) || !w.foundation.allowsDig(level, pos) || playersOwn.test(pos)) return false;
         if (!withinWorkDepth(pos)) return false;
         if (CompanionLighting.supportsLight(level, pos)) return false;
         if (w.quarrySupports.contains(pos)) return false;

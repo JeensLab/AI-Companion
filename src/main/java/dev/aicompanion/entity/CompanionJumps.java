@@ -76,15 +76,16 @@ final class CompanionJumps {
         climbing = false;
         if (path == null || path.isDone()) return;
         Node next = path.getNextNode();
-        climbing = mob.onClimbable() || mob.level().getBlockState(new net.minecraft.core.BlockPos(next.x, next.y, next.z)).is(net.minecraft.tags.BlockTags.CLIMBABLE);
+        var to = new net.minecraft.core.BlockPos(next.x, next.y, next.z);
+        climbing = mob.onClimbable() || mob.level().getBlockState(to).isLadder(mob.level(), to, mob);
         // Off the ground he glides on whatever speed he left it with (a climber's horizontal speed is held to .15, the air takes .91 of it
         // a tick): walked slowly onto a ladder he stays in its cell, run onto it he is a block past.
         var move = mob.getMoveControl();
         double x = move.getWantedX(), z = move.getWantedZ();
         var at = mob.level().getBlockState(mob.blockPosition());
-        // On a ladder in the column of the next node, he holds off its plate (the cell's wall side, a hair from the centre): pressed
+        // On a ladder (or the open hatch over it) in the column of the next node, he holds off its plate (the cell's wall side, a hair from the centre): pressed
         // to it he would climb on his own (a collision with a wall climbs), up the ladder he is meant to go down.
-        if (mob.onClimbable() && at.getBlock() instanceof net.minecraft.world.level.block.LadderBlock && next.x == mob.getBlockX() && next.z == mob.getBlockZ()) {
+        if (mob.onClimbable() && at.hasProperty(net.minecraft.world.level.block.LadderBlock.FACING) && next.x == mob.getBlockX() && next.z == mob.getBlockZ()) {
             Direction open = at.getValue(net.minecraft.world.level.block.LadderBlock.FACING);
             x = next.x + .5 + open.getStepX() * OFF_WALL; z = next.z + .5 + open.getStepZ() * OFF_WALL;
         }

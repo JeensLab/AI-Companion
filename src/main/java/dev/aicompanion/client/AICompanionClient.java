@@ -70,6 +70,7 @@ public final class AICompanionClient {
             GLFW.GLFW_KEY_N,
             "key.categories.aicompanion"
     );
+    private static final Component RECORDING = Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить");
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
     private long recordedActivityQuestion;
@@ -88,11 +89,22 @@ public final class AICompanionClient {
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
+        CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
         // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
         CompanionWorkCommands.endFrameNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null
                     && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
+        };
+        CompanionWorkCommands.outsideNether = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
+        };
+        CompanionWorkCommands.portalNear = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.player != null
+                    && dev.aicompanion.entity.CompanionEndPortal.portalNear(client.level, client.player.blockPosition());
         };
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
@@ -218,7 +230,6 @@ public final class AICompanionClient {
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
                 MicrophoneRecorder.start();
-                minecraft.gui.setOverlayMessage(Component.literal("Запись... отпусти клавишу микрофона, чтобы отправить"), false);
             }
         } else if (!pushToTalkDown && recordingListener != null) {
             SpeechListener listener = recordingListener;
@@ -233,6 +244,8 @@ public final class AICompanionClient {
                 }), recordedActivityQuestion);
             }
         }
+        // The game drops a line over the hotbar in three seconds; this one stays while the microphone listens.
+        if (MicrophoneRecorder.recording()) minecraft.gui.setOverlayMessage(RECORDING, false);
         wasPushToTalkDown = pushToTalkDown;
 
         while (TOGGLE_MARKER.consumeClick()) if (minecraft.level != null && minecraft.screen == null) CompanionMarker.toggle();

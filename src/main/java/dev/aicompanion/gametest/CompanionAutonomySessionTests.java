@@ -20,6 +20,19 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class CompanionAutonomySessionTests {
     @GameTest(template = "empty")
+    public static void aNegatedSwitchDoesNotChangeAutonomy(GameTestHelper h) {
+        for (String phrase : new String[]{"Олег, не включай самостоятельность", "не включи режим самостоятельности",
+                "Не стань самостоятельным", "не выключи самостоятельность", "не отключи самостоятельность"}) {
+            String command = CompanionLocalCommands.route(phrase, "Олег", false);
+            h.assertTrue(command == null, phrase + " -> " + command);
+        }
+        h.assertTrue("companion autonomy on".equals(CompanionLocalCommands.route("Олег, включи самостоятельность", "Олег")), "Enable");
+        h.assertTrue("companion autonomy off".equals(CompanionLocalCommands.route("Выключи самостоятельность", "Олег")), "Disable");
+        h.assertTrue("companion autonomy off".equals(CompanionLocalCommands.route("Не будь самостоятельным", "Олег")), "Disable by request");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void continuingIsALocalModeRequest(GameTestHelper h) {
         for (String phrase : new String[]{"продолжай заниматься чем хочешь", "иди ещё чем-нибудь займись",
                 "продолжай заниматься своими делами", "занимайся чем-нибудь, пока я занят"})
