@@ -33,8 +33,9 @@ import java.util.regex.Pattern;
 @PrefixGameTestTemplate(false)
 public final class CompanionHintPhraseTests {
     private static final Pattern HINT = Pattern.compile("(?iu)скажи(?:те)?[:,]?\\s+«([^»]*)»");
-    /** A comment, on its own line or behind code; a string literal is matched first and kept, so «https://» in one is no comment. */
-    private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*\"|'(?:\\\\.|[^'\\\\\n])+')|//[^\n]*|/\\*(?s:.*?)\\*/");
+    /** A comment, on its own line or behind code; a string literal is matched first and kept, so «https://» in one is no comment.
+     *  Possessive: a plain * over a group recurses once per character, and the longest prompt line overflowed the stack on CI. */
+    private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\n])++')|//[^\n]*|/\\*(?s:.*?)\\*/");
     /** Hints that are no direct command on purpose, each with its reason. */
     private static final Map<String, String> EXCEPTIONS = Map.of(
             "сними чары", "names no thing, and the grindstone cannot be undone: a ticket of its own");
