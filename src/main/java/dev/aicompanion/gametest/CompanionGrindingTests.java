@@ -2,12 +2,16 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionGrinding;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -143,18 +147,159 @@ public final class CompanionGrindingTests {
         });
     }
 
-    /** Of two enchanted bows the cheaper one (Power I) is ground; Infinity stays. */
+    /** Every thing the grindstone takes, by the words he would use for it, is read back as that very thing. */
+    @GameTest(template = "empty")
+    public static void everyGrindableThingCanBeNamed(GameTestHelper h) {
+        List<String> wrong = new java.util.ArrayList<>();
+        int named = 0;
+        for (Item item : net.minecraft.core.registries.BuiltInRegistries.ITEM) {
+            var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item);
+            if (!id.getNamespace().equals("minecraft") || !new ItemStack(item).isDamageableItem() && item != Items.ENCHANTED_BOOK) continue;
+            String said = CompanionGrinding.phrase(item), routed = CompanionLocalCommands.route(said, "Олег");
+            if (!("companion work disenchant_item 1 " + id).equals(routed)) wrong.add(id.getPath() + ": «" + said + "» → " + routed);
+            named++;
+        }
+        h.assertTrue(named > 60 && wrong.isEmpty(), named + " things, not read back: " + wrong);
+        h.succeed();
+    }
+
+    /** The hint of a repair names the thing that stands in the way, and saying it grinds that one: the iron one keeps its enchantment. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
-    public static void theCheapestEnchantedOneIsGround(GameTestHelper h) {
+    public static void theRepairHintLeadsToThatThing(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(18, 1, 16), Blocks.GRINDSTONE);
+        companion.setItem(0, enchanted(h, new ItemStack(Items.IRON_PICKAXE), Enchantments.EFFICIENCY, 1));
+        companion.setItem(1, enchanted(h, worn(Items.WOODEN_PICKAXE, 20), Enchantments.FORTUNE, 3));
+        companion.setItem(2, worn(Items.WOODEN_PICKAXE, 30));
+        CompanionActionResult repair = CompanionEvents.executeAction(owner(h, companion), "repair_item", "pickaxe", 1);
+        String said = "сними чары с деревянной кирки";
+        h.assertTrue(!repair.success() && repair.message().contains("«" + said + "»"), "Hint: " + repair.message());
+        // Heard whole: «деревянной» is not taken for a felling that found no tree.
+        String heard = CompanionDialogue.summarize(List.of(new PlannedAction("repair_item", 0, 1, "pickaxe", "auto", "near_player")), "План остановлен: " + repair.message());
+        h.assertTrue(heard.contains("«" + said + "»"), "Heard: " + heard);
+        var step = CompanionLocalCommands.actions(CompanionLocalCommands.route(said, "Олег")).getFirst();
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), step.type(), step.item(), step.count()).success(), "Order refused");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && companion.getItem(0).isEnchanted() && !companion.getItem(1).isEnchanted(), companion.getLastTaskResult());
+        });
+    }
+
+    /** Two whole ones would not be folded with the enchantments off either: no word of the grindstone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void noHintWhereNothingWouldBeFolded(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, enchanted(h, new ItemStack(Items.IRON_PICKAXE), Enchantments.EFFICIENCY, 1));
+        companion.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        CompanionActionResult whole = CompanionEvents.executeAction(owner(h, companion), "repair_item", "pickaxe", 1);
+        h.assertTrue(!whole.success() && !whole.message().contains("сними чары"), "Whole: " + whole.message());
+        companion.setItem(1, worn(Items.IRON_PICKAXE, 50));
+        CompanionActionResult one = CompanionEvents.executeAction(owner(h, companion), "repair_item", "pickaxe", 1);
+        h.assertTrue(!one.success() && !one.message().contains("сними чары"), "One worn: " + one.message());
+        h.succeed();
+    }
+
+    /** «С кирки», and two different ones are enchanted: he asks which, naming both, and touches nothing. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void whichOneIsAsked(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(18, 1, 16), Blocks.GRINDSTONE);
+        companion.setItem(0, enchanted(h, new ItemStack(Items.WOODEN_PICKAXE), Enchantments.EFFICIENCY, 1));
+        companion.setItem(1, enchanted(h, new ItemStack(Items.DIAMOND_PICKAXE), Enchantments.FORTUNE, 3));
+        CompanionActionResult asked = CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "pickaxe", 1);
+        h.assertTrue(!asked.success() && asked.message().contains("с деревянной кирки или с алмазной кирки?") && asked.message().contains("«сними чары с "), "Asked: " + asked.message());
+        h.assertTrue(!companion.isWorking() && companion.getItem(0).isEnchanted() && companion.getItem(1).isEnchanted(), "Touched");
+        String heard = CompanionDialogue.summarize(List.of(new PlannedAction("disenchant_item", 0, 1, "pickaxe", "auto", "near_player")), "План остановлен: " + asked.message());
+        h.assertTrue(heard.contains("с алмазной кирки?"), "Heard: " + heard);
+        // The question is heard when the order was one step of several, too.
+        String among = CompanionDialogue.summarize(List.of(new PlannedAction("disenchant_item", 0, 1, "pickaxe", "auto", "near_player"),
+                new PlannedAction("come", 0, 1, "", "auto", "near_player")), "План остановлен: " + asked.message());
+        h.assertTrue(among.contains("с алмазной кирки?"), "Heard among steps: " + among);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "minecraft:wooden_pickaxe", 1).success(), "Named one refused");
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && !companion.getItem(0).isEnchanted() && companion.getItem(1).isEnchanted(), companion.getLastTaskResult());
+        });
+    }
+
+    /** «All of them» is the words' to say; the model's thing stays as it is. */
+    @GameTest(template = "empty")
+    public static void theModelDoesNotChooseForThePlayer(GameTestHelper h) {
+        var chosen = new CompanionReply("Снимаю.", List.of(new PlannedAction("disenchant_item", 0, 64, "minecraft:iron_pickaxe", "auto", "near_player")));
+        for (String[] said : new String[][] {{"сними чары с кирки, пожалуйста", "1 minecraft:iron_pickaxe"}, {"убери все чары с моей кирки", "1 minecraft:iron_pickaxe"},
+                {"сними чары со всех кирок, пожалуйста", "64 minecraft:iron_pickaxe"}, {"сними чары с обеих железных кирок", "64 minecraft:iron_pickaxe"},
+                {"добудь 10 угля и сними чары с кирки", "1 minecraft:iron_pickaxe"}, {"сними чары со всех кирок, кроме алмазной", "1 minecraft:iron_pickaxe"}}) {
+            PlannedAction step = CompanionPlanRequirements.apply(said[0], chosen).actions().getFirst();
+            h.assertTrue((step.count() + " " + step.item()).equals(said[1]), "«" + said[0] + "» → " + step);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The model's thing is never widened to its kind: an enchantment comes off nothing he did not name or asked to keep, however
+     * he worded that. Each case is a bag of enchanted things, the model's step and the words; a refused order touches nothing.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theModelsThingIsNotWidened(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(18, 1, 16), Blocks.GRINDSTONE);
+        Item iron = Items.IRON_PICKAXE, diamond = Items.DIAMOND_PICKAXE, netherite = Items.NETHERITE_PICKAXE, sword = Items.IRON_SWORD;
+        List<String> wrong = new java.util.ArrayList<>();
+        ordered(h, companion, wrong, false, "сними чары со всех кирок, кроме алмазной", "minecraft:iron_pickaxe", 64, iron, diamond);
+        ordered(h, companion, wrong, false, "сними чары с кирки, только не с алмазной", "minecraft:iron_pickaxe", 1, diamond);
+        ordered(h, companion, wrong, false, "сними чары с кирки, только не с алмазной", "minecraft:diamond_pickaxe", 1, diamond);
+        ordered(h, companion, wrong, false, "сними чары с обеих кирок, алмазную не трогай", "minecraft:netherite_pickaxe", 2, netherite, diamond);
+        ordered(h, companion, wrong, false, "сними чары со всех кирок, кроме той с удачей", "pickaxe", 64, iron, diamond);
+        ordered(h, companion, wrong, false, "ну сними чары", "minecraft:iron_sword", 1, sword, diamond);
+        ordered(h, companion, wrong, false, "сними чары со шлема", "minecraft:turtle_helmet", 1, Items.TURTLE_HELMET, Items.DIAMOND_HELMET);
+        ordered(h, companion, wrong, true, "сними чары с незерской кирки", "minecraft:netherite_pickaxe", 1, netherite, diamond);
+        ordered(h, companion, wrong, true, "добудь железа и сними чары с кирки", "minecraft:iron_pickaxe", 1, iron);
+        ordered(h, companion, wrong, true, "сними, пожалуйста, чары с железной кирки", "minecraft:iron_pickaxe", 1, iron, diamond);
+        ordered(h, companion, wrong, true, "сними чары с меча", "minecraft:iron_sword", 1, sword, diamond);
+        h.assertTrue(wrong.isEmpty(), wrong.toString());
+        h.succeed();
+    }
+
+    private static void ordered(GameTestHelper h, CompanionEntity companion, List<String> wrong, boolean taken, String said, String item, int count, Item... bag) {
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, ItemStack.EMPTY);
+        for (int i = 0; i < bag.length; i++) companion.setItem(i, enchanted(h, new ItemStack(bag[i]), Enchantments.UNBREAKING, 1));
+        var model = new CompanionReply("Снимаю.", List.of(new PlannedAction("disenchant_item", 0, count, item, "auto", "near_player")));
+        PlannedAction step = CompanionPlanRequirements.apply(said, model).actions().getFirst();
+        CompanionActionResult result = CompanionEvents.executeAction(owner(h, companion), step.type(), step.item(), step.count(), step.slot());
+        if (result.success() != taken || !taken && !result.message().contains("чар")) wrong.add("«" + said + "» " + item + " → " + step + " → " + result.message());
+        companion.stopGatheringForPlayer();
+    }
+
+    /** «Со всех»: what came into the bag after the order was never ordered. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void onlyWhatWasCarriedAtTheOrderIsGround(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(18, 1, 16), Blocks.GRINDSTONE);
+        companion.setItem(0, enchanted(h, new ItemStack(Items.WOODEN_PICKAXE), Enchantments.EFFICIENCY, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "pickaxe", 64).success(), "Order refused");
+        companion.setItem(1, enchanted(h, new ItemStack(Items.DIAMOND_PICKAXE), Enchantments.FORTUNE, 3));
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(!companion.getItem(0).isEnchanted() && companion.getItem(1).isEnchanted(), companion.getLastTaskResult());
+        });
+    }
+
+    /** Of two bows with different enchantments none is picked for the player; alike ones are no choice. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void twoDifferentBowsAreNotGuessed(GameTestHelper h) {
         CompanionEntity companion = setup(h);
         h.setBlock(new BlockPos(18, 1, 16), Blocks.GRINDSTONE);
         companion.setItem(0, enchanted(h, new ItemStack(Items.BOW), Enchantments.INFINITY, 1));
         companion.setItem(1, enchanted(h, new ItemStack(Items.BOW), Enchantments.POWER, 1));
-        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "minecraft:bow", 1).success(), "Order refused");
+        CompanionActionResult asked = CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "minecraft:bow", 1);
+        h.assertTrue(!asked.success() && asked.message().contains("они разные") && companion.getItem(1).isEnchanted(), "Asked: " + asked.message());
+        // Alike ones: the more worn one is ground, the whole one keeps its enchantment.
+        companion.setItem(0, enchanted(h, new ItemStack(Items.BOW), Enchantments.POWER, 1));
+        companion.setItem(1, enchanted(h, worn(Items.BOW, 100), Enchantments.POWER, 1));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "disenchant_item", "minecraft:bow", 1).success(), "Alike ones refused");
         h.succeedWhen(() -> {
             done(h, companion);
-            h.assertTrue(companion.didLastTaskSucceed(), companion.getLastTaskResult());
-            h.assertTrue(companion.getItem(0).isEnchanted() && !companion.getItem(1).isEnchanted(), "Ground: " + companion.getItem(0) + ", " + companion.getItem(1));
+            h.assertTrue(companion.didLastTaskSucceed() && companion.getItem(0).isEnchanted() && !companion.getItem(1).isEnchanted(), companion.getLastTaskResult());
         });
     }
 

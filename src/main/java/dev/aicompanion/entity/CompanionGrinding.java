@@ -38,7 +38,8 @@ import java.util.Set;
  * Two alike folded into one and enchantments ground off, as a player does it, and only on an order (decided 10.11). «Почини кирку»:
  * the two most worn plain ones of his are folded where he stands by the game's own repair recipe of the crafting grid, which gives
  * what a grindstone gives for a plain thing; one with enchantments, a name, a trim or a dye is left, the grid would drop them. «Сними чары»: the
- * thing is taken to a grindstone a few steps away, or to his own made from his bag, and the experience falls out there.
+ * thing is taken to a grindstone a few steps away, or to his own made from his bag, and the experience falls out there. What
+ * is ground off cannot be put back, so of several different things the order fits none is picked for the player: he asks.
  */
 public final class CompanionGrinding {
     /** The kinds a word names with no material: «почини кирку» is any pickaxe of his. */
@@ -57,6 +58,12 @@ public final class CompanionGrinding {
     private int count;
     private BlockPos grindstone;
     private boolean ownTried;
+    /** What the order was taken for: copies without wear of the enchanted things he carried then. */
+    private List<ItemStack> ordered = List.of();
+    /** What a model's plan left unsaid, carried in its step's slot: the thing's own material, its kind, or one is named elsewhere. */
+    public static final String UNNAMED = "grind:unnamed", BARE = "grind:bare", ASK = "grind:ask";
+    /** Every thing a grindstone takes: what {@link #BARE} looks through. */
+    private static final String ANY = "*";
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionGrinding(CompanionWork w) { this.w = w; }
@@ -77,6 +84,7 @@ public final class CompanionGrinding {
     static boolean matches(CompanionEntity c, ItemStack stack, String kind) {
         if (stack.isEmpty()) return false;
         return switch (kind) {
+            case ANY -> stack.isDamageableItem() || stack.is(Items.ENCHANTED_BOOK);
             case "pickaxe" -> stack.is(ItemTags.PICKAXES);
             case "axe" -> stack.is(ItemTags.AXES);
             case "sword" -> stack.is(ItemTags.SWORDS);
@@ -103,6 +111,19 @@ public final class CompanionGrinding {
         CompanionItemWords.Forms forms = CompanionItemWords.of(item);
         String name = "«" + CompanionWork.itemName(item) + "»";
         return forms != null ? forms : new CompanionItemWords.Forms(name, name, name);
+    }
+
+    /** «сними чары с алмазной кирки»: the grindstone order he tells the player to say, naming that very thing. */
+    public static String phrase(Item item) { return "сними чары с " + words(item).genitive(); }
+
+    /** «алмазной кирки» (genitive) or «алмазную кирку»: the thing a grindstone takes that is named exactly so, else null. */
+    public static String named(String said, boolean genitive) {
+        for (Item item : BuiltInRegistries.ITEM) {
+            CompanionItemWords.Forms forms = CompanionItemWords.of(item);
+            if (forms != null && (genitive ? forms.genitive() : forms.accusative()).replace('ё', 'е').equals(said)
+                    && (new ItemStack(item).isDamageableItem() || item == Items.ENCHANTED_BOOK)) return BuiltInRegistries.ITEM.getKey(item).toString();
+        }
+        return null;
     }
 
     /** «кирка», «железный меч»: the order's thing in the task list (a kind like "pickaxe" is no word for the player). */
@@ -145,15 +166,7 @@ public final class CompanionGrinding {
         Map<Item, List<Held>> pairs = new LinkedHashMap<>(plain);
         pairs.values().removeIf(group -> group.stream().filter(held -> held.stack.isDamaged()).count() < 2);
         if (pairs.isEmpty()) {
-            Held special = all.stream().filter(held -> !plain(held.stack)).findFirst().orElse(null);
-            boolean pair = special != null && all.stream().filter(held -> held.stack.is(special.stack.getItem())).count() >= 2;
-            List<Held> alike = plain.values().stream().filter(group -> group.size() >= 2).findFirst().orElse(null);
-            return c.recordActionResult(CompanionActionResult.failed(pair && enchanted(special.stack)
-                    ? capital(words(special.stack.getItem()).name()) + " с чарами — при починке чары пропадут. Если не жалко, скажи «сними чары»."
-                    : pair ? capital(words(special.stack.getItem()).name()) + " — особенная: при починке в руках пропадёт то, что на ней сверх износа (имя, отделка, краска, заряд или метка)."
-                    : alike != null && alike.stream().noneMatch(held -> held.stack.isDamaged()) ? "Чинить нечего: " + words(alike.getFirst().stack.getItem()).name() + " без износа."
-                    : alike != null ? "Чинить нечего: изношенная вещь одна, а сложить её с целой — значит выбросить целую."
-                    : "Сложить не с чем: нужна пара одинаковых, а " + words(all.getFirst().stack.getItem()).name() + " у меня без пары."));
+            return c.recordActionResult(CompanionActionResult.failed(refusal(all)));
         }
         // The kind the player means: the one with the most worn thing.
         Item first = pairs.entrySet().stream().min(Comparator.comparingDouble(entry -> entry.getValue().stream()
@@ -192,8 +205,77 @@ public final class CompanionGrinding {
         return c.recordActionResult(CompanionActionResult.ok(report.toString()));
     }
 
+    /** Why no pair is folded. The grindstone is told of only where grinding a thing off really lets him fold it. */
+    private static String refusal(List<Held> all) {
+        // What would be a plain pair once the enchantments are off; a name, a trim or a dye stays on the grindstone too.
+        Map<Item, List<Held>> ground = new LinkedHashMap<>();
+        for (Held held : all) if (plain(groundOff(held.stack.copy()))) ground.computeIfAbsent(held.stack.getItem(), item -> new ArrayList<>()).add(held);
+        for (Map.Entry<Item, List<Held>> group : ground.entrySet()) {
+            List<Held> enchanted = all.stream().filter(held -> held.stack.is(group.getKey()) && enchanted(held.stack)).toList();
+            if (enchanted.isEmpty() || group.getValue().stream().filter(held -> held.stack.isDamaged()).count() < 2) continue;
+            Item item = group.getKey();
+            return capital(words(item).name()) + " с чарами — при починке чары пропадут. " + (!alike(enchanted)
+                    ? "И такие вещи у меня разные: оставь ту, что не жалко."
+                    : CompanionItemWords.of(item) == null ? "" : "Если не жалко, скажи «" + phrase(item) + "».");
+        }
+        Held special = all.stream().filter(held -> !plain(groundOff(held.stack.copy()))
+                && all.stream().filter(other -> other.stack.is(held.stack.getItem())).count() >= 2).findFirst().orElse(null);
+        List<Held> alike = ground.values().stream().filter(group -> group.size() >= 2).findFirst().orElse(null);
+        return special != null ? capital(words(special.stack.getItem()).name()) + " — особенная: при починке в руках пропадёт то, что на ней сверх износа (имя, отделка, краска, заряд или метка)."
+                : alike != null && alike.stream().noneMatch(held -> held.stack.isDamaged()) ? "Чинить нечего: " + words(alike.getFirst().stack.getItem()).name() + " без износа."
+                : alike != null ? "Чинить нечего: изношенная вещь одна, а сложить её с целой — значит выбросить целую."
+                : "Сложить не с чем: нужна пара одинаковых, а " + words(all.getFirst().stack.getItem()).name() + " у меня без пары.";
+    }
+
+    /** The same thing with the same enchantments, name and trim: whichever of them is ground, nothing else is lost. */
+    private static boolean alike(List<Held> things) {
+        ItemStack first = unworn(things.getFirst().stack);
+        return things.stream().allMatch(held -> ItemStack.isSameItemSameComponents(first, unworn(held.stack)));
+    }
+
+    private static boolean take(List<ItemStack> from, ItemStack one) {
+        for (int i = 0; i < from.size(); i++) if (ItemStack.isSameItemSameComponents(from.get(i), one)) { from.remove(i); return true; }
+        return false;
+    }
+
+    private static ItemStack unworn(ItemStack stack) {
+        ItemStack copy = stack.copyWithCount(1);
+        copy.remove(DataComponents.DAMAGE);
+        copy.remove(DataComponents.REPAIR_COST);
+        return copy;
+    }
+
+    /** Why the order does not say which one is meant: null when all it fits are taken, or whichever is taken is the same. */
+    private String doubt(List<Held> enchanted, String unsaid) {
+        CompanionEntity c = w.owner;
+        // The model's thing is never widened: with something left unsaid and other enchanted things beside it, he asks.
+        if (unsaid.equals(UNNAMED) || unsaid.equals(BARE) || unsaid.equals(ASK)) {
+            List<Held> others = things(c, unsaid.equals(BARE) ? ANY : family(kind)).stream().filter(held -> enchanted(held.stack)).toList();
+            if (unsaid.equals(ASK) || others.stream().anyMatch(held -> !matches(c, held.stack, kind))) return which(others);
+        }
+        if (count >= enchanted.size() || alike(enchanted)) return null;
+        if (enchanted.stream().map(held -> held.stack.getItem()).distinct().count() > 1) return which(enchanted);
+        return "С чего снять чары: " + words(enchanted.getFirst().stack.getItem()).name() + " с чарами у меня не одна, и они разные. Забери то, что беречь.";
+    }
+
+    /** Each thing named once and short: six materials with a phrase apiece would be cut off before the last. */
+    private static String which(List<Held> things) {
+        List<Item> items = things.stream().map(held -> held.stack.getItem()).distinct().toList();
+        Item named = items.stream().filter(item -> CompanionItemWords.of(item) != null).findFirst().orElse(null);
+        return "С чего снять чары: " + items.stream().map(item -> "с " + words(item).genitive()).collect(java.util.stream.Collectors.joining(" или "))
+                + "? Пока не трогаю." + (named == null ? "" : " Скажи «" + phrase(named) + "»" + (items.size() > 1 ? " или назови другую." : "."));
+    }
+
+    /** The kind a thing's ID belongs to («minecraft:iron_pickaxe» is a pickaxe), else the ID itself. */
+    private String family(String kind) {
+        ResourceLocation id = ResourceLocation.tryParse(kind);
+        if (KINDS.contains(kind) || id == null) return kind;
+        ItemStack one = new ItemStack(BuiltInRegistries.ITEM.get(id));
+        return KINDS.stream().filter(k -> matches(w.owner, one, k)).findFirst().orElse(kind);
+    }
+
     /** «Сними чары»: null when the work may start, else why not. */
-    CompanionActionResult begin(String kind, int count) {
+    CompanionActionResult begin(String kind, int count, String unsaid) {
         CompanionEntity c = w.owner;
         this.kind = kind; this.count = Math.max(1, count); grindstone = null; ownTried = false;
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
@@ -203,6 +285,10 @@ public final class CompanionGrinding {
             return CompanionActionResult.failed(cursed ? "У " + words(kind).genitive() + " только проклятие — точилом его не снять."
                     : "У меня нет " + words(kind).genitive() + " с чарами. Положи мне в сумку — сниму.");
         }
+        List<Held> enchanted = things.stream().filter(held -> enchanted(held.stack)).toList();
+        String doubt = doubt(enchanted, unsaid == null ? "auto" : unsaid);
+        if (doubt != null) return CompanionActionResult.failed(doubt);
+        ordered = enchanted.stream().map(held -> unworn(held.stack)).toList();
         grindstone = c.placement.nearest(Blocks.GRINDSTONE, CompanionToolSense.BENCH_WALK);
         if (grindstone == null && !carries(Items.GRINDSTONE)
                 && !CompanionCrafting.plan(level, c.companionInventory, "minecraft:grindstone", 1, true).success()) return CompanionActionResult.failed(NO_GRINDSTONE);
@@ -252,10 +338,13 @@ public final class CompanionGrinding {
 
     private boolean carries(Item item) { return w.owner.companionInventory.stream().anyMatch(stack -> stack.is(item)); }
 
-    /** At the grindstone: the cheapest enchanted ones first (losing Infinity hurts more than Power I), the experience at the stone. */
+    /** At the grindstone: only what the order meant, the experience at the stone. */
     private void grind(ServerLevel level, BlockPos at) {
         CompanionEntity c = w.owner;
-        List<Held> enchanted = things(c, kind).stream().filter(held -> enchanted(held.stack)).sorted(Comparator.comparingInt(held -> experience(held.stack))).toList();
+        // Only what the order was taken for, the most worn of alike ones first: what came into the bag on the way is not it.
+        List<ItemStack> left = new ArrayList<>(ordered);
+        List<Held> enchanted = things(c, kind).stream().filter(held -> enchanted(held.stack))
+                .sorted(Comparator.comparingInt(held -> remaining(held.stack))).filter(held -> take(left, unworn(held.stack))).toList();
         if (enchanted.isEmpty()) { w.finish(false, "У меня больше нет " + words(kind).genitive() + " с чарами."); return; }
         List<String> names = new ArrayList<>();
         boolean cursed = false, experience = false;
