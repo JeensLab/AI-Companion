@@ -14,7 +14,6 @@ import net.minecraft.world.item.BoatItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
-import net.minecraft.world.phys.Vec3;
 
 /**
  * «Плывём» to his own «Плывём или обходим?» (CompanionCourse.closedWay): a boat, one of his own making if need be, across on the course
