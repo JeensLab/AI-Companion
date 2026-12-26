@@ -499,7 +499,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 if (searches.size() >= 16) searches.values().removeIf(old -> stale(old, now) || old.state() == CompanionSearch.State.RUNNING && now - old.born > 20);
                 search = known(key, now);
                 if (search == null) search = same(key, now, limit);
-                if (search == null) search = begin(key, now, limit);
+                if (search == null && (search = begin(key, now, limit)) != null) search.changes = changes;
                 if (search == null) return null;
                 searches.put(key, search);
             }
@@ -589,7 +589,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionNodeEvaluator own = evaluatorAround(key.range);
         CompanionDigging digging = key.dig == Dig.OFF || !(mob instanceof CompanionEntity c) ? null : new CompanionDigging(c, own.level(), key.dig == Dig.ALL);
         CompanionSearch search = CompanionSearch.create(own, mob, key.targets, key.accuracy, key.range, now, key.plugs, digging);
-        if (search == null) own.done(); else { search.budget = Math.min(search.budget, limit); search.changes = changes; }
+        if (search == null) own.done(); else search.budget = Math.min(search.budget, limit);
         return search;
     }
 
