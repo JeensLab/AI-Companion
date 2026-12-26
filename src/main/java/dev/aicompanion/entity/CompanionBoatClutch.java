@@ -44,7 +44,7 @@ final class CompanionBoatClutch {
             "Лодочный клатч, как у спидранеров.");
 
     private final CompanionEntity c;
-    /** The boat of his last clutch, until it is broken or left; then the boat it dropped, until it is in his bag or left. */
+    /** The boat of his last clutch, or the one he rowed (takeBack), until it is broken or left; then the boat it dropped, until it is in his bag or left. */
     private Boat boat;
     private ItemEntity drop;
     /** When he sat down in it, then when he last hit it, then when it broke; and how many hits it has had. */
@@ -138,6 +138,24 @@ final class CompanionBoatClutch {
             return boat;
         }
         return null;
+    }
+
+    /** The boat he launched to row, stepped out of: broken and picked up as the boat of a fall is. */
+    void takeBack(Boat own) {
+        if (boat != null || drop != null) leave("again");
+        boat = own;
+        at = c.level().getGameTime() - HIT_EVERY;
+        hits = 0;
+    }
+
+    /** The same boat with its breaking begun by the crossing (CompanionBoatCrossing.recover): hit on, or, broken already, picked up. */
+    void takeOver(Boat own, ItemEntity broken) {
+        if (own != null) { takeBack(own); return; }
+        if (broken == null || !broken.isAlive()) return;
+        if (boat != null || drop != null) leave("again");
+        c.loot.disclaim(broken);
+        drop = broken;
+        at = c.level().getGameTime();
     }
 
     /** His boat: a moment in it, then out and hit till it breaks. Gone, taken by someone or out of his reach, it is not his to take. */
