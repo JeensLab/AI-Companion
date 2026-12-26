@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -188,6 +189,8 @@ public final class CompanionFerryTests {
         /** The player's «плывём», given the way the local command gives it. */
         void answer() {
             test.assertTrue(closed(), "Still walking: " + state());
+            for (String word : new String[]{"Плывём", "Плыви"})
+                test.assertTrue("companion work row_boat 1 ride:forward".equals(CompanionLocalCommands.route(word, "Олег")), "Not the boat order: " + word);
             CompanionActionResult again = CompanionEvents.executeAction(player, "row_boat", "ride:forward", 1);
             test.assertTrue(again.success(), "«Плывём» refused: " + again.message());
             asked = true;
