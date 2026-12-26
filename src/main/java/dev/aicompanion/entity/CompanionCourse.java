@@ -125,6 +125,7 @@ public final class CompanionCourse {
     private int thrown, aims;
     private boolean over;
     private int urged;
+    final CompanionLagLine lagLine = new CompanionLagLine();
     private String closed;
     /**
      * The player said to swim (the same way again from the shore where wide water stopped him): no water stops this walk. {@code shift}:
@@ -380,12 +381,11 @@ public final class CompanionCourse {
             int behind = (int) Math.round(Math.hypot(player.getX() - owner.getX(), player.getZ() - owner.getZ()));
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;
-                say("Веду товарища на " + heading.name + ", а он отстал на " + behind + " " + blocksWord(behind)
+                lagLine.say(this, now, "Веду товарища на " + heading.name + ", а он отстал на " + behind + " " + blocksWord(behind)
                         + ". Я остановился и жду: подгони его, пусть догоняет.", "Не отставай, жду тебя.");
             } else if (urged == 1 && now - waitingSince >= URGE_AGAIN) {
                 urged = 2;
-                say("Товарищ так и не догнал: отстал на " + behind + " " + blocksWord(behind) + ", жду уже полминуты. "
-                        + "Поторопи его: ещё полминуты, и дальше без него не пойду.", "Ну ты идёшь? Жду.");
+                owner.workStatus("Всё ещё жду. Ещё полминуты, и дальше без тебя не пойду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
             if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }

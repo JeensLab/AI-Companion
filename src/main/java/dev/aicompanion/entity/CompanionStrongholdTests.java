@@ -133,6 +133,38 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /** In the halls too: a player who falls behind again and again is told about by the model once. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aPlayerFallingBehindInTheHallsIsToldAboutOnce(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        BlockPos in = h.absolutePos(new BlockPos(20, FLOOR + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        ServerPlayer player = owner(h, c);
+        player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        // Model lines, times left behind, ticks waited for, ticks by him.
+        int[] heard = {c.socialSequence(), 0, 0, 0, 0};
+        h.onEachTick(() -> {
+            if (c.socialSequence() != heard[0]) {
+                heard[0] = c.socialSequence();
+                if (c.socialObservation().contains("отстал")) heard[1]++;
+            }
+            if (heard[2] >= 3) return;
+            if (player.distanceTo(c) > 20) {
+                if (++heard[3] < 30) return;
+                player.teleportTo(c.getX(), c.getY(), c.getZ());
+                heard[4] = 1;
+            } else if (heard[4] > 0 && ++heard[4] > 5) {
+                player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+                heard[2]++; heard[3] = heard[4] = 0;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(heard[2] == 3, "Left behind " + heard[2] + " times, at " + at(h, c).toShortString() + " " + c.getLastTaskResult());
+            h.assertTrue(heard[1] == 1, "Lines of the model: " + heard[1]);
+        });
+    }
+
     /** Ordered with him in the portal's room already: said at once, not stood out. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
     public static void orderedInThePortalRoomHeSaysSo(GameTestHelper h) {

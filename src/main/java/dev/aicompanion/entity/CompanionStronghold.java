@@ -241,7 +241,7 @@ final class CompanionStronghold {
         long now = level.getGameTime();
         if (waiting < 0) {
             waiting = now; to = null; halls = null; course.w.route.stop(); owner.travel().reset();
-            course.say("Я уже внизу, в крепости Края, а товарищ отстал. Стою и жду его: пусть спускается по моим ступеням.", "Я в крепости, спускайся по ступеням. Жду.");
+            course.lagLine.say(course, now, "Я уже внизу, в крепости Края, а товарищ отстал. Стою и жду его: пусть спускается по моим ступеням.", "Я в крепости, спускайся по ступеням. Жду.");
         }
         // Waiting for him is no «стоял без продвижения» to the work's watch.
         course.w.progress.waiting();
