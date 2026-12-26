@@ -533,9 +533,13 @@ final class CompanionRecovery {
         if (!breaking.tick(level, digTarget)) return;
         var tool = owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, digTarget, null, owner, tool);
-        if (!owner.canStoreDrops(drops)) { owner.putToolAway(); stop(false); return; }
+        // A full bag is no reason to stay shut in (live run 26.12: the same block dug 51 times over): the block breaks as for a player,
+        // and what has no room falls loose, not as harvest he would wait for. Only soil, rock and leaves are dug here, nothing precious.
+        boolean fits = owner.canStoreDrops(drops);
         if (!theirs(level, digTarget) && safeTarget(level, digTarget) && level.destroyBlock(digTarget, false, owner, 512)) {
-            CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); owner.dropHarvest(digTarget, drops); dug++;
+            CompanionTools.wearOnBreak(tool, level, state, digTarget, owner); dug++;
+            if (fits) owner.dropHarvest(digTarget, drops);
+            else for (ItemStack stack : drops) net.minecraft.world.level.block.Block.popResource(level, digTarget, stack);
             owner.loot.broke(digTarget);
         }
         owner.putToolAway();
