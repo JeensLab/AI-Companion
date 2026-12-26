@@ -115,7 +115,7 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         Goal current = data.active(owner);
         if (current != null && current.state.outstanding() && current.playbook.equals(book.id()) && current.tier == book.tier())
-            return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(statusText(data, owner, c));
+            return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
         if (book.milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.of(c).dragonDead())
             return CompanionActionResult.ok("Дракон этого мира уже побеждён. Призовёшь нового — скажи ещё раз.");
         String note = "";
@@ -219,7 +219,7 @@ public final class CompanionAgenda {
         }
         goal = candidate;
         String title = goal.book().title();
-        if (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER) return CompanionActionResult.ok(statusText(data, owner, c));
+        if (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
         if (explicit) {
@@ -306,7 +306,7 @@ public final class CompanionAgenda {
         Goal goal = data.active(owner);
         if (goal == null && data.deferred(owner) == null) return null;
         if (c.goals().outstanding() && (goal == null || !goal.state.suppressesDeeds())) return null;
-        return CompanionActionResult.ok(statusText(data, owner, c));
+        return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
     }
 
     /** The long goal works right now, so the pickaxe order waits; a held or blocked one does not stand in its way. */
@@ -320,37 +320,6 @@ public final class CompanionAgenda {
         if (c.getServer() == null || c.getOwnerId() == null) return false;
         Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
         return goal != null && goal.state.suppressesDeeds();
-    }
-
-    public static String statusText(CompanionAgendaData data, UUID owner, CompanionEntity c) {
-        Goal goal = data.active(owner), deferred = data.deferred(owner);
-        if (goal == null) return deferred == null ? "Долгой цели нет." : "Отложена цель «" + deferred.book().title() + "».";
-        var book = goal.book();
-        CompanionFacts facts = CompanionFacts.of(c);
-        Milestone next = next(goal, facts);
-        String title = "«" + goal.title() + "»";
-        StringBuilder text = new StringBuilder(switch (goal.state) {
-            case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
-            case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
-            case HELD -> "Цель " + title + " на паузе: скажи «продолжай».";
-            case PAUSED_DANGER -> "Цель " + title + ": сначала разберусь с опасностью.";
-            case BLOCKED -> "Цель " + title + " стоит: " + goal.reason;
-            case COMPLETED -> "Цель " + title + " выполнена.";
-            case CANCELLED -> "Цель " + title + " отменена.";
-            case TOGETHER -> "Цель " + title + ". " + (next == null ? "" : CompanionAgendaTogether.words(next, facts));
-        });
-        if (goal.state.outstanding()) {
-            List<String> done = new java.util.ArrayList<>(), later = new java.util.ArrayList<>(), together = new java.util.ArrayList<>();
-            for (Milestone milestone : book.milestones()) {
-                if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
-                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
-            }
-            if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
-            if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
-            if (!together.isEmpty()) text.append(" Вместе с тобой: ").append(String.join(", ", together)).append('.');
-        }
-        if (deferred != null) text.append(" Отложена цель «").append(deferred.book().title()).append("».");
-        return text.toString();
     }
 
     // ---- The engine ----
