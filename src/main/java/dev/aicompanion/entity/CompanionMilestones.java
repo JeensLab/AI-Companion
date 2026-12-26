@@ -12,7 +12,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.function.BiConsumer;
 
 /**
  * Milestones of a long goal: conditions checked against {@link CompanionFacts}, each with a short plan of known actions that
@@ -135,7 +134,7 @@ public final class CompanionMilestones {
 
         /** What of the bag counts toward this milestone, for a haul home to leave with him; the material of pieces adds up. */
         void counts(CompanionFacts facts, boolean fallback, Map<Item, Integer> into) {
-            BiConsumer<Item, Integer> least = (wanted, n) -> into.merge(wanted, n, Math::max);
+            java.util.function.BiConsumer<Item, Integer> least = (wanted, n) -> into.merge(wanted, n, Math::max);
             switch (kind) {
                 case PIECE -> {
                     Tier tier = effective(this.tier, fallback);
