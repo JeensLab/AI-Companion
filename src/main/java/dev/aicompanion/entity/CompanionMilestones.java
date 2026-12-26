@@ -39,7 +39,7 @@ public final class CompanionMilestones {
     /** One step of a milestone's plan: an allowlisted action as the plan runner takes it. */
     public record Step(String type, String item, int count, String slot) { }
 
-    private static final Set<Item> READY_FOOD = Set.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
+    static final Set<Item> READY_FOOD = Set.of(Items.COOKED_BEEF, Items.COOKED_PORKCHOP, Items.COOKED_MUTTON, Items.COOKED_CHICKEN,
             Items.COOKED_RABBIT, Items.COOKED_COD, Items.COOKED_SALMON, Items.BREAD, Items.BAKED_POTATO, Items.GOLDEN_CARROT);
     static final Set<Item> RAW_MEAT = Set.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT);
     /**
@@ -381,6 +381,12 @@ public final class CompanionMilestones {
 
     static Milestone materials(Tier tier) {
         return new Milestone("materials:" + tier.prefix, Kind.MATERIALS, null, tier, tier.material, 0, "", true);
+    }
+
+    /** Ready food still wanted: by the count of the food stage itself, at any other stage by the mine's points (zero or less: enough). */
+    static int portionsShort(Milestone stage, CompanionFacts facts) {
+        if (stage != null && stage.kind() == Kind.FOOD) return stage.count() - facts.carried(READY_FOOD::contains);
+        return Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS);
     }
 
     static Milestone food(int count) {

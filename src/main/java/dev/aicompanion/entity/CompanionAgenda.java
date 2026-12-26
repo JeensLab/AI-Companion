@@ -483,6 +483,7 @@ public final class CompanionAgenda {
             if (dig != null && pick.kind() != Kind.EXPEDITION) { pick = dig; goal.mineAsIs = true; }
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
+        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) { block(data, owner, goal, c, pick.label(goal.fallback) + " — попытки исчерпаны. " + goal.reason); return; }
         if (goal.workTicks >= STALL_TICKS) { block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + "."); return; }
