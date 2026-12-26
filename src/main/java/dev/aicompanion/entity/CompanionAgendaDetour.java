@@ -157,6 +157,12 @@ final class CompanionAgendaDetour {
         List<Milestone> stages = CompanionAgendaMine.ironTrip(milestone)
                 ? all.stream().filter(stage -> !stage.satisfied(facts, goal.fallback, all) && stage.iron(facts, goal.fallback) > 0).toList()
                 : List.of(goal.book().milestone(milestone.key()));
+        // A trip to the mine made while the stage it waits for is unmet was made for that stage (the ore for a pickaxe): that one goes aside.
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaMine.ironTrip(milestone)) {
+            List<String> first = needs(stages.getFirst(), facts, goal.fallback);
+            List<Milestone> unmet = all.stream().filter(stage -> first.contains(stage.key()) && !stage.satisfied(facts, goal.fallback, all)).toList();
+            if (!unmet.isEmpty()) stages = unmet;
+        }
         if (stages.isEmpty()) return false;
         Set<String> added = new HashSet<>();
         for (Milestone stage : stages) {
