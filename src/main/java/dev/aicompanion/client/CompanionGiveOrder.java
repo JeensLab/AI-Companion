@@ -102,7 +102,7 @@ final class CompanionGiveOrder {
     }
 
     /** How many with no number said. */
-    private static int unsaid(String noun, String kind, Item item, boolean food, Function<Item, String> names) {
+    static int unsaid(String noun, String kind, Item item, boolean food, Function<Item, String> names) {
         int most = food ? MOST_FOOD : MOST;
         if (item == null) return food || HANDFUL_KINDS.contains(kind) && !noun.matches("бревно|доску") ? most : 1;
         ItemStack one = new ItemStack(item);

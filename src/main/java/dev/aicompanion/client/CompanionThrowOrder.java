@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionGiftKind;
 import dev.aicompanion.entity.CompanionThrowOut;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -24,12 +25,14 @@ final class CompanionThrowOrder {
     /** Where from and where to, which change nothing. */
     private static final Pattern PLACE = Pattern.compile("(?U)[,\\s]*\\b(?:из (?:своей )?(?:сумки|инвентаря)|на (?:землю|пол)|прочь|нафиг|пожалуйста|плиз|пж)\\b");
     private static final Pattern TO_PLAYER = Pattern.compile("(?U)\\b(?:мне|нам|под ноги|сюда)\\b");
-    private static final Pattern SPARE = Pattern.compile("(?U)^(?:(?:все|весь|всю) )?(?:(?:это|эти|свое|свои|свой) )?(?:(?:лишн|ненужн)(?:ее|ие|ый|юю)(?: (?:вещи|предметы|барахло|хлам|мусор))?"
+    private static final Pattern SPARE = Pattern.compile("(?U)^(?:(?:все|весь|всю) )?(?:(?:это|эти|свое|свои|свой) )?(?:(?:лишн|ненужн)(?:ее|ое|ие|ые|ый|ий|юю)(?: (?:вещи|предметы|барахло|хлам|мусор))?"
             + "|(?:всякий )?(?:мусор|хлам)|(?:всякое )?барахло|что[- ](?:нибудь|то) (?:лишнее|ненужное))$");
     private static final Pattern EXCEPT = Pattern.compile("(?U)[,\\s]+(?:кроме|но не|только не)\\s+");
     private static final Pattern PARTS = Pattern.compile("(?U)\\s*,\\s*(?:и\\s+)?|\\s+и\\s+");
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(?:еще|штук[иу]?|(?:тво|сво)(?:й|ю|я|е|и)|эт(?:от|у|и|о)|лишн\\p{L}*|ненужн\\p{L}*|запасн\\p{L}*)\\b");
     private static final Pattern EVERY = Pattern.compile("(?U)\\b(?:все|всю|весь)\\b");
+    /** «Лишние кирки», «ненужные мечи»: which of them are spare is not told by the word. */
+    private static final Pattern SPARE_ONES = Pattern.compile("(?U)\\b(?:лишн|ненужн|запасн)(?:ые|ие)\\b");
     private static final Pattern NOUN = Pattern.compile("(?U)\\p{L}+(?:[ -]\\p{L}+)*");
     private static final int MOST = 640;
 
@@ -48,9 +51,10 @@ final class CompanionThrowOrder {
         if (SPARE.matcher(but[0].trim()).matches()) {
             specs.add(CompanionThrowOut.SPARE);
             if (but.length > 1) for (String part : PARTS.split(but[1])) {
-                Item item = CompanionGiveOrder.only(squeezed(part), names);
-                if (item == null) return null;
-                specs.add("-" + BuiltInRegistries.ITEM.getKey(item));
+                String noun = squeezed(part), kind = CompanionGiftKind.named(noun); // «кроме камня»: every stone he has
+                Item item = kind == null ? CompanionGiveOrder.only(noun, names) : null;
+                if ("spare".equals(kind) || kind == null && item == null) return null;
+                specs.add("-" + (item == null ? kind : BuiltInRegistries.ITEM.getKey(item)));
             }
         } else {
             if (but.length > 1) return null; // «всё, кроме алмазов» would be the whole bag: the model's
@@ -77,8 +81,10 @@ final class CompanionThrowOrder {
         if ("spare".equals(kind)) return null; // «выброси вещь»: which one is the talk's
         Item item = kind == null ? CompanionGiveOrder.only(noun, names) : null;
         if (kind == null && item == null) return null;
-        // «Выброси кирку» is one of them, «выброси порох» all of it.
-        boolean one = !every && (item == null ? CompanionThrowOut.gear(kind) : new ItemStack(item).getMaxStackSize() == 1);
+        boolean food = item == null ? kind.equals("food") : new ItemStack(item).has(DataComponents.FOOD);
+        // As a hand-over reads it: «выброси алмаз» is one, «выброси порох» all of it.
+        boolean one = !every && CompanionGiveOrder.unsaid(noun, kind, item, food, names) == 1;
+        if (!counted && SPARE_ONES.matcher(part).find() && (item == null ? CompanionThrowOut.gear(kind) : new ItemStack(item).getMaxStackSize() == 1)) return null;
         int count = counted ? said.count() : one ? 1 : 0;
         return (item == null ? kind : BuiltInRegistries.ITEM.getKey(item).toString()) + (count > 0 ? "*" + count : "");
     }

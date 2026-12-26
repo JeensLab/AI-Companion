@@ -338,7 +338,7 @@ public final class CompanionEvents {
 
     public static CompanionActionResult executeAction(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_dispatch", "action", action, "item", item, "count", count, "slot", slot);
-        if ("pet_location".equals(action)) return petLocation(player, item, count);
+        if ("pet_location".equals(action)) return CompanionPetBonds.where(player, item, count);
         // «Куда идёшь?» only reads his walk and does not create or revive him: before every order-handling step, it changes nothing.
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
@@ -554,7 +554,8 @@ public final class CompanionEvents {
             case "break_block" -> companion.startWork("give".equals(slot) ? "break_give" : "break_block", item, 1);
             case dev.aicompanion.client.CompanionBlockOrder.ACTION -> companion.startWork(action, item, count, "near_player", slot);
             // «Почини кирку»: two alike folded where he stands, as in the crafting grid; no walk, so no work.
-            case "repair_item" -> CompanionGrinding.repair(companion, item); case CompanionThrowOut.ACTION -> CompanionThrowOut.order(companion, item, count, CompanionThrowOut.CONFIRMED.equals(slot));
+            case "repair_item" -> CompanionGrinding.repair(companion, item);
+            case CompanionThrowOut.ACTION -> CompanionThrowOut.order(companion, item, count, CompanionThrowOut.CONFIRMED.equals(slot));
             // «Будь самостоятельным» / «хватит, просто будь рядом»: a local command of the player, never a step of the model's plan.
             case "autonomy" -> companion.autonomy().setEnabled("on".equals(item));
             default -> CompanionActionResult.failed("Неподдерживаемое действие: " + action);
@@ -571,33 +572,6 @@ public final class CompanionEvents {
         if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
-    }
-
-    private static CompanionActionResult petLocation(ServerPlayer player, String item, int count) {
-        if (count != 1 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)
-            return CompanionActionResult.failed("Не понял, о каком питомце ты спрашиваешь.");
-        var server = player.getServer();
-        var locations = new ArrayList<String>();
-        for (var kind : CompanionPet.values()) {
-            if (!item.equals("all") && !item.equals(kind.id)) continue;
-            var lastSeen = CompanionPetBonds.get(server, kind).lastSeen(server, player.getUUID());
-            if (lastSeen != null) {
-                locations.add("Последний раз я видел " + kind.whom + " у " + lastSeen.pos().toShortString()
-                        + ", измерение " + lastSeen.dimension().location() + ".");
-            }
-        }
-        if ("horse".equals(item) || "all".equals(item)) {
-            String horse = CompanionHorseBonds.get(server).location(server, player.getUUID());
-            if (!horse.isEmpty()) locations.add(horse);
-        }
-        if (!locations.isEmpty()) return CompanionActionResult.ok(String.join(" ", locations));
-        return CompanionActionResult.ok(switch (item) {
-            case "cat" -> "Своего кота у меня пока нет.";
-            case "dog" -> "Своей собаки у меня пока нет.";
-            case "parrot" -> "Своего попугая у меня пока нет.";
-            case "horse" -> "Своей лошади у меня пока нет.";
-            default -> "Своих питомцев у меня пока нет.";
-        });
     }
 
     /** True while a deed of his own is being given (not an order of the player: it does not end itself). Server thread only. */

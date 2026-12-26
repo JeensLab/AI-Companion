@@ -38,7 +38,7 @@ public final class CompanionThrowOutTests {
     /** The game's Russian names of what the phrases are about; the test server runs en_us. */
     private static final Map<String, String> RU = Map.ofEntries(Map.entry("gunpowder", "Порох"), Map.entry("dirt", "Земля"), Map.entry("feather", "Перо"),
             Map.entry("iron_pickaxe", "Железная кирка"), Map.entry("stone_pickaxe", "Каменная кирка"), Map.entry("bread", "Хлеб"), Map.entry("diamond", "Алмаз"),
-            Map.entry("bone", "Кость"), Map.entry("rotten_flesh", "Гнилая плоть"), Map.entry("cobblestone", "Булыжник"), Map.entry("fishing_rod", "Удочка"));
+            Map.entry("bone", "Кость"), Map.entry("torch", "Факел"), Map.entry("string", "Нить"), Map.entry("iron_helmet", "Железный шлем"), Map.entry("rotten_flesh", "Гнилая плоть"), Map.entry("cobblestone", "Булыжник"), Map.entry("fishing_rod", "Удочка"));
 
     private static String route(String phrase) {
         return CompanionLocalCommands.route(phrase, "Олег", item -> RU.getOrDefault(BuiltInRegistries.ITEM.getKey(item).getPath(), "?"), List.of(), false);
@@ -50,7 +50,7 @@ public final class CompanionThrowOutTests {
                 {"выброси порох", "minecraft:gunpowder"}, {"Олег, выбрось порох!", "minecraft:gunpowder"}, {"выкинь землю и перья", "minecraft:dirt,minecraft:feather"},
                 {"порох выкинь", "minecraft:gunpowder"}, {"можешь выкинуть порох?", "minecraft:gunpowder"}, {"ну выкинь-ка всю землю из сумки", "minecraft:dirt"},
                 {"выброси 10 земли", "minecraft:dirt*10"}, {"выброси пару перьев и порох", "minecraft:feather*2,minecraft:gunpowder"},
-                {"выброси кирку", "pickaxe*1"}, {"выброси железную кирку", "minecraft:iron_pickaxe*1"}, {"выбрось гнилую плоть", "minecraft:rotten_flesh"},
+                {"выброси кирку", "pickaxe*1"}, {"выброси железную кирку", "minecraft:iron_pickaxe*1"}, {"выбрось гнилую плоть", "minecraft:rotten_flesh*1"},
                 {"выброси лишнее", "spare"}, {"выброси всё лишнее", "spare"}, {"выкинь весь мусор", "spare"}, {"выброси лишние вещи, пожалуйста", "spare"},
                 {"выброси лишнее, кроме пороха", "spare,-minecraft:gunpowder"}, {"выброси землю и всё лишнее", "minecraft:dirt,spare"}}) {
             String command = route(said[0]);
@@ -254,6 +254,136 @@ public final class CompanionThrowOutTests {
             }
             h.assertTrue(!pig.isAlive(), "The goal did not go on | " + CompanionDiamondGoalTests.report(h, rig));
         });
+    }
+
+    /** Review 1: «стой», «за мной» or a thing that frees no cell do not start a goal that stands for a full bag. */
+    @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = 900)
+    public static void theGoalWaitsForTheWordAfterAHaltAndForARealCell(GameTestHelper h) {
+        var rig = blockedForTheBag(h);
+        CompanionEntity c = rig.c();
+        boolean[] done = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.BLOCKED, "Not blocked");
+            if (done[0]) return;
+            var one = say(h, c, "выброси 1 перо");
+            h.assertTrue(one.success() && !one.message().contains("Продолжаю") && CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.BLOCKED, "No cell, yet: " + one.message());
+            for (String halt : new String[]{"wait", "follow"}) {
+                CompanionEvents.executeAction(owner(h, c), halt, "", 1);
+                c.setItem(20, new ItemStack(Items.FEATHER, 64));
+                c.setItem(21, new ItemStack(Items.STRING, 3));
+                var result = say(h, c, "выброси нити");
+                h.assertTrue(result.success() && result.message().contains("«продолжай»") && !result.message().contains("Продолжаю")
+                        && CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.BLOCKED, halt + ": " + result.message());
+            }
+            done[0] = true;
+        });
+    }
+
+    /** Review 2: a house under way keeps its material. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void nothingSpareGoesWhileAHouseIsBuilt(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.OAK_PLANKS, 64));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 64));
+        c.setItem(2, new ItemStack(Items.ROTTEN_FLESH, 7));
+        var house = CompanionEvents.executeAction(owner(h, c), "build_house", "", 1);
+        h.assertTrue(house.success() && c.hasActiveWorkOrder(), "No house: " + house.message());
+        var result = say(h, c, "выброси лишнее");
+        h.assertTrue(!result.success() && result.message().contains("строй"), result.message());
+        h.assertTrue(count(c, Items.ROTTEN_FLESH) == 7, c.getStoredItemsSummary());
+        h.succeed();
+    }
+
+    /** Review 3: one of a thing named in the singular; a valuable and a filled container are asked about. */
+    @GameTest(template = "large_search")
+    public static void oneOfTheSingularAndValuablesAreAsked(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.TORCH, 10));
+        h.assertTrue(say(h, c, "выброси факел").success() && count(c, Items.TORCH) == 9, c.getStoredItemsSummary());
+        c.setItem(1, new ItemStack(Items.DIAMOND, 5));
+        var diamond = say(h, c, "выброси алмаз");
+        h.assertTrue(diamond.status() == CompanionActionResult.Status.BLOCKED && count(c, Items.DIAMOND) == 5, diamond.message());
+        ItemStack box = new ItemStack(Items.SHULKER_BOX);
+        box.set(net.minecraft.core.component.DataComponents.CONTAINER, net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(new ItemStack(Items.DIRT))));
+        c.setItem(2, box);
+        var full = CompanionEvents.executeAction(owner(h, c), "drop_items", "minecraft:shulker_box", 0);
+        h.assertTrue(full.status() == CompanionActionResult.Status.BLOCKED && count(c, Items.SHULKER_BOX) == 1, full.message());
+        h.succeed();
+    }
+
+    /** Review 4: the worse tool goes first, and the yes is for the thing asked about, not for another that took its place. */
+    @GameTest(template = "large_search")
+    public static void theYesIsForTheThingAskedAbout(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        ItemStack worn = new ItemStack(Items.DIAMOND_PICKAXE);
+        worn.setDamageValue(500);
+        c.setItem(0, worn);
+        c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        var step = CompanionLocalCommands.actions(route("выброси кирку")).getFirst();
+        var asked = run(h, c, step);
+        String iron = new ItemStack(Items.IRON_PICKAXE).getHoverName().getString();
+        h.assertTrue(asked.message().contains(iron), "The worse one first: " + asked.message());
+        c.setItem(1, ItemStack.EMPTY);
+        var again = CompanionEvents.executeAction(owner(h, c), step.type(), step.item(), step.count(), CompanionThrowOut.CONFIRMED);
+        h.assertTrue(again.status() == CompanionActionResult.Status.BLOCKED && count(c, Items.DIAMOND_PICKAXE) == 1, "Another thing went: " + again.message());
+        var yes = CompanionEvents.executeAction(owner(h, c), step.type(), step.item(), step.count(), CompanionThrowOut.CONFIRMED);
+        h.assertTrue(yes.success() && count(c, Items.DIAMOND_PICKAXE) == 0, yes.message());
+        h.succeed();
+    }
+
+    /** Review 5 and 6: the question names every thing it is about and reaches the player whole, however long the names. */
+    @GameTest(template = "large_search")
+    public static void theQuestionNamesAllAndIsHeardWhole(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        ItemStack sword = new ItemStack(Items.IRON_SWORD);
+        String name = "Очень длинное имя меча ".repeat(10).trim();
+        sword.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal(name));
+        c.setItem(0, sword);
+        c.setItem(1, new ItemStack(Items.BREAD, 3));
+        var actions = List.of(new PlannedAction("wait", 1, 1), new PlannedAction("drop_items", 0, 0, "minecraft:iron_sword"), new PlannedAction("drop_items", 0, 0, "minecraft:bread"));
+        var both = CompanionEvents.executeAction(owner(h, c), "drop_items", "minecraft:iron_sword,minecraft:bread", 0);
+        h.assertTrue(both.message().contains(name) && both.message().contains(new ItemStack(Items.BREAD).getHoverName().getString()), both.message());
+        String spoken = CompanionDialogue.summarize(actions, "Подождал.\nПлан остановлен: " + both.message());
+        h.assertTrue(spoken.equals(both.message()), "Spoken: " + spoken);
+        h.succeed();
+    }
+
+    /** Review 7: what is worn is said so, as a hand-over says it. */
+    @GameTest(template = "large_search")
+    public static void theWornHelmetIsNotNothing(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        var result = say(h, c, "выброси шлем");
+        h.assertTrue(!result.success() && result.message().startsWith("Это надето на мне") && count(c, Items.IRON_HELMET) == 1, result.message());
+        h.succeed();
+    }
+
+    /** Review 9 and 10. */
+    @GameTest(template = "large_search")
+    public static void exceptStoneUnneededAndTheFoodId(GameTestHelper h) {
+        for (String phrase : new String[]{"выброси ненужное", "выкинь ненужные вещи"})
+            h.assertTrue("companion work drop_items 0 spare".equals(route(phrase)), phrase + " -> " + route(phrase));
+        h.assertTrue(route("выброси лишние кирки") == null, "" + route("выброси лишние кирки"));
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.COBBLED_DEEPSLATE, 64));
+        c.setItem(1, new ItemStack(Items.ROTTEN_FLESH, 7));
+        var result = say(h, c, "выброси лишнее, кроме камня");
+        h.assertTrue(result.success() && count(c, Items.COBBLED_DEEPSLATE) == 64 && count(c, Items.ROTTEN_FLESH) == 0, result.message() + c.getStoredItemsSummary());
+        var plan = CompanionPlanCodec.parsePlan(com.google.gson.JsonParser.parseString("[{\"action\":\"drop_items\",\"item\":\"minecraft:food\"}]"));
+        h.assertTrue("food".equals(plan.getFirst().item()), "Plan: " + plan);
+        h.succeed();
+    }
+
+    private static CompanionDiamondGoalTests.Rig blockedForTheBag(GameTestHelper h) {
+        List<ItemStack> bag = new java.util.ArrayList<>(List.of(CompanionDiamondGoalTests.supplies(32, 4)));
+        bag.removeIf(stack -> stack.is(Items.BREAD));
+        bag.add(new ItemStack(Items.CHICKEN));
+        var rig = CompanionDiamondGoalTests.rig(h, false, bag.toArray(new ItemStack[0]));
+        for (int slot = bag.size(); slot < rig.c().getContainerSize(); slot++) rig.c().setItem(slot, new ItemStack(Items.FEATHER, 64));
+        var pig = h.spawn(EntityType.PIG, CompanionDiamondGoalTests.CENTER + 3, CompanionDiamondGoalTests.GROUND + 1, CompanionDiamondGoalTests.CENTER);
+        pig.setNoAi(true);
+        CompanionDiamondGoalTests.start(h, rig, 1);
+        return rig;
     }
 
     private static CompanionActionResult say(GameTestHelper h, CompanionEntity c, String phrase) {

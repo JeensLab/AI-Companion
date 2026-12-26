@@ -275,7 +275,7 @@ public final class CompanionPlanCodec {
                 if ("place_block".equals(type) && !"minecraft:chest".equals(item) && count != 1) throw invalid();
                 // «Еда» for take_items: the model does not see what lies in the chests, so it cannot name the id (issue 258).
                 // A live model wrote «minecraft:food» for it, an id no item has: the same word.
-                if (("take_items".equals(type) || "give_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
+                if (("take_items".equals(type) || "give_items".equals(type) || "drop_items".equals(type)) && "minecraft:food".equals(item)) item = "food";
                 if (("store_items".equals(type) || "take_items".equals(type)) && !item.isEmpty() && !Set.of("resources", "all", "logs", "stone").contains(item)
                         && !("take_items".equals(type) && "food".equals(item))
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();

@@ -123,4 +123,11 @@ final class CompanionStepReport {
                 + " я только что сделал, они у меня. Ещё раз не делаю — если нужны вторые, попроси отдельно чуть позже.";
         return (tell.apply(rest, String.join("\n", others)) + " " + CompanionDialogue.speakable(refusal)).strip();
     }
+
+    /** «лист», «листа», «листьев»: how a Russian player counts leaves. */
+    static String leavesWord(int count) {
+        int lastTwo = count % 100, last = count % 10;
+        if (lastTwo >= 11 && lastTwo <= 14) return "листьев";
+        return last == 1 ? "лист" : last >= 2 && last <= 4 ? "листа" : "листьев";
+    }
 }

@@ -8,6 +8,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
@@ -284,5 +285,33 @@ public final class CompanionPetBonds extends SavedData {
             bonds.pets.put(tag.getUUID("Keeper"), new Pet(tag.getUUID(animalKey), pos, tag.getLong("FedAt")));
         }
         return bonds;
+    }
+
+    /** «Где кот?»: where his pets were seen last. */
+    static CompanionActionResult where(ServerPlayer player, String item, int count) {
+        if (count != 1 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)
+            return CompanionActionResult.failed("Не понял, о каком питомце ты спрашиваешь.");
+        var server = player.getServer();
+        var locations = new java.util.ArrayList<String>();
+        for (var kind : CompanionPet.values()) {
+            if (!item.equals("all") && !item.equals(kind.id)) continue;
+            var lastSeen = CompanionPetBonds.get(server, kind).lastSeen(server, player.getUUID());
+            if (lastSeen != null) {
+                locations.add("Последний раз я видел " + kind.whom + " у " + lastSeen.pos().toShortString()
+                        + ", измерение " + lastSeen.dimension().location() + ".");
+            }
+        }
+        if ("horse".equals(item) || "all".equals(item)) {
+            String horse = CompanionHorseBonds.get(server).location(server, player.getUUID());
+            if (!horse.isEmpty()) locations.add(horse);
+        }
+        if (!locations.isEmpty()) return CompanionActionResult.ok(String.join(" ", locations));
+        return CompanionActionResult.ok(switch (item) {
+            case "cat" -> "Своего кота у меня пока нет.";
+            case "dog" -> "Своей собаки у меня пока нет.";
+            case "parrot" -> "Своего попугая у меня пока нет.";
+            case "horse" -> "Своей лошади у меня пока нет.";
+            default -> "Своих питомцев у меня пока нет.";
+        });
     }
 }
