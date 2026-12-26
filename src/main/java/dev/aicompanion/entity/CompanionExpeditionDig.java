@@ -204,6 +204,7 @@ final class CompanionExpeditionDig {
 
     /** The slot of the most spare stack ({@link #SPARE}, rubble first), or -1. */
     private static int spareSlot(CompanionEntity owner) {
+        owner.freeCell.forgetGone();
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
@@ -254,6 +255,7 @@ final class CompanionExpeditionDig {
             item.setDeltaMovement(0, RESTING, 0);
             item.setPickUpDelay(SETTLED);
             item.getPersistentData().putBoolean(CompanionBag.JUNK, owner.freeCell.on());
+            item.getPersistentData().putBoolean(CompanionBag.SPARED, owner.freeCell.on());
             level.addFreshEntity(item);
         }
     }

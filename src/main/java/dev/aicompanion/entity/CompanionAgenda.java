@@ -632,6 +632,7 @@ public final class CompanionAgenda {
                 return;
             }
         }
+        if (CompanionAgendaWaits.forBag(data, owner, goal, c, error)) return;
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;

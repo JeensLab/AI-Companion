@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFreeCell;
@@ -9,6 +10,8 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -113,6 +116,7 @@ public final class CompanionFullBagGoalTests {
         var at = h.absolutePos(new BlockPos(11, 1, 8));
         var bones = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .2, at.getZ() + .5, new ItemStack(Items.BONE, 2), 0, 0, 0);
         bones.getPersistentData().putBoolean("aicompanion:junk", true);
+        bones.getPersistentData().putBoolean("aicompanion:spared", true);
         h.getLevel().addFreshEntity(bones);
         boolean[] ordered = {false};
         h.runAtTickTime(20, () -> {
@@ -216,6 +220,145 @@ public final class CompanionFullBagGoalTests {
         for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, y, 8), Blocks.OAK_LOG);
         h.assertTrue(goal(h, c, "gather_wood", "", 2).success(), "The wood order was not taken");
         h.succeedWhen(() -> h.assertTrue(count(c, Items.OAK_LOG) >= 2 && count(c, Items.ROTTEN_FLESH) == 0, "No logs: " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary()));
+    }
+
+    /** «Накопай камня» brings cobblestone: that order says nothing about the deepslate he had, and it is still spare afterwards. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void onlyWhatTheOrderBroughtIsKept(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.COBBLED_DEEPSLATE, 64), new ItemStack(Items.COBBLED_DEEPSLATE, 64),
+                new ItemStack(Items.COBBLESTONE, 1), new ItemStack(Items.OAK_LOG, 4));
+        for (int x = 11; x <= 13; x++) h.setBlock(new BlockPos(x, 1, 8), Blocks.STONE);
+        h.assertTrue(order(h, c, "gather_stone", "", 3).success(), "The stone order was not taken: " + c.getLastTaskResult());
+        boolean[] crafted = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder() && count(c, Items.COBBLESTONE) >= 4, "No stone: " + c.getLastTaskResult());
+            if (!crafted[0]) {
+                crafted[0] = true;
+                var bench = order(h, c, "craft_item", "minecraft:crafting_table", 1);
+                h.assertTrue(bench.success(), "No bench: " + bench.message());
+            }
+            h.assertTrue(lying(h, c, Items.COBBLED_DEEPSLATE) == 64, "The deepslate was kept: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** «Возьми всё» from an empty chest brings nothing, so nothing is kept for it. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void anEmptyChestKeepsNothing(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.ROTTEN_FLESH, 3), new ItemStack(Items.OAK_LOG, 4));
+        h.setBlock(new BlockPos(10, 1, 10), Blocks.CHEST);
+        var taken = order(h, c, "take_items", "all", 64);
+        h.assertTrue(taken.success(), "The order was not taken: " + taken.message());
+        boolean[] crafted = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder(), "Still taking");
+            if (!crafted[0]) {
+                crafted[0] = true;
+                var bench = goal(h, c, "craft_item", "minecraft:crafting_table", 1);
+                h.assertTrue(bench.success(), "No bench: " + bench.message());
+            }
+            h.assertTrue(count(c, Items.ROTTEN_FLESH) == 0, "The flesh was kept: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** What the player put in through the window is kept. */
+    @GameTest(template = "large_search", timeoutTicks = 200)
+    public static void whatThePlayerGaveIsKeptWhileHeHasIt(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        ServerPlayer owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        fill(c, new ItemStack(Items.COAL, 64), ItemStack.EMPTY, new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.OAK_LOG, 8));
+        c.startOpen(owner);
+        c.setItem(0, new ItemStack(Items.BONE, 2));
+        c.stopOpen(owner);
+        var first = goal(h, c, "craft_item", "minecraft:crafting_table", 1);
+        h.assertTrue(first.success() && count(c, Items.BONE) == 2 && count(c, Items.ROTTEN_FLESH) == 0, "The gift went: " + first.message() + " | " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
+    /** A kind saved as marked is kept after a load. */
+    @GameTest(template = "large_search", timeoutTicks = 200)
+    public static void theMarkIsLoaded(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.BONE, 2), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.OAK_LOG, 4));
+        CompoundTag saved = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        ListTag kinds = new ListTag();
+        kinds.add(StringTag.valueOf("minecraft:bone"));
+        saved.put("OrderedItems", kinds);
+        c.readAdditionalSaveData(saved);
+        var bench = goal(h, c, "craft_item", "minecraft:crafting_table", 1);
+        h.assertTrue(bench.success() && count(c, Items.BONE) == 2 && count(c, Items.ROTTEN_FLESH) == 0, "The mark was not read: " + bench.message() + " | " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
+    /** What the player throws to him is marked as he takes it up. */
+    @GameTest(template = "large_search", timeoutTicks = 400)
+    public static void whatThePlayerThrowsToHimIsMarked(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.BONE));
+        var bone = new ItemEntity(h.getLevel(), c.getX(), c.getY() + .2, c.getZ(), new ItemStack(Items.BONE), 0, 0, 0);
+        bone.setThrower(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()));
+        h.getLevel().addFreshEntity(bone);
+        h.succeedWhen(() -> {
+            CompoundTag saved = new CompoundTag();
+            c.addAdditionalSaveData(saved);
+            h.assertTrue(count(c, Items.BONE) == 2 && saved.getList("OrderedItems", 8).toString().contains("minecraft:bone"), "Not marked: " + saved.get("OrderedItems"));
+        });
+    }
+
+    /** No axe and the pickaxe in hand: a cell is freed for it before the logs. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void woodIsCutWithThePickaxeInHandAndNoAxe(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.BONE));
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(11, y, 8), Blocks.OAK_LOG);
+        h.assertTrue(goal(h, c, "gather_wood", "", 2).success(), "The wood order was not taken");
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.OAK_LOG) >= 2, "No logs: " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary()));
+    }
+
+    /** The stone for the pickaxe in hand and no cell: one is freed before it is put back. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void materialInHandDoesNotStopTheCraft(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 10));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.BONE), new ItemStack(Items.STICK, 8), new ItemStack(Items.COBBLESTONE, 64));
+        h.setBlock(new BlockPos(9, 1, 10), Blocks.CRAFTING_TABLE);
+        for (int x = 11; x <= 13; x++) h.setBlock(new BlockPos(x, 1, 8), Blocks.STONE);
+        h.assertTrue(goal(h, c, "gather_stone", "", 2).success(), "The stone order was not taken: " + c.getLastTaskResult());
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.STONE_PICKAXE) == 1 && count(c, Items.COBBLESTONE) >= 72, "No pickaxe: " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary()));
+    }
+
+    /** Raw chicken has room, pork has none, and only a pig stands here: the bag is named, not the lack of game. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void gameThatDoesNotFitIsNotGameThatIsNotThere(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.CHICKEN));
+        var pig = h.spawn(EntityType.PIG, 11, 1, 8);
+        pig.setNoAi(true);
+        h.assertTrue(order(h, c, "hunt_animals", "food", 1).success(), "The hunt was not taken");
+        h.succeedWhen(() -> h.assertTrue(!c.hasActiveWorkOrder() && c.getLastTaskResult().contains("некуда лечь") && pig.getHealth() == pig.getMaxHealth(),
+                "The bag was not said: " + c.getLastTaskResult()));
+    }
+
+    /** The diamond goal's hunt for food with no room for the pork: the goal stops at once and names the bag. */
+    @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = 900)
+    public static void theGoalSaysTheBagWhenItsHuntHasNoRoom(GameTestHelper h) {
+        List<ItemStack> bag = new java.util.ArrayList<>(List.of(CompanionDiamondGoalTests.supplies(32, 4)));
+        bag.removeIf(stack -> stack.is(Items.BREAD));
+        bag.add(new ItemStack(Items.CHICKEN));
+        var rig = CompanionDiamondGoalTests.rig(h, false, bag.toArray(new ItemStack[0]));
+        CompanionEntity c = rig.c();
+        for (int slot = bag.size(); slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        var pig = h.spawn(EntityType.PIG, CompanionDiamondGoalTests.CENTER + 3, CompanionDiamondGoalTests.GROUND + 1, CompanionDiamondGoalTests.CENTER);
+        pig.setNoAi(true);
+        CompanionDiamondGoalTests.start(h, rig, 1);
+        h.succeedWhen(() -> h.assertTrue(CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.BLOCKED
+                        && CompanionDiamondGoalTests.goal(h, rig).reason().contains("сумка полна"),
+                "The goal does not name the bag | " + CompanionDiamondGoalTests.report(h, rig)));
     }
 
     /** The 27 stacks of the game log of 26.12, 21:51:55, the iron pickaxe in hand. */

@@ -155,8 +155,7 @@ final class CompanionHunting {
         // Room before the blow, and for the meat of the last one still lying: a tick for the pickup to take it (#270).
         if (w.owner.freeCell.forGame(w.game)) return;
         if (java.util.Arrays.stream(CompanionGame.Kind.values()).noneMatch(kind -> (w.game == null || kind == w.game) && w.owner.freeCell.fits(kind, w.gameForFood))) {
-            w.owner.setTarget(null);
-            w.finish(w.gameForFood && w.gameKills > 0, gameReport(false) + " Сумка полна, " + (w.gameForFood ? "мясу" : "добыче") + " некуда лечь — больше никого не трогаю. Освободи ячейку.");
+            finishShut();
             return;
         }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
@@ -361,15 +360,26 @@ final class CompanionHunting {
         return shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y);
     }
 
+    /** What the next animal would drop has nowhere to go (#270). */
+    private void finishShut() {
+        w.owner.setTarget(null);
+        boolean done = w.gameForFood && w.gameKills > 0;
+        if (!done) w.owner.freeCell.noRoomForGame();
+        w.finish(done, gameReport(false) + " Сумка полна, " + (w.gameForFood ? "мясу" : "добыче") + " некуда лечь — больше никого не трогаю. Освободи ячейку.");
+    }
+
     /** Nothing more to take here: an honest account of who was left and why. */
     private void finishHunt(ServerLevel level) {
         int radius = w.huntRadius();
-        int young = 0, others = 0;
+        int young = 0, others = 0, shut = 0;
         for (var animal : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(w.owner.blockPosition()).inflate(radius, 12, radius),
                 animal -> animal.isAlive() && CompanionGame.Kind.of(animal) != null && (w.game == null || CompanionGame.Kind.of(animal) == w.game))) {
             if (animal.isBaby()) young++;
             else if (animal.hasCustomName() || animal.isLeashed()) others++;
+            else if (!penned.contains(animal.getUUID()) && !w.owner.freeCell.fits(CompanionGame.Kind.of(animal), w.gameForFood)) shut++;
         }
+        // Game stands here and only the bag keeps him from it: that, not «no more of them».
+        if (shut > 0) { finishShut(); return; }
         String why = young + others == 0 ? " В пределах " + radius + " блоков " + (w.game == null ? "животных" : w.game.many) + " больше не нашёл."
                 : " Больше брать не стал:" + (young > 0 ? " " + young + " — детёныши" : "")
                 + (others > 0 ? (young > 0 ? "," : "") + " " + others + " — с именем или на поводке, чьи-то" : "") + ".";

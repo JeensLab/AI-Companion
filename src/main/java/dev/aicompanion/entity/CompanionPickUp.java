@@ -400,12 +400,12 @@ public final class CompanionPickUp {
     /** A drop the order may take: alive, not empty, not a gift, not junk he let go and not aimed at somebody else. */
     static boolean pickable(ItemEntity drop, java.util.UUID playerId) { return pickable(drop, playerId, false); }
 
-    /** {@code named}: the order names the thing, so junk he let go is taken too. */
+    /** {@code named}: the order names the thing, so what he threw out of a full bag is taken back. */
     private static boolean pickable(ItemEntity drop, java.util.UUID playerId, boolean named) {
         if (!drop.isAlive() || drop.getItem().isEmpty()) return false;
         if (drop.getPersistentData().getBoolean("aicompanion:gift")) return false;
         // Junk he let go to free a slot: the loose pickup leaves it, and so does «подбери всё».
-        if (!named && drop.getPersistentData().getBoolean(CompanionBag.JUNK)) return false;
+        if (drop.getPersistentData().getBoolean(CompanionBag.JUNK) && !(named && drop.getPersistentData().getBoolean(CompanionBag.SPARED))) return false;
         return drop.getTarget() == null || drop.getTarget().equals(playerId);
     }
 

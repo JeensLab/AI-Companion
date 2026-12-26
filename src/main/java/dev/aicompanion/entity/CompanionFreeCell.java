@@ -12,6 +12,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -25,12 +26,13 @@ import java.util.Set;
  * Working on an order with no cell left, he lets go of what he can do without, as a real item on the ground that he does
  * not take back: cobbled deepslate and the mine's rubble over the seal reserve, mob leftovers
  * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, stone pickaxes
- * over the mine's stock. Cobblestone and what the player ordered stay. Never on a deed of his own (#270).
+ * over the mine's stock. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
+ * own, nor while a house is being built (#270).
  */
 public final class CompanionFreeCell {
     private static final List<String> TOOLS = List.of("_pickaxe", "_axe", "_shovel", "_hoe", "_sword");
     private static final List<String> TIERS = List.of("wooden_", "stone_", "iron_", "diamond_", "netherite_");
-    /** Orders of the player's that bring things into the bag (or name what is to be worked there). */
+    /** Orders of the player's that bring things into the bag. */
     private static final Set<String> BRINGING = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_block",
             "hunt_drop", "take_items", "smelt_items", "craft_item", "pick_up");
     private static final String SAVED = "OrderedItems";
@@ -41,26 +43,48 @@ public final class CompanionFreeCell {
     private final CompanionEntity c;
     /** The player's setting; not saved, sent by the client like the others. */
     private boolean on = true;
-    /** Kinds the player ordered that may be among the spare ones; forgotten once carried and then gone. */
-    private final Set<Item> ordered = new LinkedHashSet<>();
-    /** Of those, the ones seen in the bag since: an order that has brought nothing yet is not «gone». */
-    private final Set<Item> had = new HashSet<>();
+    /**
+     * Kinds that may be spare which the player had him bring (an order) or gave him (the bag's window, a throw). Only what was
+     * actually added marks a kind; the mark goes once none of it is carried.
+     */
+    private final Set<Item> marked = new LinkedHashSet<>();
+    /** What the bag held of each such kind when the order under way was taken; null when none is. */
+    private Map<Item, Integer> before;
+    private long beforeWork;
+    /** The same, from the moment the player opened the bag's window. */
+    private Map<Item, Integer> atWindow;
+    /** What the bag held before a craft done at once. */
+    private Map<Item, Integer> beforeCraft;
     /** The work whose first throw he has spoken of. */
     private long saidFor = Long.MIN_VALUE;
+    /** The hunt under way is a step of the goal; it has ended for want of a cell. */
+    private boolean goalHunt, huntShut;
+    private long freeableAt = Long.MIN_VALUE;
+    private boolean freeable;
 
     CompanionFreeCell(CompanionEntity c) { this.c = c; }
 
-    public static void setOn(CompanionEntity companion, boolean on) { companion.freeCell.on = on; }
+    public static void setOn(CompanionEntity companion, boolean on) {
+        companion.freeCell.on = on;
+        companion.freeCell.freeableAt = Long.MIN_VALUE;
+    }
 
     boolean on() { return on; }
 
-    boolean ordered(ItemStack stack) { return ordered.contains(stack.getItem()); }
+    /** Marked, or added by the order still under way. Never with the setting off: the mine then spares as it always did. */
+    boolean ordered(ItemStack stack) {
+        if (!on) return false;
+        Item kind = stack.getItem();
+        return marked.contains(kind) || before != null && before.containsKey(kind) && carried(kind) > before.get(kind);
+    }
 
     /** A craft ordered now, outside any work: throws only when it then succeeds, and only as many stacks as that takes. */
     void forOrder(String itemId, int count, boolean tableNearby) {
-        if (c.hasActiveWorkOrder()) return;
-        saidFor = Long.MIN_VALUE;
-        forCraft(itemId, count, tableNearby);
+        if (!c.hasActiveWorkOrder()) {
+            saidFor = Long.MIN_VALUE;
+            forCraft(itemId, count, tableNearby);
+        }
+        beforeCraft = held();
     }
 
     /** False when the craft cannot be made, spare things or not; true when it can, or was not asked about (a roomy bag). */
@@ -76,19 +100,35 @@ public final class CompanionFreeCell {
         Set<Item> keep = materials(level);
         keep.addAll(CompanionCrafting.chainMaterials(level, target));
         List<Integer> spare = spare(keep);
-        for (int n = 0; n < spare.size(); n++) {
-            bag.set(spare.get(n), ItemStack.EMPTY);
-            if (!CompanionCrafting.plan(level, bag, itemId, count, tableNearby).success()) continue;
-            toss(level, spare.subList(0, n + 1));
-            return true;
+        var all = planWithout(level, bag, spare, itemId, count, tableNearby);
+        // Nothing is thrown for a craft that fails anyway, the bench with nowhere to stand included.
+        if (spare.isEmpty() || !all.success() || all.placeTable()
+                && c.placement.findPlacementPosition(level, Blocks.CRAFTING_TABLE, c.blockPosition(), pos -> true) == null) return false;
+        int fewest = 1, enough = spare.size();
+        while (fewest < enough) {
+            int half = (fewest + enough) / 2;
+            if (planWithout(level, bag, spare.subList(0, half), itemId, count, tableNearby).success()) enough = half;
+            else fewest = half + 1;
         }
-        return false;
+        toss(level, spare.subList(0, enough));
+        return true;
+    }
+
+    private static CompanionCrafting.Plan planWithout(ServerLevel level, List<ItemStack> bag, List<Integer> slots, String itemId, int count, boolean tableNearby) {
+        List<ItemStack> left = new ArrayList<>(bag);
+        for (int slot : slots) left.set(slot, ItemStack.EMPTY);
+        return CompanionCrafting.plan(level, left, itemId, count, tableNearby);
     }
 
     /** Whether one cell could be freed if a block's drops needed it; nothing is thrown. */
     boolean canFree() {
         if (!(c.level() instanceof ServerLevel level) || !allowed()) return false;
-        return !spare(materials(level)).isEmpty();
+        // Asked of every log looked at: the bag is read once a tick.
+        if (freeableAt != level.getGameTime()) {
+            freeableAt = level.getGameTime();
+            freeable = !spare(materials(level)).isEmpty();
+        }
+        return freeable;
     }
 
     /** Whether the drops of the block he is about to break fit, after one cell is freed for them if need be. */
@@ -138,38 +178,90 @@ public final class CompanionFreeCell {
     }
 
     /**
-     * An order was given (the player's, or a step of the goal's). Kinds that were carried and are gone are forgotten; what
-     * the player's own order brings, of the kinds that could be thrown out, is remembered.
+     * An order was given (the player's, or a step of the goal's). For the player's one that brings things, what the bag holds
+     * is noted; when its work is over, however it ends, the kinds there is more of are marked.
      */
     void dispatched(boolean goalStep, String action, String item, boolean taken) {
-        for (Item kind : ordered) if (carried(kind) > 0) had.add(kind);
-        ordered.removeIf(kind -> had.contains(kind) && carried(kind) == 0);
-        had.retainAll(ordered);
-        if (goalStep || !taken || !BRINGING.contains(action)) return;
-        for (Item kind : throwable()) if (covers(action, item == null ? "" : item, new ItemStack(kind))) ordered.add(kind);
+        if (!taken) return;
+        if (action.equals("hunt_animals")) { goalHunt = goalStep; huntShut = false; }
+        if (goalStep || !BRINGING.contains(action)) return;
+        Map<Item, Integer> now = held();
+        if (before != null) mark(before, now);
+        before = now;
+        beforeWork = c.work.taskId;
+        // A craft done at once has no work to wait for: its own product is noted by forOrder.
+        if (action.equals("craft_item") && beforeCraft != null) before = beforeCraft;
+        beforeCraft = null;
+        tick();
+    }
+
+    /** Each tick: the order's work is over. */
+    void tick() {
+        if (before == null || c.hasActiveWorkOrder() && c.work.taskId == beforeWork) return;
+        mark(before, held());
+        before = null;
+    }
+
+    void windowOpened() { if (atWindow == null) atWindow = held(); }
+
+    void windowClosed() {
+        if (atWindow == null) return;
+        mark(atWindow, held());
+        atWindow = null;
+    }
+
+    /** The player threw him this and he took it up. */
+    void gave(Item kind) { if (throwable().contains(kind)) marked.add(kind); }
+
+    private void mark(Map<Item, Integer> was, Map<Item, Integer> now) {
+        now.forEach((kind, count) -> { if (count > was.getOrDefault(kind, 0)) marked.add(kind); });
+    }
+
+    private Map<Item, Integer> held() {
+        Map<Item, Integer> held = new HashMap<>();
+        for (Item kind : throwable()) held.put(kind, carried(kind));
+        return held;
+    }
+
+    /** The goal's own hunt ends for want of a cell: the goal says so at once instead of waiting for game. */
+    void noRoomForGame() { if (goalHunt) huntShut = true; }
+
+    /** Asked once by the goal at the end of its step; stale if a cell has been freed since. */
+    boolean takeHuntShut() {
+        boolean was = huntShut;
+        huntShut = false;
+        return was && free() == 0;
     }
 
     void save(CompoundTag tag) {
-        if (ordered.isEmpty()) return;
+        Set<Item> kept = new LinkedHashSet<>(marked);
+        // The order still under way is not saved; what it has brought so far is.
+        if (before != null) before.forEach((kind, count) -> { if (carried(kind) > count) kept.add(kind); });
+        if (kept.isEmpty()) return;
         ListTag list = new ListTag();
-        for (Item kind : ordered) list.add(StringTag.valueOf(BuiltInRegistries.ITEM.getKey(kind).toString()));
+        for (Item kind : kept) list.add(StringTag.valueOf(BuiltInRegistries.ITEM.getKey(kind).toString()));
         tag.put(SAVED, list);
     }
 
-    /** Absent in older saves: nothing ordered. */
+    /** Absent in older saves: nothing marked. */
     void load(CompoundTag tag) {
-        ordered.clear();
-        had.clear();
+        marked.clear();
+        before = atWindow = null;
         for (Tag entry : tag.getList(SAVED, Tag.TAG_STRING)) {
             ResourceLocation id = ResourceLocation.tryParse(entry.getAsString());
-            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) ordered.add(BuiltInRegistries.ITEM.get(id));
+            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) marked.add(BuiltInRegistries.ITEM.get(id));
         }
     }
+
+    /** The marks of kinds he no longer carries go: asked before anything is picked to be thrown. */
+    void forgetGone() { marked.removeIf(kind -> carried(kind) == 0); }
 
     /** Every kind {@link #spare} may ever pick. */
     private static List<Item> throwable() {
         List<Item> all = new ArrayList<>(CompanionExpeditionDig.SPARE.get(0));
         all.addAll(CompanionExpeditionDig.SPARE.get(1));
+        // The mine alone throws raw copper.
+        all.addAll(CompanionExpeditionDig.SPARE.get(2));
         all.addAll(CompanionExpeditionDig.SEALING_ROCK);
         all.add(Items.COBBLED_DEEPSLATE);
         for (String tier : List.of("wooden", "stone"))
@@ -177,25 +269,8 @@ public final class CompanionFreeCell {
         return all;
     }
 
-    private boolean covers(String action, String item, ItemStack stack) {
-        // What the block gives, not the block: stone and deepslate come as cobble.
-        if (action.startsWith("gather_") && (action.equals("gather_stone") || item.endsWith(":stone") || item.endsWith(":deepslate"))
-                && (stack.is(Items.COBBLESTONE) || stack.is(Items.COBBLED_DEEPSLATE))) return true;
-        if (action.equals("gather_dirt") && (item.isEmpty() || item.endsWith("dirt"))
-                && (stack.is(Items.DIRT) || stack.is(Items.COARSE_DIRT) || stack.is(Items.ROOTED_DIRT))) return true;
-        if (action.equals("take_items") && (item.equals("all") || item.equals("resources"))) return true;
-        if (item.isEmpty()) return false;
-        // A craft is of the very thing: an ordered diamond pickaxe says nothing about the stone ones.
-        if (action.equals("craft_item")) return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString().equals(item);
-        var meaning = CompanionPickUp.of(item);
-        // «Подбери всё»: of what lies there, not of every kind there is.
-        if (action.equals("pick_up") && meaning != null && (meaning.leaving() || item.endsWith("any") || item.endsWith("all")))
-            return meaning.is(stack) && c.level() instanceof ServerLevel level
-                    && CompanionPickUp.find(level, c.blockPosition(), c.pickUpRadius(), meaning, 64, c.getOwnerId()).stream().anyMatch(drop -> drop.getItem().is(stack.getItem()));
-        return meaning != null && meaning.is(stack) || CompanionGiftKind.accepts(item) && CompanionGiftKind.matches(c, stack, item);
-    }
-
-    private boolean allowed() { return on && !c.autonomy().running(); }
+    /** Not on a deed of his own, nor while a house goes up: its template wants blocks of the spare kinds. */
+    private boolean allowed() { return on && !c.autonomy().running() && c.work.job != CompanionWork.Job.HOUSE; }
 
     private int free() {
         int free = 0;
@@ -229,6 +304,7 @@ public final class CompanionFreeCell {
      * a recipe that takes any stone names deepslate too, and four stacks of it are not all material.
      */
     private List<Integer> spare(Set<Item> keep) {
+        forgetGone();
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
         Map<Item, Integer> left = new HashMap<>();
@@ -288,6 +364,7 @@ public final class CompanionFreeCell {
             c.setItem(slot, ItemStack.EMPTY);
             CompanionExpeditionDig.toss(c, level, c.blockPosition(), List.of(thrown));
         }
+        freeableAt = Long.MIN_VALUE;
         if (saidFor == c.work.taskId) return;
         saidFor = c.work.taskId;
         c.autonomySay("Сумка полна, выбросил лишнее: " + String.join(", ", names) + ".", false);

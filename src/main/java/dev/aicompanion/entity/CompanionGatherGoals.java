@@ -232,6 +232,8 @@ final class CompanionGatherGoals {
                 if (c.getOffhandItem().is(ItemTags.AXES)) c.unequipForSupport("offhand");
                 c.selectToolForBlock(c.level().getBlockState(target));
                 if (!c.getMainHandItem().isEmpty() && !c.getMainHandItem().is(ItemTags.AXES)) {
+                    // A full bag: a cell for what the hand holds first.
+                    c.freeCell.forDrops(List.of(c.getMainHandItem()));
                     CompanionActionResult emptyHand = c.unequipForSupport("mainhand");
                     if (!emptyHand.success()) { finish("В сумке нет места, чтобы освободить руку для рубки."); return; }
                 }
