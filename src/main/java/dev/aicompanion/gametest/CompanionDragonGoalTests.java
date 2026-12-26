@@ -391,17 +391,18 @@ public final class CompanionDragonGoalTests {
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
     public static void theFramesLeftEmptyAreCountedAndTheirEyesMade(GameTestHelper h) {
         var s = scene(h); s.kit(); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 9));
-        s.start(); s.restore("set_out"); s.restore("eyes"); s.restore("trip:stronghold");
+        s.start();
+        for (String done : List.of("set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold")) s.restore(done);
         var frames = ring(h, 11);
         CompanionActionResult ordered = s.order("open_end_portal");
         h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
         int[] step = {0};
         h.onEachTick(() -> {
-            if (step[0] != 0 || !s.state().equals(TOGETHER) || !s.mark("очи Края: 2").equals("CURRENT")) return;
+            if (step[0] != 0 || !s.state().equals(TOGETHER) || !s.mark("огненные стержни: 1").equals("CURRENT")) return;
             String said = s.order("goal_status").message();
-            h.assertTrue(said.contains("жемчужин Края — 2") && said.contains("огненных стержней — 1"), "What the two eyes take is not said: " + said);
+            h.assertTrue(said.contains("огненных стержней — 1") && s.mark("жемчуг Края: 2").equals("TOGETHER") && s.mark("очи Края: 2").equals("TOGETHER"), "What the two eyes take is not said: " + said);
             s.reload();
-            h.assertTrue(s.mark("очи Края: 2").equals("CURRENT"), "The count is lost with the world: " + CompanionAgendaView.of(s.c).lines());
+            h.assertTrue(s.mark("очи Края: 2").equals("TOGETHER"), "The count is lost with the world: " + CompanionAgendaView.of(s.c).lines());
             s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 4)); s.c.setItem(14, new ItemStack(Items.BLAZE_ROD, 3));
             step[0] = 1;
         });
@@ -433,7 +434,7 @@ public final class CompanionDragonGoalTests {
         s.c.setItem(12, new ItemStack(Items.BLAZE_ROD, 8)); s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 16));
         CompanionActionResult ordered = CompanionEvents.executeAction(s.p, "craft_item", "minecraft:ender_eye", 12);
         h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
-        h.succeedWhen(() -> h.assertTrue(s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 4, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told()));
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 4, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.c.getLastTaskResult()));
     }
 
     // ---- Fixture ----
