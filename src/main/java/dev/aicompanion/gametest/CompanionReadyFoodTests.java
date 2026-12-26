@@ -27,34 +27,106 @@ public final class CompanionReadyFoodTests {
     /** His bag was full when the meat was done: the steaks stay in the furnace, and the goal takes them from there once there is room. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void steaksLeftInHisFurnaceAreTakenBeforeAHunt(GameTestHelper h) {
-        ground(h);
-        BlockPos at = new BlockPos(18, GROUND + 1, 16);
-        h.setBlock(at, Blocks.FURNACE);
+        CompanionEntity c = cook(h);
         var cow = h.spawn(EntityType.COW, 24, GROUND + 1, 20);
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 14, GROUND + 1, 16);
-        ServerPlayer p = owner(h, c);
+        var p = owner(h, c);
+        boolean[] asked = {false};
+        leftover(h, c, p, player -> {
+            clear(c);
+            h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "prepare_nether", 1).success(), "Goal not accepted");
+            asked[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(asked[0], "The smelt did not leave the steaks in the furnace: " + c.getLastTaskResult());
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Not fed: " + goal.state() + " " + goal.reason() + " | " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary());
+            h.assertTrue(cow.isAlive() && oven(h).getItem(2).isEmpty() && count(c, Items.COOKED_BEEF) == 2, "Cow " + cow.isAlive() + ", furnace " + oven(h).getItem(2) + ", " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** «Забери стейки из печи»: a leftover of his holds nothing back from the player's own order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aLeftoverIsTakenFromTheFurnaceOnOrder(GameTestHelper h) {
+        CompanionEntity c = cook(h);
+        boolean[] asked = {false};
+        leftover(h, c, owner(h, c), p -> {
+            clear(c);
+            var order = c.startWork("take_items", "minecraft:cooked_beef", 2, "minecraft:furnace");
+            h.assertTrue(order.success(), "Take order refused: " + order.message());
+            asked[0] = true;
+        });
+        // Judged as the order ends: later he would fetch his own batch by himself.
+        h.onEachTick(() -> {
+            if (!asked[0] || c.hasActiveWorkOrder()) return;
+            System.out.println("R278DBG take " + count(c, Items.COOKED_BEEF) + " | " + c.getLastTaskResult() + " | " + oven(h).getItem(2) + h.getTick());
+            h.assertTrue(count(c, Items.COOKED_BEEF) == 2, "Not taken: " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /** The player put five steaks of his own on top of the two left there: the goal takes the two. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void onlyWhatWasLeftIsTakenFromTheFurnace(GameTestHelper h) {
+        CompanionEntity c = cook(h);
+        boolean[] asked = {false};
+        var p = owner(h, c);
+        leftover(h, c, p, player -> {
+            oven(h).getItem(2).grow(5);
+            clear(c);
+            h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "prepare_nether", 1).success(), "Goal not accepted");
+            asked[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(asked[0], "No leftover yet");
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Not fed: " + goal.state() + " " + goal.reason() + " | " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.COOKED_BEEF) == 2 && oven(h).getItem(2).getCount() == 5, "In the bag " + count(c, Items.COOKED_BEEF) + ", in the furnace " + oven(h).getItem(2));
+        });
+    }
+
+    /** «Продолжай» with a full bag does not send him to a leftover he cannot take. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void aFullBagIsNotSentForTheLeftover(GameTestHelper h) {
+        CompanionEntity c = cook(h);
+        boolean[] asked = {false};
+        leftover(h, c, owner(h, c), p -> {
+            var answer = CompanionEvents.executeAction(p, "collect_smelt", "", 1);
+            h.assertTrue(!answer.success() && !c.hasActiveWorkOrder(), "He set off with a full bag: " + answer.message());
+            asked[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(asked[0], "No leftover yet"));
+    }
+
+    private static final BlockPos OVEN = new BlockPos(18, GROUND + 1, 16);
+
+    private static Container oven(GameTestHelper h) { return (Container) h.getBlockEntity(OVEN); }
+
+    private static CompanionEntity cook(GameTestHelper h) {
+        ground(h);
+        h.setBlock(OVEN, Blocks.FURNACE);
+        return h.spawn(AICompanionMod.COMPANION.get(), 14, GROUND + 1, 16);
+    }
+
+    private static void clear(CompanionEntity c) {
+        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(Items.DIRT)) c.setItem(i, ItemStack.EMPTY);
+    }
+
+    /** His smelt of two beef with no room for the steaks: {@code then} runs once, when they lie left in the furnace and the bag is still full. */
+    private static void leftover(GameTestHelper h, CompanionEntity c, ServerPlayer p, java.util.function.Consumer<ServerPlayer> then) {
         kit(c, 14);
         // Another meat than the one smelted: the steaks of the furnace must find no stack to join.
         c.setItem(4, new ItemStack(Items.COOKED_PORKCHOP, 14));
         c.setItem(7, new ItemStack(Items.BEEF, 2)); c.setItem(8, new ItemStack(Items.COAL, 1));
         h.assertTrue(CompanionEvents.executeAction(p, "smelt_items", "minecraft:beef", 2).success(), "Smelt not accepted");
-        Container oven = (Container) h.getBlockEntity(at);
         int[] step = {0};
         h.onEachTick(() -> {
-            if (step[0] == 0 && !oven.getItem(0).isEmpty()) {
+            if (step[0] == 0 && !oven(h).getItem(0).isEmpty()) {
                 for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) c.setItem(i, new ItemStack(Items.DIRT, 64));
                 step[0] = 1;
-            } else if (step[0] == 1 && !c.hasActiveWorkOrder() && oven.getItem(2).getCount() == 2) {
-                for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(Items.DIRT)) c.setItem(i, ItemStack.EMPTY);
-                h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "prepare_nether", 1).success(), "Goal not accepted");
+            } else if (step[0] == 1 && !c.hasActiveWorkOrder() && oven(h).getItem(2).getCount() == 2) {
                 step[0] = 2;
+                then.accept(p);
             }
-        });
-        h.succeedWhen(() -> {
-            h.assertTrue(step[0] == 2, "The smelt did not leave the steaks in the furnace: " + step[0] + " " + c.getLastTaskResult());
-            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
-            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Not fed: " + goal.state() + " " + goal.reason() + " | " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary());
-            h.assertTrue(cow.isAlive() && oven.getItem(2).isEmpty() && count(c, Items.COOKED_BEEF) == 2, "Cow " + cow.isAlive() + ", furnace " + oven.getItem(2) + ", " + c.getStoredItemsSummary());
         });
     }
 

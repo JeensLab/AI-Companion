@@ -317,6 +317,8 @@ public final class CompanionFurnaceBatches {
             for (Batch batch : List.copyOf(batches.values())) {
                 if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
                 if (!output.isEmpty() && !BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString().equals(output)) continue;
+                // «Продолжай» naming nothing does not walk for a leftover that does not fit the bag or lies too far.
+                if (output.isEmpty() && !fetchable(batch)) continue;
                 refresh(batch, level);
                 if (batch.status == wanted) return batch.id;
             }
@@ -416,9 +418,9 @@ public final class CompanionFurnaceBatches {
         return total + " " + input + where + " — готово " + ready + " из " + total + " (" + state + ")";
     }
 
-    /** A furnace of a batch is spoken for: no other smelt loads into it. */
+    /** A furnace of a batch is spoken for: no other smelt loads into it. A leftover only lies there and holds nothing back. */
     boolean reserved(ServerLevel level, BlockPos pos) {
-        return batches.values().stream().anyMatch(batch -> batch.dimension == level.dimension() && batch.lots.stream().anyMatch(lot -> lot.open() && lot.pos.equals(pos)));
+        return batches.values().stream().anyMatch(batch -> batch.dimension == level.dimension() && batch.lots.stream().anyMatch(lot -> lot.open() && !lot.productOnly && lot.pos.equals(pos)));
     }
 
     /** Gives the batch up; its product stays where it is. Returns where the leftovers are, for the report. */

@@ -13,6 +13,8 @@ import net.minecraft.world.Container;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.level.block.state.properties.ChestType;
 
 import java.util.List;
 import java.util.UUID;
@@ -62,6 +64,9 @@ final class CompanionAgendaFood {
         Item found = null;
         int there = 0;
         for (BlockPos pos : CompanionContainers.blockEntitiesNear(level, home.pos(), CompanionHomeTrip.HOME_RADIUS)) {
+            var state = level.getBlockState(pos);
+            // A double chest is one container seen from either half: counted once.
+            if (state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT) continue;
             Container chest = CompanionContainers.chestAt(level, pos);
             if (chest == null) continue;
             for (int slot = 0; slot < chest.getContainerSize(); slot++) {
