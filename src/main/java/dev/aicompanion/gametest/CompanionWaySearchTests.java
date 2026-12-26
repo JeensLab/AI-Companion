@@ -33,6 +33,8 @@ public final class CompanionWaySearchTests {
                 new BlockPos(12, 1, 7), new BlockPos(12, 1, 9), new BlockPos(12, 2, 8)}) h.setBlock(shell, Blocks.STONE);
         h.setBlock(new BlockPos(8, 1, 16), Blocks.PUMPKIN);
         BlockPos open = h.absolutePos(new BlockPos(8, 1, 16));
+        BlockPos named = CompanionWaySearch.nearestBlock(companion, h.getLevel(), Items.PUMPKIN, ANY);
+        h.assertTrue(open.equals(named), "Expected the visible pumpkin from the starting position, got " + named);
         h.succeedWhen(() -> {
             var result = CompanionWaySearch.search(companion, h.getLevel(), Items.PUMPKIN, ANY);
             h.assertTrue(result.candidates() == 1, "A pumpkin walled in on every side was counted: " + result);

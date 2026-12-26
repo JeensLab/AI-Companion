@@ -125,6 +125,25 @@ public final class CompanionHatchTests {
         comes(h, new BlockPos(22, FEET - 4, MIDDLE), new BlockPos(8, FEET, MIDDLE));
     }
 
+    /** The flight under hatches whose plates stand across it, each at his chest or head: he does not go in, but takes the open flight four blocks aside (ticket 226). */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void takesTheOpenStairsNotTheOnesUnderPlatesAcross(GameTestHelper h) { besidePlatesAcross(h, Direction.EAST); }
+
+    /** The same with each plate on the far edge of its cell. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void takesTheOpenStairsNotTheOnesUnderPlatesOnTheFarEdge(GameTestHelper h) { besidePlatesAcross(h, Direction.WEST); }
+
+    private static void besidePlatesAcross(GameTestHelper h, Direction facing) {
+        stairsUnderHatches(h);
+        box(h, 18, FEET - 4, 10, 24, FEET - 2, 16, Blocks.AIR);
+        for (int i = 0; i < 3; i++) {
+            BlockPos hatch = new BlockPos(15 + i, FEET - 1, MIDDLE);
+            h.setBlock(hatch, h.getBlockState(hatch).setValue(TrapDoorBlock.FACING, facing));
+            box(h, 15 + i, FEET - 1 - i, 11, 15 + i, FEET - 1, 11, Blocks.AIR);
+        }
+        comes(h, new BlockPos(8, FEET, MIDDLE), new BlockPos(22, FEET - 4, MIDDLE));
+    }
+
     /** A cellar as deep as he may fall, with no ladder: he drops into it through the open hatch, unhurt. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void dropsThroughAnOpenHatchIntoAShallowCellar(GameTestHelper h) {

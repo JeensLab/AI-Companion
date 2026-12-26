@@ -66,6 +66,7 @@ final class CompanionOreMining {
     /** Every ore order as it starts: the rest of an order for all put aside goes on from what that had mined. */
     void carryOn() {
         oreDrops.clear(); noRoom.clear(); noPickaxe = false; minedBefore = 0;
+        mayLookByPlayer = !CompanionEvents.goalDispatching() && !w.owner.autonomy().running();
         var part = w.owner.parked.takeCarried(w.oreWanted == ALL ? "minecraft:" + w.ore.key() + "_ore" : null);
         if (part == null) return;
         w.oreMined = minedBefore = part.mined();
@@ -90,7 +91,31 @@ final class CompanionOreMining {
         return true;
     }
 
-    /** The first call of an order: its start is the place the way out of a pit leads to. */
+    /** Farther than this from the player he does not go to him for a second look. */
+    private static final int LOOK_BY_PLAYER_BLOCKS = 32;
+    /** The player's own order, and he has not been to the player for a second look yet. */
+    private boolean mayLookByPlayer;
+
+    /**
+     * Not one ore in sight from where he stood: the player may well ask for what lies before his own eyes, round a corner from him. Once an
+     * order he walks up to the player and looks from there; nothing there either, and the refusal is the old one.
+     */
+    private boolean lookByPlayer(ServerLevel level) {
+        var player = w.owner.getOwnerPlayer();
+        if (!mayLookByPlayer) return false;
+        if (w.oreFound > 0 || w.oreMined > 0 || w.ironPrep || player == null || !player.isAlive() || player.level() != level
+                || w.owner.distanceToSqr(player) > LOOK_BY_PLAYER_BLOCKS * LOOK_BY_PLAYER_BLOCKS
+                || w.oreSearch != null && w.owner.blockPosition().distSqr(w.oreSearch.origin()) <= 1 && w.owner.distanceToSqr(player) <= 9 && w.owner.hasLineOfSight(player)) { mayLookByPlayer = false; return false; }
+        w.owner.workStatus("Отсюда «" + w.ore.oreName + "» не видно. Подойду к тебе и посмотрю.");
+        w.owner.movementIntent(player.blockPosition());
+        if (w.route.follow(player.blockPosition(), 3) == CompanionTravel.Step.WALKING) return true;
+        // Beside him, or as near as the way goes: either is another place to look from.
+        mayLookByPlayer = false;
+        w.owner.travel().reset(); w.route.stop();
+        w.oreSearch = null; w.oreCandidates = null;
+        return true;
+    }
+
     private void beginOrder() {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
@@ -226,6 +251,7 @@ final class CompanionOreMining {
                     w.oreCandidates = null;
                     return;
                 }
+                if (lookByPlayer(level)) return;
                 w.oreDone = true; climbOutOfOre(level); return;
             }
             if (!w.oreTunnel.isEmpty()) return;
@@ -638,6 +664,7 @@ final class CompanionOreMining {
                 : bagLeft ? " В сумке больше нет места, остальную руду оставил."
                 : w.oreFound == 0 && w.oreMined == 0 ? " " + NOT_SEEN + " «" + w.ore.oreName + "»: в пределах " + radius + " блоков и до " + depth + " блоков вниз ни одной на виду, а в породе наугад не ищу."
                 : " Больше доступной руды «" + w.ore.oreName + "» рядом нет.";
+        if (w.ore == CompanionOre.Kind.DIAMOND && why.contains(NOT_SEEN)) why += CompanionAgendaMine.hint(w.owner, w.oreWanted - w.oreMined);
         if (standing(overLava) > 0) why += " " + CompanionWorkItems.blocks(standing(overLava)) + " руды над лавой — не трогал, добыча сгорит.";
         if (standing(lavaFalls) > 0) why += " У " + CompanionWorkItems.blocks(standing(lavaFalls)) + " рядом лавопад — пробкой его не остановить, не трогал.";
         if (standing(lackedPlugs) > 0) why += " У " + CompanionWorkItems.blocks(standing(lackedPlugs)) + " рядом лава, заткнуть нечем — нужен булыжник или земля.";
