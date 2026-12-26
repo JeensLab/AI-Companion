@@ -23,7 +23,7 @@ import java.util.stream.Stream;
  * The queue touches no world state; the batch rules arrive as injected hooks.
  */
 public final class CompanionTaskQueue {
-    public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, BLOCKED, CANCELLED, WAITING }
+    public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, PARTIAL, BLOCKED, CANCELLED, WAITING }
     public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
         /** Still to be done: running, at its furnace or in line. */
         public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
@@ -32,7 +32,10 @@ public final class CompanionTaskQueue {
             return steps.size() == 1 && "build_house".equals(steps.getFirst().type()) ? CompanionBuildPlacement.Site.parse(steps.getFirst().item()) : null;
         }
     }
-    public record Result(String report, boolean success) { }
+    /** partial: done, but with less than was asked (one cow of three, and it is roasted). */
+    public record Result(String report, boolean success, boolean partial) {
+        public Result(String report, boolean success) { this(report, success, false); }
+    }
     /**
      * What happens to a parked batch when its owning task ends. Called outside the queue lock. A batch is settled at most
      * once by the queue, but the implementation must still be idempotent and ignore unknown or already collected ids:
@@ -279,7 +282,7 @@ public final class CompanionTaskQueue {
         synchronized (this) {
             if (task.finished) return;
             task.finished = true;
-            task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : Status.COMPLETED;
+            task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : result.partial() ? Status.PARTIAL : Status.COMPLETED;
             // A sorting cancelled from the tasks window leaves the player's things in his bag: its note stays (review round 4, finding 1).
             String note = task.cancelled && result != null && result.report().contains(CompanionDialogue.BAG_NOTE) ? " " + CompanionDialogue.BAG_NOTE : "";
             task.report = task.cancelled ? task.report + note : error != null ? "Не выполнено: " + error.getMessage() : result.report();
