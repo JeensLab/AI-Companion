@@ -35,6 +35,8 @@ public final class CompanionFreeCell {
             "hunt_drop", "take_items", "smelt_items", "craft_item", "pick_up");
     private static final String SAVED = "OrderedItems";
     private static final int MATERIAL_KEPT = 64;
+    /** As many as the mine stocks ({@link CompanionMilestones}); those beyond are spare. */
+    private static final int STONE_PICKAXES_STOCK = 6;
 
     private final CompanionEntity c;
     /** The player's setting; not saved, sent by the client like the others. */
@@ -240,7 +242,7 @@ public final class CompanionFreeCell {
                 case 1 -> CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
                 case 2 -> CompanionExpeditionDig.SPARE.get(1).contains(stack.getItem());
                 case 3 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack);
-                default -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > CompanionMilestones.STONE_PICKAXES_STOCK;
+                default -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > STONE_PICKAXES_STOCK;
             };
             // The mine's seal reserve stays whole, or the next preparations would dig it again.
             if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
