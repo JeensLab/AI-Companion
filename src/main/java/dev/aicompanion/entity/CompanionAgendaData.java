@@ -79,6 +79,9 @@ public final class CompanionAgendaData extends SavedData {
         boolean descendForOre;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
         boolean shieldTrek;
+        /** The last go to the chests of the home for food: the ready food he had then, and when he may go again with no more (CompanionAgendaFood). Not saved. */
+        int chestFoodHad;
+        long chestFoodAfter;
         /** The step wanted wood, room for a bench or a furnace, or iron in sight, and he is under the ground, where there is none: the next step is the way up his stairs, then the step again. Not saved: a reload finds out again. */
         boolean ascendForWood;
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */

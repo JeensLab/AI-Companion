@@ -102,7 +102,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putInt("Gone", lot.gone); tag.putInt("RawFuel", lot.rawFuel);
         if (lot.fuelPut != null) tag.putString("FuelPut", id(lot.fuelPut));
         tag.putBoolean("Loaded", lot.loaded); tag.putBoolean("Emptied", lot.emptied); tag.putBoolean("GaveUp", lot.gaveUp);
-        tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled);
+        tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled); tag.putBoolean("ProductOnly", lot.productOnly);
         tag.putLong("ProgressTick", lot.progressTick);
         return tag;
     }
@@ -114,7 +114,7 @@ final class CompanionFurnaceBatchNbt {
         lot.gone = count(tag, "Gone"); lot.rawFuel = count(tag, "RawFuel");
         lot.fuelPut = tag.contains("FuelPut") ? item(tag.getString("FuelPut")) : null;
         lot.loaded = tag.getBoolean("Loaded"); lot.emptied = tag.getBoolean("Emptied"); lot.gaveUp = tag.getBoolean("GaveUp");
-        lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled");
+        lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled"); lot.productOnly = tag.getBoolean("ProductOnly");
         lot.progressTick = tag.getLong("ProgressTick");
         return lot;
     }
