@@ -27,6 +27,9 @@ final class CompanionCourseMemory {
     private long at;
     private BlockPos place;
     private boolean sunk;
+    /** One eye's flight: thrown from here towards that place, in this world. */
+    private BlockPos flewFrom, flewTo;
+    private ResourceKey<Level> flewWorld;
 
     CompanionCourseMemory(CompanionWork w) { this.w = w; }
 
@@ -66,6 +69,10 @@ final class CompanionCourseMemory {
         this.place = place; placeWorld = level.dimension();
     }
 
+    void flew(ServerLevel level, BlockPos from, BlockPos to) { flewFrom = from; flewTo = to; flewWorld = level.dimension(); }
+    /** Where the eye was thrown from that flew towards this place; null when none did. */
+    BlockPos flewFrom(ServerLevel level, BlockPos to) { return to.equals(flewTo) && level.dimension() == flewWorld ? flewFrom : null; }
+
     boolean knows(ServerLevel level, BlockPos found) { return found.equals(place) && level.dimension() == placeWorld; }
     boolean sunk(ServerLevel level, BlockPos found) { return sunk && knows(level, found); }
     /** The place an eye went into the ground over, in this world; null when none has. */
@@ -75,6 +82,7 @@ final class CompanionCourseMemory {
     void save(CompoundTag tag) {
         w.course.keep();
         CompoundTag kept = new CompoundTag();
+        if (flewTo != null) { kept.putLong("FlewFrom", flewFrom.asLong()); kept.putLong("FlewTo", flewTo.asLong()); kept.putString("FlewWorld", flewWorld.location().toString()); }
         if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); }
         if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
         if (!kept.isEmpty()) tag.put(KEY, kept);
@@ -82,6 +90,9 @@ final class CompanionCourseMemory {
 
     void load(CompoundTag tag) {
         CompoundTag kept = tag.getCompound(KEY);
+        flewFrom = kept.contains("FlewTo") ? BlockPos.of(kept.getLong("FlewFrom")) : null;
+        flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
+        flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
         item = kept.contains("Item") ? kept.getString("Item") : null;
         left = kept.getInt("Left"); at = kept.getLong("At"); world = item == null ? null : dimension(kept.getString("World"));
         place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;

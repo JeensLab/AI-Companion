@@ -100,7 +100,7 @@ public final class CompanionCourse {
     /** Blocks walked where the first eye flew before the second is thrown; fewer in a GameTest's arena. */
     static int secondThrow = 192;
 
-    private record Heading(int x, int z, String name) { }
+    record Heading(int x, int z, String name) { }
     /** A heading the way was closed on: where and when, and by what («большая вода», «лава», «нет прохода»). */
     private record Closed(Heading heading, String item, double x, double z, long time, String what) { }
     private final java.util.List<Closed> closedWays = new java.util.ArrayList<>();
@@ -269,10 +269,10 @@ public final class CompanionCourse {
         if (found == null) return CompanionActionResult.failed(level.dimension() == net.minecraft.world.level.Level.NETHER
                 ? "Око Края в Незере не летит. Нужна адская крепость — скажи «веди к адской крепости»."
                 : "Здесь око не полетит: крепости Края отсюда не найти.");
-        // Two eyes have shown it already: straight there, none thrown anew on the way.
-        boolean known = memory.knows(level, found);
-        if (!known && w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
-        goal = found; target = null; animal = null; thrown = known ? 2 : 0; aims = 0; over = false; eyes.broke = false;
+        // An eye has shown the way already (two showed the place): led there, none thrown anew at the start.
+        int shown = eyes.recall(level, found);
+        if (shown == 0 && w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
+        goal = found; target = null; animal = null; thrown = shown; aims = 0; over = false; eyes.broke = false;
         began = nextScan = level.getGameTime(); waitingSince = -1;
         aim(began);
         return null;
@@ -280,7 +280,7 @@ public final class CompanionCourse {
 
     /** The line from where he stands to the place: walked whole once two eyes have shown it, till then only to where the second is thrown. */
     private void aim(long now) {
-        double far = line(goal);
+        double far = line(eyes.toward(goal, thrown));
         blocks = (int) Math.max(1, Math.round(thrown < 2 ? Math.min(far, secondThrow) : far));
         best = 0; aside = 0; shift = 0; seenAt = Double.NaN; point = null; closed = null; lastAdvance = now;
     }
@@ -302,14 +302,14 @@ public final class CompanionCourse {
     /** The eye's part of a tick; true when it took the tick (an eye in the air, his fallen one being picked up, a throw, the end). */
     private boolean eyeTick(ServerLevel level, long now, double along) {
         var owner = w.owner;
-        // He watches it, as a player does: four seconds, then it falls or breaks.
         if (eyes.flying != null) { owner.getLookControl().setLookAt(eyes.flying, 30, 30); lastAdvance = now; return true; }
         if (over && thrown > 0) { under.over(level, goal, "Крепость под нами: око ушло в землю."); return true; }
         // His eye that fell is picked up before he walks on.
         if (eyes.picking) { lastAdvance = now; return true; }
         boolean eye = w.items.countCarried(Items.ENDER_EYE) > 0;
         // The place is not known by one throw: with no eye left he stops at once, and says where it flew.
-        if (thrown == 1 && !eye) { w.finish(false, (eyes.broke ? "Око разбилось, больше нет." : "Око подобрать не смог, больше нет.") + " Летело на " + heading.name + "."); return true; }
+        // Led by a remembered flight he needs no eye till the walk along it is done.
+        if (thrown == 1 && !eye && (eyes.from == null || along >= blocks - .5)) { w.finish(false, eyes.noMore() + " Летело на " + eyes.flewTo(level, goal) + "."); return true; }
         int far = (int) Math.round(Math.hypot(goal.getX() + .5 - owner.getX(), goal.getZ() + .5 - owner.getZ()));
         if (thrown > 0 && along < blocks - .5) return false;
         if (thrown >= 2 && far > OVER) {
@@ -327,7 +327,7 @@ public final class CompanionCourse {
         if (!eyes.throwAt(level, goal, over)) { w.finish(false, "Не могу взять око в руку: в сумке нет места."); return true; }
         point = null; thrown++;
         if (over) owner.workStatus("Бросил око над крепостью.");
-        else if (thrown == 1) owner.workStatus("Бросил око Края: летит на " + heading.name + ".");
+        else if (thrown == 1) { memory.flew(level, owner.blockPosition(), goal); owner.workStatus("Бросил око Края: летит на " + heading.name + "."); }
         else {
             aim(now); memory.found(level, goal, false);
             say("Бросил второе око Края и по двум броскам понял, где крепость: ещё " + far + " " + blocksWord(far) + " на " + heading.name
@@ -676,7 +676,7 @@ public final class CompanionCourse {
         return true;
     }
 
-    private static Heading byVector(int x, int z) {
+    static Heading byVector(int x, int z) {
         for (Heading heading : HEADINGS.values()) if (heading.x == x && heading.z == z) return heading;
         throw new IllegalArgumentException(x + "," + z);
     }
