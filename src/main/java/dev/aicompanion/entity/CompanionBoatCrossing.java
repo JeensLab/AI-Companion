@@ -41,7 +41,6 @@ public final class CompanionBoatCrossing {
     static final String READY_STATUS = "Жду, пока ты подтвердишь старт.";
     public static final int LIMIT_SECONDS = 90;
     static final String MARK = "aicompanion:crossing_boat";
-    private static final String LOAN = "aicompanion:borrowed_crossing_boat";
     private static final String RECOVERY = "aicompanion:crossing_boat_recovery";
     private static final String RIDE = "ride:";
     private static final String NO_SEAT = "Нужна пустая двухместная лодка или плот. Оставь лодку у берега или положи её мне в сумку.";
@@ -64,6 +63,7 @@ public final class CompanionBoatCrossing {
     private boolean askedForBoat;
     private boolean launching, borrowed, passengerJoined, waitingForExit, awaitingCourse, pausedAfloat;
     private boolean passengerReady, readyOnTurn, turnDocks, docking, pausedByPlayer, turnAfterPause;
+    private boolean ferry;
     private Vec3 turnStart;
     private final ArrayDeque<Vec3> traveled = new ArrayDeque<>();
     private BlockPos coastRetry;
@@ -80,6 +80,7 @@ public final class CompanionBoatCrossing {
         this.direction = direction;
         this.initialSide = initialSide;
         this.landmark = landmark;
+        ferry = docking = work.course.water.starting;
         initialAim = aim;
         this.passengerRide = passengerRide;
         awaitingCourse = BOARD.equals(aim) || PASSENGER.equals(aim);
@@ -95,7 +96,8 @@ public final class CompanionBoatCrossing {
     static CompanionActionResult refusal(CompanionEntity owner, String item, int count, String location, String cell) {
         if (!validOrder(item, count, location, cell))
             return CompanionActionResult.failed(CompanionCoastRoute.invalidOrder(item) ? CompanionCoastRoute.setbackHint() : "Скажи, куда плыть, или попроси меня сесть в лодку.");
-        if (!"ride:passenger".equals(item) && !"ride:board".equals(item) && owner.getVehicle() instanceof Boat seat && CompanionBoatSeats.playerHasHelm(owner, seat))
+        if (!"ride:passenger".equals(item) && !"ride:board".equals(item) && owner.getVehicle() instanceof Boat seat
+                && (CompanionBoatSeats.playerHasHelm(owner, seat) || rideRequest(item) && seat.getFirstPassenger() == owner.getOwnerPlayer()))
             return CompanionActionResult.blocked(PLAYER_AT_HELM);
         if (!owner.boatCrossing()) return CompanionActionResult.blocked("Самостоятельная переправа выключена в настройках поведения.");
         if (!rideRequest(item) && !(owner.getVehicle() instanceof Boat seat && owns(owner, seat) && seat.getControllingPassenger() == owner)
@@ -139,7 +141,7 @@ public final class CompanionBoatCrossing {
             Vec3 water = CompanionBoatRoute.boardingPoint(work.owner, level, seat, crossing.awaitingCourse, withPlayer);
             if (water == null) return CompanionActionResult.blocked("Здесь не могу вывести лодку на открытую воду.");
             crossing.boat = seat;
-            crossing.borrowed = seat.getPersistentData().getBoolean(LOAN);
+            crossing.borrowed = !CompanionBoatSeats.launched(work.owner, seat);
             crossing.search = crossing.initialRoute(water, true);
         }
         work.rowing = crossing;
@@ -163,6 +165,9 @@ public final class CompanionBoatCrossing {
         if (companion == null || companion.level() != player.level())
             return CompanionActionResult.blocked("Скажи это, когда я за вёслами.");
         if (SWAP.equals(aim)) return CompanionBoatSeats.swap(companion, player);
+        // «Продолжай» aboard after a loaded save or a crossing broken off: the road over the water goes on.
+        var on = companion.work.rowing == null && RESUME.equals(aim) ? companion.work.course.water.resume(true) : null;
+        if (on != null) return on;
         if (companion.work.rowing == null) return CompanionActionResult.blocked("Скажи это, когда я за вёслами.");
         return boardingAnswer ? companion.work.rowing.boardingReply(player, aim)
                 : companion.work.rowing.requestTurn(player, aim, angle);
@@ -239,7 +244,7 @@ public final class CompanionBoatCrossing {
             planTurn(route, false, null);
             return CompanionActionResult.ok(point != null ? "Ищу путь вокруг острова." : route.courseReply());
         }
-        if (FORWARD.equals(aim) && !awaitingCourse && !pausedAfloat && !waitingForExit && !docking && search != null) {
+        if (FORWARD.equals(aim) && !awaitingCourse && !pausedAfloat && !waitingForExit && (!docking || ferry) && search != null) {
             if (passengerJoined && !passengerReady) boardingReply(player, READY);
             return CompanionActionResult.ok(passengerReady ? "Продолжаю по выбранному маршруту." : "Жду тебя в лодке.");
         }
@@ -278,6 +283,7 @@ public final class CompanionBoatCrossing {
 
     private void planTurn(CompanionWaterRoute route, boolean dock, Vec3 correctionStart) {
         turn = route;
+        if (ferry) { ferry = false; if (!dock) work.course.water.drop(); }
         turnStart = correctionStart;
         turnDocks = dock;
         turnAfterPause = pausedByPlayer;
@@ -322,6 +328,7 @@ public final class CompanionBoatCrossing {
 
     private CompanionWaterRoute initialRoute(Vec3 water, boolean afloat) {
         if (awaitingCourse) return null;
+        if (ferry) return new CompanionFerryRoute(owner, water, direction, afloat, work.course.water::past);
         if (CompanionBoatMarker.valid(initialAim)) return new CompanionBoatChannelRoute(owner, water, direction, landmark,
                 initialAim.substring(CompanionBoatMarker.PREFIX.length()));
         if (CompanionCoastRoute.isCoastal(initialAim)) return new CompanionCoastRoute(owner, water, direction, landmark, passengerRide, initialAim);
@@ -404,13 +411,13 @@ public final class CompanionBoatCrossing {
         }
         if (CompanionBoatRoute.withinReach(owner, level, offered)) {
             if (owner.justGotOut()) return;
-            if (!mount(offered, true)) work.finish(false, "Не смог сесть в лодку.");
+            if (!mount(offered)) work.finish(false, "Не смог сесть в лодку.");
             offered = null;
             return;
         }
         Vec3 bank = CompanionBoatRoute.bank(owner, level, offered.position(), null);
         if (bank == null ? work.route.legs(BlockPos.containing(water), 1.1) == CompanionTravel.Step.WALKING
-                : approachBank(level, bank) || walkToBank(bank)) return;
+                : CompanionBoatRoute.approachBank(owner, level, bank) || CompanionBoatRoute.walkToBank(work, bank)) return;
         work.finish(false, "Не смог подойти к лодке. Подведи её ближе к берегу.");
     }
 
@@ -446,34 +453,13 @@ public final class CompanionBoatCrossing {
             }
         }
         Vec3 bank = launch.bank();
-        if (approachBank(level, bank)) return;
+        if (CompanionBoatRoute.approachBank(owner, level, bank)) return;
         if (owner.onGround() && bank.distanceToSqr(owner.position()) <= .09) {
             if (owner.justGotOut()) return;
             if (!launch(level, launch.water())) nextLaunch();
             return;
         }
-        if (!walkToBank(bank)) nextLaunch();
-    }
-
-    private boolean approachBank(ServerLevel level, Vec3 bank) {
-        Vec3 offset = bank.subtract(owner.position());
-        if (!owner.onGround() || offset.lengthSqr() <= .09 || offset.lengthSqr() > 4 || Math.abs(offset.y) >= .15
-                || !level.noBlockCollision(owner, owner.getBoundingBox().expandTowards(offset))
-                || !CompanionMiningNavigation.standable(owner, BlockPos.containing(owner.position().lerp(bank, .5)))) return false;
-        owner.getNavigation().stop();
-        owner.getMoveControl().setWantedPosition(bank.x, bank.y, bank.z, .7);
-        return true;
-    }
-
-    private boolean walkToBank(Vec3 bank) {
-        if (!work.route.legOver()) return true;
-        if (!owner.onGround() && !owner.isInWater()) return true;
-        // Launching needs the actual bank cell. A nearby higher step can still be out of reach.
-        var reach = work.route.cells(Set.of(BlockPos.containing(bank)), 0);
-        if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) return true;
-        if (!reach.found() || reach.path().getNodeCount() < 2) return false;
-        work.route.walk(reach.path());
-        return true;
+        if (!CompanionBoatRoute.walkToBank(work, bank)) nextLaunch();
     }
 
     private void nextLaunch() {
@@ -495,14 +481,15 @@ public final class CompanionBoatCrossing {
             return false;
         made.setYRot(yaw(direction));
         if (!level.addFreshEntity(made)) return false;
-        if (!mount(made, false)) { made.discard(); return false; }
+        made.getPersistentData().putUUID(CompanionBoatSeats.LAUNCHED, owner.getUUID());
+        if (!mount(made)) { made.discard(); return false; }
         owner.removeItem(slot, 1);
         level.gameEvent(owner, GameEvent.ENTITY_PLACE, spot);
         owner.swing(InteractionHand.MAIN_HAND, true);
         return true;
     }
 
-    private boolean mount(Boat seat, boolean loaned) {
+    private boolean mount(Boat seat) {
         var data = seat.getPersistentData();
         boolean marked = owns(owner, seat);
         data.putUUID(MARK, owner.getUUID());
@@ -515,8 +502,7 @@ public final class CompanionBoatCrossing {
             boat = null;
             return false;
         }
-        borrowed = loaned;
-        if (borrowed) data.putBoolean(LOAN, true);
+        borrowed = !CompanionBoatSeats.launched(owner, seat);
         work.route.stop();
         owner.travel().reset();
         owner.resetFallDistance();
@@ -569,14 +555,16 @@ public final class CompanionBoatCrossing {
 
     private void setPassengerTravelStatus(ServerLevel level) {
         owner.workStatus(awaitingCourse ? "Жду указания курса." : "Везу тебя на лодке.");
-        work.deadline = docking ? level.getGameTime() + LIMIT_SECONDS * 20L : Long.MAX_VALUE;
+        work.deadline = docking && !ferry ? level.getGameTime() + LIMIT_SECONDS * 20L : Long.MAX_VALUE;
     }
 
     private boolean passengerAboard(Boat seat) {
         if (!passengerRide || waitingForExit) return true;
         var player = owner.getOwnerPlayer();
         if (player != null && player.getVehicle() == seat) {
-            if (!passengerJoined) {
+            // The ferry was asked for with «плывём»: once the player sits, it goes, no «готов?».
+            if (!passengerJoined && ferry) { passengerReady = true; setPassengerTravelStatus(owner.getOwnerPlayer().serverLevel()); }
+            else if (!passengerJoined) {
                 brake(seat);
                 owner.workStatus(READY_STATUS);
                 owner.autonomySay(awaitingCourse && turn == null ? "Готов? Куда плывём?" : "Готов?", false);
@@ -645,6 +633,7 @@ public final class CompanionBoatCrossing {
             brake(seat);
             if (!waitingForExit) {
                 waitingForExit = true;
+                work.deadline = Long.MAX_VALUE;
                 owner.workStatus("Приплыли. Жду, пока ты выйдешь.");
                 owner.autonomySay("Приплыли. Выходи на берег.", false);
             }
@@ -652,8 +641,9 @@ public final class CompanionBoatCrossing {
         }
         if (!stepOut(seat, bank)) { work.finish(false, "Не смог выйти из лодки."); return; }
         landing = bank;
+        if (ferry) work.course.water.ashore();
         if (borrowed) {
-            releaseBorrowed(seat);
+            seat.getPersistentData().remove(MARK);
             work.finish(true, trip() + ", вышел на берег и оставил лодку на воде.");
         } else {
             recoverUntil = level.getGameTime() + 200;
@@ -686,7 +676,7 @@ public final class CompanionBoatCrossing {
         brake(seat);
         owner.workStatus("Остановился на воде. Жду твою команду.");
         String blocked = search instanceof CompanionBoatChannelRoute channel ? channel.blocked() : null;
-        owner.autonomySay((blocked == null ? "Дальше по этому курсу не пройти." : blocked)
+        owner.autonomySay(ferry ? "Дальше по курсу не выйти: берег высокий или прохода нет. Скажи «причали» — дорогу не забуду." : (blocked == null ? "Дальше по этому курсу не пройти." : blocked)
                 + " Стою на воде. Можешь сказать «причали» или указать другой курс.", false);
     }
 
@@ -694,12 +684,12 @@ public final class CompanionBoatCrossing {
         if (pickedUp) {
             String item = BuiltInRegistries.ITEM.getKey(drop.getItem().getItem()).toString();
             var facts = new CompanionActionResult.Evidence(work.activeTaskId(), ACTION, item, 1, owner.getOwnerId(), null, null);
-            work.finish(CompanionActionResult.ok(trip() + ", вышел на берег и забрал лодку. Дальше я за тобой.").withEvidence(facts));
+            work.finish(CompanionActionResult.ok(trip() + ", вышел на берег и забрал лодку." + (ferry ? "" : " Дальше я за тобой.")).withEvidence(facts));
             return;
         }
         if (level.getGameTime() >= recoverUntil || drop != null && !drop.isAlive()) { leftBoat(); return; }
         if (drop != null) return;
-        if (boat == null || boat.isRemoved() || boat.isVehicle() || !owns(owner, boat)
+        if (boat == null || boat.isRemoved() || boat.countPlayerPassengers() > 0 || !owns(owner, boat)
                 || boat.getBoundingBox().distanceToSqr(owner.getEyePosition()) > REACH * REACH || hits >= 20) {
             leftBoat();
             return;
@@ -744,7 +734,8 @@ public final class CompanionBoatCrossing {
         return landmark == null ? NO_WAY : "У ориентира не нашёл безопасного берега.";
     }
 
-    private void leftBoat() { work.finish(false, "Вышел на берег, но лодку забрать не удалось."); }
+    /** Given up, with no landing left: cancel does not start it over. */
+    private void leftBoat() { landing = null; work.finish(ferry, "Вышел на берег, но лодку забрать не удалось."); }
 
     private boolean valid(ServerLevel level) {
         if (!owner.boatCrossing()) {
@@ -766,19 +757,18 @@ public final class CompanionBoatCrossing {
 
     void cancel() {
         if (drop != null) drop.getPersistentData().remove(RECOVERY);
+        // Ashore, called off while he takes his boat out of the water: it is taken along all the same.
+        if (landing != null && !borrowed) { owner.boatClutch.takeOver(boat, drop); return; }
         if (!(owner.level() instanceof ServerLevel level) || boat == null || !riding(boat) || boat.getControllingPassenger() != owner) return;
         brake(boat);
         if (!owner.isAlive() || passengerRide && !docking) return;
         Vec3 bank = CompanionBoatRoute.bank(owner, level, boat.position(), null);
-        if (bank != null && stepOut(boat, bank) && borrowed) releaseBorrowed(boat);
+        if (bank == null || !stepOut(boat, bank)) return;
+        if (borrowed) boat.getPersistentData().remove(MARK);
+        else owner.boatClutch.takeBack(boat);
     }
 
     private String trip() { return CompanionCoastRoute.completedTrip(search, initialAim); }
-
-    private static void releaseBorrowed(Boat seat) {
-        seat.getPersistentData().remove(MARK);
-        seat.getPersistentData().remove(LOAN);
-    }
 
     private boolean stepOut(Boat seat, Vec3 bank) {
         brake(seat);
