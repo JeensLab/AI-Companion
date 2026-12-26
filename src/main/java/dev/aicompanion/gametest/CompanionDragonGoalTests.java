@@ -135,7 +135,7 @@ public final class CompanionDragonGoalTests {
                 made[0] = in(h, nether, base);
                 // Not the whole kit: he has eaten on the way, and the water boiled away.
                 made[0].gear();
-                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 12)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
                 made[0].start();
                 return;
             }
@@ -148,14 +148,14 @@ public final class CompanionDragonGoalTests {
                 step[0] = 1;
             }
             // A blaze drops a rod every other time: six in a row left none in one copy of sixteen, so the fallen are replaced till he has it.
-            if (step[0] == 1 && h.getTick() % 40 == 0 && s.count(Items.ENDER_EYE) == 0 && s.count(Items.BLAZE_ROD) < 6
+            if (step[0] == 1 && h.getTick() % 40 == 0 && s.count(Items.ENDER_EYE) + s.count(Items.BLAZE_POWDER) + 2 * s.count(Items.BLAZE_ROD) < 15
                     && nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).size() < 3) blaze(nether, base, (int) (h.getTick() / 40 % 6));
         });
         h.succeedWhen(() -> {
             h.assertTrue(step[0] == 1, "Never at the fortress step: " + (made[0] == null ? "not loaded" : made[0].told()));
             var s = made[0];
-            // The sixth rod is his own kill's, and the twelve eyes come of the bag.
-            h.assertTrue(s.count(Items.ENDER_EYE) == 12, "Eyes " + s.count(Items.ENDER_EYE) + ", rods " + s.count(Items.BLAZE_ROD) + ": " + s.told());
+            // The rods past the fifth are his own kills', and the fifteen eyes (three to spare for the throws) come of the bag.
+            h.assertTrue(s.count(Items.ENDER_EYE) == 15, "Eyes " + s.count(Items.ENDER_EYE) + ", rods " + s.count(Items.BLAZE_ROD) + ": " + s.told());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + s.told());
             s.leave(h);
             nether.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
@@ -166,8 +166,8 @@ public final class CompanionDragonGoalTests {
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
     public static void theEyesAreMadeOfBothBagsAndWhatIsMissingIsNamed(GameTestHelper h) {
         var s = scene(h); s.kit(); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
-        s.c.setItem(12, new ItemStack(Items.BLAZE_ROD, 6)); s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 5));
-        s.p.getInventory().add(new ItemStack(Items.ENDER_PEARL, 7));
+        s.c.setItem(12, new ItemStack(Items.BLAZE_ROD, 8)); s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 5));
+        s.p.getInventory().add(new ItemStack(Items.ENDER_PEARL, 10));
         s.start();
         int[] step = {0};
         long[] left = {0, 0};
@@ -176,12 +176,12 @@ public final class CompanionDragonGoalTests {
                 h.assertTrue(s.c.autonomyLineSerial() == left[1] && s.state().equals(TOGETHER), "With the player's bag gone from sight he counts anew: " + s.told());
                 s.p.teleportTo(s.c.getX() - 5, s.c.getY(), s.c.getZ() - 5);
                 s.p.getInventory().clearContent();
-                s.c.setItem(14, new ItemStack(Items.ENDER_PEARL, 7));
+                s.c.setItem(14, new ItemStack(Items.ENDER_PEARL, 10));
                 step[0] = 2;
             }
             if (step[0] != 0 || !s.state().equals(TOGETHER)) return;
             String said = s.order("goal_status").message();
-            h.assertTrue(s.count(Items.ENDER_EYE) == 5 && s.mark("поход в Незер").equals("DONE") && said.contains("жемчужин Края — 7") && !said.contains("огненных стержней —"),
+            h.assertTrue(s.count(Items.ENDER_EYE) == 5 && s.mark("поход в Незер").equals("DONE") && said.contains("жемчужин Края — 10") && !said.contains("огненных стержней —"),
                     "Eyes " + s.count(Items.ENDER_EYE) + ": " + said);
             // Off to one side for three seconds: the wait stays as it is, nothing new is said.
             s.p.teleportTo(s.c.getX() - 60, s.c.getY(), s.c.getZ());
@@ -189,11 +189,11 @@ public final class CompanionDragonGoalTests {
             step[0] = 1;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(step[0] == 2 && s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 0, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told());
+            h.assertTrue(step[0] == 2 && s.count(Items.ENDER_EYE) == 15 && s.count(Items.ENDER_PEARL) == 0, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + s.told());
             // An eye thrown for the way is no eye to make again.
             s.c.clearContent(); s.gear();
-            h.assertTrue(s.mark("12 очей Края").equals("DONE") && s.mark("поход в Незер").equals("DONE"), "The eyes were asked for again: " + CompanionAgendaView.of(s.c).lines());
+            h.assertTrue(s.mark("15 очей Края").equals("DONE") && s.mark("поход в Незер").equals("DONE"), "The eyes were asked for again: " + CompanionAgendaView.of(s.c).lines());
             CompanionPortalBuildTests.putOut(h);
         });
     }
@@ -261,7 +261,7 @@ public final class CompanionDragonGoalTests {
         });
     }
 
-    /** Twelve eyes made, one thrown for the way, «стоп» and «продолжай»: nobody is sent for obsidian and a Nether portal. */
+    /** Twelve eyes, one thrown for the way, «стоп» and «продолжай»: nobody is sent for obsidian and a Nether portal. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
     public static void anEyeThrownThenGoOnAsksForNoPortal(GameTestHelper h) {
         var s = scene(h); s.kit(); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
@@ -275,6 +275,7 @@ public final class CompanionDragonGoalTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(step[0] == 1 && h.getTick() > at[0] + 100, "Step " + step[0] + ": " + s.told());
+            h.assertTrue(s.mark("15 очей Края").equals("DONE"), "The spare thrown is no eye to make: " + CompanionAgendaView.of(s.c).lines());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("портал в Незер").equals("DONE") && s.mark("10 обсидиана").equals("DONE"),
                     "Sent for the Nether again: " + CompanionAgendaView.of(s.c).lines() + " " + s.told());
         });
@@ -357,7 +358,123 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** Enough for the twelve frames and no portal to the Nether: the eyes are made of it, and nobody goes for the spare unless he likes. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
+    public static void enoughForTheFramesIsNotSentToTheNetherForTheSpare(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(6, ItemStack.EMPTY);
+        s.c.setItem(12, new ItemStack(Items.BLAZE_ROD, 6)); s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 12));
+        s.start();
+        h.succeedWhen(() -> {
+            h.assertTrue(s.count(Items.ENDER_EYE) == 12 && s.state().equals(TOGETHER), "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.told());
+            String said = s.order("goal_status").message();
+            h.assertTrue(said.contains("На рамки хватает") && said.contains("веди к крепости"), "Not called to the stronghold: " + said);
+            h.assertTrue(s.mark("портал в Незер").equals("DONE") && s.mark("10 обсидиана").equals("DONE") && s.mark("поход в Незер").equals("DONE"),
+                    "Sent to the Nether for the spare: " + CompanionAgendaView.of(s.c).lines());
+        });
+    }
+
+    /** Stronghold found, the frames not counted: whatever he holds, the next step is the order that counts them. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 100)
+    public static void withTheStrongholdFoundTheFramesAreCountedNext(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 11));
+        s.start();
+        h.assertTrue(s.mark("15 очей Края").equals("TOGETHER") || s.mark("15 очей Края").equals("LATER"), "No spare asked: " + CompanionAgendaView.of(s.c).lines());
+        s.restore("trip:stronghold");
+        h.assertTrue(s.mark("12 очей Края").equals("DONE") && s.mark("открыть портал и войти в Край").equals("CURRENT"),
+                "Sent for eyes before the frames are counted: " + CompanionAgendaView.of(s.c).lines());
+        h.succeed();
+    }
+
+    /** The eyes he lacks are in the player's bag: nothing is made anew, he only asks for them. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 100)
+    public static void eyesInThePlayersBagAreNotMadeAgain(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        s.p.getInventory().add(new ItemStack(Items.ENDER_EYE, 2));
+        var frames = ring(h, 2);
+        String answer = s.order("open_end_portal").message();
+        h.assertTrue(s.mark("12 очей Края").equals("DONE"), answer + " | " + CompanionAgendaView.of(s.c).lines());
+        frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+        h.succeed();
+    }
+
+    /**
+     * The game of 26.12: two frames of the portal more than he has eyes for. He puts what he has, the goal that had its eyes counts the two, says what
+     * they take and makes just those.
+     */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
+    public static void theFramesLeftEmptyAreCountedAndTheirEyesMade(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 9));
+        s.start();
+        for (String done : List.of("set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold")) s.restore(done);
+        var frames = ring(h, 11);
+        CompanionActionResult ordered = s.order("open_end_portal");
+        h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
+        int[] step = {0};
+        h.onEachTick(() -> {
+            if (step[0] != 0 || !s.state().equals(TOGETHER) || !s.mark("огненные стержни: 1").equals("CURRENT")) return;
+            String said = s.order("goal_status").message();
+            h.assertTrue(said.contains("огненных стержней — 1") && said.contains("Вставил сам") && s.mark("жемчуг Края: 2").equals("TOGETHER") && s.mark("очи Края: 2").equals("TOGETHER"), "What the two eyes take is not said: " + said);
+            s.reload();
+            h.assertTrue(s.mark("очи Края: 2").equals("TOGETHER"), "The count is lost with the world: " + CompanionAgendaView.of(s.c).lines());
+            s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 4)); s.c.setItem(14, new ItemStack(Items.BLAZE_ROD, 3));
+            step[0] = 1;
+        });
+        h.succeedWhen(() -> {
+            if (step[0] == 1 && s.count(Items.ENDER_EYE) == 2 && s.mark("очи Края: 2").equals("DONE") && s.state().equals(TOGETHER)) {
+                h.assertTrue(s.count(Items.ENDER_PEARL) == 2, "Made more than the frames take: " + s.told());
+                h.assertTrue(s.order("goal_status").message().contains("Веди меня к порталу Края"), "Not called back: " + s.told());
+                CompanionActionResult again = s.order("open_end_portal");
+                h.assertTrue(again.success(), "Order refused: " + again.message());
+                step[0] = 2;
+            }
+            h.assertTrue(step[0] == 2 && h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Step " + step[0] + ": " + s.told());
+            h.assertTrue(s.mark("открыть портал и войти в Край").equals("CURRENT"), "Next step: " + CompanionAgendaView.of(s.c).lines());
+            frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+            for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
+        });
+    }
+
+    /** A portal that stands open asks for no eye, whatever the goal had counted. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 100)
+    public static void aPortalFoundOpenAsksForNoEyes(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.start();
+        var frames = ring(h, 0);
+        h.setBlock(new BlockPos(8, 1, 8), Blocks.END_PORTAL);
+        h.assertTrue(!s.mark("15 очей Края").equals("DONE") && !s.mark("15 очей Края").equals("absent"), "Before: " + CompanionAgendaView.of(s.c).lines());
+        String answer = s.order("open_end_portal").message();
+        h.assertTrue(s.mark("12 очей Края").equals("DONE"), answer + " | " + CompanionAgendaView.of(s.c).lines());
+        h.setBlock(new BlockPos(8, 1, 8), Blocks.AIR);
+        frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+        h.succeed();
+    }
+
+    /** A number named by the player is that number: the spare is the goal's own. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void anOrderForTwelveEyesMakesTwelve(GameTestHelper h) {
+        var s = scene(h);
+        s.c.setItem(12, new ItemStack(Items.BLAZE_ROD, 8)); s.c.setItem(13, new ItemStack(Items.ENDER_PEARL, 16));
+        CompanionActionResult ordered = CompanionEvents.executeAction(s.p, "craft_item", "minecraft:ender_eye", 12);
+        h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.ENDER_EYE) == 12 && s.count(Items.ENDER_PEARL) == 4, "Eyes " + s.count(Items.ENDER_EYE) + ": " + s.c.getLastTaskResult()));
+    }
+
     // ---- Fixture ----
+
+    /** A ring of the End's frames on the floor about (8, 1, 8), the first {@code empty} of them without an eye: the ring of the game of 26.12 had one already. */
+    private static List<BlockPos> ring(GameTestHelper h, int empty) {
+        List<BlockPos> frames = new java.util.ArrayList<>();
+        List<net.minecraft.core.Direction> facing = new java.util.ArrayList<>();
+        for (int i = -1; i <= 1; i++) {
+            frames.add(new BlockPos(8 + i, 1, 6)); facing.add(net.minecraft.core.Direction.SOUTH);
+            frames.add(new BlockPos(8 + i, 1, 10)); facing.add(net.minecraft.core.Direction.NORTH);
+            frames.add(new BlockPos(6, 1, 8 + i)); facing.add(net.minecraft.core.Direction.EAST);
+            frames.add(new BlockPos(10, 1, 8 + i)); facing.add(net.minecraft.core.Direction.WEST);
+        }
+        for (int i = 0; i < frames.size(); i++)
+            h.setBlock(frames.get(i), Blocks.END_PORTAL_FRAME.defaultBlockState().setValue(net.minecraft.world.level.block.EndPortalFrameBlock.FACING, facing.get(i))
+                    .setValue(net.minecraft.world.level.block.EndPortalFrameBlock.HAS_EYE, i >= empty));
+        return frames;
+    }
 
     private static void box(ServerLevel nether, BlockPos base) {
         var chunk = new ChunkPos(base);
@@ -446,9 +563,10 @@ public final class CompanionDragonGoalTests {
         }
 
         /** The goal the server holds is replaced by what a saved world would give back. */
+        void reload() { put(load(saved())); }
+
         @SuppressWarnings("unchecked")
-        void reload() {
-            var loaded = load(saved());
+        private void put(CompanionAgendaData.Goal loaded) {
             try {
                 var field = CompanionAgendaData.class.getDeclaredField("active");
                 field.setAccessible(true);
@@ -457,6 +575,15 @@ public final class CompanionDragonGoalTests {
         }
 
         CompanionAgendaData.Goal goal() { return CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID()); }
+        /** The goal as a world that kept {@code reached} among what the two have made gives it back. */
+        void restore(String reached) {
+            CompoundTag record = saved();
+            var list = record.getList("Reached", Tag.TAG_STRING);
+            list.add(net.minecraft.nbt.StringTag.valueOf(reached));
+            record.put("Reached", list);
+            put(load(record));
+        }
+
         String state() { return goal().state().name(); }
         String told() { return goal().state() + " " + goal().reason() + " | " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary(); }
         CompanionActionResult order(String action) { return CompanionEvents.executeAction(p, action, "", 1); }

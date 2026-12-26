@@ -37,6 +37,8 @@ final class CompanionAgendaTogether {
     static final String SET_OUT = "set_out";
     /** Kept with the goal: the bow put off is being made after all, though they have set out; nothing else made at home is looked at again. */
     static final String BOW_AGAIN = "bow_again";
+    /** Kept with the goal: eyes for every frame have been in the two bags. Once fewer, the spare is what was thrown, and nobody goes back for it. */
+    static final String TWELVE = "twelve";
     private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
     /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
@@ -107,7 +109,13 @@ final class CompanionAgendaTogether {
     /** What he can do for the step where he stands: the rods and pearls of those in his sight, the eyes of his own bag. */
     private static List<PlannedAction> handy(Goal goal, CompanionEntity c, Milestone step, CompanionFacts facts) {
         if (c.level().getGameTime() < goal.restUntil) return List.of();
-        return step.method(facts, goal.fallback, goal.book().milestones()).stream().map(part -> new PlannedAction(part.type(), 0, part.count(), part.item(), part.slot())).toList();
+        List<Milestone> all = goal.book().milestones();
+        List<CompanionMilestones.Step> steps = step.method(facts, goal.fallback, all);
+        // With no one to hunt the spare from and enough for the frames in the bags, the eyes are made of what there is.
+        if (steps.isEmpty() && step.kind() == Kind.PREY && CompanionMilestones.toGet(facts, Items.ENDER_PEARL, CompanionMilestones.FRAMES) == 0
+                && CompanionMilestones.toGet(facts, Items.BLAZE_ROD, CompanionMilestones.FRAMES) == 0)
+            steps = all.stream().filter(milestone -> milestone.kind() == Kind.EYES).flatMap(eyes -> eyes.method(facts, goal.fallback, all).stream()).toList();
+        return steps.stream().map(part -> new PlannedAction(part.type(), 0, part.count(), part.item(), part.slot())).toList();
     }
 
     /** A second of the wait: true once the goal goes on, with a step made or something to do for the one it waits at. */
@@ -156,10 +164,30 @@ final class CompanionAgendaTogether {
     private static boolean arrived(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         boolean came = false;
+        if (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES) came = goal.reached.add(TWELVE);
+        else if (goal.reached.contains(TWELVE)) came = goal.reached.add("eyes");
         for (Milestone milestone : all)
             if (!milestone.done() && (milestone.kind() == Kind.TRIP && here(milestone.key(), c) || milestone.kind() == Kind.EYES && milestone.satisfied(facts, goal.fallback, all)))
                 came |= goal.reached.add(milestone.key());
         return came;
+    }
+
+    /**
+     * The frames still empty as his work at the portal found them (CompanionEndPortal): with eyes for them between the two, the dragon goal is done
+     * with the eyes; with fewer it makes that many, though it had made its eyes before.
+     */
+    static void framesCounted(CompanionEntity c, int counted) {
+        int empty = Math.min(counted, CompanionMilestones.FRAMES);
+        if (c.getServer() == null) return;
+        CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
+        Goal goal = data.active(c.getOwnerId());
+        if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
+        goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
+        // By the ring: the stronghold is found, however they came to it.
+        goal.reached.add(STRONGHOLD);
+        if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
+        else { goal.reached.remove("eyes"); goal.reached.add(CompanionMilestones.FRAMES_LEFT + empty); }
+        data.setDirty();
     }
 
     private static boolean here(String trip, CompanionEntity c) {
@@ -192,23 +220,31 @@ final class CompanionAgendaTogether {
                 case NETHER -> " Как соберёшься, веди меня в портал.";
                 case FORTRESS -> " Веди, я с тобой.";
                 case STRONGHOLD -> " Скажи «веди к крепости», и я брошу око.";
-                case END -> " Скажи «вставь очи», и я открою.";
+                case END -> " Веди меня к порталу Края и скажи «вставь очи».";
                 default -> "";
             };
-            case PREY -> "На очи Края нужно ещё: " + left(next.item(), CompanionMilestones.lacking(facts, next.item()))
-                    + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.");
+            case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)))
+                    : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
+                    + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
             case EYES -> {
                 int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);
                 int rods = (eyes - facts.carried(Items.BLAZE_POWDER) + 1) / 2 - facts.carried(Items.BLAZE_ROD);
                 List<String> lacks = new ArrayList<>();
                 if (pearls > 0) lacks.add(left(Items.ENDER_PEARL, pearls));
                 if (rods > 0) lacks.add(left(Items.BLAZE_ROD, rods));
-                yield lacks.isEmpty() ? "Делаю очи Края." : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".";
+                yield lacks.isEmpty() ? "Делаю очи Края."
+                        : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks))
+                        : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".") + recount(next);
             }
             case DRAGON -> "Остался дракон Края: бьём его вместе.";
             case PIECE, MATERIALS, FOOD, STOCK, BOW, PORTAL, EXPEDITION -> next.label(false);
         };
     }
+
+    private static String spare(String lack) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи «веди к крепости»."; }
+
+    /** Eyes counted for the frames only: the player may have set the rest himself. */
+    private static String recount(Milestone next) { return next.count() <= CompanionMilestones.FRAMES ? " Вставил сам — скажи «вставь очи», пересчитаю." : ""; }
 
     private static String left(Item item, int count) { return (item == Items.BLAZE_ROD ? "огненных стержней — " : "жемчужин Края — ") + count; }
 }
