@@ -124,16 +124,6 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         path = direct.stream().map(Vec3::atCenterOf).toList();
     }
 
-    /** No bank in reach: the way to the farthest water seen ahead, to look again from there; null when it is hardly any farther. */
-    List<Vec3> onward(ServerLevel level) {
-        BlockPos far = parents.keySet().stream().max(Comparator.comparingDouble(this::ahead)).orElse(start);
-        if (ahead(far) < ONWARD) return null;
-        buildPath(level, far);
-        return path;
-    }
-
-    private double ahead(BlockPos cell) { return Vec3.atCenterOf(cell).subtract(Vec3.atCenterOf(start)).dot(direction); }
-
     static Vec3 pointedLandmark(ServerPlayer player) {
         var hit = aimedBlock(player, ClipContext.Fluid.NONE);
         return hit == null ? null : hit.getLocation();
@@ -392,6 +382,16 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         work.route.walk(reach.path());
         return true;
     }
+
+    /** No bank in reach: the way to the farthest water seen ahead, to look again from there; null when it is hardly any farther. */
+    List<Vec3> onward(ServerLevel level) {
+        BlockPos far = parents.keySet().stream().max(Comparator.comparingDouble(this::ahead)).orElse(start);
+        if (ahead(far) < ONWARD) return null;
+        buildPath(level, far);
+        return path;
+    }
+
+    private double ahead(BlockPos cell) { return Vec3.atCenterOf(cell).subtract(Vec3.atCenterOf(start)).dot(direction); }
 
     static Vec3 bank(CompanionEntity owner, ServerLevel level, Vec3 boat, Vec3 direction) {
         Vec3 best = null;

@@ -80,6 +80,7 @@ public final class CompanionBoatCrossing {
         this.direction = direction;
         this.initialSide = initialSide;
         this.landmark = landmark;
+        ferry = docking = work.course.water.starting;
         initialAim = aim;
         this.passengerRide = passengerRide;
         awaitingCourse = BOARD.equals(aim) || PASSENGER.equals(aim);
@@ -135,7 +136,6 @@ public final class CompanionBoatCrossing {
             direction = direction.scale(-1);
         }
         CompanionBoatCrossing crossing = new CompanionBoatCrossing(work, direction, initialSide, landmark, heading, withPlayer);
-        crossing.ferry = crossing.docking = work.course.water.starting;
         if (work.owner.getVehicle() instanceof Boat seat && owns(work.owner, seat) && seat.getControllingPassenger() == work.owner) {
             if (withPlayer && seat instanceof ChestBoat) return CompanionActionResult.blocked(NO_SEAT);
             Vec3 water = CompanionBoatRoute.boardingPoint(work.owner, level, seat, crossing.awaitingCourse, withPlayer);
