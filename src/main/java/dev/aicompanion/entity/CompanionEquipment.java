@@ -117,7 +117,12 @@ final class CompanionEquipment {
         ItemStack toStore = previous.copy();
         if (!toStore.isEmpty() && !c.storeInCompanionInventory(toStore)) {
             restoreBag(before);
-            return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            // No cell for what the slot held: the two trade places, as a player swaps them. The whole stack goes on him (eyes of
+            // ender, pearls) and the old item takes its cell. Armor slots take one item, so a stack of several is refused there.
+            incoming = before.get(source);
+            if (destination.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && incoming.getCount() > 1)
+                return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            c.companionInventory.set(source, previous);
         }
         c.setItemSlot(destination, incoming);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", destination.getName(),
@@ -260,8 +265,8 @@ final class CompanionEquipment {
     /**
      * The chosen stack itself goes into his hand, not a stack of the same item: the one the work picked (the fastest, the enchanted
      * one) is the one that wears. The hand item it replaces goes into the bag first; with no room for it the two trade places, as a
-     * player swaps them: the hand item takes the cell the tool leaves and no cell is needed. Only a tool of the other hand (no cell
-     * of its own) is refused then.
+     * player swaps them: the whole stack goes into the hand, the hand item takes its cell and no cell is needed. Only a tool of the
+     * other hand (no cell of its own) is refused then.
      */
     CompanionActionResult equipStackForWork(ItemStack chosen) {
         if (c.level().isClientSide) return CompanionActionResult.failed("Экипировка меняется на сервере мира.");
@@ -272,9 +277,9 @@ final class CompanionEquipment {
         ItemStack toStore = previous.copy();
         ItemStack incoming;
         if (!toStore.isEmpty() && !c.storeInCompanionInventory(toStore)) {
-            // The bag has no cell for what his hand held (a full bag, a stack that only half fits): the tool leaves its own cell
-            // for it. One tool at a time: a stack of several stays in the bag, its cell still taken.
-            if (slot < 0 || before.get(slot).getCount() != 1) {
+            // The bag has no cell for what his hand held (a full bag, a stack that only half fits): the chosen stack leaves its
+            // own cell for it.
+            if (slot < 0) {
                 restoreBag(before);
                 return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
             }

@@ -62,10 +62,35 @@ public final class CompanionEquipmentTests {
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_SWORD));
         companion.setItem(0, new ItemStack(Items.TORCH, 64));
         for (int slot = 1; slot < 27; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
-        helper.assertTrue(!companion.equipItem("minecraft:torch", "mainhand").success(), "Swap into full bag should fail");
-        helper.assertTrue(companion.getMainHandItem().is(Items.WOODEN_SWORD) && count(companion, Items.TORCH) == 64, "Failed swap consumed item");
-        helper.assertTrue(!companion.unequipItem("mainhand").success() && companion.getMainHandItem().is(Items.WOODEN_SWORD), "Failed unequip lost sword");
+        // A full bag: the sword and the whole stack trade places, nothing is lost.
+        helper.assertTrue(companion.equipItem("minecraft:torch", "mainhand").success(), "Swap with a full bag refused");
+        helper.assertTrue(companion.getMainHandItem().is(Items.TORCH) && companion.getMainHandItem().getCount() == 64
+                && companion.getItem(0).is(Items.WOODEN_SWORD) && companion.getItem(0).getCount() == 1, "The swap consumed an item");
+        helper.assertTrue(!companion.unequipItem("mainhand").success() && companion.getMainHandItem().getCount() == 64, "Failed unequip lost torches");
         helper.assertTrue(!companion.equipItem("minecraft:torch", "head").success(), "Invalid armor accepted");
+        helper.assertTrue(companion.equipItem("sword", "mainhand").success() && companion.getMainHandItem().is(Items.WOODEN_SWORD)
+                && count(companion, Items.TORCH) == 64, "The sword did not come back: " + companion.getMainHandItem());
+        // An armor slot takes one item: a stack of two cannot trade places with a helmet.
+        companion.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        companion.setItem(1, new ItemStack(Items.CARVED_PUMPKIN, 2));
+        helper.assertTrue(!companion.equipItem("minecraft:carved_pumpkin", "head").success(), "Two pumpkins on his head");
+        helper.assertTrue(companion.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET) && count(companion, Items.CARVED_PUMPKIN) == 2
+                && count(companion, Items.IRON_HELMET) == 0, "The refused swap moved things");
+        helper.succeed();
+    }
+
+    /** The eyes he held while he broke a stone come back into his hand with a full bag, all twelve. */
+    @GameTest(template = "empty")
+    public static void theStackHeComesBackToAfterABreakIsNotLostToAFullBag(GameTestHelper helper) {
+        CompanionEntity companion = companion(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.ENDER_EYE, 12));
+        companion.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        for (int slot = 1; slot < 27; slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        companion.takeToolForBlock(Blocks.STONE.defaultBlockState());
+        helper.assertTrue(companion.getMainHandItem().is(Items.IRON_PICKAXE), "No pickaxe taken: " + companion.getMainHandItem());
+        companion.putToolAway();
+        helper.assertTrue(companion.getMainHandItem().is(Items.ENDER_EYE) && companion.getMainHandItem().getCount() == 12
+                && companion.getItem(0).is(Items.IRON_PICKAXE), "Eyes not back: " + companion.getMainHandItem() + ", " + companion.getItem(0));
         helper.succeed();
     }
 
