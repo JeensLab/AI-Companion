@@ -44,6 +44,49 @@ public final class CompanionEndPortalTests {
     /** The corner of a stronghold's portal room in such an arena: its door at the least z, the steps and the ring behind them. */
     private static final int ROOM_X = 10, ROOM_Z = 8;
 
+    /**
+     * A stronghold's portal room as the game builds it (the live case of 26.12): the ring two blocks over the floor, lava under it,
+     * stairs on one side. The player drops into the middle cell, two blocks from any place to stand, and Oleg on the stairs follows.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void fromTheStairsOfAPortalRoomHeFollowsThePlayer(GameTestHelper h) { followFromTheRoom(h, 5, 3, 5); }
+
+    /** The same from the floor on the far side: by the stairs, at once, and none of the soil in his bag is put down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void fromTheFarFloorOfAPortalRoomHeTakesTheStairs(GameTestHelper h) { followFromTheRoom(h, 5, 1, 14); }
+
+    /** A block below the frames, at the ring's far corner: no jump takes him over a frame from there, he goes round. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "portal")
+    public static void fromBelowTheFramesHeGoesRoundToTheStairs(GameTestHelper h) { followFromTheRoom(h, 3, 2, 12); }
+
+    /** The place is given from the room's corner, as CompanionFirstThroughTests builds it: the ring at x 3..7, y 3, z 8..12. */
+    private static void followFromTheRoom(GameTestHelper h, int x, int y, int z) {
+        CompanionPortalTests.ground(h);
+        CompanionFirstThroughTests.portalRoom(h);
+        BlockPos room = new BlockPos(10, 5, 8), middle = room.offset(5, 3, 10);
+        h.assertBlockPresent(Blocks.END_PORTAL, middle);
+        CompanionEntity companion = CompanionPortalTests.spawn(h, room.getX() + x, room.getY() + y, room.getZ() + z);
+        companion.setItem(0, new ItemStack(Items.DIRT, 64));
+        var start = companion.position();
+        var id = companion.getUUID();
+        var end = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.END);
+        h.assertTrue(end != null, "No End to test with");
+        var owner = CompanionPortalTests.stepInto(h, companion, middle);
+        CompanionPortalTests.leaveFor(h, owner, end, 100, 50, 0);
+        h.onEachTick(() -> h.assertTrue(companion.isRemoved() || !companion.isInLava() && companion.getHealth() == companion.getMaxHealth(),
+                "Harmed at " + companion.blockPosition().subtract(h.absolutePos(room)) + ", health " + companion.getHealth()));
+        // Sixty ticks of standing is where his self-rescue takes over and builds a column.
+        h.runAtTickTime(50, () -> h.assertTrue(companion.isRemoved() || companion.position().distanceTo(start) > 1, "Still standing at tick 50"));
+        h.succeedWhen(() -> {
+            h.assertTrue(end.getEntity(id) instanceof CompanionEntity, "Still at "
+                    + companion.blockPosition().subtract(h.absolutePos(room)) + ": " + companion.getLastTaskResult());
+            h.assertTrue(h.getLevel().getEntity(id) == null, "He is in two worlds");
+            CompanionEntity over = (CompanionEntity) end.getEntity(id);
+            // His health is watched in the room only: on the End's one platform the copies of a repeated run crush each other.
+            h.assertTrue(over.getItem(0).is(Items.DIRT) && over.getItem(0).getCount() == 64, "Put soil down: " + over.getItem(0));
+        });
+    }
+
     /** Through a gateway of the End the player is a thousand blocks off in the same world, over the void: he says at once that he cannot come and how to call him. */
     @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "end_gateway")
     public static void thePlayerGoneThroughAGatewayHeSaysHowToCallHim(GameTestHelper h) {

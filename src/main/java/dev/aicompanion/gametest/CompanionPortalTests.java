@@ -869,10 +869,12 @@ public final class CompanionPortalTests {
         return com.google.gson.JsonParser.parseString("{\"content\":null,\"tool_calls\":[{\"function\":{\"name\":\"queue_companion_plan\",\"arguments\":\"{\\\"steps\\\":" + steps + "}\"}}]}").getAsJsonObject();
     }
 
-    static CompanionEntity spawn(GameTestHelper h, int x, int z) {
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), x, GROUND + 1, z);
+    static CompanionEntity spawn(GameTestHelper h, int x, int z) { return spawn(h, x, GROUND + 1, z); }
+
+    static CompanionEntity spawn(GameTestHelper h, int x, int y, int z) {
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), x, y, z);
         var owner = h.makeMockServerPlayerInLevel();
-        BlockPos stand = h.absolutePos(new BlockPos(x + 1, GROUND + 1, z + 1));
+        BlockPos stand = h.absolutePos(new BlockPos(x + 1, y, z + 1));
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         companion.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
