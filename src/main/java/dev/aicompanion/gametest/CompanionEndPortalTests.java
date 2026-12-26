@@ -74,6 +74,33 @@ public final class CompanionEndPortalTests {
     }
 
     /**
+     * Live game 26.12: every cell of the bag taken, twelve eyes in one of them and a sword in his hand. Taking an eye in hand is a
+     * trade: the eyes go into the hand and the sword into their cell, nothing is lost.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void withAFullBagTheSwordTradesPlacesWithTheEyes(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        List<BlockPos> frames = ring(h, 1, false);
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.PAPER, 64));
+        companion.setItem(0, new ItemStack(Items.ENDER_EYE, 12));
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        CompanionActionResult started = CompanionEvents.executeAction(owner(h, companion), "open_end_portal", "", 1);
+        h.assertTrue(started.success(), "Order refused: " + started.message());
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && eyes(h, frames) == 12 && portal(h, 1) == 9, "Eyes in the frames " + eyes(h, frames) + ": " + companion.getLastTaskResult());
+            h.assertTrue(count(companion) == 0, "Eyes left: " + count(companion));
+            int swords = companion.getMainHandItem().is(Items.IRON_SWORD) ? 1 : 0, paper = 0;
+            for (int slot = 0; slot < companion.getContainerSize(); slot++) {
+                ItemStack stack = companion.getItem(slot);
+                if (stack.is(Items.IRON_SWORD)) swords += stack.getCount();
+                if (stack.is(Items.PAPER)) paper += stack.getCount();
+            }
+            h.assertTrue(swords == 1 && paper == 64 * (companion.getContainerSize() - 1), "Swords " + swords + ", paper " + paper);
+        });
+    }
+
+    /**
      * A stronghold's spawner stands on the top step before the ring, two blocks off its frames: as long as a player is near, it lets
      * out silverfish. He breaks it with the pickaxe of his bag before the first eye, then opens the portal; the experience it
      * drops for a pickaxe lies by it (the player is away: a spawner near him would let silverfish out into the test).
