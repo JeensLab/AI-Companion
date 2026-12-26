@@ -10,8 +10,6 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
@@ -138,7 +136,7 @@ public final class CompanionFullBagGoalTests {
             h.assertTrue(c.autonomyLine().contains("выбросил"), "Nothing said: " + c.autonomyLine());
             CompoundTag saved = new CompoundTag();
             c.addAdditionalSaveData(saved);
-            h.assertTrue(saved.getList("OrderedItems", 8).toString().contains("minecraft:bone"), "Not saved: " + saved.get("OrderedItems"));
+            h.assertTrue(saved.getCompound("OrderedItems").getInt("minecraft:bone") == 2, "Not saved: " + saved.get("OrderedItems"));
         });
     }
 
@@ -243,6 +241,65 @@ public final class CompanionFullBagGoalTests {
         });
     }
 
+    /** Dirt taken up on the way of a stone order: that much is owed, not all the dirt he carries. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void dirtPickedUpOnAStoneOrderDoesNotHoldAllTheDirt(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.DIRT, 64), new ItemStack(Items.DIRT, 64), new ItemStack(Items.DIRT, 10),
+                new ItemStack(Items.COBBLESTONE, 1), new ItemStack(Items.OAK_LOG, 4));
+        for (int x = 11; x <= 13; x++) h.setBlock(new BlockPos(x, 1, 8), Blocks.STONE);
+        h.assertTrue(order(h, c, "gather_stone", "", 3).success(), "The stone order was not taken: " + c.getLastTaskResult());
+        h.getLevel().addFreshEntity(new ItemEntity(h.getLevel(), c.getX(), c.getY() + .2, c.getZ(), new ItemStack(Items.DIRT, 2), 0, 0, 0));
+        boolean[] crafted = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder() && count(c, Items.COBBLESTONE) >= 4 && count(c, Items.DIRT) >= 140, "No stone or dirt: " + c.getLastTaskResult());
+            if (!crafted[0]) {
+                crafted[0] = true;
+                var bench = order(h, c, "craft_item", "minecraft:crafting_table", 1);
+                h.assertTrue(bench.success(), "No bench: " + bench.message());
+            }
+            h.assertTrue(lying(h, c, Items.DIRT) > 0, "All the dirt was kept: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** Brought, given away, gathered again: what was given is owed no longer. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void whatWasGivenAwayIsOwedNoLonger(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.BONE), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.OAK_LOG, 4));
+        var at = h.absolutePos(new BlockPos(11, 1, 8));
+        h.getLevel().addFreshEntity(new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .2, at.getZ() + .5, new ItemStack(Items.BONE, 2), 0, 0, 0));
+        h.runAtTickTime(20, () -> {
+            var named = order(h, c, "pick_up", "minecraft:bone", 64);
+            h.assertTrue(named.success(), "Not picked up: " + named.message());
+        });
+        int[] step = {0};
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 20 && !c.hasActiveWorkOrder(), "Busy: " + c.getLastTaskResult());
+            if (step[0] == 0) {
+                h.assertTrue(count(c, Items.BONE) == 3, "No bones: " + c.getStoredItemsSummary());
+                var given = order(h, c, "give_items", "minecraft:bone", 64);
+                h.assertTrue(given.success(), "Not given: " + given.message());
+                step[0] = 1;
+                h.fail("Giving");
+            }
+            if (step[0] == 1) {
+                h.assertTrue(count(c, Items.BONE) == 0, "Still carried: " + c.getStoredItemsSummary());
+                step[0] = 2;
+                h.fail("Given");
+            }
+            if (step[0] == 2) {
+                // Gathered again, with no order in between; the bag is full as before.
+                for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.BONE, 2));
+                var bench = order(h, c, "craft_item", "minecraft:crafting_table", 1);
+                h.assertTrue(bench.success(), "No bench: " + bench.message());
+                step[0] = 3;
+            }
+            h.assertTrue(count(c, Items.BONE) == 0, "The new bones were kept: " + c.getStoredItemsSummary());
+        });
+    }
+
     /** «Возьми всё» from an empty chest brings nothing, so nothing is kept for it. */
     @GameTest(template = "large_search", timeoutTicks = 1200)
     public static void anEmptyChestKeepsNothing(GameTestHelper h) {
@@ -284,8 +341,8 @@ public final class CompanionFullBagGoalTests {
         fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.BONE, 2), new ItemStack(Items.ROTTEN_FLESH), new ItemStack(Items.OAK_LOG, 4));
         CompoundTag saved = new CompoundTag();
         c.addAdditionalSaveData(saved);
-        ListTag kinds = new ListTag();
-        kinds.add(StringTag.valueOf("minecraft:bone"));
+        CompoundTag kinds = new CompoundTag();
+        kinds.putInt("minecraft:bone", 2);
         saved.put("OrderedItems", kinds);
         c.readAdditionalSaveData(saved);
         var bench = goal(h, c, "craft_item", "minecraft:crafting_table", 1);
@@ -304,7 +361,7 @@ public final class CompanionFullBagGoalTests {
         h.succeedWhen(() -> {
             CompoundTag saved = new CompoundTag();
             c.addAdditionalSaveData(saved);
-            h.assertTrue(count(c, Items.BONE) == 2 && saved.getList("OrderedItems", 8).toString().contains("minecraft:bone"), "Not marked: " + saved.get("OrderedItems"));
+            h.assertTrue(count(c, Items.BONE) == 2 && saved.getCompound("OrderedItems").getInt("minecraft:bone") == 1, "Not marked: " + saved.get("OrderedItems"));
         });
     }
 

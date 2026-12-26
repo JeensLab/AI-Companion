@@ -264,7 +264,7 @@ final class CompanionLoot {
                 "dropEntity", item.getUUID(), "item", net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(item.getItem().getItem()),
                 "count", moved, "position", item.position(), "loose", loose);
         owner.take(item, moved);
-        if (item.getOwner() instanceof net.minecraft.world.entity.player.Player) owner.freeCell.gave(item.getItem().getItem());
+        if (item.getOwner() instanceof net.minecraft.world.entity.player.Player) owner.freeCell.gave(item.getItem().getItem(), moved);
         patience.took();
         if (owner.work.rowing != null) owner.work.rowing.pickedUp(item);
         if (owner.level() instanceof ServerLevel level) {

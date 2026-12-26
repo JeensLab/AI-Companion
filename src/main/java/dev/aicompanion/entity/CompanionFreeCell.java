@@ -3,9 +3,6 @@ package dev.aicompanion.entity;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.StringTag;
-import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -17,6 +14,7 @@ import net.minecraft.world.level.block.Blocks;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -44,10 +42,11 @@ public final class CompanionFreeCell {
     /** The player's setting; not saved, sent by the client like the others. */
     private boolean on = true;
     /**
-     * Kinds that may be spare which the player had him bring (an order) or gave him (the bag's window, a throw). Only what was
-     * actually added marks a kind; the mark goes once none of it is carried.
+     * How many of a kind that may be spare the player had him bring (an order) or gave him (the bag's window, a throw): only
+     * what was actually added, and never more than is carried. That many stay.
      */
-    private final Set<Item> marked = new LinkedHashSet<>();
+    private final Map<Item, Integer> marked = new LinkedHashMap<>();
+    private boolean wasWorking;
     /** What the bag held of each such kind when the order under way was taken; null when none is. */
     private Map<Item, Integer> before;
     private long beforeWork;
@@ -71,11 +70,15 @@ public final class CompanionFreeCell {
 
     boolean on() { return on; }
 
-    /** Marked, or added by the order still under way. Never with the setting off: the mine then spares as it always did. */
-    boolean ordered(ItemStack stack) {
-        if (!on) return false;
-        Item kind = stack.getItem();
-        return marked.contains(kind) || before != null && before.containsKey(kind) && carried(kind) > before.get(kind);
+    /** Whether the bag would be left with less of this kind than the player is owed without this stack. */
+    boolean ordered(ItemStack stack) { return carried(stack.getItem()) - stack.getCount() < owed(stack.getItem()); }
+
+    /** Marked, plus what the order still under way has added. Never with the setting off: the mine then spares as it always did. */
+    private int owed(Item kind) {
+        if (!on) return 0;
+        int owed = marked.getOrDefault(kind, 0);
+        if (before != null && before.containsKey(kind)) owed += Math.max(0, carried(kind) - before.get(kind));
+        return Math.min(owed, carried(kind));
     }
 
     /** A craft ordered now, outside any work: throws only when it then succeeds, and only as many stacks as that takes. */
@@ -182,6 +185,7 @@ public final class CompanionFreeCell {
      * is noted; when its work is over, however it ends, the kinds there is more of are marked.
      */
     void dispatched(boolean goalStep, String action, String item, boolean taken) {
+        clamp();
         if (!taken) return;
         if (action.equals("hunt_animals")) { goalHunt = goalStep; huntShut = false; }
         if (goalStep || !BRINGING.contains(action)) return;
@@ -195,9 +199,14 @@ public final class CompanionFreeCell {
         tick();
     }
 
-    /** Each tick: the order's work is over. */
+    /** Each tick: a work is over, or the order's one. */
     void tick() {
-        if (before == null || c.hasActiveWorkOrder() && c.work.taskId == beforeWork) return;
+        // Only the order being taken may use it: a goal's craft or a refused one leaves it behind.
+        beforeCraft = null;
+        boolean working = c.hasActiveWorkOrder();
+        if (wasWorking && !working) clamp();
+        wasWorking = working;
+        if (before == null || working && c.work.taskId == beforeWork) return;
         mark(before, held());
         before = null;
     }
@@ -208,13 +217,14 @@ public final class CompanionFreeCell {
         if (atWindow == null) return;
         mark(atWindow, held());
         atWindow = null;
+        clamp();
     }
 
     /** The player threw him this and he took it up. */
-    void gave(Item kind) { if (throwable().contains(kind)) marked.add(kind); }
+    void gave(Item kind, int count) { if (throwable().contains(kind)) marked.merge(kind, count, Integer::sum); }
 
     private void mark(Map<Item, Integer> was, Map<Item, Integer> now) {
-        now.forEach((kind, count) -> { if (count > was.getOrDefault(kind, 0)) marked.add(kind); });
+        now.forEach((kind, count) -> { if (count > was.getOrDefault(kind, 0)) marked.merge(kind, count - was.getOrDefault(kind, 0), Integer::sum); });
     }
 
     private Map<Item, Integer> held() {
@@ -224,7 +234,7 @@ public final class CompanionFreeCell {
     }
 
     /** The goal's own hunt ends for want of a cell: the goal says so at once instead of waiting for game. */
-    void noRoomForGame() { if (goalHunt) huntShut = true; }
+    void noRoomForGame() { if (goalHunt && !c.autonomy().running()) huntShut = true; }
 
     /** Asked once by the goal at the end of its step; stale if a cell has been freed since. */
     boolean takeHuntShut() {
@@ -234,27 +244,34 @@ public final class CompanionFreeCell {
     }
 
     void save(CompoundTag tag) {
-        Set<Item> kept = new LinkedHashSet<>(marked);
+        CompoundTag kept = new CompoundTag();
         // The order still under way is not saved; what it has brought so far is.
-        if (before != null) before.forEach((kind, count) -> { if (carried(kind) > count) kept.add(kind); });
-        if (kept.isEmpty()) return;
-        ListTag list = new ListTag();
-        for (Item kind : kept) list.add(StringTag.valueOf(BuiltInRegistries.ITEM.getKey(kind).toString()));
-        tag.put(SAVED, list);
+        for (Item kind : throwable()) {
+            int owed = owed(kind);
+            if (owed > 0) kept.putInt(BuiltInRegistries.ITEM.getKey(kind).toString(), owed);
+        }
+        if (!kept.isEmpty()) tag.put(SAVED, kept);
     }
 
     /** Absent in older saves: nothing marked. */
     void load(CompoundTag tag) {
         marked.clear();
         before = atWindow = null;
-        for (Tag entry : tag.getList(SAVED, Tag.TAG_STRING)) {
-            ResourceLocation id = ResourceLocation.tryParse(entry.getAsString());
-            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) marked.add(BuiltInRegistries.ITEM.get(id));
+        CompoundTag kept = tag.getCompound(SAVED);
+        for (String name : kept.getAllKeys()) {
+            ResourceLocation id = ResourceLocation.tryParse(name);
+            if (id != null && BuiltInRegistries.ITEM.containsKey(id)) marked.put(BuiltInRegistries.ITEM.get(id), kept.getInt(name));
         }
     }
 
-    /** The marks of kinds he no longer carries go: asked before anything is picked to be thrown. */
-    void forgetGone() { marked.removeIf(kind -> carried(kind) == 0); }
+    /**
+     * What went out of the bag (given, spent) is owed no longer. Asked before anything is picked to be thrown and when an
+     * order begins or ends, not every tick.
+     */
+    void clamp() {
+        marked.replaceAll((kind, count) -> Math.min(count, carried(kind)));
+        marked.values().removeIf(count -> count <= 0);
+    }
 
     /** Every kind {@link #spare} may ever pick. */
     private static List<Item> throwable() {
@@ -308,7 +325,7 @@ public final class CompanionFreeCell {
      * a recipe that takes any stone names deepslate too, and four stacks of it are not all material.
      */
     private List<Integer> spare(Set<Item> keep) {
-        forgetGone();
+        clamp();
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
         Map<Item, Integer> left = new HashMap<>();
@@ -316,7 +333,7 @@ public final class CompanionFreeCell {
             ItemStack stack = c.getItem(slot);
             if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
-            if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT) continue;
+            if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT || rest < owed(stack.getItem())) continue;
             boolean spare = switch (rank) {
                 case 0 -> stack.is(Items.COBBLED_DEEPSLATE);
                 case 1 -> CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
@@ -335,7 +352,7 @@ public final class CompanionFreeCell {
     }
 
     private boolean someonesOrSpecial(ItemStack stack) {
-        return ordered(stack) || c.carriedForPlayer(stack) || c.work.handOver.reserved(stack) > 0 || stack.isEnchanted()
+        return c.carriedForPlayer(stack) || c.work.handOver.reserved(stack) > 0 || stack.isEnchanted()
                 || stack.has(DataComponents.CUSTOM_NAME) || c.leftForPlayer(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(), 0) > 0;
     }
 

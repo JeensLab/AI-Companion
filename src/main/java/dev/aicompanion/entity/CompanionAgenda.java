@@ -607,7 +607,7 @@ public final class CompanionAgenda {
             CompanionAgendaDiamonds.storedAtHome(data, goal, c, run.port.ownedWorkId());
             return;
         }
-        if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
+        if (neutral && c != null) c.freeCell.takeHuntShut(); if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) {
             if (error != null || CompanionFacts.of(c).belowMine())
                 block(data, owner, goal, c, "не выбраться наверх за деревом: " + (error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report())));

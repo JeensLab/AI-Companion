@@ -204,7 +204,7 @@ final class CompanionExpeditionDig {
 
     /** The slot of the most spare stack ({@link #SPARE}, rubble first), or -1. */
     private static int spareSlot(CompanionEntity owner) {
-        owner.freeCell.forgetGone();
+        owner.freeCell.clamp();
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
