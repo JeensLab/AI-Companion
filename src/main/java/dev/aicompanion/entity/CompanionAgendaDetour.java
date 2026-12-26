@@ -112,6 +112,12 @@ final class CompanionAgendaDetour {
         return true;
     }
 
+    /** The one try of a stage put aside: it does not set out on a new round of trips for iron. */
+    static boolean retrying(Goal goal, Milestone stage) {
+        Aside aside = goal.aside.get(stage.key());
+        return aside != null && aside.retrying;
+    }
+
     /** Back for one try: the next failure with nothing moved puts it aside again. */
     private static void retry(Goal goal, String key, Aside aside) {
         aside.retrying = true;

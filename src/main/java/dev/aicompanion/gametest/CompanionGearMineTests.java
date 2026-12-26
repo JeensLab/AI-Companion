@@ -313,6 +313,8 @@ public final class CompanionGearMineTests {
     public static void noIronBelowStopsTheGoalAndSaysSo(GameTestHelper h) {
         mountain(h, false);
         CompanionEntity c = beforeTheBucket(h);
+        // The bow is made already: nothing is left that does not wait for the iron (#274: else the goal goes round to it).
+        c.setItem(25, new ItemStack(Items.BOW)); c.setItem(26, new ItemStack(Items.ARROW, 64));
         Rig r = bind(h, c, 3);
         dragon(h, r);
         // Some of the empty trips are spent already: a whole set of them is longer than a test may run.

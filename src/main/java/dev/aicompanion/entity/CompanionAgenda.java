@@ -667,7 +667,7 @@ public final class CompanionAgenda {
             return;
         }
         // No iron in sight: not a failure of the milestone, the way to it is down (the stairs of the mine), then he looks again.
-        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironOutOfReach(outcome.report())
+        if (milestone.kind() != Kind.EXPEDITION && error == null && outcome != null && CompanionAgendaWaits.ironOutOfReach(outcome.report()) && !CompanionAgendaDetour.retrying(goal, milestone)
                 && CompanionAgendaMine.trip(goal, c, facts) != null) {
             goal.descendForOre = true; counter[1] = 0;
             return;
