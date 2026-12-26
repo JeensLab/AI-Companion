@@ -74,6 +74,16 @@ public final class CompanionChestRawTests {
         });
     }
 
+    /** The place in brackets goes from the spoken line together with its «у» (the game of 26.12: «из сундука у, его не открыть»). */
+    @GameTest(template = "empty", batch = "chest_raw_spoken_place")
+    public static void thePlaceGoesWithItsPreposition(GameTestHelper h) {
+        String said = CompanionDialogue.speakable("Не могу достать вещи из сундука у (2984, 62, 2976), его не открыть: сверху блок.");
+        h.assertTrue(said.equals("Не могу достать вещи из сундука, его не открыть: сверху блок."), said);
+        said = CompanionDialogue.speakable("Вода выше площадки у 10, 64, -3. Подними фундамент.");
+        h.assertTrue(said.equals("Вода выше площадки. Подними фундамент."), said);
+        h.succeed();
+    }
+
     private static void chest(GameTestHelper h, BlockPos at, ItemStack... stacks) {
         h.setBlock(at, Blocks.CHEST);
         Container chest = (Container) h.getBlockEntity(at);

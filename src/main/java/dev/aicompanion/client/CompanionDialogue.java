@@ -77,7 +77,7 @@ public final class CompanionDialogue {
         String result = text.split("Известные места:|В сумке:|У меня в сумке:|Цепочка:|Координаты:|Материалы сохранены", 2)[0];
         // A smelt names its furnaces in a sentence of their own (issue 61: «Печь.» was left of it).
         result = names(cleanReply(result)).replaceAll("\\s*Печ(?:ь на|и:) " + PLACES + "\\.", "")
-                .replaceAll("(?:\\s(?:на|в))?\\s*\\(?" + PLACES + "\\)?", "")
+                .replaceAll("(?:\\s(?:на|в|у))?\\s*\\(?" + PLACES + "\\)?", "")
                 .replaceAll("\\s+([.,;:!?])", "$1").replaceAll("\\s+", " ").trim();
         if (result.length() <= 200) return result;
         int end = Math.max(result.lastIndexOf(". ", 200), Math.max(result.lastIndexOf("! ", 200), result.lastIndexOf("? ", 200)));
