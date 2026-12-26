@@ -241,7 +241,7 @@ public final class CompanionBoatCrossing {
             planTurn(route, false, null);
             return CompanionActionResult.ok(point != null ? "Ищу путь вокруг острова." : route.courseReply());
         }
-        if (FORWARD.equals(aim) && !awaitingCourse && !pausedAfloat && !waitingForExit && !docking && search != null) {
+        if (FORWARD.equals(aim) && !awaitingCourse && !pausedAfloat && !waitingForExit && (!docking || ferry) && search != null) {
             if (passengerJoined && !passengerReady) boardingReply(player, READY);
             return CompanionActionResult.ok(passengerReady ? "Продолжаю по выбранному маршруту." : "Жду тебя в лодке.");
         }
