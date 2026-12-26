@@ -3,8 +3,10 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -47,6 +49,9 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_long_fight_switch") public static void afterSwitchFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_swept_foe") public static void afterSweptFoe(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_danger_over") public static void afterDangerOver(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_danger_hurt") public static void afterDangerHurt(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_danger_stopped") public static void afterDangerStopped(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -480,6 +485,94 @@ public final class CompanionAgendaDeathTests {
             h.succeed();
         });
     }
+
+    /**
+     * Ticket 279: a goal stopped by a danger that lasted the minute goes on by itself once it is gone, and says so once; the next such
+     * stop and its end are silent. The record of the stop is saved; a save without it means «no».
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_danger_over", timeoutTicks = 4000)
+    public static void aDangerStopEndsByItself(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        ironFor(h, c);
+        start(h, player);
+        var server = h.getLevel().getServer();
+        net.minecraft.world.entity.monster.Zombie[] foe = {standingFoe(h, 25)}; int[] stops = {0}, serial = {0}; boolean[] saved = {false};
+        var lines = new java.util.ArrayList<String>();
+        h.onEachTick(() -> {
+            if (serial[0] != c.autonomyLineSerial()) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); }
+            var goal = CompanionAgenda.goal(server, player.getUUID());
+            if (foe[0] != null) {
+                c.setTarget(foe[0]);
+                if (goal.state() != CompanionAgenda.State.BLOCKED) return;
+                stops[0]++;
+                var list = CompanionAgendaData.get(server).save(new net.minecraft.nbt.CompoundTag(), h.getLevel().registryAccess())
+                        .getList("Active", net.minecraft.nbt.Tag.TAG_COMPOUND);
+                for (int i = 0; i < list.size(); i++) saved[0] |= list.getCompound(i).getBoolean("DangerStop");
+                foe[0].discard(); foe[0] = null; c.setTarget(null);
+            } else if (stops[0] == 1 && goal.state() == CompanionAgenda.State.ACTIVE) {
+                h.assertTrue(said(lines, "Опасность прошла") == 1, "Going on was not said once: " + lines);
+                foe[0] = standingFoe(h, 23);
+            }
+        });
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(server, player.getUUID());
+            h.assertTrue(stops[0] == 2 && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.COMPLETED),
+                    "The goal did not go on by itself: stops " + stops[0] + ", " + goal.state() + " " + goal.reason());
+            h.assertTrue(saved[0], "The reason of the stop is not saved");
+            h.assertTrue(said(lines, "загвоздка: опасность") == 1 && said(lines, "Опасность прошла") == 1, "The chat repeats itself: " + lines);
+        });
+    }
+
+    /** Hurt with nothing to eat, the quiet after a danger stop is no leave to go on: that stays until «продолжай». */
+    @GameTest(template = "tall_tree", batch = "agenda_danger_hurt", timeoutTicks = 2400)
+    public static void aHurtManWithNoFoodStaysStoppedUntilTold(GameTestHelper h) {
+        afterDangerStop(h, c -> c.setHealth(4), player -> { });
+    }
+
+    /** «Стой» after a danger stop is never taken back by the quiet that follows. */
+    @GameTest(template = "tall_tree", batch = "agenda_danger_stopped", timeoutTicks = 2400)
+    public static void stopAfterADangerStopIsKept(GameTestHelper h) {
+        afterDangerStop(h, c -> { }, player -> CompanionEvents.executeAction(player, "stop", "", 1));
+    }
+
+    /** A foe until the goal stops, then the order and twenty quiet seconds; «продолжай» takes the goal up again. */
+    private static void afterDangerStop(GameTestHelper h, java.util.function.Consumer<CompanionEntity> eachTick, java.util.function.Consumer<ServerPlayer> order) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        ironFor(h, c);
+        start(h, player);
+        var server = h.getLevel().getServer();
+        var foe = standingFoe(h, 25);
+        long[] stopped = {-1};
+        h.onEachTick(() -> {
+            eachTick.accept(c);
+            var goal = CompanionAgenda.goal(server, player.getUUID());
+            if (stopped[0] < 0) {
+                c.setTarget(foe);
+                if (goal.state() != CompanionAgenda.State.BLOCKED) return;
+                stopped[0] = h.getTick();
+                order.accept(player);
+                foe.discard(); c.setTarget(null);
+                return;
+            }
+            if (h.getTick() < stopped[0] + 400) {
+                h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "The goal went on unasked: " + goal.state());
+                return;
+            }
+            var result = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(result.success() && CompanionAgenda.goal(server, player.getUUID()).state() == CompanionAgenda.State.ACTIVE, "Not resumed: " + result.message());
+            h.succeed();
+        });
+    }
+
+    /** Ingots and a bench: the goal has work it can do on the spot, so nothing but the danger stops it. */
+    private static void ironFor(GameTestHelper h, CompanionEntity c) {
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 29)); c.setItem(1, new ItemStack(Items.STICK, 3));
+    }
+
+    private static long said(List<String> lines, String words) { return lines.stream().filter(line -> line.contains(words)).count(); }
 
     private static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
         var foe = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, 1, 25);
