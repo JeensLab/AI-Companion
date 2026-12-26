@@ -75,7 +75,7 @@ public final class CompanionRoute {
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
-        long now = owner.level().getGameTime(), changes = nav().changes();
+        long now = owner.level().getGameTime(), changes = changes();
         Set<BlockPos> asked = Set.copyOf(blocks);
         boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
@@ -227,7 +227,7 @@ public final class CompanionRoute {
     int busyAnswers() { return busyAnswers; }
 
     /** The block updates the navigation has seen: a cached search answer dies with them. */
-    long changes() { return nav().changes(); }
+    long changes() { return nav().changes() + nav().elsewhere(); }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 

@@ -221,6 +221,18 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** How many block changes near him there have been (the route's own caches compare it to know their answers are old). */
     long changes() { return changes; }
 
+    /** What the searches of the last while read of the world, in two halves: neither is let go before the longest kept answer (CompanionRoute's, {@link #SEEN} ticks) is. */
+    private CompanionSearch.Seen seen = new CompanionSearch.Seen(), seenBefore = new CompanionSearch.Seen();
+    private static final int SEEN = 100;
+    private long seenSince, elsewhere;
+    /** The block changes no search could have seen: old to them is nothing by these, to answers got otherwise (CompanionWaySearch) they count too. */
+    long elsewhere() { return elsewhere; }
+
+    private void saw(CompanionSearch search, long now) {
+        if (now - seenSince > SEEN) { seenBefore = seen; seen = new CompanionSearch.Seen(); seenSince = now; }
+        seen.add(search.seen);
+    }
+
     /**
      * Every block change of the level is asked here: one near him (his own digging and placing too) makes what the finished searches
      * saw of the world old, so they are dropped; a search still running goes on (dropping it at every change would never let it end).
@@ -228,6 +240,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
+        // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
+        if (!seen.near(pos) && !seenBefore.near(pos)) {
+            if (pos.closerThan(mob.blockPosition(), followRange(3))) elsewhere++;
+            return super.shouldRecomputePath(pos);
+        }
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
             changed();
@@ -481,13 +498,15 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 // Two searches to a goal (the walk and the one that digs): room for as many goals as before, or a slow one is begun anew for ever.
                 if (searches.size() >= 16) searches.values().removeIf(old -> stale(old, now) || old.state() == CompanionSearch.State.RUNNING && now - old.born > 20);
                 search = known(key, now);
-                if (search == null) search = begin(key, now, limit);
+                if (search == null) search = same(key, now, limit);
+                if (search == null && (search = begin(key, now, limit)) != null) search.changes = changes;
                 if (search == null) return null;
                 searches.put(key, search);
             }
             int share = whole ? Integer.MAX_VALUE : (int)Math.max(0, cap - tickCells);
             long before = search.expanded();
             search.advance(share, now);
+            saw(search, now);
             cells = search.expanded() - before;
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
@@ -518,7 +537,24 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
         if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
-        return whole.answer(key.targets, key.accuracy, now);
+        CompanionSearch quick = whole.answer(key.targets, key.accuracy, now);
+        if (quick != null) quick.changes = whole.changes;
+        return quick;
+    }
+
+    /**
+     * A search to the same cells that has just ended with none, from this cell: of a smaller range, and no cell was left out for it; or content to
+     * come less near. This one would go over the same cells of the same budget again (a goal out of reach on open ground cost each of them twice).
+     * Not so once a block has changed near him since that one was begun: a wall opened behind it is seen by the search begun now.
+     */
+    private CompanionSearch same(Key key, long now, int limit) {
+        for (var entry : searches.entrySet()) {
+            Key other = entry.getKey(); CompanionSearch search = entry.getValue();
+            if (search.state() == CompanionSearch.State.EXHAUSTED && !search.limited() && !search.far() && search.budget == limit && search.changes == changes && now - search.ended <= KEEP
+                    && other.range <= key.range && other.accuracy >= key.accuracy && other.plugs == key.plugs && other.dig == key.dig
+                    && other.targets.equals(key.targets) && search.originBlock.equals(mob.blockPosition())) return search;
+        }
+        return null;
     }
 
     /** Validate the reverse transitions of an already visible path using the same movement rules as the outward search. */
