@@ -368,9 +368,47 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, Set.of()); }
+    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) { return beginObtain(action, true); }
 
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, Set<String> barren) {
+    @Override public boolean wholeBagObtains() { return goal; }
+
+    @Override public CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion == null) return newOnly;
+            // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
+            boolean keep = resumed && companion.hasObtainBaseline(action.item());
+            boolean mode = resumed ? keep : newOnly;
+            companion.beginObtain(action.item(), mode, keep);
+            return mode;
+        });
+    }
+
+    @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion != null) companion.beginObtain(action.item(), newOnly);
+            return null;
+        });
+    }
+
+    @Override public void endObtain(String item) {
+        onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            if (companion != null) companion.endObtain(item);
+            return null;
+        });
+    }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, java.util.Set<String> barren) { return expand(action, false, false, barren); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action, newOnly, newOnly, java.util.Set.of()); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) { return expand(action, newOnly, ownBuilds, java.util.Set.of()); }
+
+    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds, java.util.Set<String> barren) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
@@ -382,6 +420,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).
             boolean leafOrder = family || dev.aicompanion.entity.CompanionLeaves.isLeaf(action.item());
+            boolean newOnlyOrder = newOnly && !leafOrder && !"minecraft:obsidian".equals(action.item());
             String item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.inBag(companion, action.count()) : action.item();
             boolean byTheBag = item != null;
             if (item == null) item = leafOrder ? dev.aicompanion.entity.CompanionLeaves.leafTarget(companion, level, action.item(), Math.max(1, action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion)))
@@ -405,7 +444,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 need = action.count() - dev.aicompanion.entity.CompanionLeaves.carried(companion) + companion.carriedCount(item);
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
-            var plan = companion.obtainPlan(item, need, barren);
+            var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
             if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and

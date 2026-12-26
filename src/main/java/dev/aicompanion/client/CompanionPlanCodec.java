@@ -350,8 +350,9 @@ public final class CompanionPlanCodec {
                     int budget = MAX_STEPS - result.size() - (steps.size() - 1 - index);
                     int chunks = Math.min(budget, (count + 63) / 64);
                     if (chunks < 1) throw invalid();
-                    for (int part = 1; part < chunks; part++) result.add(new PlannedAction(type, 0, 64 * part, item, slot, location));
-                    result.add(new PlannedAction(type, 0, count, item, slot, location));
+                    for (int part = 1; part < chunks; part++)
+                        result.add(new PlannedAction(type, 0, 64 * part, item, slot, location, false, part > 1));
+                    result.add(new PlannedAction(type, 0, count, item, slot, location, false, chunks > 1));
                     if (result.size() > MAX_STEPS) throw invalid();
                     continue;
                 }

@@ -79,7 +79,7 @@ public final class CompanionHappeningEvents {
         else if (event.getEntity() instanceof CompanionEntity companion) companionDied(companion, event.getSource());
         else {
             rescue(event);
-            CompanionAgenda.foeFell(event.getEntity(), event.getSource().getEntity());
+            CompanionAgendaFoes.fell(event.getEntity(), event.getSource().getEntity());
         }
     }
 
