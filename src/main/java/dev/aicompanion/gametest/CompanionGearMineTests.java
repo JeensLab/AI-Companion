@@ -88,7 +88,7 @@ public final class CompanionGearMineTests {
         h.onEachTick(() -> {
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
             var goal = goal(h, r);
-            mined[0] |= goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
+            mined[0] |= c.mineSite().opened() > 0; // the fall back counts the mine steps anew
             if (!goal.fallback()) return;
             h.assertTrue(mined[0], "Fell back to iron without going to the mine | " + report(h, r));
             if (state(h, r) != CompanionAgenda.State.COMPLETED) return;
