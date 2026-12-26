@@ -49,7 +49,8 @@ public final class CompanionMilestones {
      */
     static final int TORCHES_STOCK = 64;
     private static final int TORCHES_MIN = 32, TORCHES_NIGHT = 8, TORCHES_WOODLESS = 16, STONE_PICKAXES_MIN = 2, STONE_PICKAXES_STOCK = 6, FOOD_MIN = 4, IRON_SWORD_INGOTS = 2;
-    private static final int SEALS_MIN = 16, SEALS_STOCK = 32, STICKS_MIN = 8, STICKS_STOCK = 32, STICKS_PER_PICKAXE = 2;
+    static final int SEALS_MIN = 16;
+    private static final int SEALS_STOCK = 32, STICKS_MIN = 8, STICKS_STOCK = 32, STICKS_PER_PICKAXE = 2;
     /** Ingots beyond the sword's that buy a second iron pickaxe, so that a broken first one does not send him to smelt iron. */
     private static final int SPARE_PICKAXE_INGOTS = 3;
     /** A shield is made of what the bag holds already: six boards and an ingot, with the boards a missing bench and sticks would take kept apart. */
@@ -146,13 +147,16 @@ public final class CompanionMilestones {
                 case STOCK -> least.accept(item, count);
                 case EXPEDITION -> { least.accept(item, count); least.accept(Items.TORCH, TORCHES_MIN); least.accept(Items.STICK, STICKS_MIN); }
                 case BOW -> {
+                    least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
                     least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
                 }
-                case PORTAL -> least.accept(Items.OBSIDIAN, 10);
+                case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
                     for (Item part : List.of(Items.ENDER_EYE, Items.ENDER_PEARL, Items.BLAZE_POWDER)) least.accept(part, count);
                     least.accept(Items.BLAZE_ROD, count / 2);
+                    // Every eye he has: the throws on the way to the stronghold break some.
+                    least.accept(Items.ENDER_EYE, Integer.MAX_VALUE);
                 }
                 case MATERIALS, FOOD, TRIP, PREY, DRAGON -> { }
             }

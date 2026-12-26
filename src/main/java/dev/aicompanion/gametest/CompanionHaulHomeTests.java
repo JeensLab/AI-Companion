@@ -374,6 +374,45 @@ public final class CompanionHaulHomeTests {
                 .thenSucceed();
     }
 
+    /** A goal put aside by «найди алмазы» holds its things too, every eye of them; both goals are named, whatever step comes after the store. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aGoalPutAsideHoldsItsThings(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container own = chest(h, STAND + 6, Z);
+        eyesAndJunk(c);
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 15));
+        c.setItem(4, new ItemStack(Items.TORCH, 64));
+        for (String playbook : new String[] {"defeat_ender_dragon", "find_diamonds"}) {
+            var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, playbook, playbook.equals("find_diamonds") ? 3 : 0);
+            h.assertTrue(goal.success(), goal.message());
+        }
+        store(h, c, "resources");
+        h.succeedWhen(() -> {
+            String told = c.getLastTaskResult();
+            h.assertTrue(!c.isWorking() && count(own, Items.OAK_SAPLING) == 3, "Not stored: " + told);
+            h.assertTrue(count(own, Items.ENDER_EYE) == 0 && count(own, Items.ARROW) == 0 && count(own, Items.BUCKET) == 0 && count(own, Items.TORCH) == 32,
+                    "Kept: " + c.getStoredItemsSummary() + " / " + told);
+            h.assertTrue(told.contains("Нужное для цели «добыча алмазов: 3» и «победа над драконом Края»"), told);
+            var asked = List.of(new PlannedAction("store_items", 0, 1, "resources"), new PlannedAction("come", 0, 1, ""));
+            String said = dev.aicompanion.client.CompanionDialogue.summarize(asked, "Лишних вещей для сундука сейчас нет. Нужное для цели «победа над драконом Края» оставил себе.\nПришёл к тебе.");
+            h.assertTrue(said.startsWith("Лишних вещей") && said.contains("Нужное для цели"), said);
+        });
+    }
+
+    /** The diamonds' goal keeps the plugs its mine starts with, whatever stone they are; five stacks of arrows are not its things. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aMineGoalKeepsItsPlugsAndNoArrows(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container own = chest(h, STAND + 6, Z);
+        c.setItem(0, new ItemStack(Items.COBBLED_DEEPSLATE, 40));
+        c.setItem(1, new ItemStack(Items.ARROW, 64));
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(owner(h, c), c, "find_diamonds", 3);
+        h.assertTrue(goal.success(), goal.message());
+        store(h, c, "resources");
+        h.succeedWhen(() -> h.assertTrue(!c.isWorking() && count(own, Items.ARROW) == 64 && count(own, Items.COBBLED_DEEPSLATE) == 24,
+                "Kept: " + c.getStoredItemsSummary() + " / " + c.getLastTaskResult()));
+    }
+
     private static void eyesAndJunk(CompanionEntity c) {
         ItemStack[] bag = {new ItemStack(Items.ENDER_EYE, 12), new ItemStack(Items.ARROW, 10), new ItemStack(Items.BUCKET), new ItemStack(Items.OAK_SAPLING, 3)};
         for (int slot = 0; slot < bag.length; slot++) c.setItem(slot, bag[slot]);

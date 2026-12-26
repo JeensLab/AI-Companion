@@ -44,20 +44,46 @@ final class CompanionHaulHome {
         return note;
     }
 
-    /** The goal's part alone, for any store of what is left over (ticket 281): the arrows and buckets of the road stay too. */
+    /** The goals' part alone, for any store of what is left over (ticket 281): of the goal under way and of the one put aside. */
     static String keepForGoal(CompanionEntity c, int[] keeps) {
-        var goal = c.getServer() == null || c.getOwnerId() == null ? null : CompanionAgenda.goal(c.getServer(), c.getOwnerId());
-        boolean held = false;
-        if (goal != null && goal.state.outstanding()) {
-            Map<Item, Integer> wanted = new HashMap<>();
-            CompanionFacts facts = CompanionFacts.of(c);
-            for (var milestone : goal.book().milestones()) milestone.counts(facts, goal.fallback, wanted);
-            for (var want : wanted.entrySet()) held |= raise(c, keeps, stack -> stack.is(want.getKey()), want.getValue());
+        if (c.getServer() == null || c.getOwnerId() == null) return "";
+        var data = CompanionAgendaData.get(c.getServer());
+        String active = c.work.chests.wants.hold(c, keeps, data.active(c.getOwnerId())), aside = c.work.chests.wantsAside.hold(c, keeps, data.deferred(c.getOwnerId()));
+        return active.isEmpty() && aside.isEmpty() ? "" : " Нужное для цели " + active + (active.isEmpty() || aside.isEmpty() ? "" : " и ") + aside + " оставил себе.";
+    }
+
+    /** What a goal counts, taken anew once a second: a store asks every tick, and the facts look over the bag, the mine and the column above him. */
+    static final class GoalWants {
+        private CompanionAgendaData.Goal of;
+        private long at;
+        private String title;
+        private boolean expedition;
+        private final Map<Item, Integer> items = new HashMap<>();
+
+        /** Raises {@code keeps} for the goal; its title in quotes when that held back more than stayed anyway, else empty. */
+        private String hold(CompanionEntity c, int[] keeps, CompanionAgendaData.Goal goal) {
+            if (goal == null || !goal.state.outstanding()) return "";
+            long now = c.level().getGameTime();
+            if (of != goal || now < at || now >= at + 20) count(c, goal, now);
+            boolean held = false;
+            for (var want : items.entrySet()) held |= raise(c, keeps, stack -> stack.is(want.getKey()), want.getValue());
             // No milestone counts a bed, yet the nights of a long road are slept in it.
             held |= raise(c, keeps, stack -> stack.is(ItemTags.BEDS), 1);
-            held |= raise(c, keeps, CompanionHaulHome::gear, Integer.MAX_VALUE);
+            // Nor the plugs of a mine: any stone of theirs does, short of them the expedition digs for more.
+            if (expedition) held |= raise(c, keeps, CompanionSeal::seals, CompanionMilestones.SEALS_MIN);
+            return held ? "«" + title + "»" : "";
         }
-        return held ? " Нужное для цели «" + goal.book().title() + "» оставил себе." : "";
+
+        private void count(CompanionEntity c, CompanionAgendaData.Goal goal, long now) {
+            of = goal; at = now; expedition = false; items.clear();
+            CompanionFacts facts = CompanionFacts.of(c);
+            var book = goal.book();
+            title = book.title();
+            for (var milestone : book.milestones()) {
+                milestone.counts(facts, goal.fallback, items);
+                expedition |= milestone.kind() == CompanionMilestones.Kind.EXPEDITION;
+            }
+        }
     }
 
     private static void keepForPlayer(CompanionEntity c, int[] keeps) {
