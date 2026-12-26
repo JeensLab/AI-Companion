@@ -16,7 +16,7 @@ import java.util.Set;
  * the goal stood): towards where he has not looked yet, as far as {@link #LIMIT} from where he began, by day and under the sky, and back
  * again. What he sees on the way is judged by the ordinary rules of the hunt.
  */
-final class CompanionHuntRange {
+public final class CompanionHuntRange {
     /** How far from where the hunt began he walks for game; he sees 32 to 64 blocks past that. */
     static final int LIMIT = 128;
     /** A way is worth taking if a route of this long gets at least this far; two walks: one out, one the other way. */
@@ -33,13 +33,23 @@ final class CompanionHuntRange {
     private final List<BlockPos> looked = new ArrayList<>();
     private BlockPos spentAt;
     private long spentUntil;
+    /** «За едой уходит дальше». */
+    private boolean on = true;
 
     CompanionHuntRange(CompanionHunting hunting) { this.hunting = hunting; this.w = hunting.w; }
+
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.hunting.range().on = on; }
+
+    /** Only a long goal's hunt for food, and only while he would not freeze out there with «Работа вдали» off. */
+    private boolean applies(ServerLevel level) {
+        return on && w.gameForFood && !w.owner.autonomy().running() && level.dimension() == Level.OVERWORLD
+                && CompanionAgenda.running(w.owner.getOwnerId()) && CompanionErrand.holdsChunks(w.owner, level);
+    }
 
     /** A hunt cut short by a fight and begun again keeps its start and its walks: the limit is not measured anew from where it was cut. */
     private void sync(ServerLevel level) {
         // An order of the player, a deed of his own and another world are no part of the goal's walk: nothing is kept for them.
-        if (!w.gameForFood || w.owner.autonomy().running() || level.dimension() != Level.OVERWORLD || !CompanionAgenda.running(w.owner.getOwnerId())) {
+        if (!applies(level)) {
             origin = target = null; back = lost = false; walks = 0;
             return;
         }
@@ -48,7 +58,8 @@ final class CompanionHuntRange {
         long now = level.getGameTime();
         if (task != w.taskId) {
             task = w.taskId; target = null; back = lost = false;
-            if (origin != null && now - seen > SAME_HUNT_TICKS) { origin = null; walks = 0; }
+            if (now - seen > SAME_HUNT_TICKS) origin = null;
+            if (origin == null) walks = 0;
         }
         seen = now;
     }
@@ -63,7 +74,9 @@ final class CompanionHuntRange {
                 return false;
             }
             if (!level.isNight() && step(target)) return true;
-            looked.add(target); target = null; w.owner.travel().reset();
+            // A walk the night cut short is still to be taken.
+            if (!level.isNight()) looked.add(target);
+            target = null; w.owner.travel().reset();
             return false;
         }
         if (w.gameKills >= w.gameWanted) {
@@ -77,12 +90,16 @@ final class CompanionHuntRange {
     /** Nothing to hunt where he stands: true when he goes on (or home) instead of ending the order. */
     boolean farther(ServerLevel level) {
         sync(level);
-        if (!w.gameForFood || w.owner.autonomy().running() || level.dimension() != Level.OVERWORLD || !CompanionAgenda.running(w.owner.getOwnerId())) return false;
+        if (!applies(level)) return false;
+        // A night is no search: by day the ways are asked anew.
+        if (level.isNight()) { walks = 0; spentUntil = 0; }
         if (origin == null) {
             if (spentAt != null && level.getGameTime() < spentUntil && flat(spentAt, w.owner.blockPosition()) < LIMIT) return false;
-            origin = w.owner.blockPosition(); walks = 0;
+            // What was looked at is forgotten with the hunt that gave it up.
+            if (spentUntil != 0 && level.getGameTime() >= spentUntil) looked.clear();
+            origin = w.owner.blockPosition(); walks = 0; lost = false;
         }
-        if (!level.isNight() && CompanionExpeditionRecord.underSky(level, w.owner.blockPosition().above())) {
+        if (!level.isNight() && nearTheSky(level)) {
             while (walks < WALKS) {
                 BlockPos to = choose(level);
                 if (to == BUSY) return true;
@@ -93,7 +110,16 @@ final class CompanionHuntRange {
             }
         }
         if (walks > 0) { spentAt = origin; spentUntil = level.getGameTime() + SPENT_TICKS; }
-        return goHome();
+        boolean going = goHome();
+        // The hunt is over: the next one starts where he then stands, not where this one did.
+        if (!going) origin = null;
+        return going;
+    }
+
+    /** Under the sky, or under a roof or a shallow overhang: the route out is judged by the search. Not from down a cave. */
+    private boolean nearTheSky(ServerLevel level) {
+        BlockPos head = w.owner.blockPosition().above();
+        return CompanionExpeditionRecord.underSky(level, head) || level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, head.getX(), head.getZ()) - head.getY() <= 6;
     }
 
     /** The tail of the report of a hunt that found nothing: whether he went to look farther. */

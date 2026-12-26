@@ -27,23 +27,26 @@ final class CompanionAgendaFood {
     static final String HOME_FOOD = "food:home";
     private static final int RETRY_TICKS = 20 * 60 * 5, NIGHT_WAIT_TICKS = 20 * 60;
     /** What the hunt reports when no game is in range (CompanionHunting.finishHunt). */
-    private static final String NO_GAME = "больше не нашёл", NIGHT = "Рядом дичи нет, а ночью далеко не пойду: подожду утра.";
+    private static final String NO_GAME = "больше не нашёл", NIGHT = "Рядом дичи нет, а ночью далеко не пойду: подожду утра.",
+            STORM = "Рядом дичи нет, а в грозу далеко не пойду: пережду.";
 
     private CompanionAgendaFood() { }
 
     /**
      * The food stage's hunt went as far as it goes and found nothing: asking again a second later changes nothing, so the goal says it once and
-     * stops. At night he has not looked farther yet: the goal waits for the day instead.
+     * stops. At night (or in a thunderstorm) he has not looked farther, whatever he saw near: the goal waits for the day instead.
      */
     static boolean noGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, List<Integer> before,
                           CompanionPlanRunner.Outcome outcome, Throwable error) {
-        if (milestone.kind() != Kind.FOOD || error != null || outcome == null || outcome.report().contains(CompanionGame.PENNED)
-                || !outcome.report().contains(CompanionWork.NOTHING_HUNTED) || !outcome.report().contains(NO_GAME)) return false;
+        if (milestone.kind() != Kind.FOOD || error != null || outcome == null || !outcome.report().contains(CompanionWork.NOTHING_HUNTED)) return false;
+        boolean night = c.level().isNight();
+        if (!night && (outcome.report().contains(CompanionGame.PENNED) || !outcome.report().contains(NO_GAME))) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         if (!milestone.progress(facts, goal.fallback, goal.book().milestones()).equals(before)) return false;
-        if (c.level().isNight()) {
-            if (!NIGHT.equals(goal.reason)) c.autonomySay(NIGHT);
-            goal.reason = NIGHT;
+        if (night) {
+            String wait = c.level().isThundering() ? STORM : NIGHT;
+            if (!wait.equals(goal.reason)) c.autonomySay(wait);
+            goal.reason = wait;
             goal.waitUntil = c.level().getGameTime() + NIGHT_WAIT_TICKS;
             data.setDirty();
             return true;
