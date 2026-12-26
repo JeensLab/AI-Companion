@@ -2,7 +2,6 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionAgendaView;
-import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionGoals;
 import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.client.gui.GuiGraphics;
@@ -112,9 +111,10 @@ public final class CompanionTasksScreen extends Screen {
             }
             int color = queued || waiting ? 0xE6C77C : running ? 0x75D9CB : task.status() == CompanionTaskQueue.Status.COMPLETED ? 0x91C998 : 0xB6A8A8;
             var first = task.steps().getFirst();
-            var site = "build_house".equals(first.type()) ? CompanionBuildPlacement.Site.parse(first.item()) : null;
+            var site = task.site();
             String title = site == null ? CompanionDialogue.describe(first) : site.name() + " · " + site.corner().toShortString();
             if (site != null) details.add("Место: " + site.corner().toShortString() + " · поворот " + site.rotation() * 90 + "°");
+            if (site != null && task.open()) details.add("Отменить — убрать призрак и табличку. Поставленные блоки останутся.");
             if (CompanionFoundationOrder.ACTION.equals(first.type())) {
                 var foundation = CompanionFoundationOrder.read(first.item(), first.slot(), first.location());
                 if (foundation != null) {
@@ -162,7 +162,7 @@ public final class CompanionTasksScreen extends Screen {
             } else details.add(markGlyph(line.mark()) + " " + line.label());
         }
         details.add("");
-        details.add("✔ сделано  ▶ сейчас  · дальше  ✖ не умею  ! помеха");
+        details.add("✔ сделано  ▶ сейчас  · дальше  + вместе с тобой  ! помеха");
         if (!goal.deferredTitle().isEmpty()) { details.add(""); details.add("Отложена цель «" + goal.deferredTitle() + "»."); }
         int color = goal.state() == CompanionAgenda.State.BLOCKED ? 0xE0907A
                 : goal.deferredOnly() || goal.state() != CompanionAgenda.State.ACTIVE ? 0xE6C77C : 0x86BDE8;
@@ -171,13 +171,13 @@ public final class CompanionTasksScreen extends Screen {
                 goal.canDefer() ? () -> control("defer_goal") : null);
     }
     private static String markGlyph(CompanionAgendaView.Mark mark) {
-        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case CANNOT -> "✖"; case OBSTACLE -> "!"; };
+        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case TOGETHER -> "+"; case OBSTACLE -> "!"; };
     }
     private static String agendaState(CompanionAgendaView.View goal) {
         if (goal.deferredOnly()) return "Отложена";
         return switch (goal.state()) {
             case ACTIVE -> "Выполняется"; case INTERRUPTED -> "Отвлёкся на просьбу"; case HELD -> "На паузе";
-            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь";
+            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь"; case TOGETHER -> "Ждёт тебя";
             case COMPLETED -> "Выполнена"; case CANCELLED -> "Отменена";
         };
     }
@@ -206,14 +206,14 @@ public final class CompanionTasksScreen extends Screen {
         CompanionNavigation.tabs(this, "Задачи", left, 31, panelWidth, this::addRenderableWidget);
         Button stop = addRenderableWidget(Button.builder(Component.literal("Прервать дело"), b -> {
             var active = CompanionActionExecutor.tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.RUNNING).findFirst();
-            if (active.isPresent()) CompanionActionExecutor.cancelTask(active.get().id());
+            if (active.isPresent()) CompanionActionExecutor.interruptTask(active.get());
             else if (snapshot != null && snapshot.work() > 0) control("cancel_work");
             else CompanionActionExecutor.tasks().stream().filter(t -> t.status() == CompanionTaskQueue.Status.WAITING).findFirst()
-                    .ifPresent(t -> CompanionActionExecutor.cancelTask(t.id()));
+                    .ifPresent(CompanionActionExecutor::interruptTask);
             rebuild();
         }).bounds(left + panelWidth - 113, 65, 105, 20).build());
         stop.active = snapshot != null && snapshot.work() > 0 || CompanionActionExecutor.tasks().stream().anyMatch(t -> t.status() == CompanionTaskQueue.Status.RUNNING || t.status() == CompanionTaskQueue.Status.WAITING);
-        stop.setTooltip(Tooltip.create(Component.literal("Прерывает текущее поручение и его оставшиеся шаги. Остальная очередь сохраняется.")));
+        stop.setTooltip(Tooltip.create(Component.literal("Прерывает текущее поручение и его оставшиеся шаги. Стройка встаёт на паузу. Остальная очередь сохраняется.")));
         for (int i = listOffset; i < Math.min(rows.size(), listOffset + capacity()); i++) {
             Row row = rows.get(i); int y = listTop + (i - listOffset) * 36;
             String name = font.plainSubstrByWidth(row.title(), split - left - 22);

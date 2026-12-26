@@ -58,17 +58,25 @@ final class CompanionHouseRoom {
         return below != null && pos.getY() > below;
     }
 
+    /**
+     * The lowest layer with a cell somebody stands in: the plank house goes no higher (the overhang of its roof would hide the cap left for
+     * later, and walls and a door would shut in whoever is on its floor).
+     */
+    int heldStage(List<CompanionHouse.Step> steps) { return occupied.stream().mapToInt(index -> steps.get(index).stage()).min().orElse(Integer.MAX_VALUE); }
+
     /** One more tick of waiting: true while within the limit, counted over all the waiting since the last block. */
     boolean tickWait() { return ++waited <= WAIT_TICKS; }
     /** He is waiting for a cell now: the work does not count it as standing idle. */
     boolean waiting(ServerLevel level) { return level.getGameTime() - waitTick <= 1; }
 
+    /** The cell and who stands in it, for the player. */
+    static String where(BlockPos pos, Entity who) { return pos.toShortString() + (who == null ? "" : ": там стоит «" + who.getName().getString() + "»"); }
+
     /** Only blocks in cells somebody stands in are left: he says so and waits, five minutes at most, then stops with the building saved. */
     CompanionHouse.Result wait(ServerLevel level, List<CompanionHouse.Step> steps) {
         waitTick = level.getGameTime();
         CompanionHouse.Step step = steps.get(occupied.iterator().next());
-        Entity who = occupant(level, step);
-        String where = step.pos().toShortString() + (who == null ? "" : ": там стоит «" + who.getName().getString() + "»");
+        String where = where(step.pos(), occupant(level, step));
         if (tickWait()) { owner.workStatus("Жду, пока освободится место для блока на " + where + "."); return CompanionHouse.Result.working(); }
         waited = 0;
         return CompanionHouse.Result.failed("Жду уже " + WAIT_TICKS / 1200 + " минут, блок на " + where + ". Стройку сохранил; скажи «дострой», когда место освободится.");

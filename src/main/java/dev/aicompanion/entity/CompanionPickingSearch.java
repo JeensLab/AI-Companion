@@ -52,14 +52,16 @@ final class CompanionPickingSearch {
     }
 
     static boolean near(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, boolean own) {
-        List<CompanionPickable.Source> here = CompanionPicking.allowed(level, sources);
-        if (here.isEmpty()) return false;
-        Predicate<BlockPos> site = own ? keptUnlessOwn(c, level, here.getFirst().block().asItem()) : kept(c, level);
-        if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
-        if (own && CompanionObsidian.nearest(c, level, depth(c), state -> gives(here, state) > 0,
-                pos -> c.errand.within(pos) && takes(level, pos, site)) != null) return true;
-        // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
-        return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
+        return CompanionMiningNavigation.oneLook(c, () -> {
+            List<CompanionPickable.Source> here = CompanionPicking.allowed(level, sources);
+            if (here.isEmpty()) return false;
+            Predicate<BlockPos> site = own ? keptUnlessOwn(c, level, here.getFirst().block().asItem()) : kept(c, level);
+            if (find(c, level, here, site, Set.of(), new HashSet<>(), false, false, false) != null) return true;
+            if (own && CompanionObsidian.nearest(c, level, depth(c), state -> gives(here, state) > 0,
+                    pos -> c.errand.within(pos) && takes(level, pos, site)) != null) return true;
+            // A crown above every stand cell is still his when the soil for the column can be dug about him (the owner, 18.11).
+            return find(c, level, here, site, Set.of(), new HashSet<>(), true, false, false) != null && soilAbout(c, level);
+        });
     }
 
     /**
@@ -70,7 +72,9 @@ final class CompanionPickingSearch {
      */
     static Set<Block> ownBlocks(ServerLevel level, Item item) {
         Set<Block> blocks = new HashSet<>();
-        for (CompanionPickable.Source source : CompanionPickable.identity(level, item)) blocks.add(source.block());
+        // Stone dug by name (a player's path of granite) stays his: its own record keeps it, never the target exemption.
+        for (CompanionPickable.Source source : CompanionPickable.identity(level, item))
+            if (!CompanionPickable.stone(source.block())) blocks.add(source.block());
         for (CompanionPickable.Source source : CompanionPickable.storage(level, item)) blocks.add(source.block());
         return blocks;
     }
@@ -252,7 +256,8 @@ final class CompanionPickingSearch {
 
     static BlockPos find(CompanionEntity c, ServerLevel level, List<CompanionPickable.Source> sources, Predicate<BlockPos> site,
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
-        return CompanionObsidian.nearest(c, level, depth(c), state -> gives(sources, state) > 0, pos -> {
+        int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
+        return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
             if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;

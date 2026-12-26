@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.entity.CompanionMilestones.Kind;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import dev.aicompanion.entity.CompanionMilestones.Piece;
 import dev.aicompanion.entity.CompanionMilestones.Tier;
@@ -7,10 +8,12 @@ import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
- * The closed catalog of long goals: the order of milestones a player learns from guides. Milestones without Oleg's skills
- * are listed too, so he says honestly how far he gets now; each new skill turns one of them on without touching the engine.
+ * The closed catalog of long goals: the order of milestones a player learns from guides. Those Oleg does not make alone
+ * are listed too, so he says honestly where the two of them go together.
  */
 public final class CompanionPlaybooks {
     public static final List<String> IDS = List.of("gear_up", "prepare_nether", "defeat_ender_dragon", "find_diamonds");
@@ -18,18 +21,34 @@ public final class CompanionPlaybooks {
     public static final int DIAMONDS_DEFAULT = 3, DIAMONDS_MAX = 16;
 
     public record Playbook(String id, int tier, String title, List<Milestone> milestones) {
-        /** What he says when he takes the goal: what he will do and, past the first milestone he cannot do, what he cannot. */
-        public String summary(CompanionFacts facts, boolean fallback) {
-            List<String> todo = new ArrayList<>(), cannot = new ArrayList<>();
-            for (Milestone milestone : milestones) {
-                if (milestone.satisfied(facts, fallback, milestones)) continue;
-                if (!cannot.isEmpty() || !milestone.supported()) cannot.add(milestone.label(fallback));
-                else todo.add(milestone.label(fallback));
-            }
-            if (todo.isEmpty() && cannot.isEmpty()) return "Для цели «" + title + "» всё уже есть.";
-            String can = todo.isEmpty() ? "Для цели «" + title + "» всё, что умею, уже сделано."
+        /** What he says when he takes the goal: what he will do alone and what he does only with the player. */
+        String summary(CompanionFacts facts, boolean fallback, Predicate<Milestone> skip) {
+            List<String> todo = new ArrayList<>(), together = new ArrayList<>();
+            for (Milestone milestone : milestones)
+                if (!milestone.satisfied(facts, fallback, milestones) && !skip.test(milestone)) (milestone.supported() ? todo : together).add(milestone.label(fallback));
+            if (todo.isEmpty() && together.isEmpty()) return "Для цели «" + title + "» всё уже есть.";
+            String can = todo.isEmpty() ? facts.home() ? "Для цели «" + title + "» всё, что делаю сам, уже сделано." : "Берусь: " + title + "."
                     : "Дело долгое: " + title + ". Сделаю: " + String.join(", ", todo) + ".";
-            return can + (cannot.isEmpty() ? "" : " Дальше пока не умею: " + String.join(", ", cannot) + ".") + (todo.isEmpty() ? "" : " Начинаю.");
+            return can + (together.isEmpty() ? "" : " Дальше — вместе с тобой: " + String.join(", ", together) + ".") + (todo.isEmpty() ? "" : " Начинаю.");
+        }
+
+        /**
+         * The same goal with the milestones made together that its record keeps. The eyes once made, or the End itself, cover the ones before
+         * them: eyes thrown for the way or set in the frames send nobody back to the Nether.
+         */
+        Playbook reached(Set<String> keys) {
+            if (keys.isEmpty()) return this;
+            List<Milestone> met = new ArrayList<>(milestones);
+            boolean covered = false;
+            for (int i = met.size() - 1; i >= 0; i--) {
+                Milestone milestone = met.get(i);
+                // With the eyes made nobody is sent to build a way to the Nether either.
+                if (milestone.supported() ? !(covered && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
+                        : !covered && !keys.contains(milestone.key())) continue;
+                met.set(i, milestone.met());
+                covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
+            }
+            return new Playbook(id, tier, title, List.copyOf(met));
         }
 
         public Milestone milestone(String key) {
@@ -43,7 +62,10 @@ public final class CompanionPlaybooks {
      * The goal by its catalog id; {@code tier} 2 asks gear_up for diamond, anything else for iron, and for find_diamonds it is the count
      * (a count out of range comes back as the nearest one in range, so a saved record with another count is not loaded). Null for an unknown id.
      */
-    public static Playbook of(String id, int tier) {
+    public static Playbook of(String id, int tier) { return of(id, tier, 0); }
+
+    /** The same goal with {@code given} of its diamonds already the player's: the mine is asked for the rest only. */
+    static Playbook of(String id, int tier, int given) {
         return switch (id == null ? "" : id) {
             case "gear_up" -> tier >= 2 ? new Playbook("gear_up", 2, "алмазное снаряжение", gear(Tier.DIAMOND))
                     : new Playbook("gear_up", 1, "железное снаряжение", gear(Tier.IRON));
@@ -51,7 +73,7 @@ public final class CompanionPlaybooks {
             case "defeat_ender_dragon" -> new Playbook("defeat_ender_dragon", 0, "победа над драконом Края", dragon());
             case "find_diamonds" -> {
                 int count = tier < 1 ? DIAMONDS_DEFAULT : Math.min(tier, DIAMONDS_MAX);
-                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(count));
+                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(Math.max(1, count - given)));
             }
             default -> null;
         };
@@ -85,15 +107,16 @@ public final class CompanionPlaybooks {
         list.add(CompanionMilestones.stock(Items.WATER_BUCKET, 1, "ведро воды", true));
         // A portal's frame without its corners; set lava, mined with the diamond pickaxe (CompanionObsidian).
         list.add(CompanionMilestones.stock(Items.OBSIDIAN, 10, "10 обсидиана", true));
+        list.add(CompanionMilestones.bow());
         list.add(CompanionMilestones.portal("портал в Незер"));
-        list.add(CompanionMilestones.skill("nether", "поход в Незер"));
-        list.add(CompanionMilestones.skill("fortress", "найти крепость Незера"));
-        list.add(CompanionMilestones.skill("blaze_rods", "7 огненных стержней"));
-        list.add(CompanionMilestones.skill("ender_pearls", "12 жемчужин Края"));
-        list.add(CompanionMilestones.skill("bow", "лук и 64 стрелы"));
-        list.add(CompanionMilestones.skill("ender_eyes", "12 очей Края"));
-        list.add(CompanionMilestones.skill("stronghold", "найти крепость Края и открыть портал"));
-        list.add(CompanionMilestones.skill("end", "поход в Энд"));
+        list.add(CompanionMilestones.trip("nether", Items.BLAZE_ROD, "поход в Незер"));
+        list.add(CompanionMilestones.trip("fortress", Items.BLAZE_ROD, "найти крепость Незера"));
+        // Twelve eyes take six rods: the seventh of the guides is a brewing stand's, and nothing is brewed here.
+        list.add(CompanionMilestones.prey(Items.BLAZE_ROD, "6 огненных стержней"));
+        list.add(CompanionMilestones.prey(Items.ENDER_PEARL, "12 жемчужин Края"));
+        list.add(CompanionMilestones.eyes());
+        list.add(CompanionMilestones.trip("stronghold", null, "найти крепость Края"));
+        list.add(CompanionMilestones.trip("end", null, "открыть портал и войти в Край"));
         list.add(CompanionMilestones.dragon());
         return list;
     }

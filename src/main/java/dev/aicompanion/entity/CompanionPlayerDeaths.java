@@ -14,6 +14,13 @@ import java.util.List;
 
 /** Confirmed player deaths in order, newest first. Separate deaths at the same block keep separate entries. */
 public final class CompanionPlayerDeaths {
+    /** The order «recall_death» (CompanionEvents.executeAction): the shape of the question is checked here, then it is answered. */
+    static CompanionActionResult recallOrder(ServerPlayer player, int count, String item, String slot, String location) {
+        if (count != 1 || !("".equals(item) || "explain".equals(item)) || !"auto".equals(slot) || !"near_player".equals(location))
+            return CompanionActionResult.failed("Не понял вопрос о месте смерти.");
+        return recall(player, "explain".equals(item)).answer();
+    }
+
     private static final String HISTORY = "aicompanion:player_deaths";
     private static final String OLD_PLACES = "aicompanion:death_history";
     private static final String SWITCH = "aicompanion:death_places_enabled";
