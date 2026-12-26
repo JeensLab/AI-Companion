@@ -27,6 +27,10 @@ public final class CompanionTaskQueue {
     public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
         /** Still to be done: running, at its furnace or in line. */
         public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
+        /** The placed house this request builds; null for any other request. */
+        public CompanionBuildPlacement.Site site() {
+            return steps.size() == 1 && "build_house".equals(steps.getFirst().type()) ? CompanionBuildPlacement.Site.parse(steps.getFirst().item()) : null;
+        }
     }
     public record Result(String report, boolean success) { }
     /**

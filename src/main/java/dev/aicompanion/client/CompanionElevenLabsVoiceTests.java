@@ -1,16 +1,26 @@
 package dev.aicompanion.client;
 
 import com.google.gson.JsonParser;
+import com.mojang.logging.LogUtils;
 import dev.aicompanion.AICompanionMod;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.core.config.Property;
 
 import java.io.ByteArrayOutputStream;
 import java.net.http.HttpRequest;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Flow;
@@ -141,6 +151,117 @@ public final class CompanionElevenLabsVoiceTests {
         } finally { stub.stop(0); }
         h.assertTrue(java.util.List.copyOf(sent).equals(java.util.List.of("Bearer my own key", "null")), "Sent to the own server: " + sent);
         h.succeed();
+    }
+
+    /** A server or a proxy that repeats the request in its error showed the key in the chat, and the chat is written into latest.log. */
+    @GameTest(template = "empty")
+    public static void aServerThatRepeatsTheRequestDoesNotShowTheKey(GameTestHelper h) throws Exception {
+        String key = "lan-secret+/0a9f";
+        for (String[] echo : new String[][]{
+                {"401", error("Bad header Authorization: Bearer " + key)},
+                {"400", error("Bad request {\"authorization\":\"" + key + "\"}")},
+                // The key of the proxy itself, and one the server has cut.
+                {"401", error("Incorrect API key provided: sk-secret-secret-secret")},
+                {"401", error("Unknown token: Bearer " + "secretsecretsecret...")},
+                // Not an error by its status: Gson quoted such a body whole.
+                {"200", "\"POST /v1/chat/completions Authorization: Bearer " + key + "\""}}) {
+            String told = told(Integer.parseInt(echo[0]), echo[1], key);
+            h.assertFalse(told.contains("secret"), "The key is in the message: " + told);
+            h.assertTrue(told.startsWith("127.0.0.1:") && (echo[0].equals("200") || told.contains("(" + echo[0] + ")") && told.contains("[скрыто]")),
+                    "The message does not say what the server answered: " + told);
+        }
+        String plain = "Missing bearer or basic authentication in header";
+        h.assertTrue(told(401, error(plain), key).contains(plain), "Words without a key were changed");
+        String pasted = told(401, error("Invalid token: lan-secret"), "Bearer lan-secret");
+        h.assertTrue(pasted.contains("Invalid token: [скрыто]"), "A key pasted with «Bearer» is in the message: " + pasted);
+        String dummy = told(400, error("maximum context exceeded for key x"), "x");
+        h.assertTrue(dummy.contains("maximum context exceeded for key [скрыто]"), "A dummy key ate the letters of the message: " + dummy);
+        h.succeed();
+    }
+
+    /** The same for the microphone, whose services have a fixed address: their clients are asked without the network. */
+    @GameTest(template = "empty")
+    public static void theMicrophoneDoesNotShowTheKeyOfARepeatedRequest(GameTestHelper h) {
+        String key = "secret+/secret==", echo = "Bad header Authorization: Basic " + key;
+        for (String body : new String[]{error(echo), "{\"error\":\"" + echo + "\"}", "{\"message\":\"" + echo + "\"}", "<html>" + echo + "</html>",
+                // Cut in the middle of the key.
+                "-".repeat(230) + key}) {
+            String told = InworldSttClient.readError(body, 401, key);
+            h.assertTrue(told.startsWith("Inworld STT (HTTP 401): ") && !told.contains("secret"), "Inworld: the key is in the message: " + told);
+        }
+        try {
+            OpenRouterSttClient.transcript(error("Bad header Authorization: Bearer sk-or-v1-secret"), "sk-or-v1-secret");
+            h.fail("An error passed for a transcript");
+        } catch (IllegalStateException refused) {
+            h.assertTrue(refused.getMessage().contains("Bad header") && !refused.getMessage().contains("secret"), "OpenRouter: the key is in the message: " + refused.getMessage());
+        }
+        h.succeed();
+    }
+
+    /** NeoForge's config loader writes the value it could not read into latest.log: a key typed into the settings file without quotes. */
+    @GameTest(template = "empty")
+    public static void aKeyWithoutQuotesInTheSettingsFileStaysOutOfTheLog(GameTestHelper h) throws Exception {
+        var lines = new java.util.concurrent.ConcurrentLinkedQueue<String>();
+        var log = ((LoggerContext) LogManager.getContext(LogUtils.class.getClassLoader(), false)).getRootLogger();
+        var ear = new AbstractAppender("aicompanion-key-test", null, null, true, Property.EMPTY_ARRAY) {
+            @Override public void append(LogEvent event) { lines.add(event.getMessage().getFormattedMessage() + " " + event.getThrown()); }
+        };
+        ear.start();
+        log.addAppender(ear);
+        try {
+            // No quotes, only the first one, and a word the loader takes for «true».
+            for (String typed : new String[]{"sk-or-v1-secret", "'sk-or-v1-secret", "token-secret"}) {
+                Path folder = Files.createTempDirectory("aicompanion-settings-");
+                folder.toFile().deleteOnExit();
+                var loader = new ConfigTracker();
+                var settings = settings(loader, folder, "aicompanion-client.toml", typed);
+                settings(loader, folder, "another-client.toml", "another-value");
+                loader.loadConfigs(ModConfig.Type.CLIENT, folder);
+                String restored = settings.get();
+                loader.unloadConfigs(ModConfig.Type.CLIENT);
+                try (var files = Files.list(folder)) { files.forEach(file -> file.toFile().deleteOnExit()); }
+                String leak = lines.stream().filter(line -> line.contains("secret")).findFirst().orElse("");
+                h.assertTrue(leak.isEmpty(), "The key is in the log: " + leak);
+                h.assertTrue(lines.stream().anyMatch(line -> line.contains("aicompanion-client.toml could not be read")), "The log does not say that the settings were lost");
+                h.assertTrue(lines.stream().anyMatch(line -> line.contains("another-client.toml") && line.contains("another-value")), "The line about the settings of another mod is gone");
+                h.assertTrue(restored.isEmpty() && Files.readString(folder.resolve("aicompanion-client-1.toml.bak")).contains(typed), "The loader's own work was changed");
+                lines.clear();
+            }
+        } finally { log.removeAppender(ear); }
+        h.succeed();
+    }
+
+    private static net.neoforged.neoforge.common.ModConfigSpec.ConfigValue<String> settings(ConfigTracker loader, Path folder, String name, String typed) throws Exception {
+        Files.writeString(folder.resolve(name), "apiKey" + " = " + typed + "\n");
+        var spec = new net.neoforged.neoforge.common.ModConfigSpec.Builder();
+        var value = spec.define("apiKey", "");
+        loader.registerConfig(ModConfig.Type.CLIENT, spec.build(), net.neoforged.fml.ModList.get().getModContainerById(AICompanionMod.MOD_ID).orElseThrow(), name);
+        return value;
+    }
+
+    private static String error(String words) {
+        var message = new com.google.gson.JsonObject();
+        message.addProperty("message", words);
+        var body = new com.google.gson.JsonObject();
+        body.add("error", message);
+        return body.toString();
+    }
+
+    /** What the player reads when his own server gives this answer. */
+    private static String told(int status, String body, String key) throws Exception {
+        var stub = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        stub.createContext("/", exchange -> {
+            byte[] reply = body.getBytes(StandardCharsets.UTF_8);
+            exchange.sendResponseHeaders(status, reply.length);
+            exchange.getResponseBody().write(reply);
+            exchange.close();
+        });
+        stub.start();
+        try {
+            var own = java.net.URI.create("http://127.0.0.1:" + stub.getAddress().getPort() + "/v1/chat/completions");
+            return OpenRouterClient.post(own, new com.google.gson.JsonObject(), false, "test", false, key).orTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+                    .handle((answer, failure) -> failure == null ? "" : (failure.getCause() == null ? failure : failure.getCause()).getMessage()).join();
+        } finally { stub.stop(0); }
     }
 
     private static void refused(GameTestHelper h, String service, java.util.function.Supplier<CompletableFuture<?>> call) {

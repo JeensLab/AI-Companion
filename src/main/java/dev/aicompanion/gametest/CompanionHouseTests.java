@@ -52,14 +52,16 @@ public final class CompanionHouseTests {
         long[] firstFinished = {-1};
         helper.onEachTick(() -> {
             if (firstFinished[0] < 0 && !companion.isGatheringTask() && companion.didLastTaskSucceed()) {
-                complete(helper, companion, "oak"); firstFinished[0] = helper.getTick(); start(helper, companion);
+                complete(helper, companion, "oak"); firstFinished[0] = helper.getTick();
+                var again = companion.startWork("build_house", "", 1);
+                helper.assertTrue(!again.success() && again.message().contains(base(companion).offset(2, 1, 0).toShortString()), "Not refused with the place of the first house: " + again.message());
             }
         });
         start(helper, companion);
         helper.succeedWhen(() -> {
             helper.assertTrue(firstFinished[0] >= 0 && helper.getTick() - firstFinished[0] > 10, "Wait for repeated request");
             done(helper, companion);
-            complete(helper, companion, "oak");
+            helper.assertTrue(countBlocks(helper, Blocks.OAK_PLANKS) == 68, "The repeated request changed the house or began another");
             helper.assertTrue(count(companion, Items.OAK_LOG) == 4, "House did not spend exactly 28 real logs");
             helper.assertTrue(count(companion, Items.OAK_PLANKS) == 1 && count(companion, Items.OAK_SLAB) == 5
                     && count(companion, Items.OAK_STAIRS) == 3 && count(companion, Items.OAK_DOOR) == 2, "Recipe yields were lost or duplicated");

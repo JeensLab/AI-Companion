@@ -508,6 +508,31 @@ public final class CompanionBreakBlockTests {
         });
     }
 
+    /** «Сломай этот блок» does not stand in line behind iron or meat that cooks for minutes more. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700)
+    public static void theAimedBlockIsBrokenWhileHisSmeltCooks(GameTestHelper h) {
+        CompanionEntity companion = CompanionMultitaskSupport.setup(h);
+        BlockPos dirt = new BlockPos(13, 1, 11);
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        h.setBlock(dirt, Blocks.DIRT);
+        companion.setItem(0, new ItemStack(Items.BEEF, 4)); companion.setItem(1, new ItemStack(Items.COAL, 2));
+        var link = new dev.aicompanion.client.CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 4, "minecraft:beef")), "gametest-break-aimed-smelt", () -> false);
+        boolean[] asked = {false};
+        h.succeedWhen(() -> {
+            h.assertTrue(CompanionMultitaskSupport.status(link, "smelt_items") == dev.aicompanion.client.CompanionTaskQueue.Status.WAITING,
+                    "The smelt is not at its furnace: " + companion.getLastTaskResult());
+            if (!asked[0]) {
+                link.submit(List.of(new PlannedAction(CompanionBlockOrder.ACTION, 0, 1, "minecraft:dirt", Long.toString(h.absolutePos(dirt).asLong()),
+                        h.getLevel().dimension().location().toString())), "gametest-break-aimed", () -> false);
+                asked[0] = true;
+            }
+            h.assertTrue(h.getBlockState(dirt).isAir(), "The aimed block waits for the furnace: " + CompanionMultitaskSupport.status(link, CompanionBlockOrder.ACTION));
+            link.close();
+        });
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 900)
     public static void theFurnaceNearestToThePlayerIsTheOneBroken(GameTestHelper h) {
         arena(h);

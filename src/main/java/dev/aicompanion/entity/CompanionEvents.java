@@ -43,7 +43,7 @@ public final class CompanionEvents {
     }
 
     public static void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.getEntity() instanceof ServerPlayer player) resolveCanonical(player, true);
+        if (event.getEntity() instanceof ServerPlayer player) { CompanionLost.find(player); resolveCanonical(player, true); }
     }
 
     /** A respawned player is a new object that keeps none of these: without them the next order made a second, empty companion. */
@@ -65,7 +65,7 @@ public final class CompanionEvents {
         ServerPlayer owner = server.getPlayerList().getPlayer(companion.getOwnerId());
         if (owner == null) return;
         var data = owner.getPersistentData();
-        if (!data.hasUUID(CANONICAL_COMPANION)) {
+        if (CompanionLost.found(owner, companion) || !data.hasUUID(CANONICAL_COMPANION)) {
             data.putUUID(CANONICAL_COMPANION, companion.getUUID());
         } else if (!data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) {
             UUID canonicalId = data.getUUID(CANONICAL_COMPANION);
@@ -137,14 +137,14 @@ public final class CompanionEvents {
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
                     } else if (at != null) {
-                        companion.parkWork(); companion.portals.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        companion.parkWork(); companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
                         // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
                         // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
                         // until a rejoin. Tracked anew, he is sent from where he stands now.
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся после гибели, когда рядом с тобой будет где встать."
+                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся, когда рядом с тобой будет где встать."
                             : "Компаньон сейчас выгружен из мира; он не создан повторно."
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
@@ -319,7 +319,7 @@ public final class CompanionEvents {
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
-        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resume();
+        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
         return back != null ? back : companion.goals().resume();
     }
 
@@ -502,16 +502,16 @@ public final class CompanionEvents {
             // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
-            case "go_to_place" -> companion.goToPlace(item);
+            case "go_to_place" -> CompanionSites.goToPlace(companion, item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
-            case CompanionBoatCrossing.ACTION -> companion.startWork(action, item, count, location, slot);
+            case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);
-            case "enter_portal" -> companion.portals.enter((ServerLevel) companion.level());
+            case "enter_portal" -> companion.portals.enter((ServerLevel) companion.level(), player, item);
             case "stop" -> { companion.stopGatheringForPlayer(); yield CompanionActionResult.ok(wasPlaying ? "Ладно, убираю гитару." : "Ладно, остановился."); }
             // By a lit fire near the player, or by his own one set down from the bag: he sits down and plays (CompanionCampfire).
             case "campfire_song" -> companion.campfire().request(player, item);
@@ -536,7 +536,7 @@ public final class CompanionEvents {
             case "give_items", dev.aicompanion.client.CompanionSampleOrder.ACTION -> {
                 // Of a craft by name only what the order brought goes, however many were said: his own named one does not make up for a burnt one.
                 int most = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot) ? companion.forPlayer.ofNamed(item, count) : count;
-                yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, item, most);
+                yield most <= 0 && count > 0 ? CompanionActionResult.failed(dev.aicompanion.client.PlannedAction.noneLeft(CompanionWork.itemName(item))) : companion.startWork(action, CompanionBeds.forBag(companion, item, count), most);
             }
             case "smelt_items" -> companion.startWork("smelt_items", item, count);
             // No batch number: the player's «забери своё железо», his own orphan here of the product named (none: any).

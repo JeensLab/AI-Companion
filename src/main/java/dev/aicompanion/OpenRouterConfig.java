@@ -396,6 +396,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
 
+    /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
+            .comment("«Lead me to the fortress» in the Nether: he knows on which side the nearest one stands by the game's own map of its structures (as /locate) and leads there on foot. Off: he does not look for it.")
+            .translation("config.aicompanion.find_buildings")
+            .define("findBuildings", true);
+
     /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
             .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")

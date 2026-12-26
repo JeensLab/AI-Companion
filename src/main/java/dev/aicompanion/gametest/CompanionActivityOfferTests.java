@@ -62,21 +62,27 @@ public final class CompanionActivityOfferTests {
     @GameTest(template = "empty")
     public static void onlyDirectRepliesConsumeConsentAndItCannotBeReused(GameTestHelper h) {
         var session = new CompanionActivityOfferSession();
-        for (String yes : new String[]{"да", "Да!", "ага", "угу", "Согласна", "Ну давай тогда", "да да", "Конечно, Олег!"}) {
+        for (String yes : new String[]{"да", "Да!", "ага", "угу", "Согласна", "Ну давай тогда", "да да", "Конечно, Олег!",
+                "хочу", "Да, хочу!", "Олег, давай", "олег ну давай", "хорошо", "ок", "Окей, давай", "ладно", "Ну ладно", "Ладно, давай", "Да, конечно", "можно", "да, пожалуйста", "давай, сходи", "сходи",
+                "да, отнеси, пожалуйста", "Конечно, собери", "Хорошо, Олег."}) {
             session.offered(100);
-            h.assertTrue(session.answer(yes, 101) == Answer.AGREED, "Missed consent: " + yes);
+            h.assertTrue(session.answer(CompanionActivityOfferSession.withoutName(yes, "Олег"), 101) == Answer.AGREED, "Missed consent: " + yes);
             h.assertTrue(session.answer(yes, 102) == Answer.UNRELATED, "Consent reused: " + yes);
         }
         for (String no : new String[]{"нет", "не надо", "не сейчас", "потом", "в другой раз", "передумала", "да, но не сейчас"}) {
             session.offered(103);
             h.assertTrue(session.answer(no, 104) == Answer.REFUSED, "Missed decline: " + no);
         }
-        for (String other : new String[]{"да?", "давай рыбачить", "давай домой", "собери морковь", "стоп", "да, а где мы?"}) {
+        for (String other : new String[]{"да?", "давай рыбачить", "давай домой", "собери морковь", "стоп", "да, а где мы?",
+                "Олег", "да, Олег?", "хочу домой", "хорошо, иди сюда", "давай собери морковь", "да, принеси 5 досок", "собери", "принеси", "хочу, но не сейчас", "Олегу давай",
+                "да ладно", "Ну да ладно", "Да ладно, Олег", "Олег, да ладно тогда", "ага, да ладно", "Ага, конечно", "Ну ага, конечно, Олег"}) {
             session.offered(105);
-            h.assertTrue(session.answer(other, 106) == Answer.UNRELATED, "Unrelated speech became consent: " + other);
+            h.assertTrue(session.answer(CompanionActivityOfferSession.withoutName(other, "Олег"), 106) == Answer.UNRELATED, "Unrelated speech became consent: " + other);
             h.assertTrue(session.answer("да", 107) == Answer.UNRELATED, "Old offer survived a different request");
         }
         session.offered(108);
+        h.assertTrue(session.answer(CompanionActivityOfferSession.withoutName("Алена, давай", "Алёна"), 109) == Answer.AGREED, "Another name was not taken off");
+        session.offered(110);
         session.reset();
         h.assertTrue(session.answer("да", 0) == Answer.UNRELATED, "Offer crossed a reset");
         h.succeed();
@@ -189,6 +195,33 @@ public final class CompanionActivityOfferTests {
                 h.assertTrue(scene.companion().countItem(Items.DIRT) == 8, "Reserved support blocks were stored");
                 h.assertTrue(CompanionDialogue.summarize(offer.steps(), run.join()).contains("дома"), "Report omitted the destination");
             });
+        });
+    }
+
+    /** The queue holds «сложи всё» until the smelt is collected, and an offer lives for a minute: the yes would come to nothing. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void noTripHomeIsOfferedWhileHisSmeltWouldHoldIt(GameTestHelper h) {
+        var scene = scene(h);
+        var c = scene.companion();
+        BlockPos homeChest = new BlockPos(22, FLOOR + 1, 16);
+        h.setBlock(homeChest, Blocks.CHEST);
+        h.setBlock(new BlockPos(12, FLOOR + 1, 19), Blocks.FURNACE);
+        mark(h, scene, "дом", h.absolutePos(homeChest));
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 16));
+        c.setItem(1, new ItemStack(Items.BEEF, 4));
+        c.setItem(2, new ItemStack(Items.COAL, 2));
+        boolean[] cooked = {false};
+        h.runAfterDelay(5, () -> queue(h, scene).submit(java.util.List.of(new dev.aicompanion.client.PlannedAction("smelt_items", 0, 4, "minecraft:beef")),
+                "gametest-activity-smelt", () -> false));
+        h.onEachTick(() -> {
+            var offer = pick(scene, null);
+            if (!c.batches().summaries().isEmpty()) {
+                cooked[0] = true;
+                h.assertTrue(offer == null, "Offered a trip the queue holds for his smelt: " + offer);
+            } else if (cooked[0] && offer != null) {
+                h.assertTrue(offer.kind() == Kind.HOME, "Another offer: " + offer);
+                h.succeed();
+            }
         });
     }
 

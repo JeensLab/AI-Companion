@@ -112,6 +112,12 @@ public final class CompanionMarkerBoard {
         return moved;
     }
 
+    /** The point typed on the screen, or null while a field is empty or holds a bare «-»: never a zero the player did not type. */
+    public static BlockPos typed(String x, String y, String z) {
+        try { return new BlockPos(Integer.parseInt(x), Integer.parseInt(y), Integer.parseInt(z)); }
+        catch (NumberFormatException empty) { return null; }
+    }
+
     /** Saves a rename and a move together, as the settings screen does: a refused name leaves the point untouched. */
     public static Saved save(ServerPlayer player, UUID markerId, String name, int x, int y, int z) {
         if (player == null) return new Saved(false, false, "Тебя нет на сервере — метку сохранить не удалось.");
@@ -166,8 +172,10 @@ public final class CompanionMarkerBoard {
             if (hit == null) return new AddResult(null, CompanionOrderSight.missing(slot, "Наведи прицел на воду или точку на берегу.", "Не нашёл посередине экрана ни воды, ни берега для метки."));
             pos = hit.getBlockPos();
         }
-        CompanionMarkers.Added added = CompanionMarkers.get(server)
-                .add(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime());
+        // A name typed on the screen beside the list is that name; one said to him also knows the marker of an older build.
+        CompanionMarkers store = CompanionMarkers.get(server);
+        CompanionMarkers.Added added = pointed ? store.addSaid(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime())
+                : store.add(player.getUUID(), clean, player.level().dimension(), pos, player.level().getGameTime());
         // The store answers the cause itself: an empty, long or coordinate name is said as it refused it.
         if (added.refused()) return new AddResult(null, added.refusal());
         List<Place> places = places(player);
