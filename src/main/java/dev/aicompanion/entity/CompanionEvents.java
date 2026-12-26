@@ -303,7 +303,7 @@ public final class CompanionEvents {
         CompanionEntity companion = resolveCanonical(player, false);
         if (companion != null) {
             companion.goals().playerOrder("stop"); companion.autonomy().playerOrder("stop");
-            CompanionAgenda.playerOrder(player, companion, "stop"); companion.stopGatheringForPlayer();
+            CompanionAgenda.playerOrder(player, companion, "stop"); companion.work.course.water.order("stop"); companion.stopGatheringForPlayer();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон сейчас не загружен в мир."
                 : "Компаньон остановил текущую задачу."));
@@ -410,6 +410,8 @@ public final class CompanionEvents {
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, action);
+            // Told what the order is, his road over the water sees by what it does whether it is off (CompanionWaterAnswer).
+            companion.work.course.water.order(action);
             // The dig is put aside before the goal hears the order and ends it; neither the agenda's, the goal's nor a deed's dig is parked.
             parkForUrgentOrder(companion, action);
             // The collection of a parked smelt continues his own work: it ends a deed of his, but neither pauses a goal nor undoes a «стой».

@@ -146,6 +146,9 @@ final class CompanionLoot {
         patience.forget(id);
     }
 
+    /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
+    void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
+
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
         while (!sites.isEmpty() && sites.peekFirst().expires < level.getGameTime()) sites.removeFirst();

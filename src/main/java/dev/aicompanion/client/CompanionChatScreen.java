@@ -237,7 +237,7 @@ public final class CompanionChatScreen extends Screen {
             }
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
-        if (again != null) return again;
+        if (again != null || (again = CompanionHeadingCommands.roundAnswer(text, companionName(), speaker)) != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
@@ -751,7 +751,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
     static boolean refusedAway(String text, String command, String trace) {
-        if (!CompanionLocalCommands.cancelsPlans(command)) return false;
+        if (!CompanionLocalCommands.cancelsPlans(command) && !CompanionHeadingCommands.leavesTheRound(command, CompanionVoiceAudio.speaker())) return false;
         return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
     }
 
