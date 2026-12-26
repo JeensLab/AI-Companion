@@ -221,6 +221,18 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** How many block changes near him there have been (the route's own caches compare it to know their answers are old). */
     long changes() { return changes; }
 
+    /** What the searches of the last while read of the world, in two halves: neither is let go before the longest kept answer (CompanionRoute's, {@link #SEEN} ticks) is. */
+    private CompanionSearch.Seen seen = new CompanionSearch.Seen(), seenBefore = new CompanionSearch.Seen();
+    private static final int SEEN = 100;
+    private long seenSince, elsewhere;
+    /** The block changes no search could have seen: old to them is nothing by these, to answers got otherwise (CompanionWaySearch) they count too. */
+    long elsewhere() { return elsewhere; }
+
+    private void saw(CompanionSearch search, long now) {
+        if (now - seenSince > SEEN) { seenBefore = seen; seen = new CompanionSearch.Seen(); seenSince = now; }
+        seen.add(search.seen);
+    }
+
     /**
      * Every block change of the level is asked here: one near him (his own digging and placing too) makes what the finished searches
      * saw of the world old, so they are dropped; a search still running goes on (dropping it at every change would never let it end).
@@ -228,6 +240,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
+        // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
+        if (!seen.near(pos) && !seenBefore.near(pos)) {
+            if (pos.closerThan(mob.blockPosition(), followRange(3))) elsewhere++;
+            return super.shouldRecomputePath(pos);
+        }
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
             changed();
@@ -488,6 +505,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             int share = whole ? Integer.MAX_VALUE : (int)Math.max(0, cap - tickCells);
             long before = search.expanded();
             search.advance(share, now);
+            saw(search, now);
             cells = search.expanded() - before;
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
