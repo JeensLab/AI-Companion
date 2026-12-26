@@ -181,6 +181,8 @@ final class CompanionExpeditionOre {
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (!wanted.test(state)) continue;
+            // Iron under a step of his own stairs stays: the look from afar would else take the stair from under itself.
+            if (state.is(BlockTags.IRON_ORES) && w.mine.carriesStand(pos)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
             if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
             candidates.add(pos.immutable());

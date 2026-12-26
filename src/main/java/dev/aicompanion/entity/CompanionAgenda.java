@@ -475,16 +475,16 @@ public final class CompanionAgenda {
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
-        if (goal.ascendForWood || facts.belowMine() && pick.smeltsRaw(facts, goal.fallback)) {
+        if (goal.ascendForWood || facts.belowMine() && pick.doneAbove(facts, goal.fallback)) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
         if (goal.descendForOre) {
             Milestone dig = CompanionAgendaMine.trip(goal, c, facts);
             if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
-            goal.descendForOre = false;
+            goal.descendForOre = dig != null && CompanionAgendaMine.ironTrip(dig);
             // By key: a gear goal's diamonds are a mine too (form below), and after a hungry stop that trip is their own, with its kit.
-            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs = !CompanionAgendaMine.ironTrip(dig); }
+            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig); } // an iron trip has its kit, until that failed
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
         int[] counter = goal.counter(pick.key());
@@ -626,7 +626,7 @@ public final class CompanionAgenda {
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
-        if (milestone == null) return;
+        if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);
         // Hunted, cooked and down to the dig in one plan: the hungry spell is over, though no look on the surface saw him fed.
         if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null
                 && outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type()))) goal.foodClimbs = 0;
@@ -663,7 +663,7 @@ public final class CompanionAgenda {
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
         if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
-            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без " + (CompanionAgendaMine.ironTrip(milestone) ? "железа" : "алмазов") + " (" + MAX_MINE_STEPS + "): " + why);
+            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, CompanionAgendaMine.tooMany(milestone, why));
             return;
         }
         // Nothing spare was left to throw out for the ore: the next trip down would end the same way, new stairs or not (ticket 124: a dozen trips).
@@ -701,7 +701,7 @@ public final class CompanionAgenda {
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
-            goal.fallback = true; counter[1] = 0;
+            goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;
         }

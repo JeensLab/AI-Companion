@@ -151,10 +151,11 @@ final class CompanionAgendaWaits {
     }
 
     /**
-     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here.
+     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not to be taken from here
+     * (no safe way, over lava, by a fall or a spring he cannot plug). A full bag or no pickaxe is not this.
      * Only a goal that has a mine to dig has a way down to look from: without one nothing changes by asking again, and it counts as any failure.
      */
     static boolean ironOutOfReach(String report) {
-        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
+        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains(CompanionOreMining.NO_MORE) || report.contains("не нашёл безопасного хода"));
     }
 }

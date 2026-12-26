@@ -18,6 +18,9 @@ import java.util.UUID;
  * the settings, or out of the overworld, they are looked for by sight as before. Iron gear replaces diamond only once the mine refuses for good.
  */
 final class CompanionAgendaMine {
+    /** Trips in a row that brought no iron before the goal asks for it: iron lies everywhere a mine goes, fifty such trips are hours of nothing. */
+    private static final int IRON_TRIPS = 5;
+
     private CompanionAgendaMine() { }
 
     /** Said after «не вижу алмазной руды» of an ordinary search: the words that send him down the mine for them. Empty where he cannot go. */
@@ -64,7 +67,8 @@ final class CompanionAgendaMine {
 
     /** The dig step of a goal's mine told how much iron to bring up with it ({@link CompanionExpeditionOre#IRON}); a shield wants an ingot too. */
     static List<PlannedAction> withIron(Goal goal, Milestone milestone, CompanionFacts facts, List<PlannedAction> plan) {
-        if (milestone.kind() != Kind.EXPEDITION) return plan;
+        // «Добудь N алмазов» is an order for diamonds: nothing else is taken on the way.
+        if (milestone.kind() != Kind.EXPEDITION || goal.playbook().equals("find_diamonds")) return plan;
         boolean shield = facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD;
         int iron = iron(goal, facts) + (shield && !ironTrip(milestone) ? 1 : 0);
         String item = (ironTrip(milestone) ? CompanionExpeditionOre.IRON_ONLY : CompanionExpeditionOre.IRON) + iron;
@@ -73,16 +77,35 @@ final class CompanionAgendaMine {
 
     static boolean gear(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.tier() == Tier.DIAMOND; }
 
+    /** The trip of a gear or of iron came back with some of what it went for. */
+    private static boolean gained(Milestone milestone, List<Integer> before, CompanionFacts facts) {
+        // The second number of a mine step's progress is what of its item was in the bag as it began (Milestone.progress).
+        return own(milestone) && before != null && facts.carried(milestone.item()) > before.get(1);
+    }
+
+    /** Such a trip starts the count of the empty ones anew, and iron brought starts the tries of the stages that wait for it anew. */
+    static void brought(Goal goal, Milestone milestone, List<Integer> before, CompanionEntity c) {
+        CompanionFacts facts = CompanionFacts.of(c);
+        if (!gained(milestone, before, facts)) return;
+        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        if (ironTrip(milestone))
+            for (Milestone stage : goal.book().milestones()) if (stage.iron(facts, goal.fallback) > 0) goal.counter(stage.key())[0] = 0;
+    }
+
     /**
-     * Counts a mine step that left the milestone unmet; true once there were too many. For gear it is the trips in a row without a diamond that
-     * count: its twenty-nine take more steps than one. The diamond goal keeps counting every step, as before.
+     * Counts a mine step that left the milestone unmet; true once there were too many. For gear and iron it is the trips in a row that brought
+     * none that count: twenty-nine diamonds take more steps than one. The diamond goal keeps counting every step, as before.
      */
     static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
         int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
-        // The second number of a mine step's progress is what of its item was in the bag as it began (Milestone.progress).
-        if (own(milestone) && before != null && facts.carried(milestone.item()) > before.get(1)) steps[0] = 0;
-        else steps[0]++;
-        return steps[0] >= CompanionAgenda.MAX_MINE_STEPS;
+        if (!gained(milestone, before, facts)) steps[0]++;
+        return steps[0] >= (ironTrip(milestone) ? IRON_TRIPS : CompanionAgenda.MAX_MINE_STEPS);
+    }
+
+    /** Why the goal stops once {@link #capped}. */
+    static String tooMany(Milestone milestone, String why) {
+        return ironTrip(milestone) ? "сходил в шахту " + IRON_TRIPS + " раз, а железа не нашёл. Принеси железа или покажи, где руда."
+                : "слишком много заходов в шахту без алмазов (" + CompanionAgenda.MAX_MINE_STEPS + "): " + why;
     }
 
     /**
@@ -98,6 +121,8 @@ final class CompanionAgendaMine {
         }
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
+        // The trips spent on diamonds are not counted against the iron.
+        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
         // The refusal of this mine is spent on the diamonds: the iron looked for next is not stopped by it.
         c.mineSite().stopForgotten();
         // Iron is looked for by sight, and nothing is in sight from a tunnel: up his own stairs first (nothing to do on the surface).

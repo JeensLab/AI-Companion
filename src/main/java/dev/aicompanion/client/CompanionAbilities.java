@@ -114,7 +114,7 @@ public final class CompanionAbilities {
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
-            new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
+            new Ability("спускаюсь в шахту за алмазами и приношу их тебе, а в больших целях — и за железом", List.of("pursue_goal"), List.of()),
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));

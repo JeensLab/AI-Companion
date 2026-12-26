@@ -39,6 +39,10 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine_below") public static void afterBelow(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_bucket") public static void afterBucket(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_wall") public static void afterWall(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_nocoal") public static void afterNoCoal(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_cobble") public static void afterCobble(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_lava") public static void afterLava(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_noiron") public static void afterNoIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_iron") public static void afterIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /**
@@ -230,13 +234,7 @@ public final class CompanionGearMineTests {
     public static void ironForTheBucketIsGotFromTheMineAfterTheDiamonds(GameTestHelper h) {
         mountain(h, false);
         ironBesideTheStairs(h);
-        CompanionEntity c = miner(h, new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_BEEF, 16),
-                new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.COAL, 16));
-        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
-        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
-        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
-        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
-        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        CompanionEntity c = beforeTheBucket(h);
         Rig r = bind(h, c, 3);
         dragon(h, r);
         h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No bucket | " + mine(h, c) + " | " + report(h, r)));
@@ -250,6 +248,93 @@ public final class CompanionGearMineTests {
             h.assertTrue(left >= 4, "Dug for iron again while it cooked, ores left " + left + " | " + report(h, r));
             h.succeed();
         });
+    }
+
+    /** A trip whose kit cannot be made up (no coal for the torches) still goes down, instead of asking for the bucket again for ever. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_nocoal", timeoutTicks = TIMEOUT)
+    public static void aKitThatFailsDoesNotKeepHimOffTheIron(GameTestHelper h) {
+        mountain(h, false);
+        // A sheet of ore across the mountain: the search for coal leaves him elsewhere, so the stairs may start anywhere.
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++) h.setBlock(new BlockPos(x, ROCK_DEPTH, z), Blocks.IRON_ORE);
+        CompanionEntity c = beforeTheBucket(h);
+        for (int i = 0; i < c.getContainerSize(); i++) {
+            if (c.getItem(i).is(Items.COAL)) c.setItem(i, ItemStack.EMPTY);
+            if (c.getItem(i).is(Items.TORCH)) c.setItem(i, new ItemStack(Items.TORCH, 16));
+        }
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No iron | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (count(c, Items.RAW_IRON) >= 3) h.succeed();
+        });
+    }
+
+    /** The cobblestone spent below on the way for the iron is topped up on the surface, not in the deepslate where the trip ended. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_cobble", timeoutTicks = TIMEOUT)
+    public static void cobblestoneSpentBelowIsGotUpTop(GameTestHelper h) {
+        mountain(h, false);
+        for (int i = 15; i < 21; i++) h.setBlock(new BlockPos(CENTER + 1, GROUND + 1 - i, CENTER - i), Blocks.IRON_ORE);
+        CompanionEntity c = beforeTheBucket(h);
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        boolean[] spent = {false};
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No bucket, spent=" + spent[0] + " | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (!spent[0] && c.mineSite().opened() > 10) {
+                spent[0] = true;
+                for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(Items.COBBLESTONE)) c.setItem(i, ItemStack.EMPTY);
+                for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).isEmpty()) { c.setItem(i, new ItemStack(Items.COBBLESTONE, 40)); break; }
+            }
+            if (count(c, Items.BUCKET) + count(c, Items.WATER_BUCKET) > 0 && count(c, Items.COBBLESTONE) >= 64) h.succeed();
+        });
+    }
+
+    /** Iron in sight that he will not take (over lava) is no iron: the way to it is down the mine all the same. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_lava", timeoutTicks = TIMEOUT)
+    public static void ironOverLavaSendsHimDownToo(GameTestHelper h) {
+        mountain(h, false);
+        ironBesideTheStairs(h);
+        h.setBlock(new BlockPos(CENTER + 8, GROUND, CENTER), Blocks.LAVA);
+        h.setBlock(new BlockPos(CENTER + 8, GROUND + 1, CENTER), Blocks.IRON_ORE);
+        CompanionEntity c = beforeTheBucket(h);
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No bucket | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (count(c, Items.BUCKET) + count(c, Items.WATER_BUCKET) > 0) h.succeed();
+        });
+    }
+
+    /** No iron anywhere: after a few empty trips the goal stops and says that it found none. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_noiron", timeoutTicks = TIMEOUT)
+    public static void noIronBelowStopsTheGoalAndSaysSo(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = beforeTheBucket(h);
+        Rig r = bind(h, c, 3);
+        dragon(h, r);
+        // Some of the empty trips are spent already: a whole set of them is longer than a test may run.
+        goal(h, r).counter(CompanionAgenda.MINE_STEPS)[0] = 3;
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Still going round | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            if (state(h, r) != CompanionAgenda.State.BLOCKED) return;
+            h.assertTrue(goal(h, r).reason().contains("Принеси"), "Stopped with no plain word: " + report(h, r));
+            h.succeed();
+        });
+    }
+
+    /** The dragon goal with everything up to the bucket in hand. */
+    private static CompanionEntity beforeTheBucket(GameTestHelper h) {
+        CompanionEntity c = miner(h, new ItemStack(Items.DIAMOND_PICKAXE), new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.COOKED_BEEF, 16),
+                new ItemStack(Items.COBBLESTONE, 64), new ItemStack(Items.FLINT_AND_STEEL), new ItemStack(Items.COAL, 16));
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+        c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        return c;
     }
 
     /** On the way down for diamonds the iron in the walls is taken too, for the stages still ahead (flint and steel, the bucket). */
