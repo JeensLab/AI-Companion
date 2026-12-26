@@ -1,16 +1,19 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 
@@ -20,6 +23,7 @@ import java.util.function.Predicate;
  */
 public final class CompanionFacts {
     private static final EquipmentSlot[] ARMOR = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+    private static final Set<Item> NO_RATION = Set.of(Items.COD, Items.SALMON, Items.GOLDEN_APPLE, Items.ENCHANTED_GOLDEN_APPLE);
     /**
      * How far from where he stands iron counts as near, for what is optional: further than this and the goal goes on without it. At most half of
      * his search range, so that the wood for the same shield, fetched first, can take him off and the ore is still inside the range;
@@ -103,6 +107,20 @@ public final class CompanionFacts {
 
     public int carried(Predicate<Item> kind) {
         return carried.entrySet().stream().filter(entry -> kind.test(entry.getKey())).mapToInt(Map.Entry::getValue).sum();
+    }
+
+    /**
+     * The food he has for the mine, in points of hunger: whatever he eats when hurt ({@link CompanionEating#safeFood}) but raw meat and fish, which are
+     * cooked first, and golden apples, which are no ration.
+     */
+    public int foodPoints() {
+        int points = 0;
+        for (var entry : carried.entrySet()) {
+            ItemStack food = new ItemStack(entry.getKey());
+            if (CompanionEating.safeFood(food) && !CompanionMilestones.RAW_MEAT.contains(entry.getKey()) && !NO_RATION.contains(entry.getKey()))
+                points += entry.getValue() * food.get(DataComponents.FOOD).nutrition();
+        }
+        return points;
     }
 
     /** He stands down in his mine, say after a reload: what is made on the surface waits for the next time he is up. */
