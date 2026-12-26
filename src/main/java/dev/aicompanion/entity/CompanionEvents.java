@@ -144,8 +144,7 @@ public final class CompanionEvents {
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся, когда рядом с тобой будет где встать."
-                            : "Компаньон сейчас выгружен из мира; он не создан повторно."
+                            ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон сейчас выгружен из мира; он не создан повторно.")
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
                 }))
@@ -708,6 +707,7 @@ public final class CompanionEvents {
         MinecraftServer server = companion.level().getServer();
         if (ownerId == null || server == null) return;
         CompanionMemorial.get(server).died(ownerId, companion.getUUID(), memory, server.overworld().getGameTime() + RETURN_TICKS);
+        CompanionMemorial.get(server).fell(ownerId, net.minecraft.core.GlobalPos.of(companion.level().dimension(), companion.blockPosition()), server.overworld().getGameTime());
         if (dropped) CompanionAgenda.died(server, ownerId, companion.level().dimension(), companion.blockPosition());
         ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
         if (owner == null) return;
@@ -726,7 +726,7 @@ public final class CompanionEvents {
         for (UUID ownerId : memorial.waitingOwners()) {
             ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
             // No safe place, no search: the sweep of all entities is not run every second while he waits.
-            if (owner != null && memorial.mayReturn(ownerId, server.overworld().getGameTime()) && CompanionArrival.back(owner) != null) resolveCanonical(owner, true);
+            if (owner != null && !memorial.holds(owner) && memorial.mayReturn(ownerId, server.overworld().getGameTime()) && CompanionArrival.back(owner) != null) resolveCanonical(owner, true);
         }
     }
 
@@ -738,6 +738,7 @@ public final class CompanionEvents {
         UUID canonicalId = data.hasUUID(CANONICAL_COMPANION) ? data.getUUID(CANONICAL_COMPANION) : null;
         // Polling (every second while a plan runs) finds him by UUID; the full sweep with duplicate merging is kept for
         // orders, commands and login (review 22.10, М7: all entities of all worlds were walked every second).
+        if (canonicalId == null && memorial.notToBeFound(player.getUUID(), spawnIfUnregistered && !autonomousDispatch && !goalDispatch)) return null;
         long now = player.getServer().getTickCount();
         Sweep swept = LAST_SWEEP.get(player.getUUID());
         if (canonicalId != null && !spawnIfUnregistered && swept != null && canonicalId.equals(swept.canonical()) && now - swept.tick() < SWEEP_TICKS && now >= swept.tick())
