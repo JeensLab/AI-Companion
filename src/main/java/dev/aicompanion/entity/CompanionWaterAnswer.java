@@ -73,10 +73,16 @@ final class CompanionWaterAnswer {
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         return switch (stage) {
             case MAKE -> boatAbout(player) ? row() : craftable() != null ? make() : walk();
-            case ROW -> row();
+            case ROW -> across() ? walk() : row();
             case ASHORE -> walk();
             case NONE, ASKED -> null;
         };
+    }
+
+    /** Ashore past the water already («стоп» as he waited there for the player to get out): water is asked about only past 32 blocks. */
+    private boolean across() {
+        var owner = w.owner;
+        return !owner.isPassenger() && !owner.isInWater() && owner.onGround() && (owner.getX() - x) * dirX + (owner.getZ() - z) * dirZ > 32;
     }
 
     /** He has stepped out on the far shore. */
