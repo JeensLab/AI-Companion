@@ -25,9 +25,11 @@ final class CompanionLavaSeen {
      */
     static final int FAR = 128;
     private final CompanionWork w;
-    /** The sighting he walks to or has just come to; whether he has come. */
+    /** The sighting he walks to or has just walked to; whether the walk is over. */
     private LandmarkMemory.Entry going;
     private boolean there;
+    /** The work order he has said he is going for: said once, however many places it takes. */
+    private long told;
 
     CompanionLavaSeen(CompanionWork w) { this.w = w; }
 
@@ -72,9 +74,9 @@ final class CompanionLavaSeen {
             w.owner.workStatus("Иду к лаве, которую видел.");
             return true;
         }
+        // Over either way: a walk that gives up a step short of the place has still brought him to the lava; the search says.
         w.route.legsEnd(step == CompanionTravel.Step.NEAR);
-        if (step == CompanionTravel.Step.NEAR) there = true;
-        else forget("no_way");
+        there = true;
         return false;
     }
 
@@ -84,17 +86,20 @@ final class CompanionLavaSeen {
      */
     boolean next(ServerLevel level) {
         CompanionEntity c = w.owner;
-        if (there) forget("nothing_there");
+        if (there) forget();
         if (c.getOwnerId() == null || !CompanionAgenda.running(c.getOwnerId()) || w.items.countCarried(Items.WATER_BUCKET) == 0) return false;
         going = nearest(c, level);
         if (going == null) return false;
         w.resetApproach();
+        if (told != c.activeWorkId()) c.autonomySay("Схожу к лаве, которую видел.", false);
+        told = c.activeWorkId();
         CompanionDiagnostics.event(c.diagnosticTrace(), "obsidian_lava_seen_trip", "lava", going.pos().toShortString(), "from", c.blockPosition().toShortString());
         return true;
     }
 
-    private void forget(String why) {
-        CompanionDiagnostics.event(w.owner.diagnosticTrace(), "obsidian_lava_forgotten", "lava", going.pos().toShortString(), "why", why);
+    /** No way to it, or nothing there he can use. */
+    private void forget() {
+        CompanionDiagnostics.event(w.owner.diagnosticTrace(), "obsidian_lava_forgotten", "lava", going.pos().toShortString(), "at", w.owner.blockPosition().toShortString());
         w.owner.landmarks().forget(going);
         stop();
     }
