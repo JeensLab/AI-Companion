@@ -105,8 +105,9 @@ final class CompanionExpeditionCave {
         if (danger != CompanionCaveSense.Danger.VERY_DANGEROUS) return;
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "cave_very_dangerous", "entity", owner.getUUID(), "where", where,
                 "reasons", CompanionCaveSense.veryReasons(facts), "breach", cave.breach(), "position", owner.blockPosition());
+        // A second cave with nothing to plug it does not make a retreat from the monsters of the first one a mere turn aside.
+        bareHanded = CompanionCaveSense.onlyBlocksLack(facts) && (bareHanded || !retreat);
         retreat = true;
-        bareHanded = CompanionCaveSense.onlyBlocksLack(facts);
         w.mine.shun(cave.air());
     }
 
@@ -245,7 +246,8 @@ final class CompanionExpeditionCave {
         hostile = facts.hostiles() > 0;
         note("Наткнулся на пещеру (" + CompanionCaveSense.describe(cave, facts) + ").");
         markRetreat(danger, facts, "found");
-        phase = danger == CompanionCaveSense.Danger.SAFE ? Phase.WAIT : Phase.SEAL;
+        // On his way up from the cave before it he only plugs this one.
+        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat ? Phase.WAIT : Phase.SEAL;
         idle = 0;
     }
 
@@ -520,7 +522,9 @@ final class CompanionExpeditionCave {
 
     private boolean finish(String text) {
         meanwhile.clear();
-        note(text);
+        // A breach left open is told however many notes there are already.
+        if (!text.startsWith("Пролом заделать")) note(text);
+        else if (!notes.contains(text)) notes.add(text);
         phase = Phase.IDLE;
         cave = null;
         waypoint = null;
