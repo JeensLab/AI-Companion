@@ -260,7 +260,7 @@ final class CompanionChests {
             boolean every = w.requestedCount == CompanionWholeStock.EVERY, whatever = every || w.requestedItem.equals("all") || w.requestedItem.equals("food");
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
-            if (seekMore && (!homeOnly && w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
+            if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
             // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
             // A lid shut when it was looked at may be free now (the block taken away, the cat gone, the chest opened since): asked again.
