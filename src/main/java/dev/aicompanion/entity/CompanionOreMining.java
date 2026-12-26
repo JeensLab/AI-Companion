@@ -19,6 +19,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 final class CompanionOreMining {
     /** Where ore is worked from: within reach, in sight, not on the ore's own block, where its drop can be picked up. */
@@ -268,16 +269,19 @@ final class CompanionOreMining {
         // goes from the pocket, as before (game 30.10: a spring behind that block cost him the ore).
         BlockPos head = w.target.above();
         BlockState above = level.getBlockState(head);
-        if (w.target.getY() <= w.owner.getBlockY() && head.getY() >= w.owner.getBlockY() && level.getBlockState(w.target.below()).isFaceSturdy(level, w.target.below(), Direction.UP)
+        // Under water there is no pocket to open and no spring to plug: the water is there already.
+        boolean dive = w.dive.under(level, w.target);
+        if (!dive && w.target.getY() <= w.owner.getBlockY() && head.getY() >= w.owner.getBlockY() && level.getBlockState(w.target.below()).isFaceSturdy(level, w.target.below(), Direction.UP)
                 && !above.isAir() && !w.ore.is(above) && CompanionOre.tunnelable(above) && CompanionOre.safeTunnelCell(level, head)
                 && lacksPlugs(level, List.of(head), null, ownWater(), true) == CompanionLava.Opening.SAFE) {
             w.oreTunnel.addFirst(head.immutable()); return;
         }
         // After the block over the ore: the cobblestone it gives may be the plug for a spring behind the ore.
-        if (!opensSafely(level, w.target, true)) { rejectOre(); return; }
-        int reach = w.items.reachBlock(level, w.target, true);
+        if (!dive && !opensSafely(level, w.target, true)) { rejectOre(); return; }
+        int reach = dive ? w.dive.reach(level, w.target) : w.items.reachBlock(level, w.target, true);
         if (reach < 0) { unreachable(w.target); rejectOre(); return; }
         if (reach == 0) return;
+        if (w.dive.outlasts(level, w.target)) { rejectOre(); return; }
         w.owner.workStatus("Добываю «" + w.ore.oreName + "»: " + tally(w.oreMined, w.oreWanted) + ".");
         if (!w.breaking.tick(level, w.target)) return;
         if (harvestOreCell(level, w.target)) w.resetTarget();
@@ -299,8 +303,11 @@ final class CompanionOreMining {
             // Neither on foot nor by a tunnel from here (an ore already reported for lack of plugs is not counted again).
             if (w.oreOffFoot.contains(candidate) && w.oreNoTunnel.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); iterator.remove(); }
         }
-        List<BlockPos> sorted = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
-        for (BlockPos candidate : sorted) {
+        // What he can hit from here first, wet or dry; then dry ore; what lies under water is dived for after it (CompanionDiveDig).
+        List<BlockPos> all = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
+        var byWater = all.stream().collect(Collectors.partitioningBy(pos -> w.dive.under(level, pos)));
+        List<BlockPos> sorted = byWater.get(false);
+        for (BlockPos candidate : all) {
             if (w.owner.distanceToSqr(candidate.getCenter()) > 3.8 * 3.8) break;
             if (CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), candidate)
                     && CompanionMiningNavigation.dropCollectable(level, candidate, w.owner.blockPosition())) return chosenOre(candidate, null);
@@ -358,7 +365,11 @@ final class CompanionOreMining {
             if (fall) lavaFalls.add(candidate.immutable());
             if (w.oreOffFoot.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
         }
-        return walk == null ? null : chosenOre(walk.block(), walk.path());
+        if (walk != null) return chosenOre(walk.block(), walk.path());
+        BlockPos below = w.dive.choose(level, byWater.get(true));
+        if (below != null) return chosenOre(below, null);
+        for (BlockPos left : byWater.get(true)) { unreachable(left); w.oreRejected.add(left); w.oreCandidates.remove(left); }
+        return null;
     }
     private boolean safeOreApproach(Path route) {
         if (route == null || !route.canReach() || route.getEndNode() == null) return false;
@@ -426,11 +437,12 @@ final class CompanionOreMining {
         // Lava that runs in when this cell is open: plugged in this very tick, before it moves.
         List<BlockPos> lava = CompanionLava.inflow(level, pos);
         // Water too, with what is left of the plugs, but only a spring in the wall: the cells of his own way (a flooded one too) and any pond are open, not plugged.
-        List<BlockPos> water = CompanionLava.waterInflow(level, pos, ownWater());
+        boolean wet = w.dive.under(level, pos);
+        List<BlockPos> water = wet ? List.of() : CompanionLava.waterInflow(level, pos, ownWater());
         if (!level.destroyBlock(pos, false, w.owner, 512)) { blockOreCell(level, pos, "destroy_rejected"); return false; }
         CompanionTools.wearOnBreak(tool, level, state, pos, w.owner);
         w.owner.dropHarvest(pos, drops);
-        dugCells++;
+        if (!wet) dugCells++; // a block taken off the bed is no hole he has to climb out of
         opened = true;
         CompanionLava.plug(w.owner, level, lava);
         CompanionLava.plug(w.owner, level, water);
@@ -462,6 +474,7 @@ final class CompanionOreMining {
      * and the plugs cover the springs ({@link CompanionLava#opening}). If not, the reason is kept for the report.
      */
     private boolean opensSafely(ServerLevel level, BlockPos ore, boolean atBreak) {
+        if (w.dive.drains(level, ore)) { unreachable(ore); return false; }
         switch (CompanionLava.opening(w.owner, level, ore, atBreak ? ownWater() : null)) {
             case FLOOD -> unreachable(ore);
             case OVER_LAVA -> overLava.add(ore.immutable());
@@ -671,6 +684,7 @@ final class CompanionOreMining {
         if (standing(lackedSpringPlugs) > 0) why += " У " + CompanionWorkItems.blocks(standing(lackedSpringPlugs)) + " рядом родник, заткнуть нечем — нужен булыжник или земля.";
         if (w.oreUnreachable > 0) why += " К " + w.oreUnreachable + " не нашёл безопасного хода: не глубже " + CompanionOre.MAX_DROP
                 + " блоков, без гравия, песка, лавы и открытой воды рядом.";
+        why += w.dive.refusal();
         if (w.ironPrep) {
             String goal = w.goalOre != null ? "Для «" + w.goalOre.oreName + "» нужна железная кирка, а на неё нужно " : "Для «" + CompanionWork.itemName(w.ironTool) + "» нужно ";
             w.finish(CompanionActionResult.blocked(goal + w.ironNeeded + " железных слитков, и железа я не набрал." + why + below + bag)); return;

@@ -66,9 +66,11 @@ final class CompanionSwimming {
             boolean guidesDown = death != null && c.isInWater() && !c.isInLava() && c.getY() > death.getY() + .5
                     && BlockPos.containing(c.getX(), death.getY(), c.getZ()).equals(death)
                     && c.getAirSupply() > waterOverhead(c) * TICKS_UP_A_BLOCK + 60;
+            // Digging on the bed (CompanionDiveDig): down to it and not lifted off it.
+            boolean digs = c.work.dive.held() && c.isInWater() && !c.isInLava();
             // The game's own sinking for a player's Shift in water (LivingEntity.goDownInWater).
-            if (dives || sinks || down || scoops || guidesDown) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
-            else if (picks) return;
+            if (dives || sinks || down || scoops || guidesDown || digs && !c.onGround()) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
+            else if (picks || digs) return;
             else super.tick();
         }
     }

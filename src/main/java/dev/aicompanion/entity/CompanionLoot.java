@@ -27,6 +27,9 @@ import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
+    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) {
+        return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID());
+    }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
     final CompanionLootPatience patience = new CompanionLootPatience();
@@ -438,6 +441,8 @@ final class CompanionLoot {
             target = null; owner.work.route.stop(); return;
         }
         if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+        // A drop in a hole on the bed: the float holds him over it, he dives (CompanionDiveDig).
+        if (owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
