@@ -73,6 +73,21 @@ public final class CompanionMilestones {
         /** A diamond milestone, the only kind that can fall back to iron. */
         boolean concernsDiamonds(boolean fallback) { return kind == Kind.MATERIALS && effective(tier, fallback) == Tier.DIAMOND; }
 
+        /**
+         * The diamonds of this milestone as trips to the mine, under the same key, so the counters of the goal stay with it. Its tier tells it
+         * from the mine of find_diamonds: once this one refuses for good the gear is made of iron ({@link CompanionAgendaMine}).
+         */
+        Milestone mined(CompanionFacts facts, boolean fallback, List<Milestone> all) {
+            return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all), label(fallback), true);
+        }
+
+        /** The piece's iron is in the bag only as ore: a furnace set down in the tunnels would be taken up by the mine with what cooks in it. */
+        boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
+            if (kind != Kind.PIECE || effective(tier, fallback) != Tier.IRON) return false;
+            int ingots = facts.carried(Items.IRON_INGOT);
+            return ingots < piece.cost && ingots + facts.carried(Items.RAW_IRON) >= piece.cost;
+        }
+
         public String label(boolean fallback) {
             return switch (kind) {
                 case PIECE -> (piece.slot == null ? "" : "надеть ") + "«" + CompanionWork.itemName(piece.item(effective(tier, fallback))) + "»";
@@ -230,7 +245,7 @@ public final class CompanionMilestones {
         }
 
         private Step digStep(CompanionFacts facts) {
-            return new Step("dig_for_diamonds", "", Math.max(1, count - facts.carried(item)), "auto");
+            return new Step("dig_for_diamonds", "", Math.clamp(count - facts.carried(item), 1, CompanionPlaybooks.DIAMONDS_MAX), "auto");
         }
 
         /**
@@ -343,13 +358,19 @@ public final class CompanionMilestones {
                     : List.of(new Step("hunt_animals", "food", Math.min(CompanionWork.MAX_GAME, missing - raw), "auto"), cook);
         }
 
-        /** Material for the pieces of this tier that are neither met nor carried: a carried helmet only needs putting on. */
+        /**
+         * Material for the pieces of this tier that are neither met nor carried: a carried helmet only needs putting on. Diamonds come in two
+         * lots, the pickaxe's first: it is made as soon as they are there, whatever becomes of the rest (and the obsidian needs it).
+         */
         private int need(CompanionFacts facts, boolean fallback, List<Milestone> all) {
             Tier tier = effective(this.tier, fallback);
             int need = 0;
             for (Milestone other : all)
                 if (other.kind == Kind.PIECE && other.tier == this.tier && !other.satisfied(facts, fallback, all)
-                        && carriedAtLeast(facts, other.piece, tier) == 0) need += other.piece.cost;
+                        && carriedAtLeast(facts, other.piece, tier) == 0) {
+                    if (tier == Tier.DIAMOND && other.piece == Piece.PICKAXE) return other.piece.cost;
+                    need += other.piece.cost;
+                }
             return need;
         }
     }

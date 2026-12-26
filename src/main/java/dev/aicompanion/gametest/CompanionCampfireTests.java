@@ -1604,6 +1604,20 @@ public final class CompanionCampfireTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aNegatedMusicRequestDoesNotStartOrChangeATune(GameTestHelper h) {
+        for (boolean guitarOut : new boolean[]{false, true}) {
+            for (String phrase : new String[]{"Олег, не включай музыку из Майнкрафта", "не включи Minecraft",
+                    "не вруби Майнкрафт", "не поставь музыку из Minecraft", "не сбацай песню", "не смени мелодию"}) {
+                String command = CompanionLocalCommands.route(phrase, "Олег", guitarOut);
+                h.assertTrue(command == null, phrase + " -> " + command);
+            }
+            h.assertTrue("companion campfire vanilla".equals(CompanionLocalCommands.route("Включи музыку из Майнкрафта", "Олег", guitarOut)), "Music requested");
+            h.assertTrue("companion campfire".equals(CompanionLocalCommands.route("Не важно, играй", "Олег", guitarOut)), "Insistence");
+        }
+        h.succeed();
+    }
+
     /** The words: «сыграй» in its forms reaches him without the model, «хватит играть» stops, a game of hide-and-seek is not music. */
     @GameTest(template = "empty")
     public static void phrasesAndThePlanStep(GameTestHelper h) {
