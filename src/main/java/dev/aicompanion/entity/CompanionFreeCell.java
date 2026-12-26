@@ -331,7 +331,7 @@ public final class CompanionFreeCell {
         Map<Item, Integer> left = new HashMap<>();
         for (int rank = 0; rank < 5; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack)) continue;
+            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
             if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT || rest < owed(stack.getItem())) continue;
             boolean spare = switch (rank) {

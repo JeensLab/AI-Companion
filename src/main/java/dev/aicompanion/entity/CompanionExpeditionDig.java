@@ -170,6 +170,11 @@ final class CompanionExpeditionDig {
         int room = SEAL_RESERVE - CompanionSeal.available(owner) - w.mine.heldCount();
         int toolRoom = CompanionExpeditionSupply.STONE_RESERVE - CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS);
         for (ItemStack stack : drops) {
+            // The flint a goal's flint and steel is to be made of comes up at once, as ore does.
+            if (CompanionAgendaDetour.wanted(owner, stack) && w.items.canStore(List.of(stack))) {
+                owner.dropHarvest(lastBroken, List.of(stack));
+                continue;
+            }
             boolean forTools = w.expedition.active() && stack.is(ItemTags.STONE_TOOL_MATERIALS) && toolRoom > 0;
             if ((forTools || CompanionSeal.seals(stack) && room > 0) && w.items.canStore(List.of(stack))) {
                 kept.add(stack);
@@ -208,7 +213,7 @@ final class CompanionExpeditionDig {
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
-                if (!owner.carriedForPlayer(owner.getItem(i)) && !owner.freeCell.ordered(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
+                if (!owner.carriedForPlayer(owner.getItem(i)) && !owner.freeCell.ordered(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && !CompanionAgendaDetour.keeps(owner, owner.getItem(i)) && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
             }
         }
         return slot;

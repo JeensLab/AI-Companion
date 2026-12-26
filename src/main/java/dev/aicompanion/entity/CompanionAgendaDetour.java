@@ -1,0 +1,214 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.entity.CompanionAgendaData.Goal;
+import dev.aicompanion.entity.CompanionMilestones.Kind;
+import dev.aicompanion.entity.CompanionMilestones.Milestone;
+import dev.aicompanion.entity.CompanionMilestones.Tier;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * A stage that did not come off without the player (no gravel, no water, no animals) does not stop the goal: it is put aside, said once, and
+ * the goal takes the stages that do not wait for it. It is tried once more when what it takes turns up in the bag, or when nothing else is
+ * left; with that spent too the goal stops and names everything it lacks. Waits (danger, night, food, a full bag, a furnace) put nothing aside.
+ */
+final class CompanionAgendaDetour {
+    /** The whole line that names what is lacking stays this short. */
+    private static final int REASON_LIMIT = 200;
+
+    /** One stage put aside: why, what the bag held of what it takes, and whether it is being tried again or was. */
+    static final class Aside {
+        String why = "";
+        final Map<Item, Integer> had = new HashMap<>();
+        boolean retrying, retried;
+    }
+
+    private CompanionAgendaDetour() { }
+
+    /** The keys a stage cannot be begun without. */
+    private static List<String> needs(Milestone stage, CompanionFacts facts, boolean fallback) {
+        if (!stage.supported()) return List.of("portal");
+        return switch (stage.kind()) {
+            case PIECE -> CompanionMilestones.atLeast(stage.piece(), CompanionMilestones.effective(stage.tier(), fallback)).stream().anyMatch(item -> facts.carried(item) > 0)
+                    ? List.of() : List.of("materials:" + stage.tier().prefix);
+            case MATERIALS -> stage.tier() == Tier.DIAMOND ? List.of("piece:iron:pickaxe") : List.of();
+            case STOCK -> stage.item() == Items.OBSIDIAN ? List.of("stock:water_bucket", "piece:diamond:pickaxe") : List.of();
+            case PORTAL -> List.of("stock:obsidian", "stock:flint_and_steel");
+            case EXPEDITION -> List.of("piece:iron:pickaxe");
+            case FOOD, BOW, TRIP, PREY, EYES, DRAGON -> List.of();
+        };
+    }
+
+    /** Unmet stages not to be taken now: the ones put aside, and the ones that wait for them. */
+    static Set<String> held(Goal goal, CompanionFacts facts) {
+        Set<String> held = new HashSet<>();
+        if (goal.aside.isEmpty()) return held;
+        List<Milestone> all = goal.book().milestones();
+        for (Milestone stage : all) {
+            if (stage.satisfied(facts, goal.fallback, all)) continue;
+            Aside aside = goal.aside.get(stage.key());
+            if (aside != null && !aside.retrying || needs(stage, facts, goal.fallback).stream().anyMatch(held::contains)) held.add(stage.key());
+        }
+        return held;
+    }
+
+    /** Some stage can be taken now. */
+    private static boolean open(Goal goal, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        Set<String> held = held(goal, facts);
+        return all.stream().anyMatch(stage -> !held.contains(stage.key()) && !stage.satisfied(facts, goal.fallback, all) && !CompanionAgendaTogether.passes(goal, stage, facts));
+    }
+
+    /** What of a stage's makings can turn up in the bag by itself, from the player or on the way. */
+    private static List<Item> makings(Milestone stage, boolean fallback) {
+        return switch (stage.kind()) {
+            case PIECE, MATERIALS -> CompanionMilestones.effective(stage.tier(), fallback) == Tier.DIAMOND ? List.of(Items.DIAMOND) : List.of(Items.IRON_INGOT, Items.RAW_IRON);
+            case STOCK -> stage.item() == Items.FLINT_AND_STEEL ? List.of(Items.FLINT, Items.GRAVEL, Items.IRON_INGOT, Items.RAW_IRON)
+                    : stage.item() == Items.WATER_BUCKET ? List.of(Items.WATER_BUCKET, Items.BUCKET, Items.IRON_INGOT, Items.RAW_IRON)
+                    : stage.item() == Items.OBSIDIAN ? List.of(Items.OBSIDIAN, Items.LAVA_BUCKET) : List.of(stage.item());
+            case FOOD -> List.of(Items.BEEF, Items.PORKCHOP, Items.MUTTON, Items.CHICKEN, Items.RABBIT, Items.BREAD, Items.COOKED_BEEF, Items.COOKED_PORKCHOP);
+            case EXPEDITION -> List.of(Items.DIAMOND, Items.IRON_PICKAXE);
+            case PORTAL -> List.of(Items.OBSIDIAN, Items.FLINT_AND_STEEL);
+            case BOW -> List.of(Items.BOW, Items.ARROW, Items.STRING, Items.FEATHER, Items.FLINT);
+            case TRIP, PREY, EYES, DRAGON -> List.of();
+        };
+    }
+
+    /**
+     * A look at the stages put aside before the next step is chosen: one whose makings turned up is tried again, and with nothing else to take
+     * the first not tried again yet is. True when there is none of those either, and the goal has stopped.
+     */
+    static boolean stopped(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, CompanionFacts facts) {
+        if (goal.aside.isEmpty()) return false;
+        List<Milestone> all = goal.book().milestones();
+        goal.aside.keySet().removeIf(key -> goal.book().milestone(key).satisfied(facts, goal.fallback, all));
+        for (var entry : goal.aside.entrySet()) {
+            Aside aside = entry.getValue();
+            boolean turnedUp = false;
+            for (var had : aside.had.entrySet()) {
+                int now = facts.carried(had.getKey());
+                turnedUp |= now > had.getValue();
+                had.setValue(Math.min(had.getValue(), now));
+            }
+            if (turnedUp && !aside.retrying) retry(goal, entry.getKey(), aside);
+        }
+        if (goal.aside.isEmpty() || open(goal, facts)) return false;
+        for (Milestone stage : all) {
+            Aside aside = goal.aside.get(stage.key());
+            if (aside == null || aside.retried) continue;
+            retry(goal, stage.key(), aside);
+            if (open(goal, facts)) return false;
+        }
+        CompanionAgenda.block(data, owner, goal, c, lacking(goal));
+        return true;
+    }
+
+    /** Back for one try: the next failure with nothing moved puts it aside again. */
+    private static void retry(Goal goal, String key, Aside aside) {
+        aside.retrying = true;
+        int[] counter = goal.counter(key);
+        counter[0] = 0; counter[1] = CompanionAgenda.MAX_FAILURES - 1;
+    }
+
+    private static String lacking(Goal goal) {
+        String head = "без тебя не выходит. ";
+        int room = (REASON_LIMIT - head.length()) / Math.max(1, goal.aside.size()) - 2;
+        List<String> parts = new ArrayList<>();
+        for (Milestone stage : goal.book().milestones()) {
+            Aside aside = goal.aside.get(stage.key());
+            if (aside == null) continue;
+            String part = stage.label(goal.fallback) + " — " + first(aside.why);
+            parts.add(part.length() <= room ? part : part.substring(0, Math.max(1, room - 1)).stripTrailing() + "…");
+        }
+        String said = head + String.join("; ", parts);
+        if (said.length() > REASON_LIMIT) return said.substring(0, REASON_LIMIT - 1) + "…";
+        return said.endsWith(".") || said.endsWith("…") ? said : said + ".";
+    }
+
+    /** The first sentence: what is lacking, without the words about asking again. */
+    private static String first(String why) {
+        int end = why.indexOf(". ");
+        String sentence = end < 0 ? why : why.substring(0, end);
+        return sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
+    }
+
+    /**
+     * A stage that would stop the goal is put aside instead. False when there is nothing to go round to and nothing else put aside: the goal
+     * stops as it would without this. An empty trip for iron puts aside every stage that is still to be made of iron.
+     */
+    static boolean setAside(Goal goal, CompanionEntity c, Milestone milestone, String why) {
+        CompanionFacts facts = CompanionFacts.of(c);
+        List<Milestone> all = goal.book().milestones();
+        List<Milestone> stages = CompanionAgendaMine.ironTrip(milestone)
+                ? all.stream().filter(stage -> !stage.satisfied(facts, goal.fallback, all) && stage.iron(facts, goal.fallback) > 0).toList()
+                : List.of(goal.book().milestone(milestone.key()));
+        if (stages.isEmpty()) return false;
+        Set<String> added = new HashSet<>();
+        for (Milestone stage : stages) {
+            Aside aside = goal.aside.get(stage.key());
+            if (aside == null) {
+                goal.aside.put(stage.key(), aside = new Aside());
+                added.add(stage.key());
+            } else aside.retried = true;
+            aside.why = why;
+            aside.retrying = false;
+            for (Item item : makings(stage, goal.fallback)) aside.had.put(item, facts.carried(item));
+        }
+        if (!open(goal, facts)) {
+            if (goal.aside.size() == added.size()) { added.forEach(goal.aside::remove); return false; }
+            added.forEach(key -> goal.aside.get(key).retried = true);
+            forget(goal);
+            return true;
+        }
+        forget(goal);
+        if (added.isEmpty()) return true;
+        Milestone next = CompanionAgenda.next(goal, facts);
+        String names = String.join(", ", stages.stream().map(stage -> stage.label(goal.fallback)).toList());
+        c.autonomySay("Пока отложу — " + names + ": " + first(why) + ". Тем временем займусь: " + next.label(goal.fallback) + ".");
+        goal.announced = next.key();
+        return true;
+    }
+
+    /** What the failed stage had asked of the next step goes with it. */
+    private static void forget(Goal goal) {
+        goal.reason = "";
+        goal.descendForOre = false;
+        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        goal.counter("expedition:iron")[0] = 0;
+    }
+
+    /** The one flint or stack of gravel a goal's flint and steel is yet to be made of is no rubble. */
+    static boolean wanted(CompanionEntity c, ItemStack drop) {
+        if (!drop.is(Items.FLINT) && !drop.is(Items.GRAVEL) || carried(c, Items.FLINT) > 0 || drop.is(Items.GRAVEL) && carried(c, Items.GRAVEL) > 0) return false;
+        return flintToMake(c);
+    }
+
+    /** As {@link #wanted}, for a stack already in the bag: the first of gravel while he carries no flint. A flint is never thrown out anyway. */
+    static boolean keeps(CompanionEntity c, ItemStack stack) {
+        if (!stack.is(Items.GRAVEL) || carried(c, Items.FLINT) > 0) return false;
+        for (int slot = 0; slot < c.getContainerSize(); slot++)
+            if (c.getItem(slot).is(Items.GRAVEL)) return c.getItem(slot) == stack && flintToMake(c);
+        return false;
+    }
+
+    private static boolean flintToMake(CompanionEntity c) {
+        if (c.getServer() == null || c.getOwnerId() == null) return false;
+        Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
+        return goal != null && goal.state.outstanding() && goal.book().milestone("stock:flint_and_steel") != null && carried(c, Items.FLINT_AND_STEEL) == 0;
+    }
+
+    private static int carried(CompanionEntity c, Item item) {
+        int count = c.getMainHandItem().is(item) || c.getOffhandItem().is(item) ? 1 : 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+}

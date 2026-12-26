@@ -96,6 +96,9 @@ public final class CompanionAgendaData extends SavedData {
         String said = "";
         long restUntil;
 
+        /** Stages put aside for want of something, by key (CompanionAgendaDetour). Not saved: a reload tries each anew. */
+        final Map<String, CompanionAgendaDetour.Aside> aside = new LinkedHashMap<>();
+
         Goal(UUID id, String playbook, int tier) { this.id = id; this.playbook = playbook; this.tier = tier; }
 
         public UUID id() { return id; }

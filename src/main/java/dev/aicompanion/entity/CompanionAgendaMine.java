@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -43,7 +44,9 @@ final class CompanionAgendaMine {
      */
     static Milestone trip(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
         for (Milestone milestone : all) {
+            if (held.contains(milestone.key())) continue;
             Milestone form = form(goal, c, milestone, facts);
             if (form.kind() == Kind.EXPEDITION && form.supported() && !form.satisfied(facts, goal.fallback, all)) return form;
         }
@@ -55,7 +58,8 @@ final class CompanionAgendaMine {
     /** Iron ingots the unmet milestones of the goal are still to be made of. */
     private static int iron(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
-        return all.stream().filter(milestone -> !milestone.satisfied(facts, goal.fallback, all)).mapToInt(milestone -> milestone.iron(facts, goal.fallback)).sum();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        return all.stream().filter(milestone -> !held.contains(milestone.key()) && !milestone.satisfied(facts, goal.fallback, all)).mapToInt(milestone -> milestone.iron(facts, goal.fallback)).sum();
     }
 
     static boolean ironTrip(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.item() == Items.RAW_IRON; }
@@ -116,7 +120,9 @@ final class CompanionAgendaMine {
     static void giveUp(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone milestone, CompanionPlanRunner.Outcome outcome, String why) {
         boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
         if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
-            CompanionAgenda.block(data, owner, goal, c, why);
+            // The label is said by the detour itself.
+            if (!CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? goal.reason : why))
+                CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }
         goal.fallback = true;
