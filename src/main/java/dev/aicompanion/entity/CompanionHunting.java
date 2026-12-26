@@ -14,6 +14,9 @@ final class CompanionHunting {
 
     CompanionHunting(CompanionWork w) { this.w = w; }
 
+    private CompanionHuntRange range;
+    private CompanionHuntRange range() { if (range == null) range = new CompanionHuntRange(this); return range; }
+
     void fightNearby(ServerLevel level) {
         java.util.List<net.minecraft.world.entity.Mob> remaining = new ArrayList<>();
         boolean unavailable = false;
@@ -151,6 +154,7 @@ final class CompanionHunting {
      * so the meat goes into one furnace. Calves and somebody's animals (named, leashed, shut in a pen) are spared, and the report says so.
      */
     void hunt(ServerLevel level) {
+        if (range().walking(level)) return;
         if (w.gameKills >= w.gameWanted) { w.finish(true, gameReport(true)); return; }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
         if (current == null) {
@@ -167,7 +171,7 @@ final class CompanionHunting {
                 // None within one route: walk towards the nearest in legs (game log 23.10: «пускай ищет даже если еда далеко»).
                 w.gameSkipped.clear();
                 List<net.minecraft.world.entity.animal.Animal> any = huntable(level);
-                if (any.isEmpty()) { finishHunt(level); return; }
+                if (any.isEmpty()) { if (!range().farther(level)) finishHunt(level); return; }
                 if (w.gameTravels >= 3) { w.finish(false, gameReport(false) + " К остальным животным не нашёл пути."); return; }
                 // Not towards one the wide search has gone round and found no way to: that walk only ends in a corner.
                 BlockPos to = null;
@@ -226,7 +230,7 @@ final class CompanionHunting {
         w.owner.getNavigation().stop();
     }
 
-    private List<net.minecraft.world.entity.animal.Animal> huntable(ServerLevel level) {
+    List<net.minecraft.world.entity.animal.Animal> huntable(ServerLevel level) {
         long now = level.getGameTime();
         w.gameSkipped.values().removeIf(until -> until < now);
         int radius = w.huntRadius();
@@ -364,7 +368,7 @@ final class CompanionHunting {
         String why = young + others == 0 ? " В пределах " + radius + " блоков " + (w.game == null ? "животных" : w.game.many) + " больше не нашёл."
                 : " Больше брать не стал:" + (young > 0 ? " " + young + " — детёныши" : "")
                 + (others > 0 ? (young > 0 ? "," : "") + " " + others + " — с именем или на поводке, чьи-то" : "") + ".";
-        w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + why);
+        w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + why + range().note());
     }
 
     /** «Добыл 3 коровы: в сумке прибавилось 5 «Сырая говядина», 2 «Кожа».» — counted in the bag, not promised. */

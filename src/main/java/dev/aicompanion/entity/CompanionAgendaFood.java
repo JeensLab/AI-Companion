@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
@@ -22,9 +23,34 @@ import java.util.UUID;
  */
 final class CompanionAgendaFood {
     static final String HOME_FOOD = "food:home";
-    private static final int RETRY_TICKS = 20 * 60 * 5;
+    private static final int RETRY_TICKS = 20 * 60 * 5, NIGHT_WAIT_TICKS = 20 * 60;
+    /** What the hunt reports when no game is in range (CompanionHunting.finishHunt). */
+    private static final String NO_GAME = "больше не нашёл", NIGHT = "Рядом дичи нет, а ночью далеко не пойду: подожду утра.";
 
     private CompanionAgendaFood() { }
+
+    /**
+     * The food stage's hunt went as far as it goes and found nothing: asking again a second later changes nothing, so the goal says it once and
+     * stops. At night he has not looked farther yet: the goal waits for the day instead.
+     */
+    static boolean noGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, List<Integer> before,
+                          CompanionPlanRunner.Outcome outcome, Throwable error) {
+        if (milestone.kind() != Kind.FOOD || error != null || outcome == null || outcome.report().contains(CompanionGame.PENNED)
+                || !outcome.report().contains(CompanionWork.NOTHING_HUNTED) || !outcome.report().contains(NO_GAME)) return false;
+        CompanionFacts facts = CompanionFacts.of(c);
+        if (!milestone.progress(facts, goal.fallback, goal.book().milestones()).equals(before)) return false;
+        if (c.level().isNight()) {
+            if (!NIGHT.equals(goal.reason)) c.autonomySay(NIGHT);
+            goal.reason = NIGHT;
+            goal.waitUntil = c.level().getGameTime() + NIGHT_WAIT_TICKS;
+            data.setDirty();
+            return true;
+        }
+        int missing = Math.max(1, CompanionMilestones.portionsShort(milestone, facts)), last = missing % 10, tens = missing % 100;
+        String word = last == 1 && tens != 11 ? "порцию" : last >= 2 && last <= 4 && (tens < 12 || tens > 14) ? "порции" : "порций";
+        CompanionAgenda.block(data, owner, goal, c, "дичи не нашёл. Принеси хотя бы " + missing + " " + word + " — хлеб или жареное мясо — или покажи, где скот.");
+        return true;
+    }
 
     /** True when the step taken now is the walk to the chest of the home; only as far as he walks to his chests under a goal. */
     static boolean fromHome(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, Milestone pick, CompanionFacts facts, CompanionEntity c) {
