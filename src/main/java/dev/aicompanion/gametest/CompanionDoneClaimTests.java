@@ -206,7 +206,7 @@ public final class CompanionDoneClaimTests {
             if (retried(order, "Сейчас сделаю.")) wrong.add("asked again: " + order);
         // A live order stays: another thing taken back, a correction, impatience, or a word the guard does not know after «не».
         for (String order : new String[] {"Принеси угля", "не надо камня, добудь дерево", "не надо ждать, добудь камень", "принеси дерево, не надо камня",
-                "Не, принеси угля", "принеси угля, не торопись", "железо мне надо", "отойди и подожди", "принеси угля, я сказал", "не надо, принеси"})
+                "Не, принеси угля", "принеси угля, не торопись", "железо мне надо", "отойди и подожди", "принеси угля, я сказал", "не надо, принеси", "принеси угля и не забудь", "принеси угля, не отменяй"})
             if (!retried(order, "Сейчас сделаю.")) wrong.add("passed: " + order);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();

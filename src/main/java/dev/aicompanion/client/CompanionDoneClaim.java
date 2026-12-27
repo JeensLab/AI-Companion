@@ -153,7 +153,8 @@ final class CompanionDoneClaim {
         String[] words = words(CORRECTION.matcher(plain(unnamed(order, name))).replaceAll(" ")).split(" ");
         for (int i = words.length - 1; i >= 0; i--) {
             String word = words[i];
-            if (word.matches(TAKEN_BACK)) return true;
+            // «И не забудь», «не отменяй»: the order stands.
+            if (word.matches(TAKEN_BACK)) return i == 0 || word.equals("не") || !words[i - 1].equals("не");
             if (!ORDERLY.matcher(word).matches() || word.matches(THING) || DEEDS.stream().anyMatch(deed -> word.matches(deed.verbs))) return false;
         }
         return false;
