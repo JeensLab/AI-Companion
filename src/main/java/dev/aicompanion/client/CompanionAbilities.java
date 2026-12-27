@@ -85,7 +85,7 @@ public final class CompanionAbilities {
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability(IRON_DOORS_PHRASE, List.of("follow", "come"), List.of()),
-            new Ability("подбираю то, что лежит рядом", List.of("pick_up"), List.of()),
+            new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
             new Ability("запоминаю места и твой дом, вожу тебя туда", List.of("remember_place", "go_to_place", "set_home"), List.of()),
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
@@ -119,6 +119,7 @@ public final class CompanionAbilities {
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
+            new Ability("подсказываю, что дальше по дороге к дракону и чего не хватает", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
