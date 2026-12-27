@@ -36,6 +36,8 @@ public final class CompanionAbilities {
     public static final int MAX_PHRASE = 70;
     /** Bound only to a local key, never accepted from a model plan. */
     public static final String CAMERA_ACTION = "companion_camera";
+    /** A phrase the chat answers itself («это тебе»), never accepted from a model plan. */
+    public static final String KEEP_GIFT_ACTION = "keep_gift";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
     private static volatile boolean findsBuildings = true;
@@ -105,6 +107,7 @@ public final class CompanionAbilities {
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
+            new Ability("беру подаренный инструмент в дело или в запас, лишний возвращаю", List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
@@ -297,7 +300,7 @@ public final class CompanionAbilities {
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action))
+                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action) && !KEEP_GIFT_ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
