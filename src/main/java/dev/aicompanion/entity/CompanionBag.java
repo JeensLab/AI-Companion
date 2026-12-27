@@ -13,12 +13,16 @@ import java.util.Comparator;
 import java.util.List;
 
 final class CompanionBag {
+    /** On a piece of armor that fell out of its slot: it goes back there when he takes it up (CompanionEquipment#putBackOn). */
+    static final String WORN = "aicompanion:worn";
     /** On every item that fell from him at death: the owner's UUID, so the goal that outlives him can fetch its own things (CompanionAgenda.died). */
     static final String BELONGINGS = "aicompanion:belongings";
     /** The death these things fell from, so a walk fetches exactly them and never somebody else's pile. */
     static final String BELONGINGS_SPOT = "aicompanion:belongings_spot";
     /** On junk he let go to make room for his own things: never counted as part of a death place again. */
     static final String JUNK = "aicompanion:junk";
+    /** Junk thrown out of a full bag (#270): an order naming the thing takes it back. */
+    static final String SPARED = "aicompanion:spared";
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;
@@ -207,10 +211,15 @@ final class CompanionBag {
         java.util.List<ItemStack> belongings = new java.util.ArrayList<>();
         for (int slot = 0; slot < c.companionInventory.size(); slot++) { belongings.add(c.companionInventory.get(slot)); c.companionInventory.set(slot, ItemStack.EMPTY); }
         for (EquipmentSlot slot : CompanionEquipmentContainer.SLOTS) { belongings.add(c.getItemBySlot(slot)); c.setItemSlot(slot, ItemStack.EMPTY); }
-        for (ItemStack stack : belongings) if (!stack.isEmpty()) {
+        int armor = belongings.size() - CompanionEquipmentContainer.SLOTS.length;
+        for (int index = 0; index < belongings.size(); index++) {
+            ItemStack stack = belongings.get(index);
+            if (stack.isEmpty()) continue;
             var item = c.spawnAtLocation(stack.copy(), 0.5F);
             if (item != null) {
                 markFallen(item, spot);
+                EquipmentSlot slot = index < armor ? null : CompanionEquipmentContainer.SLOTS[index - armor];
+                if (slot != null && slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) item.getPersistentData().putString(WORN, slot.getName());
                 fallen.add(item);
             }
         }

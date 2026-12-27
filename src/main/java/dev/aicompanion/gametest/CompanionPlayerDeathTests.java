@@ -136,7 +136,9 @@ public final class CompanionPlayerDeathTests {
                 })
                 .thenExecute(() -> {
                     counting[0] = true;
-                    Vec3 following = h.absoluteVec(new Vec3(18.5, 6, 12.5));
+                    // Beside his way, not on it: this player is never pushed aside, as a real one is, and he pressed on them for good
+                    // from one start point in 32.
+                    Vec3 following = h.absoluteVec(new Vec3(18.5, 6, 10.5));
                     player.teleportTo(following.x, following.y, following.z);
                 })
                 .thenWaitUntil(() -> {
