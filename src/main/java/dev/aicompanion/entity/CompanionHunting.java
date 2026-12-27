@@ -156,7 +156,15 @@ final class CompanionHunting {
     void hunt(ServerLevel level) {
         if (range().walking(level)) return;
         if (w.gameKills >= w.gameWanted) { w.finish(true, gameReport(true)); return; }
+        // Room before the blow, and for the meat of the last one still lying: a tick for the pickup to take it (#270).
+        if (w.owner.freeCell.forGame(w.game)) return;
+        if (java.util.Arrays.stream(CompanionGame.Kind.values()).noneMatch(kind -> (w.game == null || kind == w.game) && w.owner.freeCell.fits(kind, w.gameForFood))) {
+            finishShut();
+            return;
+        }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
+        // The cell its drops were to go to is taken since: another kind is chosen.
+        if (current != null && !w.owner.freeCell.fits(CompanionGame.Kind.of(current), w.gameForFood)) current = null;
         if (current == null) {
             if (w.owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal animal && !CompanionCombat.hostile(animal)) w.owner.setTarget(null);
             // Vanilla builds no route at all while he is in the air: that is no evidence against any animal.
@@ -252,7 +260,7 @@ final class CompanionHunting {
                 new AABB(w.owner.autonomy().running() ? w.gameAnchor : w.owner.blockPosition()).inflate(radius, 12, radius), animal -> {
                     var kind = CompanionGame.Kind.of(animal);
                     return kind != null && (w.game == null || kind == w.game) && !w.gameSkipped.containsKey(animal.getUUID()) && !penned.contains(animal.getUUID())
-                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind);
+                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind) && w.owner.freeCell.fits(kind, w.gameForFood);
                 });
         found.removeIf(animal -> noWay.contains(animal.getUUID()));
         // A food run accepts every kind. An unreachable member of the previous herd must not hide reachable food.
@@ -267,30 +275,38 @@ final class CompanionHunting {
     /** Where the animals were when the search going on was begun: asked for these cells till it answers, as a step of one of the herd is a new search. */
     private final java.util.Map<net.minecraft.world.entity.animal.Animal, BlockPos> asked = new java.util.LinkedHashMap<>();
     private long askedAt;
+    /** The search to all of them found none: how many of them have been asked for on their own since; -1 before that. */
+    private int alone = -1;
     private net.minecraft.world.entity.animal.Animal nearestGameOnFoot(List<net.minecraft.world.entity.animal.Animal> game) {
         long now = w.owner.level().getGameTime();
-        if (!gameBusy || now - askedAt > 40) asked.clear();
+        if (!gameBusy || now - askedAt > 60) asked.clear();
         // Killed, skipped, or out of the hunt since.
         asked.keySet().retainAll(new java.util.HashSet<>(game));
         if (asked.isEmpty()) {
-            askedAt = now;
+            askedAt = now; alone = -1;
             for (var animal : game) asked.put(animal, animal.blockPosition());
         }
         gameBusy = false;
-        var reach = w.route.cells(java.util.Set.copyOf(asked.values()), 1);
-        if (reach.busy()) { gameBusy = true; return null; }
-        BlockPos at = reach.found() ? reach.path().getTarget() : null;
+        // Not asked again without the one that has just failed on its own: that was a whole search more for each.
+        var reach = alone < 0 ? w.route.cells(java.util.Set.copyOf(asked.values()), 1) : null;
+        if (reach != null && reach.busy()) { gameBusy = true; return null; }
+        BlockPos at = reach != null && reach.found() ? reach.path().getTarget() : null;
         var best = game.stream().filter(animal -> at != null && at.equals(asked.get(animal))).findFirst().orElse(null);
-        if (best == null && reach.found()) best = game.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
+        if (best == null && reach != null && reach.found()) best = game.stream().min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (best == null) {
             // That search may spend its steps on one it cannot reach: the nearest few on their own.
-            for (var animal : asked.keySet().stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).limit(3).toList()) {
+            alone = Math.max(alone, 0);
+            for (var animal : asked.keySet().stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).limit(3 - alone).toList()) {
                 var single = w.route.cells(java.util.Set.of(asked.get(animal)), 1);
                 if (single.busy()) { gameBusy = true; break; }
                 if (single.found()) { best = animal; reach = single; break; }
+                alone++;
+                asked.remove(animal);
                 w.gameSkipped.put(animal.getUUID(), w.owner.level().getGameTime() + 20 * 10);
             }
         }
+        // Three have failed on their own: the rest of the herd is asked for together once more, one free to be got to may be behind them.
+        if (best == null && alone == 3 && !asked.isEmpty()) { alone = -1; gameBusy = true; }
         if (best != null && w.owner.level() instanceof ServerLevel level && inPen(level, best, game)) { gameBusy = true; return null; }
         // Beyond one search: not lost but far, walked to in legs (travelToGame), then chosen again from close by.
         if (best != null && reach.kind() == CompanionRoute.Kind.FAR) { w.gameTravel = best.blockPosition(); gameTravelFar = true; return null; }
@@ -371,15 +387,26 @@ final class CompanionHunting {
         return shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y);
     }
 
+    /** What the next animal would drop has nowhere to go (#270). */
+    private void finishShut() {
+        w.owner.setTarget(null);
+        boolean done = w.gameForFood && w.gameKills > 0;
+        if (!done) w.owner.freeCell.noRoomForGame();
+        w.finish(done, gameReport(false) + " Сумка полна, " + (w.gameForFood ? "мясу" : "добыче") + " некуда лечь — больше никого не трогаю. Освободи ячейку.");
+    }
+
     /** Nothing more to take here: an honest account of who was left and why. */
     private void finishHunt(ServerLevel level) {
         int radius = w.huntRadius();
-        int young = 0, others = 0;
+        int young = 0, others = 0, shut = 0;
         for (var animal : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(w.owner.blockPosition()).inflate(radius, 12, radius),
                 animal -> animal.isAlive() && CompanionGame.Kind.of(animal) != null && (w.game == null || CompanionGame.Kind.of(animal) == w.game))) {
             if (animal.isBaby()) young++;
             else if (animal.hasCustomName() || animal.isLeashed()) others++;
+            else if (!penned.contains(animal.getUUID()) && !w.owner.freeCell.fits(CompanionGame.Kind.of(animal), w.gameForFood)) shut++;
         }
+        // Game stands here and only the bag keeps him from it: that, not «no more of them».
+        if (shut > 0) { finishShut(); return; }
         String why = young + others == 0 ? " В пределах " + radius + " блоков " + (w.game == null ? "животных" : w.game.many) + " больше не нашёл."
                 : " Больше брать не стал:" + (young > 0 ? " " + young + " — детёныши" : "")
                 + (others > 0 ? (young > 0 ? "," : "") + " " + others + " — с именем или на поводке, чьи-то" : "") + ".";

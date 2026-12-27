@@ -285,7 +285,7 @@ public final class CompanionWork {
     static final class Lot {
         final BlockPos pos;
         final boolean placed;
-        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel; // tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
+        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel, fed; // fed: of its own product, burnt under the rest when no wood was found; tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
         net.minecraft.world.item.Item fuelPut;
         boolean loaded, emptied, gaveUp, stuck, stalled, again, productOnly; // again: used by an earlier round of this work; productOnly: a leftover, the top slot is not his
         long progressTick;
@@ -392,6 +392,8 @@ public final class CompanionWork {
     /** What the scaffolding left on the ground, said with the end of whatever order it is (once). */ private String houseNote() { return job == Job.HOUSE && templateJob ? templateHouse.takeLost() : ""; }
     int buildingNeeds(net.minecraft.world.item.Item item) { var now = holding(); return now == null ? 0 : now.reserved(item); }
     boolean buildingGround(BlockPos pos) { var now = building(); return now != null && now.holds(pos); }
+    /** Loose ground this close to the house of the order is left where it is: under its walls and its step on a beach. */
+    boolean besideHouse(BlockPos pos) { return job == Job.HOUSE && (templateJob ? templateHouse : house).beside(pos, 3); }
     /** A step of a building (a block set down or cleared, a scaffold block up or down) is progress: the time of the order starts again. */
     void progressed() { deadline = Math.max(deadline, owner.level().getGameTime() + 20 * 600); }
 
@@ -571,7 +573,7 @@ public final class CompanionWork {
             case "open_end_portal" -> { CompanionActionResult answer = endPortal.begin(); if (answer != null) return answer; job = Job.PORTAL; phase = Phase.PORTAL; }
             case "compost_items" -> { CompanionActionResult refusal = composting.begin(item, count); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
-            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
+            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count, cell); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
             case "give_items" -> {
                 if (!CompanionGiftKind.accepts(item))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
@@ -598,7 +600,7 @@ public final class CompanionWork {
                 whole = count == WHOLE_STOCK;
                 smeltAll = whole || count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; lastRound = ownChain = false;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; lastRound = ownChain = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);
@@ -792,6 +794,7 @@ public final class CompanionWork {
             if (owner.collectedLogs() <= woodBeforeRequest) {
                 // Before the full bag: it has no room for logs, not for the soil asked for.
                 if (job == Job.DIRT) { crafting.startDigging(); return; }
+                if (afterWood == Phase.COOK && owner.gathering.noTreeFound && furnaces.feedsItself((ServerLevel) owner.level())) { phase = afterWood; resetTarget(); return; }
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
@@ -1057,7 +1060,7 @@ public final class CompanionWork {
     void finish(CompanionActionResult result) {
         if (foundation.resumeAfterGathering(result) || oreMining.endsWithWhatWasMined(result)) return;
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
-        if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
+        if (job == Job.HOUSE && (templateJob ? templateHouse : house).windows.roundOver(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).
         if (chests.homeOnly && job == Job.STORE && result.evidence() == null) result = result.withEvidence(homeStoreEvidence());
         if (job == Job.FARM) result = farming.sowing.ended(result); owner.goals().skillCompleted(result.evidence());

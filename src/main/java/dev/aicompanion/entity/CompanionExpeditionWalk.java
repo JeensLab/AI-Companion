@@ -59,6 +59,9 @@ final class CompanionExpeditionWalk {
 
     int index() { return index; }
 
+    /** Which cell he is walking to, for the journal. */
+    String heading() { return done() ? "end" : index + "/" + cells.size() + " " + cells.get(index).toShortString(); }
+
     void bridging(boolean on) {
         bridging = on;
         laying = null;
