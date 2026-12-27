@@ -757,7 +757,9 @@ public final class CompanionDialogue {
                     + (report.contains("наверх пока не выбрался") ? " Я пока внизу, на своей лестнице." : "");
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
-        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report : last);
+        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report
+                // The store's own line: a step after it («…и иди ко мне») has the last one.
+                : report.lines().filter(line -> line.startsWith("Сложил ") || line.contains("Лишних вещей")).reduce((first, then) -> then).orElse(last));
         // «Всё» of one thing is told with its number and what stayed, several things each by name.
         String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
         if (!several.isEmpty()) return speakable(several);
@@ -778,8 +780,8 @@ public final class CompanionDialogue {
     private static String storedReply(List<PlannedAction> actions, String last) {
         if (last.startsWith("Сложил дома ") || actions.stream().anyMatch(step -> "home".equals(step.location()))) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
-        return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
-                : "Сложил вещи " + CompanionContainers.into(place) + ".";
+        String kept = last.contains(" Нужное для цели") ? last.substring(last.indexOf(" Нужное для цели")) : "";
+        return (last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет." : "Сложил вещи " + CompanionContainers.into(place) + ".") + kept;
     }
 
     private static String partialGather(List<PlannedAction> actions, String report, String failure) {
