@@ -692,11 +692,9 @@ final class CompanionLoot {
         if (!target.getUUID().equals(heldTarget)) { heldTarget = target.getUUID(); heldTicks = 0; }
         return ++heldTicks <= FALL_HOLD_LIMIT;
     }
-
     private static boolean fallingOver(ServerLevel level, ItemEntity item) {
         return fallingInto(level, item.getBoundingBox().inflate(.5, 0, .5), item.blockPosition());
     }
-
     private boolean fallingNearby(ServerLevel level) {
         return !level.getEntitiesOfClass(FallingBlockEntity.class, owner.getBoundingBox().inflate(1.5, 0, 1.5).expandTowards(0, FALL_SCAN, 0)).isEmpty();
     }

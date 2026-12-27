@@ -602,17 +602,14 @@ public final class CompanionEvents {
             default -> "Своих питомцев у меня пока нет.";
         });
     }
-
     /** True while a deed of his own is being given (not an order of the player: it does not end itself). Server thread only. */
     private static boolean autonomousDispatch;
     private static boolean goalDispatch;
     /** A long goal's own step is being given (CompanionWaterFill tells its journal a goal's water from an order's). */
     static boolean goalDispatching() { return goalDispatch; }
-
     static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count) {
         return executeGoal(player, action, item, count, "auto", dev.aicompanion.CompanionDiagnostics.newTrace(), "near_player");
     }
-
     /** A step of a goal of his (not an order of the player), with the slot, trace and place of the plan step it runs. */
     public static CompanionActionResult executeGoal(ServerPlayer player, String action, String item, int count, String slot, String trace, String location) {
         boolean outer = goalDispatch;
@@ -620,7 +617,6 @@ public final class CompanionEvents {
         try { return executeAction(player, action, item, count, slot, trace, location); }
         finally { goalDispatch = outer; }
     }
-
     /** A deed of his own (CompanionAutonomy), given the same way as the player's order, with its own trace and workId. */
     static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
         autonomousDispatch = true;
@@ -628,7 +624,6 @@ public final class CompanionEvents {
             return executeAction(player, action, item, count, "auto", dev.aicompanion.CompanionDiagnostics.newTrace(), "near_player");
         } finally { autonomousDispatch = false; }
     }
-
     /** What dies by Oleg's hand drops for him to pick up (the hunt's meat, leather, wool, feathers). */
     public static void onLivingDrops(net.neoforged.neoforge.event.entity.living.LivingDropsEvent event) {
         if (event.getEntity().level().isClientSide) return;
