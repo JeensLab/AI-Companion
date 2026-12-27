@@ -37,7 +37,7 @@ final class CompanionShieldDefense {
     void tick() {
         if (c.inventoryViewers != 0 || !c.getOffhandItem().canPerformAction(ItemAbilities.SHIELD_BLOCK) || c.creeperGuard.shielding()
                 || !(c.level() instanceof ServerLevel level)) return;
-        Entity danger = c.archery.aiming() ? null : danger(level);
+        Entity danger = c.archery.aiming() || c.meals.drinking.active() ? null : danger(level);
         if (danger == null) {
             if (c.isUsingItem() && c.getUsedItemHand() == InteractionHand.OFF_HAND) c.stopUsingItem();
             return;

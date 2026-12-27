@@ -21,7 +21,7 @@ public final class CompanionPlanCodec {
     /** The most one craft order makes, carried as steps of a stack (Oleg 02.12: ten stacks, as a trade; more is asked again). */
     public static final int MAX_CRAFT = 640;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "drink_potion", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
@@ -337,6 +337,7 @@ public final class CompanionPlanCodec {
                 // For a block without that cell («всё из сундука», slot=any) it is the plain order, as an equipment slot on these steps always was.
                 if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
                 if ("sleep".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+                if ("drink_potion".equals(type) && (count != 1 || dev.aicompanion.entity.CompanionDrinking.Kind.byId(item) == null || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 if ("eat_food".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))

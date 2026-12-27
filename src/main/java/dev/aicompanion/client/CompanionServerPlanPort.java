@@ -347,7 +347,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             else if ("gather_wood".equals(action.type())) verified = waitForGathering(dispatch.workId(), dispatch.tick());
             else if ("wait".equals(action.type())) verified = waitSeconds(action.seconds(), result);
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
-            else if ("eat_food".equals(action.type()) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
+            else if (("eat_food".equals(action.type()) || "drink_potion".equals(action.type())) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
             else verified = CompletableFuture.completedFuture(result);
             // The bag note of a sorting this order ended came with the acceptance; the player hears the outcome (review round 3, finding 1).
             boolean note = result.message().contains(CompanionDialogue.BAG_NOTE);

@@ -52,7 +52,7 @@ final class CompanionShieldGuard {
 
     private boolean ready() {
         return owner.inventoryViewers == 0 && owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK)
-                && !owner.archery.aiming() && (!owner.isUsingItem() || owner.getUsedItemHand() == InteractionHand.OFF_HAND);
+                && !owner.archery.aiming() && !owner.meals.drinking.active() && (!owner.isUsingItem() || owner.getUsedItemHand() == InteractionHand.OFF_HAND);
     }
 
     private Vec3 flat(Creeper creeper) { return new Vec3(creeper.getX() - owner.getX(), 0, creeper.getZ() - owner.getZ()); }

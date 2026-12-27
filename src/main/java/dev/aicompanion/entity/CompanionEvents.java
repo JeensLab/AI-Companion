@@ -396,7 +396,7 @@ public final class CompanionEvents {
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
         // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
-        boolean meal = "eat_food".equals(action);
+        boolean meal = "eat_food".equals(action) || "drink_potion".equals(action);
         // An order of the player comes before the walk back for his own things too: the walk gives way and waits (CompanionDeathTrip).
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
@@ -425,7 +425,7 @@ public final class CompanionEvents {
         // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
         if (meal) companion.sleep.giveWayToOrder();
         // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
-        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
+        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food", "drink_potion").contains(action)
                 && companion.campfire().playerOrder(action);
         // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
@@ -493,7 +493,7 @@ public final class CompanionEvents {
                 yield companion.equipItem(item, slot);
             }
             // «Поешь»: from his own bag, for real (CompanionEating.order); the queue waits for the meal to end (CompanionServerPlanPort).
-            case "eat_food" -> companion.eatOnOrder();
+            case "eat_food" -> companion.eatOnOrder(); case "drink_potion" -> companion.meals.drinking.order(item);
             case "unequip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.unequipItem(slot);

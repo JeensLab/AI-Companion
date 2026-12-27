@@ -190,7 +190,8 @@ final class CompanionCombat {
 
     void strike(LivingEntity target, boolean seen, boolean mayJump) {
         // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
-        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
+        // Both hands are at the bottle while he drinks.
+        if (!seen || c.meals.drinking.active() || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
