@@ -81,6 +81,7 @@ public final class CompanionPreferences {
                 companion.setGuardByPlayer(OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get());
                 companion.setOtherContainers(OpenRouterConfig.OTHER_CONTAINERS.get());
                 companion.autonomy().setStoresInPlayersChests(OpenRouterConfig.PLAYERS_CHESTS.get());
+                dev.aicompanion.entity.CompanionFreeCell.setOn(companion, OpenRouterConfig.TOSS_SPARE.get());
                 companion.setPickUpNearby(OpenRouterConfig.PICK_UP_NEARBY.get(), OpenRouterConfig.PICK_UP_RADIUS.get());
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 CompanionBuildPlans.acceptPlayerBlocks(companion, playerBlocks);
@@ -95,6 +96,7 @@ public final class CompanionPreferences {
                 }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
+                dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
