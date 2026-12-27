@@ -293,7 +293,7 @@ final class CompanionPlacement {
      * A bench or a furnace the expedition sets down in its mine is a temporary block of it: out of the way it comes up by hand when it shuts the
      * walk. One set down on a player's order or for another work is not the expedition's to take.
      */
-    /** A bench the diamond goal sets down for its kit is the one the expedition takes up before the way down; none else is (CompanionExpeditionBench). */
+    /** A bench a long goal sets down to craft is one the expedition takes along; none else is (CompanionExpeditionBench). */
     private void markKitBench(ServerLevel level, BlockPos cell) {
         if (c.getOwnerId() != null && CompanionAgendaDiamonds.goalRuns(level.getServer(), c.getOwnerId())) c.mineSite().kitBench(cell);
     }

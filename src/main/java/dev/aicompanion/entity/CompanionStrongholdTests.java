@@ -133,6 +133,38 @@ public final class CompanionStrongholdTests {
         });
     }
 
+    /** In the halls too: a player who falls behind again and again is told about by the model once. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void aPlayerFallingBehindInTheHallsIsToldAboutOnce(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        BlockPos in = h.absolutePos(new BlockPos(20, FLOOR + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        ServerPlayer player = owner(h, c);
+        player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        // Model lines, times left behind, ticks waited for, ticks by him.
+        int[] heard = {c.socialSequence(), 0, 0, 0, 0};
+        h.onEachTick(() -> {
+            if (c.socialSequence() != heard[0]) {
+                heard[0] = c.socialSequence();
+                if (c.socialObservation().contains("отстал")) heard[1]++;
+            }
+            if (heard[2] >= 3) return;
+            if (player.distanceTo(c) > 20) {
+                if (++heard[3] < 30) return;
+                player.teleportTo(c.getX(), c.getY(), c.getZ());
+                heard[4] = 1;
+            } else if (heard[4] > 0 && ++heard[4] > 5) {
+                player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+                heard[2]++; heard[3] = heard[4] = 0;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(heard[2] == 3, "Left behind " + heard[2] + " times, at " + at(h, c).toShortString() + " " + c.getLastTaskResult());
+            h.assertTrue(heard[1] == 1, "Lines of the model: " + heard[1]);
+        });
+    }
+
     /** Ordered with him in the portal's room already: said at once, not stood out. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
     public static void orderedInThePortalRoomHeSaysSo(GameTestHelper h) {
@@ -171,6 +203,200 @@ public final class CompanionStrongholdTests {
         c.work.course.memory.found(h.getLevel(), c.work.course.under.place, true);
         long id = lead(h, c, "stronghold");
         h.succeedWhen(() -> arrived(h, c, id));
+    }
+
+    /**
+     * The sea over the place and a desert round it (game 26.12: an island of sand right over the portal's room): he leads to sand far
+     * enough from the water and cuts down through sand and sandstone, the sea left where it is.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void underTheSeaOffADesertShoreHeDigsFromDryLand(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = TOP - 6; y <= TOP; y++) {
+            boolean rim = x == X0 || x == X1 || z == Z0 || z == Z1;
+            Block block = y > TOP - 3 ? x < 40 && !rim ? Blocks.WATER : Blocks.SAND : Blocks.SANDSTONE;
+            set(h, x, y, z, block);
+        }
+        BlockPos in = h.absolutePos(new BlockPos(43, TOP + 1, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        c.work.course.memory.found(h.getLevel(), c.work.course.under.place, true);
+        long water = water(h);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            arrived(h, c, id);
+            h.assertTrue(water(h) >= water, "The sea ran into his way: " + water(h) + " of " + water);
+        });
+    }
+
+    /** Nowhere to begin anywhere about (a pad of planks high up): he says what ground he needs, not the same words over again. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1500)
+    public static void withNowhereToDigHeSaysSo(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = 20; x <= 28; x++) for (int z = LINE - 4; z <= LINE + 4; z++) set(h, x, TOP + 40, z, Blocks.OAK_PLANKS);
+        BlockPos in = h.absolutePos(new BlockPos(24, TOP + 41, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        c.work.course.memory.found(h.getLevel(), c.work.course.under.place, true);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(!result.success() && result.message().contains("копать неоткуда"), result.message());
+        });
+    }
+
+    private static long water(GameTestHelper h) {
+        long n = 0;
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = TOP - 2; y <= TOP; y++)
+            if (h.getLevel().getBlockState(h.absolutePos(new BlockPos(x, y, z))).is(Blocks.WATER)) n++;
+        return n;
+    }
+
+    /** Gravel over the way with lava behind it, row by row: what would let the lava in stays. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 9000)
+    public static void gravelWithLavaBehindItIsLeft(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+        for (int x = X0 + 2; x < X1 - 2; x++) for (int z = Z0 + 2; z < Z1 - 2; z++) for (int y : new int[]{26, 22, 18}) {
+            if (x % 3 == 0 && z % 9 != 0) set(h, x, y, z, Blocks.GRAVEL);
+            if (x % 3 == 1 && z % 9 != 0) set(h, x, y, z, Blocks.LAVA);
+        }
+        unburnt(h, c, lead(h, c, "stronghold"));
+    }
+
+    /** A desert with lava standing in its sand all round the start: not a block taken from beside it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 9000)
+    public static void sandWithLavaBesideItIsLeft(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) {
+            for (int y = TOP - 7; y <= TOP; y++) set(h, x, y, z, Blocks.SAND);
+            int off = Math.max(Math.abs(x - 24), Math.abs(z - LINE));
+            if (off == 7 || off == 8) for (int y = TOP - 6; y <= TOP - 1; y++) set(h, x, y, z, (x + z) % 2 == 0 ? Blocks.LAVA : Blocks.SAND);
+        }
+        unburnt(h, c, lead(h, c, "stronghold"));
+    }
+
+    /** Never hurt, whether he gets there or says he cannot. */
+    private static void unburnt(GameTestHelper h, CompanionEntity c, long id) {
+        float[] least = {c.getMaxHealth()};
+        h.onEachTick(() -> least[0] = Math.min(least[0], c.getHealth()));
+        h.succeedWhen(() -> {
+            finished(h, c, id);
+            h.assertTrue(c.isAlive() && least[0] == c.getMaxHealth(), "Hurt: " + least[0] + " at " + at(h, c).toShortString());
+        });
+    }
+
+    /** Pockets of gravel in the hill: the next step is picked once what was over the last one has come down. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 9000)
+    public static void gravelStillFallingIsWaitedFor(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int cy : new int[]{24, 15}) for (int cx = X0 + 8; cx < X1 - 6; cx += 9) for (int cz = Z0 + 6; cz < Z1 - 4; cz += 9)
+            for (int dx = -3; dx <= 3; dx++) for (int dy = -2; dy <= 2; dy++) for (int dz = -3; dz <= 3; dz++)
+                if (dx * dx + dy * dy + dz * dz <= 9) set(h, cx + dx, cy + dy, cz + dz, Blocks.GRAVEL);
+        unburnt(h, c, lead(h, c, "stronghold"));
+    }
+
+    /** Water over the whole hill top but where he stands on planks, with rock shelves he cannot climb: one line about leading to dry land. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 12000)
+    public static void placesOutOfReachAreSpokenOfOnce(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) {
+            boolean rim = x == X0 || x == X1 || z == Z0 || z == Z1;
+            set(h, x, TOP, z, rim ? Blocks.STONE_BRICKS : Blocks.WATER);
+            if (rim) set(h, x, TOP + 1, z, Blocks.STONE_BRICKS);
+        }
+        for (int x : new int[]{30, 34, 38, 42, 46, 50, 54}) for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            for (int y = TOP; y <= TOP + 9; y++) set(h, x + dx, y, LINE + (x % 8 == 6 ? 8 : -8) + dz, Blocks.STONE);
+        for (int x = 9; x <= 11; x++) for (int z = LINE - 1; z <= LINE + 1; z++) set(h, x, TOP, z, Blocks.OAK_PLANKS);
+        stand(h, c, 10, TOP + 1);
+        int[] seq = {c.socialSequence(), 0};
+        h.onEachTick(() -> {
+            if (c.socialSequence() == seq[0]) return;
+            seq[0] = c.socialSequence();
+            if (c.socialObservation().contains("копать начну")) seq[1]++;
+        });
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            h.assertTrue(seq[1] == 1, "Said " + seq[1] + " times: " + result.message());
+        });
+    }
+
+    /** No dry ground within reach of the sea over the place: led to land farther off and told again, he digs there, not goes back. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 12000)
+    public static void ledToLandFarOffHeDigsThere(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        c.setItem(3, new ItemStack(Items.COBBLESTONE, 64));
+        for (int x = X0; x <= 112; x++) for (int z = Z0; z <= Z1; z++) {
+            boolean rim = x == X0 || x == 112 || z == Z0 || z == Z1;
+            for (int y = x > X1 ? 0 : TOP - 1; y <= TOP; y++) set(h, x, y, z, rim ? Blocks.STONE_BRICKS : x < 92 && y > TOP - 2 ? Blocks.WATER : Blocks.STONE);
+            if (rim) set(h, x, TOP + 1, z, Blocks.STONE_BRICKS);
+        }
+        // He is at the place itself, on a plank in the sea: nothing to begin on within sixty-four blocks.
+        set(h, 24, TOP, LINE, Blocks.OAK_PLANKS);
+        stand(h, c, 24, TOP + 1);
+        long[] id = {lead(h, c, "stronghold")};
+        boolean[] led = {false};
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id[0]);
+            if (!led[0]) {
+                h.assertTrue(!result.success() && result.message().contains("на сушу"), result.message());
+                led[0] = true;
+                stand(h, c, 102, TOP + 1);
+                CompanionEvents.executeAction(owner(h, c), "walk_heading", "stronghold", 0);
+                id[0] = c.activeWorkId();
+                h.fail("Led to land and told again");
+            }
+            h.assertTrue(result.success() && result.message().contains("комната портала"), result.message() + " at " + at(h, c));
+        });
+    }
+
+    /** The flat roof of a village house of sandstone is no ground to begin on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000)
+    public static void theRoofOfASandstoneHouseIsNoGround(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = X0; x <= X1; x++) for (int z = Z0; z <= Z1; z++) for (int y = TOP - 6; y <= TOP; y++) {
+            boolean rim = x == X0 || x == X1 || z == Z0 || z == Z1;
+            boolean islet = x >= 42 && x <= 52 && Math.abs(z - LINE) <= 5 || x >= 36 && x < 42 && Math.abs(z - LINE) <= 1;
+            set(h, x, y, z, rim ? Blocks.STONE_BRICKS : y > TOP - 3 && !islet ? Blocks.WATER : y > TOP - 3 ? Blocks.SAND : Blocks.SANDSTONE);
+        }
+        List<BlockPos> house = new java.util.ArrayList<>();
+        for (int x = 42; x <= 52; x++) for (int z = LINE - 5; z <= LINE + 5; z++) for (int y = TOP + 1; y <= TOP + 3; y++) {
+            if (x != 42 && x != 52 && z != LINE - 5 && z != LINE + 5 && y != TOP + 3) continue;
+            set(h, x, y, z, y == TOP + 3 ? Blocks.CUT_SANDSTONE : Blocks.SMOOTH_SANDSTONE);
+            house.add(h.absolutePos(new BlockPos(x, y, z)));
+        }
+        for (int k = 0; k < 3; k++) for (int y = TOP + 1; y <= TOP + 3 - k; y++) for (int z = LINE - 1; z <= LINE + 1; z++) set(h, 41 - k, y, z, Blocks.SAND);
+        stand(h, c, 38, TOP + 2);
+        long id = lead(h, c, "stronghold");
+        h.succeedWhen(() -> {
+            CompanionActionResult result = finished(h, c, id);
+            for (BlockPos pos : house) h.assertTrue(!h.getLevel().getBlockState(pos).isAir(), "Cut into the house at " + h.relativePos(pos).toShortString() + ": " + result.message());
+        });
+    }
+
+    /** The player stays behind: on the way to dry land he waits for him and says which way he is. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void onTheWayToDryLandThePlayerIsWaitedFor(GameTestHelper h) {
+        CompanionEntity c = ready(h, 1);
+        for (int x = X0 + 1; x < 46; x++) for (int z = Z0 + 1; z < Z1; z++) for (int y = TOP - 2; y <= TOP; y++) set(h, x, y, z, Blocks.WATER);
+        for (int x = 11; x <= 13; x++) for (int z = LINE - 1; z <= LINE + 1; z++) set(h, x, TOP, z, Blocks.OAK_PLANKS);
+        stand(h, c, 12, TOP + 1);
+        ServerPlayer player = owner(h, c);
+        BlockPos left = h.absolutePos(new BlockPos(12, TOP + 1, LINE));
+        CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+        h.onEachTick(() -> player.teleportTo(left.getX() + .5, left.getY(), left.getZ() + .5));
+        h.runAfterDelay(1600, () -> {
+            double far = player.distanceTo(c);
+            h.assertTrue(far <= 30, "Went " + (int) far + " blocks from the player");
+            h.assertTrue(c.getLastTaskResult().contains("-восток от тебя") || c.getLastTaskResult().contains("на восток от тебя"), "Which way he is is not said: " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    private static void stand(GameTestHelper h, CompanionEntity c, int x, int y) {
+        BlockPos in = h.absolutePos(new BlockPos(x, y, LINE));
+        c.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        c.work.course.memory.found(h.getLevel(), c.work.course.under.place, true);
     }
 
     /** The portal's room far off, its ground not loaded: said so, not «no way to it». */
