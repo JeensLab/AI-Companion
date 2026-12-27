@@ -179,7 +179,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         if (("pursue_goal".equals(first) || words != null && !"sort_chests".equals(first) && !"give_items".equals(first))
                 && task.status() == CompanionTaskQueue.Status.QUEUED
                 && queue.snapshot().stream().anyMatch(view -> view.status() == CompanionTaskQueue.Status.RUNNING || view.status() == CompanionTaskQueue.Status.WAITING)) {
-            if (words != null) words.waits();
+            if (words != null) words.queued();
             else sortingNotice.accept(CompanionAcknowledgement.LATER);
         }
         return task.completion();

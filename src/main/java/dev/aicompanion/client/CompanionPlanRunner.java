@@ -91,8 +91,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Boolean> checkpoint() { return CompletableFuture.completedFuture(false); }
         /** «Продолжай»: the rest of a plan an urgent order put aside, taken from the companion; empty when none waits. */
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
-        /** A hand-over the server turned away while he is at other work: it is tried again after that work. */
-        default void waitsBusy(String type) {}
+        default void waitsBusy(String type) {} // a step turned away while he is at other work: it is tried again after that
+        default void gaveUpPart() {} // an obtain_item was given up
     }
     /** steps end with verify_item, so the order succeeds only by the bag. */
     public record Expansion(List<PlannedAction> steps, String refusal) { }
@@ -637,7 +637,7 @@ public final class CompanionPlanRunner {
         if (!run.helpWarning.isEmpty() && (why == null || !why.contains(run.helpWarning))) why = (why == null || why.isBlank() ? "" : why + " ") + run.helpWarning;
         // The last part of a plan that gave parts up before is named too (the stop line follows with the same reason, said once by CompanionDialogue).
         if (!goesOn && earlier) run.reports.add(CompanionDialogue.PARTIAL_PREFIX + name + why);
-        run.failed = true;
+        run.failed = true; run.port.gaveUpPart();
         run.reports.add((goesOn ? CompanionDialogue.PARTIAL_PREFIX + name : "План остановлен: ") + why);
         return step(run, from, goesOn ? run.plan.get(from) : null, false);
     }

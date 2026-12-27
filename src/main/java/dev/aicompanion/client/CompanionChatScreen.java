@@ -891,10 +891,9 @@ public final class CompanionChatScreen extends Screen {
     /** The canned words of a model plan, said when the server takes it; not after a «стоп» or another world. */
     private static CompanionAcknowledgement acknowledgement(CompanionReply reply, String trace, long generation) {
         String text = modelText(reply);
-        return new CompanionAcknowledgement(() -> Minecraft.getInstance().execute(() -> {
-            if (text.isBlank() || generation != CompanionActionExecutor.currentPlanGeneration()) return;
-            OpenRouterClient.recordSpokenLine(text);
-            addVoiceReply(text, trace, "model");
+        String held = CompanionAcknowledgement.saidAtOnce(reply, text).isEmpty() ? text : "";
+        return new CompanionAcknowledgement(held, words -> Minecraft.getInstance().execute(() -> {
+            if (generation == CompanionActionExecutor.currentPlanGeneration()) addVoiceReply(words, trace, "model");
         }));
     }
 
