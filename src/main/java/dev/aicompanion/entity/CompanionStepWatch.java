@@ -9,32 +9,39 @@ import net.minecraft.world.phys.Vec3;
 
 /**
  * Whether the step of the way he walks goes through (ticket 81). Pushed off his way (a current, a blow, a slip), he is still counted at the
- * node he passed and walks from where he is straight into the wall beside the next one. A second without coming closer to it: back to the
- * node before, to its middle this time. Not helped: the way is given up and searched again from where he stands. The count is its own: the
- * same way given again (CompanionWork gives it every tick) does not begin it anew, as it does the game's.
+ * node he passed and walks from where he is straight into the wall beside the next one. A second without coming closer to it: the way is
+ * given up and searched again from where he stands, and on the new way he comes to the cell that jammed him through the middle of the one before. The count is its own: the same way given again (CompanionWork gives it every tick)
+ * does not begin it anew, as it does the game's.
  */
 final class CompanionStepWatch {
-    /** Ticks without coming {@link #PROGRESS} closer: on a step, and on the way back to the node before it. */
-    private static final int BACK_AFTER = 20, GIVE_UP_AFTER = 40;
-    /** A step that jams again within this many ticks is not walked back from once more. */
-    private static final int AGAIN = 200;
-    /** The journal gets one event of each kind (back, search) in this many ticks at the most. */
-    private static final int REPORTS = 100;
+    /**
+     * Ticks without coming {@link #PROGRESS} closer before the way is given up. Given up again soon after, it is waited for twice as
+     * long each time, to {@link #LONGEST}: a jam no search helps with costs six searches a minute at the most.
+     */
+    private static final int WAIT = 20, LONGEST = 200;
+    /** This many ticks after the last search given up, the next one waits {@link #WAIT} again. */
+    private static final int FORGOTTEN = 600;
     private static final double PROGRESS = .05, MIDDLE = .2;
 
     private final Mob mob;
-    private long seen, jammedAt, backReportedAt = -REPORTS, searchReportedAt = -REPORTS;
-    private int x, y, z, still;
+    private long seen, searchedAt = -FORGOTTEN;
+    private int x, y, z, still, wait = WAIT;
     private double best;
-    private Node back;
     private BlockPos jammed;
 
     CompanionStepWatch(Mob mob) { this.mob = mob; }
 
-    /** He walks back to this node: it counts as reached only in its middle ({@link #reached}), not at its edge as the game has it. */
-    boolean holds(Path path) { return back != null && !path.isDone() && path.getNextNode() == back; }
+    /**
+     * On the way into the cell that jammed him, the node before it counts only from its middle: at its edge, as the game has it, he walked
+     * from there into the same wall again (the door beside a current). Nothing is walked back to: the way is the one just searched.
+     */
+    boolean holds(Path path) {
+        if (jammed == null || path == null || path.isDone() || path.getNextNodeIndex() + 1 >= path.getNodeCount()) return false;
+        Node after = path.getNode(path.getNextNodeIndex() + 1);
+        return after.x == jammed.getX() && after.y == jammed.getY() && after.z == jammed.getZ();
+    }
 
-    boolean reached(Path path) {
+    boolean centred(Path path) {
         Node node = path.getNextNode();
         return Math.abs(mob.getX() - node.x - .5) <= MIDDLE && Math.abs(mob.getZ() - node.z - .5) <= MIDDLE && Math.abs(mob.getY() - node.y) < 1;
     }
@@ -60,31 +67,16 @@ final class CompanionStepWatch {
             return false;
         }
         if (distance < best - PROGRESS) { best = distance; still = 0; return false; }
-        if (++still < (node == back ? GIVE_UP_AFTER : BACK_AFTER)) return false;
-        // Someone stands where he steps: they are waited for or gone round, the way is not at fault.
-        if (!mob.level().getEntities(mob, mob.getBoundingBox().expandTowards(new Vec3(dx, 0, dz).normalize().scale(.5)),
-                other -> other instanceof LivingEntity && other.isAlive()).isEmpty()) {
-            still = 0;
-            return false;
-        }
-        boolean again = jammed != null && now - jammedAt < AGAIN && jammed.equals(node.asBlockPos());
-        int index = path.getNextNodeIndex();
-        if (node != back && !again) {
-            if (index > 0) {
-                report(path, "back", now);
-                jammed = node.asBlockPos();
-                jammedAt = now;
-                back = path.getNode(index - 1);
-                path.setNextNodeIndex(index - 1);
-                return false;
-            }
-            // No node before the first one: as long as both stages together.
-            if (still < BACK_AFTER + GIVE_UP_AFTER) return false;
-        }
-        report(path, "search", now);
-        back = null;
-        jammed = null;
+        if (now - searchedAt >= FORGOTTEN) wait = WAIT;
+        if (++still < wait) return false;
         still = 0;
+        // Someone stands where he steps: they are waited for or gone round, the way is not at fault. Not who rides on him or stands behind.
+        if (!mob.level().getEntities(mob, mob.getBoundingBox().move(new Vec3(dx, 0, dz).normalize().scale(.5)),
+                other -> other instanceof LivingEntity && other.isAlive() && other.getVehicle() != mob).isEmpty()) return false;
+        searchedAt = now;
+        jammed = node.asBlockPos();
+        report(path);
+        wait = Math.min(wait * 2, LONGEST);
         return true;
     }
 
@@ -94,13 +86,11 @@ final class CompanionStepWatch {
         best = Double.MAX_VALUE;
     }
 
-    private void report(Path path, String action, long now) {
-        boolean search = action.equals("search");
-        if (now - (search ? searchReportedAt : backReportedAt) < REPORTS || !(mob instanceof CompanionEntity c)) return;
-        if (search) searchReportedAt = now; else backReportedAt = now;
+    private void report(Path path) {
+        if (!(mob instanceof CompanionEntity c)) return;
         int next = path.getNextNodeIndex();
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "step_jammed", "entity", c.getUUID(), "feet", c.position(),
                 "from", next > 0 ? path.getNodePos(next - 1) : c.blockPosition(), "to", path.getNodePos(next), "target", path.getTarget(),
-                "water", c.isInWater(), "collided", c.horizontalCollision, "action", action);
+                "water", c.isInWater(), "collided", c.horizontalCollision, "waited", wait);
     }
 }

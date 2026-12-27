@@ -69,7 +69,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      */
     @Override protected void followThePath() {
         if (watch.holds(path)) {
-            if (watch.reached(path)) path.advance();
+            if (watch.centred(path)) path.advance();
             doStuckDetection(getTempMobPos());
             return;
         }

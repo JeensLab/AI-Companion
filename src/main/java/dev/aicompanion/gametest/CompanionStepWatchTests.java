@@ -28,7 +28,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Pushed off the way he walks, he goes back to it (CompanionStepWatch, ticket 81). */
+/** Pushed off the way he walks, he does not stand at a wall (CompanionStepWatch, ticket 81). */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionStepWatchTests {
@@ -46,12 +46,9 @@ public final class CompanionStepWatchTests {
         h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the house, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
     }
 
-    /**
-     * Put behind a wall in the middle of a walk, as by a blow: the next node is straight through it. He comes back along the wall, and
-     * with that node behind it too, the way is searched again from where he stands.
-     */
+    /** Put behind a wall in the middle of a walk, as by a blow: the next node is straight through it. He still gets there. */
     @GameTest(template = "tall_tree", timeoutTicks = 500)
-    public static void searchesAnewFromBehindAWall(GameTestHelper h) {
+    public static void getsThereFromBehindAWall(GameTestHelper h) {
         lane(h, 2);
         box(h, 6, FEET, MIDDLE, 22, FEET + 3, MIDDLE, Blocks.BEDROCK);
         CompanionEntity c = spawn(h, new Vec3(4.5, FEET, MIDDLE - .5));
@@ -65,9 +62,84 @@ public final class CompanionStepWatchTests {
             }
             walk(c, goal);
         });
-        h.succeedWhen(() -> {
-            h.assertTrue(pushed[0] && c.blockPosition().equals(goal), "Not there, at " + at(h, c));
-            h.assertTrue(!jammed(c).isEmpty(), "No step_jammed in the journal");
+        h.succeedWhen(() -> h.assertTrue(pushed[0] && c.blockPosition().equals(goal), "Not there, at " + at(h, c)));
+    }
+
+    /**
+     * Put behind the end of a wall with a pit eight deep between him and the node he passed: walked straight back to it, he fell in.
+     * The way is searched from where he stands, and he goes round unhurt.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void goesRoundAPitHeWasPushedBehind(GameTestHelper h) {
+        int feet = 10;
+        box(h, 0, 0, 0, 31, feet + 4, 31, Blocks.BEDROCK);
+        box(h, 2, feet, 13, 28, feet + 3, 19, Blocks.AIR);
+        box(h, 16, feet, 14, 22, feet + 3, 15, Blocks.BEDROCK);
+        box(h, 13, feet - 8, 14, 15, feet - 1, 15, Blocks.AIR);
+        CompanionEntity c = spawn(h, new Vec3(4.5, feet, 13.5));
+        BlockPos goal = h.absolutePos(new BlockPos(26, feet, 13));
+        boolean[] pushed = {false};
+        h.onEachTick(() -> {
+            Path path = c.getNavigation().getPath();
+            if (!pushed[0] && path != null && !path.isDone() && path.getNextNodePos().getX() - h.absolutePos(BlockPos.ZERO).getX() == 16) {
+                pushed[0] = true;
+                Vec3 to = h.absoluteVec(new Vec3(16.5, feet, 16.5));
+                c.setPos(to.x, to.y, to.z);
+            }
+            h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt, at " + at(h, c));
+            walk(c, goal);
+        });
+        h.succeedWhen(() -> h.assertTrue(pushed[0] && c.blockPosition().equals(goal), "Not there, at " + at(h, c)));
+    }
+
+    /** Upstream in a lane one wide, water flowing against him from two springs, the second stretch over his head at first. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void getsUpAStreamInANarrowLane(GameTestHelper h) {
+        lane(h, 0);
+        h.setBlock(new BlockPos(13, FEET, MIDDLE), Blocks.WATER);
+        h.setBlock(new BlockPos(24, FEET + 2, MIDDLE), Blocks.WATER);
+        CompanionEntity c = spawn(h, new Vec3(3.5, FEET, MIDDLE + .5));
+        BlockPos goal = h.absolutePos(new BlockPos(27, FEET, MIDDLE));
+        h.onEachTick(() -> walk(c, goal));
+        h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not there, at " + at(h, c)));
+    }
+
+    /**
+     * Held where he is, as by what no search helps with, a parrot on his shoulder and a cow at his back: neither is in his way, and the
+     * way is searched again ever more rarely, ten seconds apart at the last.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1300)
+    public static void searchesEverMoreRarelyWhileHeld(GameTestHelper h) {
+        lane(h, 0);
+        CompanionEntity c = spawn(h, new Vec3(6.5, FEET, MIDDLE + .5));
+        var parrot = h.spawn(EntityType.PARROT, new BlockPos(6, FEET, MIDDLE));
+        parrot.setTame(true, false);
+        Cow cow = h.spawn(EntityType.COW, new BlockPos(5, FEET, MIDDLE));
+        cow.setNoAi(true);
+        BlockPos goal = h.absolutePos(new BlockPos(20, FEET, MIDDLE));
+        Vec3 held = h.absoluteVec(new Vec3(6.5, FEET, MIDDLE + .5));
+        List<Long> searched = new ArrayList<>();
+        // The player waits back at the lane's end: overlapping him where he is held, the player would be someone in the way.
+        h.getLevel().players().stream().filter(p -> p.getUUID().equals(c.getOwnerId())).forEach(p -> {
+            Vec3 back = h.absoluteVec(new Vec3(4.5, FEET, MIDDLE + .5));
+            p.teleportTo(back.x, back.y, back.z);
+        });
+        h.onEachTick(() -> {
+            if (!parrot.isPassenger()) parrot.startRiding(c, true);
+            c.setPos(held.x, held.y, held.z);
+            c.setDeltaMovement(0, -.0784, 0); // pushes of the cow forgotten, gravity kept: onGround stays
+            cow.setPos(held.x - .7, held.y, held.z);
+            walk(c, goal);
+            if (jammed(c).size() > searched.size()) searched.add(h.getTick());
+            if (h.getTick() < 1200) return;
+            AICompanionMod.LOGGER.info("Searched while held at ticks {}", searched);
+            h.assertTrue(parrot.isPassenger(), "The parrot fell off");
+            h.assertTrue(searched.size() >= 4 && searched.size() <= 9, "Searched at " + searched);
+            // The second search two seconds after the first, the third four after it, the fourth eight: never again within two.
+            // Later ones may be rarer still, when the caller's own new way begins the count anew.
+            for (int i = 1; i < searched.size(); i++)
+                h.assertTrue(searched.get(i) - searched.get(i - 1) >= (i < 4 ? 20L << i : 40), "Searched at " + searched);
+            h.succeed();
         });
     }
 
