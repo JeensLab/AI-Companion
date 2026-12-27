@@ -37,9 +37,9 @@ final class CompanionHouseOrders {
         }
         if (resume == null) {
             boolean finished = plank.sited() && !plank.blocksLeft();
-            if (finished && stands(owner, plank)) return refused("Простой дом 5×5 у нас уже стоит, вход с северной стороны: " + plank.base.offset(2, 1, 0).toShortString()
+            if (finished && !plank.windows.pending && stands(owner, plank)) return refused("Простой дом 5×5 у нас уже стоит, вход с северной стороны: " + plank.base.offset(2, 1, 0).toShortString()
                     + ". Второй такой не строю, но могу другой: " + String.join(", ", CompanionVillageBuildings.HOMES.stream().limit(3).map(CompanionVillageBuildings.Building::name).toList()) + ".");
-            if (finished) plank.repair = true;
+            if (finished && !plank.windows.pending) plank.repair = true;
             plank.begin();
             return new Order(false, "", null);
         }
