@@ -7,6 +7,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Skeleton;
@@ -41,9 +42,9 @@ import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionUnseenFoeTests {
-    private static final int WINDOW = 200, HELD = 40, STARTS = 3, DOWN_STEP = 6, FROM_FOOT = 6, TUNNEL = 3, ON = 3, FAR = 8, BUSY_TICKS = 80;
+    private static final int WINDOW = 200, HELD = 40, STARTS = 3, DOWN_STEP = 6, FROM_FOOT = 6, TUNNEL = 3, ON = 3, FAR = 8, BUSY_TICKS = 80, FAR_BEND = 5;
 
-    private enum Scene { DOWN, DOWN_BLOW, DOWN_NO_DANGER, DOWN_DIAGONAL, RETREAT, RETREAT_DIAGONAL, DIGGING, GALLERY }
+    private enum Scene { DOWN, DOWN_BLOW, DOWN_NO_DANGER, DOWN_DIAGONAL, RETREAT, RETREAT_DIAGONAL, DIGGING, GALLERY, RETREAT_SKELETON }
 
     private CompanionUnseenFoeTests() { }
 
@@ -70,6 +71,10 @@ public final class CompanionUnseenFoeTests {
 
     @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieRoundTheCornerThatAWalkLeadsToIsStillFought(GameTestHelper h) { mine(h, Scene.GALLERY); }
+
+    /** A skeleton strikes him on his way up and stays round the bend of an open passage: he does not walk back down to the bow he flees. */
+    @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void onHisRetreatHeDoesNotWalkBackDownToASkeletonRoundTheBend(GameTestHelper h) { mine(h, Scene.RETREAT_SKELETON); }
 
     /** Off any trip: the zombie that struck him is shut in a bedrock box, the player walks off, and a second zombie in the open is still fought. */
     @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
@@ -230,6 +235,13 @@ public final class CompanionUnseenFoeTests {
         return zombie;
     }
 
+    private static Skeleton bowman(GameTestHelper h, BlockPos at) {
+        Skeleton skeleton = skeleton(h, at);
+        skeleton.setNoAi(true);
+        skeleton.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(1);
+        return skeleton;
+    }
+
     private static void air(GameTestHelper h, BlockPos at) {
         for (BlockPos cell : new BlockPos[] {at, at.above()}) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
     }
@@ -243,51 +255,64 @@ public final class CompanionUnseenFoeTests {
         mountain(h);
         CompanionEntity c = armed(h);
         CompanionDanger.configure(c, scene != Scene.DOWN_NO_DANGER);
-        boolean retreat = scene == Scene.RETREAT || scene == Scene.RETREAT_DIAGONAL, diagonal = scene == Scene.DOWN_DIAGONAL || scene == Scene.RETREAT_DIAGONAL;
+        boolean skeleton = scene == Scene.RETREAT_SKELETON, passage = scene == Scene.GALLERY || skeleton;
+        boolean retreat = scene == Scene.RETREAT || scene == Scene.RETREAT_DIAGONAL || skeleton, diagonal = scene == Scene.DOWN_DIAGONAL || scene == Scene.RETREAT_DIAGONAL;
         List<BlockPos> stairs = carveMine(h, c, scene == Scene.DIGGING ? TUNNEL : 0);
         int foot = stairs.size() - 1;
         BlockPos s = stairs.get(scene == Scene.DIGGING ? foot : retreat ? foot - FROM_FOOT : DOWN_STEP);
         // Two cells off behind one of rock; across a corner; off the tunnel; or at the end of a passage that bends, which a walk leads to.
-        BlockPos pocket = diagonal ? s.offset(1, 0, 1) : scene == Scene.DIGGING ? s.offset(-2, 0, -2) : scene == Scene.GALLERY ? s.offset(3, 0, 2) : s.offset(2, 0, 0);
+        BlockPos pocket = diagonal ? s.offset(1, 0, 1) : scene == Scene.DIGGING ? s.offset(-2, 0, -2) : skeleton ? s.offset(FAR_BEND, 0, 2) : passage ? s.offset(3, 0, 2) : s.offset(2, 0, 0);
         air(h, pocket);
-        if (scene == Scene.GALLERY) for (BlockPos cell : new BlockPos[] {s.east(), s.east(2), s.east(3), s.offset(3, 0, 1)}) air(h, cell);
+        if (passage) {
+            // For the skeleton the bend is farther off: at three blocks it is within his reach through the corner, which is another rule's business.
+            int bend = skeleton ? FAR_BEND : 3;
+            for (int x = 1; x <= bend; x++) air(h, s.east(x));
+            air(h, s.offset(bend, 0, 1));
+        }
         if (retreat) {
             place(c, stairs.get(foot - 2));
             for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
             c.setHealth(5);
         }
-        Zombie zombie = still(h, pocket);
-        if (diagonal) zombie.teleportTo(pocket.getX() + .65, pocket.getY(), pocket.getZ() + .65);
+        Mob foe = skeleton ? bowman(h, pocket) : still(h, pocket);
+        if (diagonal) foe.teleportTo(pocket.getX() + .65, pocket.getY(), pocket.getZ() + .65);
         start(h, c, 1);
         int[] tick = {0}, seen = {-1}, streak = {0}, longest = {0}, starts = {0};
         boolean[] ran = {false}, on = {false};
+        double[] left = {0};
         h.onEachTick(() -> {
             tick[0]++;
             // Sound again once on the way up: a man at a few hearts leaves the foe by the wound's own rule, and the retreat for another reason does not.
-            if (retreat && "RETREAT".equals(c.expeditionStage()) && c.getHealth() < 18) c.setHealth(20);
-            boolean near = diagonal ? c.isWithinMeleeAttackRange(zombie) : c.blockPosition().distManhattan(s) <= 1;
+            if (retreat && !skeleton && "RETREAT".equals(c.expeditionStage()) && c.getHealth() < 18) c.setHealth(20);
+            boolean near = diagonal ? c.isWithinMeleeAttackRange(foe) : c.blockPosition().distManhattan(s) <= 1;
             if (seen[0] < 0 && near && tick[0] > 2) {
                 seen[0] = tick[0];
-                if (scene == Scene.DOWN_BLOW) c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
-                else c.setTarget(zombie);
+                if (scene == Scene.DOWN_BLOW || skeleton) c.hurt(h.getLevel().damageSources().mobAttack(foe), 1);
+                else c.setTarget(foe);
             }
             boolean melee = meleeRuns(c);
-            streak[0] = melee && !c.getSensing().hasLineOfSight(zombie) ? streak[0] + 1 : 0;
+            streak[0] = melee && !c.getSensing().hasLineOfSight(foe) ? streak[0] + 1 : 0;
             longest[0] = Math.max(longest[0], streak[0]);
             if (melee && !ran[0]) starts[0]++;
             ran[0] = melee;
             if (seen[0] < 0) return;
             // On his way: down or up his stairs by so many steps; at the foot, up and away from the tunnel once the ore is had.
             on[0] |= retreat || scene == Scene.DIGGING ? c.getBlockY() >= s.getY() + ON : c.getBlockY() <= s.getY() - ON;
+            if (skeleton) {
+                // Past the second without sight nothing is to bring him nearer to the bow.
+                if (tick[0] - seen[0] == 20) left[0] = c.distanceTo(foe);
+                h.assertTrue(tick[0] - seen[0] <= 20 || foe.isAlive() && c.distanceTo(foe) > left[0] - 1, "He walked back to the foe he flees: " + left[0] + " -> " + c.distanceTo(foe)
+                        + " at " + (tick[0] - seen[0]) + " ticks after its blow, at " + rel(h, c.blockPosition()).toShortString() + ", alive " + foe.isAlive() + " | " + report(c));
+            }
             String trace = " | held unseen " + longest[0] + ", starts " + starts[0] + ", at " + rel(h, c.blockPosition()).toShortString() + ", stage " + c.expeditionStage() + " | " + report(c);
             if (scene == Scene.GALLERY) {
                 h.assertTrue(tick[0] - seen[0] < WINDOW, "The zombie round the corner was not killed" + trace);
-                if (!zombie.isAlive()) { System.out.println("MEASURE213 " + scene + " killed in " + (tick[0] - seen[0]) + trace); h.succeed(); }
+                if (!foe.isAlive()) { System.out.println("MEASURE213 " + scene + " killed in " + (tick[0] - seen[0]) + trace); h.succeed(); }
                 return;
             }
             if (tick[0] - seen[0] < WINDOW) return;
             System.out.println("MEASURE213 " + scene + " went on " + on[0] + trace);
-            h.assertTrue(zombie.isAlive(), "He got at the zombie: the layout is not the one of the ticket" + trace);
+            h.assertTrue(foe.isAlive(), "He got at the zombie: the layout is not the one of the ticket" + trace);
             h.assertTrue(longest[0] <= HELD, "A zombie he does not see held his legs" + trace);
             h.assertTrue(starts[0] <= STARTS, "He went back and forth between the fight and the walk" + trace);
             h.assertTrue(on[0], "He did not go on" + trace);
