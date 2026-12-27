@@ -332,7 +332,9 @@ public final class CompanionSearchCostTests {
             h.assertTrue(kept != null && CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit) && c.autonomy().returnKept == kept, "The climb is looked for again at the next swing");
         });
         // The stair goes without a word to the navigation, as water would take it: the answer still stands, and the blow itself looks anew.
+        // Asked for in this very tick: a block that a scene beside this one changes between two ticks takes the answer away too.
         h.runAtTickTime(35, () -> {
+            h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The way back is lost with the stair whole");
             h.getLevel().setBlock(h.absolutePos(new BlockPos(15, 4, 16)), Blocks.AIR.defaultBlockState(), 0);
             h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The scene is wrong: the answer is not held");
             c.work.oreExit = exit;
