@@ -7,6 +7,7 @@ import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -62,6 +63,8 @@ final class CompanionExpeditionCave {
     private BlockPos plugged;
     /** Stone was cut from the wall for this cave once already, and whether the cutting is for the plugs yet to lay (else for the judgement). */
     private boolean stocked, resealing;
+    /** A breach left open before, met again: plugged, the cave behind it is not looked over. */
+    private boolean plugOnly;
 
     /** {@code stone}: cuts stone from the rock beside him for this tick, false once it has got what it can. */
     CompanionExpeditionCave(CompanionWork w, CompanionExpeditionDig dig, CompanionExpeditionOre ore, BooleanSupplier enough, BooleanSupplier stone) {
@@ -120,6 +123,9 @@ final class CompanionExpeditionCave {
     /** He goes up now: the cave episode stops, nothing is explored during the retreat. */
     void close() {
         if (!busy()) return;
+        if (!left().isEmpty()) notes.add("Пролом остался открытым.");
+        keepOpen();
+        plugOnly = false;
         ore.limit(pos -> true);
         phase = Phase.IDLE;
         cave = null;
@@ -134,7 +140,10 @@ final class CompanionExpeditionCave {
 
     String failure() { return failure; }
 
-    String notes() { return String.join(" ", notes); }
+    String notes() { return (String.join(" ", notes) + leftOpen()).strip(); }
+
+    /** The word of a breach he stops beside: empty when nothing of his mine opens onto a cave he was dealing with. */
+    String leftOpen() { return left().isEmpty() ? "" : " Пролом в пещеру остался открытым."; }
 
     /** The cells a plug stands in: a tunnel through one of them would open the cave again. */
     boolean crossesSeal(List<BlockPos> cells) {
@@ -143,6 +152,9 @@ final class CompanionExpeditionCave {
     }
 
     void reset() {
+        keepOpen();
+        tried.clear();
+        plugOnly = false;
         phase = Phase.IDLE;
         cave = null;
         touch = new HashSet<>();
@@ -167,9 +179,10 @@ final class CompanionExpeditionCave {
      * True while the cave has this tick. {@code planCells}: the cells of the advance under way (none between advances);
      * {@code mining}: he is digging his mine, not walking it or fetching ore from afar.
      */
-    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining) {
+    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining, boolean walkingDown) {
         if (failure != null) return true;
         if (phase == Phase.IDLE) {
+            if ((mining || walkingDown) && reopen(level, planCells)) return true;
             if (mining && judgeOpen(level, planCells)) return true;
             if (dig.broken == seenBroken) return false;
             seenBroken = dig.broken;
@@ -247,7 +260,7 @@ final class CompanionExpeditionCave {
         note("Наткнулся на пещеру (" + CompanionCaveSense.describe(cave, facts) + ").");
         markRetreat(danger, facts, "found");
         // On his way up from the cave before it he only plugs this one.
-        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat ? Phase.WAIT : Phase.SEAL;
+        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat && !plugOnly ? Phase.WAIT : Phase.SEAL;
         idle = 0;
     }
 
@@ -521,6 +534,8 @@ final class CompanionExpeditionCave {
     }
 
     private boolean finish(String text) {
+        if (text.startsWith("Пролом заделать")) keepOpen();
+        plugOnly = false;
         meanwhile.clear();
         // A breach left open is told however many notes there are already.
         if (!text.startsWith("Пролом заделать")) note(text);
@@ -530,6 +545,58 @@ final class CompanionExpeditionCave {
         waypoint = null;
         stocked = resealing = false;
         seenBroken = dig.broken;
+        return false;
+    }
+
+    /**
+     * The cells of his mine that open onto the cave being dealt with, and those of the steps under way that opened onto air not judged yet
+     * (ticket 289: a second cave of the same step).
+     */
+    private Set<BlockPos> left() {
+        Set<BlockPos> found = new LinkedHashSet<>();
+        if (phase == Phase.IDLE || cave == null || !(owner.level() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return found;
+        for (BlockPos hole : openTouching(level)) {
+            for (Direction side : Direction.values()) {
+                BlockPos next = hole.relative(side);
+                if (touch.contains(next) && !sealed.contains(next) && level.isLoaded(next) && CompanionShaftPlan.open(level, next)) found.add(next);
+            }
+        }
+        Set<BlockPos> own = dig.mineAir(List.of());
+        own.addAll(w.mine.dug());
+        own.addAll(meanwhile);
+        for (BlockPos cell : meanwhile) {
+            if (!level.isLoaded(cell) || !CompanionShaftPlan.open(level, cell) || outside(cell)) continue;
+            for (Direction side : Direction.values()) {
+                BlockPos next = cell.relative(side);
+                if (!own.contains(next) && !cave.air().contains(next) && level.isLoaded(next) && CompanionShaftPlan.open(level, next)) found.add(cell);
+            }
+        }
+        return found;
+    }
+
+    /** The most cells of breaches left open that the record keeps. */
+    private static final int BREACHES = 32;
+    /** The breaches this order already had a go at: one that would not take a plug is not gone back to until the next order. */
+    private final Set<BlockPos> tried = new HashSet<>();
+
+    private void keepOpen() {
+        for (BlockPos cell : left()) {
+            tried.add(cell.immutable());
+            if (w.mine.breaches.size() < BREACHES) w.mine.breaches.add(cell.immutable());
+        }
+    }
+
+    /** A breach left open before (a stop, the time out, a way back lost) is plugged as he comes by it again. A cave that drove him out is left alone. */
+    private boolean reopen(ServerLevel level, List<BlockPos> planCells) {
+        for (var breaches = w.mine.breaches.iterator(); breaches.hasNext();) {
+            BlockPos at = breaches.next();
+            if (at.distSqr(owner.blockPosition()) > CompanionMineSite.NEAR_STAND || tried.contains(at) || w.mine.shunned(at) || !level.isLoaded(at)) continue;
+            breaches.remove();
+            tried.add(at);
+            plugOnly = true;
+            if (CompanionShaftPlan.open(level, at) && detect(level, planCells, at)) return true;
+            plugOnly = false;
+        }
         return false;
     }
 

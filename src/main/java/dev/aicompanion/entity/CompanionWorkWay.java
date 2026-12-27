@@ -66,7 +66,7 @@ final class CompanionWorkWay {
             w.finish(new CompanionActionResult(w.packResult.success(), w.packResult.message() + left, w.packResult.status(), w.packResult.evidence())); return true;
         }
         w.finish(CompanionActionResult.blocked("Полторы минуты стоял без продвижения" + (doing.isEmpty() ? "" : ": «" + doing + "»")
-                + ". Остановился, вещи у меня."));
+                + ". Остановился, вещи у меня." + w.expedition.leftOpen()));
         return true;
     }
 }

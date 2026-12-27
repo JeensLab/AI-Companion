@@ -80,6 +80,8 @@ public final class CompanionMineSite {
     private BlockPos stopAt;
     private int stopEnding, stopRepeats;
     private BlockPos plug;
+    /** Cells of his mine left open onto a cave: plugged when he comes by them again. */
+    final Set<BlockPos> breaches = new LinkedHashSet<>();
     /**
      * Blocks he set down for a while and takes up again (a bench on a step): {@link #verify} reads the cell they stand in as open, so
      * a bench does not cut the staircase below it. Kept apart from {@link #seals}: a seal must cut the staircase, a temporary block must not.
@@ -154,7 +156,7 @@ public final class CompanionMineSite {
         List<Long> kept = caves.stream().filter(cell -> keepCaves || !near.contains(cell)).toList();
         int count = restarts + 1;
         // His plugs stay his: a block he laid must not read as a wall of the rock around the new mine.
-        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary);
+        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary), open = List.copyOf(breaches);
         List<Move> moves = List.copyOf(refused);
         // Under the ground the entrance is no way to the surface: the surface one is kept. A restart on open ground makes that spot the surface entrance.
         BlockPos surface = buried || origin == null ? origin : entrance;
@@ -182,6 +184,7 @@ public final class CompanionMineSite {
         for (BlockPos cell : ownAir) remember(dug, cell, MAX_DUG);
         caves.addAll(kept);
         seals.addAll(laid);
+        breaches.addAll(open);
         temporary.addAll(standing);
         forbidden.addAll(banned);
         refused.addAll(moves);
@@ -314,6 +317,7 @@ public final class CompanionMineSite {
         stands.clear();
         tunnels.clear();
         seals.clear();
+        breaches.clear();
         temporary.clear();
         refused.clear();
         forbidden.clear();
@@ -664,6 +668,7 @@ public final class CompanionMineSite {
         mine.putLongArray("Stands", stands.stream().mapToLong(BlockPos::asLong).toArray());
         mine.putLongArray("Seals", seals.stream().mapToLong(BlockPos::asLong).toArray());
         if (plug != null) mine.putLong("Plug", plug.asLong());
+        if (!breaches.isEmpty()) mine.putLongArray("Breaches", breaches.stream().mapToLong(BlockPos::asLong).toArray());
         if (!temporary.isEmpty()) mine.putLongArray("Temporary", temporary.stream().mapToLong(BlockPos::asLong).toArray());
         if (!forbidden.isEmpty()) mine.putLongArray("Forbidden", forbidden.stream().mapToLong(BlockPos::asLong).toArray());
         if (!caves.isEmpty()) mine.putLongArray("Caves", caves.stream().mapToLong(Long::longValue).toArray());
@@ -758,6 +763,7 @@ public final class CompanionMineSite {
         for (long packed : mine.getLongArray("Stands")) if (stands.size() < MAX_STANDS) stands.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Seals")) if (seals.size() < MAX_SEALS) seals.add(BlockPos.of(packed));
         if (mine.contains("Plug", Tag.TAG_LONG)) plug = BlockPos.of(mine.getLong("Plug"));
+        for (long packed : mine.getLongArray("Breaches")) breaches.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Temporary")) if (temporary.size() < MAX_TEMPORARY) temporary.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Forbidden")) if (forbidden.size() < MAX_FORBIDDEN) forbidden.add(BlockPos.of(packed));
         for (long cell : mine.getLongArray("Caves")) if (caves.size() < MAX_CAVE_CELLS) caves.add(cell);
