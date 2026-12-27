@@ -11,9 +11,11 @@ import java.util.UUID;
 
 /**
  * The danger that pauses a long goal, and the stop of one that did not pass within the minute. That stop alone ends by itself, once
- * things have been quiet for {@link CompanionAgenda#SAFE_TICKS} (ticket 279); every other stop, and any «стой» of the player, waits for him.
+ * things have been quiet for {@link #SAFE_TICKS} (ticket 279); every other stop, and any «стой» of the player, waits for him.
  */
 final class CompanionAgendaDanger {
+    private static final int SAFE_TICKS = 100;
+    private static final int PAUSE_LIMIT_TICKS = 20 * 60;
     /** After a spoken stop the next ones, and their ends, are silent this long: a foe that comes and goes must not fill the chat. */
     private static final int QUIET_TICKS = 20 * 60 * 10;
     /** He goes on by himself, so he asks for nothing; hurt with nothing to eat he does ask. */
@@ -36,7 +38,40 @@ final class CompanionAgendaDanger {
         return "player hurt" + (player.getLastDamageSource() == null ? "" : " " + player.getLastDamageSource().getMsgId());
     }
 
-    static void stop(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+    static void beginPause(CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
+        var enemy = c.getTarget();
+        CompanionDiagnostics.event(c.diagnosticTrace(), "goal_danger_pause", "goal", goal.playbook, "sign", sign(c, player));
+        CompanionAgenda.cancelRun(owner, c);
+        // Fighting beside the player is part of the journey, however long it takes.
+        goal.state = CompanionAgendaTogether.onTheRoad(goal, c) ? State.TOGETHER : State.PAUSED_DANGER;
+        c.setTarget(enemy);
+        goal.pausedTicks = 0;
+        goal.safeTicks = 0;
+        data.setDirty();
+    }
+
+    static void continuePause(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+        goal.safeTicks = 0;
+        // Only running from a crowd, the minute goes five times slower.
+        goal.pausedTicks += c.combat.danger.holdsOff() ? 4 : 20;
+        if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) stop(data, owner, goal, c);
+    }
+
+    static boolean resumeAfterDanger(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
+        goal.safeTicks += 20;
+        goal.pausedTicks += 20;
+        if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) {
+            stop(data, owner, goal, c);
+            return false;
+        }
+        if (goal.safeTicks < SAFE_TICKS) return false;
+        goal.state = State.ACTIVE;
+        goal.pausedTicks = 0;
+        data.setDirty();
+        return true;
+    }
+
+    private static void stop(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         long now = c.level().getGameTime();
         goal.dangerStops = goal.done == goal.dangerStopsDone ? goal.dangerStops + 1 : 1;
         goal.dangerStopsDone = goal.done;
@@ -87,7 +122,7 @@ final class CompanionAgendaDanger {
         }
         goal.safeTicks += 20;
         // A request of the player or his pickaxe order goes first; the goal comes back after it.
-        if (goal.safeTicks < CompanionAgenda.SAFE_TICKS || CompanionAgenda.leased(server, owner) || c.goals().outstanding()) return;
+        if (goal.safeTicks < SAFE_TICKS || CompanionAgenda.leased(server, owner) || c.goals().outstanding()) return;
         goal.state = State.ACTIVE; goal.reason = ""; goal.pausedTicks = 0; goal.dangerStop = false;
         data.setDirty();
         if (!goal.dangerSilent && c.level() == player.level()) c.autonomySay("Опасность прошла, продолжаю.");
