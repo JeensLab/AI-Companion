@@ -597,8 +597,7 @@ public final class CompanionAgenda {
         run.foodTrip = plan.stream().anyMatch(step -> "hunt_animals".equals(step.type()));
         goal.idleTicks = 0; goal.idleSaid = false;
         String trace = CompanionDiagnostics.newTrace();
-        run.port = CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning());
-        CompanionAgendaWaits.holdDig(run.port, mined != null ? mined : goal.book().milestone(milestone), plan);
+        run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);
         CompanionDiagnostics.event(trace, "goal_step_started", "goal", goal.playbook, "milestone", milestone, "plan", plan);
         CompanionPlanRunner.run(plan, run.port).whenComplete((outcome, error) -> {
@@ -675,7 +674,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digHeld(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
             return;
         }

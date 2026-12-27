@@ -38,7 +38,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.count;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineFoodTests {
-    private static final int HUNT_TIMEOUT = 12000, THRICE_TIMEOUT = 24000, STOP_TIMEOUT = 2400, FOOD = 4, PIGS = 10, SURFACE_MARGIN = 2, DOWN = 5;
+    private static final int HUNT_TIMEOUT = 12000, THRICE_TIMEOUT = 24000, STOP_TIMEOUT = 2400, FOOD = 4, PIGS = 10, SURFACE_MARGIN = 2, DOWN = 5, TRIP_CAP = 50;
     /** The pocket off his stairs: this far to the side (beyond his own way) and this deep under the ground (the hunt looks twelve up). */
     private static final int ASIDE = 10, DEEP = 16;
     private static final float HURT = 5;
@@ -144,6 +144,8 @@ public final class CompanionMineFoodTests {
         CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, withoutIronOrFood());
         pigs(h);
         start(h, r, 1);
+        // One trip short of the cap: a dig refused for the food is no trip into the mine.
+        goal(h, r).counter("mine:steps")[0] = TRIP_CAP - 1;
         h.onEachTick(() -> {
             keepRaw(r.c(), READY);
             h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));

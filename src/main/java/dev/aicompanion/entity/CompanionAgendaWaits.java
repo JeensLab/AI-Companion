@@ -102,10 +102,16 @@ final class CompanionAgendaWaits {
     }
 
     /** A plan that hunts or cooks for the dig: a wounded man eats the meat raw on the way, so the dig of that plan waits for the food it was for. */
-    static void holdDig(CompanionServerPlanPort port, Milestone mine, List<PlannedAction> plan) {
+    static CompanionServerPlanPort holdDig(CompanionServerPlanPort port, Milestone mine, List<PlannedAction> plan) {
         if (mine != null && mine.kind() == Kind.EXPEDITION && plan.stream().anyMatch(step -> "hunt_animals".equals(step.type())
                 || "smelt_items".equals(step.type()) && CompanionGame.ANY_MEAT.equals(step.item())))
             port.holdDigUntil(fed -> !mine.foodShort(CompanionFacts.of(fed)));
+        return port;
+    }
+
+    /** The dig was refused for the food ({@link #holdDig}): he did not go down. The failure is still counted, so the hunts do not go round for ever. */
+    static boolean digHeld(CompanionPlanRunner.Outcome outcome) {
+        return outcome != null && outcome.report().contains(CompanionServerPlanPort.SHORT_FOR_DIG);
     }
 
     /**
