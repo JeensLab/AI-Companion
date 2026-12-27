@@ -63,7 +63,7 @@ public final class CompanionAgendaView {
         return goal == null ? null : goal.id;
     }
 
-    private static Goal shown(CompanionEntity c) {
+    static Goal shown(CompanionEntity c) {
         if (c.getServer() == null || c.getOwnerId() == null) return null;
         CompanionAgendaData data = CompanionAgendaData.get(c.getServer());
         Goal active = data.active(c.getOwnerId());

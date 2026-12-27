@@ -19,20 +19,20 @@ final class CompanionBuildBrings {
     /** Answers planned, for the test of what a board costs. */
     int planned;
 
-    private record Answer(ServerLevel level, Object recipes, boolean table, List<ItemStack> bag, Set<String> exhausted, Map<Item, Integer> needs, Set<Item> missing, long time, Set<Item> items) { }
+    private record Answer(ServerLevel level, Object recipes, boolean glass, boolean table, List<ItemStack> bag, Set<String> exhausted, Map<Item, Integer> needs, Set<Item> missing, long time, Set<Item> items) { }
     private Answer last;
 
     /** {@code wait}: how many ticks an answer still serves after the bag changed; other missing kinds or a gathering that failed do not wait. */
     Set<Item> of(ServerLevel level, CompanionEntity owner, CompanionHouseMaterials materials, Map<Item, Integer> needs, int wait) {
         var recipes = level.getRecipeManager().getOrderedRecipes();
-        boolean table = owner.hasCraftingTableNearby();
+        boolean table = owner.hasCraftingTableNearby(), glass = owner.work.buildPlans.makesGlass;
         var exhausted = materials.exhausted();
         var missing = needs.entrySet().stream().filter(need -> need.getValue() > CompanionBuildSummary.carried(owner, need.getKey())).map(Map.Entry::getKey).collect(Collectors.toSet());
-        if (last != null && last.level == level && last.recipes == recipes && last.exhausted.equals(exhausted) && last.missing.equals(missing)
+        if (last != null && last.level == level && last.recipes == recipes && last.glass == glass && last.exhausted.equals(exhausted) && last.missing.equals(missing)
                 && (level.getGameTime() - last.time < wait || last.table == table && last.needs.equals(needs) && ItemStack.listMatches(last.bag, owner.companionInventory)))
             return last.items;
         planned++;
-        last = new Answer(level, recipes, table, owner.companionInventory.stream().map(ItemStack::copy).toList(), exhausted, Map.copyOf(needs), missing, level.getGameTime(),
+        last = new Answer(level, recipes, glass, table, owner.companionInventory.stream().map(ItemStack::copy).toList(), exhausted, Map.copyOf(needs), missing, level.getGameTime(),
                 Set.copyOf(materials.plan(level, needs).lacking().keySet()));
         return last.items;
     }
