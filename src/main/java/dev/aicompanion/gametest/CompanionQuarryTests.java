@@ -105,6 +105,47 @@ public final class CompanionQuarryTests {
         });
     }
 
+    /**
+     * Issue 266, the two-hour forest scene: of his own, down in his old quarry, the stairs planned to stone went through the
+     * floor of his way up. The swing was refused, the order ended, and nothing kept the refusal: five minutes later the same
+     * stairs again, to the end of the session. The refusal leaves that face out and other stairs are dug at once.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void stairsThatWouldCutHisWayBackGiveWayToAnotherFace(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        CompanionEntity companion = spawn(h);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 64));
+        companion.setItem(1, new ItemStack(Items.OAK_LOG, 64));
+        companion.setItem(2, new ItemStack(Items.STONE_SHOVEL)); // no bench set up in the pit for one
+        companion.autonomy().setEnabled(true); // on the surface: that is where he goes back to
+        // A pit two deep. The one way up is the dirt step: from it onto the surface.
+        for (int[] cell : new int[][]{{16, 16}, {17, 16}, {16, 17}, {17, 17}, {18, 17}})
+            for (int y = SURFACE - 2; y < SURFACE; y++) h.setBlock(new BlockPos(cell[0], y, cell[1]), Blocks.AIR);
+        BlockPos step = new BlockPos(18, SURFACE - 2, 16);
+        h.setBlock(step.above(), Blocks.AIR);
+        h.setBlock(step, Blocks.DIRT);
+        // Stairs east, tried first: a dirt floor, then the step itself, stone under it.
+        h.setBlock(new BlockPos(16, SURFACE - 3, 16), Blocks.DIRT);
+        h.setBlock(new BlockPos(17, SURFACE - 3, 16), Blocks.DIRT);
+        h.setBlock(step.below(), Blocks.DIRT);
+        h.setBlock(step.below(2), Blocks.STONE);
+        // Stairs west: the same stone, nothing of his way up in them.
+        h.setBlock(new BlockPos(15, SURFACE - 1, 16), Blocks.DIRT);
+        h.setBlock(new BlockPos(15, SURFACE - 2, 16), Blocks.DIRT);
+        h.setBlock(new BlockPos(15, SURFACE - 3, 16), Blocks.STONE);
+        BlockPos pit = h.absolutePos(new BlockPos(16, SURFACE - 2, 17));
+        companion.moveTo(pit.getX() + .5, pit.getY(), pit.getZ() + .5);
+        owner.teleportTo(pit.getX() + 3.5, pit.getY() + 2, pit.getZ() + .5);
+        h.succeedWhen(() -> {
+            h.assertTrue(count(companion, Items.COBBLESTONE) >= 1, "No stone: " + companion.getLastTaskResult());
+            h.assertTrue(h.getBlockState(new BlockPos(17, SURFACE - 3, 16)).isAir(), "The stairs east were never begun: the scene shows nothing");
+            h.assertTrue(h.getBlockState(step).is(Blocks.DIRT), "The step of his way up was dug");
+            companion.autonomy().setEnabled(false);
+        });
+    }
+
     private static CompanionEntity spawn(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, SURFACE, 16);
         var owner = h.makeMockServerPlayerInLevel();

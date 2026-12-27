@@ -15,6 +15,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
@@ -31,6 +32,12 @@ final class CompanionStoneMining {
     private Predicate<BlockPos> playersOwn = pos -> false;
     /** The search that found no other stone: for it his own goes too. */
     private CompanionStoneSearch nothingElse;
+
+    /**
+     * Stair cells that would have cut his way back: the next order plans the very same stairs, so they are never planned again
+     * (issue 266: the same refusal every five minutes). Not saved: after a load each is refused once more.
+     */
+    private final Set<BlockPos> cutsWayBack = new HashSet<>();
 
     CompanionStoneMining(CompanionWork w) { this.w = w; }
 
@@ -195,7 +202,7 @@ final class CompanionStoneMining {
                 if (!w.quarryTried && !w.returnRouteBlocked && (w.exitCell == null || w.workOrigin.getY() - w.owner.getY() < CompanionWork.MAX_MINE_DEPTH)) {
                     w.quarryTried = true;
                     int busy = w.route.busyAnswers();
-                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, w.rejected);
+                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, union(w.rejected, cutsWayBack));
                     // A start it could not search to for want of this tick's cells is not one without a way: the plan is made again next tick.
                     if (quarry == null && w.route.busyAnswers() != busy) { w.quarryTried = false; return true; }
                     if (quarry != null && quarry.cells().stream().allMatch(w.stoneMining::withinWorkDepth)) {
@@ -306,13 +313,30 @@ final class CompanionStoneMining {
             BlockPos feet = w.owner.blockPosition();
             if (CompanionMiningNavigation.canWalkBackUp(w.owner, feet, w.workOrigin.getY())
                     && !CompanionMiningNavigation.canWalkBackUp(w.owner, feet, w.workOrigin.getY(), w.target)) {
-                if (w.owner.autonomy().running() && soil) w.finish(CompanionActionResult.blocked("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил."));
+                if (w.owner.autonomy().running() && soil) otherStairs("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил.");
                 else w.rejectTarget();
                 return true;
             }
         }
-        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил.")); else w.rejectTarget(); return true; }
+        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, w.target)) { if (soil) otherStairs("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил."); else w.rejectTarget(); return true; }
         return false;
+    }
+
+    /** A stair cell he may not break: these stairs are left and others planned; after a few such, the order says why it ends. */
+    private void otherStairs(String refusal) {
+        cutsWayBack.add(w.target.immutable());
+        if (w.blockedStairReplans++ >= STAIR_REPLANS) { w.finish(CompanionActionResult.blocked(refusal)); return; }
+        w.rejected.addAll(w.quarrySoil);
+        if (w.stairs > 0) w.stairs--; // stairs given up are not one of the few an order digs
+        w.clearCracks(); w.quarrySoil.clear(); w.quarryTried = false; w.stepChecked = null; w.resetTarget();
+        w.cooldown = 10; // a plan of stairs is a search: not one a tick
+    }
+    private static final int STAIR_REPLANS = 8;
+
+    private static Set<BlockPos> union(Set<BlockPos> a, Set<BlockPos> b) {
+        Set<BlockPos> both = new HashSet<>(a);
+        both.addAll(b);
+        return both;
     }
 
     private void breakAndCollect(ServerLevel level, boolean soil, boolean stairStone, BlockState state, ItemStack pickaxe) {
@@ -322,7 +346,7 @@ final class CompanionStoneMining {
         var drops = CompanionTools.drops(state, level, w.target, level.getBlockEntity(w.target), w.owner, pickaxe);
         if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return; }
         w.lastHarvestStand = w.owner.blockPosition();
-        if (!autonomousReturnAllows(w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил.")); else w.rejectTarget(); return; }
+        if (!autonomousReturnAllows(w.target)) { if (soil) otherStairs("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил."); else w.rejectTarget(); return; }
         if (!safeToMine(level, w.target) || !level.destroyBlock(w.target, false, w.owner, 512)) { w.rejectTarget(); return; }
         CompanionTools.wearOnBreak(pickaxe, level, state, w.target, w.owner);
         w.owner.dropHarvest(w.target, drops);
