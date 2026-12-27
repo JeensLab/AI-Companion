@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -79,7 +80,7 @@ public enum CompanionGround {
 
     boolean safeCell(ServerLevel level, BlockPos pos, CompanionEntity companion) {
         return this == SOIL ? !CompanionMiningNavigation.supportsLivingEntity(companion, pos) && !companion.work.buildingGround(pos) && CompanionQuarry.safeCell(level, pos) && companion.work.foundation.allowsSoil(level, pos)
-                : safeLooseCell(level, pos);
+                : safeLooseCell(level, pos, companion.work.dive.under(level, pos));
     }
 
     /**
@@ -89,7 +90,10 @@ public enum CompanionGround {
      * (the owner, 20.11: the sixth of six sand blocks put down was left standing because he stood on it). What could fall ON
      * somebody is caught by the two checks below, not by this one.
      */
-    static boolean safeLooseCell(ServerLevel level, BlockPos pos) {
+    static boolean safeLooseCell(ServerLevel level, BlockPos pos) { return safeLooseCell(level, pos, false); }
+
+    /** {@code wet}: a block on the bed that is dived for (CompanionDiveDig): the water round it and over it is nothing to flood. */
+    static boolean safeLooseCell(ServerLevel level, BlockPos pos, boolean wet) {
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || level.isOutsideBuildHeight(pos)) return false;
         if (CompanionLighting.supportsLight(level, pos)) return false;
         if (level.getBlockEntity(pos) != null || !level.getFluidState(pos).isEmpty()) return false;
@@ -99,9 +103,10 @@ public enum CompanionGround {
             // nor breaks when a neighbour goes, so it is no reason to leave the block — over the hole it hangs until he takes
             // it, beside or under it stays put (the owner, 20.11: the bench made for a shovel stood on the last of six sand
             // blocks and kept it standing; one beside the row vetoed a block that could not fall on anyone).
-            if (!level.hasChunkAt(nearby) || !level.getFluidState(nearby).isEmpty() || level.getBlockEntity(nearby) != null) return false;
+            var fluid = level.getFluidState(nearby);
+            if (!level.hasChunkAt(nearby) || !fluid.isEmpty() && !(wet && fluid.is(FluidTags.WATER)) || level.getBlockEntity(nearby) != null) return false;
         }
-        return nothingBuiltOnTop(level, pos) && nothingHangsBeside(level, pos);
+        return nothingBuiltOnTop(level, pos, wet) && nothingHangsBeside(level, pos);
     }
 
     /**
@@ -110,12 +115,14 @@ public enum CompanionGround {
      * fall and does not break when the column goes, so it counts as cover. A canopy or a cave roof with a gap under it is no cover;
      * one resting right on the column is.
      */
-    private static boolean nothingBuiltOnTop(ServerLevel level, BlockPos pos) {
+    private static boolean nothingBuiltOnTop(ServerLevel level, BlockPos pos, boolean wet) {
         for (int up = 1; up <= COLUMN_DEPTH; up++) {
             BlockPos above = pos.above(up);
-            if (level.isOutsideBuildHeight(above) || !level.hasChunkAt(above) || !level.getFluidState(above).isEmpty()) return false;
+            if (level.isOutsideBuildHeight(above) || !level.hasChunkAt(above)) return false;
             BlockState cover = level.getBlockState(above);
             if (isLooseBlock(cover)) continue;
+            var fluid = level.getFluidState(above);
+            if (!fluid.isEmpty()) return wet && fluid.is(FluidTags.WATER) && cover.canBeReplaced();
             return cover.isAir() || cover.canBeReplaced() || cover.is(Blocks.CRAFTING_TABLE);
         }
         return false;

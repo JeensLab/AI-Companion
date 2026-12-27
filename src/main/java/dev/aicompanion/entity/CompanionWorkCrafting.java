@@ -74,10 +74,11 @@ final class CompanionWorkCrafting {
     }
 
     void preparePickaxe() {
-        if ((w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.pickaxeSense.tick(w.items.reservedStone()))) return;
+        boolean stone = w.items.holdStoneOverDiamond();
+        if (!stone && (w.job == CompanionWork.Job.STONE || w.job == CompanionWork.Job.ORE) && w.items.keepingOrderStone(() -> w.pickaxeSense.tick(w.items.reservedStone()))) return;
         ItemStack best = ItemStack.EMPTY;
         double score = -1;
-        for (ItemStack stack : w.items.carriedItems()) {
+        for (ItemStack stack : stone ? java.util.List.of(w.owner.getMainHandItem()) : w.items.carriedItems()) {
             if (!w.items.usablePickaxe(stack)) continue;
             double speed = stack.getDestroySpeed(Blocks.STONE.defaultBlockState());
             if (speed > score) { score = speed; best = stack; }
@@ -109,7 +110,7 @@ final class CompanionWorkCrafting {
         }
         w.owner.workStatus("Кирка готова, ищу доступный камень.");
         if (w.stoneSearch == null && w.owner.level() instanceof ServerLevel level) {
-            w.stoneSearch = new CompanionStoneSearch(level, w.owner.blockPosition(), w.owner.getSearchRadius(), CompanionQuarry.mineFloors(w.owner));
+            w.stoneSearch = new CompanionStoneSearch(level, w.owner.blockPosition(), w.owner.getSearchRadius(), CompanionQuarry.mineFloors(w.owner), pos -> w.dive.under(level, pos));
             // Game log 22.10 (efc17045): the place of the order, 54 blocks back up the hill before the wood trip, stood for
             // «where mining started»; no route back there ended the work without a stone. The way back is from where mining starts.
             w.workOrigin = w.stoneMining.miningOrigin(); w.returnRouteBlocked = false; w.nextReturnCheck = w.returnBlockedSince = 0; w.returnMisses = 0;
@@ -212,7 +213,7 @@ final class CompanionWorkCrafting {
                 // would, rather than refusing a craft the bag can do (the owner, 20.11: «сделай лопату мне» over a bench
                 // remembered across a wall and two logs in the bag). With the bag empty, a tree in sight does the same: he cuts it
                 // first (a bench seen over the edge of the next GameTest arena ended the house order with the oak beside him).
-                if (!atHand && (hasWoodForABench() || woodFollows && woodInSight(level))) return useOwnBench("к известному верстаку сейчас нет пути");
+                if (!atHand && (hasWoodForABench() || carriesABench() || woodFollows && woodInSight(level))) return useOwnBench("к известному верстаку сейчас нет пути");
                 // No walk to a bench up over him (down in a cut under a cliff) and no wood for one here: before the order gives up he climbs
                 // out to it, the way a player cuts steps up (series w, seed 7: «пройти к нему сейчас не могу» five times over with the bench on the cliff).
                 // By a building (the bench on a roof or an upper floor) the refusal stays: the way cut up would go through the house and its yard.
@@ -242,7 +243,8 @@ final class CompanionWorkCrafting {
             if (w.craftingStation.getY() > w.owner.getY() + 1.5 && w.benchClimbs++ < 2) {
                 w.resetApproach(); w.owner.workStatus("Выбираюсь наверх, к верстаку."); return true;
             }
-            if (canMakeBench()) return useOwnBench("до верстака на " + w.craftingStation.toShortString() + " не дошёл");
+            // Walked at and not reached: the way found is none his legs can take, and a bench of his own in the bag is set down (ticket 272).
+            if (canMakeBench() || carriesABench() && !w.owner.hasKnownCraftingTableWithin(BENCH_AT_HAND)) return useOwnBench("до верстака на " + w.craftingStation.toShortString() + " не дошёл");
             w.finish(false, "Не смог добраться до верстака на " + w.craftingStation.toShortString() + ". Вещи сохранил."); return true;
         }
         w.owner.workStatus("Возвращаюсь к верстаку на " + w.craftingStation.toShortString() + ".");
@@ -280,6 +282,8 @@ final class CompanionWorkCrafting {
         if (w.owner.hasKnownCraftingTableWithin(CompanionWork.NEAR_BENCH)) return false;
         return hasWoodForABench();
     }
+
+    private boolean carriesABench() { return w.items.countCarried(net.minecraft.world.item.Items.CRAFTING_TABLE) > 0; }
 
     /** Four planks, or the log that makes them: what a bench of his own costs. */
     private boolean hasWoodForABench() {

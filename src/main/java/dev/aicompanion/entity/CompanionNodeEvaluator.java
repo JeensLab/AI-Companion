@@ -15,15 +15,16 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     /** The ground by the dragon at the portal, walls likewise while he is out of it; null: none. */
     private CompanionDragonRam ram;
     /**
-     * A lit Nether portal is a wall for his own ways, but for the cells he stands in (a way out of the portal he came through). Strolling
-     * by the player he stepped into the one he had just built and was in the Nether (in game 08.11). He goes in only after the player
-     * or by order, and then the last step is straight in, past the end of any route (CompanionPortals).
+     * A lit portal is a wall for his own ways, but for the cells he stands in (a way out of the portal he came through). Strolling
+     * by the player he stepped into the one he had just built and was in the Nether (in game 08.11); the End's exit, once the dragon is
+     * dead, is a pit of portal level with the ground. He goes in only after the player or by order, and then the last step is straight
+     * in, past the end of any route (CompanionPortals).
      */
     @Override
     public net.minecraft.world.level.pathfinder.PathType getPathType(net.minecraft.world.level.pathfinder.PathfindingContext context, int x, int y, int z) {
         var cell = new net.minecraft.core.BlockPos(x, y, z);
         var state = context.getBlockState(cell);
-        if (state.is(net.minecraft.world.level.block.Blocks.NETHER_PORTAL) && !mob.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)))
+        if (state.is(net.minecraft.tags.BlockTags.PORTALS) && !mob.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell)))
             return net.minecraft.world.level.pathfinder.PathType.BLOCKED;
         var type = super.getPathType(context, x, y, z);
         if (type == net.minecraft.world.level.pathfinder.PathType.RAIL) return underRail(context, state, x, y, z);
@@ -197,11 +198,22 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     }
     private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Dug> dugs = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
     Node dug(int x, int y, int z, java.util.List<net.minecraft.world.level.block.state.BlockState> hard) { return dugs.computeIfAbsent(Node.createHash(x, y, z), key -> new Dug(x, y, z, hard)); }
+    /**
+     * A cell of a bridge he lays on the way (CompanionMoves.lay): over lava, or over a drop, the block under it put down from the cell before
+     * it as he comes to it (CompanionBridge). A node of its own beside the plain one; {@code run}: the blocks laid one after another up to it.
+     */
+    static final class Laid extends Node {
+        int run;
+        Laid(int x, int y, int z) { super(x, y, z); type = net.minecraft.world.level.pathfinder.PathType.WALKABLE; }
+    }
+    private final it.unimi.dsi.fastutil.ints.Int2ObjectMap<Laid> laids = new it.unimi.dsi.fastutil.ints.Int2ObjectOpenHashMap<>();
+    Laid laid(int x, int y, int z) { return laids.computeIfAbsent(Node.createHash(x, y, z), key -> new Laid(x, y, z)); }
     @Override
     public void prepare(net.minecraft.world.level.PathNavigationRegion level, net.minecraft.world.entity.Mob mob) {
         super.prepare(level, mob);
         landings.clear();
         dugs.clear();
+        laids.clear();
         ironDoors.clear();
         plates.clear();
     }

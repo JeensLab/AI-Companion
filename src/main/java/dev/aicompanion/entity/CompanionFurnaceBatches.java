@@ -81,6 +81,8 @@ public final class CompanionFurnaceBatches {
             this.goneEarlier = goneEarlier; this.burntEarlier = burntEarlier;
         }
         boolean further() { return whole && mixedCooked + tookEarlier + goneEarlier > 0; }
+        /** Only product is left in his furnaces ({@link #keepLeftover}): nothing cooks there. */
+        boolean leftover() { return lots.stream().allMatch(lot -> lot.productOnly); }
         Status evaluate() {
             List<CompanionWork.Lot> live = lots.stream().filter(lot -> lot.loaded && !lot.emptied).toList();
             if (live.stream().allMatch(lot -> lot.gaveUp)) return Status.LOST;
@@ -143,6 +145,43 @@ public final class CompanionFurnaceBatches {
     }
 
     /**
+     * Ready food that had no room in his bag stays a batch of his own, fetched once it has: the next meal comes from there before any hunt.
+     */
+    void keepLeftover(CompanionWork w, ServerLevel level) {
+        if (w.ironPrep || !CompanionMilestones.READY_FOOD.contains(w.smelt.result().getItem())) return;
+        List<CompanionWork.Lot> left = new ArrayList<>();
+        for (CompanionWork.Lot used : w.lots) {
+            AbstractFurnaceBlockEntity oven = used.stuck ? CompanionFurnaceReader.oven(level, used) : null;
+            int count = oven == null ? 0 : CompanionFurnaceReader.product(w.smelt, used, oven) / w.smelt.result().getCount();
+            if (count <= 0) continue;
+            CompanionWork.Lot lot = new CompanionWork.Lot(used.pos, used.placed);
+            lot.count = count; lot.outputBefore = used.outputBefore; lot.loaded = lot.productOnly = true; lot.progressTick = level.getGameTime();
+            left.add(lot);
+        }
+        if (left.isEmpty()) return;
+        int count = left.stream().mapToInt(lot -> lot.count).sum();
+        Batch batch = new Batch(w.taskId, level.dimension(), w.smelt, count, count, false, false, false, false, 0, 0, 0, 0, 0, new HashSet<>(), left);
+        batch.orphan = true;
+        batches.put(batch.id, batch);
+        refresh(batch, level);
+        CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_leftover_kept", "entity", owner.getUUID(), "batch", batch.id, "count", count);
+    }
+
+    /** A leftover is fetched only once it fits the bag, and no farther than he walks to his own furnace for an order. */
+    private boolean fetchable(Batch batch) {
+        return !batch.leftover() || owner.work.items.canStore(List.of(batch.recipe.result().copyWithCount(1))) && batch.lots.stream()
+                .anyMatch(lot -> lot.open() && owner.blockPosition().distSqr(lot.pos) <= (double) CompanionHomeTrip.STATION_TRIP * CompanionHomeTrip.STATION_TRIP);
+    }
+
+    /** Somebody has taken all of a leftover, or its furnace is gone: there is nothing to walk for. */
+    private static boolean takenAway(Batch batch, ServerLevel level) {
+        return batch.leftover() && batch.lots.stream().allMatch(lot -> {
+            AbstractFurnaceBlockEntity oven = CompanionFurnaceReader.oven(level, lot);
+            return oven == null ? CompanionFurnaceReader.gone(level, lot) : CompanionFurnaceReader.product(batch.recipe, lot, oven) == 0;
+        });
+    }
+
+    /**
      * Some batch of his, parked or being collected, holds items the predicate accepts: another smelt of the same kind would only want a
      * second furnace. Only a batch that can still progress here counts: one in another dimension, in a chunk that does not tick or
      * stalled in its furnaces would hold the deed back for good. A cooked batch waiting to be collected counts however long it waited:
@@ -151,7 +190,7 @@ public final class CompanionFurnaceBatches {
     boolean smelting(ServerLevel level, Predicate<Item> input) {
         List<Batch> all = new ArrayList<>(batches.values());
         if (inFlight != null) all.add(inFlight);
-        return all.stream().filter(batch -> canProgress(batch, level))
+        return all.stream().filter(batch -> !batch.leftover() && canProgress(batch, level))
                 .anyMatch(batch -> input.test(batch.recipe.input()) || batch.mixedInputs.stream().anyMatch(input));
     }
 
@@ -174,6 +213,7 @@ public final class CompanionFurnaceBatches {
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
+            if (!fetchable(batch)) continue;
             // A refused collection (its deed on a break) lets the deeds run: the batch is tried again when the break is over.
             if (batch.status == Status.READY) return owner.autonomy().collectOrphan(batch.id);
         }
@@ -189,7 +229,8 @@ public final class CompanionFurnaceBatches {
     void tick(ServerLevel here) {
         for (Batch batch : List.copyOf(batches.values())) {
             ServerLevel level = here.getServer().getLevel(batch.dimension);
-            if (level != null) refresh(batch, level);
+            if (level != null && takenAway(batch, level)) batches.remove(batch.id);
+            else if (level != null) refresh(batch, level);
         }
         announce();
         if (!lostNotes.isEmpty() && owner.getOwnerPlayer() != null) owner.autonomy().report(lostNotes.removeFirst());
@@ -217,7 +258,7 @@ public final class CompanionFurnaceBatches {
                 owner.autonomy().report(why + (note.isBlank() ? "" : " " + note.strip()));
                 return;
             }
-            if (!goalWorks && batch.dimension == here.dimension() && batch.status == Status.READY && owner.autonomy().collectOrphan(batch.id)) return;
+            if (!goalWorks && batch.dimension == here.dimension() && batch.status == Status.READY && fetchable(batch) && owner.autonomy().collectOrphan(batch.id)) return;
         }
     }
 
@@ -262,7 +303,7 @@ public final class CompanionFurnaceBatches {
         for (Batch batch : List.copyOf(batches.values())) {
             if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
             refresh(batch, level);
-            if (batch.status == Status.READY) return batch.id;
+            if (batch.status == Status.READY && fetchable(batch)) return batch.id;
         }
         return -1;
     }
@@ -276,6 +317,8 @@ public final class CompanionFurnaceBatches {
             for (Batch batch : List.copyOf(batches.values())) {
                 if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
                 if (!output.isEmpty() && !BuiltInRegistries.ITEM.getKey(batch.recipe.result().getItem()).toString().equals(output)) continue;
+                // «Продолжай» naming nothing does not walk for a leftover that does not fit the bag or lies too far.
+                if (output.isEmpty() && !fetchable(batch)) continue;
                 refresh(batch, level);
                 if (batch.status == wanted) return batch.id;
             }
@@ -375,9 +418,9 @@ public final class CompanionFurnaceBatches {
         return total + " " + input + where + " — готово " + ready + " из " + total + " (" + state + ")";
     }
 
-    /** A furnace of a batch is spoken for: no other smelt loads into it. */
+    /** A furnace of a batch is spoken for: no other smelt loads into it. A leftover only lies there and holds nothing back. */
     boolean reserved(ServerLevel level, BlockPos pos) {
-        return batches.values().stream().anyMatch(batch -> batch.dimension == level.dimension() && batch.lots.stream().anyMatch(lot -> lot.open() && lot.pos.equals(pos)));
+        return batches.values().stream().anyMatch(batch -> batch.dimension == level.dimension() && batch.lots.stream().anyMatch(lot -> lot.open() && !lot.productOnly && lot.pos.equals(pos)));
     }
 
     /** Gives the batch up; its product stays where it is. Returns where the leftovers are, for the report. */
@@ -530,7 +573,7 @@ public final class CompanionFurnaceBatches {
     Set<Long> chunks(ServerLevel level) {
         Set<Long> chunks = new HashSet<>();
         for (Batch batch : batches.values()) if (batch.dimension == level.dimension())
-            for (CompanionWork.Lot lot : batch.lots) if (lot.open()) chunks.add(ChunkPos.asLong(lot.pos));
+            for (CompanionWork.Lot lot : batch.lots) if (lot.open() && !lot.productOnly) chunks.add(ChunkPos.asLong(lot.pos));
         if (owner.level() == level) for (CompanionWork.Lot lot : owner.work.lots) if (lot.open()) chunks.add(ChunkPos.asLong(lot.pos));
         return chunks;
     }
