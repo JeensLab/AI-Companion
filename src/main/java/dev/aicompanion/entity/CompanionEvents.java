@@ -389,10 +389,8 @@ public final class CompanionEvents {
                 return CompanionActionResult.ok(landmark == null ? LandmarkMemory.missingHint(item) : landmark.descriptionFrom(companion.blockPosition()));
             if (landmark == null) return CompanionActionResult.blocked(LandmarkMemory.missingHint(item));
         }
-        if (action.endsWith("_status")) {
-            var kind = CompanionPet.byId(action.substring(0, action.length() - "_status".length()));
-            if (kind != null) return companion.work.pet(kind).status(player.serverLevel());
-        }
+        var asked = CompanionPet.ofStatusAction(action);
+        if (asked != null) return companion.work.pet(asked).status(player.serverLevel());
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
         // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
@@ -405,7 +403,8 @@ public final class CompanionEvents {
             companion.deathTrip.giveWay();
             dev.aicompanion.CompanionDiagnostics.event(trace, "death_recovery_gave_way", "action", action);
         }
-        // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy). Naming the home is a word, not an order: whatever he is busy with goes on.
+        // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy).
+        // Naming the home is a word, not an order: whatever he is busy with goes on.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, action);
@@ -493,7 +492,7 @@ public final class CompanionEvents {
                 yield companion.equipItem(item, slot);
             }
             // «Поешь»: from his own bag, for real (CompanionEating.order); the queue waits for the meal to end (CompanionServerPlanPort).
-            case "eat_food" -> companion.eatOnOrder(); case "drink_potion" -> companion.meals.drinking.order(item);
+            case "eat_food", "drink_potion" -> companion.meals.order(action, item);
             case "unequip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.unequipItem(slot);

@@ -81,6 +81,9 @@ final class CompanionEating {
 
     CompanionActionResult mealOutcome() { return mealOutcome; }
 
+    /** The plan steps of a meal and of a drink. */
+    CompanionActionResult order(String action, String item) { return "drink_potion".equals(action) ? drinking.order(item) : order(); }
+
     /**
      * «Поешь»: wounded at all, he eats at once from his own bag, whoever is near; whole, he says so and spends nothing; with no safe food
      * he says that. The player's food carried from the chests is not touched; a meal already begun is the answer.

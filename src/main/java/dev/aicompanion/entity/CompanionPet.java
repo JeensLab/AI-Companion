@@ -37,6 +37,9 @@ public enum CompanionPet {
         return null;
     }
 
+    /** The kind whose «…_status» step this is, else null. */
+    static CompanionPet ofStatusAction(String action) { return action.endsWith("_status") ? byId(action.substring(0, action.length() - "_status".length())) : null; }
+
     public static CompanionPet forTamingAction(String action) {
         return action != null && action.startsWith("tame_") ? byId(action.substring("tame_".length())) : null;
     }

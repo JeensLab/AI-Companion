@@ -143,6 +143,7 @@ final class CompanionArchery {
 
     /** The bow drawn full in the main hand: the arrow may leave now. */
     private boolean drawn() {
+        if (c.meals.drinking.active()) return false;
         if (!c.isUsingItem()) {
             if (--pause <= 0) c.startUsingItem(InteractionHand.MAIN_HAND);
             return false;

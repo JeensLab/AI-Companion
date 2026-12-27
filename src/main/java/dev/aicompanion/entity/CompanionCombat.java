@@ -258,7 +258,8 @@ final class CompanionCombat {
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
     private int nextSwing;
-    boolean swingReady() { return ticksToSwing() == 0; }
+    /** No blow of any kind while both hands are at a bottle. */
+    boolean swingReady() { return ticksToSwing() == 0 && !c.meals.drinking.active(); }
     int ticksToSwing() { return Math.max(0, nextSwing - c.tickCount); }
     void swung() { nextSwing = c.tickCount + weaponCooldownTicks(); }
 

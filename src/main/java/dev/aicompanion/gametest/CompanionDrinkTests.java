@@ -118,11 +118,29 @@ public final class CompanionDrinkTests {
         });
     }
 
+    /** A drink asked for while he eats is not lost silently. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "drink_after_meal")
+    public static void aSecondSideOrderIsToldToWait(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.BREAD, 2));
+        c.setItem(1, potion(Items.POTION, Potions.STRENGTH));
+        c.setHealth(17);
+        var link = CompanionMultitaskSupport.link(h, c);
+        var meal = link.submit(CompanionLocalCommands.actions("companion eat"), "meal", () -> false);
+        var drink = link.submit(CompanionLocalCommands.actions("companion drink potion:strength"), "drink", () -> false);
+        h.assertTrue(drink.isDone() && "Сначала доем.".equals(drink.join()), "The second order: " + (drink.isDone() ? drink.join() : "waits"));
+        h.succeedWhen(() -> {
+            h.assertTrue(meal.isDone(), "The meal is not over");
+            link.close();
+        });
+    }
+
     /** Only the bare order is local; a negation, a question and another potion are not; the step names a kind he knows. */
     @GameTest(template = "empty")
     public static void onlyTheBarePhraseIsAnOrder(GameTestHelper h) {
         h.assertTrue("companion drink potion:healing".equals(CompanionLocalCommands.route("Выпей зелье лечения!", "Олег")), "No order");
         h.assertTrue("companion drink potion:fire_resistance".equals(CompanionLocalCommands.route("Олег, выпей зелье огнестойкости", "Олег")), "No order");
+        h.assertTrue(!OpenRouterClient.requiresAction("выпей зелье невидимости") && !OpenRouterClient.requiresAction("выпей зелье"), "Forced to a plan for what he does not drink");
         for (String said : List.of("не пей зелье лечения", "выпей зелье невидимости", "ты выпил зелье силы?", "выпей зелье силы и иди домой"))
             h.assertTrue(!String.valueOf(CompanionLocalCommands.route(said, "Олег")).startsWith("companion drink"), "Local: " + said);
         h.assertTrue(OpenRouterClient.requiresAction("выпей зелье силы и иди домой") && !OpenRouterClient.requiresAction("не пей зелье силы"), "The plan is forced wrongly");

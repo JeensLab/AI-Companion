@@ -9,7 +9,8 @@ import java.util.regex.Pattern;
 public final class CompanionDrinkCommands {
     private static final Pattern ORDER = Pattern.compile("(?U)^(?:(?:а|ну|давай) )?(?:выпей|попей)(?: пожалуйста)? (?:зелье|зелья|зельку) "
             + "(лечения|исцеления|огнестойкости|огнеупорности|силы)(?: пожалуйста)?$");
-    private static final Pattern ASKS = Pattern.compile("(?sU)(?<!\\bне )(?<!\\bни )\\b(?:выпей|попей)\\b[^.!?]{0,20}\\bзел");
+    /** Only a potion he knows: another one or a bare «зелье» is the model's to answer in words. */
+    private static final Pattern ASKS = Pattern.compile("(?sU)(?<!\\bне )(?<!\\bни )\\b(?:выпей|попей)\\b[^.!?]{0,20}\\bзел\\w*\\s+(?:лечения|исцеления|огнестойкости|огнеупорности|силы)\\b");
 
     private CompanionDrinkCommands() { }
 

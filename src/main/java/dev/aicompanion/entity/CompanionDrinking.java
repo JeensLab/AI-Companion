@@ -12,13 +12,18 @@ import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.WrappedGoal;
+import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
+import net.minecraft.world.phys.Vec3;
 
 /**
  * He drinks the potions he has (issue 312), for real: the time of a meal (the same {@code eatTicks} and {@code eating}, so whatever
- * waits for his meal waits for his drink), the bottle stays. By himself only healing, badly hurt with a foe about, and fire
+ * waits for his meal waits for his drink), the pace of a player with an item in use, no blow, bow or shield, the bottle stays. A reflex
+ * of flight puts the bottle away: it wants his legs at their full pace. By himself only healing, badly hurt with a foe about, and fire
  * resistance while he burns with no water at hand; never on a trip into the mine. By word strength too. Not saved: a reload or
  * «стоп» in the middle of it leaves the potion in the bag. Splash and lingering bottles are never his to use.
  */
@@ -59,6 +64,14 @@ public final class CompanionDrinking {
     private static final double FOE = 8;
     /** A fire that goes out sooner than this is not worth a bottle: the drink alone takes 32 ticks. */
     private static final int SHORT_FIRE = 60;
+    /** A player's push with an item in use: a fifth of the key's (0.98), on the ground of his walk's 0.1. */
+    private static final double SLOWED = .196, GROUND = .1 * SLOWED;
+    /** In lava he drinks before he is out only with this much health: the slow wade of the drink costs some sixteen. */
+    private static final float WADES_DRINKING = 16;
+    /** After «стоп» he does not reach for a bottle by himself for this long. */
+    private static final int LET_BE = 200;
+    /** A lit fuse or lit TNT this near: the reflex of flight has not started yet, but will. */
+    private static final double BLAST = 9;
 
     private final CompanionEntity c;
     boolean on = true;
@@ -79,11 +92,39 @@ public final class CompanionDrinking {
         // ponytail: the mine keeps its own rules of healing and retreat; drinking there wants a night series first.
         if (c.work.expedition.active()) return false;
         ItemStack fire = burning && !c.hasEffect(MobEffects.FIRE_RESISTANCE) ? best(Kind.FIRE_RESISTANCE) : ItemStack.EMPTY;
-        if (!fire.isEmpty() && fireWorthIt(level)) { start(fire); return true; }
+        if (!fire.isEmpty() && fireWorthIt(level) && !blastNear(level) && !legsTaken(fire, c.getHealth())) { start(fire); return true; }
         ItemStack healing = low ? best(Kind.HEALING) : ItemStack.EMPTY;
-        if (healing.isEmpty() || !foeAbout(level)) return false;
+        if (healing.isEmpty() || !foeAbout(level) || blastNear(level) || legsTaken(healing, c.getHealth())) return false;
         start(healing);
         return true;
+    }
+
+    private boolean blastNear(ServerLevel level) {
+        var about = c.getBoundingBox().inflate(BLAST);
+        return !level.getEntitiesOfClass(Creeper.class, about, creeper -> creeper.isAlive() && CompanionCreeperGuard.lit(creeper)).isEmpty()
+                || !level.getEntitiesOfClass(PrimedTnt.class, about).isEmpty();
+    }
+
+    /** A reflex of flight runs: it has his legs and needs their full pace. */
+    private boolean legsTaken(ItemStack bottle, float health) {
+        boolean wadesDrinking = Kind.FIRE_RESISTANCE.matches(bottle) && health > WADES_DRINKING;
+        return c.goalSelector().getAvailableGoals().stream().filter(WrappedGoal::isRunning).map(WrappedGoal::getGoal).anyMatch(goal ->
+                goal instanceof CompanionCreeperGuard.GuardGoal || goal instanceof CompanionTntFlee.FleeGoal || goal instanceof CompanionEntityGoals.DragonBreathGoal
+                        || goal instanceof CompanionEntityGoals.BreatheGoal || goal instanceof CompanionExtinguish || goal instanceof CompanionLavaExit && !wadesDrinking);
+    }
+
+    /** Another goal walks him somewhere he means to be: he drinks on the way, with no step of the drink's own. */
+    private boolean walkedElsewhere() {
+        return c.goalSelector().getAvailableGoals().stream().filter(WrappedGoal::isRunning).map(WrappedGoal::getGoal).anyMatch(goal ->
+                goal instanceof CompanionCover || goal instanceof CompanionHighGround || goal instanceof CompanionCombat.StepOffGoal
+                        || goal instanceof CompanionWaterExit || goal instanceof CompanionLavaExit);
+    }
+
+    /** His walk while he drinks is a player's with an item in use, whatever goal walks him (CompanionEntity.travel). */
+    Vec3 slowed(Vec3 input) {
+        if (!active()) return input;
+        double most = c.isInWater() || c.isInLava() ? SLOWED : GROUND / Math.max(GROUND, c.getSpeed()), asked = Math.hypot(input.x, input.z);
+        return asked <= most ? input : new Vec3(input.x * most / asked, input.y, input.z * most / asked);
     }
 
     private boolean fireWorthIt(ServerLevel level) {
@@ -151,10 +192,11 @@ public final class CompanionDrinking {
 
     /** Each tick of the drink: the bottle at his mouth, a step back from the foe on him. */
     void tick(ServerLevel level) {
+        if (legsTaken(c.eating, healthBefore)) { putAway(); return; }
         c.eatTicks--;
         if (c.eatTicks % 4 == 0) c.playSound(SoundEvents.GENERIC_DRINK, .5F, .9F + c.getRandom().nextFloat() * .2F);
         if (c.eatTicks > 0 && c.eatTicks % 8 == 0) c.animateAction(4, c.blockPosition(), c.eating);
-        c.combat.footwork.withdraw(level);
+        if (!walkedElsewhere()) c.combat.footwork.withdraw(level);
         if (c.eatTicks == 0) finish();
     }
 
@@ -185,9 +227,14 @@ public final class CompanionDrinking {
         c.meals.answerOrder(CompanionActionResult.failed("Не вышло выпить: зелье пропало из сумки."));
     }
 
-    /** «Стоп»: the bottle is put away undrunk. */
+    /** «Стоп»: the bottle is put away undrunk, and stays put away for a while. */
     void drop() {
         if (!active()) return;
+        nextLook = c.level().getGameTime() + LET_BE;
+        putAway();
+    }
+
+    private void putAway() {
         c.eatTicks = 0; c.eating = ItemStack.EMPTY;
         c.meals.answerOrder(CompanionActionResult.cancelled("Не стал допивать, зелье цело."));
     }

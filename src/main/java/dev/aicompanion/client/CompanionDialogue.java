@@ -294,7 +294,8 @@ public final class CompanionDialogue {
             case "enter_portal" -> "зайти в портал";
             case "survey_terrain" -> "осмотреть местность";
             case "sleep" -> "лечь спать";
-            case "eat_food" -> "поесть"; case "drink_potion" -> "выпить зелье";
+            case "eat_food" -> "поесть";
+            case "drink_potion" -> "выпить зелье";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
             case "guide_death" -> "провести к месту смерти";
