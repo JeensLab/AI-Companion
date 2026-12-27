@@ -228,8 +228,11 @@ public final class CompanionLootFallTests {
                 "He went down the pit: y " + c.getY() + ", health " + c.getHealth() + " at " + h.relativePos(c.blockPosition()).toShortString()));
         // A stroll of four blocks earns the drop another look, a few ticks long (CompanionLoot.giveUpFromHere): only going for it on and on is wrong.
         h.runAtTickTime(900, () -> h.succeedWhen(() -> {
-            try { h.assertTrue(!chasing(c), "Still going for the drop at " + h.relativePos(c.blockPosition()).toShortString()); }
+            boolean chasing;
+            try { chasing = chasing(c); }
             catch (Exception e) { throw new IllegalStateException(e); }
+            // Outside the try: wrapped, a refusal crashed the whole test server instead of being asked again.
+            h.assertTrue(!chasing, "Still going for the drop at " + h.relativePos(c.blockPosition()).toShortString());
         }));
     }
 
