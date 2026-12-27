@@ -54,18 +54,20 @@ final class CompanionCombat {
             // would pick its own again at once, every other tick.
             // A shooter he keeps from (CompanionShooters.keptFrom) is such a target too.
             boolean kept = c.waterBucket.shooters.keptFrom(target);
-            if (kept || c.combat.holdsBack(target)) {
+            boolean lost = c.combat.lostSight(target);
+            if (kept || lost || c.combat.holdsBack(target)) {
                 LivingEntity held = target;
-                target = (kept || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                target = (kept || lost || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
                 // Held by the plug alone he drops the target: kept, it counts as a fight (no sleep, no deeds, «Сражается») until the next trip.
-                if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
+                // One lost from sight is dropped too: kept, it would read as a fight for as long as a target goal holds it.
+                if (target == null) { if (lost || c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
             }
             if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.lostSight(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -128,6 +130,43 @@ final class CompanionCombat {
     /** Held back from this foe by the plug alone (not wounded, not on a retreat): the target goals must not keep it as his target, nor his status read a fight (ticket 159). */
     boolean heldByPlugOnly(LivingEntity target) {
         return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && shutOutByPlug(target);
+    }
+
+    /** A short moment: this long without a sight of a foe, and with no way to it, it no longer holds his legs. */
+    private static final int UNSEEN_TICKS = 20;
+    /** The foe the melee goal was last asked about and when he last saw it; the one he has given up till he sees it again. */
+    private LivingEntity sought, gaveUp;
+    private int seenAt;
+
+    /**
+     * A monster he neither sees nor has a way to (behind rock, in a pocket beside his stairs) is no fight: the melee goal held his legs by it for
+     * good, neither striking nor going on with the work (ticket 213). One round a corner that a walk leads to is still walked to, and one that comes
+     * out is met as ever. Not on a hunt, where the game is walked to over hills.
+     */
+    boolean lostSight(LivingEntity foe) {
+        if (foe == null || !hostile(foe) || c.work.isHunting()) return false;
+        if (foe != sought && foe != gaveUp || c.getSensing().hasLineOfSight(foe)) {
+            sought = foe;
+            seenAt = c.tickCount;
+            if (foe == gaveUp) gaveUp = null;
+            return false;
+        }
+        if (foe == gaveUp) return true;
+        if (c.tickCount - seenAt < UNSEEN_TICKS) return false;
+        // Standing his ground (a retreat, a wound) nothing takes him to the foe, a way to it or none.
+        if (!standsGround(foe)) {
+            // In the air no way is searched: asked again when he lands.
+            if (!c.onGround() && !c.isInWater()) return false;
+            var path = c.getNavigation().createPath(foe, 0);
+            if (path != null && path.canReach()) {
+                // Walked to at once: the melee goal's own next search may be a second off, and a step back from the foe has stopped the last one.
+                c.getNavigation().moveTo(path, 1.15D);
+                seenAt = c.tickCount;
+                return false;
+            }
+        }
+        gaveUp = foe;
+        return true;
     }
 
     /**
@@ -283,7 +322,7 @@ final class CompanionCombat {
         /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || foe == c.combat.gaveUp || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
         }
         /**
          * A shooter he keeps from stays his target, to be met when it comes within reach, till another strikes the player: this goal would
