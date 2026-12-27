@@ -429,8 +429,31 @@ public final class CompanionCourseTests {
             CompanionActionResult result = finished(h, companion, id);
             h.assertTrue(!result.success() && result.message().contains("отстал"), result.message());
             h.assertTrue(farthest[0] <= 28, "Went " + farthest[0] + " blocks from the player");
-            // Hurried on twice, in words of the model, before he gives up.
-            h.assertTrue(urged.size() == 2, "Urged: " + urged);
+            // One line of the model about it; the half-minute warning is the status line.
+            h.assertTrue(urged.size() == 1, "Urged: " + urged);
+        });
+    }
+
+    /** A player who keeps catching up and falling behind on one road is told about by the model once (game 26.12: 22 times). */
+    @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
+    public static void aPlayerFallingBehindAgainIsNotToldAboutAgain(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        ServerPlayer player = owner(h, companion);
+        lead(h, companion, "east", 0, false);
+        int[] heard = {companion.socialSequence(), 0, 0, 0};
+        h.onEachTick(() -> {
+            if (companion.socialSequence() != heard[0]) {
+                heard[0] = companion.socialSequence();
+                if (companion.socialObservation().contains("отстал")) heard[1]++;
+            }
+            double far = Math.hypot(companion.getX() - player.getX(), companion.getZ() - player.getZ());
+            // Waited for: the player comes up, and stays there while the companion walks off again.
+            heard[3] = far > 24 ? heard[3] + 1 : 0;
+            if (heard[3] >= 40 && heard[2] < 3) { heard[2]++; player.teleportTo(companion.getX() - 2, companion.getY(), companion.getZ()); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(heard[2] == 3, "Left behind " + heard[2] + " times");
+            h.assertTrue(heard[1] == 1, "Lines of the model: " + heard[1]);
         });
     }
 
