@@ -225,6 +225,7 @@ public final class CompanionDanger {
      * long goal stood «in danger» with it (series w44on, seed 314159, come: skeletons in the shade of a wood, four and a half minutes by the player).
      */
     boolean letsGo(LivingEntity target) {
+        if (c.bodyguard.leaves(target)) return true;
         return target != null && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
     }
 

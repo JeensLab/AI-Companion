@@ -1415,7 +1415,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
      * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target) && !bodyguard.leaves(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
 
     /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
