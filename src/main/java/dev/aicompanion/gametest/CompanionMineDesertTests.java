@@ -29,7 +29,7 @@ import static dev.aicompanion.gametest.CompanionDiamondGoalTests.GROUND;
 public final class CompanionMineDesertTests {
     /** The sand reaches this far from him on every side; past it the grass of the arena. */
     private static final int SAND = 14;
-    private static final int FARTHER = 19, FAR_MINE = 100;
+    private static final int FARTHER = 15, FAR_MINE = 100;
     /** A pad of sand so high over the arenas that no other ground is within the look for an entrance from it. */
     private static final int PAD_Y = 80, PAD = 5;
     /** A plateau of sand with sheer cliffs, within the height the look for an entrance reaches and past any fall or jump of his. */
@@ -103,7 +103,7 @@ public final class CompanionMineDesertTests {
     public static void walksPastAThinCoatOfGrassOnTerracotta(GameTestHelper h) {
         Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
         for (int x = 1; x <= CENTER + FARTHER; x++) for (int z = 1; z < CompanionDiamondGoalTests.SIZE - 1; z++) {
-            boolean coat = x >= CENTER - 18 && x <= CENTER - 15 && Math.abs(z - CENTER) <= 3;
+            boolean coat = x >= CENTER - 20 && x <= CENTER - 15 && Math.abs(z - CENTER) <= 4;
             for (int y = GROUND - 6; y < GROUND; y++) h.setBlock(new BlockPos(x, y, z), coat ? Blocks.TERRACOTTA : Blocks.SANDSTONE);
             h.setBlock(new BlockPos(x, GROUND, z), coat ? Blocks.GRASS_BLOCK : Blocks.SAND);
         }
@@ -125,9 +125,10 @@ public final class CompanionMineDesertTests {
         oldMine(h, r);
         CompanionDiamondGoalTests.start(h, r, 1);
         CompanionEntity c = r.c();
+        h.onEachTick(() -> h.assertTrue(CompanionDiamondGoalTests.rel(h, c.blockPosition()).getX() <= CENTER + SAND + 4, "He set out for the old mine | " + CompanionDiamondGoalTests.report(h, r)));
         h.succeedWhen(() -> {
             BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
-            h.assertTrue(entrance.getX() < CENTER + FAR_MINE, "He keeps to the old mine | " + CompanionDiamondGoalTests.report(h, r));
+            h.assertTrue(entrance.getX() < CENTER + SAND + 4, "He keeps to the old mine | " + CompanionDiamondGoalTests.report(h, r));
             h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + CompanionDiamondGoalTests.report(h, r));
         });
     }
