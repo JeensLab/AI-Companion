@@ -324,7 +324,7 @@ public final class OpenRouterConfig {
             .define("critJump", true);
     /** Whether with a bow he backs away from a slow foe of hand to hand and goes on shooting. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue BOW_DISTANCE = BUILDER
-            .comment("With a bow and arrows he keeps a slow melee foe (a zombie, a skeleton with no bow) off: steps back facing it and goes on shooting, while the cells behind are safe, the player is near and he is not surrounded. Not in a mine. Off: the bow from farther off, the blade up close.")
+            .comment("With a bow and arrows he keeps a slow melee foe (a zombie) off: steps back facing it and goes on shooting, while the cells behind are safe, the player is near and he is not surrounded. Not in a mine. Off: the bow from farther off, the blade up close.")
             .translation("config.aicompanion.bow_distance")
             .define("bowDistance", true);
     /** Whether his sword blow from the ground also takes the foes beside the target, a player's sweep. On unless the player turns it off. */

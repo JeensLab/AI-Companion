@@ -152,7 +152,7 @@ public final class CompanionBowDistanceTests {
         fightsWithTheBlade(rig, husk(rig, Z + 8, 60));
     }
 
-    private static void fightsWithTheBlade(Rig rig, Husk husk) {
+    private static void fightsWithTheBlade(Rig rig, net.minecraft.world.entity.LivingEntity husk) {
         // Knocked back or stepping out between two blows he moves too (CompanionFootwork): what counts is the steps back with the bow.
         int[] steps = {0};
         rig.h.onEachTick(() -> { if (rig.c.archery.distance.stepping && !rig.struckWithTheSword()) steps[0]++; });
@@ -180,7 +180,8 @@ public final class CompanionBowDistanceTests {
         h.onEachTick(() -> {
             if (said[0] < 0) {
                 if (rig.backWithTheBow(start) < 2) return;
-                rig.say(CompanionLocalCommands.actions(command));
+                if (command.startsWith("/")) typed(rig, command.substring(1));
+                else rig.say(CompanionLocalCommands.actions(command));
                 said[0] = rig.back(start);
             } else if (++since[0] > 1 && rig.c.archery.distance.stepping) after[0]++;
         });
@@ -191,6 +192,12 @@ public final class CompanionBowDistanceTests {
             h.assertTrue(after[0] == 0, "He backed " + after[0] + " ticks more after «" + command + "»");
             h.assertTrue(rig.struckWithTheSword(), "No sword");
         });
+    }
+
+    private static void typed(Rig rig, String command) {
+        try {
+            rig.h.getLevel().getServer().getCommands().getDispatcher().execute(command, rig.player.createCommandSourceStack());
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException e) { throw new IllegalStateException(e); }
     }
 
     /** On a mine trip everything stays as it was. The trip is only marked as going: what is asked is the rule, not the mine. */
@@ -210,6 +217,172 @@ public final class CompanionBowDistanceTests {
             } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
             h.succeed();
         });
+    }
+
+    /** The floor under the whole arena. */
+    private static void floor(Rig rig, int y, int upTo, net.minecraft.world.level.block.state.BlockState state) {
+        for (int x = 1; x < 31; x++) for (int z = 1; z <= upTo; z++) rig.h.getLevel().setBlock(rig.h.absolutePos(new BlockPos(x, y, z)), state, 18);
+    }
+
+    /** Backs away from a husk on the ground as it is by now: steps with the bow, never one towards it. */
+    private static void backsOff(Rig rig, double least, java.util.function.BooleanSupplier also) {
+        var husk = husk(rig, Z + 8, 40);
+        var start = rig.c.position();
+        double[] back = {0}, last = {start.z};
+        int[] towards = {0};
+        rig.h.onEachTick(() -> {
+            back[0] = Math.max(back[0], rig.backWithTheBow(start));
+            if (rig.c.archery.distance.stepping && husk.isAlive() && rig.c.getZ() - last[0] > .03) towards[0]++;
+            last[0] = rig.c.getZ();
+        });
+        rig.hunt();
+        rig.h.succeedWhen(() -> {
+            rig.h.assertTrue(rig.c.isAlive() && !husk.isAlive(), "Alive with " + husk.getHealth() + ", he went back " + back[0]);
+            rig.h.assertTrue(towards[0] == 0, "Backing, he went at it for " + towards[0] + " ticks");
+            rig.h.assertTrue(back[0] > least, "He went back only " + back[0]);
+            rig.h.assertTrue(also.getAsBoolean(), "At " + rig.h.relativeVec(rig.c.position()));
+        });
+    }
+
+    private static void onFloor(GameTestHelper h, Block block) {
+        var rig = rig(h);
+        floor(rig, GROUND, 30, block.defaultBlockState());
+        backsOff(rig, 2, () -> true);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heBacksOffOnADirtPath(GameTestHelper h) { onFloor(h, Blocks.DIRT_PATH); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heBacksOffOnSoulSand(GameTestHelper h) { onFloor(h, Blocks.SOUL_SAND); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heBacksOffOnSlabs(GameTestHelper h) { onFloor(h, Blocks.STONE_SLAB); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heBacksOffAlongARiver(GameTestHelper h) {
+        var rig = rig(h);
+        for (int x = X + 1; x <= X + 2; x++) for (int z = 1; z < 31; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.WATER);
+        backsOff(rig, 2, () -> !rig.c.isInWater());
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heStepsDownABlockBackwards(GameTestHelper h) {
+        var rig = rig(h);
+        floor(rig, GROUND, Z - 3, Blocks.AIR.defaultBlockState());
+        double y = rig.c.getY();
+        double[] low = {y};
+        h.onEachTick(() -> low[0] = Math.min(low[0], rig.c.getY()));
+        backsOff(rig, 4, () -> low[0] < y - .5);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heStepsUpABlockBackwards(GameTestHelper h) {
+        var rig = rig(h);
+        floor(rig, GROUND + 1, Z - 3, Blocks.BEDROCK.defaultBlockState());
+        double y = rig.c.getY();
+        double[] high = {y};
+        h.onEachTick(() -> high[0] = Math.max(high[0], rig.c.getY()));
+        backsOff(rig, 4, () -> high[0] > y + .5);
+    }
+
+    /** He stands in the portal he came through, its cooldown running: out of it backwards, with no crash. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heBacksOutOfAPortalHeCameThrough(GameTestHelper h) {
+        var rig = rig(h);
+        for (int y = GROUND + 1; y <= GROUND + 4; y++) for (int x = X - 1; x <= X + 1; x++) {
+            boolean frame = x != X || y == GROUND + 4;
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, Z)), (frame ? Blocks.OBSIDIAN : Blocks.NETHER_PORTAL).defaultBlockState(), 18);
+        }
+        h.onEachTick(() -> rig.c.setPortalCooldown(600));
+        backsOff(rig, 1.5, () -> rig.c.level() == h.getLevel());
+    }
+
+    /** A lit portal behind him is a wall, as to his own ways. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heDoesNotBackIntoAPortal(GameTestHelper h) {
+        var rig = rig(h);
+        for (int x = 1; x < 31; x++) for (int y = GROUND + 1; y <= GROUND + 2; y++)
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, Z - 5)), Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+        var husk = husk(rig, Z + 8, 40);
+        var start = rig.c.position();
+        double[] back = {0};
+        boolean[] in = {false}, blows = {false};
+        // His own steps only: once a blow lands either way, the game may knock him anywhere.
+        h.onEachTick(() -> {
+            blows[0] |= rig.struckWithTheSword() || rig.c.getHealth() < rig.c.getMaxHealth();
+            if (blows[0]) return;
+            back[0] = Math.max(back[0], rig.backWithTheBow(start));
+            in[0] |= rig.c.isRemoved() || h.getLevel().getBlockStates(rig.c.getBoundingBox()).anyMatch(state -> state.is(Blocks.NETHER_PORTAL));
+        });
+        rig.hunt();
+        h.succeedWhen(() -> {
+            h.assertTrue(blows[0] || !husk.isAlive(), "No blow yet, he went back " + back[0]);
+            h.assertTrue(!in[0], "He backed into the portal");
+            h.assertTrue(back[0] > 1.5 && back[0] < 5.5, "He went back " + back[0]);
+        });
+    }
+
+    /** With no bow it walks at him a fifth faster than a zombie: faster than his step back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void aSkeletonWithoutABowGetsTheBlade(GameTestHelper h) {
+        var rig = rig(h);
+        var skeleton = h.spawn(EntityType.SKELETON, X, GROUND + 1, Z + 8);
+        skeleton.setItemSlot(net.minecraft.world.entity.EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        skeleton.getAttribute(Attributes.MAX_HEALTH).setBaseValue(40);
+        skeleton.setHealth(40);
+        skeleton.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        skeleton.setTarget(rig.c);
+        fightsWithTheBlade(rig, skeleton);
+    }
+
+    /** The guard order with «ближайший к игроку враг» off backs away like the other: a few blocks from the player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void guardingWithoutTheWatchHeBacksOffToo(GameTestHelper h) {
+        var rig = rig(h);
+        rig.c.setGuardByPlayer(false);
+        var husk = husk(rig, Z + 5, 40);
+        int[] steps = {0};
+        h.onEachTick(() -> { if (rig.c.archery.distance.stepping) steps[0]++; });
+        rig.say(List.of(new PlannedAction("protect", 0, 1)));
+        h.succeedWhen(() -> h.assertTrue(!husk.isAlive() && steps[0] > 0, "Alive with " + husk.getHealth() + ", steps back " + steps[0]));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void theTypedStayEndsTheStepsBack(GameTestHelper h) { orderedMidway(h, "/companion stay"); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void theTypedFollowEndsTheStepsBack(GameTestHelper h) { orderedMidway(h, "/companion follow"); }
+
+    /** «Стоп» is said in one fight; the next one, seconds later, is another. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void aNewFoeAfterStopIsKeptOff(GameTestHelper h) {
+        var rig = rig(h);
+        var first = husk(rig, Z + 8, 40);
+        Husk[] second = {null};
+        int[] steps = {0};
+        rig.hunt();
+        h.runAtTickTime(30, () -> rig.say(CompanionLocalCommands.actions("companion stop")));
+        h.runAtTickTime(35, () -> first.discard());
+        h.runAtTickTime(60, () -> {
+            second[0] = husk(rig, Z + 7, 40);
+            rig.c.setTarget(second[0]);
+        });
+        h.onEachTick(() -> { if (second[0] != null && rig.c.archery.distance.stepping) steps[0]++; });
+        h.succeedWhen(() -> h.assertTrue(second[0] != null && !second[0].isAlive() && steps[0] > 0, "Steps back from the second " + steps[0]));
+    }
+
+    /** «Убей монстров» after «стоп» is a new order to fight. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void anOrderToFightLiftsTheStop(GameTestHelper h) {
+        var rig = rig(h);
+        var husk = husk(rig, Z + 8, 40);
+        int[] steps = {0};
+        rig.hunt();
+        h.runAtTickTime(5, () -> rig.say(CompanionLocalCommands.actions("companion stop")));
+        h.runAtTickTime(15, () -> rig.hunt());
+        h.onEachTick(() -> { if (h.getTick() > 15 && rig.c.archery.distance.stepping) steps[0]++; });
+        h.succeedWhen(() -> h.assertTrue(!husk.isAlive() && steps[0] > 0, "Alive with " + husk.getHealth() + ", steps back " + steps[0]));
     }
 
     private static Rig rig(GameTestHelper h) {

@@ -5,10 +5,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.monster.AbstractSkeleton;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -23,8 +25,11 @@ final class CompanionBowDistance {
      * count a hit for an arrow that begins a tick inside the body).
      */
     private static final double START = 8, CLOSEST = 2.5;
-    /** A foe this much of his speed or faster cannot be kept off. */
+    /** The share of his walking speed he backs at, and how much of that pace a foe may have and still be kept off. */
+    static final double BACKWARDS = .25;
     private static final double SLOWER = .9;
+    /** The speed the game's goal of a skeleton with no bow drives it at (AbstractSkeleton.meleeGoal). */
+    private static final double SKELETON_RUSH = 1.2;
     /** How far from the player a step may take him (guarding: nearer), and how near the player it may bring the foe's quarry. */
     private static final double FARTHEST = 16, FARTHEST_GUARDING = 6, BY_PLAYER = 4;
     /** Foes this near count as round him; two of them more than 120 degrees apart surround him. */
@@ -35,11 +40,14 @@ final class CompanionBowDistance {
     private static final double[] TURNS = {0, Math.PI / 4, -Math.PI / 4};
     /** The way back is kept this many ticks; after giving the bow up he stays with the blade this long; this long unasked, a fight is over. */
     private static final int KEEP = 5, BLADE = 40, CALM = 100;
+    /** The foes a «стоп» was said about are looked for and followed this far. */
+    private static final double FIGHT = 24;
 
     private final CompanionEntity c;
     /** The player's switch «Олег держит врага на расстоянии лука». */
     boolean on = true;
-    private boolean halted;
+    /** The foes of the fight «стоп» was said in: while one of them lives near, he does not back away. */
+    private final List<Mob> stopped = new ArrayList<>();
     /** Backing away this tick. */
     boolean stepping;
     private int asked = -CALM, bladeUntil, looked = -KEEP;
@@ -51,10 +59,20 @@ final class CompanionBowDistance {
 
     CompanionBowDistance(CompanionEntity c) { this.c = c; }
 
-    /** «Стоп», «стой», «жди», «ко мне», «за мной»: no more steps back in this fight. */
+    /** An order of the player: one to stop or to come ends the steps back in this fight, one to fight lets them be again. */
+    void ordered(String action) {
+        switch (action) {
+            case "stop", "wait", "follow", "come", "enter_room" -> halt();
+            case "hunt_mobs", "hunt_drop", "protect" -> stopped.clear();
+            default -> { }
+        }
+    }
+
+    /** «Стоп», «стой», «жди», «ко мне», «за мной»: no more steps back from those he is fighting. */
     void halt() {
-        halted = true;
-        asked = c.tickCount;
+        stopped.clear();
+        stopped.addAll(c.level().getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(FIGHT),
+                mob -> mob.isAlive() && (mob.getTarget() == c || mob == c.getTarget())));
         rest();
     }
 
@@ -68,47 +86,56 @@ final class CompanionBowDistance {
 
     /** One tick of backing away; false when he is to stand. */
     boolean step(LivingEntity foe) {
-        Vec3 heading = c.onGround() && keepsOff(foe) && c.distanceTo(foe) < START ? way(foe) : null;
-        if (heading == null) {
+        // In the air of a step down or up he goes on as he went.
+        boolean air = stepping && !c.onGround() && !c.isInWater();
+        Vec3 heading = air ? last : c.onGround() && keepsOff(foe) && c.distanceTo(foe) < START ? way(foe) : null;
+        if (heading == null || !(c.getMoveControl() instanceof CompanionSwimming.SwimmingMoveControl control)) {
             rest();
             return false;
         }
         c.getNavigation().stop();
         double yaw = Math.toRadians(c.getYRot()), sin = Math.sin(yaw), cos = Math.cos(yaw);
-        c.getMoveControl().strafe((float) (heading.z * cos - heading.x * sin), (float) (heading.x * cos + heading.z * sin));
+        control.back((float) (heading.z * cos - heading.x * sin), (float) (heading.x * cos + heading.z * sin));
+        // The cells ahead were found clear at most a block up: what he runs into is that block.
+        if (c.horizontalCollision && c.onGround()) c.getJumpControl().jump();
         stepping = true;
         return true;
     }
 
-    /** The move control lets the sideways push die away only slowly. */
     void rest() {
         if (!stepping) return;
         stepping = false;
-        c.setXxa(0);
-        c.setZza(0);
+        if (c.getMoveControl() instanceof CompanionSwimming.SwimmingMoveControl control) control.stand();
     }
 
     private boolean keepsOff(LivingEntity foe) {
         if (anchor == null || c.tickCount - asked > CALM) {
-            halted = false;
             anchor = c.position();
             last = null;
         }
         asked = c.tickCount;
-        if (!on || halted || c.tickCount < bladeUntil || c.work.expedition.active() || c.isInWater()) return false;
+        stopped.removeIf(mob -> !mob.isAlive() || mob.distanceTo(c) > FIGHT);
+        if (!on || stopped.contains(foe) || c.tickCount < bladeUntil || c.work.expedition.active() || c.isInWater()) return false;
         // Told to stand: neither following, guarding nor at a job.
-        if (!c.isFollowing() && !CompanionGuardWatch.watching(c) && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt && !c.isRoaming()) return false;
+        if (!c.isFollowing() && !c.isProtecting() && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt && !c.isRoaming()) return false;
         if (!(foe instanceof Mob mob) || mob.getTarget() != c || !slowMelee(mob) || foe == c.combat.defended) return false;
         var player = c.getOwnerPlayer();
         // Guarding, the foe at the player's side is met there, not drawn off.
-        return player == null || !(CompanionGuardWatch.watching(c) && foe.distanceTo(player) <= BY_PLAYER)
+        return player == null || !(guarding() && foe.distanceTo(player) <= BY_PLAYER)
                 && !(player.getLastHurtByMob() == foe && player.tickCount - player.getLastHurtByMobTimestamp() < CALM);
     }
 
-    /** Hand to hand only, slower than he is, no creeper (the guard has its own rule) and no boss. */
+    /** Under the guard order: a job protects him too (CompanionEntity.enableProtectionForWork), and is not it. */
+    private boolean guarding() { return c.isProtecting() && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt; }
+
+    /**
+     * Hand to hand only, slower than he backs, no creeper (the guard has its own rule) and no boss. A mob walks at the square of its speed,
+     * he backs at his speed times {@link #BACKWARDS}.
+     */
     private boolean slowMelee(Mob foe) {
+        double pace = foe.getAttributeValue(Attributes.MOVEMENT_SPEED) * (foe instanceof AbstractSkeleton ? SKELETON_RUSH : 1);
         return foe instanceof Monster && !(foe instanceof Creeper) && !CompanionCombat.shooter(foe) && CompanionDanger.weight(foe) < CompanionDanger.BOSS
-                && foe.getAttributeValue(Attributes.MOVEMENT_SPEED) <= c.getAttributeValue(Attributes.MOVEMENT_SPEED) * SLOWER;
+                && pace * pace <= c.getAttributeValue(Attributes.MOVEMENT_SPEED) * BACKWARDS * SLOWER;
     }
 
     private Vec3 way(LivingEntity foe) {
@@ -143,13 +170,12 @@ final class CompanionBowDistance {
     /** The level direction from him to the mob. */
     private Vec3 flat(LivingEntity mob) { return mob.position().subtract(c.position()).multiply(1, 0, 1).normalize(); }
 
-    /** The cells along the heading have a floor no more than a block down, nothing that hurts, no water and no hostile, and lead off the foes. */
+    /** The cells along the heading have a floor a block up or down at most from the last, nothing that hurts, no water, portal or hostile, and lead off the foes. */
     private boolean safe(ServerLevel level, Vec3 heading, LivingEntity foe, List<Mob> round, List<Mob> hostiles) {
         Vec3 from = c.position(), at = from;
         for (int i = 1; i <= STEPS; i++) {
-            double x = from.x + heading.x * i * STEP, z = from.z + heading.z * i * STEP, y = at.y;
-            if (!floor(level, x, y, z)) y--;
-            if (!floor(level, x, y, z) || !CompanionFootwork.stands(c, level, x, y, z)) return false;
+            double x = from.x + heading.x * i * STEP, z = from.z + heading.z * i * STEP, y = footing(level, x, at.y, z);
+            if (Double.isNaN(y)) return false;
             at = new Vec3(x, y, z);
             for (Mob other : hostiles) if (other != foe && !round.contains(other) && other.distanceToSqr(at) < OCCUPIED * OCCUPIED) return false;
         }
@@ -159,7 +185,21 @@ final class CompanionBowDistance {
         var player = c.getOwnerPlayer();
         if (player == null) return at.distanceTo(anchor) <= FARTHEST;
         double now = from.distanceTo(player.position()), then = at.distanceTo(player.position());
-        return (then <= (CompanionGuardWatch.watching(c) ? FARTHEST_GUARDING : FARTHEST) || then < now) && (then >= BY_PLAYER || then > now);
+        return (then <= (guarding() ? FARTHEST_GUARDING : FARTHEST) || then < now) && (then >= BY_PLAYER || then > now);
+    }
+
+    /**
+     * The height he would be at over this point coming from the height {@code y}: level, a block up or a block down; NaN where he cannot.
+     * At an edge his body still rests on the higher block while its middle is past it, so either height may be the free one.
+     */
+    private double footing(ServerLevel level, double x, double y, double z) {
+        if (floor(level, x, y, z)) {
+            if (CompanionFootwork.stands(c, level, x, y, z)) return y;
+            return CompanionFootwork.stands(c, level, x, y + 1, z) ? y + 1 : Double.NaN;
+        }
+        if (!floor(level, x, y - 1, z) || !CompanionFootwork.stands(c, level, x, y - 1, z) && !CompanionFootwork.stands(c, level, x, y, z)) return Double.NaN;
+        BlockPos below = BlockPos.containing(x, y - 1 + .001, z);
+        return level.getFluidState(below).isEmpty() && CompanionFootwork.harmless(level, below) ? y - 1 : Double.NaN;
     }
 
     /** Something to stand on right under the middle of him: at an edge his footprint alone would still rest on the last block. */
