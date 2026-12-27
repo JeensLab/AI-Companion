@@ -21,9 +21,9 @@ public final class CompanionPlanCodec {
     /** The most one craft order makes, carried as steps of a stack (Oleg 02.12: ten stacks, as a trade; more is asked again). */
     public static final int MAX_CRAFT = 640;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal",
-            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "brew_potions", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
+            "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
             "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
-            "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
+            "brew_potions", "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
     private static final Set<String> PET_ORDERS = Set.of("tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
@@ -282,7 +282,7 @@ public final class CompanionPlanCodec {
                 if ("give_items".equals(type) && "minecraft:all".equals(item)) item = "all";
                 // «Всё» sets its own count on the server.
                 if ("give_items".equals(type) && "all".equals(item)) count = 1;
-                if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && dev.aicompanion.entity.CompanionPotion.byGift(item) == null && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                if ("give_items".equals(type) && !Set.of("logs", "food", "all").contains(item) && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // «Почини кирку» / «сними чары с меча»: an item, or a kind with no material (any pickaxe of his).
                 if (("repair_item".equals(type) || "disenchant_item".equals(type)) && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();

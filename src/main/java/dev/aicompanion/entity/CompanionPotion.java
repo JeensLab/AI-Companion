@@ -22,8 +22,8 @@ public enum CompanionPotion {
 
     /** One brew, three bottles: the most of one order. */
     public static final int MAX = 3;
-    /** What a hand-over of a potion is ordered by: {@code potion_healing}. */
-    private static final String GIFT = "potion_";
+    /** What a hand-over of a potion is ordered by: {@code potion:healing}, shaped as an id so that plans pass it as one. */
+    private static final String GIFT = "potion:";
     static final String ONLY = "Пока умею варить только зелья лечения, огнестойкости и силы.";
 
     final String id, genitive, ingredientName;

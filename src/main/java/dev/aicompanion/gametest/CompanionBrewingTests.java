@@ -58,7 +58,7 @@ public final class CompanionBrewingTests {
                 int warts = count(c, Items.NETHER_WART) + chest.countItem(Items.NETHER_WART);
                 h.assertTrue(warts == 1, "Exactly one wart is spent: " + warts);
                 h.assertTrue(chest.countItem(Items.MELON_SLICE) == 0 && chest.countItem(Items.BLAZE_ROD) == 0, "Materials not from the chest");
-                h.assertTrue(CompanionEvents.executeAction(owner(h, c), "give_items", "potion_healing", 1).success(), "Hand-over refused");
+                h.assertTrue(CompanionEvents.executeAction(owner(h, c), "give_items", "potion:healing", 1).success(), "Hand-over refused");
                 given[0] = true;
                 h.assertTrue(false, "Handing over");
             }
@@ -206,7 +206,7 @@ public final class CompanionBrewingTests {
                 {"свари зелья силы", "companion work brew_potions 3 strength"},
                 {"свари 5 зелий лечения", "companion work brew_potions 5 healing"},
                 {"свари зелье невидимости", "companion work brew_potions 1 other"},
-                {"дай зелье лечения", "companion work give_items 1 potion_healing"}};
+                {"дай зелье лечения", "companion work give_items 1 potion:healing"}};
         for (String[] phrase : phrases) {
             String route = CompanionLocalCommands.route(phrase[0], "Олег");
             h.assertTrue(phrase[1].equals(route), phrase[0] + " -> " + route);
@@ -215,7 +215,7 @@ public final class CompanionBrewingTests {
             String route = CompanionLocalCommands.route(said, "Олег");
             h.assertTrue(route == null || !route.contains("brew"), said + " -> " + route);
         }
-        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"strength\",\"count\":2},{\"action\":\"give_items\",\"item\":\"potion_strength\",\"count\":2}]"));
+        var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"strength\",\"count\":2},{\"action\":\"give_items\",\"item\":\"potion:strength\",\"count\":2}]"));
         h.assertTrue(plan.size() == 2 && plan.getFirst().count() == 2, "Plan lost: " + plan);
         for (String bad : new String[]{"[{\"action\":\"brew_potions\",\"item\":\"\"}]", "[{\"action\":\"brew_potions\",\"item\":\"healing\",\"count\":65}]",
                 "[{\"action\":\"brew_potions\",\"item\":\"a b\"}]"}) {
