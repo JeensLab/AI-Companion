@@ -544,6 +544,7 @@ public final class CompanionPickUp {
     static int carried(CompanionWork w) {
         int count = 0;
         for (ItemStack stack : w.items.carriedItems()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        for (ItemStack stack : w.owner.getArmorSlots()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount(); // put on as he took it
         for (ItemStack stack : w.owner.playersThings.held()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
         return count;
     }

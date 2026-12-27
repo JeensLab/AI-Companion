@@ -3,7 +3,9 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.state.BlockState;
 
@@ -21,6 +23,17 @@ final class CompanionBlockBreaking {
     private long lastTick = Long.MIN_VALUE;
     private int abandoned;
     CompanionBlockBreaking(CompanionEntity owner) { this.owner = owner; }
+
+    /**
+     * Like a player (Player#getDigSpeed): eyes under water, the attribute's fifth (Aqua Affinity makes it whole), afloat a fifth again.
+     * Only the block of an order (CompanionDiveDig.slows): the mine, the stairs and a way out keep their speed and patience.
+     * ponytail: afloat with the eyes out is not slowed: the float bobs him at a bank a player would stand at.
+     */
+    private float water(BlockPos pos) {
+        if (!owner.work.dive.slows(pos) || !owner.isEyeInFluid(FluidTags.WATER)) return 1;
+        float speed = (float) owner.getAttributeValue(Attributes.SUBMERGED_MINING_SPEED);
+        return owner.work.dive.afloat() ? speed / 5 : speed;
+    }
     String diagnosticState() { return "target=" + target + ",ticks=" + ticks + ",block=" + state; }
 
     boolean tick(ServerLevel level, BlockPos pos) {
@@ -39,7 +52,7 @@ final class CompanionBlockBreaking {
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, dx * dx + dz * dz < .25 ? 0 : TURN, PITCH);
         if (lastTick == level.getGameTime()) return false;
         lastTick = level.getGameTime();
-        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos));
+        float speed = Math.max(1, CompanionTools.breakSpeed(owner, hand, current, pos)) * water(pos);
         float divisor = !current.requiresCorrectToolForDrops() || hand.isCorrectToolForDrops(current) ? 30 : 100;
         int duration = Math.max(1, (int)Math.ceil(hardness * divisor / speed));
         ticks++;
