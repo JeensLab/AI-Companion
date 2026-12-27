@@ -459,8 +459,13 @@ final class CompanionExpeditionDig {
     private static boolean blocksHisWay(ServerLevel level, BlockPos cell, BlockPos to) {
         BlockState state = level.getBlockState(cell);
         if (cell.getY() > to.getY() + 1 || !CompanionSeal.kind(state) || state.hasBlockEntity() || state.getCollisionShape(level, cell).isEmpty()) return false;
-        for (Direction side : Direction.values()) if (!level.getFluidState(cell.relative(side)).isEmpty()) return false;
-        return true;
+        return !holdsLiquid(level, cell);
+    }
+
+    /** Water or lava against the block, which taking it out would let through. */
+    static boolean holdsLiquid(ServerLevel level, BlockPos cell) {
+        for (Direction side : Direction.values()) if (!level.getFluidState(cell.relative(side)).isEmpty()) return true;
+        return false;
     }
 
     double distSqr(BlockPos cell) { return owner.blockPosition().distSqr(cell); }

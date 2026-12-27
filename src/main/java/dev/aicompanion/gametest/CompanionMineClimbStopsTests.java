@@ -14,11 +14,15 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.BiConsumer;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.DEEPSLATE_TOP;
+import static dev.aicompanion.gametest.CompanionMineArena.DIAMOND_FEET;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
 import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
 import static dev.aicompanion.gametest.CompanionMineArena.carveMine;
@@ -42,6 +46,8 @@ public final class CompanionMineClimbStopsTests {
     private static final int CAGE_AT = 8, CAGE_PAD = 7, CAGE_NEAR = 5;
     private static final int CRATER = 4, CRATER_TIMEOUT = 2400;
     private static final int HALL_FROM = 6, HALL_TO = 18, HALL_TOP = 19, HALL_MID = 12, SHELF_AT = 8, SHELF_Y = 17, GAP = 4, LEDGE_DROP = 2, LEDGE_WATCH = 160;
+    private static final int OLD_TUNNEL = 7, PLUG_AT = 3, DEAD_END = 14;
+    private static final int ROUND_FAR = 10, ROUND_NEAR = 6, SHORT_OF_ROUND = 7, ROUND_ASIDE = 3, OLD_PLUG_AT = 8, FAR_BASE = 18, PUDDLE_FROM = 2;
 
     private CompanionMineClimbStopsTests() { }
 
@@ -190,6 +196,134 @@ public final class CompanionMineClimbStopsTests {
                 c.mineSite().temporary(block);
             }
         }, true, false, c -> { });
+    }
+
+    /**
+     * Live run of 26.12: below a plug of his own, away from every cell of the record, he went up stairs that lead nowhere but nearer the entrance, walked
+     * back for one block of the plug, went up them again for the next one, four times over, and the climb ran out of time halfway. The walk through his
+     * plugs is taken from the start and on past each block he takes out: the dead end is never climbed.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void climbsOutThroughHisPlugWithoutGoingUpADeadEndAndBack(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos foot = carveMine(h, c, 0).get(GROUND + 1 - DIAMOND_FEET);
+        // His old tunnel, west of the foot, dropped from the record, and his seal across it.
+        for (int k = 1; k <= OLD_TUNNEL; k++) for (BlockPos cell : List.of(foot.west(k), foot.west(k).above())) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+        BlockPos here = foot.west(OLD_TUNNEL), plug = foot.west(PLUG_AT);
+        for (BlockPos cell : List.of(plug, plug.above())) {
+            h.getLevel().setBlock(cell, Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
+            c.mineSite().sealed(cell);
+        }
+        // Stairs from where he stands up towards the entrance, ending in rock.
+        h.getLevel().setBlock(here.above(2), Blocks.AIR.defaultBlockState(), 2 | 16);
+        Set<BlockPos> deadEnd = new HashSet<>();
+        for (int k = 1; k <= DEAD_END; k++) {
+            BlockPos step = here.south(k).above(k);
+            for (BlockPos cell : List.of(step, step.above(), step.above(2))) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+            if (k > DEAD_END / 3) deadEnd.add(step);
+        }
+        c.teleportTo(here.getX() + .5, here.getY(), here.getZ() + .5);
+        int[] wrongWay = {0};
+        h.onEachTick(() -> { if (deadEnd.contains(c.blockPosition())) wrongWay[0]++; });
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
+        CompanionMineClimbOutTests.climb(h, c, here, result -> {
+            h.assertTrue(result.success() && c.getBlockY() >= surface, "He said «" + result.message() + "» at height " + c.getBlockY() + " | " + report(c));
+            h.assertTrue(wrongWay[0] == 0, "He went up the dead end for " + wrongWay[0] + " ticks | " + report(c));
+        });
+    }
+
+    /** A seal of his under lava across his old tunnel and an open way he dug round it: he goes round, and the seal stays. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void goesRoundHisSealUnderLavaByTheOpenWay(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos foot = carveMine(h, c, 0).get(GROUND + 1 - DIAMOND_FEET);
+        oldTunnelAndWayRound(h, foot, ROUND_FAR);
+        BlockPos plug = foot.west(PLUG_AT), here = foot.west(SHORT_OF_ROUND);
+        for (BlockPos cell : List.of(plug, plug.above())) {
+            h.getLevel().setBlock(cell, Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
+            c.mineSite().sealed(cell);
+        }
+        h.getLevel().setBlock(plug.above(2), Blocks.LAVA.defaultBlockState(), 2 | 16);
+        c.teleportTo(here.getX() + .5, here.getY(), here.getZ() + .5);
+        CompanionMineClimbOutTests.climb(h, c, here, result -> {
+            h.assertTrue(c.isAlive() && result.success(), "He said «" + result.message() + "» | " + report(c));
+            h.assertTrue(h.getLevel().getBlockState(plug).is(Blocks.COBBLESTONE) && h.getLevel().getBlockState(plug.above()).is(Blocks.COBBLESTONE),
+                    "He opened the seal with lava over it though there was a way round | " + report(c));
+        });
+    }
+
+    /**
+     * The mine begun again under the ground, a plug of his on the only way, and after it is out the short way on shuts: the walk over his
+     * cells sticks, and the route search takes the way round. No new staircase is cut for it.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void goesRoundWhenTheWayShutsPastHisPlug(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos foot = carveMine(h, c, 0).get(GROUND + 1 - DIAMOND_FEET);
+        oldTunnelAndWayRound(h, foot, ROUND_NEAR);
+        c.mineSite().clear();
+        c.mineSite().start(h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), Direction.NORTH);
+        c.mineSite().restart(foot.west(FAR_BASE), Direction.NORTH);
+        c.mineSite().buried(true);
+        BlockPos plug = foot.west(OLD_PLUG_AT), shut = foot.west(PLUG_AT), here = foot.west(ROUND_FAR);
+        for (BlockPos cell : List.of(plug, plug.above())) {
+            h.getLevel().setBlock(cell, Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
+            c.mineSite().sealed(cell);
+        }
+        c.teleportTo(here.getX() + .5, here.getY(), here.getZ() + .5);
+        boolean[] shutNow = {false};
+        StringBuilder said = new StringBuilder();
+        h.onEachTick(() -> {
+            said.append(c.getLastTaskResult()).append('\n').append(c.getDeedsForAi());
+            if (shutNow[0] || !c.blockPosition().equals(foot.west(OLD_PLUG_AT - 1)) || !h.getLevel().getBlockState(plug).isAir()) return;
+            for (BlockPos cell : List.of(shut, shut.above())) h.getLevel().setBlock(cell, Blocks.OAK_PLANKS.defaultBlockState(), 3);
+            shutNow[0] = true;
+        });
+        CompanionMineClimbOutTests.climb(h, c, here, result -> {
+            h.assertTrue(shutNow[0], "The way was never shut behind the plug | " + report(c));
+            h.assertTrue(result.success() && said.indexOf("прокапываю новую") < 0, "He said «" + result.message() + "» | " + report(c));
+        });
+    }
+
+    /**
+     * Past a dry plug of his, a seal under lava on the short way and a way round with water in its floor, which the walk over firm cells does not
+     * see: the route search takes it, and the seal stays.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void leavesASealUnderLavaWhenTheWayRoundIsWet(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setFollowing(false);
+        BlockPos foot = carveMine(h, c, 0).get(GROUND + 1 - DIAMOND_FEET);
+        oldTunnelAndWayRound(h, foot, ROUND_NEAR);
+        for (int k = PUDDLE_FROM; k <= PLUG_AT; k++) h.getLevel().setBlock(foot.west(k).north(ROUND_ASIDE).below(), Blocks.WATER.defaultBlockState(), 2 | 16);
+        BlockPos plug = foot.west(OLD_PLUG_AT), seal = foot.west(PLUG_AT), here = foot.west(ROUND_FAR);
+        for (BlockPos cell : List.of(plug, plug.above(), seal, seal.above())) {
+            h.getLevel().setBlock(cell, Blocks.COBBLESTONE.defaultBlockState(), 2 | 16);
+            c.mineSite().sealed(cell);
+        }
+        h.getLevel().setBlock(seal.above(2), Blocks.LAVA.defaultBlockState(), 2 | 16);
+        c.teleportTo(here.getX() + .5, here.getY(), here.getZ() + .5);
+        CompanionMineClimbOutTests.climb(h, c, here, result -> {
+            h.assertTrue(c.isAlive() && result.success(), "He said «" + result.message() + "» | " + report(c));
+            h.assertTrue(h.getLevel().getBlockState(seal).is(Blocks.COBBLESTONE) && h.getLevel().getBlockState(seal.above()).is(Blocks.COBBLESTONE),
+                    "He opened the seal with lava over it though there was a wet way round | " + report(c));
+        });
+    }
+
+    /** The old tunnel west of the foot, {@link #ROUND_FAR} long, and an open way three blocks north of it from {@code turn} cells west back to the foot. */
+    private static void oldTunnelAndWayRound(GameTestHelper h, BlockPos foot, int turn) {
+        List<BlockPos> cells = new ArrayList<>();
+        for (int k = 1; k <= ROUND_FAR; k++) cells.add(foot.west(k));
+        for (int k = 1; k <= ROUND_ASIDE; k++) { cells.add(foot.west(turn).north(k)); cells.add(foot.north(k)); }
+        for (int k = 0; k <= turn; k++) cells.add(foot.west(k).north(ROUND_ASIDE));
+        for (BlockPos cell : cells) for (BlockPos at : List.of(cell, cell.above())) h.getLevel().setBlock(at, Blocks.AIR.defaultBlockState(), 2 | 16);
     }
 
     private static void airUnder(GameTestHelper h, List<BlockPos> stairs) {
