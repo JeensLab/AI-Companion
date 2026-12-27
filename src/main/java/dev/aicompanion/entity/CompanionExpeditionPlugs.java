@@ -15,7 +15,8 @@ import java.util.Map;
 
 /**
  * The block of his own that shuts his way up: a walk over the cells he can stand in, taking his plugs (blocks he laid to close a cave, a bench) as
- * open, to a cell of the way up; the first plug on that walk is the one to take out, and the cells up to it are the way to it.
+ * open, to a cell of the way up; the first plug on that walk is the one to take out, and the cells up to it are the way to it. A walk with no plug
+ * is taken before any with one, however long, then the one through the fewest: behind a plug of his may be lava, water or a cave.
  */
 final class CompanionExpeditionPlugs {
     /** The cells to walk to the stand of the first plug (all of the way when none shuts it: {@code cell} is then null), and the plug cell to take out from that stand. */
@@ -25,7 +26,7 @@ final class CompanionExpeditionPlugs {
 
     private CompanionExpeditionPlugs() { }
 
-    /** The shortest walk from {@code from} to within a block of {@code goal} cut short at the first plug on it, or null when there is no walk. */
+    /** The walk with the fewest plugs from {@code from} to within a block of {@code goal} cut short at the first plug on it, or null when there is no walk. */
     static Way way(ServerLevel level, CompanionMineSite mine, BlockPos from, BlockPos goal) { return way(level, mine, from, goal, false); }
 
     /** {@link #way} over cells with no floor under them as well (a pit, a shaft of his own): the floor is laid as he goes. Null when more than a dozen floors would be laid. */
@@ -33,20 +34,31 @@ final class CompanionExpeditionPlugs {
 
     private static Way way(ServerLevel level, CompanionMineSite mine, BlockPos from, BlockPos goal, boolean bridging) {
         Map<BlockPos, BlockPos> before = new HashMap<>();
-        ArrayDeque<BlockPos> queue = new ArrayDeque<>();
+        // Steps to take, each a cell and the one it is stepped to from: those of as few plugs as the walk so far, and those through one more.
+        ArrayDeque<BlockPos[]> queue = new ArrayDeque<>(), throughPlug = new ArrayDeque<>();
         BlockPos start = from.immutable();
-        before.put(start, start);
-        queue.add(start);
+        queue.add(new BlockPos[]{start, start});
         BlockPos end = null;
-        while (!queue.isEmpty() && before.size() < BUDGET) {
-            BlockPos at = queue.poll();
+        while (before.size() < BUDGET) {
+            if (queue.isEmpty()) {
+                if (throughPlug.isEmpty()) break;
+                ArrayDeque<BlockPos[]> spent = queue;
+                queue = throughPlug;
+                throughPlug = spent;
+            }
+            BlockPos[] step = queue.poll();
+            BlockPos at = step[0];
+            if (before.putIfAbsent(at, step[1]) != null) continue;
             if (at.distManhattan(goal) <= 1) { end = at; break; }
             for (Direction side : Direction.Plane.HORIZONTAL) {
                 for (int rise = 1; rise >= -1; rise--) {
                     BlockPos next = at.relative(side).above(rise);
-                    if (before.containsKey(next) || !standable(level, mine, next, headroom(at, next), bridging)) continue;
-                    before.put(next, at);
-                    queue.add(next);
+                    BlockPos head = headroom(at, next);
+                    if (!standable(level, mine, next, head, bridging)) continue;
+                    if (!before.containsKey(next)) {
+                        boolean shut = head != null && plugged(level, mine, head) || plugged(level, mine, next.above()) || plugged(level, mine, next);
+                        (shut ? throughPlug : queue).add(new BlockPos[]{next, at});
+                    }
                     break;
                 }
             }
@@ -73,6 +85,15 @@ final class CompanionExpeditionPlugs {
             if (cell != null && plugged(level, mine, cell)) return new Way(List.copyOf(walk), cell);
         }
         return new Way(List.copyOf(walk), null);
+    }
+
+    /** Water or lava against the first plug of the way, or against the other half of it. */
+    static boolean wet(ServerLevel level, CompanionMineSite mine, Way way) {
+        if (way.cell() == null) return false;
+        for (BlockPos cell : new BlockPos[]{way.cell().below(), way.cell(), way.cell().above()}) {
+            if (plugged(level, mine, cell) && CompanionExpeditionDig.holdsLiquid(level, cell)) return true;
+        }
+        return false;
     }
 
     /** A cell of the way that a block of his own (a seal, a temporary block) or a fall of gravel or sand shuts. */

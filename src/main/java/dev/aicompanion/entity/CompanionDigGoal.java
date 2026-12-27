@@ -282,6 +282,26 @@ final class CompanionDigGoal extends Goal {
         return best != null ? best : bestOfHis;
     }
 
+    /** Whether a dig for a building would find a block of this ground from where he stands: asked before a shovel is made for it. */
+    static boolean anyNear(CompanionEntity c, CompanionGround ground) {
+        BlockPos origin = c.blockPosition();
+        Predicate<BlockPos> his = playersOwn(c);
+        MutableBlockPos cursor = new MutableBlockPos();
+        for (int x = origin.getX() - 12; x <= origin.getX() + 12; x++) for (int z = origin.getZ() - 12; z <= origin.getZ() + 12; z++)
+            for (int y = origin.getY() - CompanionPicking.DEEP - 2; y <= origin.getY() + 5; y++) {
+                cursor.set(x, y, z);
+                if (!c.level().hasChunkAt(cursor) || !ground.matches(c.level().getBlockState(cursor)) || !c.leashAllows(cursor)
+                        || x == origin.getX() && z == origin.getZ() && y <= origin.getY() || !ground.safeCell((ServerLevel)c.level(), cursor, c) || his.test(cursor)) continue;
+                // Deeper than the dry look goes: only what he would dive for.
+                if (y < origin.getY() - 1 && (Math.abs(x - origin.getX()) > CompanionDiveDig.NEAR || Math.abs(z - origin.getZ()) > CompanionDiveDig.NEAR || !c.work.dive.under((ServerLevel)c.level(), cursor))) continue;
+                for (Direction direction : Direction.values()) {
+                    BlockPos adjacent = cursor.relative(direction);
+                    if (c.level().hasChunkAt(adjacent) && c.level().getBlockState(adjacent).getCollisionShape(c.level(), adjacent).isEmpty()) return true;
+                }
+            }
+        return false;
+    }
+
     /** Where the last look under water found nothing to dive for, and until when it is not made again from there. */
     private BlockPos barrenAt;
     private int barrenUntil;
