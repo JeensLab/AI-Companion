@@ -91,6 +91,10 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
         // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
         CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
+        CompanionWorkCommands.giftOpen = () -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
+        };
         // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
         CompanionWorkCommands.endFrameNear = () -> {
             Minecraft client = Minecraft.getInstance();
@@ -100,10 +104,6 @@ public final class AICompanionClient {
         CompanionWorkCommands.outsideNether = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
-        };
-        CompanionWorkCommands.giftOpen = () -> {
-            var player = Minecraft.getInstance().player;
-            return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
         };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();

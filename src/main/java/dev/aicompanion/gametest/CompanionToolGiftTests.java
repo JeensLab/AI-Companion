@@ -513,6 +513,9 @@ public final class CompanionToolGiftTests {
         player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(player);
         c.setLifestyle(false, false);
+        // Following, he strolls about on his own, out of the arm's reach of a return: the scenes are about the gift, so he stays put.
+        var spot = c.position();
+        h.onEachTick(() -> c.setPos(spot));
         return c;
     }
 
