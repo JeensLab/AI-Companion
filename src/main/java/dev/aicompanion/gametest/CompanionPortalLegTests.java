@@ -228,7 +228,7 @@ public final class CompanionPortalLegTests {
     }
 
     /** Led through the portal, he waits for one left behind on the other side as well, and for one who went back into it: the walk there is still «веди». */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_led_on")
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "leg_led_on")
     public static void ledHeWaitsForOneLeftBehindBeyondThePortal(GameTestHelper h) { ledOn(h, false); }
 
     /** The same after «стоп» and «продолжай» said there. */
@@ -241,7 +241,7 @@ public final class CompanionPortalLegTests {
         BlockPos end = passage(s);
         CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
         h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
-        long[] over = {-1};
+        long[] over = {-1}, back = {-1};
         boolean[] waited = {false};
         h.succeedWhen(() -> {
             s.keep.run();
@@ -249,6 +249,7 @@ public final class CompanionPortalLegTests {
             h.assertTrue(c != null, "Not through");
             long since = h.getTick() - over[0];
             if (over[0] < 0) {
+                h.assertTrue(!resumed || c.busyForOrders(), "Not taken up behind the portal yet");
                 besidePortal(s);
                 over[0] = h.getTick();
                 if (resumed) {
@@ -257,10 +258,14 @@ public final class CompanionPortalLegTests {
                     h.assertTrue(on.success(), "Not taken up: " + on.message());
                 }
             } else if (!waited[0]) {
-                // A moment back in the Overworld, he already on his way.
-                if (!resumed && since == 20) stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
-                if (!resumed && since == 50) besidePortal(s);
-                h.assertTrue(since >= 300, "Too early to tell");
+                // Waited for already, he goes back into the Overworld for longer than the minute he is waited for on the way.
+                if (!resumed && back[0] < 0) {
+                    h.assertTrue(c.getLastTaskResult().contains("Не отставай"), "Not waiting on the way: " + c.blockPosition() + " " + c.getLastTaskResult());
+                    stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
+                    back[0] = h.getTick();
+                }
+                if (!resumed && h.getTick() == back[0] + 1300) besidePortal(s);
+                h.assertTrue(resumed ? since >= 300 : h.getTick() >= back[0] + 1500, "Too early to tell");
                 h.assertTrue(c.busyForOrders() && !c.blockPosition().closerThan(end, 6), "Walked on alone: " + c.blockPosition() + " " + c.getLastTaskResult());
                 waited[0] = true;
                 s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() + .5, 0, 0);

@@ -37,7 +37,7 @@ final class CompanionHomeEscort {
     }
 
     /** The walk goes on led, the player met behind a portal: one who has run ahead is not gone after. */
-    void follow() { begin(); fetching = false; }
+    void follow() { begin(); fetching = false; waitingSince = -1; }
 
     private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
 
