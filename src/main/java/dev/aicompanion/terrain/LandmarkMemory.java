@@ -17,7 +17,9 @@ public final class LandmarkMemory {
     private static final int LIMIT = 256;
     private static final int REFRESH_TICKS = 200;
     private static final Set<String> KINDS = Set.of("cave", "coal", "iron", "copper", "lapis", "gold", "redstone",
-            "diamond", "emerald", "quartz", "debris");
+            "diamond", "emerald", "quartz", "debris", "lava");
+    /** One record for a whole lake of lava, whichever shore of it he looks at. */
+    private static final int LAKE = 16;
 
     public record Entry(String dimension, String kind, BlockPos pos, BlockPos viewpoint, long lastSeen) {
         public String label() { return labelFor(kind); }
@@ -44,6 +46,7 @@ public final class LandmarkMemory {
             case "emerald" -> "изумрудную руду";
             case "quartz" -> "кварцевую руду";
             case "debris" -> "древние обломки";
+            case "lava" -> "лаву";
             default -> throw new IllegalStateException("Unknown landmark kind: " + kind);
         };
     }
@@ -95,7 +98,7 @@ public final class LandmarkMemory {
         for (int i = entries.size() - 1; i >= 0; i--) {
             Entry old = entries.get(i);
             if (!old.dimension.equals(dimension) || !old.kind.equals(kind) || Math.abs(old.pos.getY() - pos.getY()) > 1
-                    || old.pos.distSqr(pos) > (kind.equals("cave") ? 9 : 3)) continue;
+                    || old.pos.distSqr(pos) > (kind.equals("cave") ? 9 : kind.equals("lava") ? LAKE * LAKE : 3)) continue;
             if (!spoken && tick >= old.lastSeen && tick - old.lastSeen < REFRESH_TICKS
                     && old.viewpoint.distSqr(viewpoint) < 9) return old;
             Entry updated = new Entry(dimension, kind, pos.immutable(), viewpoint.immutable(), tick);
@@ -128,7 +131,7 @@ public final class LandmarkMemory {
         for (int i = entries.size() - 1; i >= 0; i--) {
             Entry entry = entries.get(i);
             if (entry.dimension.equals(dimension) && (query.equals("last") || query.equals(entry.kind)
-                    || query.equals("ore") && !entry.kind.equals("cave"))) {
+                    || query.equals("ore") && !entry.kind.equals("cave") && !entry.kind.equals("lava"))) {
                 select(entry);
                 return entry;
             }
@@ -139,6 +142,11 @@ public final class LandmarkMemory {
             focusKind = query;
         }
         return null;
+    }
+
+    /** Every remembered place of this kind in this dimension; reading them selects nothing for «покажи». */
+    public List<Entry> all(String dimension, String kind) {
+        return entries.stream().filter(entry -> entry.dimension.equals(dimension) && entry.kind.equals(kind)).toList();
     }
 
     /** Remove disproved evidence at this block; a separately confirmed neighbour can still be valid. */

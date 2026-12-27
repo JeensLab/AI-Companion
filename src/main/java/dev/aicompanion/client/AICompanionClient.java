@@ -89,15 +89,27 @@ public final class AICompanionClient {
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
+        CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
         // The router asks only on a bare «активируй портал»: the client's world round the player, once per such phrase.
         CompanionWorkCommands.endFrameNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null
                     && dev.aicompanion.entity.CompanionEndPortal.frameNear(client.level, client.player.blockPosition());
         };
+        CompanionWorkCommands.outsideNether = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
+        };
+        CompanionWorkCommands.portalNear = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.player != null
+                    && dev.aicompanion.entity.CompanionEndPortal.portalNear(client.level, client.player.blockPosition());
+        };
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
+        CompanionRoadSpeech.idle = () -> !OpenRouterClient.isBusy() && CompanionActionExecutor.tasks().stream().noneMatch(CompanionTaskQueue.View::open);
         // What the sound engine really streams for the evening: the ground truth behind the tune's log lines.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::streamed);
         // The game's own music is refused while the guitar sounds, not only the track it started with.

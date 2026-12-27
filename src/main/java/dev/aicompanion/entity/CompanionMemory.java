@@ -226,6 +226,19 @@ public final class CompanionMemory {
         return fresh;
     }
 
+    /** Takes in what was said and remembered later, in another memory of the same player. */
+    void append(CompanionMemory later) {
+        for (Entry entry : later.memories) put(entry.kind, entry.text, entry.weight);
+        // Numbered on from both: an answer about the later one's lines, still on its way, removes none of these.
+        pendingFrom = Math.max(pendingFrom, later.pendingEnd());
+        later.talk.forEach(line -> addTalk(line.fromPlayer, line.text));
+        later.pending.forEach(line -> addPending(line.fromPlayer, line.text));
+        if (!later.callMe.isEmpty()) callMe = later.callMe;
+        later.likes.forEach(this::addLike);
+        later.dislikes.forEach(this::addDislike);
+        soul.append(later.soul);
+    }
+
     public boolean setCallMe(String name) {
         String clean = flatten(name);
         if (!isStorable(clean, CALL_ME_TEXT)) return false;

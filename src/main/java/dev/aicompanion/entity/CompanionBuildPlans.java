@@ -11,6 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Rotation;
 
 import java.util.ArrayList;
@@ -56,6 +57,8 @@ public final class CompanionBuildPlans {
     private boolean acceptPlayerBlocks = true;
     private boolean useChests = true;
     private int chestRadius = DEFAULT_CHEST_RADIUS;
+    /** The player's switch: panes and glass for windows are made of sand (CompanionHouseWindows, CompanionHouseMaterials). */
+    boolean makesGlass = true;
 
     CompanionBuildPlans(CompanionEntity owner) {
         this.owner = owner;
@@ -113,6 +116,15 @@ public final class CompanionBuildPlans {
 
     int chestRadius() { return chestRadius; }
 
+    public static void makeGlass(CompanionEntity owner, boolean enabled) { owner.work.buildPlans.makesGlass = enabled; }
+
+    /** The plank house has no confirmed site, so its windows take from the chests round it by the same rules. */
+    CompanionHouse.Result fetchNearby(ServerLevel level, BlockPos center, Map<Item, Integer> need) {
+        return useChests ? storage.fetch(level, center, need, chestRadius) : null;
+    }
+
+    void resetNearby() { storage.reset(); }
+
     boolean hasChest(Site site) { return useChests && contains(site); }
 
     boolean recordedStep(Site site, int index, BlockPos pos) {
@@ -160,7 +172,9 @@ public final class CompanionBuildPlans {
     /** A remembered bench in a previous house is irrelevant when the chest supplied finished blocks. */
     boolean needsBench(ServerLevel level, CompanionHouse house) {
         if (house.multiLoad() && !house.skipAffordable && house.order.anyBuildable()) return false;
-        return missing(house).keySet().stream().anyMatch(item -> CompanionCrafting.needsBench(level, item));
+        // Panes he is to make are no errand to a bench before their glass is in the bag.
+        boolean noGlass = makesGlass && CompanionBuildSummary.carried(owner, Items.GLASS) < 6;
+        return missing(house).keySet().stream().anyMatch(item -> !(noGlass && item == Items.GLASS_PANE) && CompanionCrafting.needsBench(level, item));
     }
 
     CompanionHouse.Result fetch(ServerLevel level, CompanionHouse house) {
@@ -424,8 +438,7 @@ public final class CompanionBuildPlans {
     }
 
     /** A saved blueprint alone can also mean a manual pause, missing materials or a different order. */
-    boolean restoreOrder(CompoundTag tag) {
-        String order = tag.getString("ActiveBuildSite");
+    boolean restoreOrder(String order) {
         if (order.isEmpty() || !(order.equals(resumeItem(owner.work.templateHouse)) || order.equals(resumeItem(owner.work.house))))
             return false;
         owner.setFollowing(true);

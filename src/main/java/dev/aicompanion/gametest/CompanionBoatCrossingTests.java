@@ -343,7 +343,7 @@ public final class CompanionBoatCrossingTests {
     public static void redirectsAnActiveCrossingAlongTheCoast(GameTestHelper h) {
         var scene = new Crossing(h, true, false);
         scene.coast(false);
-        h.assertTrue(CompanionBoatCrossing.retarget(scene.player, "coast") == null, "Without a crossing, the command must be queued normally");
+        h.assertTrue(CompanionBoatCrossing.retarget(scene.player, "coast", "auto") == null, "Without a crossing, the command must be queued normally");
         long id = scene.order("Переплыви сам на лодке на восток");
         scene.player.setYRot(0);
         boolean[] redirected = {false};
@@ -352,7 +352,7 @@ public final class CompanionBoatCrossingTests {
             Vec3 at = scene.relative(scene.oleg);
             if (!redirected[0] && scene.oleg.isPassenger() && at.x >= 14) {
                 redirected[0] = true;
-                var answer = CompanionBoatCrossing.retarget(scene.player, "coast");
+                var answer = CompanionBoatCrossing.retarget(scene.player, "coast", "auto");
                 h.assertTrue(answer != null && answer.success() && scene.oleg.activeWorkId() == id, "The original work did not accept the change");
             }
             if (redirected[0] && !scene.oleg.isPassenger() && scene.oleg.onGround() && at.z >= 30 && landed[0] == null) landed[0] = at;
@@ -426,7 +426,7 @@ public final class CompanionBoatCrossingTests {
                     atDock[0] = boat.position();
                     String command = CompanionLocalCommands.route("Я не просил причаливать, плыви вдоль берега", "Олег");
                     h.assertTrue("companion work row_boat 1 ride:coast".equals(command), "The request did not keep passenger mode");
-                    var answer = CompanionBoatCrossing.retarget(scene.player, CompanionLocalCommands.action(command).item());
+                    var answer = CompanionBoatCrossing.retarget(scene.player, CompanionLocalCommands.action(command).item(), "auto");
                     h.assertTrue(answer != null && answer.success(), "Could not leave the dock with the player still aboard");
                 })
                 .thenWaitUntil(() -> h.assertTrue(scene.oleg.activeWorkId() == id && boat.getPaddleState(0)
@@ -445,7 +445,7 @@ public final class CompanionBoatCrossingTests {
                 .thenSucceed();
     }
 
-    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 900, batch = "boat_passenger_own")
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2800, batch = "boat_passenger_own")
     public static void usesHisOwnRaftAndWaitsForThePlayerToGetOutBeforePackingIt(GameTestHelper h) {
         var scene = new Crossing(h, true, false);
         scene.player.setYRot(-90);
@@ -478,10 +478,10 @@ public final class CompanionBoatCrossingTests {
                     scene.dock();
                 })
                 .thenWaitUntil(() -> h.assertTrue(scene.oleg.autonomyLine().contains("Приплыли"), scene.state()))
-                .thenIdle(10)
+                .thenIdle(CompanionBoatCrossing.LIMIT_SECONDS * 20 + 50) // however long the player sits on
                 .thenExecute(() -> {
                     h.assertTrue(boat[0].isAlive() && scene.player.getVehicle() == boat[0] && scene.oleg.workResult(id) == null
-                            && scene.oleg.countItem(Items.BAMBOO_RAFT) == 0, "The boat was recovered before the player got out");
+                            && scene.oleg.countItem(Items.BAMBOO_RAFT) == 0, "He did not wait for the player to get out: " + scene.state());
                     scene.player.stopRiding();
                 })
                 .thenWaitUntil(() -> {
@@ -686,7 +686,6 @@ public final class CompanionBoatCrossingTests {
         scene.oleg.setItem(0, ItemStack.EMPTY);
         Boat boat = h.spawn(EntityType.BOAT, new Vec3(8.5, 2.75, 10.5));
         h.assertTrue(scene.player.startRiding(boat), "Could not prepare the player's boat");
-        h.assertTrue(scene.oleg.startRiding(boat), "Oleg did not start in the passenger seat");
         scene.player.setYRot(0);
         long id = scene.order("Провези меня на лодке вдоль берега");
         h.startSequence()
@@ -977,7 +976,7 @@ public final class CompanionBoatCrossingTests {
                 .thenWaitUntil(() -> h.assertTrue(CompanionBoatSeats.waitingForReady(scene.oleg, scene.player), scene.state()))
                 .thenExecute(() -> {
                     scene.player.setYRot(-90);
-                    var aimed = CompanionBoatCrossing.retarget(scene.player, CompanionLocalCommands.action(order).item() + ":0");
+                    var aimed = CompanionBoatCrossing.retarget(scene.player, CompanionLocalCommands.action(order).item() + ":0", "auto");
                     h.assertTrue(aimed != null && aimed.success(), "Could not use the captured view direction");
                 })
                 .thenWaitUntil(() -> h.assertTrue(scene.relative(boat).z >= 23 && Math.abs(scene.relative(boat).x - 8.5) < 1.5
@@ -1189,7 +1188,7 @@ public final class CompanionBoatCrossingTests {
                 .thenSucceed();
     }
 
-    private static final class Crossing {
+    static final class Crossing {
         final GameTestHelper test;
         final CompanionEntity oleg;
         final ServerPlayer player;
@@ -1291,7 +1290,7 @@ public final class CompanionBoatCrossingTests {
         void changeCourse(String text, String expected) {
             String command = CompanionLocalCommands.route(text, "Олег");
             test.assertTrue(("companion work row_boat 1 ride:" + expected).equals(command), "Wrong course: " + command);
-            var result = CompanionBoatCrossing.retarget(player, CompanionLocalCommands.action(command).item());
+            var result = CompanionBoatCrossing.retarget(player, CompanionLocalCommands.action(command).item(), "auto");
             test.assertTrue(result != null && result.success(), "The ride did not accept the course change");
         }
 

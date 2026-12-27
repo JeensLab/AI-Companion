@@ -20,6 +20,40 @@ public final class CompanionPlanRequirements {
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
+        CompanionReply reply = forPlayer(asAsked(request, CompanionWorkCommands.grindAsSaid(request, decoded)));
+        // A repeated route may also contain one-time steps added here, such as placing a chest.
+        CompanionPlanCodec.requireValidSteps(reply.actions());
+        return reply;
+    }
+
+    /**
+     * «Сделай мне ещё одну кирку» right after his own: a hand-over of a single thing the plan crafts, the model's or the one added below, is of the
+     * new one, as in a craft by name (PlannedAction.FOR_PLAYER). Without it the craft was refused as a repeat and his only one given away.
+     * Not of things that stack: they are never refused, and a later step of the plan may use the new ones up.
+     */
+    private static CompanionReply forPlayer(CompanionReply reply) {
+        List<PlannedAction> steps = new ArrayList<>(reply.actions());
+        for (int at = 0; at < steps.size(); at++) {
+            PlannedAction give = steps.get(at);
+            if (!give.type().equals("give_items") || give.count() < 1 || !single(give.item())) continue;
+            int before = crafted(steps.subList(0, at), give.item());
+            // «Отдай свою кирку и сделай себе новую»: what is crafted after the hand-over is his.
+            if (before >= give.count() && before == crafted(steps, give.item()))
+                steps.set(at, new PlannedAction(give.type(), give.seconds(), give.count(), give.item(), PlannedAction.FOR_PLAYER, give.location()));
+        }
+        return steps.equals(reply.actions()) ? reply : new CompanionReply(reply.text(), List.copyOf(steps), reply.repeat());
+    }
+
+    private static int crafted(List<PlannedAction> steps, String item) {
+        return steps.stream().filter(step -> step.type().equals("craft_item") && step.item().equals(item)).mapToInt(PlannedAction::count).sum();
+    }
+
+    private static boolean single(String item) {
+        var id = net.minecraft.resources.ResourceLocation.tryParse(item);
+        return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(thing -> thing.getDefaultMaxStackSize() == 1).isPresent();
+    }
+
+    private static CompanionReply asAsked(String request, CompanionReply decoded) {
         // A long goal is the whole plan: the wording of the request adds no step beside it.
         if (decoded.actions().stream().anyMatch(step -> step.type().equals("pursue_goal"))) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
@@ -31,6 +65,7 @@ public final class CompanionPlanRequirements {
         decoded = recipientsAndScope(text, decoded);
         decoded = smeltEverything(text, decoded);
         decoded = harvestEverything(text, decoded);
+        decoded = bareMetals(text, decoded);
         var whole = CompanionWholeStockOrder.apply(text, decoded);
         // A question about the amount is the whole answer: no later rule adds a step beside it.
         if (whole.actions().isEmpty() && !decoded.actions().isEmpty()) return whole;
@@ -79,6 +114,27 @@ public final class CompanionPlanRequirements {
         // A repeat the model asked for survives the rewritten wording: the same count, spoken with the new steps.
         if (result.equals(decoded.actions())) return decoded;
         return result.isEmpty() ? decoded : new CompanionReply(CompanionDialogue.acknowledge(result, decoded.repeat()), List.copyOf(result), decoded.repeat());
+    }
+
+    private static final java.util.Map<String, java.util.regex.Pattern> BARE_METALS = java.util.Map.of(
+            "minecraft:iron_ingot", java.util.regex.Pattern.compile("(?U)\\bжелез(?:о|а|у|ом)\\b"),
+            "minecraft:gold_ingot", java.util.regex.Pattern.compile("(?U)\\bзолот(?:о|а|у|ом)\\b"),
+            "minecraft:copper_ingot", java.util.regex.Pattern.compile("(?U)\\bмед(?:ь|и|ью)\\b"));
+    /** Roots that say what to take or where from («слитки», «без сырого», «руду не бери», «плавленое», «из печи»). */
+    private static final java.util.regex.Pattern KIND_SAID = java.util.regex.Pattern.compile("слит|сыр|руд|плав|готов|печ|коптил");
+
+    /**
+     * «Возьми железо»: said bare, its raw one may stand in for the ingot. Only in a plan of takes alone, so nothing spends
+     * what came instead, only for a thing taken in one step, and never out of a furnace. In doubt nothing is marked.
+     */
+    private static CompanionReply bareMetals(String text, CompanionReply decoded) {
+        if (KIND_SAID.matcher(text).find() || !decoded.actions().stream().allMatch(step -> "take_items".equals(step.type()))) return decoded;
+        var steps = decoded.actions().stream().map(step -> "auto".equals(step.slot()) && BARE_METALS.containsKey(step.item())
+                && !step.location().endsWith("furnace") && !step.location().endsWith("smoker")
+                && decoded.actions().stream().filter(other -> other.item().equals(step.item())).count() == 1
+                && BARE_METALS.get(step.item()).matcher(text).find()
+                ? new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), PlannedAction.RAW_TOO, step.location()) : step).toList();
+        return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), steps, decoded.repeat());
     }
 
     /** Where a step the wording adds goes: at the end, but before the walk into a portal, which any later order would stop. */

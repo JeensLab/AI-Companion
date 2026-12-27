@@ -73,6 +73,8 @@ public final class CompanionPlaceSpeech {
     private static final Pattern GENITIVE = Pattern.compile("(?U)\\b(?:до|у)\\b");
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
+    /** «Пошли в ад», «идём к дракону», «пойдём в пещеру»: with no marker named so it is the place the game has, never a name to ask about. */
+    private static final Pattern GAME_PLACE = Pattern.compile("(?U)(?:ада?|аду|кра[йяю]|энда?|энду|(?:нижн|верхн|адск)\\p{L}* мир\\p{L}*|эндер мир\\p{L}*|(?:эндер )?дракон\\p{L}*|шахт(?:[аеуы]|ой|ою|ам|ами|ах)?|пещер(?:[аеуы]|ой|ою|ам|ами|ах)?)(?: \\p{L}+)?");
     /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
     private static final Pattern WITH_ME = Pattern.compile("(?U)\\b(?:со|за)\\s+мной\\b");
     /** «Отнеси вещи в сундук», «отнеси железо в печь»: a block that takes things, not an unknown marker. */
@@ -226,7 +228,9 @@ public final class CompanionPlaceSpeech {
         }
         // «Иди в портал»: the game's portal, not an unknown marker — going in is the router's enter_portal (#259).
         // One word may stand before it, as in the router's rule: «иди в этот портал», «иди в адский портал».
-        if (kind == Kind.GO && words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))) return Result.none();
+        // «Иди в край» and nothing more is the End, too.
+        if (kind == Kind.GO && (words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))
+                || words.size() == 1 && (words.getFirst().equals("край") || words.getFirst().equals("энд")))) return Result.none();
         // «Сходи в лес, наруби дров», «иди в дом, жди там»: more than one leg, so the model plans it all and no rule below takes a part.
         if (hasSteps(target)) return Result.model();
         // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
@@ -236,11 +240,20 @@ public final class CompanionPlaceSpeech {
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
-        if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
+        // The model's: it tells «пошли в ад» of the road from the word of a cross player.
+        if (kind == Kind.GO && GAME_PLACE.matcher(String.join(" ", words)).matches()
+                && knownNames.stream().noneMatch(name -> samePlace(name, words.getFirst()))) return Result.model();
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
         return words.size() > NAME_WORDS ? Result.model() : new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
+    }
+
+    /** A marker with the place in its name, «шахта 2» for «в шахту»: then the question is which marker to go to. */
+    private static boolean samePlace(String marker, String said) {
+        String stem = said.substring(0, Math.max(2, said.length() - 1));
+        return CompanionMarkerNames.tokens(marker).stream().anyMatch(word -> word.startsWith(stem) && GAME_PLACE.matcher(word).matches());
     }
 
     /** A marker with «крепость» in its name: «веди к крепости» is about the markers then, not the eye of ender's walk. */

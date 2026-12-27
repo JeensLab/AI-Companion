@@ -13,12 +13,16 @@ import java.util.Comparator;
 import java.util.List;
 
 final class CompanionBag {
+    /** On a piece of armor that fell out of its slot: it goes back there when he takes it up (CompanionEquipment#putBackOn). */
+    static final String WORN = "aicompanion:worn";
     /** On every item that fell from him at death: the owner's UUID, so the goal that outlives him can fetch its own things (CompanionAgenda.died). */
     static final String BELONGINGS = "aicompanion:belongings";
     /** The death these things fell from, so a walk fetches exactly them and never somebody else's pile. */
     static final String BELONGINGS_SPOT = "aicompanion:belongings_spot";
     /** On junk he let go to make room for his own things: never counted as part of a death place again. */
     static final String JUNK = "aicompanion:junk";
+    /** Junk thrown out of a full bag (#270): an order naming the thing takes it back. */
+    static final String SPARED = "aicompanion:spared";
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;
@@ -151,12 +155,17 @@ final class CompanionBag {
                 remaining.shrink(moved);
             }
         }
-        refreshInventorySummary();
+        // Nothing went in (a stack at his feet the full bag has no room for is offered every tick): the summaries stand.
+        if (remaining.getCount() != stack.getCount()) refreshInventorySummary();
         stack.setCount(remaining.getCount());
         return remaining.isEmpty();
     }
 
+    /** Summaries built so far: counted for the GameTest of a full bag's tick, read by nothing else. */
+    static int summaries;
+
     void refreshInventorySummary() {
+        summaries++;
         c.getEntityData().set(CompanionEntity.DATA_INVENTORY_SUMMARY, buildInventorySummary());
         java.util.Map<String, Integer> items = new java.util.LinkedHashMap<>();
         for (ItemStack stack : c.companionInventory) {
@@ -202,10 +211,15 @@ final class CompanionBag {
         java.util.List<ItemStack> belongings = new java.util.ArrayList<>();
         for (int slot = 0; slot < c.companionInventory.size(); slot++) { belongings.add(c.companionInventory.get(slot)); c.companionInventory.set(slot, ItemStack.EMPTY); }
         for (EquipmentSlot slot : CompanionEquipmentContainer.SLOTS) { belongings.add(c.getItemBySlot(slot)); c.setItemSlot(slot, ItemStack.EMPTY); }
-        for (ItemStack stack : belongings) if (!stack.isEmpty()) {
+        int armor = belongings.size() - CompanionEquipmentContainer.SLOTS.length;
+        for (int index = 0; index < belongings.size(); index++) {
+            ItemStack stack = belongings.get(index);
+            if (stack.isEmpty()) continue;
             var item = c.spawnAtLocation(stack.copy(), 0.5F);
             if (item != null) {
                 markFallen(item, spot);
+                EquipmentSlot slot = index < armor ? null : CompanionEquipmentContainer.SLOTS[index - armor];
+                if (slot != null && slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) item.getPersistentData().putString(WORN, slot.getName());
                 fallen.add(item);
             }
         }
@@ -213,10 +227,10 @@ final class CompanionBag {
         return fallen;
     }
 
-    /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). */
-    public CompanionObtain.Plan obtainPlan(String item, int count) {
+    /** obtain_item: the chain of his own skills that gets the item, planned from what he carries now (CompanionObtain). Barren: the ores it looked for in vain. */
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) {
         if (!(c.level() instanceof ServerLevel serverLevel)) return new CompanionObtain.Plan(List.of(), "Для этого нужен загруженный мир.");
-        return CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
+        return c.places.withLava(CompanionObtain.plan(serverLevel, carriedForPlan(), c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(16) || c.placement.seesCraftingTableWithin(16), item, count,
                 wanted -> wanted == net.minecraft.world.item.Items.COMPOSTER ? CompanionComposting.find(c, true) != null
                         : wanted == net.minecraft.world.item.Items.FISHING_ROD ? CompanionFishing.about(c, serverLevel)
                         : (wanted == net.minecraft.world.item.Items.OBSIDIAN && CompanionObsidian.liesAbout(c, serverLevel, c.work.portal::laid))
@@ -224,7 +238,7 @@ final class CompanionBag {
                         || CompanionChores.about(c, serverLevel, wanted), wanted -> CompanionMobDrops.near(c, serverLevel, wanted),
                 new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null, c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel)),
                 stack -> !c.carriedForPlayer(stack),
-                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted));
+                wanted -> wanted == net.minecraft.world.item.Items.BUCKET ? CompanionPickUp.emptyBuckets(c, serverLevel) : CompanionObsidian.loose(c, serverLevel, wanted), barren));
     }
     /** The end of obtain_item: success only by the bag, never by the plan. */
     public CompanionActionResult carriedCheck(String item, int count) {
@@ -248,7 +262,10 @@ final class CompanionBag {
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         int have = 0;
-        if (wanted != null) for (ItemStack stack : carriedForPlan()) if (stack.is(wanted)) have += stack.getCount();
+        // «logs» is the word of the gather and give orders for wood of any kind.
+        // And «stone» for whatever the gathering of stone brings (CompanionGiftKind).
+        boolean kind = "logs".equals(item) || "stone".equals(item);
+        if (wanted != null || kind) for (ItemStack stack : carriedForPlan()) if (kind ? CompanionGiftKind.matches(c, stack, item) : stack.is(wanted)) have += stack.getCount();
         return have;
     }
     List<ItemStack> carriedForPlan() {

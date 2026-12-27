@@ -13,10 +13,11 @@ import java.util.Map;
 /**
  * Wood in CompanionObtain's chain. Planks and logs are counted by their wood («#planks/minecraft:oak»); the bare family
  * («#planks») is «any of them»: what a recipe that takes all planks asks for, and what a log of no named wood is sawn into.
- * «#slabs» is a slab of any wood; a slab carried keeps its own id.
+ * «#slabs» is a slab of any wood; a slab carried keeps its own id. The stone of tools and furnaces is counted the same way:
+ * «#stone» is any of it, «#stone/minecraft:cobblestone» is what a lever or a piston takes and no deepslate is.
  */
 final class CompanionWoodKeys {
-    static final String LOGS = "#logs", PLANKS = "#planks", SLABS = "#slabs";
+    static final String LOGS = "#logs", PLANKS = "#planks", SLABS = "#slabs", STONE = "#stone";
 
     private static final String BAMBOO = "minecraft:bamboo";
 
@@ -40,6 +41,9 @@ final class CompanionWoodKeys {
         return key.startsWith(family + "/") ? key.substring(family.length() + 1) : null;
     }
 
+    /** The block's own id for a key of one stone; any other key as it is. */
+    static String block(String key) { return key.startsWith(STONE + "/") ? of(key, STONE) : key; }
+
     /** The block its planks are sawn from as it grows: the log, the stem, or the block of bamboo; null for a wood he does not know. */
     static ResourceLocation log(String wood) {
         if (wood.equals(BAMBOO)) return ResourceLocation.parse(BAMBOO + "_block");
@@ -49,7 +53,7 @@ final class CompanionWoodKeys {
     }
 
     private static boolean counts(String entry, String key) {
-        return entry.equals(key) || key.equals(SLABS) && slab(entry) || (key.equals(LOGS) || key.equals(PLANKS)) && entry.startsWith(key + "/");
+        return entry.equals(key) || key.equals(SLABS) && slab(entry) || (key.equals(LOGS) || key.equals(PLANKS) || key.equals(STONE)) && entry.startsWith(key + "/");
     }
 
     private static boolean slab(String entry) { return entry.endsWith("_slab") && log(entry.substring(0, entry.length() - "_slab".length())) != null; }
@@ -89,11 +93,11 @@ final class CompanionWoodKeys {
         return saws;
     }
 
-    /** What an ingredient takes, by key: one that takes planks, logs or slabs of several woods takes any wood. */
+    /** What an ingredient takes, by key: one that takes planks, logs or slabs of several woods takes any wood, and so it is with stone. */
     static List<String> options(ItemStack[] items, java.util.function.Function<Item, String> key) {
         List<String> options = new ArrayList<>();
         for (ItemStack option : items) { String found = key.apply(option.getItem()); if (!options.contains(found)) options.add(found); }
-        for (String family : new String[]{LOGS, PLANKS}) {
+        for (String family : new String[]{LOGS, PLANKS, STONE}) {
             if (options.stream().filter(option -> option.equals(family) || of(option, family) != null).count() < 2) continue;
             options.removeIf(option -> of(option, family) != null);
             if (!options.contains(family)) options.add(family);

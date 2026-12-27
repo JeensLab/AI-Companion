@@ -60,19 +60,23 @@ final class CompanionBuildStorage {
     }
 
     CompanionHouse.Result fetch(ServerLevel level, CompanionHouse house, Map<Item, Integer> need, int radius) {
+        if (target == null && house.multiLoad() && lastProgress != house.placed.cardinality()) {
+            lastProgress = house.placed.cardinality();
+            skipped.clear();
+            nextSearch = 0;
+        }
+        var site = house.siteId();
+        var building = house.building();
+        boolean turn = site.rotation() % 2 != 0;
+        var center = site.corner().offset((turn ? building.depth() : building.width()) / 2, 1,
+                (turn ? building.width() : building.depth()) / 2);
+        return fetch(level, center, need, radius);
+    }
+
+    CompanionHouse.Result fetch(ServerLevel level, BlockPos center, Map<Item, Integer> need, int radius) {
         if (closing) stop();
         if (target == null) {
-            if (house.multiLoad() && lastProgress != house.placed.cardinality()) {
-                lastProgress = house.placed.cardinality();
-                skipped.clear();
-                nextSearch = 0;
-            }
             if (level.getGameTime() < nextSearch || need.isEmpty()) return null;
-            var site = house.siteId();
-            var building = house.building();
-            boolean turn = site.rotation() % 2 != 0;
-            var center = site.corner().offset((turn ? building.depth() : building.width()) / 2, 1,
-                    (turn ? building.width() : building.depth()) / 2);
             var nearby = CompanionContainers.blockEntitiesNear(level, center, radius);
             nearby.sort(Comparator.comparingDouble(pos -> pos.distSqr(owner.blockPosition())));
             for (var pos : nearby) {

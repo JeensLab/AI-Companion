@@ -52,7 +52,7 @@ public final class CompanionAgendaBoardTests {
         var tree = CompanionTaskBoard.read(f.p).agenda();
         h.assertTrue(tree != null && tree.goal().equals(f.goal().id()) && tree.state() == CompanionAgenda.State.ACTIVE, "No goal in the snapshot");
         h.assertTrue(marks(tree, Mark.DONE) == 8 && marks(tree, Mark.CURRENT) == 1 && marks(tree, Mark.LATER) == 2
-                && marks(tree, Mark.CANNOT) == 0 && marks(tree, Mark.OBSTACLE) == 0, "Milestone tree: " + tree.lines());
+                && marks(tree, Mark.TOGETHER) == 0 && marks(tree, Mark.OBSTACLE) == 0, "Milestone tree: " + tree.lines());
         h.assertTrue(tree.lines().stream().filter(l -> l.mark() == Mark.CURRENT).allMatch(l -> l.label().equals("запас готовой еды: 16")), "Wrong current milestone: " + tree.lines());
 
         // The engine meets the spent milestone at its first second; the line the client reads is the synced one, set once a second.

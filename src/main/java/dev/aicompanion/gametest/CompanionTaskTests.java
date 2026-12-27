@@ -53,6 +53,24 @@ public final class CompanionTaskTests {
         h.assertTrue(q.snapshot().stream().filter(v -> v.status()==CompanionTaskQueue.Status.CANCELLED).count()==2,"Lost cancellation history");
         h.succeed();
     }
+    /** «Мир глазами Олега»: he turns his head while the player says the same again. «Садись за вёсла» is a repeat over any picture, a new course by sight is not. */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void aBoatOrderSaidAgainOverAnotherPictureIsARepeat(GameTestHelper h) {
+        for (boolean running : new boolean[] {true, false}) {
+            var q = new CompanionTaskQueue();
+            if (!running) q.submit(action("active"), t -> new CompletableFuture<>());
+            q.submit(row("ride:board", 10), t -> new CompletableFuture<>());
+            h.assertTrue(q.contains(row("ride:board", 11)), "The same order over another picture is a second trip, running " + running);
+            h.assertTrue(q.contains(List.of(new PlannedAction("row_boat", 0, 1, "ride:board"))), "The same order by his own look is a second trip, running " + running);
+            h.assertTrue(!q.contains(row("ride:landmark", 10)), "Another order is taken for a repeat");
+            q.submit(row("ride:sight", 10), t -> new CompletableFuture<>());
+            h.assertTrue(q.contains(row("ride:sight", 10)) && !q.contains(row("ride:sight", 90)), "A course by sight is told by its picture");
+        }
+        h.succeed();
+    }
+    private static List<PlannedAction> row(String aim, float yaw) {
+        return List.of(new PlannedAction("row_boat", 0, 1, aim, new CompanionOrderSight(net.minecraft.world.phys.Vec3.ZERO, yaw, 0).slot()));
+    }
     @GameTest(template="empty", timeoutTicks=100)
     public static void worldResetDropsOldTasksAndHistoryEvenIfTheyFinishLater(GameTestHelper h) {
         var q = new CompanionTaskQueue(); var gate = new CompletableFuture<CompanionTaskQueue.Result>();

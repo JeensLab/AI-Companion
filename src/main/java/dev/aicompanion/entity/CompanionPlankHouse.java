@@ -42,6 +42,9 @@ final class CompanionPlankHouse {
         return best;
     }
 
+    /** The three openings the blueprint leaves in the walls. */
+    static List<BlockPos> windows(BlockPos base) { return List.of(base.offset(2, 2, 4), base.offset(0, 2, 2), base.offset(4, 2, 2)); }
+
     static List<CompanionHouse.Step> blueprint(BlockPos base, String wood) {
         List<CompanionHouse.Step> result = new ArrayList<>();
         BlockState planks = block(wood, "planks").defaultBlockState();
