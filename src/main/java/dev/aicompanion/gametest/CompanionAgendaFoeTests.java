@@ -282,6 +282,8 @@ public final class CompanionAgendaFoeTests {
         roomOfRock(h, 11, 3);
         h.setBlock(new BlockPos(9, 2, 3), Blocks.AIR);
         var skeleton = mob(h, EntityType.SKELETON, 10, 1, 3);
+        // Held at the window: one that strolls to a corner of its room sees nothing through it.
+        skeleton.setNoAi(true);
         h.runAfterDelay(10, () -> {
             h.assertTrue(CompanionAgendaBelongings.threaten(h.getLevel(), List.of(skeleton), place(h)), "A skeleton at a window facing the things was not counted");
             h.succeed();
