@@ -138,6 +138,7 @@ final class CompanionFurnaces {
             w.stoneSearch = null; w.stoneCandidates = null; w.rejected.clear(); w.dryAnchor = null; w.resetTarget();
             return;
         }
+        w.owner.freeCell.forCraft("minecraft:furnace", 1, w.owner.hasCraftingTableNearby());
         CompanionActionResult crafted = w.owner.craftFromBag("minecraft:furnace", 1);
         if (!crafted.success()) {
             if (crafted.message().contains("места") || crafted.message().contains("безопасное место")) w.finish(false, crafted.message());
@@ -422,7 +423,7 @@ final class CompanionFurnaces {
     private void emptyLot(ServerLevel level, CompanionWork.Lot lot, AbstractFurnaceBlockEntity oven, String reason) {
         int product = product(lot, oven);
         lot.taken = w.items.takeFromSlot(oven, 2, product);
-        int raw = left(lot, oven);
+        int raw = lot.productOnly ? 0 : left(lot, oven);
         lot.rawBack = w.items.takeFromSlot(oven, 0, raw);
         int fuelBack = lot.fuelPut != null && oven.getItem(1).is(lot.fuelPut)
                 ? w.items.takeFromSlot(oven, 1, Math.min(lot.fuelOurs, oven.getItem(1).getCount() - lot.fuelTheirs)) : 0;
@@ -441,6 +442,7 @@ final class CompanionFurnaces {
     }
 
     private void finishSmelt(ServerLevel level) {
+        w.owner.batches().keepLeftover(w, level);
         int per = w.smelt.result().getCount();
         int taken = w.lots.stream().mapToInt(lot -> lot.taken).sum(), rawBack = w.lots.stream().mapToInt(lot -> lot.rawBack).sum();
         List<CompanionWork.Lot> used = w.lots.stream().filter(lot -> lot.loaded).toList();

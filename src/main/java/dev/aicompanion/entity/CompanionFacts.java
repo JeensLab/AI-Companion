@@ -63,7 +63,8 @@ public final class CompanionFacts {
         boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
         // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
         boolean belowMine = c.level().dimension() == Level.OVERWORLD && c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above())
-                && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried());
+                && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried())
+                && !CompanionExpeditionRecord.indoors(c.level(), c.blockPosition().above(), c.mineSite());
         BlockPos here = c.blockPosition();
         var site = c.mineSite();
         boolean onOwnWay = belowMine && (site.buried() || site.stands().isEmpty() || site.stands().stream().anyMatch(stand -> stand.distSqr(here) <= OWN_WAY_SQR)
