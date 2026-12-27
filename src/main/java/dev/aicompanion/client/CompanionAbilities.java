@@ -1,7 +1,6 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAutonomy;
-import dev.aicompanion.entity.CompanionWorldClock;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -120,8 +119,7 @@ public final class CompanionAbilities {
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
-            new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
-            new Ability("говорю, сколько до рассвета, какая луна и давно ли ты не спал", List.of(CompanionWorldClock.ACTION), List.of()));
+            new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
 
@@ -299,8 +297,7 @@ public final class CompanionAbilities {
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
-                        && !CompanionWorldClock.ACTION.equals(action))
+                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
@@ -317,8 +314,6 @@ public final class CompanionAbilities {
             throw new IllegalStateException("CompanionAbilities: no ability names " + CAMERA_ACTION);
         if (!claimedActions.contains(CompanionBlockOrder.ACTION))
             throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionBlockOrder.ACTION);
-        if (!claimedActions.contains(CompanionWorldClock.ACTION))
-            throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionWorldClock.ACTION);
         for (String deed : knownDeeds)
             if (!claimedDeeds.contains(deed))
                 throw new IllegalStateException("CompanionAbilities: the autonomy has the deed " + deed + ", but no ability names it");
