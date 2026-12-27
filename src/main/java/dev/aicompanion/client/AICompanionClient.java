@@ -109,6 +109,7 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(this::onClientTick);
         NeoForge.EVENT_BUS.addListener(this::onLoggingIn);
         NeoForge.EVENT_BUS.addListener(this::onLoggingOut);
+        CompanionRoadSpeech.idle = () -> !OpenRouterClient.isBusy() && CompanionActionExecutor.tasks().stream().noneMatch(CompanionTaskQueue.View::open);
         // What the sound engine really streams for the evening: the ground truth behind the tune's log lines.
         NeoForge.EVENT_BUS.addListener(CompanionCampfireAudio::streamed);
         // The game's own music is refused while the guitar sounds, not only the track it started with.
