@@ -315,6 +315,36 @@ public final class CompanionEyeCourseTests {
         });
     }
 
+    /** The same stop with no eye left: he walks on past the place, or the spot he stops at would tell it by one eye. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void withNoEyeLeftHeDoesNotStopAtANearPlace(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long[] id = {c.activeWorkId()};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            // He passes that line on his way to the fallen eye too: it is picked up first, then taken from him.
+            if (stopped[0] || c.work.course.eyes.flying != null || c.work.course.eyes.picking || c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX() < START_X + 8) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            c.companionInventory.replaceAll(stack -> stack.is(Items.ENDER_EYE) ? ItemStack.EMPTY : stack);
+            if (c.getMainHandItem().is(Items.ENDER_EYE)) c.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(again.success(), "«Продолжай»: " + again.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = stopped[0] ? c.workResult(id[0]) : null;
+            h.assertTrue(result != null && !c.isWorking() && !result.success() && result.message().contains("по одному броску не понять"), "Still walking: " + c.getLastTaskResult());
+            int x = c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX();
+            h.assertTrue(x > START_X + 32, "He stopped at x " + x + ", the place is at " + (START_X + 24));
+        });
+    }
+
     /** His eye fell on a height with steps up to it (game 26.12: a hill by the shore, eleven up): he walks up for it. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200)
     public static void anEyeUpAHillIsWalkedUpFor(GameTestHelper h) {
