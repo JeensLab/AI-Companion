@@ -77,7 +77,7 @@ public final class CompanionDialogue {
         String result = text.split("Известные места:|В сумке:|У меня в сумке:|Цепочка:|Координаты:|Материалы сохранены", 2)[0];
         // A smelt names its furnaces in a sentence of their own (issue 61: «Печь.» was left of it).
         result = names(cleanReply(result)).replaceAll("\\s*Печ(?:ь на|и:) " + PLACES + "\\.", "")
-                .replaceAll("(?:\\s(?:на|в))?\\s*\\(?" + PLACES + "\\)?", "")
+                .replaceAll("(?:\\s(?:на|в|у))?\\s*\\(?" + PLACES + "\\)?", "")
                 .replaceAll("\\s+([.,;:!?])", "$1").replaceAll("\\s+", " ").trim();
         if (result.length() <= 200) return result;
         int end = Math.max(result.lastIndexOf(". ", 200), Math.max(result.lastIndexOf("! ", 200), result.lastIndexOf("? ", 200)));
@@ -266,7 +266,7 @@ public final class CompanionDialogue {
             case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
             case "equip_item" -> "взять «" + itemName(action.item()) + "»";
             case "unequip_item" -> "убрать предмет из руки";
-            case "store_items" -> "сложить вещи " + CompanionContainers.into(action.location());
+            case "store_items" -> "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location());
             case "sort_chests" -> "разложить по сундукам";
             case "take_items" -> "забрать вещи " + CompanionContainers.from(action.location());
             case "build_house" -> "построить дом";
@@ -377,7 +377,7 @@ public final class CompanionDialogue {
     public static String summarize(List<PlannedAction> actions, String report) {
         String spoken = CompanionShortOrder.spoken(actions, report);
         // Review round 3, finding 1: the note came with the step that ended the sorting («стоп», «за мной»), the plan ended with another one.
-        return report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken;
+        return CompanionStepReport.withRaw(report, CompanionStepReport.takes(actions, report, report != null && report.contains(BAG_NOTE) && !spoken.contains("у меня в сумке") ? (spoken + " " + BAG_NOTE).strip() : spoken));
     }
 
     public static String summarize(List<PlannedAction> actions, String report, String catalogueKey) {
@@ -565,7 +565,7 @@ public final class CompanionDialogue {
             var lack = LACK.matcher(rest);
             if (lack.find()) why = lack.group();
             // Two reasons at most: four parts with three reasons ran over two hundred characters.
-            if (!whys.contains(why) && whys.size() < 2) whys.add(why);
+            if (!whys.contains(why = speakable(why)) && whys.size() < 2) whys.add(why);
         }
         if (whys.isEmpty()) return "";
         if (names.isEmpty()) return "Часть не вышла: " + String.join(" ", whys);
@@ -617,6 +617,11 @@ public final class CompanionDialogue {
         if (sorting && lower.contains("работа прервана")) return "Ладно, остановился." + (lower.contains("в сумке") ? " Часть вещей у меня в сумке." : "");
         if (lower.contains("отменён") || lower.contains("остановки")) return "Ладно, остановился.";
         int stoppedAt = report.lastIndexOf("План остановлен:");
+        // A haul whose way back failed: the things are home all the same, and both are said.
+        if (stoppedAt >= 0 && actions.stream().anyMatch(action -> "come".equals(action.type())) && actions.stream().anyMatch(action -> "home".equals(action.location()))) {
+            var stored = report.substring(0, stoppedAt).lines().filter(line -> line.startsWith("Сложил ")).findFirst();
+            if (stored.isPresent()) return stored.get().strip() + " А вернуться не вышло: " + dev.aicompanion.CompanionFailureMessages.primary(report.substring(stoppedAt));
+        }
         String last = stoppedAt >= 0 ? report.substring(stoppedAt) : report.substring(report.lastIndexOf('\n') + 1);
         // Smelting can finish even when someone else took part of the product. Keep the counts and that reason together.
         String lastLine = last.lines().findFirst().orElse("");
@@ -721,9 +726,9 @@ public final class CompanionDialogue {
         if (actions.stream().anyMatch(action -> "build_portal".equals(action.type()))) return speakable(last);
         if (actions.stream().anyMatch(action -> "obtain_item".equals(action.type()) || "give_items".equals(action.type()) && action.count() < 0)) return speakable(last);
         if (actions.stream().anyMatch(action -> "hunt_animals".equals(action.type()))) {
-            String got = CompanionStepReport.hunted(report);
+            String got = CompanionStepReport.hunted(report), of = CompanionStepReport.huntedOf(actions, report);
             boolean cooked = actions.stream().anyMatch(action -> "smelt_items".equals(action.type()));
-            return (got.isEmpty() ? "С охотой закончил" : "Готово, добыл " + got) + (cooked ? " и пожарил мясо." : ".");
+            return (got.isEmpty() ? "С охотой закончил" : (of.isEmpty() ? "Готово, добыл " : "Добыл ") + got + of) + (cooked ? " и пожарил мясо." : ".");
         }
         if (actions.stream().anyMatch(action -> "smelt_items".equals(action.type()))) {
             // Raw material that was its own fuel is part of what became of his «всё»: said, not only written in the report.
@@ -750,7 +755,7 @@ public final class CompanionDialogue {
                     + (report.contains("наверх пока не выбрался") ? " Я пока внизу, на своей лестнице." : "");
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
-        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, last);
+        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report : last);
         // «Всё» of one thing is told with its number and what stayed, several things each by name.
         String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
         if (!several.isEmpty()) return speakable(several);
@@ -769,7 +774,7 @@ public final class CompanionDialogue {
     /** «Добыл 1 из 5» for ore or stone, said like a person: how many, of how many, and the plain reason. */
     /** The outcome of a store order, in the words of the container it named. */
     private static String storedReply(List<PlannedAction> actions, String last) {
-        if (last.startsWith("Сложил дома ")) return speakable(last);
+        if (last.startsWith("Сложил дома ") || actions.stream().anyMatch(step -> "home".equals(step.location()))) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
         return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
                 : "Сложил вещи " + CompanionContainers.into(place) + ".";

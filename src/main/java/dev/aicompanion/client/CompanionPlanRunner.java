@@ -109,9 +109,9 @@ public final class CompanionPlanRunner {
     public record Verdict(Decision decision, PlannedAction retry, String reason) { }
     /**
      * cancelled: the plan ended by its own cancel, not by what the steps did. rest: what a cancel left of a plan of several steps (from
-     * the first one not confirmed done), for an urgent order to put aside; empty otherwise.
+     * the first one not confirmed done), for an urgent order to put aside; empty otherwise. partial: it went on with less than was asked.
      */
-    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest, boolean failed) {
+    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest, boolean failed, boolean partial) {
         /** Whether the order is done, for the task list: never read from the words of the report. */
         public boolean completed() { return !failed && !cancelled; }
     }
@@ -127,7 +127,7 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
-        if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
+        if (attempt.goesOn() || CompanionStepReport.nextTake(action, attempt, later)) return new Verdict(Decision.CONTINUE, null, attempt.goesOn() ? "fallback_work_failed" : CompanionStepReport.NEXT_TAKE);
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
         // A gather out of time is first repeated for the rest, below; what its last try leaves is handed over.
         if (attempt.started() && (result.status() != Status.TIMEOUT || retried || recoveries >= MAX_RECOVERIES) && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
@@ -386,13 +386,14 @@ public final class CompanionPlanRunner {
             }
             return switch (verdict.decision()) {
                 case CONTINUE -> {
-                    run.failed |= attempt.goesOn() && !result.success();
+                    run.failed |= (attempt.goesOn() || CompanionStepReport.NEXT_TAKE.equals(verdict.reason())) && !result.success();
                     run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
-                    run.reports.add(run.cameShort == null ? result.message() : CompanionShortOrder.CAME_SHORT + result.message());
+                    run.reports.add(run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }
                     }
+                    run.partial |= run.cameShort != null || "partial_gather_feeds_craft".equals(verdict.reason()) && "hunt_animals".equals(action.type()) && !dev.aicompanion.entity.CompanionGame.foodRun(action.item());
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
                 }
                 case RETRY -> {
@@ -736,7 +737,7 @@ public final class CompanionPlanRunner {
         int absent;
         boolean cancelled;
         /** A step stopped the plan, a part was given up or a fallback work failed: set where the report is told so. */
-        boolean failed;
+        boolean failed, partial;
         /** The obtain_item being run, where its unfinished steps end in the plan, and what the replan after the last step must know. */
         PlannedAction obtain;
         /** The lines of a leaf order's partial gathers, kept for the report in case the replan gives the order up. */
@@ -793,7 +794,7 @@ public final class CompanionPlanRunner {
             List<String> lines = new ArrayList<>(reports.stream().filter(Objects::nonNull).toList());
             if (!skipped.isEmpty()) CompanionDiagnostics.event(port.trace(), "step_skipped", "actions", skipped, "reason", "previous_step_failed");
             if (!skipped.isEmpty()) lines.add(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(skipped));
-            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed);
+            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed, partial);
         }
     }
 }
