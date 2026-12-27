@@ -7,7 +7,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
@@ -16,14 +15,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
 import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.ChestBlock;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
-import net.minecraft.world.level.block.state.properties.ChestType;
 import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 
@@ -37,10 +33,12 @@ import java.util.Map;
 public final class CompanionBrewing {
     static final String ACTION = "brew_potions";
     private static final String SAVED = "Brewing";
-    /** How far a standing stand and water are looked for, how far a chest of his own may be, and ticks between two hand moves. */
-    private static final int STAND_NEAR = 24, WATER_NEAR = 16, CHEST_NEAR = 32, HOME_FROM = 64, PACE = 6;
+    /** Ticks between two hand moves. */
+    private static final int PACE = 6;
     /** An ingredient lying in a stand that does not brew for this long: it never will. */
     private static final int STUCK = 100;
+    /** «Продолжай» is about a brew broken off no longer ago than this, as of a walk (CompanionCourseMemory). */
+    private static final long KEPT = 20L * 60 * 30;
 
     private final CompanionWork w;
     private boolean on = true;
@@ -59,12 +57,16 @@ public final class CompanionBrewing {
 
     /** Of the work under way only. */
     private final Map<Item, Integer> fetch = new LinkedHashMap<>();
-    private BlockPos water, opened, source;
+    private BlockPos opened, source;
+    private final CompanionBrewWater water;
+    /** When the work was broken off. {@code refused}: «продолжай» was answered why not, while his bottles stay in a stand. */
+    private long at;
+    private boolean refused, turnedDown;
     private CompanionActionResult ending;
     private long nextAt, stuckSince;
     private String note = "";
 
-    CompanionBrewing(CompanionWork w) { this.w = w; }
+    CompanionBrewing(CompanionWork w) { this.w = w; water = new CompanionBrewWater(w); }
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.work.brewing.on = on; }
 
@@ -83,21 +85,35 @@ public final class CompanionBrewing {
         note = count > most ? "За раз варю не больше трёх — сварю три. " : "";
         String here = level.dimension().location().toString();
         // The same order given again goes on with what is left of it; one with nothing left is a new order, unless «продолжай» asks.
-        boolean goesOn = potion == kind && wanted == most && here.equals(dimension) && (resuming || remaining() > 0);
-        // Bottles of an order broken off are still in its stand: a new order takes that stand over and collects them.
-        if (!here.equals(dimension) || stand == null || level.hasChunkAt(stand) && standAt(level) == null || !goesOn && mine == 0 && !ownStand) forgetStand();
+        boolean goesOn = potion == kind && wanted == most && (resuming || remaining() > 0 && level.getGameTime() - at <= KEPT);
         CompanionPotion before = potion;
-        int hadDone = done, hadLost = lost, hadWanted = wanted;
+        int hadDone = done, hadLost = lost, hadWanted = wanted, hadMine = mine;
+        BlockPos hadStand = stand;
+        boolean hadOwn = ownStand;
+        Item hadPut = put;
+        // A stand in another world or out of reach is not this order's; what is done stays done.
+        boolean otherWorld = potion != null && !here.equals(dimension), far = stand != null && !stand.closerThan(c.blockPosition(), CompanionBrewPlaces.STAND_NEAR);
+        if (goesOn && mine != 0 && (otherWorld || far)) return refuse(otherWorld ? "Стойка с моими склянками осталась в другом мире — там и продолжу."
+                : "Стойка с моими склянками далеко, на " + stand.toShortString() + ". Подойди к ней и скажи «продолжай».");
+        // Bottles of an order broken off are still in its stand: a new order takes that stand over and collects them.
+        if (otherWorld || far || stand == null || level.hasChunkAt(stand) && standAt(level) == null || !goesOn && mine == 0 && !ownStand) forgetStand();
         potion = kind; wanted = most; if (!goesOn) done = lost = 0;
-        BlockPos oldStand = stand;
-        if (stand == null) stand = freeStand(level);
+        water.begin(goesOn && !otherWorld);
+        source = null;
+        if (stand == null) stand = CompanionBrewPlaces.freeStand(w, level);
         String refusal = prepare(level);
         if (refusal != null) {
-            potion = before; done = hadDone; lost = hadLost; wanted = hadWanted; stand = oldStand;
+            potion = before; done = hadDone; lost = hadLost; wanted = hadWanted; stand = hadStand; ownStand = hadOwn; mine = hadMine; put = hadPut;
+            turnedDown = true;
             return CompanionActionResult.shortage(refusal);
         }
-        dimension = here; reloaded = false; water = source = null; ending = null; nextAt = stuckSince = 0;
+        dimension = here; reloaded = refused = false; ending = null; nextAt = stuckSince = 0;
         return null;
+    }
+
+    private CompanionActionResult refuse(String why) {
+        turnedDown = true;
+        return CompanionActionResult.failed(why);
     }
 
     // ponytail: one order is remembered. A different one forgets what was left in the old stand; a list of stands if players lose brews so.
@@ -109,7 +125,7 @@ public final class CompanionBrewing {
         List<ItemStack> bag = new ArrayList<>();
         for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty()) bag.add(stack.copy());
         List<ItemStack> all = new ArrayList<>(bag);
-        for (BlockPos pos : chests(level)) {
+        for (BlockPos pos : CompanionBrewPlaces.chests(w, level)) {
             Container chest = CompanionContainers.chestAt(level, pos);
             if (chest != null) for (int slot = 0; slot < chest.getContainerSize(); slot++)
                 if (!chest.getItem(slot).isEmpty()) all.add(chest.getItem(slot).copy());
@@ -127,13 +143,13 @@ public final class CompanionBrewing {
             String name = name(entry.getKey());
             if (!missing.contains(name)) missing.add(name);
         }
-        if (toFill() > 0 && waterNear(level) == null) missing.add("вода рядом");
+        if (toFill() > 0 && water.find(level) == null) missing.add("вода рядом");
         boolean noStand = missing.remove(name(Items.BREWING_STAND));
         if (!missing.isEmpty() || noStand)
             return (missing.isEmpty() ? "Зелье " + potion.genitive + " сварить негде." : "Для зелья " + potion.genitive + " нужны: " + String.join(", ", missing) + ".")
                     + (noStand ? " Свободной стойки рядом нет." : "");
         // Potions do not stack: a cell each at the end. The bottles he carries free theirs on the way into the stand.
-        int cells = remaining() - carried(stack -> CompanionPotion.water(stack) || CompanionPotion.awkward(stack));
+        int cells = remaining() + stale(level) - carried(stack -> CompanionPotion.water(stack) || CompanionPotion.awkward(stack));
         if (cells > 0 && !room(cells)) return "В сумке нет места: под зелья нужно свободных ячеек — " + remaining() + ".";
         fetch.clear();
         for (ItemStack stack : all) {
@@ -166,8 +182,22 @@ public final class CompanionBrewing {
 
     private int remaining() { return Math.max(0, wanted - done - lost); }
     /** Bottles still to put into the stand, and how many of them still to fill. */
-    private int toLoad() { return Math.max(0, remaining() - Integer.bitCount(mine)); }
+    private int toLoad() {
+        return Math.max(0, remaining() - Integer.bitCount(mine) + (w.owner.level() instanceof ServerLevel level ? stale(level) : 0));
+    }
     private int toFill() { return Math.max(0, toLoad() - carried(stack -> CompanionPotion.water(stack) || CompanionPotion.awkward(stack))); }
+
+    /** Potions of another kind left in the stand by an order before: his, to be taken out, and no bottles of this one. */
+    private int stale(ServerLevel level) {
+        BrewingStandBlockEntity brewer = stand == null || !level.hasChunkAt(stand) ? null : standAt(level);
+        int count = 0;
+        if (brewer != null) for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0 && stale(brewer.getItem(slot))) count++;
+        return count;
+    }
+
+    private boolean stale(ItemStack stack) {
+        return bottle(stack) && !CompanionPotion.water(stack) && !CompanionPotion.awkward(stack) && !potion.matches(stack);
+    }
 
     /** What the rest of the order still has to have in the bag, from what the stand and the bag hold now; composite things first. */
     private Map<Item, Integer> need(ServerLevel level) {
@@ -182,70 +212,16 @@ public final class CompanionBrewing {
         if (toFill() > 0) need.put(Items.GLASS_BOTTLE, toFill());
         if (wart && top != Items.NETHER_WART) need.put(Items.NETHER_WART, 1);
         if (effect && top != potion.ingredient) need.merge(potion.ingredient, 1, Integer::sum);
-        // Blaze powder for the fire: one gives twenty brews; a stand with a charge or two left, or with powder in it, needs none.
-        if ((wart || effect) && (brewer == null || fuel(brewer) < 2 && brewer.getItem(4).isEmpty())) need.merge(Items.BLAZE_POWDER, 1, Integer::sum);
+        // Blaze powder for the fire: only for the brews still to start, one under way has its charge already; one powder gives twenty.
+        Item brewing = brewer == null || CompanionBrewPlaces.brewTime(brewer) == 0 ? null : top;
+        int starts = (wart && brewing != Items.NETHER_WART ? 1 : 0) + (effect && brewing != potion.ingredient ? 1 : 0);
+        if (CompanionBrewPlaces.charges(brewer) < starts) need.merge(Items.BLAZE_POWDER, 1, Integer::sum);
         if (brewer == null && remaining() > 0 && stand == null) need.put(Items.BREWING_STAND, 1);
         return need;
     }
 
-    /** The chests of the home and those he set down himself; no other chest of the player's is opened for this. */
-    private List<BlockPos> chests(ServerLevel level) {
-        CompanionEntity c = w.owner;
-        var found = new LinkedHashSet<BlockPos>();
-        var home = c.places.home();
-        if (home != null && !home.guessed() && home.pos().closerThan(c.blockPosition(), HOME_FROM)) {
-            w.chests.homePos = home.pos();
-            for (BlockPos pos : w.chests.blockEntitiesNear(level, home.pos(), CompanionHomeTrip.HOME_RADIUS))
-                if (CompanionHaulHome.ofTheHome(w, pos)) found.add(pos.immutable());
-        }
-        for (BlockPos pos : c.placedByMe("minecraft:chest")) if (pos.closerThan(c.blockPosition(), CHEST_NEAR)) found.add(pos);
-        // A double chest is one: its other half is left out.
-        found.removeIf(pos -> {
-            if (!level.hasChunkAt(pos) || CompanionContainers.chestAt(level, pos) == null) return true;
-            var state = level.getBlockState(pos);
-            return state.hasProperty(ChestBlock.TYPE) && state.getValue(ChestBlock.TYPE) == ChestType.RIGHT
-                    && found.contains(pos.relative(ChestBlock.getConnectedDirection(state)));
-        });
-        return new ArrayList<>(found);
-    }
-
     private BrewingStandBlockEntity standAt(ServerLevel level) {
         return level.getBlockEntity(stand) instanceof BrewingStandBlockEntity brewer ? brewer : null;
-    }
-
-    private static int fuel(BrewingStandBlockEntity brewer) { return brewer.saveWithoutMetadata(brewer.getLevel().registryAccess()).getByte("Fuel"); }
-    private static int brewTime(BrewingStandBlockEntity brewer) { return brewer.saveWithoutMetadata(brewer.getLevel().registryAccess()).getShort("BrewTime"); }
-
-    /** The nearest stand with nobody's bottles, ingredient or brew in it, by the block entities of the loaded chunks about him. */
-    private BlockPos freeStand(ServerLevel level) {
-        BlockPos from = w.owner.blockPosition(), found = null;
-        for (int x = from.getX() - STAND_NEAR >> 4; x <= from.getX() + STAND_NEAR >> 4; x++)
-            for (int z = from.getZ() - STAND_NEAR >> 4; z <= from.getZ() + STAND_NEAR >> 4; z++) {
-                var chunk = level.getChunkSource().getChunkNow(x, z);
-                if (chunk == null) continue;
-                for (var entry : chunk.getBlockEntities().entrySet()) {
-                    BlockPos pos = entry.getKey();
-                    if (!(entry.getValue() instanceof BrewingStandBlockEntity brewer) || !pos.closerThan(from, STAND_NEAR)
-                            || found != null && pos.distSqr(from) >= found.distSqr(from)) continue;
-                    boolean free = brewTime(brewer) == 0 && (brewer.getItem(4).isEmpty() || fuel(brewer) >= 2);
-                    for (int slot = 0; slot < 4; slot++) free &= brewer.getItem(slot).isEmpty();
-                    if (free) found = pos.immutable();
-                }
-            }
-        return found;
-    }
-
-    // ponytail: open water only, not a filled cauldron; add it when a player with a cauldron and no water asks.
-    /** A source of water with no solid block over it: a bottle takes nothing from it. Looked for once, not each tick. */
-    private BlockPos waterNear(ServerLevel level) {
-        if (water == null || !isWater(level, water))
-            water = BlockPos.findClosestMatch(w.owner.blockPosition(), WATER_NEAR, 6, pos -> isWater(level, pos)).map(BlockPos::immutable).orElse(null);
-        return water;
-    }
-
-    private static boolean isWater(ServerLevel level, BlockPos pos) {
-        var fluid = level.getFluidState(pos);
-        return fluid.isSource() && fluid.is(FluidTags.WATER) && level.getBlockState(pos.above()).getCollisionShape(level, pos.above()).isEmpty();
     }
 
     private boolean room(int cells) {
@@ -263,6 +239,7 @@ public final class CompanionBrewing {
         if (opened != null) { w.closeChest(); opened = null; return; }
         if (ending != null) { packUp(level); return; }
         if (stand != null && level.hasChunkAt(stand) && standAt(level) == null) { broken(level); return; }
+        if (stale(level) > 0) { clearOut(level); return; }
         if (!fetch.isEmpty()) { fetch(level); return; }
         for (var entry : need(level).entrySet()) {
             if (carried(stack -> stack.is(entry.getKey())) >= entry.getValue()) continue;
@@ -275,19 +252,54 @@ public final class CompanionBrewing {
         }
         if (toFill() > 0) { fill(level); return; }
         if (!c.onGround() && !c.isInWater()) return;
-        if (c.distanceToSqr(stand.getCenter()) > 3.2 * 3.2 || !w.items.visibleFrom(level, c.getEyePosition(), stand)) {
+        if (atStand(level)) work(level, standAt(level));
+    }
+
+    /** True when he stands at the stand and looks at it; else a step towards it. */
+    private boolean atStand(ServerLevel level) {
+        CompanionEntity c = w.owner;
+        if (!near(level, 3.2)) {
             walk(level, stand, "Иду к зельеварке.", "Не смог подойти к зельеварке на " + stand.toShortString() + ".");
-            return;
+            return false;
         }
         c.getNavigation().stop();
         w.heading = null;
         c.getLookControl().setLookAt(stand.getX() + .5, stand.getY() + .5, stand.getZ() + .5);
-        work(level, standAt(level));
+        return true;
+    }
+
+    /** Within this reach of the stand and in sight of it: nothing goes into or out of it through a wall. */
+    private boolean near(ServerLevel level, double reach) {
+        return w.owner.distanceToSqr(stand.getCenter()) <= reach * reach && w.items.visibleFrom(level, w.owner.getEyePosition(), stand);
+    }
+
+    /** The potions of the order before come out first, one a hand move. */
+    private void clearOut(ServerLevel level) {
+        if (!atStand(level)) return;
+        CompanionEntity c = w.owner;
+        BrewingStandBlockEntity brewer = standAt(level);
+        for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0 && stale(brewer.getItem(slot))) {
+            ItemStack out = brewer.getItem(slot);
+            if (!c.freeCell.forDrops(List.of(out))) { keep("Сумка полна: зелья оставил в стойке. Освободи место и скажи «продолжай»."); return; }
+            takeOut(level, brewer, slot);
+            return;
+        }
+    }
+
+    private void takeOut(ServerLevel level, BrewingStandBlockEntity brewer, int slot) {
+        ItemStack shown = brewer.getItem(slot).copy();
+        w.owner.storeLoot(brewer.removeItemNoUpdate(slot));
+        brewer.setChanged();
+        mine &= ~(1 << slot);
+        w.owner.animateAction(3, stand, shown);
+        sound(level, stand, SoundEvents.BOTTLE_FILL);
     }
 
     /** Walking goes every tick, hand moves every few; a walk taken up anew after a wait has its own time to get there. */
     private void walk(ServerLevel level, BlockPos to, String status, String lostWay) {
         nextAt = 0;
+        // No route starts in mid-air: a step or a jump is waited out.
+        if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (!to.equals(w.heading)) { w.heading = to; w.resetApproach(); }
         w.owner.movementIntent(to);
         if (w.approach(level, to, 2.8)) w.owner.workStatus(status); else end(false, lostWay);
@@ -298,7 +310,7 @@ public final class CompanionBrewing {
         Item item = fetch.keySet().iterator().next();
         // The chest is chosen once, not on every step of the way to it.
         if (source == null || slot(CompanionContainers.chestAt(level, source), item) < 0)
-            source = chests(level).stream().filter(pos -> slot(CompanionContainers.chestAt(level, pos), item) >= 0)
+            source = CompanionBrewPlaces.chests(w, level).stream().filter(pos -> slot(CompanionContainers.chestAt(level, pos), item) >= 0)
                     .min(java.util.Comparator.comparingDouble(pos -> pos.distSqr(c.blockPosition()))).orElse(null);
         BlockPos at = source;
         if (at == null) { end(false, "Из сундука пропало: " + name(item) + "."); return; }
@@ -352,10 +364,12 @@ public final class CompanionBrewing {
 
     private void fill(ServerLevel level) {
         CompanionEntity c = w.owner;
-        BlockPos at = waterNear(level);
-        if (at == null) { end(false, "Воды рядом не нашёл."); return; }
+        String none = water.givenUp(level);
+        if (none != null) { end(false, none); return; }
         if (!c.onGround() && !c.isInWater()) return;
-        if (c.distanceToSqr(at.getCenter()) > 3.5 * 3.5) { walk(level, at, "Иду к воде набрать склянки.", "Не смог подойти к воде на " + at.toShortString() + "."); return; }
+        // Walking goes every tick.
+        if (!water.reached(level)) { nextAt = 0; return; }
+        BlockPos at = water.at;
         c.getNavigation().stop();
         w.heading = null;
         ItemStack bottle = w.items.takeCarried(Items.GLASS_BOTTLE, 1);
@@ -382,7 +396,7 @@ public final class CompanionBrewing {
         boolean water = holds(brewer, CompanionPotion::water), awkward = holds(brewer, CompanionPotion::awkward);
         ItemStack top = brewer.getItem(3);
         // His ingredient is gone, and the bottles it was for have not changed: somebody took it.
-        if (put != null && !top.is(put) && brewTime(brewer) == 0 && (put == Items.NETHER_WART ? water : water || awkward)) {
+        if (put != null && !top.is(put) && CompanionBrewPlaces.brewTime(brewer) == 0 && (put == Items.NETHER_WART ? water : water || awkward)) {
             put = null;
             end(false, "Ингредиент из стойки забрали — варить дальше нечего." + tally());
             return;
@@ -391,11 +405,21 @@ public final class CompanionBrewing {
             end(lost == 0, lost == 0 ? "Сварил " + potion.counted(done) + "." : "Зелья из стойки забрали." + tally());
             return;
         }
-        if ((water || awkward || toLoad() > 0) && fuel(brewer) < 2 && brewer.getItem(4).isEmpty() && brewTime(brewer) == 0
-                && carried(stack -> stack.is(Items.BLAZE_POWDER)) > (potion.ingredient == Items.BLAZE_POWDER && !top.is(Items.BLAZE_POWDER) ? 1 : 0)) {
+        // One charge is asked for when a brew is about to start, not sooner.
+        if ((water || awkward || toLoad() > 0) && CompanionBrewPlaces.charges(brewer) < 1 && CompanionBrewPlaces.brewTime(brewer) == 0 && carried(stack -> stack.is(Items.BLAZE_POWDER)) > 0) {
             insert(level, brewer, 4, w.items.takeCarried(Items.BLAZE_POWDER, 1));
             return;
         }
+        // The ingredient of the order before, not started: out of the way.
+        if (put != null && top.is(put) && put != Items.NETHER_WART && put != potion.ingredient && CompanionBrewPlaces.brewTime(brewer) == 0) {
+            if (!c.canStoreDrops(List.of(top.copyWithCount(1)))) { keep("Сумка полна: не могу убрать из стойки прежний ингредиент."); return; }
+            c.storeLoot(top.split(1));
+            brewer.setChanged();
+            put = null;
+            return;
+        }
+        // Somebody's thing on top: his bottles stay in the bag.
+        if (toLoad() > 0 && !top.isEmpty() && (put == null || !top.is(put))) { end(false, "В стойку положили другое — не трогаю." + tally()); return; }
         if (toLoad() > 0) {
             for (int slot = 0; slot < 3; slot++) if (brewer.getItem(slot).isEmpty()) {
                 // The water ones only while the wart is still to go in: an awkward one would otherwise wait for nothing.
@@ -410,7 +434,7 @@ public final class CompanionBrewing {
         }
         if (!top.isEmpty()) {
             if (top.getItem() != put && (put != null || !top.is(Items.NETHER_WART) && !top.is(potion.ingredient))) { end(false, "В стойку положили другое — не трогаю." + tally()); return; }
-            if (brewTime(brewer) > 0) { stuckSince = 0; c.workStatus("Варю " + potion.counted(remaining()) + "."); }
+            if (CompanionBrewPlaces.brewTime(brewer) > 0) { stuckSince = 0; c.workStatus("Варю " + potion.counted(remaining()) + "."); }
             else if (stuckSince == 0) stuckSince = level.getGameTime();
             else if (level.getGameTime() - stuckSince > STUCK) end(false, "Стойка не варит: проверь топливо и ингредиент.");
             return;
@@ -423,12 +447,7 @@ public final class CompanionBrewing {
             // Left in the stand, the order kept: «продолжай» comes back for them.
             if (!c.freeCell.forDrops(List.of(out))) { keep("Сумка полна: зелья оставил в стойке. Освободи место и скажи «продолжай»."); return; }
             if (potion.matches(out)) done++;
-            ItemStack shown = out.copy();
-            c.storeLoot(brewer.removeItemNoUpdate(slot));
-            brewer.setChanged();
-            mine &= ~(1 << slot);
-            c.animateAction(3, stand, shown);
-            sound(level, stand, SoundEvents.BOTTLE_FILL);
+            takeOut(level, brewer, slot);
             return;
         }
     }
@@ -462,21 +481,28 @@ public final class CompanionBrewing {
         CompanionEntity c = w.owner;
         boolean standing = stand != null && level.hasChunkAt(stand) && standAt(level) != null;
         String left = "";
-        if (standing) takeBack(level);
-        if (standing && ownStand) {
-            if (w.items.carriedItems().stream().noneMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES)))
-                left = " Зельеварку оставил: без кирки она рассыплется.";
+        BrewingStandBlockEntity brewer = standing ? standAt(level) : null;
+        boolean his = brewer != null && (mine != 0 || put != null && brewer.getItem(3).is(put));
+        if (brewer != null && (his || ownStand)) {
+            if (!near(level, 3.2)) {
+                if (!c.onGround() && !c.isInWater()) return;
+                if (!stand.equals(w.heading)) { w.heading = stand; w.resetApproach(); }
+                if (w.approach(level, stand, 2.8)) { nextAt = 0; return; }
+            }
+            if (!near(level, 4.5)) left = his ? " До стойки на " + stand.toShortString() + " не дотянуться: мои вещи остались в ней."
+                    : " Свою зельеварку оставил на " + stand.toShortString() + ".";
             else {
-                if (c.distanceToSqr(stand.getCenter()) > 3.2 * 3.2) {
-                    if (!stand.equals(w.heading)) { w.heading = stand; w.resetApproach(); }
-                    if (w.approach(level, stand, 2.8)) { nextAt = 0; return; }
-                    left = " Свою зельеварку оставил на " + stand.toShortString() + ".";
-                } else {
-                    CompanionHandOver.Taking taking = w.handOver.takeUp(level, stand, "Забираю свою зельеварку.");
-                    switch (taking) {
-                        case WORKING -> { nextAt = 0; return; }
-                        case FULL -> left = " Зельеварку оставил: в сумке нет места.";
-                        case DONE -> { ownStand = false; nextAt = 0; return; }
+                takeBack(level);
+                if (ownStand) {
+                    if (w.items.carriedItems().stream().noneMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES)))
+                        left = " Зельеварку оставил: без кирки она рассыплется.";
+                    else {
+                        CompanionHandOver.Taking taking = w.handOver.takeUp(level, stand, "Забираю свою зельеварку.");
+                        switch (taking) {
+                            case WORKING -> { nextAt = 0; return; }
+                            case FULL -> left = " Зельеварку оставил: в сумке нет места.";
+                            case DONE -> { ownStand = false; nextAt = 0; return; }
+                        }
                     }
                 }
             }
@@ -517,34 +543,48 @@ public final class CompanionBrewing {
     }
 
     private void clear() {
-        potion = null; wanted = done = lost = 0; reloaded = false; ending = null; fetch.clear(); forgetStand();
+        potion = null; wanted = done = lost = 0; reloaded = refused = false; water.at = null; ending = null; fetch.clear(); forgetStand();
     }
 
     // ponytail: «отмена» keeps the order as «стоп» does, so «продолжай» may take it up again; no second kind of stop for one mechanic.
     /** The work ends some other way («стоп», another order): what is his comes out of a stand at hand, the order stays. */
     void cancel() {
         if (w.job != CompanionWork.Job.BREW) return;
-        if (potion != null && stand != null && w.owner.level() instanceof ServerLevel level && level.hasChunkAt(stand)
-                && w.owner.distanceToSqr(stand.getCenter()) <= 4.5 * 4.5 && standAt(level) != null) takeBack(level);
+        if (potion != null && w.owner.level() instanceof ServerLevel level) {
+            at = level.getGameTime();
+            if (stand != null && level.hasChunkAt(stand) && standAt(level) != null && near(level, 4.5)) takeBack(level);
+        }
         fetch.clear(); ending = null; opened = source = null;
     }
 
-    /** «Продолжай»: the order broken off goes on; null when there is none. */
+    /** When the brew «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when it gives way to anything else. */
+    long brokenAt() {
+        return potion == null || w.job == CompanionWork.Job.BREW || refused || w.owner.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at;
+    }
+
+    /**
+     * «Продолжай»: the order broken off goes on; null when there is none. One that cannot go on says why once and is dropped, unless
+     * his bottles are still in a stand.
+     */
     CompanionActionResult resume() {
         if (potion == null || w.job == CompanionWork.Job.BREW) return null;
+        if (w.owner.level().getGameTime() - at > KEPT) { clear(); return null; }
         resuming = true;
+        turnedDown = false;
         CompanionActionResult result = w.owner.startWork(ACTION, potion.id, wanted);
         resuming = false;
+        if (!result.success() && turnedDown) {
+            if (mine == 0) clear(); else refused = true;
+        }
         return result;
     }
 
-    /** Every tick, one flag: an order a save was made in the middle of is taken up once he can work. */
-    void afterLoad() {
+    /** Every tick, one flag: true once, when an order a save was made in the middle of is to be taken up. */
+    boolean dueAfterLoad() {
         CompanionEntity c = w.owner;
-        if (!reloaded || c.hasActiveWorkOrder() || !c.canWorkNow() || c.getOwnerPlayer() == null) return;
+        if (!reloaded || c.hasActiveWorkOrder() || !c.canWorkNow() || c.getOwnerPlayer() == null) return false;
         reloaded = false;
-        CompanionActionResult result = resume();
-        if (result != null) c.autonomySay(result.success() ? "Продолжаю варить зелья." : result.message(), false);
+        return true;
     }
 
     void save(CompoundTag tag) {
@@ -556,7 +596,10 @@ public final class CompanionBrewing {
         if (stand != null) saved.putLong("Stand", stand.asLong());
         saved.putBoolean("Own", ownStand);
         if (put != null) saved.putString("Put", BuiltInRegistries.ITEM.getKey(put).toString());
-        saved.putBoolean("Active", w.job == CompanionWork.Job.BREW || reloaded);
+        boolean active = w.job == CompanionWork.Job.BREW || reloaded;
+        saved.putBoolean("Active", active);
+        saved.putLong("At", active ? w.owner.level().getGameTime() : at);
+        if (water.at != null) saved.putLong("Water", water.at.asLong());
         tag.put(SAVED, saved);
     }
 
@@ -571,5 +614,8 @@ public final class CompanionBrewing {
         ownStand = saved.getBoolean("Own");
         put = saved.contains("Put") ? BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(saved.getString("Put"))) : null;
         reloaded = saved.getBoolean("Active");
+        at = saved.getLong("At");
+        refused = false;
+        water.at = saved.contains("Water") ? BlockPos.of(saved.getLong("Water")) : null;
     }
 }

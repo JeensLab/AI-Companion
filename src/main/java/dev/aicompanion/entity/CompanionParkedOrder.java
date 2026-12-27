@@ -155,7 +155,10 @@ final class CompanionParkedOrder {
     private String dimension() { return owner.level().dimension().location().toString(); }
 
     void tick() {
-        owner.work.brewing.afterLoad();
+        if (owner.work.brewing.dueAfterLoad()) {
+            CompanionActionResult brew = resumeBrew();
+            if (brew != null && !brew.success()) owner.autonomySay(brew.message(), false);
+        }
         if (resumedTask != 0 && !owner.work.isActive()) tellEnd();
         // The rest of a dig belongs to the world it was made in: a summon, a portal or a save loaded elsewhere drops it, silently.
         if (parked != null && (!enabled || !parked.dimension().equals(dimension()))) parked = null;
@@ -197,11 +200,14 @@ final class CompanionParkedOrder {
         return result;
     }
 
-    /** «Продолжай»: the rest put aside, or else the walk he led that was broken off. */
+    /** «Продолжай»: the rest put aside, or else the later broken off of the walk he led and the brew. */
     CompanionActionResult resumeOrWalk() {
         CompanionActionResult rest = resume();
-        if (rest == null) rest = resumeBrew();
-        return rest != null ? rest : owner.work.course.memory.resume();
+        if (rest != null) return rest;
+        boolean brewLast = owner.work.brewing.brokenAt() > owner.work.course.memory.brokenAt();
+        if (brewLast) rest = resumeBrew();
+        if (rest == null) rest = owner.work.course.memory.resume();
+        return rest != null || brewLast ? rest : resumeBrew();
     }
 
     /** A brew broken off by «стоп» or an urgent order: its end is said as of a resumed dig. */

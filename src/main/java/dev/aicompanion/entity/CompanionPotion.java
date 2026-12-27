@@ -40,7 +40,7 @@ public enum CompanionPotion {
     public String gift() { return GIFT + id; }
 
     public static CompanionPotion byId(String id) {
-        for (CompanionPotion potion : values()) if (potion.id.equals(id) || ("minecraft:" + potion.id).equals(id)) return potion;
+        for (CompanionPotion potion : values()) if (potion.id.equals(id) || ("minecraft:" + potion.id).equals(id) || (GIFT + potion.id).equals(id)) return potion;
         return null;
     }
 

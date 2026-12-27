@@ -24,6 +24,7 @@ import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.BrewingStandBlockEntity;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -137,7 +138,9 @@ public final class CompanionBrewingTests {
         CompanionEntity[] c = {supplied(h)};
         order(h, c[0], "healing", 3);
         boolean[] reloaded = {false};
+        java.util.List<String> said = new java.util.ArrayList<>();
         h.onEachTick(() -> {
+            said.add(c[0].autonomyLine());
             var stand = standBlock(h);
             if (reloaded[0]) { hurry(h, stand); return; }
             if (stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
@@ -153,10 +156,11 @@ public final class CompanionBrewingTests {
             done(h, c[0]);
             h.assertTrue(potions(c[0], Potions.HEALING) == 3 && count(c[0], Items.POTION) == 3, c[0].getStoredItemsSummary() + c[0].getLastTaskResult());
             h.assertTrue(standBlock(h).isEmpty(), "Left in the stand");
+            h.assertTrue(said.stream().anyMatch(line -> line.contains("Сварил 3 зелья лечения")), "The end is not spoken: " + c[0].autonomyLine());
         });
     }
 
-    /** A hopper takes the bottles: said, not replaced. The stand broken: said, and what fell is picked up. */
+    /** The stand broken in mid-brew: said, and what fell is picked up. */
     @GameTest(template = "tall_tree", timeoutTicks = 800)
     public static void brokenStandIsSaidAndTheDropsPickedUp(GameTestHelper h) {
         CompanionEntity c = supplied(h);
@@ -178,6 +182,7 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** Bottles taken out as a player or a hopper would take them: said, not replaced. */
     @GameTest(template = "tall_tree", timeoutTicks = 800)
     public static void takenBottlesAreSaidNotReplaced(GameTestHelper h) {
         CompanionEntity c = supplied(h);
@@ -196,6 +201,201 @@ public final class CompanionBrewingTests {
             h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("Сварил 0 из 2"), c.getLastTaskResult());
             h.assertTrue(count(c, Items.POTION) == 1 && standBlock(h).isEmpty(), "Refilled or left: " + c.getStoredItemsSummary());
         });
+    }
+
+    /** The fire of the stand counts for the brews still to start, the one under way not among them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void twoChargesInTheStandAreEnough(GameTestHelper h) { onTheStandsFire(h, "healing", Potions.HEALING, 2, 0); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void threeChargesInTheStandAreEnough(GameTestHelper h) { onTheStandsFire(h, "healing", Potions.HEALING, 3, 0); }
+
+    /** Strength: the one spare powder is its ingredient, the fire is the stand's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void strengthNeedsOnePowderOnAStandWithFire(GameTestHelper h) { onTheStandsFire(h, "strength", Potions.STRENGTH, 2, 1); }
+
+    private static void onTheStandsFire(GameTestHelper h, String kind, Holder<Potion> potion, int fuel, int powder) {
+        CompanionEntity c = supplied(h);
+        if (kind.equals("strength")) c.setItem(4, ItemStack.EMPTY);
+        c.setItem(5, new ItemStack(Items.BLAZE_POWDER, powder));
+        fire(h, standBlock(h), fuel);
+        order(h, c, kind, 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, potion) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** The water found at the order is gone back to after a chest far from it; a walled one is passed by. */
+    @GameTest(template = "empty", timeoutTicks = 1600)
+    public static void waterIsGoneBackToAndAWalledOnePassedBy(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.teleportTo(h.absolutePos(new BlockPos(16, 1, 16)).getX() + .5, c.getY(), c.getZ());
+        BlockPos walled = new BlockPos(16, 0, 21), open = new BlockPos(29, 0, 16), far = new BlockPos(2, 1, 16);
+        h.setBlock(walled, Blocks.WATER);
+        for (BlockPos wall : BlockPos.betweenClosed(walled.offset(-1, 1, -1), walled.offset(1, 3, 1)))
+            if (wall.getX() != walled.getX() || wall.getZ() != walled.getZ()) h.setBlock(wall.immutable(), Blocks.BEDROCK);
+        h.setBlock(open, Blocks.WATER);
+        h.setBlock(STAND, Blocks.BREWING_STAND);
+        h.setBlock(far, Blocks.CHEST);
+        ((ChestBlockEntity) h.getBlockEntity(far)).setItem(0, new ItemStack(Items.NETHER_WART));
+        var player = owner(h, c);
+        Vec3 by = Vec3.atBottomCenterOf(h.absolutePos(far.east(2)));
+        player.teleportTo(by.x, by.y, by.z);
+        h.assertTrue(CompanionEvents.executeAction(player, "set_home", "", 1).success(), "Home not taken");
+        player.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setItem(0, new ItemStack(Items.GLASS_BOTTLE, 3)); c.setItem(1, new ItemStack(Items.GLISTERING_MELON_SLICE));
+        c.setItem(2, new ItemStack(Items.BLAZE_POWDER));
+        order(h, c, "healing", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** His own stand left far behind does not draw the next order to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void ownStandLeftFarDoesNotCaptureTheNextOrder(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        BlockPos gone = h.absolutePos(STAND).offset(30000, 0, 0);
+        kept(h, c, tag -> { tag.putLong("Stand", gone.asLong()); tag.putBoolean("Own", true); });
+        c.setItem(4, new ItemStack(Items.BLAZE_POWDER));
+        order(h, c, "strength", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.STRENGTH) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** «Продолжай» in another world keeps what is done; bottles left there are said to be there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void goOnInAnotherWorldDoesNotStartOver(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        kept(h, c, tag -> { tag.putString("Dimension", "minecraft:the_nether"); tag.putInt("Mine", 7); tag.putLong("Stand", 0); });
+        var away = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+        h.assertTrue(!away.success() && away.message().contains("другом мире"), away.message());
+        kept(h, c, tag -> { tag.putString("Dimension", "minecraft:the_nether"); tag.putInt("Done", 2); tag.putInt("Mine", 0); });
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1).success(), "Not resumed");
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.HEALING) == 1 && c.getLastTaskResult().contains("Сварил 3"), c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** «Продолжай» is about what was stopped last; a brew that cannot go on says why once, an old one is dropped. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void goOnTakesTheLastStopped(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        var player = owner(h, c);
+        kept(h, c, tag -> tag.putLong("At", h.getLevel().getGameTime() - 20L * 60 * 31));
+        var old = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+        h.assertTrue(!c.autonomyLine().contains("варить") && record(c.saveWithoutId(new CompoundTag())) == null, "An old brew: " + old.message());
+        kept(h, c, tag -> { });
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "north", 8).success(), "No walk");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            int serial = c.autonomyLineSerial();
+            h.assertTrue(CompanionEvents.executeAction(player, "goal_resume", "", 1).success(), "Walk not resumed");
+            h.assertTrue(c.autonomyLineSerial() == serial || !c.autonomyLine().contains("варить"), "The older brew was taken: " + c.autonomyLine());
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            h.runAfterDelay(5, () -> {
+                kept(h, c, tag -> tag.putLong("At", h.getLevel().getGameTime()));
+                c.setItem(3, ItemStack.EMPTY);
+                var why = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                h.assertTrue(!why.success() && why.message().contains("нужны"), why.message());
+                var next = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                h.assertTrue(!next.message().contains("нужны"), "Said again: " + next.message());
+                h.succeed();
+            });
+        });
+    }
+
+    /** A stand he cannot reach keeps what is in it: nothing jumps into the bag through a wall. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void nothingComesThroughAWall(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] walled = {false};
+        h.onEachTick(() -> {
+            if (walled[0] || standBlock(h).saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
+            for (BlockPos wall : BlockPos.betweenClosed(STAND.offset(-1, 0, -1), STAND.offset(1, 2, 1)))
+                if (!wall.equals(STAND)) h.setBlock(wall.immutable(), Blocks.BEDROCK);
+            Vec3 away = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(12, 1, 16)));
+            c.teleportTo(away.x, away.y, away.z);
+            walled[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(walled[0], "Not walled yet");
+            done(h, c);
+            var told = c.workResult(id);
+            h.assertTrue(told != null && told.message().contains("остались"), String.valueOf(told));
+            h.assertTrue(!standBlock(h).getItem(0).isEmpty() && count(c, Items.POTION) == 0, "Through the wall: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** Potions of another kind left in the stand are no bottles of the new order: missing is said at the start, then they come out first. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void oldPotionsInTheStandAreNotCountedForTheNewOrder(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        kept(h, c, tag -> { tag.putLong("Stand", h.absolutePos(STAND).asLong()); tag.putInt("Mine", 7); });
+        for (int slot = 0; slot < 3; slot++) standBlock(h).setItem(slot, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        for (int slot = 0; slot < 3; slot++) c.setItem(slot, ItemStack.EMPTY);
+        var refused = CompanionEvents.executeAction(owner(h, c), "brew_potions", "strength", 3);
+        h.assertTrue(!refused.success() && refused.message().contains("нужны"), "Accepted with nothing to put in: " + refused.message());
+        ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
+        for (int slot = 0; slot < 3; slot++) c.setItem(slot, water.copy());
+        c.setItem(4, new ItemStack(Items.BLAZE_POWDER, 2));
+        order(h, c, "strength", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.STRENGTH) == 3 && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** Another's ingredient put on top before the bottles are in: they stay in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void anothersIngredientKeepsHisBottlesOut(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        standBlock(h).setItem(3, new ItemStack(Items.REDSTONE));
+        h.succeedWhen(() -> {
+            done(h, c);
+            var told = c.workResult(id);
+            h.assertTrue(told != null && told.message().contains("другое"), String.valueOf(told));
+            h.assertTrue(count(c, Items.POTION) == 3 && standBlock(h).getItem(0).isEmpty(), "Bottles went in: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** A brew ordered and stopped at once, its saved record then changed as the scene needs. */
+    private static void kept(GameTestHelper h, CompanionEntity c, java.util.function.Consumer<CompoundTag> change) {
+        CompoundTag saved = c.saveWithoutId(new CompoundTag());
+        if (record(saved) == null) {
+            order(h, c, "healing", 3);
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            saved = c.saveWithoutId(new CompoundTag());
+        }
+        change.accept(record(saved));
+        c.load(saved);
+    }
+
+    private static CompoundTag record(CompoundTag tag) {
+        if (tag.contains("Brewing")) return tag.getCompound("Brewing");
+        for (String key : tag.getAllKeys()) if (tag.get(key) instanceof CompoundTag child && record(child) != null) return record(child);
+        return null;
+    }
+
+    private static void fire(GameTestHelper h, BrewingStandBlockEntity stand, int fuel) {
+        var registries = h.getLevel().registryAccess();
+        CompoundTag tag = stand.saveWithoutMetadata(registries);
+        tag.putByte("Fuel", (byte) fuel);
+        stand.loadWithComponents(tag, registries);
     }
 
     @GameTest(template = "empty")
@@ -217,6 +417,8 @@ public final class CompanionBrewingTests {
         }
         var plan = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"strength\",\"count\":2},{\"action\":\"give_items\",\"item\":\"potion:strength\",\"count\":2}]"));
         h.assertTrue(plan.size() == 2 && plan.getFirst().count() == 2, "Plan lost: " + plan);
+        var alias = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"potion:healing\",\"count\":1}]"));
+        h.assertTrue(CompanionEvents.executeAction(player(h), "brew_potions", alias.getFirst().item(), 1).message().contains("нужны"), "Alias: " + alias);
         for (String bad : new String[]{"[{\"action\":\"brew_potions\",\"item\":\"\"}]", "[{\"action\":\"brew_potions\",\"item\":\"healing\",\"count\":65}]",
                 "[{\"action\":\"brew_potions\",\"item\":\"a b\"}]"}) {
             boolean rejected = false;
@@ -248,6 +450,8 @@ public final class CompanionBrewingTests {
         companion.setSearchRadius(16);
         return companion;
     }
+
+    private static ServerPlayer player(GameTestHelper h) { return owner(h, setup(h)); }
 
     private static void order(GameTestHelper h, CompanionEntity c, String potion, int count) {
         var result = CompanionEvents.executeAction(owner(h, c), "brew_potions", potion, count);

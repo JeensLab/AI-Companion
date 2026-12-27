@@ -290,7 +290,7 @@ public final class CompanionPlanCodec {
                 if ("compost_items".equals(type) && !item.isEmpty() && !dev.aicompanion.entity.CompanionComposting.GROUPS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
                 // A potion by its effect's word; one he cannot brew is answered by the server.
-                if ("brew_potions".equals(type) && !item.matches("(?:minecraft:)?[a-z_]{1,40}")) throw invalid();
+                if ("brew_potions".equals(type) && !item.matches("(?:minecraft:|potion:)?[a-z_]{1,40}")) throw invalid();
                 // fish: any fish, or one of the four the game's fishing gives.
                 if ("fish".equals(type) && item.isEmpty()) item = dev.aicompanion.entity.CompanionFishing.ANY;
                 if ("fish".equals(type) && !dev.aicompanion.entity.CompanionFishing.NAMES.contains(item)) throw invalid();

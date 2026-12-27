@@ -40,6 +40,11 @@ final class CompanionCourseMemory {
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
+    /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
+    long brokenAt() {
+        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at;
+    }
+
     void begun() { item = null; w.course.water.drop(); }
 
     /** The walk just over was closed by wide water: «плывём» may answer it. */
