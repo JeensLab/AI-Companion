@@ -33,7 +33,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 public final class CompanionMineCaveSkirtTests {
     private static final int HALL_Z = 16, HALL_FEET = 14, HALL_LENGTH = 5, HEADROOM = 4, BELOW_THE_HALL = 9, POCKET_Y = 15;
 
-    /** A hall east of the line of the stairs, rock to the west: he plugs it once and turns off into the rock. */
+    /** A hall east of the line of the stairs, rock to the west: he goes one step in, sees it lies to the east and turns off into the rock. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void turnsOffFromThePlugOfABigCave(GameTestHelper h) {
         mountain(h, false);
@@ -109,21 +109,21 @@ public final class CompanionMineCaveSkirtTests {
         });
     }
 
-    /** The hall to one side: one sealing, and the turn saves time (main: about 6 sealings and 1330 ticks). */
+    /** The hall to one side: two sealings instead of six, and the turn saves time (main: 6 sealings, 1247 ticks). */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aHallToOneSideIsSealedOnce(GameTestHelper h) {
-        measured(h, "side", CENTER, CENTER + 4, 2, 1200);
+        measured(h, "side", CENTER, CENTER + 4, 2, 1150);
     }
 
     /** A hall across the way, plugs on both sides of the step: straight through it as before, not along its face. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughANarrowHallAcrossTheWay(GameTestHelper h) {
-        measured(h, "across7", CENTER - 3, CENTER + 3, 6, 1640);
+        measured(h, "across7", CENTER - 3, CENTER + 3, 6, 1545);
     }
 
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughAWideHallAcrossTheWay(GameTestHelper h) {
-        measured(h, "across23", CENTER - 11, CENTER + 11, 6, 1640);
+        measured(h, "across23", CENTER - 11, CENTER + 11, 6, 1545);
     }
 
     /** Sealings and ticks down to three blocks over the diamonds, written to the log and held to their limits. */
@@ -156,9 +156,9 @@ public final class CompanionMineCaveSkirtTests {
     public static void aFailedTurnFromTheCaveDoesNotCostTheStairs(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);
-        h.setBlock(new BlockPos(CENTER + 1, HALL_FEET + 1, HALL_Z + 1), Blocks.BEDROCK);
-        for (int x = CENTER - 5; x <= CENTER - 2; x++) for (int y = HALL_FEET + 1; y <= HALL_FEET + 3; y++) for (int z = HALL_Z + 1; z <= HALL_Z + 3; z++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-        h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(CENTER - 4, HALL_FEET + 1, HALL_Z + 2));
+        h.setBlock(new BlockPos(CENTER + 1, HALL_FEET, HALL_Z), Blocks.BEDROCK);
+        for (int x = CENTER - 5; x <= CENTER - 2; x++) for (int y = HALL_FEET; y <= HALL_FEET + 2; y++) for (int z = HALL_Z - 1; z <= HALL_Z + 1; z++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(CENTER - 4, HALL_FEET, HALL_Z));
         CompanionEntity c = rig(h);
         start(h, c, 1);
         h.onEachTick(() -> {

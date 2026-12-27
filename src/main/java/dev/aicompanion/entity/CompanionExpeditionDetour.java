@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * The next advance of the staircase when the straight step is not the best one: after a refusal of that step in an earlier
  * attempt he turns at once, and where the step only lacks its floor he turns only if the turn needs nothing placed. So he does
- * where the step goes through the plug of a big cave, to a side that keeps clear of such plugs; with no such side he goes on.
+ * where the step goes through the plug of a big cave that lies to one side of him, away from it; else he goes on.
  */
 final class CompanionExpeditionDetour {
     private CompanionExpeditionDetour() { }
@@ -33,17 +33,23 @@ final class CompanionExpeditionDetour {
     }
 
     /**
-     * The side that needs nothing placed and whose landing, first step and cells beside the step ahead keep clear of big caves' plugs, the
-     * farther from them of two; null with none. Plugs on both sides of the step are a cave across the way: a turn would only run along it.
+     * The side away from a big cave that lies to one side only: its plugs stand beside him on the other side, none beside, on or past
+     * this side's landing, and the landing is unbroken rock needing nothing placed (air there is the same cave, a plug not laid yet).
+     * Null with none: at the face of a cave, or with it across the way, a turn would merely run along it.
      */
     private static Direction awayFromCave(CompanionWork w, CompanionExpeditionCave cave, ServerLevel level, BlockPos stand, Direction dir) {
-        Direction best = null;
         for (Direction side : List.of(CompanionShaftPlan.left(dir), CompanionShaftPlan.right(dir))) {
             BlockPos landing = CompanionShaftPlan.landing(stand, side);
-            if (CompanionShaftPlan.turnCost(level, stand, side, w.mine.seals(), w.mine.avoid()) != 0 || cave.crossesWide(CompanionShaftPlan.column(landing))
-                    || cave.crossesWide(CompanionShaftPlan.advanceCells(landing, side)) || cave.crossesWide(CompanionShaftPlan.advanceCells(landing, dir))) continue;
-            if (best == null || cave.fromWide(landing) > cave.fromWide(CompanionShaftPlan.landing(stand, best))) best = side;
+            if (flanked(cave, stand.relative(side.getOpposite()), dir) && !flanked(cave, landing, dir) && !cave.crossesWide(CompanionShaftPlan.advanceCells(landing, side))
+                    && !cave.crossesSeal(CompanionShaftPlan.column(landing))
+                    && CompanionShaftPlan.column(landing).stream().noneMatch(cell -> CompanionShaftPlan.open(level, cell))
+                    && CompanionShaftPlan.turnCost(level, stand, side, w.mine.seals(), w.mine.avoid()) == 0) return side;
         }
-        return best;
+        return null;
+    }
+
+    /** A plug of a big cave stands in the column at {@code cell} or in the step from it along {@code dir}. */
+    private static boolean flanked(CompanionExpeditionCave cave, BlockPos cell, Direction dir) {
+        return cave.crossesWide(CompanionShaftPlan.column(cell)) || cave.crossesWide(CompanionShaftPlan.advanceCells(cell, dir));
     }
 }

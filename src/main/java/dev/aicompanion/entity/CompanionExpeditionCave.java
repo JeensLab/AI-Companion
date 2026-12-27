@@ -152,13 +152,6 @@ final class CompanionExpeditionCave {
         return false;
     }
 
-    /** How far the cell is from the middle of the plugs of big caves, squared. */
-    double fromWide(BlockPos cell) {
-        double x = 0, y = 0, z = 0;
-        for (BlockPos plug : wide) { x += plug.getX(); y += plug.getY(); z += plug.getZ(); }
-        return cell.distToLowCornerSqr(x / wide.size(), y / wide.size(), z / wide.size());
-    }
-
     private void keepPlug(BlockPos cell) {
         w.mine.sealed(cell);
         sealed.add(cell);
