@@ -101,11 +101,17 @@ final class CompanionReplant {
         // Switched off on the way to a stump: that stump stays bare too.
         if (!c.replantSaplings()) { plots.clear(); planting.clear(); path = null; return false; }
         while (!plots.isEmpty()) {
+            // Logs still on or right over it (a tree left half felled): kept until the tree is down, not given up for want of room.
+            if (planting.isEmpty() && standing(level, plots.peekFirst())) { left.add(plots.removeFirst()); continue; }
             if (planting.isEmpty() && !choose(level, plots.peekFirst())) { plots.removeFirst(); continue; }
             plant(level);
             return true;
         }
         return false;
+    }
+
+    private static boolean standing(ServerLevel level, Plot plot) {
+        return plot.cells().stream().flatMap(cell -> java.util.stream.Stream.of(cell, cell.above())).anyMatch(log -> SAPLINGS.get(level.getBlockState(log).getBlock()) == plot.sapling());
     }
 
     /** What the felled tree gets now: the whole square from four saplings, else one (never one for a dark oak), else nothing. */

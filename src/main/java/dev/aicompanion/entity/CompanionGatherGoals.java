@@ -375,12 +375,20 @@ final class CompanionGatherGoals {
         private void leaveToFoes() {
             boolean fromHere = c.combat.danger.backedOffAt() == stoppedAt;
             lookedForBackOff = c.tickCount;
+            boolean wasDrivenOff = drivenOff;
             c.replant.leave(stump -> fromHere || c.combat.danger.guards(stump));
             if (fromHere || currentTreeLogs.stream().anyMatch(c.combat.danger::guards)) for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
             if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && c.level().getBlockState(log).is(logBlocks()) && unreachableLogs.add(log)) heldByFoes.add(log);
             if (!heldByFoes.isEmpty() || c.loot.leftToFoes(logItems())) drivenOff = true;
             heldUntil = c.tickCount + HELD_TICKS;
+            drivenOff &= forgetUnfellable() || wasDrivenOff || c.loot.leftToFoes(logItems());
             if (target != null && unreachableLogs.contains(target)) target = null;
+        }
+
+        /** Held by the foes is only what he would fell: not a cell with no log left, the player's building or beyond the leash. Whether anything is. */
+        private boolean forgetUnfellable() {
+            heldByFoes.removeIf(log -> (!c.level().getBlockState(log).is(logBlocks()) || builtLogs.contains(log) || !c.leashAllows(log)) && unreachableLogs.remove(log));
+            return !heldByFoes.isEmpty();
         }
 
         /** The half minute is over, or those foes are no match for him any more: the trees and stumps he left to them are his again. */
@@ -457,8 +465,9 @@ final class CompanionGatherGoals {
                 if (c.replant.pending()) return null;
                 // Do not start another tree and its climbing prerequisites while the last
                 // already harvested log is still waiting for its ground pickup delay.
-                if (c.logsRemaining > 0 && c.loot.incomingLogs() >= c.logsRemaining) return null;
-                if (logs() >= inventoryTarget) return null;
+                if (c.logsRemaining > 0 && c.loot.incomingLogs() >= c.logsRemaining && c.loot.hasPending()) return null;
+                // The order is filled: the stumps left to foes that are gone or no match for him still get their saplings.
+                if (logs() >= inventoryTarget) { if (c.combat.danger.overcome()) c.replant.recall(); return null; }
                 // Review 22.10, К2: a log cabin is not a tree. A few groups a tick, nearest first.
                 for (int tries = 0; tries < 8 && currentTreeLogs.isEmpty(); tries++) {
                     BlockPos seed = findNearestLog();
