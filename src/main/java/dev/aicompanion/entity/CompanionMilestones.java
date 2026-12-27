@@ -183,17 +183,23 @@ public final class CompanionMilestones {
                 case STOCK -> least.accept(item, count);
                 case EXPEDITION -> { least.accept(item, count); least.accept(Items.TORCH, TORCHES_MIN); least.accept(Items.STICK, STICKS_MIN); }
                 case BOW -> {
+                    least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
                     least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
                 }
-                case PORTAL -> least.accept(Items.OBSIDIAN, 10);
+                case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
                     for (Item part : List.of(Items.ENDER_EYE, Items.ENDER_PEARL, Items.BLAZE_POWDER)) least.accept(part, count);
                     least.accept(Items.BLAZE_ROD, count / 2);
+                    // Every eye he has: the throws on the way to the stronghold break some.
+                    least.accept(Items.ENDER_EYE, Integer.MAX_VALUE);
                 }
                 case MATERIALS, FOOD, TRIP, PREY, DRAGON -> { }
             }
         }
+
+        /** The plugs of a mine kept beside {@link #counts}: any stone of theirs does, short of them the expedition digs for more. */
+        int plugs() { return kind == Kind.EXPEDITION ? SEALS_MIN : 0; }
 
         /** Whether a batch of his own that cooks {@code output} is what this milestone waits for: it is not made again meanwhile. */
         public boolean dependsOn(Item output, CompanionFacts facts, boolean fallback) {
