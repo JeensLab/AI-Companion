@@ -39,6 +39,8 @@ public final class CompanionAgendaFoeTests {
 
     @AfterBatch(batch = "agenda_foe_dead") public static void afterDead(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_far") public static void afterFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_foe_shun") public static void after_shun(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_foe_shun_open") public static void after_shun_open(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_rule") public static void afterRule(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_many") public static void afterMany(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
@@ -89,6 +91,37 @@ public final class CompanionAgendaFoeTests {
         });
     }
 
+    /** A shut-off mob beside the things neither keeps him from them nor makes the mine shun its end, as one that reaches them does. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_shun", timeoutTicks = 600)
+    public static void aMobShutInRockDoesNotMakeTheMineShunItsEnd(GameTestHelper h) { mineAfterADeath(h, true); }
+
+    @GameTest(template = "tall_tree", batch = "agenda_foe_shun_open", timeoutTicks = 600)
+    public static void aMobAtTheThingsMakesTheMineShunItsEnd(GameTestHelper h) { mineAfterADeath(h, false); }
+
+    /** The mine's entrance is far above the death place, so the place counts as deep in it. */
+    private static void mineAfterADeath(GameTestHelper h, boolean sealed) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        var c = CompanionAgendaDeathTests.body(h, player);
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = h.absolutePos(new BlockPos(16, 1, 8));
+        ItemEntity item = new ItemEntity(h.getLevel(), place.getX() + .5, place.getY(), place.getZ() + .5, new ItemStack(Items.IRON_INGOT, 3));
+        item.getPersistentData().putUUID("aicompanion:belongings", player.getUUID());
+        h.getLevel().addFreshEntity(item);
+        if (sealed) roomOfRock(h, 26, 8);
+        mob(h, EntityType.ZOMBIE, sealed ? 26 : 25, 1, 8);
+        BlockPos entrance = place.above(24);
+        c.mineSite().start(entrance, Direction.NORTH);
+        BlockPos stand = entrance.north().below();
+        c.mineSite().reached(stand);
+        CompanionAgendaDeathTests.start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.mineSite().shunned(stand) != sealed, sealed ? "The mine's end was shunned for a mob shut in rock" : "The mine's end was not shunned");
+        });
+    }
+
     // The rule itself from here on: no player, so nobody draws a mob out of its place.
 
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
@@ -100,6 +133,34 @@ public final class CompanionAgendaFoeTests {
 
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
     public static void aCreeperWithAWayRoundTheWallIsAThreatToTheThings(GameTestHelper h) { behindAWall(h, EntityType.CREEPER); }
+
+    /** The way round is longer than the finder follows: that is not «no way». */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aZombieWithAWayRoundTooLongToFollowIsAThreat(GameTestHelper h) {
+        floor(h);
+        wall(h, 29);
+        hidden(h, mob(h, EntityType.ZOMBIE, 11, 1, 3), true);
+    }
+
+    /** A pen with no roof and no way out but over its wall: a zombie is shut in, a spider climbs. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aSpiderThatCanClimbToTheThingsIsAThreat(GameTestHelper h) {
+        floor(h);
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) if (Math.abs(dx) == 2 || Math.abs(dz) == 2)
+            for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(11 + dx, y, 3 + dz), Blocks.STONE);
+        var zombie = mob(h, EntityType.ZOMBIE, 12, 1, 3);
+        h.runAfterDelay(9, () -> h.assertFalse(CompanionAgendaBelongings.threaten(h.getLevel(), List.of(zombie), place(h)), "A zombie walled off was counted"));
+        hidden(h, mob(h, EntityType.SPIDER, 10, 1, 3), true);
+    }
+
+    /** A drowned in a sealed pocket of water is as shut in as a zombie in a dry room. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aDrownedInASealedPocketOfWaterIsNoThreat(GameTestHelper h) {
+        floor(h);
+        roomOfRock(h, 11, 3);
+        for (int x = 10; x <= 12; x++) for (int z = 2; z <= 4; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
+        hidden(h, mob(h, EntityType.DROWNED, 11, 1, 3), false);
+    }
 
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
     public static void aCreeperShutInRockIsNoThreat(GameTestHelper h) {

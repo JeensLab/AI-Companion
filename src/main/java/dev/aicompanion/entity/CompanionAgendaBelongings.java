@@ -3,12 +3,15 @@ package dev.aicompanion.entity;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
+import net.minecraft.world.entity.ai.navigation.WallClimberNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.PathNavigationRegion;
@@ -19,8 +22,10 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -123,8 +128,11 @@ public final class CompanionAgendaBelongings {
 
     private static boolean atOrSees(ServerLevel level, Mob foe, BlockPos place) {
         if (Math.abs(foe.getBlockX() - place.getX()) <= FOE_CLOSE && Math.abs(foe.getBlockZ() - place.getZ()) <= FOE_CLOSE && Math.abs(foe.getBlockY() - place.getY()) <= 1) return true;
-        return level.clip(new ClipContext(foe.getEyePosition(), Vec3.atCenterOf(place).add(0, .5, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, foe))
-                .getType() == HitResult.Type.MISS;
+        // The things on the ground, and the chest and head of one standing over them: any of them in its sight is the place seen.
+        for (double up : new double[] {.2, 1, 1.6})
+            if (level.clip(new ClipContext(foe.getEyePosition(), Vec3.atBottomCenterOf(place).add(0, up, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, foe))
+                    .getType() == HitResult.Type.MISS) return true;
+        return false;
     }
 
     /**
@@ -132,15 +140,22 @@ public final class CompanionAgendaBelongings {
      * walls, or the cells allowed ran out. One in a jump or a fall is judged from the ground under it, where the finder starts.
      */
     private static int shutOff(ServerLevel level, Mob foe, BlockPos place, int allowed) {
-        // ponytail: a spider is judged by a walk too, so one in an open pit with no way round counts as none; a climb search when that bites.
         var navigation = foe.getNavigation();
-        if (!(navigation instanceof GroundPathNavigation) || foe instanceof FlyingMob || foe instanceof Blaze || foe.isNoGravity() || foe.noPhysics) return -1;
+        // A spider on a wall walker's navigation is a ground one to the game too; a breeze leaps what no walk crosses.
+        if (!(navigation instanceof GroundPathNavigation) || foe instanceof FlyingMob || foe instanceof Blaze || foe instanceof Breeze
+                || foe.isNoGravity() || foe.noPhysics) return -1;
         // A finder of our own, not the foe's navigation: that one, asked for a path, remembers the place as its target and the foe (a spider
         // above all) turns to it. It goes through doors and swims as the foe's own does. The range is the length of the walk, not the foe's
         // follow range (16 for a skeleton or a spider): a way round a wall of the cube is longer than the cube is wide.
         int[] opened = {0};
+        boolean[] cut = {false};
         var walk = new WalkNodeEvaluator() {
-            @Override public int getNeighbors(Node[] out, Node node) { opened[0]++; return super.getNeighbors(out, node); }
+            @Override public int getNeighbors(Node[] out, Node node) {
+                opened[0]++;
+                // A walk this long is not followed further (a fall of one step is under four long): what lies beyond is not known.
+                cut[0] |= node.walkedDistance >= FOE_WALK - 4;
+                return super.getNeighbors(out, node);
+            }
         };
         walk.setCanPassDoors(navigation.getNodeEvaluator().canPassDoors());
         walk.setCanOpenDoors(navigation.getNodeEvaluator().canOpenDoors());
@@ -150,6 +165,27 @@ public final class CompanionAgendaBelongings {
         var region = new PathNavigationRegion(level, at.offset(-reach, -reach, -reach), at.offset(reach, reach, reach));
         var way = new PathFinder(walk, allowed).findPath(region, foe, Set.of(place), FOE_WALK, 1, 1f);
         // The finder opens one cell fewer than allowed at most: that many opened is a search cut short.
-        return way == null || way.canReach() || opened[0] >= allowed - 1 ? -1 : opened[0];
+        if (way == null || way.canReach() || cut[0] || opened[0] >= allowed - 1) return -1;
+        // A spider climbs and one in water swims where the walk finder sees no way: for them any open cells from it to the place are a way.
+        if (!(foe.getNavigation() instanceof WallClimberNavigation) && !foe.isInWater()) return opened[0];
+        int cells = openCells(level, at, place, allowed - opened[0]);
+        return cells < 0 ? -1 : opened[0] + cells;
+    }
+
+    /** The cells without collision joined to the foe's, all of them shut off from the place; -1 when the place is among them or the cells allowed ran out. */
+    private static int openCells(ServerLevel level, BlockPos from, BlockPos place, int allowed) {
+        Set<BlockPos> seen = new HashSet<>(List.of(from));
+        ArrayDeque<BlockPos> next = new ArrayDeque<>(seen);
+        while (!next.isEmpty()) {
+            BlockPos at = next.poll();
+            if (at.equals(place)) return -1;
+            for (Direction side : Direction.values()) {
+                BlockPos to = at.relative(side);
+                if (!level.isLoaded(to)) return -1;
+                if (level.getBlockState(to).getCollisionShape(level, to).isEmpty() && seen.add(to)) next.add(to);
+            }
+            if (seen.size() > allowed) return -1;
+        }
+        return seen.size();
     }
 }
