@@ -278,13 +278,15 @@ public final class CompanionPortalLegTests {
         BlockPos end = passage(s);
         CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
         h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
+        boolean[] after = {false};
         h.succeedWhen(() -> {
             s.keep.run();
             CompanionEntity c = s.there();
             h.assertTrue(c != null, "Not through");
             if (s.owner.level() != s.nether) s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() - 3.5, 0, 0);
-            if (c.getLastTaskResult().contains("Иду к тебе")) h.fail("Went after the player: " + c.blockPosition());
+            after[0] |= c.getLastTaskResult().contains("Иду к тебе");
             h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «поляна»"), "On the way: " + c.blockPosition() + " " + c.getLastTaskResult());
+            h.assertTrue(!after[0], "Went after the player");
             s.close();
         });
     }
