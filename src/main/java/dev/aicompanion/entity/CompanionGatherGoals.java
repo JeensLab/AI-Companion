@@ -385,9 +385,9 @@ final class CompanionGatherGoals {
             if (target != null && unreachableLogs.contains(target)) target = null;
         }
 
-        /** Held by the foes is only what he would fell: not a cell with no log left, the player's building or beyond the leash. Whether anything is. */
+        /** Held by the foes is only what he would fell: not a cell with no log left, the player's building or beyond the leash (the tree he is at he fells whole). Whether anything is. */
         private boolean forgetUnfellable() {
-            heldByFoes.removeIf(log -> (!c.level().getBlockState(log).is(logBlocks()) || builtLogs.contains(log) || !c.leashAllows(log)) && unreachableLogs.remove(log));
+            heldByFoes.removeIf(log -> (!c.level().getBlockState(log).is(logBlocks()) || builtLogs.contains(log) || !c.leashAllows(log) && !currentTreeLogs.contains(log)) && unreachableLogs.remove(log));
             return !heldByFoes.isEmpty();
         }
 
