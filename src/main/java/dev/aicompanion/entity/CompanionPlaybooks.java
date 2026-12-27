@@ -40,14 +40,20 @@ public final class CompanionPlaybooks {
             if (keys.isEmpty()) return this;
             List<Milestone> met = new ArrayList<>(milestones);
             boolean covered = false;
+            // Stronghold found and the frames not counted: the eyes are no step any more, the order for the frames counts them.
+            boolean uncounted = keys.contains("trip:stronghold") && keys.stream().noneMatch(key -> CompanionMilestones.frames(key) > 0);
+            // Eyes for every frame have been in the bags: no portal to the Nether is built for the spare (the walk to the stronghold spends eyes).
+            boolean twelve = keys.contains(CompanionAgendaTogether.TWELVE);
             for (int i = met.size() - 1; i >= 0; i--) {
                 Milestone milestone = met.get(i);
                 // With the eyes made nobody is sent to build a way to the Nether either.
-                if (milestone.supported() ? !(covered && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
-                        : !covered && !keys.contains(milestone.key())) continue;
+                if (milestone.supported() ? !((covered || twelve) && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN))
+                        : !covered && !keys.contains(milestone.key()) && !(uncounted && milestone.kind() == Kind.EYES)) continue;
                 met.set(i, milestone.met());
                 covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
             }
+            int eyes = CompanionMilestones.eyesWanted(keys);
+            met.replaceAll(milestone -> milestone.wanting(eyes));
             return new Playbook(id, tier, title, List.copyOf(met));
         }
 
@@ -62,7 +68,10 @@ public final class CompanionPlaybooks {
      * The goal by its catalog id; {@code tier} 2 asks gear_up for diamond, anything else for iron, and for find_diamonds it is the count
      * (a count out of range comes back as the nearest one in range, so a saved record with another count is not loaded). Null for an unknown id.
      */
-    public static Playbook of(String id, int tier) {
+    public static Playbook of(String id, int tier) { return of(id, tier, 0); }
+
+    /** The same goal with {@code given} of its diamonds already the player's: the mine is asked for the rest only. */
+    static Playbook of(String id, int tier, int given) {
         return switch (id == null ? "" : id) {
             case "gear_up" -> tier >= 2 ? new Playbook("gear_up", 2, "алмазное снаряжение", gear(Tier.DIAMOND))
                     : new Playbook("gear_up", 1, "железное снаряжение", gear(Tier.IRON));
@@ -70,7 +79,7 @@ public final class CompanionPlaybooks {
             case "defeat_ender_dragon" -> new Playbook("defeat_ender_dragon", 0, "победа над драконом Края", dragon());
             case "find_diamonds" -> {
                 int count = tier < 1 ? DIAMONDS_DEFAULT : Math.min(tier, DIAMONDS_MAX);
-                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(count));
+                yield new Playbook("find_diamonds", count, "добыча алмазов: " + count, diamonds(Math.max(1, count - given)));
             }
             default -> null;
         };
@@ -108,9 +117,9 @@ public final class CompanionPlaybooks {
         list.add(CompanionMilestones.portal("портал в Незер"));
         list.add(CompanionMilestones.trip("nether", Items.BLAZE_ROD, "поход в Незер"));
         list.add(CompanionMilestones.trip("fortress", Items.BLAZE_ROD, "найти крепость Незера"));
-        // Twelve eyes take six rods: the seventh of the guides is a brewing stand's, and nothing is brewed here.
-        list.add(CompanionMilestones.prey(Items.BLAZE_ROD, "6 огненных стержней"));
-        list.add(CompanionMilestones.prey(Items.ENDER_PEARL, "12 жемчужин Края"));
+        // A rod grinds into two powders; a brewing stand's rod of the guides is not counted, nothing is brewed here.
+        list.add(CompanionMilestones.prey(Items.BLAZE_ROD));
+        list.add(CompanionMilestones.prey(Items.ENDER_PEARL));
         list.add(CompanionMilestones.eyes());
         list.add(CompanionMilestones.trip("stronghold", null, "найти крепость Края"));
         list.add(CompanionMilestones.trip("end", null, "открыть портал и войти в Край"));

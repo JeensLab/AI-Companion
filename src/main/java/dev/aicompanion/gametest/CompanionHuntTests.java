@@ -215,6 +215,26 @@ public final class CompanionHuntTests {
         });
     }
 
+    /** «Добудь трёх коров и пожарь» with one cow there (issue #479): he roasts what he got, and the task list says it came short. */
+    @GameTest(template = "tall_tree", batch = "hunt_status_partial", timeoutTicks = 2400)
+    public static void oneCowOfThreeRoastedIsPartlyDone(GameTestHelper h) {
+        ground(h);
+        h.spawn(EntityType.COW, 18, GROUND + 1, 16);
+        CompanionEntity companion = spawn(h, 12, 16);
+        h.setBlock(new BlockPos(13, GROUND + 1, 19), Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.COAL, 2));
+        CompanionParkLink link = link(h, companion);
+        var steps = new java.util.ArrayList<>(plan("minecraft:cow", 3));
+        steps.add(new PlannedAction("smelt_items", 0, 0, "minecraft:meat"));
+        var report = link.submit(steps, "gametest-hunt-status-partial", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(report.isDone(), "The plan is still running: " + companion.getLastTaskResult());
+            var status = link.tasks().getFirst().status();
+            h.assertTrue(status == CompanionTaskQueue.Status.PARTIAL && count(companion, Items.COOKED_BEEF) >= 1, "One cow of three is " + status + ": " + report.join());
+            link.close();
+        });
+    }
+
     /**
      * Lambs, a named sheep and a leashed one are not game; the four grown free ones are. Own batch: the hunt looks 32 blocks around him,
      * past the arena walls, so a free sheep of a neighbouring test in the grid turns "only the spared ones are left" into "no path to the rest".

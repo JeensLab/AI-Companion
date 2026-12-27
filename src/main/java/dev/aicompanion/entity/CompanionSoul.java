@@ -95,6 +95,9 @@ public final class CompanionSoul {
         while (own.size() > OWN_TOPICS) own.removeFirst();
     }
 
+    /** What later talks, kept apart from these, have made of him; he raises his topics only with his own player, so there are none raised there. */
+    void append(CompanionSoul later) { adapt(later.character, later.own); }
+
     // A topic he cannot say as a murmur must not enter the bank: it would be marked raised and lost.
     private static boolean speakable(String text, boolean shortMurmurs) {
         return CompanionTopics.speakable(text) && (!shortMurmurs || CompanionConversation.fitsMurmur(text)) && !CompanionMemory.isSensitive(text);

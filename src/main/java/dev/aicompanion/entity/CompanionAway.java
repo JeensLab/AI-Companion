@@ -13,7 +13,7 @@ public final class CompanionAway {
     static final String ELSEWHERE = "Я сейчас в другом измерении";
     /** Work done with his own hands: it needs his world to go on ticking with no player in it. */
     private static final Set<String> WORK = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone", "gather_block", "mine_ore",
-            "dig_for_diamonds", "craft_item", "smelt_items", "collect_smelt", "goal_resume");
+            "dig_for_diamonds", "craft_item", "smelt_items", "collect_smelt", "goal_resume", "pick_up");
     /** Words and looks into the bag: answered even where nothing ticks. */
     private static final Set<String> WORDS = Set.of("verify_item", "stop", "wait", "goal_status", "goal_cancel", "goal_defer");
 
@@ -56,7 +56,7 @@ public final class CompanionAway {
             // The plan's own steps of the errand reach him there; any other order is answered by the errand.
             return c.errand.runs(action) ? null : c.errand.orderAway(action);
         }
-        String why = c == null ? "Компаньон не загружен рядом с тобой."
+        String why = c == null ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон не загружен рядом с тобой.")
                 : refusalFor(new Reach(true, false, c.level() instanceof ServerLevel level && CompanionErrand.holdsChunks(c, level)), action);
         if (why == null) return null;
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_rejected", "reason", c == null ? "companion_unloaded" : "other_dimension");
