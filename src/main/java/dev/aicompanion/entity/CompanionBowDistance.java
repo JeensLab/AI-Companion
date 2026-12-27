@@ -17,17 +17,21 @@ import java.util.List;
  * ({@link CompanionArchery}). Never on a mine trip, never leading a foe off the player or onto him.
  */
 final class CompanionBowDistance {
-    /** A foe nearer than this is backed away from; with the bow out it may come to {@link #CLOSEST} before the blade comes out. */
-    private static final double START = 7, CLOSEST = 2.5;
+    /**
+     * A foe nearer than this is backed away from; with the bow out it may come to {@link #CLOSEST} before the blade comes out. Not 7: he holds
+     * the foe at this distance, and at 7 a walking zombie steps over the arrow between two of its ticks, shot after shot (the game does not
+     * count a hit for an arrow that begins a tick inside the body).
+     */
+    private static final double START = 8, CLOSEST = 2.5;
     /** A foe this much of his speed or faster cannot be kept off. */
     private static final double SLOWER = .9;
     /** How far from the player a step may take him (guarding: nearer), and how near the player it may bring the foe's quarry. */
     private static final double FARTHEST = 16, FARTHEST_GUARDING = 6, BY_PLAYER = 4;
     /** Foes this near count as round him; two of them more than 120 degrees apart surround him. */
     private static final double ROUND = 9, APART = -.5;
-    /** The cells looked at behind him, how much farther from each foe the end of them must be, and how near another hostile spoils them. */
+    /** The cells looked at behind him (three blocks: room for a blow or two that knocks him back), how much farther from each foe the end of them must be, and how near another hostile spoils them. */
     private static final double STEP = .5, GAIN = 1, OCCUPIED = 2.5;
-    private static final int STEPS = 5;
+    private static final int STEPS = 6;
     private static final double[] TURNS = {0, Math.PI / 4, -Math.PI / 4};
     /** The way back is kept this many ticks; after giving the bow up he stays with the blade this long; this long unasked, a fight is over. */
     private static final int KEEP = 5, BLADE = 40, CALM = 100;
@@ -85,7 +89,7 @@ final class CompanionBowDistance {
     }
 
     private boolean keepsOff(LivingEntity foe) {
-        if (c.tickCount - asked > CALM) {
+        if (anchor == null || c.tickCount - asked > CALM) {
             halted = false;
             anchor = c.position();
             last = null;

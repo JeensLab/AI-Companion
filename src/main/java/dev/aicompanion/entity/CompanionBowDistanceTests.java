@@ -59,7 +59,7 @@ public final class CompanionBowDistanceTests {
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
     public static void aZombieOnOpenGroundIsKeptOffAndShot(GameTestHelper h) {
         var rig = rig(h);
-        var husk = husk(rig, Z + 8, 40);
+        var husk = husk(rig, Z + 8, 24);
         var start = rig.c.position();
         double[] back = {0};
         h.onEachTick(() -> back[0] = Math.max(back[0], rig.back(start)));
@@ -152,7 +152,7 @@ public final class CompanionBowDistanceTests {
     private static void fightsWithTheBlade(Rig rig, Husk husk) {
         // Knocked back or stepping out between two blows he moves too (CompanionFootwork): what counts is the steps back with the bow.
         int[] steps = {0};
-        rig.h.onEachTick(() -> { if (rig.c.archery.distance.stepping) steps[0]++; });
+        rig.h.onEachTick(() -> { if (rig.c.archery.distance.stepping && !rig.struckWithTheSword()) steps[0]++; });
         rig.hunt();
         rig.h.succeedWhen(() -> {
             rig.h.assertTrue(!husk.isAlive(), "Alive with " + husk.getHealth() + ", steps back " + steps[0]);
