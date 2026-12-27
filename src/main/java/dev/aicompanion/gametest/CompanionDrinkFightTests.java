@@ -54,6 +54,8 @@ public final class CompanionDrinkFightTests {
         zombie(h, 13).setTarget(c);
         int[] shielded = {0};
         h.onEachTick(() -> { if (!creeper.isRemoved() && c.isUsingItem() && c.getUseItem().is(Items.SHIELD)) shielded[0]++; });
+        h.runAfterDelay(10, () -> h.assertTrue(!CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()),
+                "drink_potion", "potion:healing", 1).success(), "A drink on a word in the middle of the flight"));
         h.runAfterDelay(45, () -> {
             h.assertTrue(creeper.isRemoved(), "The creeper has not blown");
             h.assertTrue(shielded[0] >= 15, "The shield was up for " + shielded[0] + " ticks");

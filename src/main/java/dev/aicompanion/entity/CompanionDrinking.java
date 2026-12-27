@@ -162,6 +162,7 @@ public final class CompanionDrinking {
             for (ItemStack stack : c.companionInventory) if (kind.matches(stack)) return CompanionActionResult.blocked("Это " + potion + " для тебя, сам не выпью.");
             return CompanionActionResult.blocked("У меня нет зелья " + kind.genitive + ".");
         }
+        if (legsTaken(found, c.getHealth())) return CompanionActionResult.blocked("Сейчас не до зелья, сперва спасусь.");
         c.meals.awaitOrder();
         start(found);
         return CompanionActionResult.accepted("Пью " + potion + ".");
