@@ -1,15 +1,18 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -80,6 +83,17 @@ public final class CompanionSeal {
 
     public static Result place(CompanionEntity owner, BlockPos cell) { return place(owner, cell, false); }
 
+    /** For the journal: lava shut behind his block, and how much of it lies in the cells beside. Whether such places are worth coming back to for obsidian is judged by it. */
+    static void lavaShut(CompanionEntity owner, ServerLevel level, BlockPos cell, FluidState shut) {
+        if (!shut.is(FluidTags.LAVA) || !CompanionDiagnostics.enabled()) return;
+        int sources = 0;
+        for (Direction side : Direction.values()) {
+            BlockPos beside = cell.relative(side);
+            if (level.hasChunkAt(beside) && level.getFluidState(beside).is(FluidTags.LAVA) && level.getFluidState(beside).isSource()) sources++;
+        }
+        CompanionDiagnostics.event(owner.diagnostics.trace(), "lava_shut", "entity", owner.getUUID(), "pos", cell, "source", shut.isSource(), "sources_beside", sources);
+    }
+
     /** The same, also onto a face of the cell in sight when its centre is hidden: the hole he has just made is plugged at once. */
     public static Result plug(CompanionEntity owner, BlockPos cell) { return place(owner, cell, true); }
 
@@ -94,7 +108,9 @@ public final class CompanionSeal {
         BlockState state = item.getBlock().defaultBlockState();
         if (!state.canSurvive(level, cell) || !level.isUnobstructed(state, cell, CollisionContext.empty())) return Result.OCCUPIED;
         owner.animateAction(1, cell, new ItemStack(item));
+        FluidState shut = level.getFluidState(cell);
         if (!level.setBlock(cell, state, 3)) return Result.OCCUPIED;
+        lavaShut(owner, level, cell, shut);
         stack.shrink(1);
         level.playSound(null, cell, state.getSoundType().getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
         owner.refreshInventorySummary();

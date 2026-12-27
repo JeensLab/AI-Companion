@@ -522,7 +522,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
                 // Two searches to a goal (the walk and the one that digs): room for as many goals as before, or a slow one is begun anew for ever.
                 if (searches.size() >= 16) searches.values().removeIf(old -> stale(old, now) || old.state() == CompanionSearch.State.RUNNING && now - old.born > 20);
                 search = known(key, now);
-                if (search == null) search = begin(key, now, limit);
+                if (search == null) search = same(key, now, limit);
+                if (search == null && (search = begin(key, now, limit)) != null) search.changes = changes;
                 if (search == null) return null;
                 searches.put(key, search);
             }
@@ -560,7 +561,24 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         CompanionSearch whole = explored.get(region);
         if (whole == null) return null;
         if (now - whole.ended > KEEP || !whole.originBlock.equals(mob.blockPosition())) { explored.remove(region); return null; }
-        return whole.answer(key.targets, key.accuracy, now);
+        CompanionSearch quick = whole.answer(key.targets, key.accuracy, now);
+        if (quick != null) quick.changes = whole.changes;
+        return quick;
+    }
+
+    /**
+     * A search to the same cells that has just ended with none, from this cell: of a smaller range, and no cell was left out for it; or content to
+     * come less near. This one would go over the same cells of the same budget again (a goal out of reach on open ground cost each of them twice).
+     * Not so once a block has changed near him since that one was begun: a wall opened behind it is seen by the search begun now.
+     */
+    private CompanionSearch same(Key key, long now, int limit) {
+        for (var entry : searches.entrySet()) {
+            Key other = entry.getKey(); CompanionSearch search = entry.getValue();
+            if (search.state() == CompanionSearch.State.EXHAUSTED && !search.limited() && !search.far() && search.budget == limit && search.changes == changes && now - search.ended <= KEEP
+                    && other.range <= key.range && other.accuracy >= key.accuracy && other.plugs == key.plugs && other.dig == key.dig
+                    && other.targets.equals(key.targets) && search.originBlock.equals(mob.blockPosition())) return search;
+        }
+        return null;
     }
 
     /** Validate the reverse transitions of an already visible path using the same movement rules as the outward search. */
