@@ -16,9 +16,12 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.LongStream;
 
 /**
  * The record of the companion's diamond mine: where it starts, the stands he has reached down the staircase, the tunnels and
@@ -80,8 +83,8 @@ public final class CompanionMineSite {
     private BlockPos stopAt;
     private int stopEnding, stopRepeats;
     private BlockPos plug;
-    /** Cells of his mine left open onto a cave: plugged when he comes by them again. */
-    final Set<BlockPos> breaches = new LinkedHashSet<>();
+    /** Cave cells left open onto his mine, each with the sides that were open then: plugged when he passes them again. */
+    final Map<BlockPos, Integer> breaches = new LinkedHashMap<>();
     /**
      * Blocks he set down for a while and takes up again (a bench on a step): {@link #verify} reads the cell they stand in as open, so
      * a bench does not cut the staircase below it. Kept apart from {@link #seals}: a seal must cut the staircase, a temporary block must not.
@@ -153,7 +156,7 @@ public final class CompanionMineSite {
         for (int x = (here.getX() - CAVE_FORGOTTEN) >> 2; x <= (here.getX() + CAVE_FORGOTTEN) >> 2; x++)
             for (int y = (here.getY() - CAVE_FORGOTTEN) >> 2; y <= (here.getY() + CAVE_FORGOTTEN) >> 2; y++)
                 for (int z = (here.getZ() - CAVE_FORGOTTEN) >> 2; z <= (here.getZ() + CAVE_FORGOTTEN) >> 2; z++) near.add(BlockPos.asLong(x, y, z));
-        List<BlockPos> open = List.copyOf(breaches);
+        Map<BlockPos, Integer> open = new LinkedHashMap<>(breaches);
         List<Long> kept = caves.stream().filter(cell -> keepCaves || !near.contains(cell)).toList();
         int count = restarts + 1;
         // His plugs stay his: a block he laid must not read as a wall of the rock around the new mine.
@@ -185,7 +188,7 @@ public final class CompanionMineSite {
         for (BlockPos cell : ownAir) remember(dug, cell, MAX_DUG);
         caves.addAll(kept);
         seals.addAll(laid);
-        breaches.addAll(open);
+        breaches.putAll(open);
         temporary.addAll(standing);
         forbidden.addAll(banned);
         refused.addAll(moves);
@@ -669,7 +672,7 @@ public final class CompanionMineSite {
         mine.putLongArray("Stands", stands.stream().mapToLong(BlockPos::asLong).toArray());
         mine.putLongArray("Seals", seals.stream().mapToLong(BlockPos::asLong).toArray());
         if (plug != null) mine.putLong("Plug", plug.asLong());
-        if (!breaches.isEmpty()) mine.putLongArray("Breaches", breaches.stream().mapToLong(BlockPos::asLong).toArray());
+        if (!breaches.isEmpty()) mine.putLongArray("Breaches", breaches.entrySet().stream().flatMapToLong(b -> LongStream.of(b.getKey().asLong(), b.getValue())).toArray());
         if (!temporary.isEmpty()) mine.putLongArray("Temporary", temporary.stream().mapToLong(BlockPos::asLong).toArray());
         if (!forbidden.isEmpty()) mine.putLongArray("Forbidden", forbidden.stream().mapToLong(BlockPos::asLong).toArray());
         if (!caves.isEmpty()) mine.putLongArray("Caves", caves.stream().mapToLong(Long::longValue).toArray());
@@ -764,7 +767,7 @@ public final class CompanionMineSite {
         for (long packed : mine.getLongArray("Stands")) if (stands.size() < MAX_STANDS) stands.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Seals")) if (seals.size() < MAX_SEALS) seals.add(BlockPos.of(packed));
         if (mine.contains("Plug", Tag.TAG_LONG)) plug = BlockPos.of(mine.getLong("Plug"));
-        for (long packed : mine.getLongArray("Breaches")) breaches.add(BlockPos.of(packed));
+        long[] open = mine.getLongArray("Breaches"); for (int i = 0; i + 1 < open.length; i += 2) breaches.put(BlockPos.of(open[i]), (int) open[i + 1]);
         for (long packed : mine.getLongArray("Temporary")) if (temporary.size() < MAX_TEMPORARY) temporary.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Forbidden")) if (forbidden.size() < MAX_FORBIDDEN) forbidden.add(BlockPos.of(packed));
         for (long cell : mine.getLongArray("Caves")) if (caves.size() < MAX_CAVE_CELLS) caves.add(cell);

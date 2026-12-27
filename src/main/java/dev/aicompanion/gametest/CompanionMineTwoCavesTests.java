@@ -47,12 +47,21 @@ public final class CompanionMineTwoCavesTests {
         still(h, EntityType.CHICKEN, later);
         CompanionEntity c = rig(h);
         long id = start(h, c, 1);
-        h.onEachTick(() -> { if (rel(h, c.blockPosition()).getY() <= FEET.getY() - 8 && c.isGatheringTask()) c.expireExpeditionStep(); });
+        // Once per cave: a breach he gave up and took up again tick after tick held him for the whole order (ticket 289).
+        int[] plugging = {0};
+        String[] was = {""};
+        h.onEachTick(() -> {
+            String phase = c.expeditionCavePhase();
+            if (phase.equals("SEAL") && !phase.equals(was[0])) plugging[0]++;
+            was[0] = phase;
+            if (rel(h, c.blockPosition()).getY() <= FEET.getY() - 8 && c.isGatheringTask()) c.expireExpeditionStep();
+        });
         h.succeedWhen(() -> {
             h.assertTrue(!c.isGatheringTask() && !c.isWorking() && c.workResult(id) != null, "Still at work: " + report(c));
             String said = c.workResult(id).message();
             h.assertTrue(!h.getBlockState(FIRST).isAir() && !h.getBlockState(SECOND).isAir() && h.getBlockState(later).isAir(), "SETUP: " + said);
             h.assertTrue(said.contains("Пролом заделать до конца не вышло."), "The later breach is not told: " + said);
+            h.assertTrue(plugging[0] <= 3, "Went back to plugging " + plugging[0] + " times: " + said);
         });
     }
 
