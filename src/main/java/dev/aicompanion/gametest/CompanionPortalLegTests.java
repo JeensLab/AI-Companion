@@ -147,6 +147,8 @@ public final class CompanionPortalLegTests {
             lightPortal(h);
             h.getLevel().setBlock(near, lit, 18);
             here.rememberPlaced(near);
+            // Dark for a while, the first one was forgotten.
+            here.rememberPlaced(h.absolutePos(GATE));
             h.assertTrue(s.go("дача", "auto").success(), "Not sent again");
             douse.run();
         });
