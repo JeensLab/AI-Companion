@@ -112,6 +112,9 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
+        // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
+        String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
+        if (clock != null) return clock;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
@@ -601,6 +604,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.
         if (command.startsWith("companion where_going")) return false;
+        if (command.startsWith("companion world_clock ")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 // In the fight itself it comes before the work he is on; away from it the long goal waits its turn.

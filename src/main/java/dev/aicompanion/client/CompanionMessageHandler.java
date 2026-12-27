@@ -40,6 +40,7 @@ final class CompanionMessageHandler {
         if (answerMemoryCommand(action, trace)) return true;
         if (answerAbilities(action, text, trace)) return true;
         if (answerWhereGoing(action, text, trace)) return true;
+        if (answerWorldClock(action, text, trace)) return true;
         if (answerGoOn(action, text, trace)) return true;
         if (clarifyPlace(action, text, trace)) return true;
         if (answerPlaceForget(action, text, trace)) return true;
@@ -183,6 +184,30 @@ final class CompanionMessageHandler {
                 addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
                 // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
                 if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
+            });
+        });
+        return true;
+    }
+
+    /** «Сколько до рассвета?»: read on the server from the player's world; the queue and whatever he does are not touched. */
+    private static boolean answerWorldClock(String action, String text, String trace) {
+        String asked = "companion " + dev.aicompanion.entity.CompanionWorldClock.ACTION + " ";
+        if (action == null || !action.startsWith(asked)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return false;
+        var topic = dev.aicompanion.entity.CompanionWorldClock.Topic.valueOf(action.substring(asked.length()).toUpperCase(java.util.Locale.ROOT));
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_world_clock");
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            if (player == null) return;
+            String answer = dev.aicompanion.entity.CompanionWorldClock.answer(player, topic);
+            client.execute(() -> {
+                if (client.level != world) return;
+                OpenRouterClient.recordLocalExchange(text, answer);
+                addVoiceReply(answer, trace, "local_world_clock");
             });
         });
         return true;
