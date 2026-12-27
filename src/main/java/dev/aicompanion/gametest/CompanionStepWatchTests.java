@@ -143,20 +143,20 @@ public final class CompanionStepWatchTests {
         });
     }
 
-    /** A cow stands in the only passage: he waits behind it, the way is not at fault. */
+    /** Someone alive and solid stands in the lane: he waits behind them, the way is not at fault. (Past a cow he squeezes: nothing to wait for.) */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
-    public static void keepsHisWayBehindACow(GameTestHelper h) {
+    public static void waitsBehindSomeoneHeCannotPass(GameTestHelper h) {
         lane(h, 0);
-        Cow cow = h.spawn(EntityType.COW, new BlockPos(12, FEET, MIDDLE));
-        cow.setNoAi(true);
+        var other = h.spawn(EntityType.SHULKER, new BlockPos(12, FEET, MIDDLE));
+        other.setNoAi(true);
         CompanionEntity c = spawn(h, new Vec3(4.5, FEET, MIDDLE + .5));
         BlockPos goal = h.absolutePos(new BlockPos(20, FEET, MIDDLE));
         h.onEachTick(() -> {
             walk(c, goal);
             if (h.getTick() < 200) return;
-            h.assertTrue(c.position().x - h.absoluteVec(Vec3.ZERO).x > 10, "Did not come up to the cow, at " + at(h, c));
-            h.assertTrue(c.position().x < cow.position().x, "Pushed past the cow, nothing was proved, at " + at(h, c));
-            h.assertTrue(jammed(c).isEmpty(), "Counted as jammed behind a cow: " + jammed(c));
+            h.assertTrue(c.position().x - h.absoluteVec(Vec3.ZERO).x > 10, "Did not come up to them, at " + at(h, c));
+            h.assertTrue(c.position().x < other.position().x, "Got past, nothing was proved, at " + at(h, c));
+            h.assertTrue(jammed(c).isEmpty(), "Counted as jammed behind someone: " + jammed(c));
             h.succeed();
         });
     }
