@@ -167,6 +167,11 @@ final class CompanionPlaces {
      * The home the player named when it stands in another dimension, as he reads it («nether»), or "" when the home is
      * here or none was named: the walk home cannot cross, and the answer says where it is instead of staying silent.
      */
+    /** The home the player named, when it is in another dimension than he is; else null. */
+    net.minecraft.core.GlobalPos homeAway() {
+        ResourceLocation id = namedHome == null || namedHome.dimension.equals(dimension()) ? null : ResourceLocation.tryParse(namedHome.dimension);
+        return id == null ? null : net.minecraft.core.GlobalPos.of(ResourceKey.create(Registries.DIMENSION, id), namedHome.pos);
+    }
     String homeElsewhere() {
         if (namedHome == null || namedHome.dimension.equals(dimension())) return "";
         ResourceLocation id = ResourceLocation.tryParse(namedHome.dimension);

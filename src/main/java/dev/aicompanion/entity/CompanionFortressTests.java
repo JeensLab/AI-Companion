@@ -46,7 +46,7 @@ public final class CompanionFortressTests {
         }
         var markers = List.of("адская крепость");
         String marked = CompanionLocalCommands.route("Олег, веди к адской крепости", "Олег", markers, true);
-        h.assertTrue(marked != null && marked.startsWith("companion place go"), "With a marker of that name routed as " + marked);
+        h.assertTrue(marked != null && marked.startsWith("companion place lead"), "With a marker of that name routed as " + marked);
         var noMarker = CompanionPlaceSpeech.parse("Олег, веди к адской крепости", "Олег", List.of("дача"), true);
         h.assertTrue(noMarker.kind() == CompanionPlaceSpeech.Kind.NONE, "Asked about a marker: " + noMarker.question());
         // A marker with no «адская» in its name is not the fortress of the Nether, asked for by that word.

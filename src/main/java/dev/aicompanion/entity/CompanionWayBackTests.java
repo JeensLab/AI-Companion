@@ -79,7 +79,7 @@ public final class CompanionWayBackTests {
         over.readAdditionalSaveData(saved);
         over.moveTo(5000, 60, 5000);
         CompanionPlayerBuilds.get(nether.getServer()).record(c.getOwnerId(), nether, new BlockPos(5000, 60, 5000), Blocks.CHEST.defaultBlockState());
-        var answer = CompanionSites.goToPlace(over, "дом");
+        var answer = CompanionSites.goToPlace(over, "дом", false);
         over.discard();
         h.assertTrue(answer.message().contains("горящий портал"), "Said: " + answer.message());
         h.succeed();

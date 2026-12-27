@@ -102,7 +102,12 @@ public final class CompanionPlaceSpeech {
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
     private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
+    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b");
+
     private CompanionPlaceSpeech() { }
+
+    /** «Веди», «проводи», «отведи меня»: the player comes along and is waited for at a portal (CompanionPortalLeg). */
+    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT)).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */
     public static Result parse(String text, String companionName, List<String> knownNames, boolean enabled) {

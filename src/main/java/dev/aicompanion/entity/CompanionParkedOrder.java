@@ -199,7 +199,9 @@ final class CompanionParkedOrder {
     /** «Продолжай»: the rest put aside, or else the walk he led that was broken off. */
     CompanionActionResult resumeOrWalk() {
         CompanionActionResult rest = resume();
-        return rest != null ? rest : owner.work.course.memory.resume();
+        if (rest != null) return rest;
+        CompanionActionResult walk = owner.portals.leg.resume();
+        return walk != null ? walk : owner.work.course.memory.resume();
     }
 
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */

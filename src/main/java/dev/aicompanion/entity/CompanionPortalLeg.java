@@ -1,0 +1,242 @@
+package dev.aicompanion.entity;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicLong;
+
+/**
+ * «Иди домой», «веди к даче» with the place in the other dimension (Overworld and Nether): he walks to the nearest portal to him that
+ * he knows, steps in, and the same work goes on there to the place. The game makes a new entity of him in the other world, so the order
+ * crosses as the errand's work does (CompanionErrand): a mark in memory and one in the saved data; the new entity starts the walk again
+ * under the same work id. Led («веди»), he waits for the player before the portal and behind it. The order stays noted until he arrives,
+ * so «продолжай» takes it up after a stop, a world left or a portal gone out.
+ */
+final class CompanionPortalLeg {
+    /** Farther than this from the portal the walk is a long one (CompanionTravel); nearer, CompanionPortals steps him in. */
+    private static final int STEP_FROM = 48;
+    /** Led: by the portal he waits till the player is this close; on the way he stands when the player is left this far behind. */
+    private static final int BESIDE = 8, BEHIND = 16, AT_PORTAL = 5;
+    /** How long the led player is waited for, and how often a walk into the portal is begun anew before he gives up. */
+    private static final int WAIT_TICKS = 20 * 180, TRIES = 3;
+    /** A noted order older than this is not taken up by «продолжай». */
+    private static final long KEPT = 20L * 60 * 30;
+    private static final String KEY = "PortalLeg";
+    private static final Set<String> KEEPS = Set.of("go_to_place", "come", "enter_room", "hunt_mobs", "give_items", "collect_smelt");
+    private static final Set<Long> CROSSING = ConcurrentHashMap.newKeySet();
+    private static final AtomicLong TOKENS = new AtomicLong(1);
+
+    private final CompanionEntity c;
+    /** The noted order: null when there is none. */
+    private String name;
+    private boolean led;
+    private long at;
+    /** The order being taken now is «веди»; consumed by {@link #started}. */
+    private boolean asked;
+    /** Before the crossing: the portal he walks to and the world behind it; null gate when no leg is on. */
+    private BlockPos gate;
+    private ResourceKey<Level> to;
+    /** This walk came through a portal: the game's wait after a crossing is kept up, so he is not pushed back. */
+    private boolean crossed;
+    private long waitingSince;
+    private int tries;
+    /** The portal of the noted order: lit again, he knows it again, wherever he stands. */
+    private BlockPos last;
+    /** On the old entity: the crossing's mark and work. On the new one: the work to take up on its first tick. */
+    private long token, crossingWork, arrivedWork;
+    private boolean lostInTransit;
+
+    CompanionPortalLeg(CompanionEntity c) { this.c = c; }
+
+    /** A place in another dimension: the walk through a portal, or the old refusal with what can be done about it. */
+    static CompanionEntity.PlaceTarget across(CompanionEntity c, ResourceKey<Level> world, BlockPos pos, String name, boolean home, String refusal) {
+        ServerLevel level = (ServerLevel) c.level();
+        if (!pair(level.dimension(), world)) return CompanionEntity.PlaceTarget.refused(refusal);
+        if (portal(c, level) == null) return CompanionEntity.PlaceTarget.refused(refusal + " Горящего портала туда я не знаю: проведи меня мимо него — запомню.");
+        // The same switch as for the errand into the Nether: on the far side with no player he would freeze.
+        if (!CompanionErrand.holdsChunks(c, level)) return CompanionEntity.PlaceTarget.refused(refusal + " Включи «Работа вдали от игрока», тогда пройду порталом.");
+        return new CompanionEntity.PlaceTarget(pos, name, home, "", world);
+    }
+
+    private static boolean pair(ResourceKey<Level> from, ResourceKey<Level> to) {
+        return from == Level.OVERWORLD && to == Level.NETHER || from == Level.NETHER && to == Level.OVERWORLD;
+    }
+
+    private static BlockPos portal(CompanionEntity c, ServerLevel level) {
+        BlockPos known = CompanionPortalBuild.known(c, level, c.blockPosition(), Integer.MAX_VALUE);
+        while (known != null && level.hasChunkAt(known) && level.getBlockState(known.below()).is(Blocks.NETHER_PORTAL)) known = known.below();
+        return known;
+    }
+
+    void ask(boolean lead) { asked = lead; }
+
+    /** The walk to a place begins: with a portal on the way or not. */
+    void started(CompanionEntity.PlaceTarget target) {
+        boolean lead = asked;
+        asked = false;
+        gate = null; crossed = false; waitingSince = 0; tries = 0;
+        if (target.across() == null) {
+            // The rest of a noted order (after the crossing, or «продолжай») keeps it; another place replaces it.
+            if (!target.name().equals(name)) name = null;
+            return;
+        }
+        ServerLevel level = (ServerLevel) c.level();
+        name = target.name(); led = lead; at = level.getGameTime(); to = target.across(); gate = portal(c, level); last = gate;
+        c.autonomySay("Это " + (to == Level.NETHER ? "в Незере" : "в верхнем мире") + " — пойду через портал у " + gate.toShortString() + ".", true);
+    }
+
+    /** The walk to the portal is on: CompanionPortals neither drives it nor takes the player's leaving for a parting. */
+    boolean walking() { return gate != null; }
+
+    /** The work's tick; true while the portal (or the wait behind it) is in the way of the walk to the place. */
+    boolean step(ServerLevel level) {
+        if (crossed) {
+            c.setPortalCooldown();
+            ServerPlayer owner = owner(level);
+            return led && waitingSince >= 0 && !together(level, owner);
+        }
+        if (gate == null) return false;
+        if (level.hasChunkAt(gate) && !level.getBlockState(gate).is(Blocks.NETHER_PORTAL)) {
+            c.portals.stop();
+            gate = portal(c, level);
+            if (gate == null) { c.work.finish(false, "Портал по дороге погас или сломан, другого я не знаю. Зажги его и скажи «продолжай»."); return true; }
+        }
+        ServerPlayer owner = owner(level);
+        if (led && (owner == null || owner.level().dimension() != to) && waits(level, owner)) return true;
+        c.work.owner.workStatus("Иду к порталу у " + gate.toShortString() + ".");
+        if (!c.portals.walking() && c.blockPosition().distSqr(gate) > STEP_FROM * STEP_FROM) {
+            if (c.travel().toward(gate, 2) == CompanionTravel.Step.FAILED) c.work.finish(false, "Не смог дойти до портала у " + gate.toShortString() + ".");
+            return true;
+        }
+        if (!c.portals.walking()) {
+            if (++tries > TRIES) { c.work.finish(false, "Не смог дойти до портала у " + gate.toShortString() + "."); return true; }
+            c.travel().reset();
+            c.portals.goTo(level, gate);
+        }
+        c.portals.walk();
+        return true;
+    }
+
+    /** Led, before the portal: the player left behind is waited for, on the way and by the portal; true while he stands. */
+    private boolean waits(ServerLevel level, ServerPlayer owner) {
+        boolean here = owner != null && owner.level() == level;
+        boolean stands = c.blockPosition().closerThan(gate, AT_PORTAL) ? !here || !c.closerThan(owner, BESIDE)
+                : !here || !c.closerThan(owner, BEHIND) && owner.blockPosition().distSqr(gate) > c.blockPosition().distSqr(gate);
+        if (!stands) { waitingSince = 0; return false; }
+        c.portals.stop();
+        c.travel().reset();
+        c.getNavigation().stop();
+        wait(level, owner, "Жду тебя, пойдём к порталу.");
+        return true;
+    }
+
+    /** Led, behind the portal: true once the player has come over; till then he waits where he came out. */
+    private boolean together(ServerLevel level, ServerPlayer owner) {
+        if (owner != null && owner.level() == level) { waitingSince = -1; return true; }
+        c.getNavigation().stop();
+        wait(level, owner, "Я по ту сторону портала, жду тебя.");
+        return false;
+    }
+
+    private void wait(ServerLevel level, ServerPlayer owner, String line) {
+        if (waitingSince == 0) {
+            waitingSince = level.getGameTime();
+            if (owner != null) owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + line));
+        } else if (level.getGameTime() - waitingSince > WAIT_TICKS) {
+            c.work.finish(false, "Не дождался тебя у портала. Скажи «продолжай», когда будешь рядом.");
+        }
+    }
+
+    private ServerPlayer owner(ServerLevel level) {
+        return c.getOwnerId() == null ? null : level.getServer().getPlayerList().getPlayer(c.getOwnerId());
+    }
+
+    /** He is at the place: nothing is left of the order. */
+    void done() { name = null; crossed = false; }
+
+    /** The work ended some other way: the walk to the portal ends with it, the order stays noted. */
+    void cancelled() {
+        if (gate != null) c.portals.stop();
+        gate = null; crossed = false;
+    }
+
+    /** Another work order of the player replaces the noted one; a walk to him, a hand-over, a fight or a deed of his own does not. */
+    void replacedBy(String action) {
+        if (!KEEPS.contains(action) && !c.autonomy.running() && !CompanionEvents.goalDispatching()) name = null;
+    }
+
+    /** «Продолжай»: the walk that was broken off, or null when there is none. */
+    CompanionActionResult resume() {
+        if (name == null || c.level().getGameTime() - at > KEPT) return null;
+        if (c.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        asked = led;
+        if (last != null && c.level() instanceof ServerLevel level && level.hasChunkAt(last) && level.getBlockState(last).is(Blocks.NETHER_PORTAL)) c.rememberObserved(last);
+        CompanionActionResult result = c.goToPlace(name);
+        asked = false;
+        return result;
+    }
+
+    /** CompanionEntity.changeDimension, before the game saves him: the mark, when it is this walk's portal. */
+    void crossing(ServerLevel destination) {
+        if (gate == null || destination.dimension() != to) return;
+        token = TOKENS.getAndIncrement();
+        CROSSING.add(token);
+        crossingWork = c.work.taskId;
+    }
+
+    /** After the game is done with the crossing, however it went. */
+    void crossed() {
+        CROSSING.remove(token);
+        token = 0;
+    }
+
+    boolean arriving(long workId) { return arrivedWork != 0 && arrivedWork == workId; }
+
+    boolean lostInTransit() { return lostInTransit; }
+
+    void save(CompoundTag tag) {
+        if (name == null) return;
+        CompoundTag leg = new CompoundTag();
+        leg.putString("Name", name);
+        leg.putBoolean("Led", led);
+        leg.putLong("At", at);
+        if (last != null) leg.putLong("Portal", last.asLong());
+        if (token != 0) { leg.putLong("Token", token); leg.putLong("Work", crossingWork); }
+        tag.put(KEY, leg);
+    }
+
+    /** True when this entity is the one the game made out of the crossing: its work goes on, it is not lost with a world. */
+    boolean load(CompoundTag tag) {
+        name = null; gate = last = null; crossed = false; token = arrivedWork = 0; lostInTransit = false;
+        if (!tag.contains(KEY)) return false;
+        CompoundTag leg = tag.getCompound(KEY);
+        name = leg.getString("Name"); led = leg.getBoolean("Led"); at = leg.getLong("At");
+        last = leg.contains("Portal") ? BlockPos.of(leg.getLong("Portal")) : null;
+        if (!leg.contains("Token")) return false;
+        if (!CROSSING.remove(leg.getLong("Token"))) { lostInTransit = true; return false; }
+        arrivedWork = leg.getLong("Work");
+        return true;
+    }
+
+    /** Every tick, one comparison without a crossing: on the new entity's first, the walk begins again under its old work id. */
+    void tick(ServerLevel level) {
+        if (arrivedWork == 0) return;
+        long work = arrivedWork;
+        arrivedWork = 0;
+        // The portal he came out of is the way back.
+        CompanionPortalBuild.known(c, level, c.blockPosition(), 0);
+        c.work.taskId = work - 1;
+        CompanionActionResult result = c.goToPlace(name);
+        if (c.work.isActive()) { crossed = true; waitingSince = 0; return; }
+        c.work.taskId = work;
+        c.work.results.record(work, result);
+    }
+}
