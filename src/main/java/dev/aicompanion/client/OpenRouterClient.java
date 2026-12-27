@@ -434,7 +434,7 @@ public final class OpenRouterClient {
                 return honest;
             });
         }).thenApply(reply -> {
-            if (!ASKED.containsKey(trace) || !recordReply(requestGeneration, userMessage, reply.boatOrder() ? null : reply.text())) {
+            if (!ASKED.containsKey(trace) || !recordReply(requestGeneration, userMessage, CompanionAcknowledgement.saidAtOnce(reply, reply.text()))) {
                 throw new java.util.concurrent.CancellationException("Сессия закончилась до ответа модели.");
             }
             return reply;

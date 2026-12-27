@@ -92,7 +92,7 @@ public final class CompanionPlanRunner {
         /** «Продолжай»: the rest of a plan an urgent order put aside, taken from the companion; empty when none waits. */
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
         /** A hand-over the server turned away while he is at other work: it is tried again after that work. */
-        default void handOverWaits() {}
+        default void waitsBusy(String type) {}
     }
     /** steps end with verify_item, so the order succeeds only by the bag. */
     public record Expansion(List<PlannedAction> steps, String refusal) { }
@@ -324,7 +324,7 @@ public final class CompanionPlanRunner {
                 });
             }
             CompanionActionResult result = attempt.result();
-            if ("companion_busy".equals(verdict.reason()) && "give_items".equals(action.type())) port.handOverWaits();
+            if ("companion_busy".equals(verdict.reason())) port.waitsBusy(action.type());
             rememberHelp(run, result.message());
             boolean inObtain = run.obtain != null && index < run.obtainEnd;
             if (inObtain) run.obtainSteps++;

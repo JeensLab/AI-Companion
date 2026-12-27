@@ -258,7 +258,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     private Runnable handOverWaits = () -> {};
     void onHandOverWaits(Runnable say) { handOverWaits = say; }
-    @Override public void handOverWaits() { handOverWaits.run(); }
+    private CompanionAcknowledgement acknowledgement;
+    void acknowledges(CompanionAcknowledgement words) { acknowledgement = words; }
+    @Override public void waitsBusy(String type) {
+        if ("give_items".equals(type)) handOverWaits.run();
+        else if (acknowledgement != null) acknowledgement.waits();
+    }
 
     @Override public String trace() { return trace; }
     @Override public boolean cancelled() { return cancelled.getAsBoolean(); }
@@ -349,6 +354,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
             else if ("eat_food".equals(action.type()) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
             else verified = CompletableFuture.completedFuture(result);
+            if (acknowledgement != null && !cancelled()) acknowledgement.taken(action, result, verified.isDone());
             // The bag note of a sorting this order ended came with the acceptance; the player hears the outcome (review round 3, finding 1).
             boolean note = result.message().contains(CompanionDialogue.BAG_NOTE);
             // A «подбери» whose fallback work started is not a refusal: its work is waited for, and the honest answer about
@@ -419,6 +425,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             for (var step : plan.steps()) steps.add(new PlannedAction(step.type(), 0, step.count(), step.item()));
             steps.add(new PlannedAction("verify_item", 0, action.count(), check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
+        }).thenApply(expansion -> {
+            if (expansion.refusal() != null && acknowledgement != null) acknowledgement.never();
+            return expansion;
         });
     }
 
