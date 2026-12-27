@@ -41,7 +41,6 @@ final class CompanionExpeditionDetour {
         for (Direction side : List.of(CompanionShaftPlan.left(dir), CompanionShaftPlan.right(dir))) {
             BlockPos landing = CompanionShaftPlan.landing(stand, side);
             if (flanked(cave, stand.relative(side.getOpposite()), dir) && !flanked(cave, landing, dir) && !cave.crossesWide(CompanionShaftPlan.advanceCells(landing, side))
-                    && !cave.crossesSeal(CompanionShaftPlan.column(landing))
                     && CompanionShaftPlan.column(landing).stream().noneMatch(cell -> CompanionShaftPlan.open(level, cell))
                     && CompanionShaftPlan.turnCost(level, stand, side, w.mine.seals(), w.mine.avoid()) == 0) return side;
         }

@@ -109,25 +109,31 @@ public final class CompanionMineCaveSkirtTests {
         });
     }
 
-    /** The hall to one side: two sealings instead of six, and the turn saves time (main: 6 sealings, 1247 ticks). */
+    /**
+     * The hall to one side: two sealings and the turn saves time. Main takes 6 to 10 sealings and 1247 to 1846 ticks here: the order the
+     * plugs go in follows the place of the arena in the world.
+     */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aHallToOneSideIsSealedOnce(GameTestHelper h) {
-        measured(h, "side", CENTER, CENTER + 4, 2, 1150);
+        measured(h, "side", CENTER, CENTER + 4, false);
     }
 
     /** A hall across the way, plugs on both sides of the step: straight through it as before, not along its face. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughANarrowHallAcrossTheWay(GameTestHelper h) {
-        measured(h, "across7", CENTER - 3, CENTER + 3, 6, 1545);
+        measured(h, "across7", CENTER - 3, CENTER + 3, true);
     }
 
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void goesStraightThroughAWideHallAcrossTheWay(GameTestHelper h) {
-        measured(h, "across23", CENTER - 11, CENTER + 11, 6, 1545);
+        measured(h, "across23", CENTER - 11, CENTER + 11, true);
     }
 
-    /** Sealings and ticks down to three blocks over the diamonds, written to the log and held to their limits. */
-    private static void measured(GameTestHelper h, String name, int x0, int x1, int maxSealings, int maxTicks) {
+    /**
+     * Down to three blocks over the diamonds, with the sealings and ticks written to the log. A hall {@code across} the way takes no turn:
+     * he keeps the column of the stairs, and so goes as without this rule. A hall to one side is held to its sealings and ticks.
+     */
+    private static void measured(GameTestHelper h, String name, int x0, int x1, boolean across) {
         mountain(h, false);
         Plugs plugs = hall(h, x0, x1, HALL_Z, HALL_FEET);
         CompanionEntity c = rig(h);
@@ -137,6 +143,8 @@ public final class CompanionMineCaveSkirtTests {
         h.onEachTick(() -> {
             if (done[0]) return;
             plugs.watch(h, c);
+            BlockPos feet = rel(h, c.blockPosition());
+            if (across && feet.getY() > DIAMOND_FEET + 3 && feet.getY() <= GROUND && feet.getX() != CENTER) h.fail("He turned from a hall across the way: " + feet.toShortString() + " | " + report(c));
             seen[1]++;
             boolean now = c.expeditionCavePhase().equals("SEAL");
             if (now && !sealing[0]) seen[0]++;
@@ -145,9 +153,9 @@ public final class CompanionMineCaveSkirtTests {
         h.succeedWhen(() -> {
             BlockPos feet = rel(h, c.blockPosition());
             h.assertTrue(feet.getY() <= DIAMOND_FEET + 3, "Not down yet: " + feet.toShortString() + " | " + report(c));
-            if (!done[0]) dev.aicompanion.AICompanionMod.LOGGER.info("SKIRT {} sealings={} ticks={} cut={}", name, seen[0], seen[1], plugs.steps());
+            if (!done[0]) dev.aicompanion.AICompanionMod.LOGGER.info("SKIRT {} sealings={} ticks={}", name, seen[0], seen[1]);
             done[0] = true;
-            h.assertTrue(plugs.any() && seen[0] <= maxSealings && seen[1] <= maxTicks, name + ": " + seen[0] + " sealings, " + seen[1] + " ticks | " + report(c));
+            h.assertTrue(plugs.any() && (across || seen[0] <= 2 && seen[1] <= 1150), name + ": " + seen[0] + " sealings, " + seen[1] + " ticks | " + report(c));
         });
     }
 
@@ -197,7 +205,7 @@ public final class CompanionMineCaveSkirtTests {
         });
     }
 
-    /** «Стоп» once the hall is plugged, then the order again: the plugs are not remembered as a big cave's, so one step goes through them, then he turns. */
+    /** «Стоп» once the hall is plugged, then the order again: the plugs are forgotten with the order, and he still cuts one of them only. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void stoppedAfterTheSealAndSentOnHeStillTurnsOff(GameTestHelper h) {
         mountain(h, false);
