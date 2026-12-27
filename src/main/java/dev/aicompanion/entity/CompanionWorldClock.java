@@ -48,8 +48,9 @@ public final class CompanionWorldClock {
     /** Called on the server thread. */
     public static String answer(ServerPlayer player, Topic topic) {
         var stats = player.getStats();
-        return answer(topic, facts(player.serverLevel(), player.blockPosition(),
-                stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)), stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH))));
+        // Never dead: both counts run from the first tick, and only a bed could have reset the one of sleep.
+        int sinceDeath = stats.getValue(Stats.CUSTOM.get(Stats.DEATHS)) == 0 ? Integer.MAX_VALUE : stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH));
+        return answer(topic, facts(player.serverLevel(), player.blockPosition(), stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)), sinceDeath));
     }
 
     public static Facts facts(ServerLevel level, BlockPos pos, int sleepless, int sinceDeath) {

@@ -183,6 +183,12 @@ public final class CompanionWorldClockTests {
             for (Topic topic : Topic.values()) h.assertTrue(!CompanionWorldClock.answer(owner, topic).isBlank(), "No answer for " + topic);
             String sleepless = CompanionWorldClock.answer(owner, Topic.SLEEP);
             h.assertTrue(sleepless.startsWith("Ты не спал 2 игровых дня."), "The player's statistic: " + sleepless);
+            owner.getStats().setValue(owner, Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH), 50000);
+            sleepless = CompanionWorldClock.answer(owner, Topic.SLEEP);
+            h.assertTrue(sleepless.startsWith("Ты не спал 2 игровых дня."), "He has never died: " + sleepless);
+            owner.getStats().setValue(owner, Stats.CUSTOM.get(Stats.DEATHS), 1);
+            sleepless = CompanionWorldClock.answer(owner, Topic.SLEEP);
+            h.assertTrue(sleepless.startsWith("После сна или смерти прошло 2 игровых дня."), "The death reset the count: " + sleepless);
             String after = CompanionEvents.executeAction(owner, "where_going", "", 1).message();
             h.assertTrue(before.equals(after), "The question changed the walk: " + before + " -> " + after);
             h.succeed();
