@@ -13,9 +13,11 @@ import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.block.state.properties.BedPart;
 import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashSet;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -25,10 +27,15 @@ final class CompanionHouseSite {
     private final CompanionEntity owner;
     private final boolean template;
     private final CompanionSiteClearing clearing;
+    /** The corners of this search a finished route search found no way to: the navigation forgets it in two seconds, and a row of them would be tried round and round. */
+    private final Set<BlockPos> noWay = new HashSet<>();
 
     CompanionHouseSite(CompanionHouse house, CompanionEntity owner, boolean template, CompanionSiteClearing clearing) {
         this.house = house; this.owner = owner; this.template = template; this.clearing = clearing;
     }
+
+    /** A new order looks at every place again. */
+    void reset() { noWay.clear(); }
 
     /** The corner of a site for a building of that size, or null (also when this tick's route cells went elsewhere: asked again). */
     BlockPos find(ServerLevel level, int width, int depth, int height) {
@@ -79,7 +86,7 @@ final class CompanionHouseSite {
                 BlockPos pos = owner.blockPosition().offset(dx, dy, dz);
                 boolean reserved = pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width && pos.getZ() >= base.getZ() - 1 && pos.getZ() <= base.getZ() + depth;
                 if (reserved || Math.abs(dy) == 2 && !CompanionPlacement.inReach(owner, pos, dy) || !replaceable(level, pos) || !level.hasChunkAt(pos.below())) continue;
-                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos))
+                if (level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP) && level.noCollision(new AABB(pos)) && occupant(level, pos, pos) == null
                         && (Math.abs(dy) != 2 || CompanionPlacement.lineClear(level, owner, pos))) return pos;
             }
         return null;
@@ -97,6 +104,32 @@ final class CompanionHouseSite {
     int highestStand(BlockPos target) {
         if (!house.multiLoad()) return 1;
         return house.scaffold.roof() ? target.getY() - house.base.getY() + 3 : house.building.upperFloor();
+    }
+
+    /** The tick's route cells went elsewhere: the last route asked for is not known yet. */
+    boolean routeBusy;
+    Path route(ServerLevel level, CompanionHouse.Step step) {
+        Set<BlockPos> feet = new java.util.HashSet<>();
+        int low = lowestStand(step.pos()), high = highestStand(step.pos());
+        for (int y = low; y <= high; y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
+            BlockPos pos = new BlockPos(step.pos().getX() + dx, house.base.getY() + y, step.pos().getZ() + dz);
+            if (house.multiLoad() && y > 1 && !house.scaffold.roof() && !CompanionScaffoldColumns.insideBalcony(house, pos)) continue;
+            if (!template && step.door() && pos.getZ() >= house.base.getZ()) continue;
+            // A bench is used from its reach (CompanionPlacement.reaches), not from a spot only in sight: that one ends the walk short of it for good.
+            if (step.state().is(Blocks.CRAFTING_TABLE) && Vec3.atBottomCenterOf(pos).distanceToSqr(step.pos().getCenter()) > 3.2 * 3.2) continue;
+            if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below()) || !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty()) continue;
+            var support = level.getBlockState(pos.below());
+            if (!support.isFaceSturdy(level, pos.below(), Direction.UP) && !(house.scaffold.roof()
+                    && (support.is(net.minecraft.tags.BlockTags.STAIRS) || support.is(net.minecraft.tags.BlockTags.SLABS)))) continue;
+            AABB body = new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2, pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8);
+            if (body.intersects(new AABB(step.pos())) || step.second() != null && body.intersects(new AABB(step.second()))) continue;
+            if (!level.noCollision(owner, body) || !visible(level, Vec3.atBottomCenterOf(pos).add(0, owner.getEyeHeight(), 0), step.pos())) continue;
+            feet.add(pos);
+        }
+        var reach = feet.isEmpty() ? null : owner.work.route.cells(feet, 0);
+        routeBusy = reach != null && reach.busy();
+        if (reach != null && reach.found() && house.scaffold.roof() && !house.scaffold.canReturn(reach.path())) return null;
+        return reach == null ? null : reach.path();
     }
 
     // ---- the cells of the building and what stands in them
@@ -132,12 +165,16 @@ final class CompanionHouseSite {
 
     private BlockPos search(ServerLevel level, int width, int depth, int height, boolean digging, Predicate<BlockPos> players) {
         BlockPos center = owner.blockPosition();
+        int busy = owner.work.route.busyAnswers();
         for (int radius = 6; radius <= Math.min(24, owner.getSearchRadius()); radius += 2) {
             for (int dx = -radius; dx <= radius; dx += 2) for (int dz = -radius; dz <= radius; dz += 2) {
                 if (Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
                 for (int dy : new int[]{0, -1, 1, -2, 2, -3}) {
                     BlockPos corner = center.offset(dx - width / 2, dy, dz - depth / 2);
+                    if (noWay.contains(corner)) continue;
                     if (clear(level, corner, width, depth, height, digging, players)) return corner;
+                    // The way to this one is still being searched, and the cells of the tick are spent: the others wait for the answer.
+                    if (owner.work.route.busyAnswers() != busy) return null;
                 }
             }
         }
@@ -152,9 +189,14 @@ final class CompanionHouseSite {
             if (!level.hasChunkAt(floor) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP) || !level.getFluidState(floor).isEmpty()) return false;
             for (int y = 0; y < height; y++) if (!replaceable(level, corner.offset(x, y, z))) return false;
         }
+        // Not on the plot of a building the player set down, nor right beside it (its floor is sunk a block into the ground).
+        if (owner.work.buildPlans.occupied(corner.offset(-1, -1, -1), width + 2, height + 1, depth + 2)) return false;
         if (!level.getEntities(owner, new AABB(Vec3.atLowerCornerOf(corner.offset(-1, 0, -1)), Vec3.atLowerCornerOf(corner.offset(width + 1, height, depth + 1))), entity -> entity.isAlive()).isEmpty()) return false;
         // The floor of a template building is sunk, so the ground to walk on beside it is one block above its corner.
         int stand = template ? 1 : 0;
-        return owner.work.route.toCells(Set.of(corner.offset(width / 2, stand, -1), corner.offset(-1, stand, depth / 2), corner.offset(width, stand, depth / 2))) != null;
+        int busy = owner.work.route.busyAnswers();
+        if (owner.work.route.toCells(Set.of(corner.offset(width / 2, stand, -1), corner.offset(-1, stand, depth / 2), corner.offset(width, stand, depth / 2))) != null) return true;
+        if (owner.work.route.busyAnswers() == busy) noWay.add(corner);
+        return false;
     }
 }

@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -44,6 +45,20 @@ public final class CompanionTableSiteTests {
         h.setBlock(new BlockPos(18, 4, 16), Blocks.STONE);
         BlockPos site = tableSite(h, oleg);
         h.assertTrue(h.absolutePos(new BlockPos(18, 5, 16)).equals(site), "The bench site is not on the open bank: " + site);
+        h.succeed();
+    }
+
+    /** A chicken stands in the only cell there is: a bench goes into it no more than any other block does. */
+    @GameTest(template = "tall_tree", timeoutTicks = 40)
+    public static void aBenchCellWithAnAnimalInItIsNotASite(GameTestHelper h) {
+        CompanionEntity oleg = scene(h);
+        h.setBlock(new BlockPos(18, 2, 16), Blocks.STONE);
+        var cell = new BlockPos(18, 3, 16);
+        h.assertTrue(h.absolutePos(cell).equals(tableSite(h, oleg)), "The premise: the cell is a bench site while nobody is in it");
+        var chicken = h.spawn(EntityType.CHICKEN, cell);
+        chicken.setNoAi(true);
+        BlockPos site = tableSite(h, oleg);
+        h.assertTrue(site == null, "The bench site is in the chicken: " + site);
         h.succeed();
     }
 }

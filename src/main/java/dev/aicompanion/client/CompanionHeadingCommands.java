@@ -16,10 +16,23 @@ final class CompanionHeadingCommands {
             + "(?:\\s+" + DISTANCE + ")?"
             + "(?:[\\s,]+(?:пока|покуда)\\s+не\\s+(?:(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)|скажу\\s+стоп))?"
             + "[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
-    /** «Веди к крепости», «брось око»: the walk where his eye of ender flies. */
-    private static final Pattern EYE = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
-            + "(?:(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем)(?:\\s+(?:нас|меня))?\\s+к\\s+крепости(?:\\s+края)?"
-            + "|(?:брось|бросай|кинь|кидай|запусти)\\s+око(?:\\s+края)?)[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
+    /**
+     * «Веди к крепости», «найди адскую крепость»: the fortress of the Nether named so, the End's («крепость Края», «брось око»: where
+     * his eye of ender flies), or, with neither named, the one of the world they are in.
+     */
+    private static final Pattern FORTRESS = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
+            + "(?:(?:(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|погнали)(?:\\s+(?:нас|меня))?\\s+(?:к|в|до)"
+            + "|(?:найди|ищи|поищи|найдем|поищем)(?:\\s+(?:нам|мне))?)\\s+(?:(?<hell>адск|незерск)\\p{L}*\\s+)?крепост[иь](?:\\s+(?:(?<end>края)|(?<nether>незера|в\\s+незере)))?"
+            + "|(?<eye>брось|бросай|кинь|кидай|запусти)\\s+око(?:\\s+(?:края|эндера))?"
+            // «Комната портала», «портал Края» name the stronghold; a bare «портал» may be the one to the Nether.
+            // «В портал Края» is a step through it (enter_portal, the model's): «в» goes with the room only.
+            + "|(?<room>(?:(?:(?:веди|поведи|отведи|проведи|пошли|пойдем|идем)(?:\\s+(?:нас|меня))?\\s+(?:в|к)|(?:найди|ищи|поищи|найдем|поищем))\\s+"
+            + "комнат\\p{L}*\\s+(?:с\\s+)?портал\\p{L}*(?:\\s+края)?"
+            + "|(?:(?:веди|поведи|отведи|проведи|пошли|пойдем|идем)(?:\\s+(?:нас|меня))?\\s+к|(?:найди|ищи|поищи|найдем|поищем))\\s+портал\\p{L}*\\s+(?:в\\s+)?края)))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
+    /** «Веди к порталу», «выведи нас из Незера»: the portal he remembers, the way back. «Иди в портал» is going in, another order. */
+    private static final Pattern PORTAL = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
+            + "(?:(?:веди|поведи|отведи|проведи|проводи|доведи|иди|пойди|пошли|пойдем|идем|погнали|вернемся|возвращаемся)(?:\\s+(?:нас|меня))?(?:\\s+(?:назад|обратно))?\\s+(?:к|до)"
+            + "\\s+(?:(?:нашему|нашего|тому|того)\\s+)?портал[уа](?:\\s+(?:назад|обратно|домой))?|выведи(?:\\s+(?:нас|меня))?\\s+из\\s+(?:незера|ада))[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     private static final String ROW_START = "(?:переплыви|переплывем|переплыть)\\s+(?:(?<solo>сам)\\s+)?на\\s*(?:лодке|плоту)";
     private static final String ROW_POLITE = "(?:(?:ну|а|давай|пожалуйста|ты|тогда)[\\s,]+)*";
     private static final String ROW_END = "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|друг))?[\\s,.!?]*(?:пожалуйста)?[\\s.!?]*";
@@ -44,6 +57,8 @@ final class CompanionHeadingCommands {
     private static final Pattern ROW_MARKER = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:" + ROW_MOVE + "|доплыви|доплывем|отвези\\s+меня)\\s+(?:" + ROW_VESSEL + "\\s+)?"
             + "(?:к|до)\\s+(?:(метк[еи]|точк[еи])\\s+)?(.+)");
+    /** «К тому острову» is the one under the crosshair, «к другому» is none he has named; a marker called «другой берег» still is. */
+    private static final Pattern POINTED = Pattern.compile("(?U)(?:т(?:ой|ому|ого)|эт(?:ой|ому|ого)|друг(?:ой|ому|ого)|соседн\\p{L}+|ближайш\\p{L}+)\\b.*");
     private static final Pattern AIMED_MARKER = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:поставь|создай|добавь)\\s+(?:метку|точку)\\s+(.+?)\\s+(?:по\\s+прицелу|туда,?\\s+куда\\s+я\\s+смотрю)" + ROW_END);
     private static final Pattern ROW_PASSENGER_SEAT = Pattern.compile("(?sU)" + ROW_POLITE
@@ -126,12 +141,14 @@ final class CompanionHeadingCommands {
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.clean(point.group(1));
+        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.nameIn(point.group(1));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
         String name = dev.aicompanion.entity.CompanionMarkerNames.clean(course.group(2).replaceFirst("[.!?]+$", ""));
+        boolean pointed = POINTED.matcher(name).matches();
         if (!dev.aicompanion.entity.CompanionMarkerNames.valid(name)
-                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name))) return null;
+                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name)
+                && (!pointed || dev.aicompanion.entity.CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0])))) return null;
         return "companion work row_boat 1 ride:marker:" + name;
     }
 
@@ -232,7 +249,10 @@ final class CompanionHeadingCommands {
             return landmark.group(1) == null && landmark.group(3) == null ? "companion work row_turn 1 landmark"
                     : "companion work row_boat 1 ride:landmark";
         }
-        if (EYE.matcher(rest).matches()) return "companion work walk_heading 0 stronghold";
+        var fortress = FORTRESS.matcher(rest);
+        if (fortress.matches()) return "companion work walk_heading 0 " + (fortress.group("eye") != null || fortress.group("room") != null || fortress.group("end") != null ? "stronghold"
+                : fortress.group("hell") != null || fortress.group("nether") != null ? "fortress" : "fortress_here");
+        if (PORTAL.matcher(rest).matches()) return "companion work walk_heading 0 portal";
         var matcher = ORDER.matcher(rest);
         if (!matcher.matches()) return null;
         String heading = heading(matcher.group(2));

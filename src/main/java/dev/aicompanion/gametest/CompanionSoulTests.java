@@ -143,6 +143,19 @@ public final class CompanionSoulTests {
         h.assertTrue(CompanionMemoryDigest.of(server,owner,true,0).withoutMemory().character().isEmpty(),"The client view kept the character after forgetting");
         h.succeed();
     }
+    /** With the short murmurs off a topic of his own may be long. The world keeps it, and the model is told that he has it. */
+    @GameTest(template="empty")
+    public static void aLongTopicOfHisOwnSurvivesTheReload(GameTestHelper h) {
+        var server=h.getLevel().getServer(); UUID owner=UUID.randomUUID(); var bonds=CompanionBonds.get(server);
+        var topics=List.of("Как думаешь, зачем мы вообще ходим так далеко от дома, и что нас там ждёт дальше?","Слушай, а у тебя правда дома живут 3 кошки?");
+        for(String topic:topics) h.assertTrue(!CompanionConversation.fitsMurmur(topic),"The fixture topic fits a short murmur: "+topic);
+        bonds.adapt(owner,Map.of(),topics,false);
+        String told=bonds.memory(owner).soul().brief();
+        var loaded=CompanionBonds.load(bonds.save(new CompoundTag(),server.registryAccess()),server.registryAccess()).memory(owner).soul().ownTopics();
+        h.assertTrue(loaded.equals(topics),"Topics kept after the world was loaded again: "+loaded);
+        h.assertTrue(topics.stream().allMatch(told::contains),"The model is not told of the topics he has: "+told);
+        h.succeed();
+    }
     @GameTest(template="empty", batch="soul_condense", timeoutTicks=200)
     public static void topicsAndCharacterComeWithTheMemoryInOneRequest(GameTestHelper h) {
         var server=h.getLevel().getServer(); UUID owner=UUID.randomUUID(); List<JsonArray> requests=new CopyOnWriteArrayList<>();

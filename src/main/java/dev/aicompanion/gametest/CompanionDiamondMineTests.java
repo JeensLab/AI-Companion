@@ -1,9 +1,11 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -23,6 +25,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class CompanionDiamondMineTests {
     private static final int SIZE = 48, CENTER = 24, GROUND = 21, DEEPSLATE_TOP = 8;
     private static final int DIAMOND_FEET = 2; // Y -58
+    private static final int SUPERFLAT_BOTTOM = -4; // Y -64
     private static final int RING_FROM = 21; // diamonds under the tunnel floor, past the foot of a 19-step staircase
 
     /** Stone down to bedrock, diamonds only at depth: the staircase, the tunnel and the ore are all his own work. */
@@ -71,6 +74,31 @@ public final class CompanionDiamondMineTests {
         h.succeedWhen(() -> {
             h.assertTrue(!h.getBlockState(near).is(Blocks.DEEPSLATE_DIAMOND_ORE) && count(c, Items.DIAMOND) >= 1, "The diamond on the grass is not taken: " + report(c));
             h.assertTrue(c.mineSite().stands().isEmpty() && CompanionDiamondGoalTests.advanced(c) == 0, "Stairs dug instead: " + c.mineSite().stands().size() + " stands");
+        });
+    }
+
+    /** The default superflat world: a lawn over three blocks of earth, below the depth of the tunnel. He says so at once and passes no walk over the grass off as digging. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 200)
+    public static void onASuperflatLawnHeSaysThereIsNoDepth(GameTestHelper h) { superflat(h, false); }
+
+    /** The «mine» an earlier build began on that lawn is still in his memory: it is no mine either. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 200)
+    public static void aMineRememberedOnASuperflatLawnIsNoMine(GameTestHelper h) { superflat(h, true); }
+
+    private static void superflat(GameTestHelper h, boolean remembered) {
+        for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) for (int y = SUPERFLAT_BOTTOM; y <= GROUND; y++) {
+            boolean edge = x == 0 || z == 0 || x == SIZE - 1 || z == SIZE - 1;
+            var block = y == SUPERFLAT_BOTTOM || edge && y >= 0 && y < 3 ? Blocks.BEDROCK : y < -1 ? Blocks.DIRT : y == -1 ? Blocks.GRASS_BLOCK : Blocks.AIR;
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, z)), block.defaultBlockState(), 2 | 16);
+        }
+        CompanionEntity c = CompanionMineArena.rig(h, CENTER, 0, CENTER);
+        h.assertTrue(c.blockPosition().getY() == -60, "Not the height of the superflat lawn: " + c.blockPosition());
+        if (remembered) c.mineSite().start(c.blockPosition(), Direction.NORTH);
+        long id = CompanionMineArena.start(h, c, 1);
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking(), "Still at it, " + c.blockPosition().toShortString() + ": " + c.getLastTaskResult());
+            h.assertTrue(result.status() == CompanionActionResult.Status.BLOCKED && result.message().contains("глубины для шахты здесь нет"), "He said: " + result.message());
         });
     }
 

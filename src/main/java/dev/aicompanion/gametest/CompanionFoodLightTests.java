@@ -167,6 +167,15 @@ public final class CompanionFoodLightTests {
         h.succeedWhen(()->{h.assertTrue(h.getTick()>300 && torches(h).size()==1,"No torch outdoors at night"); h.assertTrue(count(f,Items.COAL)==0 && count(f,Items.TORCH)==3,"Night lighting was free");});
     }
 
+    /** One layer of snow gives way to a torch, as it does under a player's hand: a snowy field stayed dark all night. */
+    @GameTest(template="tall_tree",batch="lighting_night",timeoutTicks=450)
+    public static void thinSnowTakesATorch(GameTestHelper h) {
+        var f=fixture(h,false,15,15); freeze(f);
+        for(int x=1;x<31;x++) for(int z=1;z<31;z++) h.setBlock(new BlockPos(x,1,z),Blocks.SNOW);
+        f.oleg.setItem(0,new ItemStack(Items.TORCH,4));
+        h.succeedWhen(()->h.assertTrue(torches(h).size()==1 && count(f,Items.TORCH)==3,"No torch on the snow: "+torches(h)+", "+count(f,Items.TORCH)+" left"));
+    }
+
     @GameTest(template="tall_tree",timeoutTicks=6000)
     public static void failedWoodIsFollowedByHuntingAndCooking(GameTestHelper h) {
         var f=fixture(h,false,12,16);

@@ -16,6 +16,8 @@ public final class MicrophoneRecorder {
      * вообще» arrived as «забудь всё»). 300 ms of mono 16 kHz LINEAR16.
      */
     private static final int TAIL_BYTES = 16_000 * 2 * 300 / 1000;
+    /** A microphone that has gone quiet for good gives no tail: the phrase ends with what was heard before. */
+    private static final long TAIL_WAIT_NANOS = 1_000_000_000L;
     private static AtomicBoolean activeStop;
     private static CompletableFuture<byte[]> activeRecording;
 
@@ -34,6 +36,9 @@ public final class MicrophoneRecorder {
         return result;
     }
 
+    /** The key is held and the microphone listens; one that did not open is not a recording. */
+    static synchronized boolean recording() { return activeRecording != null && !activeRecording.isDone(); }
+
     /** Ends the held recording; it completes after its tail. A new press may start the next one meanwhile. */
     public static synchronized CompletableFuture<byte[]> stop() {
         if (activeRecording == null) return CompletableFuture.completedFuture(new byte[0]);
@@ -51,19 +56,7 @@ public final class MicrophoneRecorder {
             line = (TargetDataLine) AudioSystem.getLine(new DataLine.Info(TargetDataLine.class, FORMAT));
             line.open(FORMAT);
             line.start();
-            // A read of 2048 bytes returns every 64 ms, so the release is noticed without closing the line under it,
-            // which threw away what the line still held.
-            byte[] buffer = new byte[2048];
-            while (!stop.get()) {
-                int count = line.read(buffer, 0, buffer.length);
-                if (count > 0) audio.write(buffer, 0, count);
-            }
-            for (int tail = TAIL_BYTES; tail > 0; ) {
-                int count = line.read(buffer, 0, Math.min(buffer.length, tail));
-                if (count <= 0) break;
-                audio.write(buffer, 0, count);
-                tail -= count;
-            }
+            record(line, stop, audio);
             result.complete(audio.toByteArray());
         } catch (Exception exception) {
             if (stop.get()) result.complete(audio.toByteArray());
@@ -71,5 +64,27 @@ public final class MicrophoneRecorder {
         } finally {
             if (line != null && line.isOpen()) line.close();
         }
+    }
+
+    /** Until {@code stop} and the tail after it; the release is noticed without closing the line, which threw away what it still held. */
+    static void record(TargetDataLine line, AtomicBoolean stop, ByteArrayOutputStream audio) throws InterruptedException {
+        byte[] buffer = new byte[2048];
+        while (!stop.get()) readReady(line, buffer, buffer.length, audio);
+        long released = System.nanoTime();
+        for (int tail = TAIL_BYTES; tail > 0 && System.nanoTime() - released < TAIL_WAIT_NANOS; ) {
+            tail -= readReady(line, buffer, Math.min(buffer.length, tail), audio);
+        }
+    }
+
+    /** Asks only for what the line already holds: a read of more never returns when the headset is switched off meanwhile. */
+    private static int readReady(TargetDataLine line, byte[] buffer, int limit, ByteArrayOutputStream audio) throws InterruptedException {
+        int ready = Math.min(line.available(), limit) / FORMAT.getFrameSize() * FORMAT.getFrameSize();
+        if (ready <= 0) {
+            Thread.sleep(10);
+            return 0;
+        }
+        int count = line.read(buffer, 0, ready);
+        audio.write(buffer, 0, count);
+        return count;
     }
 }

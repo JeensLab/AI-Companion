@@ -120,6 +120,59 @@ public final class CompanionBowTests {
         }));
     }
 
+    /** The player, his wolf or an iron golem right behind the zombie: a miss would go on into them, so no arrow leaves. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void noArrowWithThePlayerBehindTheTarget(GameTestHelper h) { noArrowWithSomeoneBehind(h, null); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void noArrowWithHisWolfBehindTheTarget(GameTestHelper h) { noArrowWithSomeoneBehind(h, EntityType.WOLF); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void noArrowWithAGolemBehindTheTarget(GameTestHelper h) { noArrowWithSomeoneBehind(h, EntityType.IRON_GOLEM); }
+
+    private static void noArrowWithSomeoneBehind(GameTestHelper h, EntityType<? extends net.minecraft.world.entity.Mob> kind) {
+        ground(h);
+        Zombie zombie = onTheGround(h, 16, 20);
+        CompanionEntity companion = spawn(h, 16, 8);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        net.minecraft.world.entity.LivingEntity behind = owner;
+        if (kind == null) {
+            BlockPos stand = h.absolutePos(new BlockPos(16, GROUND + 1, 24));
+            owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        } else {
+            var mob = h.spawn(kind, 16, GROUND + 1, 24);
+            mob.setNoAi(true);
+            if (mob instanceof net.minecraft.world.entity.animal.Wolf wolf) wolf.tame(owner);
+            behind = mob;
+        }
+        var spared = behind;
+        companion.setItem(0, new ItemStack(Items.BOW));
+        companion.setItem(1, new ItemStack(Items.ARROW, 16));
+        companion.setTarget(zombie);
+        // Not a draw and a wait on the spot: he is on his way to it with the blade by then.
+        h.runAtTickTime(45, () -> h.assertTrue(companion.distanceTo(zombie) < 10, "He stands with the bow, " + companion.distanceTo(zombie) + " blocks from the target"));
+        h.runAtTickTime(60, () -> h.succeedIf(() -> {
+            h.assertTrue(arrows(h).isEmpty() && count(companion, Items.ARROW) == 16, "An arrow left with " + spared + " behind the target");
+            h.assertTrue(spared.getHealth() == spared.getMaxHealth(), spared + " was hurt");
+        }));
+    }
+
+    /** A golem behind a wall and a cow behind the target: no reason to put the bow down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void heShootsWhenNobodyDearIsInTheWay(GameTestHelper h) {
+        ground(h);
+        for (int x : new int[]{15, 16, 17}) for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(x, GROUND + y, 23), Blocks.BEDROCK);
+        Zombie zombie = onTheGround(h, 16, 20);
+        CompanionEntity companion = spawn(h, 16, 8);
+        h.spawn(EntityType.IRON_GOLEM, 16, GROUND + 1, 25).setNoAi(true);
+        Cow cow = h.spawn(EntityType.COW, 16, GROUND + 1, 22);
+        cow.setNoAi(true);
+        companion.setItem(0, new ItemStack(Items.BOW));
+        companion.setItem(1, new ItemStack(Items.ARROW, 16));
+        companion.setTarget(zombie);
+        h.succeedWhen(() -> h.assertTrue(count(companion, Items.ARROW) < 16, "No arrow with a golem behind a wall and a cow behind the target, target " + companion.getTarget()));
+    }
+
     /** What stands next to him gets the sword from the bag, not an arrow. */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "bow")
     public static void anEnemyAtHandGetsTheSword(GameTestHelper h) {

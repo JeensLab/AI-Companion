@@ -94,6 +94,7 @@ public final class CompanionMemoryTests {
 
             OpenRouterClient.resetSession();
             h.assertTrue(OpenRouterClient.sessionEnded(null, begun), "A reply accepted just before the end of the session was not recognized as late");
+            h.assertTrue(OpenRouterClient.sessionEnded(new RuntimeException("x"), begun), "A failure of the ended session is told in the next one");
             h.succeed();
         } finally {
             resetFlow();

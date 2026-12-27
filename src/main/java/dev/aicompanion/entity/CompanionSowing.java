@@ -1,16 +1,19 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
 /**
- * How much one farm_crops order sows, and the report of the field. A number is that many tiles of one crop. Count 0 is all of it:
+ * How much one farm_crops order sows, on which ground first, and the report of the field. A number is that many tiles of one crop. Count 0 is all of it:
  * every seed of the crop in the bag, as far as the ground by the water goes («посади всю пшеницу»). «Посади все семена» and «посади
  * всё» take the kinds the bag holds one after another, each looked for and sown as a field of its own (CompanionFarming). A job
  * cut short outside the field still ends with the field's report.
@@ -18,6 +21,8 @@ import java.util.Set;
 final class CompanionSowing {
     /** farm_crops' items for several kinds: the seeds of the bag; carrots and potatoes as well. */
     static final String SEEDS = "seeds", EVERYTHING = "all";
+    /** A bed tilled already and left empty is filled first when it is this near to where the field would begin. */
+    private static final int READY = 8;
 
     private final CompanionFarming f;
     /** The kinds of the order not begun yet, and what the finished ones have in the ground, in words. */
@@ -59,6 +64,12 @@ final class CompanionSowing {
             if (f.w.items.countCarried(kind.seed) > 0) return kind;
         }
         return null;
+    }
+
+    /** The ground as he takes it from this tile on: the farmland that waits for a crop, then what he has to till, the nearest first in both. */
+    List<BlockPos> order(ServerLevel level, List<BlockPos> soil, BlockPos from) {
+        return soil.stream().sorted(Comparator.comparing((BlockPos tile) -> CompanionFarming.spread(tile, from) > READY * READY || !level.getBlockState(tile).is(Blocks.FARMLAND))
+                .thenComparingDouble(tile -> CompanionFarming.spread(tile, from))).toList();
     }
 
     /** The tiles the order is to have sown once the kind in hand is, on so many tiles of ground found for it. */

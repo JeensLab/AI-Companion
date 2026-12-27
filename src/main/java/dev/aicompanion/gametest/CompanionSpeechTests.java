@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionNumbers;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -83,6 +84,21 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void zeroIsNotTheDefaultGatherAmount(GameTestHelper h) {
+        for (String phrase : List.of("Олег, добудь 0 камня", "добудь 0 камней", "добудь 0 песка", "накопай 0 красного песка",
+                "выкопай 0 гравия", "добудь 0 кремня", "собери 0 листвы", "наруби 0 брёвен", "добудь 0 железа",
+                "добудь 0 алмазов рядом", "сруби ноль деревьев", "накопай нуль камня", "добудь 0 стаков камня")) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command == null, "A zero became an order: " + phrase + " -> " + command);
+        }
+        h.assertTrue("companion work gather_stone 8 resources".equals(CompanionLocalCommands.route("добудь   камня", "Олег")),
+                "A missing count lost its default");
+        h.assertTrue("companion work gather_stone 3 resources".equals(CompanionLocalCommands.route("добудь 3 камня", "Олег")),
+                "A positive count was lost");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void resultsAreSaidLikeAPersonNotAMachine(GameTestHelper h) {
         var five = List.of(new PlannedAction("mine_ore", 0, 5, "minecraft:iron_ore"));
         String done = CompanionDialogue.summarize(five, "Добыл 5 блоков «железная руда»: в сумке прибавилось 5 «Рудное железо». В сумке: 3 Палка.");
@@ -101,6 +117,99 @@ public final class CompanionSpeechTests {
         String reply = CompanionPlanCodec.decode(model).text();
         h.assertTrue(!reply.contains("minecraft:") && reply.contains("Верстак"), "ID in a spoken reply: " + reply);
         h.succeed();
+    }
+
+    /** «Добудь 64 угля» became 48 and «128 камня» 64 with «готово», and not a word that the order was shortened. */
+    @GameTest(template = "empty")
+    public static void aLargeSpokenAmountIsNotCutShort(GameTestHelper h) {
+        var coal = new PlannedAction("mine_ore", 0, 16, "minecraft:coal_ore");
+        var stone = new PlannedAction("gather_stone", 0, 64);
+        amount(h, "добудь 64 угля", 64, coal, coal, coal, coal);
+        amount(h, "добудь стак угля", 64, coal);
+        amount(h, "добудь 128 камня", 128, stone, stone);
+        amount(h, "наруби 100 бревен", 100, new PlannedAction("gather_wood", 0, 16));
+        amount(h, "добудь 64 угля, и чтобы через 10 минут был тут", 64, coal, coal, coal, coal);
+        // More than the steps of one plan hold: he digs what they hold and says so.
+        var all = java.util.Collections.nCopies(CompanionPlanCodec.MAX_STEPS, coal);
+        for (var model : List.of(List.of(coal), all)) {
+            var most = CompanionPlanRequirements.apply("добудь 500 угля", new CompanionReply("Иду.", model));
+            h.assertTrue(most.actions().equals(all) && most.text().contains("192"), "Shortened without a word: " + most);
+        }
+        h.assertTrue(CompanionPlanRequirements.apply("сруби сто деревьев", new CompanionReply("Иду.", List.of(new PlannedAction("gather_wood", 0, 16)))).text().contains("192"), "Trees");
+        // No number said: what the model made up stays bounded.
+        amount(h, "накопай камня", 64, stone, stone);
+        h.succeed();
+    }
+
+    /** «Добудь 20 мяса и пожарь» as two hunts: nine pigs around ended the first one short, the second is no furnace, and the meat stayed raw. */
+    @GameTest(template = "empty")
+    public static void aBigHuntIsOneStepBeforeTheFurnace(GameTestHelper h) {
+        var full = new PlannedAction("hunt_animals", 0, 16, "any");
+        var cook = new PlannedAction("smelt_items", 0, PlannedAction.ALL_CARRIED, "minecraft:meat");
+        for (var said : java.util.Map.of("добудь 20 мяса и пожарь", List.of(full, new PlannedAction("hunt_animals", 0, 4, "any"), cook),
+                "добудь стак мяса и пожарь", List.of(full, full, full, full, cook), "добудь 20 коров и пожарь мясо", List.of(full, cook)).entrySet()) {
+            var reply = CompanionPlanRequirements.apply(said.getKey(), new CompanionReply("Иду.", said.getValue()));
+            var plan = reply.actions();
+            h.assertTrue(plan.equals(List.of(full, cook)) && CompanionDialogue.continueAfterPartialGather(plan.getFirst(), plan.subList(1, plan.size()), false, "Добыл 9 свиней из 16."),
+                    "A small herd leaves the meat raw: " + said.getKey() + " became " + plan);
+            h.assertTrue(reply.text().equals("Иду. За один заказ осилю 16 животных."), "Shortened without a word: " + reply.text());
+        }
+        h.succeed();
+    }
+
+    /** «Накопай кремня и сложи всё в сундук» became 64 flints, hours of digging: only a number the player said lifts the limits. */
+    @GameTest(template = "empty")
+    public static void wordsWithoutANumberKeepTheSmallLimits(GameTestHelper h) {
+        var flint = new PlannedAction("gather_loose", 0, 2, "minecraft:flint");
+        amount(h, "накопай кремня и сложи всё в сундук", 16, flint, new PlannedAction("store_items", 0, 1, "resources"));
+        for (String phrase : List.of("набери много кремня для стрел", "набери побольше кремня для стрел", "накопай ещё кремня, стрелы кончились")) amount(h, phrase, 16, flint);
+        amount(h, "добудь 24 кремня", 24, flint);
+        // Two different numbers: the sum stays the model's.
+        var step = new PlannedAction("gather_loose", 0, 8, "minecraft:flint");
+        amount(h, "добудь 24 кремня, через 10 минут уходим", 24, step, step, step);
+        h.succeed();
+    }
+
+    /** «Накопай камня на 2 печки» dug two blocks: any number of the sentence was taken for the amount. */
+    @GameTest(template = "empty")
+    public static void aNumberOfSomethingElseIsNotTheAmount(GameTestHelper h) {
+        var stone = new PlannedAction("gather_stone", 0, 16);
+        for (String phrase : List.of("накопай камня на 2 печки", "накопай камня на две каменные печки", "накопай камня для трёх печек", "накопай камня и сложи всё в один сундук",
+                "накопай камня, встретимся через 10 минут", "покопай камня 10 минут", "накопай камня на высоте 12", "накопай камня за 2 захода")) amount(h, phrase, 16, stone);
+        amount(h, "добудь железа на 2 кирки", 6, new PlannedAction("mine_ore", 0, 6, "minecraft:iron_ore"));
+        // «Один» of who goes is no number at all: four, as for «сходи за железом».
+        for (String phrase : List.of("сходи один за железом", "сходи за железом один, я подожду", "ты один сходи за железом")) amount(h, phrase, 4, ONE_IRON);
+        amount(h, "сходи один, добудь 10 железа", 10, ONE_IRON);
+        // Still the amount, whatever word stands before it.
+        amount(h, "накопай камня на 20 блоков", 20, stone);
+        amount(h, "накопай камня на 20 каменных блоков", 20, stone);
+        amount(h, "накопай камня на два стака", 128, stone);
+        amount(h, "сходи за 20 железа", 20, ONE_IRON);
+        amount(h, "добудь один уголь", 1, new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"));
+        amount(h, "поохоться на двух коров", 2, new PlannedAction("hunt_animals", 0, 1, "minecraft:cow"));
+        h.succeed();
+    }
+
+    /** «Сруби три дерева» was three logs, one tree. The words tell trees from wood: «10 дерева» and «десять бревен» stay logs. */
+    @GameTest(template = "empty")
+    public static void treesAreCountedAsTreesNotLogs(GameTestHelper h) {
+        for (var said : java.util.Map.of("сруби два дерева", 10, "сруби три дерева", 15, "сруби дерево", 8, "сруби одно дерево", 1,
+                "наруби десять бревен", 10, "наруби 10 дерева", 10, "сруби 3 бревна", 3).entrySet()) {
+            var order = CompanionWorkCommands.parse(said.getKey(), "Олег");
+            h.assertTrue(order != null && order.type().equals("gather_wood") && order.count() == said.getValue(), said + " became " + order);
+        }
+        var five = new PlannedAction("gather_wood", 0, 5);
+        amount(h, "сруби пять деревьев", 25, five);
+        amount(h, "сруби 3 больших дерева", 15, five);
+        amount(h, "сруби два дуба", 10, new PlannedAction("gather_wood", 0, 2, "minecraft:oak_log"));
+        amount(h, "сруби 20 бревен с больших деревьев", 20, five);
+        amount(h, "наруби 5 дерева", 5, five);
+        h.succeed();
+    }
+
+    private static void amount(GameTestHelper h, String text, int expected, PlannedAction... model) {
+        var plan = CompanionPlanRequirements.apply(text, new CompanionReply("Иду.", List.of(model))).actions();
+        h.assertTrue(plan.stream().filter(step -> step.type().equals(model[0].type())).mapToInt(PlannedAction::count).sum() == expected, "«" + text + "» is " + expected + ": " + plan);
     }
 
     private static List<Integer> counts(String text, PlannedAction step) {

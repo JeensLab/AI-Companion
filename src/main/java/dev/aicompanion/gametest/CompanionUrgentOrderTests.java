@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
@@ -441,6 +442,133 @@ public final class CompanionUrgentOrderTests {
         other.setUrgentOrder(false);
         other.load(data);
         helper.assertTrue(other.urgentOrder(), "An old save loaded with the setting off");
+        helper.succeed();
+    }
+
+    /**
+     * An order in line behind the dig is put aside by «иди сюда», not deleted (ticket 191, point 13): he comes, takes the dig up himself and ends
+     * it, and «продолжай» does the order that waited.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void theOrderInLineOutlivesTheCallAndTheDig(GameTestHelper helper) {
+        lineAfterTheCall(helper, true);
+    }
+
+    /** «Продолжай» said while he digs what was left: the dig goes on first, then the order that waited behind it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void goOnDuringTheDigHeTookUpKeepsItFirst(GameTestHelper helper) {
+        lineAfterTheCall(helper, false);
+    }
+
+    private static void lineAfterTheCall(GameTestHelper helper, boolean digEnds) {
+        Scene scene = digScene(helper, false);
+        CompanionEntity companion = scene.companion();
+        companion.setItem(8, new ItemStack(Items.OAK_PLANKS, 2));
+        scene.link().submit(List.of(new PlannedAction("craft_item", 0, 4, "minecraft:stick")), "urgent-line", () -> false);
+        Watch watch = new Watch();
+        watchOrder(helper, scene, watch, true, () -> comeUrgently(scene));
+        boolean[] goOn = {false};
+        helper.succeedWhen(() -> {
+            int dug = count(companion, Items.COBBLESTONE), sticks = count(companion, Items.STICK);
+            if (!goOn[0]) {
+                helper.assertTrue(watch.arrived, "He has not come to the player yet");
+                helper.assertTrue(sticks == 0, "The order that waited began without «продолжай»");
+                helper.assertTrue(digEnds ? dug == WANTED && !companion.isWorking() : dug < WANTED && companion.isWorking() && veinLeft(helper) < watch.veinAtOrder,
+                        "The rest of the dig is not there yet: " + dug + ", working=" + companion.isWorking());
+                goOn[0] = true;
+                scene.link().submit(List.of(new PlannedAction("goal_resume", 0, 1)), "urgent-line-go-on", () -> false);
+            }
+            helper.assertTrue(sticks == 0 || veinLeft(helper) == EXTRA, "The order that waited went before the dig: " + veinLeft(helper) + " blocks left");
+            helper.assertTrue(sticks == 4, "The order that waited is lost: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            done(helper, companion);
+            helper.assertTrue(dug == WANTED && veinLeft(helper) == EXTRA, "The dig was not done once: " + dug + ", " + veinLeft(helper) + " blocks left");
+            scene.link().close();
+        });
+    }
+
+    /** «Стой» in a dig with two orders in line, then «продолжай»: the stone, then the sticks, then the bench, and he names them once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void goOnAfterStayDoesTheDigThenTheLineInItsTurn(GameTestHelper helper) {
+        lineAfterStay(helper, List.of(STONE), List.of(STICKS), List.of(BENCH));
+    }
+
+    /** The same with the sticks in the plan he was at: its rest comes before the order in line. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void theRestOfThePlanGoesBeforeTheLine(GameTestHelper helper) {
+        lineAfterStay(helper, List.of(STONE, STICKS), List.of(BENCH));
+    }
+
+    private static final PlannedAction STONE = new PlannedAction("gather_stone", 0, WANTED), STICKS = new PlannedAction("craft_item", 0, 4, "minecraft:stick"),
+            BENCH = new PlannedAction("craft_item", 0, 1, "minecraft:crafting_table");
+
+    @SafeVarargs
+    private static void lineAfterStay(GameTestHelper helper, List<PlannedAction>... orders) {
+        CompanionEntity companion = setup(helper);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        companion.setItem(8, new ItemStack(Items.OAK_PLANKS, 6));
+        vein(helper);
+        CompanionParkLink link = new CompanionParkLink();
+        link.bind(helper.getLevel().getServer(), companion.getOwnerId());
+        for (List<PlannedAction> order : orders) link.submit(order, "urgent-stay", () -> false);
+        List<String> lines = CompanionStopResumeTests.spoken(helper, companion);
+        long[] at = {-1, -1};
+        helper.succeedWhen(() -> {
+            long now = helper.getTick();
+            if (at[0] < 0) {
+                helper.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet: " + companion.getLastTaskResult());
+                link.markUrgent();
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "urgent-stay-wait", () -> false);
+                at[0] = now;
+            }
+            if (at[1] < 0) {
+                helper.assertTrue(now - at[0] >= 80, "Standing after «стой»");
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1)), "urgent-stay-go-on", () -> false);
+                at[1] = now;
+            }
+            int sticks = count(companion, Items.STICK), benches = count(companion, Items.CRAFTING_TABLE);
+            helper.assertTrue((sticks == 0 || veinLeft(helper) == EXTRA) && (benches == 0 || sticks == 4),
+                    "Out of turn: " + veinLeft(helper) + " blocks left, " + sticks + " sticks, " + benches + " benches");
+            helper.assertTrue(sticks == 4 && benches == 1, "An order is lost: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult() + " " + lines);
+            helper.assertTrue(count(companion, Items.COBBLESTONE) == WANTED && veinLeft(helper) == EXTRA, "The dig was not done once: " + veinLeft(helper) + " blocks left");
+            helper.assertTrue(lines.stream().filter(line -> line.startsWith("Отложил: ")).count() == 1, "What waits was not named once: " + lines);
+            link.close();
+        });
+    }
+
+    /** «Иди сюда» said twice, the first walk still in line: that walk is replaced, nothing is told as put aside; a cancel that is not urgent keeps no order. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aCallInLineAndAPlainCancelPutNothingAside(GameTestHelper helper) {
+        Scene scene = digScene(helper, false);
+        long[] at = {-1, -1};
+        helper.succeedWhen(() -> {
+            if (at[0] < 0) {
+                helper.assertTrue(count(scene.companion(), Items.COBBLESTONE) >= 2, "Not digging yet");
+                comeUrgently(scene);
+                comeUrgently(scene);
+                at[0] = helper.getTick();
+            }
+            if (at[1] < 0) {
+                helper.assertTrue(helper.getTick() - at[0] >= ORDER_WATCH_TICKS, "Watching the second call");
+                helper.assertTrue(scene.companion().takeDeferredPlan().isEmpty(), "The first call was put aside as an order");
+                scene.link().submit(List.of(STICKS), "urgent-plain", () -> false);
+                scene.link().cancelAll(false, false, false);
+                at[1] = helper.getTick();
+            }
+            helper.assertTrue(helper.getTick() - at[1] >= ORDER_WATCH_TICKS, "Watching the plain cancel");
+            helper.assertTrue(scene.companion().takeDeferredPlan().isEmpty(), "A plain cancel kept the order in line");
+            scene.link().close();
+        });
+    }
+
+    /** «Отложил: …» names an order about a pet that stood in line in words, not by the id of its action. */
+    @GameTest(template = "tall_tree", timeoutTicks = 20)
+    public static void aPetOrderPutAsideIsNamedInWords(GameTestHelper helper) {
+        for (String pet : List.of("cat", "dog", "parrot"))
+            for (String type : List.of("tame_" + pet, "find_" + pet, "sit_" + pet, "follow_" + pet, pet + "_status", "pet_location")) {
+                String said = CompanionDialogue.describeAll(List.of(new PlannedAction(type, 0, 1, type.equals("pet_location") ? pet : "")));
+                helper.assertTrue(!said.isBlank() && !said.matches(".*[a-z].*"), type + " is told as «" + said + "»");
+            }
         helper.succeed();
     }
 

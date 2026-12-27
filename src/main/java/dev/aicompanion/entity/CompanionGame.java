@@ -11,7 +11,7 @@ import java.util.Locale;
 /**
  * Game animals for meat (the player 22.10: «чтобы он сам мог охотиться и убивать животных, жарить их мясо»). A player's rules:
  * grown animals only, never a named or leashed one (somebody's). A lone animal is game too (game log 22.10: one pig nearby was
- * spared as «the last pair», and the player asked for exactly that pig); the ones to keep get a name tag.
+ * spared as «the last pair», and the player asked for exactly that pig); the ones to keep get a name tag or a shut pen (CompanionHunting).
  */
 public final class CompanionGame {
     private CompanionGame() { }
@@ -63,6 +63,9 @@ public final class CompanionGame {
     public static final String ANY_MEAT = "minecraft:meat";
     /** A food run searches for up to its batch size and can cook a smaller real catch when no more eligible game exists. */
     public static boolean foodRun(String item) { return "food".equals(item) || item != null && item.startsWith("food:") && Kind.of(item) != null; }
+
+    /** How a hunt's report names the game it left in a shut pen (CompanionHunting); the goal and his words look for it. */
+    public static final String PENNED = "В загоне";
 
     /** «any» and the like: whatever game is nearest. */
     public static boolean anyKind(String item) {

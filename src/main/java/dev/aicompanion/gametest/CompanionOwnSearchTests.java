@@ -491,6 +491,40 @@ public final class CompanionOwnSearchTests {
         roundThePit(h);
     }
 
+    /**
+     * He stands in the cell of a fence post, the edge of his box exactly on the line to the next cell, with stone diagonally past that corner
+     * (the scene of a skeleton's arrows in a mine run, ticket 158): the route starts in a cell his box covers (the game took the corner cell
+     * behind the fence for it, which he never reaches, so every new route began there and he stood still).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void aRouteStartsInACellHisBoxCoversNotOneBehindAFenceCorner(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 12, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 1, 31, Blocks.BEDROCK);
+        box(h, 0, 2, 0, 31, 2, 31, Blocks.GRASS_BLOCK);
+        h.setBlock(new BlockPos(15, 3, 15), Blocks.OAK_FENCE);
+        h.setBlock(new BlockPos(16, 3, 16), Blocks.STONE);
+        CompanionEntity c = spawn(h, 8, 3, 15);
+        var player = player(c, h);
+        teleport(h, player, 22, 3, 15);
+        h.runAfterDelay(3, () -> {
+            BlockPos fence = h.absolutePos(new BlockPos(15, 3, 15));
+            // The walk to the player he may have begun from his first cell would be handed back as the answer.
+            c.getNavigation().stop();
+            c.teleportTo(fence.getX() + .93, fence.getY(), fence.getZ() + .7000001);
+            c.setOnGround(true);
+            var box = c.getBoundingBox();
+            h.assertTrue(c.blockPosition().equals(fence) && box.maxZ >= fence.getZ() + 1 && box.maxZ < fence.getZ() + 1.001 && box.minX > fence.getX() + .625,
+                    "The scene is not set: at " + c.position() + ", box z to " + box.maxZ);
+            Path way = search(c, player);
+            h.assertTrue(way != null && way.canReach() && way.getNodeCount() > 1, "No way to the player");
+            var first = way.getNode(0);
+            h.assertTrue(first.z == fence.getZ() && first.x - fence.getX() >= 0 && first.x - fence.getX() <= 1,
+                    "The route starts at " + h.relativePos(new BlockPos(first.x, first.y, first.z)).toShortString() + ", not in a cell his box covers (he is at " + h.relativePos(c.blockPosition()).toShortString() + ")");
+            c.getNavigation().moveTo(way, 1);
+            h.succeedWhen(() -> h.assertTrue(!c.blockPosition().equals(fence), "He stands still in the fence cell at " + c.position()));
+        });
+    }
+
     private static net.minecraft.world.entity.ai.goal.GoalSelector goals(CompanionEntity c) {
         try {
             var field = net.minecraft.world.entity.Mob.class.getDeclaredField("goalSelector");

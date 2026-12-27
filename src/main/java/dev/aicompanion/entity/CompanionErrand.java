@@ -299,8 +299,7 @@ final class CompanionErrand {
             lift();
             result = CompanionActionResult.ok("Вернулся из Незера в верхний мир.");
         }
-        c.work.completedId = work;
-        c.work.completedResult = result;
+        c.work.results.record(work, result);
         c.recordActionResult(result);
         c.syncWorkState();
     }

@@ -2,11 +2,19 @@ package dev.aicompanion.gametest;
 
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionCampfirePlayback;
+import dev.aicompanion.client.CompanionMusicPack;
 import dev.aicompanion.entity.CompanionMusicLibrary;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.packs.PackLocationInfo;
+import net.minecraft.server.packs.PackType;
+import net.minecraft.server.packs.metadata.pack.PackMetadataSection;
+import net.minecraft.server.packs.repository.PackSource;
 import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -15,8 +23,10 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.attribute.FileTime;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -199,6 +209,89 @@ public final class CompanionGuitarBuiltinTests {
                     "The licences or authors are missing in the credits");
         } finally {
             CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * A recording is read from disk once: the list of them goes into every message to the model, and it is looked through on the
+     * client's own thread. The bytes are swapped for junk here with the size and the time kept, so only a scan that opened the file
+     * again can notice. A file replaced for real is read again at once, and one added is found.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void anUnchangedRecordingIsNotReadFromDiskAgain(GameTestHelper h) {
+        Path dir = tempFolder();
+        try {
+            CompanionMusicLibrary.readFrom(dir);
+            Path first = dir.resolve("150_first.ogg");
+            // Whole seconds: every file system gives the time back as it was set.
+            var time = FileTime.fromMillis(1_700_000_000_000L);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 100);
+            Files.setLastModifiedTime(first, time);
+            String line = CompanionMusicLibrary.recordingsLine();
+            h.assertTrue("150 First".equals(line), "The recording was not found: " + line);
+            Files.write(first, new byte[(int) Files.size(first)]);
+            Files.setLastModifiedTime(first, time);
+            line = CompanionMusicLibrary.recordingsLine();
+            h.assertTrue("150 First".equals(line), "An unchanged recording was opened again: " + line);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 40);
+            CompanionCampfireTests.writeOgg(dir, "300_second.ogg", 30);
+            var tracks = CompanionMusicLibrary.available();
+            h.assertTrue(tracks.size() == 2 && tracks.getFirst().ticks() == 800 && tracks.getLast().ticks() == 600,
+                    "The replaced or the added recording was not read: " + tracks);
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
+        } finally {
+            CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * A recording put into the folder while the game runs still waits to be loaded after a look at the game's resource pack list:
+     * that screen builds the folder's pack anew for its description and its icon, but the sound engine has read nothing.
+     */
+    @GameTest(template = "empty", batch = BATCH)
+    public static void aLookAtTheResourcePacksDoesNotPassForLoadingANewRecording(GameTestHelper h) {
+        Path dir = tempFolder();
+        var location = new PackLocationInfo("aicompanion_music_test", Component.literal("test"), PackSource.BUILT_IN, Optional.empty());
+        var sounds = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "sounds.json");
+        try {
+            CompanionMusicLibrary.readFrom(dir);
+            CompanionCampfireTests.writeOgg(dir, "150_first.ogg", 100);
+            // The sound engine asks every pack for its sounds.json, on each resource reload and only then.
+            new CompanionMusicPack(location).getResource(PackType.CLIENT_RESOURCES, sounds);
+            h.assertTrue(!CompanionMusicPack.folderChanged(), "The folder just loaded counts as changed");
+            CompanionCampfireTests.writeOgg(dir, "300_new.ogg", 30);
+            new CompanionMusicPack(location).getMetadataSection(PackMetadataSection.TYPE);
+            new CompanionMusicPack(location).getRootResource("pack.png");
+            h.assertTrue(CompanionMusicPack.folderChanged(), "The new recording passes for loaded after a look at the pack list");
+            new CompanionMusicPack(location).getResource(PackType.CLIENT_RESOURCES, sounds);
+            h.assertTrue(!CompanionMusicPack.folderChanged(), "The new recording was loaded and still counts as new");
+        } catch (IOException error) {
+            throw new IllegalStateException(error);
+        } finally {
+            CompanionCampfireTests.deleteTree(dir);
+        }
+        h.succeed();
+    }
+
+    /**
+     * The game's own music is counted down by the game: a world entered and every portal stop the guitar whether it sounds or not, and
+     * without a guitar the countdown runs on. Only after a tune, which held it at zero, does it get a new wait of ten to twenty minutes.
+     */
+    @GameTest(template = "empty")
+    public static void onlyATuneSetsTheGamesMusicCountdownAnew(GameTestHelper h) {
+        int min = 12000, max = 24000; // Musics.GAME
+        var random = RandomSource.create(5);
+        int first = CompanionCampfirePlayback.musicWait(false, 600, min, max, random);
+        h.assertTrue(first == 600, "On entering the world the wait for the first track of the game became " + first + " ticks instead of the 600 the menu left");
+        int left = 20000;
+        for (int portal = 1; portal <= 4; portal++) left = CompanionCampfirePlayback.musicWait(false, left - 6000, min, max, random);
+        h.assertTrue(left == 20000 - 4 * 6000, "After four portals in twenty minutes the game's music still has " + left + " ticks to wait");
+        for (int i = 0; i < 50; i++) {
+            int after = CompanionCampfirePlayback.musicWait(true, 0, min, max, random);
+            h.assertTrue(after >= min && after <= max, "After the guitar the game's music comes in " + after + " ticks");
         }
         h.succeed();
     }

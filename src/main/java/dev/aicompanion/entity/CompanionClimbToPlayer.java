@@ -35,6 +35,8 @@ final class CompanionClimbToPlayer {
     private static final int BASIN = 512;
     /** A drop of any depth, for the question whether he could leave by jumping down: a ledge, a mesa or a roof is no pit. */
     private static final int FALL = 512;
+    /** With the goal this much higher, open ground under the sky is the bottom of a ravine for the self-rescue. */
+    private static final int RAVINE = 8;
     private static final String STATUS = "Пути к тебе нет, прорубаю ступени наверх.";
 
     private final CompanionWork w;
@@ -116,6 +118,16 @@ final class CompanionClimbToPlayer {
 
     /** At the bottom of a pit under the sky: no way out of it but up, not even a drop of any depth (a ledge, a mesa or a roof is none). */
     private boolean inPit() { return rim((ServerLevel) w.owner.level(), w.owner.blockPosition(), true, false, false) >= 0; }
+
+    /**
+     * No way out of here but up, and nothing of a player's making about: a hole, a ravine, a cave, his own diggings, not a room of the player's. For the
+     * self-rescue by the player's home. A ravine too long to be walked through here goes by its depth ({@link #RAVINE}); standing in water he looks from the cell over it.
+     */
+    static boolean wild(ServerLevel level, BlockPos feet, BlockPos goal) {
+        BlockPos at = level.getFluidState(feet).isEmpty() ? feet : feet.above();
+        if (!CompanionExpeditionRecord.underSky(level, at)) return rim(level, at, false, true, true) >= 0;
+        return rim(level, at, true, true, false) >= 0 || goal.getY() - at.getY() >= RAVINE && rim(level, at, false, true, true) >= 0;
+    }
 
     /**
      * A pit the stairs are cut out of: he is at the bottom of an open one under the sky (its walls at least {@link #ABOVE} high, or the player at least

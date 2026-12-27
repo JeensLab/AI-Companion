@@ -3,12 +3,10 @@ package dev.aicompanion.client;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.vehicle.Boat;
 import net.minecraft.world.entity.vehicle.ChestBoat;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
@@ -45,18 +43,7 @@ public final class GameContext {
         var player = minecraft.player;
         String biome = minecraft.level.getBiome(player.blockPosition()).unwrapKey()
                 .map(key -> key.location().toString()).orElse("неизвестный биом");
-        List<String> inventory = new ArrayList<>();
-        for (ItemStack stack : player.getInventory().items) {
-            if (!stack.isEmpty()) inventory.add(stack.getCount() + " " + stack.getHoverName().getString());
-            if (inventory.size() >= 8) break;
-        }
-        if (inventory.isEmpty()) inventory.add("пусто");
-
-        List<String> threats = minecraft.level.getEntitiesOfClass(Monster.class,
-                        player.getBoundingBox().inflate(18.0D), monster -> dev.aicompanion.entity.CompanionHostiles.observed(player, monster, 18)).stream()
-                .limit(5)
-                .map(entity -> entity.getName().getString() + " (" + Math.round(entity.distanceTo(player)) + " блоков)")
-                .toList();
+        List<String> threats = SnapshotLines.threats(player);
         List<CompanionEntity> companions = minecraft.level.getEntitiesOfClass(CompanionEntity.class,
                 player.getBoundingBox().inflate(128.0D), entity -> player.getUUID().equals(entity.getOwnerId()));
         // «Какие предметы лежат на полу?» is answered from this, not from «списка дропа перед глазами нет»: the model gets
@@ -77,7 +64,7 @@ public final class GameContext {
                 + ", здоровье=" + Math.round(player.getHealth()) + "/" + Math.round(player.getMaxHealth())
                 + ", сытость=" + player.getFoodData().getFoodLevel()
                 + ", предмет в руке=" + player.getMainHandItem().getHoverName().getString()
-                + ", инвентарь=" + String.join(", ", inventory)
+                + ", " + SnapshotLines.playerItems(player)
                 + ", время мира=" + Math.floorMod(minecraft.level.getDayTime(), 24000L)
                 + ", время суток=" + (minecraft.level.dimensionType().hasSkyLight() ? timeOfDay(minecraft.level.getDayTime()) : "обычного цикла дня и ночи нет")
                 + ", дождь=" + minecraft.level.isRaining()

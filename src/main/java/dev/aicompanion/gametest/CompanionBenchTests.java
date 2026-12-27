@@ -220,6 +220,39 @@ public final class CompanionBenchTests {
     }
 
 
+    /**
+     * A bow with enchantments or a name is not spent as a plain ingredient, as the game's recipe book does not spend it: a plain one is
+     * taken, worn or not, or made of sticks and string, and with neither the craft is refused and nothing leaves the bag.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void aSpecialBowOrRodIsNotAnIngredient(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
+        ItemStack power = new ItemStack(Items.BOW), worn = new ItemStack(Items.BOW), named = new ItemStack(Items.FISHING_ROD);
+        power.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.POWER), 1);
+        worn.setDamageValue(50);
+        named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Счастливая"));
+        ItemStack stone = new ItemStack(Items.COBBLESTONE, 7), dust = new ItemStack(Items.REDSTONE);
+        // The special one lies first each time: the old craft took whichever came first.
+        craftKeeping(h, companion, "minecraft:dispenser", true, power, worn, stone, dust);
+        craftKeeping(h, companion, "minecraft:dispenser", true, power, stone, dust, new ItemStack(Items.STICK, 3), new ItemStack(Items.STRING, 3));
+        craftKeeping(h, companion, "minecraft:dispenser", false, power, stone, dust);
+        craftKeeping(h, companion, "minecraft:carrot_on_a_stick", true, named, new ItemStack(Items.FISHING_ROD), new ItemStack(Items.CARROT));
+        h.succeed();
+    }
+
+    /** Crafts one of the item from this bag: the first stack stays whatever comes of it, and no plain one like it is left over. */
+    private static void craftKeeping(GameTestHelper h, CompanionEntity companion, String item, boolean made, ItemStack... bag) {
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, slot < bag.length ? bag[slot].copy() : ItemStack.EMPTY);
+        var result = companion.craftItemResult(item, 1);
+        String after = item + ": " + result.message() + " Bag: " + companion.getStoredItemsSummary();
+        h.assertTrue(result.success() == made, (made ? "Not made, " : "Made of the special one, ") + after);
+        boolean kept = false;
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) kept |= ItemStack.matches(companion.getItem(slot), bag[0]);
+        h.assertTrue(kept && count(companion, bag[0].getItem()) == 1, "The special one was spent, " + after);
+        if (!made) for (int slot = 0; slot < bag.length; slot++) h.assertTrue(count(companion, bag[slot].getItem()) == bag[slot].getCount(), "Something was spent on a refusal, " + after);
+    }
+
     private static CompanionEntity setup(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);

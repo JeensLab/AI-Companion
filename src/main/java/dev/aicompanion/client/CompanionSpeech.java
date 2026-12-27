@@ -16,6 +16,7 @@ import java.util.function.BooleanSupplier;
 public final class CompanionSpeech {
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
+    private static final CloudVoiceHint CLOUD_VOICE_HINT = new CloudVoiceHint();
     private static CompletableFuture<Void> playbackQueue = CompletableFuture.completedFuture(null);
     /** Of two warnings close together, the one asked for last is heard. */
     private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
@@ -166,6 +167,9 @@ public final class CompanionSpeech {
                 catch (Exception error) { throw new CompletionException(error); }
             });
         } else synthesis = synthesize(engine, line, key, voiceId, trace);
+        if (engine == SpeechEngine.INWORLD || engine == SpeechEngine.ELEVENLABS) {
+            synthesis.whenComplete((wav, error) -> tell(CLOUD_VOICE_HINT.take(error, provider + "|" + key + "|" + voiceId)));
+        }
         if (warning) {
             long asked = System.currentTimeMillis();
             int mine = WARNINGS.ask();
@@ -218,13 +222,17 @@ public final class CompanionSpeech {
                     } else {
                         // A missing local voice must explain itself once rather than fail silently.
                         CompanionDiagnostics.event(trace, "speech_skipped", "reason", silent);
-                        String hint = engine == SpeechEngine.MACOS ? MACOS_VOICE_HINT.take() : WINDOWS_VOICE_HINT.take();
-                        if (hint != null) Minecraft.getInstance().execute(() ->
-                                Minecraft.getInstance().gui.getChat().addMessage(Component.literal(hint).withStyle(ChatFormatting.GRAY)));
+                        tell(engine == SpeechEngine.MACOS ? MACOS_VOICE_HINT.take() : WINDOWS_VOICE_HINT.take());
                     }
                     return null;
                 });
         return playbackQueue;
+    }
+
+    /** Why he is not heard, in the game chat; nothing for null. */
+    private static void tell(String hint) {
+        if (hint != null) Minecraft.getInstance().execute(() ->
+                Minecraft.getInstance().gui.getChat().addMessage(Component.literal(hint).withStyle(ChatFormatting.GRAY)));
     }
 
     private static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {

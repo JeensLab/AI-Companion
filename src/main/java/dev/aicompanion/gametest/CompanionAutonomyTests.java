@@ -527,18 +527,22 @@ public final class CompanionAutonomyTests {
 
     /**
      * PEACE: an enderman and a zombified piglin that leave the player alone are no danger he would fight, so his deed starts and goes on
-     * with them five blocks off; once the piglin turns on the player it is a danger again, and the deed waits.
+     * with them five blocks off; once the piglin turns on the player it is a danger again, and the deed waits. Nor is a zombie villager
+     * held in a boat for a cure, though it is always after the player: he does not fight that one, and would wait for ever.
      */
     @GameTest(template = "marathon_valley", batch = "autonomy", timeoutTicks = 20 * 60 * 5)
     public static void peacefulMobsDoNotKeepHimFromHisDeed(GameTestHelper h) {
         var a = arena(h);
         boolean[] started = {false};
         h.onEachTick(() -> started[0] |= a.oleg.autonomy().running());
-        net.minecraft.world.entity.Mob[] calm = new net.minecraft.world.entity.Mob[2];
+        net.minecraft.world.entity.Mob[] calm = new net.minecraft.world.entity.Mob[3];
         a.script
                 .then("an enderman and a zombified piglin by the player", () -> {
                     calm[0] = h.spawn(net.minecraft.world.entity.EntityType.ENDERMAN, a.at(PLAYER_X + 5, PLAYER_Z));
                     calm[1] = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIFIED_PIGLIN, a.at(PLAYER_X, PLAYER_Z + 5));
+                    calm[2] = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE_VILLAGER, a.at(PLAYER_X - 5, PLAYER_Z));
+                    calm[2].startRiding(h.spawn(net.minecraft.world.entity.EntityType.BOAT, a.at(PLAYER_X - 5, PLAYER_Z)), true);
+                    calm[2].setTarget(a.player);
                     for (var mob : calm) { mob.setNoAi(true); mob.setPersistenceRequired(); mob.setInvulnerable(true); }
                 }, () -> true, 20)
                 .order("Будь самостоятельным")
@@ -546,7 +550,7 @@ public final class CompanionAutonomyTests {
                 .check("no word of monsters", () -> a.expect(!saidSomething(a, "Рядом монстры"), "Peaceful mobs were a danger: " + a.oleg.autonomy().said()))
                 .then("the piglin turns on the player", () -> calm[1].setTarget(a.player), () -> !a.oleg.autonomy().running(), 20 * 5)
                 .check("a provoked one is a danger", () -> a.expect(saidSomething(a, "Рядом монстры"), "Did not explain the interruption"))
-                .then("gone", () -> { for (var mob : calm) mob.discard(); }, () -> true, 20)
+                .then("gone", () -> { calm[2].getVehicle().discard(); for (var mob : calm) mob.discard(); }, () -> true, 20)
                 .order("Стоп")
                 .check("all the while by the player", () -> a.watch.assertNothingLeft());
         finish(a, "autonomy-peaceful-mobs");

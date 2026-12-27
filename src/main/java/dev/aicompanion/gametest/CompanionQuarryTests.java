@@ -72,6 +72,39 @@ public final class CompanionQuarryTests {
         });
     }
 
+    /** «Добудь камня» on the stone floor the player laid: neither its blocks nor stairs down through it, the stairs go down beside it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theStoneFloorThePlayerLaidStaysWhole(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < SURFACE; y++)
+            h.setBlock(new BlockPos(x, y, z), y == 0 || x == 0 || x == 31 || z == 0 || z == 31 ? Blocks.BEDROCK
+                    : y == SURFACE - 1 ? Blocks.GRASS_BLOCK : y == SURFACE - 2 ? Blocks.DIRT : Blocks.STONE);
+        CompanionEntity companion = spawn(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int x = 13; x <= 19; x++) for (int z = 13; z <= 19; z++) CompanionBuildingsTests.laid(h, companion, new BlockPos(x, SURFACE - 1, z), Blocks.STONE);
+        h.assertTrue(companion.startWork("gather_stone", "", 4).success(), "Order not accepted: " + companion.getLastTaskResult());
+        h.succeedWhen(() -> {
+            int floor = 0;
+            for (int x = 13; x <= 19; x++) for (int z = 13; z <= 19; z++) if (h.getBlockState(new BlockPos(x, SURFACE - 1, z)).is(Blocks.STONE)) floor++;
+            h.assertTrue(floor == 49, "The player's floor was mined: " + floor + " of 49 blocks left");
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.COBBLESTONE) >= 4, companion.getLastTaskResult());
+        });
+    }
+
+    /** The player puts stone down and asks for stone: with no other about, the order takes what he laid. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void stoneThePlayerLaidIsMinedWhenThereIsNoOther(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < SURFACE; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        CompanionEntity companion = spawn(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 14; z <= 17; z++) CompanionBuildingsTests.laid(h, companion, new BlockPos(19, SURFACE, z), Blocks.STONE);
+        h.assertTrue(companion.startWork("gather_stone", "", 4).success(), "Order not accepted: " + companion.getLastTaskResult());
+        h.succeedWhen(() -> {
+            done(h, companion);
+            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.COBBLESTONE) == 4, companion.getLastTaskResult());
+        });
+    }
+
     private static CompanionEntity spawn(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, SURFACE, 16);
         var owner = h.makeMockServerPlayerInLevel();

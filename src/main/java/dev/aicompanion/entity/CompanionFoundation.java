@@ -9,12 +9,12 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.phys.AABB;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -85,6 +85,8 @@ public final class CompanionFoundation {
     private record Supply(Material material, boolean scaffold, int before) { }
     private Supply supply;
     private boolean noMaterial, noScaffoldSoil;
+    /** Since when he waits for a cell somebody stands in; -1 when he has not since the last block. */
+    private long waitSince = -1;
 
     static int headroom(int buildingHeight) {
         return Math.max(buildingHeight, 11) + CompanionSiteClearing.HEADROOM;
@@ -158,8 +160,13 @@ public final class CompanionFoundation {
         return level.getBlockState(pos).is(Blocks.WATER);
     }
 
+    /** One layer of snow, as the weather lays it: any block goes over it. */
+    private static boolean snowfall(ServerLevel level, BlockPos pos) {
+        return level.getBlockState(pos) == Blocks.SNOW.defaultBlockState();
+    }
+
     private static boolean fillable(ServerLevel level, BlockPos pos) {
-        return usable(level, pos) && (level.isEmptyBlock(pos) || water(level, pos));
+        return usable(level, pos) && (level.isEmptyBlock(pos) || water(level, pos) || snowfall(level, pos));
     }
 
     /** Fill shallow holes where there is a bed. Deeper gaps can be spanned by the surface itself. */
@@ -167,7 +174,7 @@ public final class CompanionFoundation {
         for (int below = 1; below <= MAX_GRADE + 1; below++) {
             var pos = top.below(below);
             if (sturdy(level, pos)) return below - 1;
-            if (!usable(level, pos) || !level.isEmptyBlock(pos)) break;
+            if (!usable(level, pos) || !level.isEmptyBlock(pos) && !snowfall(level, pos)) break;
         }
         return 0;
     }
@@ -247,9 +254,7 @@ public final class CompanionFoundation {
         work.deadline = level.getGameTime() + 20L * 600;
         work.requestedItem = "";
         work.requestedCount = 0;
-        work.stallTicks = 0;
-        work.stallAnchor = null;
-        work.stallSeen.clear();
+        work.progress.reset();
         plan = candidate;
         headroom = room;
         use(survey);
@@ -273,6 +278,7 @@ public final class CompanionFoundation {
         target = null;
         supply = null;
         noMaterial = noScaffoldSoil = false;
+        waitSince = -1;
     }
 
     void tick(ServerLevel level) {
@@ -290,7 +296,8 @@ public final class CompanionFoundation {
         if (!cutting && fill.isEmpty()) {
             Survey remaining = survey(level, plan, headroom);
             if (remaining.refusal() != null) work.finish(false, remaining.refusal());
-            else if (!remaining.clear().isEmpty() || !remaining.fill().isEmpty()) use(remaining);
+            // Snow that fell on the surface meanwhile is no work left, or he would sweep it for as long as it falls.
+            else if (!remaining.fill().isEmpty() || !remaining.clear().stream().allMatch(pos -> snowfall(level, pos))) use(remaining);
             else {
                 remember(level);
                 work.finish(true, "Фундамент " + plan.width() + "×" + plan.depth() + " готов. Место: " + plan.corner().toShortString() + ".");
@@ -307,11 +314,12 @@ public final class CompanionFoundation {
             var ready = candidates.stream().filter(pos -> cutting || attached(level, pos)).toList();
             int lowest = cutting ? Integer.MIN_VALUE : ready.stream().mapToInt(BlockPos::getY).min().orElse(Integer.MAX_VALUE);
             target = ready.stream()
-                    .filter(pos -> cutting || pos.getY() == lowest && level.noCollision(new AABB(pos)))
+                    .filter(pos -> cutting || pos.getY() == lowest && occupant(level, pos) == null)
                     .min(Comparator.<BlockPos, Boolean>comparing(pos -> !inReach(level, pos))
                             .thenComparingDouble(pos -> owner.distanceToSqr(pos.getCenter()))).orElse(null);
             if (target == null) {
                 if (!cutting && ready.isEmpty()) work.finish(false, "Не нашёл, от какого края начать настил. Сдвинь площадку к берегу или к выступу.");
+                else waitForRoom(level, ready.stream().filter(pos -> pos.getY() == lowest).findFirst().orElseThrow());
                 return;
             }
             exactApproach = target.getY() < plan.corner().getY();
@@ -345,6 +353,26 @@ public final class CompanionFoundation {
         }
         work.route.stop();
         if (cutting) cut(level); else place(level);
+    }
+
+    /** Whoever stands in the cell (the fill goes into neither the player nor a mob), or null. */
+    private Entity occupant(ServerLevel level, BlockPos pos) { return work.templateHouse.site.occupant(level, pos, pos); }
+
+    /**
+     * Of the lowest layer only cells somebody stands in are left: he says so and waits, five minutes at most since the last block. The layer
+     * above waits too: laid round him it would make a pit he cannot get out of.
+     */
+    private void waitForRoom(ServerLevel level, BlockPos pos) {
+        if (waitSince < 0) waitSince = level.getGameTime();
+        String where = CompanionHouseRoom.where(pos, occupant(level, pos));
+        if (level.getGameTime() - waitSince > CompanionHouseRoom.WAIT_TICKS) {
+            work.finish(false, "Жду уже " + CompanionHouseRoom.WAIT_TICKS / 1200 + " минут, блок на " + where + ". Когда место освободится, подтверди ту же площадку.");
+            return;
+        }
+        owner.workStatus("Жду, пока освободится место для блока на " + where + ".");
+        // Neither standing idle nor worth a look over the whole layer every tick.
+        work.progress.waiting();
+        work.cooldown = 20;
     }
 
     private void startSupply(Material material, int count, boolean scaffold) {
@@ -400,6 +428,13 @@ public final class CompanionFoundation {
         String name = material == Material.DIRT ? "земли" : "булыжника";
         work.finish(false, "Не смог добыть ещё " + count + " блоков " + name + " " + purpose
                 + ". Положи их в мою сумку и подтверди ту же площадку.");
+    }
+
+    /** The plot under way, from the fill beneath it to the room over it: a path torch of his there would end the order as somebody's block. */
+    boolean holds(BlockPos pos) {
+        if (plan == null) return false;
+        int x = pos.getX() - plan.corner().getX(), y = pos.getY() - plan.corner().getY(), z = pos.getZ() - plan.corner().getZ();
+        return x >= 0 && x < plan.width() && z >= 0 && z < plan.depth() && y >= -MAX_GRADE && y <= headroom;
     }
 
     boolean allowsDig(ServerLevel level, BlockPos pos) {
@@ -461,7 +496,7 @@ public final class CompanionFoundation {
             work.finish(false, "Площадка изменилась у " + target.toShortString() + ". Подтверди место заново.");
             return;
         }
-        if (!level.noCollision(new AABB(target))) { target = null; return; }
+        if (occupant(level, target) != null) { target = null; return; }
         if (!level.setBlockAndUpdate(target, plan.material().state())) {
             work.finish(false, "Не получилось уложить фундамент у " + target.toShortString() + ".");
             return;
@@ -477,6 +512,7 @@ public final class CompanionFoundation {
     private void complete(List<BlockPos> pending) {
         pending.remove(target);
         target = null;
+        waitSince = -1;
         work.breaking.reset();
         work.progressed();
     }

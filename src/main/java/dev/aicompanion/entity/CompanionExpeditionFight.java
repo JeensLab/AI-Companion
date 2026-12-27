@@ -262,16 +262,31 @@ final class CompanionExpeditionFight {
 
     /**
      * True when the melee goal must let go of this foe. Retreating, only one who has not caught up (the one who has is struck where he
-     * stands, running from him would be a blow in the back), or, wounded and fleeing, one he outruns while the run is not {@link #caught}.
+     * stands, running from him would be a blow in the back), or, wounded and fleeing, one he outruns while the run is not {@link #caught}; at rest
+     * not a shooter either ({@link #metAtRest}).
      * Otherwise at low health when leaving is possible.
      */
     boolean avoids(LivingEntity foe, boolean retreating) {
         if (foe == null) return false;
         if (letGo(foe)) return true;
         if (below(foe) || noWayTo(foe)) return true;
-        if (retreating) return !owner.isWithinMeleeAttackRange(foe) || crowded() || w.expedition.fleeing() && wounded() && outrun(foe) && !caught();
+        if (retreating) return !owner.isWithinMeleeAttackRange(foe) && !metAtRest(foe) || crowded() || w.expedition.fleeing() && wounded() && outrun(foe) && !caught();
         // The climb to the surface is no retreat and none follows it: a foe in his reach while blows keep landing there is struck where he stands.
         return fleeable() && !(w.expedition.climbing() && owner.isWithinMeleeAttackRange(foe) && pressed());
+    }
+
+    /** The retreat has come to its end and he rests: there is nowhere further to go from a foe. */
+    boolean resting() { return w.expedition.retreating() && !w.expedition.fleeing(); }
+
+    /**
+     * At rest a shooter that has struck him lately and that he can walk to is met, as anywhere off a trip (CompanionCombat.holdsBack): where he stands
+     * he would be shot till his food is out. A place to hide is taken before that (CompanionCover, of a higher priority than the melee goal). Not one
+     * under the plug over his stairs, in the mine he has shut himself out of (ticket 159).
+     */
+    private boolean metAtRest(LivingEntity foe) {
+        if (!resting() || !shoots(foe) || !struckBy(foe) || CompanionExpeditionRetreat.shutOut(owner, foe.blockPosition())) return false;
+        Way way = wayTo(foe);
+        return way != null && !way.none();
     }
 
     /**

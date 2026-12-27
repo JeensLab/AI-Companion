@@ -5,26 +5,32 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** What the one who comes back does about his things at the death place: only a healed body goes for them. */
+/** What the one who comes back does about his things at the death place: only a healed body goes for them; and a long fight on the way of a goal. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionAgendaDeathTests {
     /** Above the health at which a goal pauses for danger (6), below the fit health he goes for his things with. */
     private static final float HURT = 10;
+
+    /** Foes that fall one after another, and the ticks he needs for each: more than the minute of danger together, less than it one by one. */
+    private static final int FOES = 5, FOE_TICKS = 300;
 
     private CompanionAgendaDeathTests() { }
 
@@ -37,6 +43,11 @@ public final class CompanionAgendaDeathTests {
     @AfterBatch(batch = "agenda_no_wood") public static void afterNoWood(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_mend") public static void afterMend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_recover_no_go") public static void afterNoGo(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_long_fight") public static void afterLongFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_long_fight_switch") public static void afterSwitchFight(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_two_foes") public static void afterTwoFoes(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_swept_foe") public static void afterSweptFoe(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_descend") public static void afterDescend(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_bare") public static void afterFoeBare(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_recover_foe_armed") public static void afterFoeArmed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -98,6 +109,57 @@ public final class CompanionAgendaDeathTests {
                     "He set out into the cave for his things: " + c.autonomy().said());
             // Issue 61: the reason is said aloud without the place.
             h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("пещер") && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
+        });
+    }
+
+    /** He died in the Nether and came back here: the same spot of this world, with things of his on it, is not the place. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInAnotherDimensionAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        staysAndSaysWhy(h, player, c, Level.NETHER, lieAt(h, player), "другое измерение");
+    }
+
+    /** Nothing can be seen of a place in a chunk nobody has loaded: it is not taken for an empty one, nor for a mere long way. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInAPlaceNotLoadedAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().offset(10_000, 0, 0);
+        h.assertTrue(!h.getLevel().isLoaded(place), "The far place is loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "не загружено");
+    }
+
+    /** Farther than the 96 blocks of the trip, straight up: the chunk is his own, so it is loaded. Two blocks over, for a jump of his. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsFartherThanTheTripAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().above(98);
+        h.assertTrue(h.getLevel().isLoaded(place), "The place overhead is not loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "слишком далеко");
+    }
+
+    /** The fourth block from the bottom of the world is still the void; below the bottom the place would count as not loaded. */
+    @GameTest(template = "tall_tree", batch = "agenda_recover_no_go", timeoutTicks = 600)
+    public static void thingsInTheVoidAreNotFetched(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        BlockPos place = c.blockPosition().atY(h.getLevel().getMinBuildHeight() + 3);
+        h.assertTrue(h.getLevel().isLoaded(place), "The bottom of the world is not loaded: the scene proves nothing");
+        staysAndSaysWhy(h, player, c, h.getLevel().dimension(), place, "там пустота");
+    }
+
+    /** Healthy, with a death at a place he does not go to: the one try is spent, he does not set out, the reason is said and the place is not. */
+    private static void staysAndSaysWhy(GameTestHelper h, ServerPlayer player, CompanionEntity c, ResourceKey<Level> dimension, BlockPos place, String reason) {
+        c.setHealth(c.getMaxHealth());
+        start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), dimension, place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.autonomy().said().stream().noneMatch(line -> line.contains("Иду за своими вещами")), "He set out for his things: " + c.autonomy().said());
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains(reason) && !line.contains(place.toShortString())), "The reason was not said, or said with the place: " + c.autonomy().said());
         });
     }
 
@@ -354,7 +416,105 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    private static void start(GameTestHelper h, ServerPlayer player) {
+    /** Iron gear with no iron in sight: this goal digs no mine to look for it from, so the same answer stops it after three tries. It used to ask all twelve times, standing on the spot. */
+    @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 1200)
+    public static void ironGearWithNoIronInSightStopsAfterThreeTries(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.COAL, 8)); c.setItem(2, new ItemStack(Items.STICK, 8));
+        start(h, player);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            int tries = goal.counter("materials:iron")[0];
+            h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "The goal still runs after " + tries + " tries: " + goal.state());
+            h.assertTrue(tries == 3, "Stopped after " + tries + " tries: " + goal.reason());
+        });
+    }
+
+    /**
+     * A crowd he cuts down one by one is a fight he wins, however long (series b1712b and n166c, mobs): the minute counts from the last foe
+     * that fell, and after the fight the goal goes on by itself. A foe that never falls: CompanionAgendaTests.dangerThatNeverPassesBlocksTheGoal.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_long_fight", timeoutTicks = 2400)
+    public static void aLongFightWithFoesFallingDoesNotStopTheGoal(GameTestHelper h) { longFight(h, 0); }
+
+    /** The same when he turns to the next one before the one he fought falls: that one's death still counts. */
+    @GameTest(template = "tall_tree", batch = "agenda_long_fight_switch", timeoutTicks = 2400)
+    public static void aFoeLeftJustBeforeItFallsStillCounts(GameTestHelper h) { longFight(h, 40); }
+
+    /** Turning from one living foe to another and back is no progress: the minute runs out as with one. */
+    @GameTest(template = "tall_tree", batch = "agenda_two_foes", timeoutTicks = 1600)
+    public static void turningBetweenLivingFoesDoesNotHoldOffTheStop(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        var first = standingFoe(h, 25);
+        var second = standingFoe(h, 23);
+        h.onEachTick(() -> c.setTarget(h.getTick() / 100 % 2 == 0 ? first : second));
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.BLOCKED, "The goal still waits: " + (goal == null ? null : goal.state()));
+            h.assertTrue(goal.reason().contains("опасность не отступает"), "Stopped for another reason: " + goal.reason());
+        });
+    }
+
+    /** A foe that falls by his hand and was never the one he was on (his sweep, or between two looks) starts the minute over too. */
+    @GameTest(template = "tall_tree", batch = "agenda_swept_foe", timeoutTicks = 1800)
+    public static void aFoeHeKilledInPassingCounts(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        var held = standingFoe(h, 25);
+        h.onEachTick(() -> {
+            c.setTarget(held);
+            if (h.getTick() != 900) return;
+            var passed = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, 23, 1, 25);
+            passed.setNoAi(true);
+            passed.hurt(c.damageSources().mobAttack(c), 1000);
+            h.assertTrue(!passed.isAlive(), "The foe did not fall");
+        });
+        h.runAtTickTime(1600, () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() == CompanionAgenda.State.PAUSED_DANGER, "Stopped in spite of the kill: " + (goal == null ? null : goal.reason()));
+            h.succeed();
+        });
+    }
+
+    static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
+        var foe = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, 1, 25);
+        foe.setNoAi(true);
+        foe.setInvulnerable(true);
+        return foe;
+    }
+
+    /** {@link #FOES} foes, each falls after {@link #FOE_TICKS}; he turns to the next {@code early} ticks before that. */
+    private static void longFight(GameTestHelper h, int early) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        start(h, player);
+        net.minecraft.world.entity.monster.Zombie[] foe = {null, null}; int[] fallen = {0}; boolean[] paused = {false};
+        h.onEachTick(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.state() != CompanionAgenda.State.BLOCKED, "The goal stopped after " + fallen[0] + " foes: " + (goal == null ? null : goal.reason()));
+            paused[0] |= goal.state() == CompanionAgenda.State.PAUSED_DANGER;
+            if (fallen[0] == FOES) return;
+            if (foe[0] == null) foe[0] = standingFoe(h, 25);
+            long left = (long) FOE_TICKS * (fallen[0] + 1) - h.getTick();
+            if (left <= early && foe[1] == null && fallen[0] < FOES - 1) foe[1] = standingFoe(h, 23);
+            c.setTarget(foe[1] != null ? foe[1] : foe[0]);
+            if (left > 0) return;
+            foe[0].kill(); foe[0] = foe[1]; foe[1] = null; fallen[0]++;
+            if (foe[0] == null) c.setTarget(null);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(fallen[0] == FOES && paused[0], "No long fight: " + fallen[0] + " foes, paused " + paused[0]);
+            h.assertTrue(CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID()).state() == CompanionAgenda.State.ACTIVE, "The goal does not go on after the fight");
+        });
+    }
+
+    static void start(GameTestHelper h, ServerPlayer player) {
         var result = CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
         h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
     }
@@ -375,7 +535,7 @@ public final class CompanionAgendaDeathTests {
         zombie.setPersistenceRequired();
     }
 
-    private static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
+    static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         player.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5);
@@ -386,7 +546,7 @@ public final class CompanionAgendaDeathTests {
         return c;
     }
 
-    private static ServerPlayer survivalPlayer(GameTestHelper h) {
+    static ServerPlayer survivalPlayer(GameTestHelper h) {
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
         var p = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);

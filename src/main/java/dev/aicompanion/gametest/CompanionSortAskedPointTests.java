@@ -137,6 +137,39 @@ public final class CompanionSortAskedPointTests {
         });
     }
 
+    /**
+     * An urgent order puts the sorting aside, from the line and from the plan it is a later step of; «продолжай» is said 40 blocks off, and the chests by
+     * the asked point are sorted all the same (review of #508).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void aSortingPutAsideInTheLineKeepsItsPlace(GameTestHelper helper) { putAside(helper, List.of(new PlannedAction("wait", 4, 1)), List.of(SORT)); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void aSortingPutAsideWithTheRestOfAPlanKeepsItsPlace(GameTestHelper helper) { putAside(helper, List.of(new PlannedAction("wait", 4, 1), SORT)); }
+
+    @SafeVarargs
+    private static void putAside(GameTestHelper helper, List<PlannedAction>... requests) {
+        CompanionEntity companion = setup(helper); Container[] chests = mixedThree(helper);
+        Map<Item, Integer> before = totals(companion, chests);
+        var player = helper.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        CompanionParkLink link = new CompanionParkLink(); link.bind(helper.getLevel().getServer(), companion.getOwnerId());
+        CompanionAskedPoint asked = askedAt(helper, player.position());
+        for (var request : requests) link.submit(request, "gametest-sort-aside", () -> false, asked);
+        List<java.util.concurrent.CompletableFuture<String>> report = new ArrayList<>();
+        helper.runAfterDelay(8, () -> {
+            link.markUrgent();
+            link.cancelAll(false, false, true);
+            link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-sort-aside-urgent", () -> false);
+            player.teleportTo(player.getX() + 40, player.getY(), player.getZ());
+        });
+        helper.runAfterDelay(70, () -> report.add(link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "gametest-sort-aside-go-on", () -> false, askedAt(helper, player.position()))));
+        helper.succeedWhen(() -> {
+            helper.assertTrue(!report.isEmpty() && report.getFirst().isDone(), "«Продолжай» has not run yet");
+            link.close();
+            assertSorted(helper, companion, chests, before, "(report: " + report.getFirst().join() + ")");
+        });
+    }
+
     /** «Разложи сундуки» said at two places is two requests, said twice at one place is one. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void sortsAskedAtTwoPlacesAreBothQueued(GameTestHelper helper) {

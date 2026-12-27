@@ -71,6 +71,22 @@ public final class CompanionOwnShieldTests {
         });
     }
 
+    /** «Сними щит», and he dies: back with the player, he leaves a shield in the bag as he was told. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1000)
+    public static void toldToTakeItOffHeKeepsItInTheBagAfterHisDeathToo(GameTestHelper h) {
+        CompanionEntity[] c = {CompanionShieldGuardTests.setup(h, true, false)};
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c[0].getOwnerId());
+        h.assertTrue(CompanionEvents.executeAction(owner, "unequip_item", "", 1, "offhand").success(), "Unequip refused");
+        c[0].clearContent();
+        c[0].kill();
+        h.startSequence().thenWaitUntil(() -> {
+            c[0] = CompanionEvents.getOwnedCompanion(owner);
+            h.assertTrue(c[0] != null && c[0].isAlive(), "Not back yet");
+        }).thenExecute(() -> c[0].setItem(0, new ItemStack(Items.SHIELD)))
+                .thenExecuteAfter(60, () -> h.assertTrue(c[0].getOffhandItem().isEmpty() && count(c[0], Items.SHIELD) == 1, "Put the shield on again: " + c[0].getOffhandItem()))
+                .thenSucceed();
+    }
+
     /** «Дай мне щит» with his shield in his left hand: the shield is tossed to the player, not «у меня нет». */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void askedForTheShieldHeGivesTheOneInHisLeftHand(GameTestHelper h) {

@@ -24,7 +24,8 @@ import net.neoforged.neoforge.event.entity.ProjectileImpactEvent;
 /**
  * His arrows at the flying dragon, once no crystal stands to heal it. The game lets nobody but a player hurt it (EnderDragon.hurt), except by a
  * damage type of the tag always_hurts_ender_dragons: his arrow does the damage it always does, under a type of the mod that is in it. Aimed
- * ahead of the dragon along the turn it flies. Sitting on the portal it shrugs arrows off, anybody's, so none is sent then.
+ * ahead of the dragon along the turn it flies. Sitting on the portal it shrugs arrows off, anybody's, so none is sent then: his blade has it
+ * there ({@link CompanionDragonBlade}), under a switch of its own.
  */
 public final class CompanionDragonArrows {
     private static final ResourceKey<DamageType> ARROW = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_arrow"));
@@ -48,6 +49,8 @@ public final class CompanionDragonArrows {
     /** The player's switch «Стрелять в Дракона Края» (not saved). Off, the dragon is the player's alone, as by the game's rule. */
     public static void setOn(CompanionEntity companion, boolean on) { companion.endCrystals.dragon.on = on; }
 
+    boolean on() { return on; }
+
     boolean shooting() { return shooting; }
 
     /** A new fight: told about again from the start. */
@@ -66,13 +69,15 @@ public final class CompanionDragonArrows {
         for (EnderDragon one : c.endCrystals.dragons)
             if (flies(one) && c.distanceToSqr(one) <= READY_RANGE * READY_RANGE && (dragon == null || c.distanceToSqr(one) < c.distanceToSqr(dragon))) dragon = one;
         if (dragon == null) return false;
+        // Short of arrows with misses lying about and the dragon far off: they come first (CompanionStuckArrows).
+        if (c.stuckArrows.low() && c.stuckArrows.wants()) return false;
         if (c.archery.armed()) return true;
         if (toldStart && !toldEmpty) { toldEmpty = true; c.endCrystals.say("Стрелять по дракону больше нечем."); }
         return false;
     }
 
     /** Not by isSitting: hovering counts as that too, and is hurt by arrows. */
-    private static boolean flies(EnderDragon dragon) {
+    static boolean flies(EnderDragon dragon) {
         DragonPhaseInstance phase = dragon.getPhaseManager().getCurrentPhase();
         return dragon.isAlive() && !(phase instanceof AbstractDragonSittingPhase) && phase.getPhase() != EnderDragonPhase.DYING;
     }

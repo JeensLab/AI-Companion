@@ -40,6 +40,8 @@ final class ElevenLabsVoiceClient {
                 + field(boundary, "numbers_format", "digits")
                 + field(boundary, "file_format", "pcm_s16le_16")
                 + field(boundary, "timestamps_granularity", "none")
+                // On by default: a cough comes back as a tag like «(кашель)» and goes to the model as the player's words.
+                + field(boundary, "tag_audio_events", "false")
                 + "--" + boundary + "\r\n"
                 + "Content-Disposition: form-data; name=\"file\"; filename=\"recording.pcm\"\r\n"
                 + "Content-Type: application/octet-stream\r\n\r\n";
@@ -59,7 +61,7 @@ final class ElevenLabsVoiceClient {
         }
         return HTTP.sendAsync(synthesisRequest(text, key, voiceId), HttpResponse.BodyHandlers.ofByteArray()).thenApply(response -> {
             CompanionDiagnostics.event(trace, "http_result", "service", "elevenlabs_tts", "status", response.statusCode());
-            requireSuccess(response, "озвучка");
+            CloudVoiceHint.requireVoice("ElevenLabs", response.statusCode());
             return voiceWav(response.body());
         });
     }

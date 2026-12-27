@@ -1,7 +1,16 @@
 package dev.aicompanion;
 
+import java.util.regex.Pattern;
+
 /** The timing and one-shot reply to an unsolicited activity, measured in active world ticks. */
 public final class CompanionActivityOfferSession {
+    private static final String YES = "(?:да|ага|угу|конечно|соглас(?:ен|на)|хочу|давай|хорошо|ладно|ок|окей|можно)";
+    /**
+     * The whole reply is consent: such words in any number, and after one of them what he offered to do. «Собери» or «принеси» on its own
+     * stays the order it is without an offer. «Да ладно» and «ага, конечно» are made of them too, but often mean «no».
+     */
+    private static final Pattern AGREED = Pattern.compile(
+            "(?!.*(?:да ладно|(?:ага|угу) конечно))(?:" + YES + "(?: " + YES + ")*(?: (?:сходи|отнеси|собери|принеси|узнай))?|сходи)(?: тогда)?(?: пожалуйста)?");
     public static final int ANSWER_TICKS = 20 * 60;
     private static final int RETRY_TICKS = 20 * 30;
     private long dueAt, answerUntil = -1;
@@ -62,10 +71,17 @@ public final class CompanionActivityOfferSession {
         return result;
     }
 
+    /** The reply without his name at either end: «Олег, давай», «хорошо, Олег!». */
+    public static String withoutName(String text, String name) {
+        String called = "(?iu)" + Pattern.quote(name.replace('ё', 'е').replace('Ё', 'Е'));
+        return text.replace('ё', 'е').replace('Ё', 'Е').replaceFirst("^[^\\p{L}\\p{N}]*" + called + "[^\\p{L}\\p{N}]+", "")
+                .replaceFirst("[^\\p{L}\\p{N}]+" + called + "([^\\p{L}\\p{N}]*)$", "$1");
+    }
+
     private static Answer classify(String text) {
-        String reply = CompanionConversation.normalize(text).replaceFirst("^ну ", "").replaceFirst(" олег$", "");
+        String reply = CompanionConversation.normalize(text).replaceFirst("^ну ", "");
         if (!text.contains("?")) {
-            if (reply.matches("да|да да|ага|угу|конечно|соглас(?:ен|на)|(?:да )?давай|давай тогда")) {
+            if (AGREED.matcher(reply).matches()) {
                 return Answer.AGREED;
             }
             if (reply.matches("нет|неа|не надо|не хочу|не сейчас|да но не сейчас|потом|в другой раз|передумал(?:а)?")) {

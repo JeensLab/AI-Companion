@@ -23,11 +23,13 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 
 /**
  * Reads a building from the game's structure templates (no file of ours) as the cells to build, without air, voids, jigsaws, entities and
@@ -41,12 +43,18 @@ final class CompanionTemplates {
     /** Doors and beds come last, like a player's: a door closes the way in, a bed stands on a floor he still has to walk. */
     private static final int BEDS = 1000, DOORS = 1001, LATE = 500;
 
+    /** What was read, by the template it was read of: a datapack reload brings other templates. Server thread only. */
+    private static final Map<StructureTemplate, Map<Rotation, Loaded>> READ = new WeakHashMap<>();
+
     private CompanionTemplates() { }
 
     /** The template of the building turned {@code rotation} (by the game's own rules for a template), or null when the game has none by that id. */
     static Loaded load(ServerLevel level, CompanionVillageBuildings.Building building, Rotation rotation) {
         var template = level.getServer().getStructureManager().get(building.template()).orElse(null);
-        if (template == null) return null;
+        return template == null ? null : READ.computeIfAbsent(template, any -> new EnumMap<>(Rotation.class)).computeIfAbsent(rotation, turn -> read(level, building, template, turn));
+    }
+
+    private static Loaded read(ServerLevel level, CompanionVillageBuildings.Building building, StructureTemplate template, Rotation rotation) {
         // The template's saved form is the public view of its palette and blocks. Block entities (the «nbt» of a block) are never read: they stand empty.
         CompoundTag tag = template.save(new CompoundTag());
         ListTag size = tag.getList("size", Tag.TAG_INT);

@@ -43,6 +43,10 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.build_chest_radius")
             .defineInRange("buildChestRadius", CompanionBuildPlans.DEFAULT_CHEST_RADIUS,
                     CompanionBuildPlans.MIN_CHEST_RADIUS, CompanionBuildPlans.MAX_CHEST_RADIUS);
+    public static final ModConfigSpec.BooleanValue BUILD_MAKE_GLASS = BUILDER
+            .comment("Glaze windows: dig sand, smelt it and craft panes when a building needs glass and none is carried.")
+            .translation("config.aicompanion.build_make_glass")
+            .define("buildMakeGlass", true);
     public static final ModConfigSpec.BooleanValue BUILD_PLAYER_BLOCKS = BUILDER
             .comment("Accept the owner's blocks in confirmed blueprints even when the material differs.")
             .translation("config.aicompanion.build_player_blocks")
@@ -56,6 +60,10 @@ public final class OpenRouterConfig {
             .comment("Listen to the normal Minecraft chat: a message that names the companion goes into his own chat and is answered as an address to him. Off: the normal chat is not heard.")
             .translation("config.aicompanion.listen_normal_chat")
             .define("listenNormalChat", true);
+    public static final ModConfigSpec.BooleanValue SWEARING = BUILDER
+            .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead or is cut out.")
+            .translation("config.aicompanion.swearing")
+            .define("swearing", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -125,9 +133,17 @@ public final class OpenRouterConfig {
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
+    public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
+            .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
+            .translation("config.aicompanion.danger_sense")
+            .define("dangerSense", true);
     public static final ModConfigSpec.BooleanValue COMPANION_MARKER = BUILDER
             .comment("Outline the companion through walls when he is out of sight, and mark him on the screen when he is too far to be seen (toggled with the key G).")
             .define("companionMarker", true);
+    public static final ModConfigSpec.BooleanValue COMPANION_CAMERA = BUILDER
+            .comment("Allow the camera key to toggle a first-person view through your companion's eyes. Off returns to your view.")
+            .translation("config.aicompanion.companion_camera")
+            .define("companionCamera", true);
     public static final ModConfigSpec.BooleanValue MOOD_PANEL = BUILDER
             .comment("Show the companion's mood, bond and character as a thin panel on the right of the screen (toggled with the key N).")
             .define("moodPanel", true);
@@ -265,6 +281,11 @@ public final class OpenRouterConfig {
             .comment("Store into and take from barrels, shulker boxes, furnaces, hoppers and dispensers when asked by name, and sort barrels with the chests. Off: chests only.")
             .translation("config.aicompanion.other_containers")
             .define("otherContainers", true);
+    /** Whether «отнеси ресурсы домой» is taken here: into the chests of the home and back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CARRY_HOME = BUILDER
+            .comment("«Carry the loot home»: store it into the chests of the home, keeping his own gear and a stock, and come back. Off: the phrase goes to the model.")
+            .translation("config.aicompanion.carry_home")
+            .define("carryHome", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
             .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
@@ -290,6 +311,11 @@ public final class OpenRouterConfig {
             .comment("Catch a hurtful fall the water bucket cannot (the Nether, no bucket) in a boat from his bag, then break it and take it back. Off: he takes the fall.")
             .translation("config.aicompanion.boat_clutch")
             .define("boatClutch", true);
+    /** Whether stone, ore, sand and clay under water are dived for and dug. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DIVE_DIG = BUILDER
+            .comment("Dive for stone, ore, sand, gravel and clay on the bed of water and dig them there, coming up to breathe. Off: what lies deep under water is left.")
+            .translation("config.aicompanion.dive_dig")
+            .define("diveDig", true);
     /** Whether a fire on him is put out by himself: his water bucket, else water or rain nearby. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SELF_EXTINGUISH = BUILDER
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
@@ -342,6 +368,14 @@ public final class OpenRouterConfig {
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
             .translation("config.aicompanion.fence_gates")
             .define("fenceGates", true);
+    /** Whether a shut iron door on his route is opened by a button, lever or pressure plate beside it (or, in a stronghold's prison cell, broken). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue IRON_DOORS = BUILDER
+            .comment("A shut iron door on his route is opened by a button, lever or pressure plate within two blocks of it, on his side (a lever is put back after he passes); a door of a stronghold's prison cell that nothing opens he may break with a pickaxe. Any other iron door is never broken. Off: an iron door is a wall to him, as it was.")
+            .translation("config.aicompanion.iron_doors")
+            .define("ironDoors", true);
+    public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
+            .comment("A long goal that finds no game near walks by day up to 128 blocks to look for it and comes back. Off: it hunts only as far as the search distance reaches.")
+            .define("huntFarther", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
             .translation("config.aicompanion.room_entry")
@@ -373,9 +407,21 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_arrows")
             .define("dragonArrows", true);
 
-    /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
+    /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
+            .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
+            .translation("config.aicompanion.dragon_blade")
+            .define("dragonBlade", true);
+
+    /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
+            .comment("«Lead me to the fortress» in the Nether: he knows on which side the nearest one stands by the game's own map of its structures (as /locate) and leads there on foot. Off: he does not look for it.")
+            .translation("config.aicompanion.find_buildings")
+            .define("findBuildings", true);
+
+    /** Whether lava is bridged with his blocks: narrow on his way to the player or to work, a sea of it where he leads the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
-            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
+            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he digs them near by, or asks for a couple. Where he leads the player to a fortress or by compass in the Nether he bridges a sea of lava too. Off: lava is no way for him, as before.")
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
 
@@ -424,6 +470,12 @@ public final class OpenRouterConfig {
             .comment("«Копай вот этот блок»: Oleg breaks the single block the player aims at within five blocks and picks up its drop. Off: such requests are refused.")
             .translation("config.aicompanion.break_target")
             .define("breakTargetBlock", true);
+
+    /** Whether a full bag is made room in by throwing spare things out in the middle of an order. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue TOSS_SPARE = BUILDER
+            .comment("Working on an order with a full bag, he throws what he can do without on the ground (rubble, mob leftovers, outdated tools) and goes on. Off: he throws nothing out and says the bag is full.")
+            .translation("config.aicompanion.toss_spare")
+            .define("tossSpare", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER

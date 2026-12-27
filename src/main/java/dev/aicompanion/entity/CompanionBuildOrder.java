@@ -68,10 +68,13 @@ final class CompanionBuildOrder {
     Map<Item, Integer> remainingMaterials() {
         var pending = pending();
         Map<Item, Integer> required = new LinkedHashMap<>();
-        for (boolean last : new boolean[]{false, true}) for (var step : pending)
-            if (house.planks(step.item()) == last) required.merge(step.item(), 1, Integer::sum);
+        for (int turn = 0; turn < 3; turn++) for (var step : pending)
+            if ((glazing(step.item()) ? 2 : house.planks(step.item()) ? 1 : 0) == turn) required.merge(step.item(), 1, Integer::sum);
         return required;
     }
+
+    /** Glass he can make himself: got after everything else, and the layers above the windows do not wait for it. */
+    private boolean glazing(Item item) { return owner.work.buildPlans.makesGlass && CompanionHouseMaterials.glass(item); }
 
     /** The block has its material in the bag or the hands. */
     boolean affordable(CompanionHouse.Step step) {
@@ -88,7 +91,7 @@ final class CompanionBuildOrder {
         var steps = house.steps;
         int gate = Integer.MAX_VALUE;
         for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && !affordable(steps.get(index)) && !house.materials.cannotGet(steps.get(index).item())) gate = Math.min(gate, steps.get(index).stage());
+            if (!house.placed.get(index) && !affordable(steps.get(index)) && !house.materials.cannotGet(steps.get(index).item()) && !glazing(steps.get(index).item())) gate = Math.min(gate, steps.get(index).stage());
         return gate;
     }
     boolean buildable(int index, int gate) {
@@ -126,10 +129,10 @@ final class CompanionBuildOrder {
     /** The next block: the nearest of the lowest layer with one that can be set down now. The plank house keeps to its lowest layer. */
     Choice choose(ServerLevel level) {
         var steps = house.steps;
-        int gate = house.template ? gate() : Integer.MAX_VALUE;
+        int gate = house.template ? gate() : house.room.heldStage(steps);
         List<Integer> open = new ArrayList<>();
         for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && !house.room.skips(index, steps) && (!house.template || buildable(index, gate))) open.add(index);
+            if (!house.placed.get(index) && !house.room.skips(index, steps) && (house.template ? buildable(index, gate) : steps.get(index).stage() <= gate)) open.add(index);
         if (open.isEmpty()) return Choice.NO_BLOCK;
         // On a column the nearest roof tile can hide the rest of its row. Work back towards the column.
         var distance = Comparator.<Integer>comparingDouble(index -> owner.distanceToSqr(steps.get(index).pos().getCenter()));

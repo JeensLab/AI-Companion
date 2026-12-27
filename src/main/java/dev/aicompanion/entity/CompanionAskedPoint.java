@@ -9,14 +9,19 @@ import net.minecraft.world.phys.Vec3;
  * Where the player stood when he asked for an order that works around him («разложи сундуки»), and in which dimension. An order can wait in
  * the queue for minutes behind a long job, and by then the player is elsewhere: the order is done where it was asked. It travels to the server in
  * the item field of the step as text, set by the plan port only; a point of another dimension than the companion's is ignored.
+ * {@code tick}: the game time the request was made at, or -1 when not taken (a held attack order counts its five seconds from it, CompanionDanger.holds).
  */
-public record CompanionAskedPoint(String dimension, double x, double y, double z) {
+public record CompanionAskedPoint(String dimension, double x, double y, double z, long tick) {
     private static final String PREFIX = "asked:";
     /** Two requests for a sorting from points farther apart than this are two requests (the sorting reaches six blocks around its point). */
     public static final double SAME_PLACE = 6;
 
-    public static CompanionAskedPoint of(ResourceKey<Level> dimension, Vec3 at) {
-        return new CompanionAskedPoint(dimension.location().toString(), at.x, at.y, at.z);
+    public CompanionAskedPoint(String dimension, double x, double y, double z) { this(dimension, x, y, z, -1); }
+
+    public static CompanionAskedPoint of(ResourceKey<Level> dimension, Vec3 at) { return of(dimension, at, -1); }
+
+    public static CompanionAskedPoint of(ResourceKey<Level> dimension, Vec3 at, long tick) {
+        return new CompanionAskedPoint(dimension.location().toString(), at.x, at.y, at.z, tick);
     }
 
     public String encode() { return PREFIX + x + "," + y + "," + z + "@" + dimension; }

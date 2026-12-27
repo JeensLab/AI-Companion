@@ -24,7 +24,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.shapes.CollisionContext;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -45,14 +47,26 @@ final class CompanionPen {
     private static final List<String> WOODS = List.of("oak", "spruce", "birch", "jungle", "acacia", "dark_oak", "mangrove", "cherry", "crimson", "warped");
     /** Animals standing in the way of a fence are given this long to move on. */
     private static final int WAIT_TICKS = 20 * 20;
+    /** So many sites are searched to at once: a search that comes to none compares every cell it saw with every one of them. */
+    private static final int BATCH = 16;
+    /** An order means the pen begun this near; one left farther off (a portal or a death ago) is not what is asked for here. */
+    private static final int NEAR_BY = 64;
 
     final CompanionWork w;
     private CompanionGame.Kind kind;
     private int wanted;
     /** North-west cell of the ring, at the height of the fences. */
     private BlockPos base;
+    /** The record of a pen begun in another dimension: kept until he is back there or chooses a place for a new one. */
+    private CompoundTag elsewhere;
     private Direction gateSide = Direction.SOUTH;
     private String wood = "oak";
+    /** A place for the ring by its north-west cell, and how good it is. */
+    private record Site(BlockPos corner, int worth) { }
+    /** The places not looked at yet, the best first; null until the choice begins. */
+    private ArrayDeque<Site> sites;
+    /** The clear ones of one worth he looks for a way to now. */
+    private final List<BlockPos> batch = new ArrayList<>();
     /** The pen stands complete: the next order is for another one. */
     private boolean done, prepared, gateNow;
     /** The only fit sites round the animals would have stood on the player: he is told to step aside, not that there is no room. */
@@ -72,13 +86,19 @@ final class CompanionPen {
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
-        if (base == null || done || requested != kind) base = null;
-        kind = requested; wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
+        // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
+        boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
+                && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
+        if (!goesOn) { base = null; kind = requested; }
+        wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
         return null;
     }
 
+    /** Something of it stands, as far as can be seen from here. With not a fence set the place is chosen again: the animals have moved on since. */
+    private boolean begun(ServerLevel level) { return ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
+
     /** Placed blocks belong to the world, not to the order: only the walk is dropped. */
-    void cancel() { target = null; path = null; cooldown = 0; waitingSince = 0; }
+    void cancel() { target = null; path = null; sites = null; cooldown = 0; waitingSince = 0; }
 
     void tick(ServerLevel level) {
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
@@ -121,10 +141,23 @@ final class CompanionPen {
             around = around.stream().filter(animal -> CompanionGame.Kind.of(animal) == kind).toList();
         }
         BlockPos anchor = w.placementAnchor != null ? w.placementAnchor : w.owner.blockPosition();
-        base = around.isEmpty() ? nearestClear(level, anchor) : bestAround(level, around, anchor);
+        if (sites == null) { playerInTheWay = false; batch.clear(); sites = around.isEmpty() ? sitesNear(anchor) : sitesAround(around, anchor); }
+        while (base == null && (!batch.isEmpty() || nextBatch(level))) {
+            Map<BlockPos, BlockPos> doors = new HashMap<>();
+            for (BlockPos site : batch) for (BlockPos door : doors(site)) doors.putIfAbsent(door, site);
+            int busy = w.route.busyAnswers();
+            Path way = w.route.toCells(doors.keySet());
+            // Not known yet, which is not «no way»: the search goes on next tick, to the same sites though the animals walk about.
+            if (way == null && w.route.busyAnswers() != busy) { w.owner.workStatus("Выбираю место для загона."); return false; }
+            BlockPos site = way == null ? null : doors.get(way.getTarget());
+            if (site == null) batch.clear();
+            else if (onPlayer(site)) { playerInTheWay = true; batch.removeIf(this::onPlayer); }
+            else { base = site; elsewhere = null; }
+        }
+        sites = null;
         if (base == null) {
-            w.finish(false, playerInTheWay ? "Ты стоишь прямо среди животных: загон встал бы вокруг тебя. Отойди в сторону, и я его поставлю."
-                    : around.isEmpty() ? "Не нашёл ровную свободную площадку 6×6 рядом. Давай выберем место попросторнее."
+            w.finish(false, around.isEmpty() ? "Не нашёл ровную свободную площадку 6×6 рядом. Давай выберем место попросторнее."
+                    : playerInTheWay ? "Ты стоишь прямо среди животных: загон встал бы вокруг тебя. Отойди в сторону, и я его поставлю."
                     : "Рядом с животными не нашёл ровную свободную площадку 6×6 для загона. Нужно место попросторнее.");
             return false;
         }
@@ -146,28 +179,22 @@ final class CompanionPen {
     }
 
     /**
-     * The ring that holds the most of them inside (up to the number asked), the nearest among equals. The sites are ranked by the
-     * animals first and only then looked at for clear ground; one that would stand on the player or on himself comes last.
+     * The ring that holds the most of them inside, the nearest among equals; the ones that would stand on the player or on himself
+     * come last.
      */
-    private BlockPos bestAround(ServerLevel level, List<Animal> animals, BlockPos anchor) {
-        Map<BlockPos, Long> scores = new HashMap<>();
-        for (Animal seed : animals.stream().sorted(java.util.Comparator.comparingDouble(w.owner::distanceToSqr)).limit(12).toList()) {
+    private ArrayDeque<Site> sitesAround(List<Animal> animals, BlockPos anchor) {
+        Map<BlockPos, Site> found = new HashMap<>();
+        for (Animal seed : animals.stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).limit(12).toList()) {
             for (int dx = -INSIDE; dx <= -1; dx++) for (int dz = -INSIDE; dz <= -1; dz++) for (int dy : new int[]{0, -1, 1}) {
                 BlockPos candidate = seed.blockPosition().offset(dx, dy, dz);
-                if (scores.containsKey(candidate)) continue;
+                if (found.containsKey(candidate)) continue;
                 AABB inside = interior(candidate);
                 int count = (int) animals.stream().filter(animal -> inside.contains(animal.position())).count();
-                scores.put(candidate, Math.min(count, wanted) * 100_000L + count * 1_000L - (long) w.owner.distanceToSqr(Vec3.atCenterOf(candidate)));
+                found.put(candidate, new Site(candidate, near(candidate, anchor) || near(candidate, w.owner.blockPosition()) ? count - 1000 : count));
             }
         }
-        List<BlockPos> ranked = scores.entrySet().stream().sorted(Map.Entry.<BlockPos, Long>comparingByValue().reversed()).map(Map.Entry::getKey).toList();
-        playerInTheWay = false;
-        for (boolean avoid : new boolean[]{true, false}) for (BlockPos candidate : ranked) {
-            if (avoid && (near(candidate, anchor) || near(candidate, w.owner.blockPosition())) || !siteClear(level, candidate)) continue;
-            if (!onPlayer(candidate)) return candidate;
-            playerInTheWay = true;
-        }
-        return null;
+        return found.values().stream().sorted(Comparator.comparingInt(Site::worth).reversed()
+                .thenComparingDouble(site -> w.owner.distanceToSqr(Vec3.atCenterOf(site.corner)))).collect(Collectors.toCollection(ArrayDeque::new));
     }
 
     /** The ring, with a block of margin, would stand on the player: he would be shut in, never mind how many animals it holds. */
@@ -176,16 +203,29 @@ final class CompanionPen {
         return player != null && near(corner, player.blockPosition());
     }
 
-    /** No animals to round up: the nearest clear 6×6 to the player. */
-    private BlockPos nearestClear(ServerLevel level, BlockPos anchor) {
+    /** No animals to round up: the nearest 6×6 to the player. */
+    private ArrayDeque<Site> sitesNear(BlockPos anchor) {
+        ArrayDeque<Site> found = new ArrayDeque<>();
         for (int radius = 3; radius <= 16; radius++) for (int dx = -radius; dx <= radius; dx++) for (int dz = -radius; dz <= radius; dz++) {
             if (Math.max(Math.abs(dx), Math.abs(dz)) != radius) continue;
             for (int dy : new int[]{0, -1, 1, -2, 2}) {
                 BlockPos candidate = anchor.offset(dx - 2, dy, dz - 2);
-                if (!near(candidate, anchor) && !near(candidate, w.owner.blockPosition()) && !onPlayer(candidate) && siteClear(level, candidate)) return candidate;
+                if (!near(candidate, anchor) && !near(candidate, w.owner.blockPosition())) found.add(new Site(candidate, -radius));
             }
         }
-        return null;
+        return found;
+    }
+
+    /** The next places with clear ground, of one worth; false when there are none left. */
+    private boolean nextBatch(ServerLevel level) {
+        while (batch.isEmpty() && !sites.isEmpty()) {
+            int worth = sites.getFirst().worth;
+            while (batch.size() < BATCH && !sites.isEmpty() && sites.getFirst().worth == worth) {
+                BlockPos corner = sites.removeFirst().corner;
+                if (siteClear(level, corner)) batch.add(corner);
+            }
+        }
+        return !batch.isEmpty();
     }
 
     /** The pen, with a block of margin, would stand on this cell. */
@@ -193,7 +233,7 @@ final class CompanionPen {
         return pos.getX() >= corner.getX() - 1 && pos.getX() <= corner.getX() + OUTER && pos.getZ() >= corner.getZ() - 1 && pos.getZ() <= corner.getZ() + OUTER;
     }
 
-    /** Flat, dry, free ground for the ring and the animals inside, and a way round it for him. */
+    /** Flat, dry, free ground for the ring and the animals inside, and a cell to stand in beside it. */
     private boolean siteClear(ServerLevel level, BlockPos corner) {
         for (int i = 0; i < OUTER; i++) for (int j = 0; j < OUTER; j++) {
             BlockPos cell = corner.offset(i, 0, j), floor = cell.below();
@@ -211,10 +251,12 @@ final class CompanionPen {
             boolean outside = i < 0 || j < 0 || i >= OUTER || j >= OUTER;
             if (at.is(BlockTags.DOORS) || outside && at.is(BlockTags.FENCE_GATES)) return false;
         }
-        Set<BlockPos> doors = Set.of(corner.offset(2, 0, -1), corner.offset(2, 0, OUTER), corner.offset(-1, 0, 2), corner.offset(OUTER, 0, 2));
-        if (doors.stream().noneMatch(cell -> CompanionMiningNavigation.standable(w.owner, cell))) return false;
-        Path approach = w.owner.getNavigation().createPath(doors, 0);
-        return approach != null && approach.canReach();
+        return doors(corner).stream().anyMatch(cell -> CompanionMiningNavigation.standable(w.owner, cell));
+    }
+
+    /** The cells right outside the ring, one a side: with a way to one of them the site will do. */
+    private static List<BlockPos> doors(BlockPos corner) {
+        return List.of(corner.offset(2, 0, -1), corner.offset(2, 0, OUTER), corner.offset(-1, 0, 2), corner.offset(OUTER, 0, 2));
     }
 
     // ---- the ring ----
@@ -334,8 +376,11 @@ final class CompanionPen {
             for (BlockPos cell : candidates) {
                 if (!clear(level, cell)) { blocked = true; continue; }
                 if (canPlaceFromHere(level, cell)) { select(level, cell); break; }
+                int busy = w.route.busyAnswers();
                 Path route = route(level, cell);
-                if (route != null && route.canReach()) { select(level, cell); path = route; break; }
+                if (route != null) { select(level, cell); path = route; break; }
+                // The search goes on next tick: only a finished one that found no way gives the cell up.
+                if (w.route.busyAnswers() != busy) return;
                 unreachable.add(cell);
             }
             if (target == null) {
@@ -408,7 +453,7 @@ final class CompanionPen {
         return false;
     }
 
-    /** Cells outside the ring from which the cell can be reached with the hand. */
+    /** The way to the cells outside the ring from which the cell can be reached with the hand; null also while the search goes on. */
     private Path route(ServerLevel level, BlockPos cell) {
         Set<BlockPos> feet = new HashSet<>();
         for (int dy = -1; dy <= 1; dy++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
@@ -416,7 +461,7 @@ final class CompanionPen {
             if (insideRing(pos) || !CompanionMiningNavigation.standable(w.owner, pos)) continue;
             if (visible(level, Vec3.atBottomCenterOf(pos).add(0, w.owner.getEyeHeight(), 0), cell)) feet.add(pos);
         }
-        return feet.isEmpty() ? null : w.owner.getNavigation().createPath(feet, 0);
+        return feet.isEmpty() ? null : w.route.toCells(feet);
     }
 
     // ---- the result ----
@@ -451,7 +496,7 @@ final class CompanionPen {
     // ---- saved with the companion: where an unfinished pen stands ----
 
     void save(CompoundTag tag) {
-        if (base == null) return;
+        if (base == null) { if (elsewhere != null) tag.put("AnimalPen", elsewhere.copy()); return; }
         CompoundTag data = new CompoundTag();
         data.putLong("Base", base.asLong());
         data.putInt("Gate", gateSide.get2DDataValue());
@@ -463,9 +508,10 @@ final class CompanionPen {
     }
 
     void load(CompoundTag tag) {
-        base = null; done = false; cancel();
+        base = null; elsewhere = null; done = false; cancel();
         CompoundTag data = tag.getCompound("AnimalPen");
-        if (!data.contains("Base") || !WOODS.contains(data.getString("Wood")) || !w.owner.level().dimension().location().toString().equals(data.getString("Dimension"))) return;
+        if (!data.contains("Base") || !WOODS.contains(data.getString("Wood"))) return;
+        if (!w.owner.level().dimension().location().toString().equals(data.getString("Dimension"))) { elsewhere = data.copy(); return; }
         base = BlockPos.of(data.getLong("Base"));
         gateSide = Direction.from2DDataValue(data.getInt("Gate"));
         wood = data.getString("Wood");

@@ -98,6 +98,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void theIronDoorsAreNamedOnlyWithTheirSwitchOn(GameTestHelper h) {
+        String phrase = "расскажи все умения", command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        var gone = new HashSet<>(enabled);
+        gone.removeAll(disabled);
+        h.assertTrue(gone.size() == 1 && gone.iterator().next().contains("железные двери"), "the switch takes out: " + gone);
+        h.assertTrue(enabled.containsAll(disabled), "the switch adds a phrase");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void tenAbilitiesOnRequest(GameTestHelper h) {
         String command = CompanionLocalCommands.route("расскажи 10 умений", "Олег");
         h.assertTrue("companion abilities 10".equals(command), "«расскажи 10 умений» -> " + command);
@@ -154,6 +168,24 @@ public final class CompanionAbilitiesTests {
         String longDigits = "9".repeat(30);
         h.assertTrue(("companion abilities " + CompanionAbilities.size()).equals(CompanionLocalCommands.route("расскажи " + longDigits + " умений", "Олег")),
                 "«расскажи " + longDigits + " умений» was not answered with the whole list");
+        h.succeed();
+    }
+
+    /** «Бить Дракона Края мечом» off: only the sword at the sitting dragon leaves the list. */
+    @GameTest(template = "empty")
+    public static void theSwordAtTheDragonIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        Set<String> enabled, disabled;
+        try {
+            enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+            CompanionAbilities.swordAtDragon(false);
+            disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true)));
+        } finally {
+            CompanionAbilities.swordAtDragon(true);
+        }
+        h.assertTrue(enabled.remove("рублю севшего на портал дракона, когда все кристаллы разбиты") && enabled.equals(disabled),
+                "The switch must hide only the sword at the dragon: " + disabled);
         h.succeed();
     }
 
@@ -285,6 +317,20 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void cameraSwitchOnlyHidesTheLocalCameraAbility(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(),
+                true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove(abilityWithAction(CompanionAbilities.CAMERA_ACTION).phrase()) && enabled.equals(disabled),
+                "Disabling the camera must hide exactly its own ability");
+        h.assertTrue(!CompanionPlanCodec.ACTIONS.contains(CompanionAbilities.CAMERA_ACTION), "A model cannot switch the player's camera");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theRegistryMatchesTheActionsAndDeedsOfTheCode(GameTestHelper h) {
         // The same check the class runs at load: the shipped registry passes it in both directions.
         CompanionAbilities.verify(CompanionAbilities.all());
@@ -295,7 +341,7 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action),
+                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action),
                         "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }
@@ -454,6 +500,18 @@ public final class CompanionAbilitiesTests {
                 "The player block switch must leave the normal building ability available");
         h.assertTrue(enabled.remove("предлагаю подходящие дела и берусь за них после твоего согласия") && enabled.equals(disabled),
                 "The switch must remove only the offer of errands");
+        h.succeed();
+    }
+
+    /** «Оценивать опасность» off: only the weighing of his strength leaves the list. */
+    @GameTest(template = "empty")
+    public static void theDangerSenseIsListedOnlyWhileEnabled(GameTestHelper h) {
+        String phrase = "расскажи все умения";
+        String command = CompanionLocalCommands.route(phrase, "Олег");
+        var enabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, true)));
+        var disabled = new HashSet<>(items(CompanionLocalAnswers.answer(command, phrase, CompanionDiagnostics.newTrace(), true, true, true, true, true, true, true, true, true, true, true, true, true, true, true, false)));
+        h.assertTrue(enabled.remove("перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу") && enabled.equals(disabled),
+                "The switch must hide only the weighing of strength: " + disabled);
         h.succeed();
     }
 }

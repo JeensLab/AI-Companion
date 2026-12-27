@@ -13,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.Music;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.client.event.SelectMusicEvent;
 import org.slf4j.Logger;
@@ -102,6 +101,9 @@ final class CompanionCampfireAudio {
             }
             // The tune that is wanted sounds on: nothing to do while it does.
             case KEEP_SOUNDING -> {
+                // Read once the recording sounds, not when it is started: with the volume at zero the engine refuses it and it is
+                // started again on every tick, and the length takes a look through the whole folder.
+                if (sounded == 0) length = lengthOf(tune);
                 // The engine said the sound is active; that alone does not prove it opened the recording, so the stream is checked
                 // once: a recording the engine could not open sounds nothing at all.
                 if (sounded == 20 && isGuitarTune(tune) && !tune.equals(streaming))
@@ -130,7 +132,6 @@ final class CompanionCampfireAudio {
             }
         }
         reported = "";
-        length = lengthOf(wanted);
         sounded = 0;
         // The guitar is the music of the evening: the game's own background music does not sound over it, or a tune that changed
         // would be heard under an unchanged track of the game and seem not to have changed at all. The track sounding now is
@@ -141,8 +142,8 @@ final class CompanionCampfireAudio {
                 companion.getRandom().nextLong());
         client.getSoundManager().play(playing);
         tune = wanted;
-        note("play:" + wanted + ":" + start, "playing «" + wanted + "» from him: start counter " + start + ", length " + length
-                + " ticks, the sound engine knows the id, «Jukebox/Note Blocks» volume "
+        note("play:" + wanted + ":" + start, "playing «" + wanted + "» from him: start counter " + start
+                + ", the sound engine knows the id, «Jukebox/Note Blocks» volume "
                 + client.options.getSoundSourceVolume(SoundSource.RECORDS)
                 + ", the game's own music stopped and kept stopped while the guitar sounds");
     }
@@ -165,6 +166,8 @@ final class CompanionCampfireAudio {
                     : "Этой песни нет на клиенте: на сервере она есть, в вашей папке config/aicompanion/music — нет.";
             client.gui.getChat().addMessage(Component.literal(said + (tune.isEmpty() ? "" : " Пока звучит прежняя песня.")));
         }
+        // Asked on every tick while the server names that tune, and the line below looks through the whole folder.
+        if (("unknown:" + wanted).equals(noted.get("unknown"))) return;
         note("unknown:" + wanted, "the sound engine does not know «" + wanted + "» (" + client.getSoundManager().getAvailableSounds().size()
                 + " ids known): " + (inClientFolder(wanted) ? "the recording is in this client's folder, the resources need a reload"
                 : "the recording is not in this client's folder either")
@@ -246,26 +249,28 @@ final class CompanionCampfireAudio {
     /** The evening is over, the tune changed or the world went: the sound stops here and the game's own music gets its countdown
      *  back, so a tune that ends does not leave the player without background music for the twenty-minute cap. */
     static void stop() {
-        if (playing != null) Minecraft.getInstance().getSoundManager().stop(playing);
+        boolean held = playing != null;
+        if (held) Minecraft.getInstance().getSoundManager().stop(playing);
         playing = null;
         tune = "";
         sounded = 0;
         length = -1;
-        resumeGameMusic();
+        resumeGameMusic(held);
     }
 
     /**
      * Gives the game's music manager a normal countdown again: stopPlaying() only adds a hundred ticks to the countdown it keeps,
      * and after a track it sits at the twenty-minute cap — left there, the player would lose background music for up to twenty
      * minutes after every evening and again on every tune change. The delay is the one the game itself uses after a track ends:
-     * a random wait within the situational music's own range.
+     * a random wait within the situational music's own range. With no tune held there is nothing to give back.
      */
-    private static void resumeGameMusic() {
+    private static void resumeGameMusic(boolean held) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return;
         Music music = client.getSituationalMusic();
         if (music == null) return;
-        client.getMusicManager().nextSongDelay = Mth.nextInt(RandomSource.create(), music.getMinDelay(), music.getMaxDelay());
+        var manager = client.getMusicManager();
+        manager.nextSongDelay = CompanionCampfirePlayback.musicWait(held, manager.nextSongDelay, music.getMinDelay(), music.getMaxDelay(), RandomSource.create());
     }
 
     /** Leaving the world: nothing of the old one is left sounding. */

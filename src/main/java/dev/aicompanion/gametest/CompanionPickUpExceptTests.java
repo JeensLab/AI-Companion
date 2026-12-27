@@ -64,6 +64,27 @@ public final class CompanionPickUpExceptTests {
         h.succeed();
     }
 
+    /** A new command must see the current language, even when the same item reader is reused. */
+    @GameTest(template = "large_search")
+    public static void exceptionNamesAreReadOncePerCommand(GameTestHelper h) {
+        Map<Item, String> names = new java.util.HashMap<>(Map.of(Items.DIAMOND, "Алмаз", Items.STONE, "Камень"));
+        var seen = new java.util.HashSet<Item>();
+        Function<Item, String> read = item -> {
+            if (!seen.add(item)) h.fail("Name read twice in one command: " + item);
+            return names.get(item);
+        };
+        String expected = ANY + "!minecraft:diamond,minecraft:stone";
+        String first = CompanionLocalCommands.route("подбери всё кроме алмаза и камня", "Олег", read);
+        h.assertTrue(expected.equals(first), "Wrong exclusions: " + first);
+
+        seen.clear();
+        names.put(Items.DIAMOND, "Diamond");
+        names.put(Items.STONE, "Stone");
+        String next = CompanionLocalCommands.route("подбери всё кроме Diamond и Stone", "Олег", read);
+        h.assertTrue(expected.equals(next), "Names from the previous command survived: " + next);
+        h.succeed();
+    }
+
     /** Lapis, a diamond, sticks and dirt lie around: all but the lapis is taken, and the report says so. */
     @GameTest(template = "large_search", timeoutTicks = 900)
     public static void everythingButTheLapisIsTaken(GameTestHelper h) {

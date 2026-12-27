@@ -226,6 +226,19 @@ public final class CompanionMemory {
         return fresh;
     }
 
+    /** Takes in what was said and remembered later, in another memory of the same player. */
+    void append(CompanionMemory later) {
+        for (Entry entry : later.memories) put(entry.kind, entry.text, entry.weight);
+        // Numbered on from both: an answer about the later one's lines, still on its way, removes none of these.
+        pendingFrom = Math.max(pendingFrom, later.pendingEnd());
+        later.talk.forEach(line -> addTalk(line.fromPlayer, line.text));
+        later.pending.forEach(line -> addPending(line.fromPlayer, line.text));
+        if (!later.callMe.isEmpty()) callMe = later.callMe;
+        later.likes.forEach(this::addLike);
+        later.dislikes.forEach(this::addDislike);
+        soul.append(later.soul);
+    }
+
     public boolean setCallMe(String name) {
         String clean = flatten(name);
         if (!isStorable(clean, CALL_ME_TEXT)) return false;
@@ -265,9 +278,13 @@ public final class CompanionMemory {
     }
 
     private static int score(Entry entry, int position, Set<String> wanted) {
-        Set<String> own = stems(entry.text);
-        own.retainAll(wanted);
-        return own.size() * 1000 + entry.weight * 10 + (PROMISE.equals(entry.kind) ? 5 : 0) + position / 8;
+        int shared = 0;
+        if (!wanted.isEmpty()) {
+            Set<String> own = stems(entry.text);
+            own.retainAll(wanted);
+            shared = own.size();
+        }
+        return shared * 1000 + entry.weight * 10 + (PROMISE.equals(entry.kind) ? 5 : 0) + position / 8;
     }
 
     private static Set<String> stems(String text) {

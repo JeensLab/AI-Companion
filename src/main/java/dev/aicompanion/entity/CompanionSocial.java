@@ -94,6 +94,21 @@ final class CompanionSocial {
         else CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true", "mob", mob);
         return true;
     }
+    /**
+     * His ready question to the player (CompanionDanger.propose): said at once with the owner within earshot, and, like the refusal of an order, not
+     * held back by «Олег заговаривает сам»; the client takes it as a warning (CompanionAmbientClient) and keeps it for the player's answer.
+     */
+    boolean offer(CompanionInstantLines.Event event) {
+        var player = owner.getOwnerPlayer();
+        double voice = CompanionHappeningEvents.voiceBlocks();
+        if (!owner.isAlive() || player == null || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice) return false;
+        // As a shout, it is heard through for a moment: the newest warning wins on the client, and a back-off or a foe line must not cover the question.
+        warningHeardThrough = owner.level().getGameTime() + 60;
+        emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + lines.next(event, owner.getRandom()));
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name(), "warning", "true");
+        return true;
+    }
     /** His ready reaction (CompanionGrumble): at once and over the pacing, with the owner within earshot; the caller keeps its own pauses. */
     boolean say(CompanionInstantLines.Event event) {
         var player = owner.getOwnerPlayer();
@@ -105,6 +120,13 @@ final class CompanionSocial {
         lines.said(event);
         CompanionDiagnostics.event("", "instant_line", "line", event.name());
         return true;
+    }
+    /** His ready line for an event as the answer to an order (CompanionDanger): the next of its deck, handed back to be the order's own reply, not emitted on its own channel. */
+    String quip(CompanionInstantLines.Event event) {
+        String line = lines.next(event, owner.getRandom());
+        lines.said(event);
+        CompanionDiagnostics.event("", "instant_line", "line", event.name());
+        return line;
     }
     /** A name is due the current pause after the last one, so a shorter pause set during the game applies at once. */
     private long shoutDue(CompanionInstantLines.Event event) {

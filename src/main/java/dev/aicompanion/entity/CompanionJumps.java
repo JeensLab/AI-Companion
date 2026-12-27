@@ -44,7 +44,7 @@ final class CompanionJumps {
             Node from = path.getNode(landing - 1), to = path.getNode(landing);
             int dx = to.x - from.x, dz = to.z - from.z, width = Math.max(Math.abs(dx), Math.abs(dz));
             if (from.y - to.y >= 2) slows = true;
-            if (width < 2 || from.y != to.y || bridge(from, dx, dz, width)) continue;
+            if (width < 2 || from.y != to.y) continue;
             sprints = width >= RUN_FROM;
             slows = !sprints;
             // At the edge cell, heading for the landing: how far over its centre he is, along the jump.
@@ -52,16 +52,6 @@ final class CompanionJumps {
             if (landing == next && mob.onGround() && along >= EDGE) mob.getJumpControl().jump();
             return;
         }
-    }
-
-    /** A bridge, not a pit: lava or a floor under a cell between the two nodes (CompanionMoves.bridge, CompanionNavigation.bridge). */
-    private boolean bridge(Node from, int dx, int dz, int width) {
-        for (int i = 1; i < width; i++) {
-            var under = new net.minecraft.core.BlockPos(from.x + Integer.signum(dx) * i, from.y - 1, from.z + Integer.signum(dz) * i);
-            var state = mob.level().getBlockState(under);
-            if (state.is(net.minecraft.world.level.block.Blocks.LAVA) || state.isCollisionShapeFullBlock(mob.level(), under)) return true;
-        }
-        return false;
     }
 
     /** On a ladder or vine, or the next node is one: not at a sprint (it carried him past the ladder, off it). Read by the stroke. */
@@ -76,15 +66,16 @@ final class CompanionJumps {
         climbing = false;
         if (path == null || path.isDone()) return;
         Node next = path.getNextNode();
-        climbing = mob.onClimbable() || mob.level().getBlockState(new net.minecraft.core.BlockPos(next.x, next.y, next.z)).is(net.minecraft.tags.BlockTags.CLIMBABLE);
+        var to = new net.minecraft.core.BlockPos(next.x, next.y, next.z);
+        climbing = mob.onClimbable() || mob.level().getBlockState(to).isLadder(mob.level(), to, mob);
         // Off the ground he glides on whatever speed he left it with (a climber's horizontal speed is held to .15, the air takes .91 of it
         // a tick): walked slowly onto a ladder he stays in its cell, run onto it he is a block past.
         var move = mob.getMoveControl();
         double x = move.getWantedX(), z = move.getWantedZ();
         var at = mob.level().getBlockState(mob.blockPosition());
-        // On a ladder in the column of the next node, he holds off its plate (the cell's wall side, a hair from the centre): pressed
+        // On a ladder (or the open hatch over it) in the column of the next node, he holds off its plate (the cell's wall side, a hair from the centre): pressed
         // to it he would climb on his own (a collision with a wall climbs), up the ladder he is meant to go down.
-        if (mob.onClimbable() && at.getBlock() instanceof net.minecraft.world.level.block.LadderBlock && next.x == mob.getBlockX() && next.z == mob.getBlockZ()) {
+        if (mob.onClimbable() && at.hasProperty(net.minecraft.world.level.block.LadderBlock.FACING) && next.x == mob.getBlockX() && next.z == mob.getBlockZ()) {
             Direction open = at.getValue(net.minecraft.world.level.block.LadderBlock.FACING);
             x = next.x + .5 + open.getStepX() * OFF_WALL; z = next.z + .5 + open.getStepZ() * OFF_WALL;
         }

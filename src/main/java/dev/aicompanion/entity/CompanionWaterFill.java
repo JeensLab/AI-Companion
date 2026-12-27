@@ -87,6 +87,7 @@ final class CompanionWaterFill {
     CompanionActionResult begin(int count, boolean goal) {
         String refusal = refusal(c.level());
         if (refusal != null) return CompanionActionResult.failed(refusal);
+        // «All the water» (ALL_CARRIED) is counted on the first tick with no water of his standing (orderTick).
         wanted = count; filled = 0; why = goal ? "goal" : "order"; sawWater = false; orderAnchor = null;
         reset();
         return null;
@@ -94,6 +95,11 @@ final class CompanionWaterFill {
 
     /** One tick of the order: a bucket filled where his hand reaches, else on toward the nearest living water. */
     void orderTick(ServerLevel level) {
+        if (wanted == CompanionWork.ALL_CARRIED) {
+            // His own water goes back into a bucket first: «all» is every bucket empty after that; with none, one, so that he says so.
+            if (c.waterBucket.hasPools()) return;
+            wanted = Math.max(1, emptyBuckets());
+        }
         if (filled >= wanted) { end(true, wanted == 1 ? "Набрал воды в ведро." : "Набрал воды в вёдра: " + wanted + " шт."); return; }
         // His own water from a fall is scooped back first: it wants an empty bucket of his.
         if (c.waterBucket.hasPools()) return;
@@ -300,6 +306,12 @@ final class CompanionWaterFill {
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "water_bucket_filled", "at", c.blockPosition().toShortString(),
                 "water", cell.toShortString(), "why", why);
         return true;
+    }
+
+    private int emptyBuckets() {
+        int empty = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BUCKET)) empty += c.getItem(slot).getCount();
+        return empty;
     }
 
     private boolean carries(Item item) {

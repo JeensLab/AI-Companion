@@ -11,7 +11,7 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.item.Item;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Rotation;
 
 import java.util.ArrayList;
@@ -43,7 +43,7 @@ public final class CompanionBuildPlans {
         BitSet placed = new BitSet();
         CompoundTag woods = new CompoundTag();
         Map<Item, Integer> needs;
-        Set<Item> playerBrings;
+        final CompanionBuildBrings brings = new CompanionBuildBrings();
     }
 
     private final Map<Location, Plan> plans = new LinkedHashMap<>();
@@ -52,11 +52,13 @@ public final class CompanionBuildPlans {
     private final CompanionBuildStorage storage;
     private String interrupted;
     private boolean restartSent;
-    private List<ItemStack> lastBag = List.of();
-    private boolean lastTable;
+    /** Of the building the player looks at in the catalogue. */
+    final CompanionBuildBrings catalogue = new CompanionBuildBrings();
     private boolean acceptPlayerBlocks = true;
     private boolean useChests = true;
     private int chestRadius = DEFAULT_CHEST_RADIUS;
+    /** The player's switch: panes and glass for windows are made of sand (CompanionHouseWindows, CompanionHouseMaterials). */
+    boolean makesGlass = true;
 
     CompanionBuildPlans(CompanionEntity owner) {
         this.owner = owner;
@@ -68,7 +70,16 @@ public final class CompanionBuildPlans {
 
     void confirm(Site site) { plans.putIfAbsent(key(site), new Plan()); }
 
+    /** How often the materials of the site were planned, for the test of what a board costs. */
+    int planned(Site site) { return plans.get(key(site)).brings.planned; }
+
     boolean contains(Site site) { return plans.containsKey(key(site)); }
+
+    /** The sites of this dimension, the nearest to him first. A finished or cancelled building has none, so each is still to be built. */
+    List<Site> unfinished() {
+        return plans.keySet().stream().filter(location -> location.dimension().equals(dimension())).map(Location::site)
+                .sorted(java.util.Comparator.comparingDouble(site -> site.corner().distSqr(owner.blockPosition()))).toList();
+    }
 
     /** The client may still be waiting for its list of sites. Match solid cells, including both halves of beds and doors. */
     boolean overlaps(ServerLevel level, BlockPos corner, CompanionTemplates.Loaded read) {
@@ -81,9 +92,12 @@ public final class CompanionBuildPlans {
     }
 
     /** An incidental path light must not turn into an obstruction when a planned building resumes. */
-    boolean occupied(BlockPos pos) {
+    boolean occupied(BlockPos pos) { return occupied(pos, 1, 1, 1); }
+
+    /** The same of a box: what is built in it would leave the planned building unfinished for good. */
+    boolean occupied(BlockPos corner, int width, int height, int depth) {
         for (var location : plans.keySet())
-            if (location.dimension().equals(dimension()) && location.site().contains(pos)) return true;
+            if (location.dimension().equals(dimension()) && location.site().intersects(corner, width, height, depth)) return true;
         return false;
     }
 
@@ -101,6 +115,15 @@ public final class CompanionBuildPlans {
     }
 
     int chestRadius() { return chestRadius; }
+
+    public static void makeGlass(CompanionEntity owner, boolean enabled) { owner.work.buildPlans.makesGlass = enabled; }
+
+    /** The plank house has no confirmed site, so its windows take from the chests round it by the same rules. */
+    CompanionHouse.Result fetchNearby(ServerLevel level, BlockPos center, Map<Item, Integer> need) {
+        return useChests ? storage.fetch(level, center, need, chestRadius) : null;
+    }
+
+    void resetNearby() { storage.reset(); }
 
     boolean hasChest(Site site) { return useChests && contains(site); }
 
@@ -149,7 +172,9 @@ public final class CompanionBuildPlans {
     /** A remembered bench in a previous house is irrelevant when the chest supplied finished blocks. */
     boolean needsBench(ServerLevel level, CompanionHouse house) {
         if (house.multiLoad() && !house.skipAffordable && house.order.anyBuildable()) return false;
-        return missing(house).keySet().stream().anyMatch(item -> CompanionCrafting.needsBench(level, item));
+        // Panes he is to make are no errand to a bench before their glass is in the bag.
+        boolean noGlass = makesGlass && CompanionBuildSummary.carried(owner, Items.GLASS) < 6;
+        return missing(house).keySet().stream().anyMatch(item -> !(noGlass && item == Items.GLASS_PANE) && CompanionCrafting.needsBench(level, item));
     }
 
     CompanionHouse.Result fetch(ServerLevel level, CompanionHouse house) {
@@ -207,7 +232,6 @@ public final class CompanionBuildPlans {
         plans.forEach((location, plan) -> {
             if (location.dimension().equals(dimension()) && location.site().contains(pos)) {
                 plan.needs = null;
-                plan.playerBrings = null;
             }
         });
     }
@@ -227,7 +251,6 @@ public final class CompanionBuildPlans {
         plan.placed.andNot(previous);
         plan.placed.andNot(plan.edits.steps());
         plan.needs = null;
-        plan.playerBrings = null;
         var house = owner.work.building();
         if (house != null && house.sited() && site.equals(house.siteId())) house.playerEdited(previous, plan.edits.steps());
     }
@@ -257,7 +280,6 @@ public final class CompanionBuildPlans {
         plan.placed.andNot(plan.edits.steps());
         plan.woods = house.materials.save();
         plan.needs = null;
-        plan.playerBrings = null;
     }
 
     /** The normal preparation pass checks the saved cells against the real world before resuming. */
@@ -327,12 +349,6 @@ public final class CompanionBuildPlans {
     private static List<Board> read(ServerPlayer player, Set<Site> known, CompanionEntity owner) {
         var saved = owner.work.buildPlans;
         if (saved.plans.isEmpty()) return List.of();
-        boolean table = owner.hasCraftingTableNearby();
-        if (saved.lastTable != table || !ItemStack.listMatches(saved.lastBag, owner.companionInventory)) {
-            saved.lastBag = owner.companionInventory.stream().map(ItemStack::copy).toList();
-            saved.lastTable = table;
-            for (var plan : saved.plans.values()) plan.playerBrings = null;
-        }
         var active = CompanionBuildPlacement.activeSite(player);
         List<Board> result = new ArrayList<>();
         List<Site> finished = new ArrayList<>();
@@ -399,11 +415,14 @@ public final class CompanionBuildPlans {
             covered.or(plan.edits.steps());
             plan.needs = CompanionBuildSummary.required(materials, read, covered);
         }
-        if (plan.playerBrings == null) {
-            var preview = new CompanionHouseMaterials(owner);
-            plan.playerBrings = Set.copyOf(preview.plan(level, plan.needs).lacking().keySet());
-        }
-        return rows(site, plan.needs, plan.playerBrings);
+        return rows(site, plan.needs, plan.brings.of(level, owner, new CompanionHouseMaterials(owner), plan.needs, CompanionBuildBrings.BOARD));
+    }
+
+    /** The board of the building he is at. */
+    List<Row> remaining(ServerLevel level, Site site, CompanionHouse house) {
+        var needs = house.order.remainingMaterials();
+        var plan = plans.get(key(site));
+        return rows(site, needs, (plan == null ? new CompanionBuildBrings() : plan.brings).of(level, owner, house.materials, needs, CompanionBuildBrings.BOARD));
     }
 
     List<Row> rows(Site site, Map<Item, Integer> needs, Set<Item> playerBrings) {
@@ -419,8 +438,7 @@ public final class CompanionBuildPlans {
     }
 
     /** A saved blueprint alone can also mean a manual pause, missing materials or a different order. */
-    boolean restoreOrder(CompoundTag tag) {
-        String order = tag.getString("ActiveBuildSite");
+    boolean restoreOrder(String order) {
         if (order.isEmpty() || !(order.equals(resumeItem(owner.work.templateHouse)) || order.equals(resumeItem(owner.work.house))))
             return false;
         owner.setFollowing(true);

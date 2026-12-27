@@ -5,7 +5,7 @@ import net.minecraft.world.entity.monster.Creeper;
 
 public final class CompanionHostiles {
     private CompanionHostiles() { }
-    public static boolean observed(net.minecraft.world.entity.LivingEntity observer, net.minecraft.world.entity.monster.Monster monster, double radius) {
+    public static boolean observed(net.minecraft.world.entity.LivingEntity observer, net.minecraft.world.entity.LivingEntity monster, double radius) {
         return monster.isAlive() && observer.distanceToSqr(monster) <= radius * radius && observer.hasLineOfSight(monster);
     }
     public static void join(Creeper creeper) {

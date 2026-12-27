@@ -53,6 +53,24 @@ public final class CompanionTaskTests {
         h.assertTrue(q.snapshot().stream().filter(v -> v.status()==CompanionTaskQueue.Status.CANCELLED).count()==2,"Lost cancellation history");
         h.succeed();
     }
+    /** «Мир глазами Олега»: he turns his head while the player says the same again. «Садись за вёсла» is a repeat over any picture, a new course by sight is not. */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void aBoatOrderSaidAgainOverAnotherPictureIsARepeat(GameTestHelper h) {
+        for (boolean running : new boolean[] {true, false}) {
+            var q = new CompanionTaskQueue();
+            if (!running) q.submit(action("active"), t -> new CompletableFuture<>());
+            q.submit(row("ride:board", 10), t -> new CompletableFuture<>());
+            h.assertTrue(q.contains(row("ride:board", 11)), "The same order over another picture is a second trip, running " + running);
+            h.assertTrue(q.contains(List.of(new PlannedAction("row_boat", 0, 1, "ride:board"))), "The same order by his own look is a second trip, running " + running);
+            h.assertTrue(!q.contains(row("ride:landmark", 10)), "Another order is taken for a repeat");
+            q.submit(row("ride:sight", 10), t -> new CompletableFuture<>());
+            h.assertTrue(q.contains(row("ride:sight", 10)) && !q.contains(row("ride:sight", 90)), "A course by sight is told by its picture");
+        }
+        h.succeed();
+    }
+    private static List<PlannedAction> row(String aim, float yaw) {
+        return List.of(new PlannedAction("row_boat", 0, 1, aim, new CompanionOrderSight(net.minecraft.world.phys.Vec3.ZERO, yaw, 0).slot()));
+    }
     @GameTest(template="empty", timeoutTicks=100)
     public static void worldResetDropsOldTasksAndHistoryEvenIfTheyFinishLater(GameTestHelper h) {
         var q = new CompanionTaskQueue(); var gate = new CompletableFuture<CompanionTaskQueue.Result>();
@@ -75,6 +93,16 @@ public final class CompanionTaskTests {
         h.assertTrue(q.snapshot().getLast().status()==CompanionTaskQueue.Status.BLOCKED,"Failure shown as completion");
         h.succeed();
     }
+    /** A plan made stale from outside before its first step did nothing: it is not «Завершено», though its report has no «План остановлен:» (issue #479). */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void aPlanCutBeforeItsStepIsNotCompleted(GameTestHelper h) {
+        var link = new CompanionParkLink(); link.bind(h.getLevel().getServer(), java.util.UUID.randomUUID());
+        var report = link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-stale-plan", () -> true);
+        var status = link.tasks().getFirst().status();
+        link.close();
+        h.assertTrue(report.isDone() && status == CompanionTaskQueue.Status.BLOCKED, "The cut plan is " + status + ": " + report.getNow("still running"));
+        h.succeed();
+    }
     @GameTest(template="tall_tree", timeoutTicks=100)
     public static void boardIsLiveAndRejectsStaleOrForeignCancellation(GameTestHelper h) {
         var c=h.spawn(AICompanionMod.COMPANION.get(),16,1,16);var p=h.makeMockServerPlayerInLevel();
@@ -90,6 +118,20 @@ public final class CompanionTaskTests {
         var other=h.makeMockServerPlayerInLevel();
         CompanionTaskBoard.control(other,current,"cancel_work");h.assertTrue(c.activeWorkId()==work,"Foreign player cancelled work");
         CompanionTaskBoard.control(p,current,"cancel_work");h.assertTrue(c.activeWorkId()==0,"Physical work continued after cancel");
+        h.succeed();
+    }
+    /** The running task ends between the urgent mark and the cancel: the one in line does not begin with a plan that is already stale (it is put aside). */
+    @GameTest(template="empty", timeoutTicks=100)
+    public static void theLineDoesNotBeginBetweenTheUrgentMarkAndTheCancel(GameTestHelper h) {
+        var q = new CompanionTaskQueue(); var gate = new CompletableFuture<CompanionTaskQueue.Result>();
+        List<String> order = new ArrayList<>();
+        q.submit(action("active"), t -> gate);
+        q.submit(action("line"), t -> {order.add("line");return CompletableFuture.completedFuture(ok());});
+        q.markUrgent(false); gate.complete(ok());
+        h.assertTrue(order.isEmpty(), "The order in line began on a stale plan");
+        q.cancelAll(false, false, true);
+        q.submit(action("urgent"), t -> {order.add("urgent");return CompletableFuture.completedFuture(ok());});
+        h.assertTrue(order.equals(List.of("urgent")), "The urgent order did not get the slot: "+order);
         h.succeed();
     }
     @GameTest(template="tall_tree", timeoutTicks=100)

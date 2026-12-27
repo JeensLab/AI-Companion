@@ -174,14 +174,14 @@ final class CompanionFarming {
                     + (byStems > 0 ? " У стеблей тыкв и арбузов не сажаю — там вырастут плоды." : "")));
             return;
         }
-        // One compact patch: round the tile he reaches first among those nearest the player, and the ones nearest to that.
-        BlockPos heart = nearestOnFoot(soil, centre);
+        // One compact patch: round the tile he reaches first among those nearest the player, or round the empty bed beside it.
+        BlockPos heart = sowing.order(level, soil, nearestOnFoot(soil, centre)).getFirst();
         if (kind.stem()) soil = stemRows(level, soil, heart);
         if (soil.isEmpty()) {
             if (!sowing.passBy()) w.finish(CompanionActionResult.blocked("У воды нет места под " + kind.plant + ": стеблю нужна свободная земля сбоку — там вырастет плод, а места под плод тут нет."));
             return;
         }
-        List<BlockPos> nearest = soil.stream().sorted(Comparator.comparingDouble(tile -> spread(tile, heart))).toList();
+        List<BlockPos> nearest = sowing.order(level, soil, heart);
         wanted = sowing.wanted(nearest.size());
         todo.addAll(nearest.subList(0, Math.max(0, Math.min(wanted - planted, nearest.size()))));
         // The next nearest stand in for a tile that turns out unusable on the way (a bench set down on it, no route to it).
@@ -299,7 +299,7 @@ final class CompanionFarming {
         return false;
     }
 
-    private static double spread(BlockPos tile, BlockPos from) {
+    static double spread(BlockPos tile, BlockPos from) {
         double dy = tile.getY() - from.getY();
         return tile.distSqr(from) - dy * dy + 9 * dy * dy;
     }

@@ -334,7 +334,8 @@ final class CompanionScaffold {
                 approach = owner.work.route.toCells(cells);
                 if (approach == null && owner.work.route.busyAnswers() != busy) return Outcome.WORKING;
             }
-            if (approach == null) return giveUp();
+            // Asked on the way (a drop he has just picked up, the last step of a walk) it is no last word: a moment later the block is in reach.
+            if (approach == null) return idle > 40 ? giveUp() : Outcome.WORKING;
         }
         owner.work.route.walk(approach);
         return Outcome.WORKING;

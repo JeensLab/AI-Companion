@@ -112,7 +112,10 @@ final class CompanionSiteClearing {
         return false;
     }
 
-    /** Why the block at {@code pos} is not his to break, in words for the player; null for air and for what he may dig out. */
+    /**
+     * Why the block at {@code pos} is not his to break, in words for the player; null for air and for what he may dig out. Snow asks for no
+     * shovel: it comes off by hand in a second, only the snowballs are lost.
+     */
     String obstruction(ServerLevel level, BlockPos pos) { return obstruction(level, pos, playerSites(level)); }
     String obstruction(ServerLevel level, BlockPos pos, Predicate<BlockPos> players) {
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || level.isOutsideBuildHeight(pos))
@@ -123,7 +126,7 @@ final class CompanionSiteClearing {
                 : level.getBlockEntity(pos) != null ? "это не моё, ломать не буду."
                 : state.getDestroySpeed(level, pos) < 0 ? "его не сломать."
                 : !natural(state) || state.is(BlockTags.LOGS) && (players.test(pos) || builtLog(level, pos)) ? "это не выросло само, похоже на постройку игрока; ломать не буду."
-                : state.requiresCorrectToolForDrops() && !hasTool(state) ? "мне нечем его сломать, нужен подходящий инструмент."
+                : state.requiresCorrectToolForDrops() && !state.is(BlockTags.SNOW) && !hasTool(state) ? "мне нечем его сломать, нужен подходящий инструмент."
                 : null;
         return why == null ? null : "Мешает «" + state.getBlock().getName().getString() + "» на " + pos.toShortString() + ": " + why + FREE_IT;
     }
@@ -209,16 +212,22 @@ final class CompanionSiteClearing {
     /**
      * Frees the cells of the box above the floor (the building's and its air) that are not yet what the building put there, and what grows
      * above the roof and in the ring beside the walls ({@link #HEADROOM}); {@code built} is what already stands as planned. READY when
-     * nothing is left. {@code onScaffold}: he stands on a column, and only what is in sight from it is cleared.
+     * nothing is left. {@code onScaffold}: he stands on a column, and only what is in sight from it is cleared. A house begun is the player's to
+     * move into: where none of the building goes, the natural blocks he set down (a hearth of stone, a flower bed) and the flowers stay.
      */
     Outcome tick(ServerLevel level, BlockPos base, Set<BlockPos> built, boolean onScaffold) {
         if (queue == null) {
             queue = new ArrayList<>(); extra.clear();
             var players = playerSites(level);
+            // On a lot with nothing on it but ground (which the building may count as its own) all of it goes: he saw the ghost over it.
+            boolean begun = built.stream().anyMatch(pos -> !natural(level.getBlockState(pos)));
+            Predicate<BlockPos> his = owner.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level);
             for (int x = -1; x <= sizeX; x++) for (int z = -1; z <= sizeZ; z++) for (int y = 1; y < sizeY + HEADROOM; y++) {
                 BlockPos pos = base.offset(x, y, z);
                 BlockState state = level.getBlockState(pos);
                 if (state.isAir()) continue;
+                // The row by the walls is mostly inside the box, under the eaves, so the flowers are looked at before it.
+                if (begun && !own.contains(new BlockPos(x, y, z)) && (his.test(pos) || state.is(BlockTags.FLOWERS) && state.getCollisionShape(level, pos).isEmpty())) continue;
                 if (!outside(new BlockPos(x, 0, z)) && y < sizeY) { if (!built.contains(pos)) queue.add(pos); continue; }
                 // Round the box only what grew and may be broken: not the ground, not what a player put there.
                 if (!terrain(state) && obstruction(level, pos, players) == null) { queue.add(pos); extra.add(pos); }

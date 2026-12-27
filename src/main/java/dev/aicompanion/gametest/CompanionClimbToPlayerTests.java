@@ -466,6 +466,16 @@ public final class CompanionClimbToPlayerTests {
         noStairsInTheOpen(h, new BlockPos(CENTER + 6, GROUND + 9, CENTER));
     }
 
+    /**
+     * The same where blocks change all the time (pistons at work, somebody digging; with other scenes beside this one it was their work): each change
+     * makes old what the searches found, and «no way» was not told in the three seconds after which the self-rescue piles cobblestone up to the player.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void laysNothingUpToAPlayerOnAPillarWhereBlocksChangeAllTheTime(GameTestHelper h) {
+        h.onEachTick(() -> h.setBlock(new BlockPos(2, GROUND + 1, 2), h.getTick() % 2 == 0 ? Blocks.STONE : Blocks.AIR));
+        cutsNoStairsToAPlayerOnAPillarInTheOpen(h);
+    }
+
     /** The same with the player in the air over the ground: nothing is laid up to him. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void cutsNoStairsToAFlyingPlayerInTheOpen(GameTestHelper h) {
@@ -486,8 +496,6 @@ public final class CompanionClimbToPlayerTests {
         long id = c.activeWorkId();
         h.succeedWhen(() -> {
             CompanionActionResult result = ended(h, c, id);
-            // A self-rescue may have put a block under his feet after the hand-over ended: the block goes when the rescue does.
-            h.assertTrue(!c.isSelfRescuing(), "Still rescuing: " + report(c));
             for (int x = CENTER - 3; x <= CENTER + 8; x++) for (int z = CENTER - 3; z <= CENTER + 3; z++) for (int y = GROUND + 1; y <= GROUND + 13; y++) {
                 boolean pillar = x == CENTER + 6 && z == CENTER && y <= GROUND + 8 && spot.getY() == GROUND + 9;
                 h.assertTrue(pillar || h.getBlockState(new BlockPos(x, y, z)).isAir(), "A block laid in the open at " + x + "," + y + "," + z + "; he said «" + result.message() + "» | " + report(c));

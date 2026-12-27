@@ -1,5 +1,8 @@
 package dev.aicompanion.client;
 
+import net.minecraft.util.Mth;
+import net.minecraft.util.RandomSource;
+
 /**
  * What this client does with the tune the server names for the evening ({@link CompanionCampfireAudio}): the server syncs the
  * sound id and a start counter with his pose, and a counter that moved means the recording is started over — the same one asked
@@ -63,5 +66,19 @@ public final class CompanionCampfirePlayback {
         if (playedOut) return Action.PLAYED_OUT;
         if (wanted.equals(finished)) return Action.FINISHED;
         return known ? Action.START : Action.KEEP_OLD;
+    }
+
+    /**
+     * The ticks before the game's own next track, once the evening's sound is stopped. While a tune is held the game chooses no music
+     * and its countdown stands at zero, so after the tune it gets the random wait the game itself takes after a track. A stop with no
+     * tune held, as on every world entered and every portal, leaves the countdown that is running alone.
+     *
+     * @param held whether a tune was held until this stop
+     * @param wait the countdown now
+     * @param min  the shortest wait of the music that fits the place
+     * @param max  the longest one
+     */
+    public static int musicWait(boolean held, int wait, int min, int max, RandomSource random) {
+        return held ? Mth.nextInt(random, min, max) : wait;
     }
 }

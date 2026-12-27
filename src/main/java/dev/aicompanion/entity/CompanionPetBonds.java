@@ -31,7 +31,7 @@ import java.util.Map;
 import java.util.UUID;
 
 /** World-level ownership survives unloading either entity and the companion returning with a new UUID. */
-final class CompanionPetBonds extends SavedData {
+public final class CompanionPetBonds extends SavedData {
     private static final Factory<CompanionPetBonds> CATS = factory(CompanionPet.CAT);
     private static final Factory<CompanionPetBonds> DOGS = factory(CompanionPet.DOG);
     private static final Factory<CompanionPetBonds> PARROTS = factory(CompanionPet.PARROT);
@@ -115,8 +115,14 @@ final class CompanionPetBonds extends SavedData {
         for (var kind : CompanionPet.values()) {
             String key = keeperKey(kind);
             if (kind.animal.isInstance(animal) && animal.getPersistentData().hasUUID(key))
-                get(level.getServer(), kind).install(level, animal, animal.getPersistentData().getUUID(key));
+                get(level.getServer(), kind).recognise(level, animal);
         }
+    }
+
+    /** The player's pets are never set on Oleg: after one slap or stray arrow of the player his dogs bit him to death, for he strikes no pet back. */
+    public static void onTarget(net.neoforged.neoforge.event.entity.living.LivingChangeTargetEvent event) {
+        if (event.getNewAboutToBeSetTarget() instanceof CompanionEntity companion && companion.getOwnerId() != null
+                && event.getEntity() instanceof net.minecraft.world.entity.OwnableEntity pet && companion.getOwnerId().equals(pet.getOwnerUUID())) event.setCanceled(true);
     }
 
     static void died(LivingDeathEvent event) {
@@ -132,6 +138,20 @@ final class CompanionPetBonds extends SavedData {
                 bonds.setDirty();
             }
         }
+    }
+
+    /** The keeper has another account (CompanionOtherAccount): a pet that is not loaded now is told when it joins. */
+    void handOver(MinecraftServer server, UUID from, UUID to) {
+        CompanionOtherAccount.move(pets, from, to);
+        setDirty();
+        Pet pet = pets.get(to);
+        if (pet != null) for (var level : server.getAllLevels()) if (level.getEntity(pet.id()) instanceof TamableAnimal animal) recognise(level, animal);
+    }
+
+    private void recognise(ServerLevel level, TamableAnimal animal) {
+        var data = animal.getPersistentData();
+        pets.forEach((keeper, pet) -> { if (pet.id().equals(animal.getUUID())) data.putUUID(keeperKey(kind), keeper); });
+        install(level, animal, data.getUUID(keeperKey(kind)));
     }
 
     private void install(ServerLevel level, TamableAnimal animal, UUID keeper) {

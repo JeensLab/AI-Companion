@@ -26,7 +26,7 @@ final class CompanionGathering {
     }
 
     void startGatheringLogsForWork(int count) {
-        noTreeFound = false;
+        noTreeFound = treesHeld = false;
         c.loot.beginCollection();
         c.woodTaskVersion++;
         c.temporaryPillar.requestCleanup();
@@ -91,9 +91,15 @@ final class CompanionGathering {
 
     /** The last gathering of logs ended because it found no tree, not for another reason (a stop, a limit): the plan gives up wood only on that. */
     boolean noTreeFound;
+    /** Its time ran out at trees with too many foes by them (CompanionDanger): said as it is, and no reason to give up wood. */
+    boolean treesHeld;
+    static final String TREES_HELD = "У деревьев слишком много врагов, близко не подойти.";
 
     /** How a wood order that brought no log ends: as the answer of «no tree» if its search found none, else as a plain failure. */
-    CompanionActionResult woodEnd(boolean wood, String message) { return wood && noTreeFound ? CompanionActionResult.noTree(message) : CompanionActionResult.failed(message); }
+    CompanionActionResult woodEnd(boolean wood, String message) {
+        if (treesHeld && !message.contains(TREES_HELD)) message = TREES_HELD + " " + message;
+        return wood && noTreeFound ? CompanionActionResult.noTree(message) : CompanionActionResult.failed(message);
+    }
 
     /**
      * The work's deadline and its guard against a stand-still; true when one of them ended the work.
@@ -123,6 +129,12 @@ final class CompanionGathering {
         return false;
     }
 
+    /** Room for a log of this very kind: a part stack of another wood holds none of it. */
+    boolean hasRoomFor(BlockState log) {
+        for (ItemStack stack : c.companionInventory) if (stack.isEmpty() || stack.is(log.getBlock().asItem()) && stack.getCount() < stack.getMaxStackSize()) return true;
+        return false;
+    }
+
     boolean mineLog(BlockPos pos) {
         return mineLog(pos, true);
     }
@@ -135,7 +147,7 @@ final class CompanionGathering {
         c.takeToolForBlock(state);
         ItemStack tool = c.getMainHandItem();
         var drops = CompanionTools.drops(state, serverLevel, pos, serverLevel.getBlockEntity(pos), c, tool);
-        if (requireBagSpace && !canStoreDrops(drops)) { c.putToolAway(); return false; }
+        if (requireBagSpace && !c.freeCell.forDrops(drops)) { c.putToolAway(); return false; }
         if (!serverLevel.destroyBlock(pos, false, c, 512)) { c.putToolAway(); return false; }
         CompanionTools.wearOnBreak(tool, serverLevel, state, pos, c);
         c.swing(InteractionHand.MAIN_HAND);
@@ -172,7 +184,7 @@ final class CompanionGathering {
     }
 
     private boolean hasRoomFor(Item item) {
-        return canStoreDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
+        return c.freeCell.forDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
     }
 
     boolean canStoreDrops(List<ItemStack> drops) {

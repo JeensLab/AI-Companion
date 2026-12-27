@@ -98,8 +98,7 @@ public final class CompanionPlanCodec {
                 }
             } catch (RuntimeException exception) { throw refusedOrInvalid(exception, "json answer"); }
         }
-        if (actions.size() > MAX_STEPS) throw invalid();
-        requireStandalone(actions);
+        requireValidSteps(actions);
         requireWalkOnly(actions, repeat);
         reply = CompanionDialogue.cleanReply(reply);
         String decent = CompanionDecency.clean(reply);
@@ -206,6 +205,9 @@ public final class CompanionPlanCodec {
                         : Set.of("take_items", "give_items").contains(type) && "food".equals(step.has("item") ? step.get("item").getAsString().trim() : "") ? 64
                         // A heading with no distance is walked until «стоп».
                         : "walk_heading".equals(type) ? 0 : 1;
+                // «Всё» of one named thing is count 0 (CompanionWholeStockOrder): checked as any count, then put back.
+                boolean whole = count == PlannedAction.ALL_CARRIED && CompanionWholeStockOrder.takes(type) && step.has("item") && !step.get("item").getAsString().isBlank();
+                if (whole) count = 1;
                 int seconds = step.has("seconds") ? step.get("seconds").getAsBigDecimal().intValueExact() : 5;
                 // obtain_item may ask for a few stacks («два стака», «добудь 500 листвы»): its chain splits them into steps of a
                 // stack each, and the plan carries the order in the same steps below.
@@ -225,6 +227,7 @@ public final class CompanionPlanCodec {
                 if ("compost_items".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
                 // «Порыбачь» names no number: until he is stopped (CompanionFishing).
                 if ("fish".equals(type) && !step.has("count")) count = PlannedAction.ALL_CARRIED;
+                if (whole) count = PlannedAction.ALL_CARRIED;
                 if (("build_house".equals(type) || "sort_chests".equals(type) || "set_home".equals(type) || "build_portal".equals(type) || "open_end_portal".equals(type) || "build_cobble_gen".equals(type) || "build_golem".equals(type) || "campfire_song".equals(type) || "break_block".equals(type)) && count != 1) throw invalid();
                 if ("wait".equals(type) && (seconds < 1 || seconds > 30)) throw invalid();
                 String item = step.has("item") ? step.get("item").getAsString().trim() : "";
@@ -259,7 +262,9 @@ public final class CompanionPlanCodec {
                 // One golem a request, iron or snow (decision 12).
                 if ("build_golem".equals(type) && !dev.aicompanion.entity.CompanionGolem.KINDS.contains(item)) throw invalid();
                 // A new portal («построй новый»), one here («построй здесь»), or none named: then a portal near or known is enough or led to.
-                if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item)) throw invalid();
+                if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item) && !"light".equals(item)) throw invalid();
+                // Which portal, when the player named it; anything else written there is the nearest.
+                if ("enter_portal".equals(type)) item = item.contains("nether") ? "nether" : item.contains("end") ? "end" : "";
                 // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.
                 if ("pursue_goal".equals(type) && (!dev.aicompanion.entity.CompanionPlaybooks.IDS.contains(item)
                         || count > ("find_diamonds".equals(item) ? dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX : 2))) throw invalid();
@@ -353,7 +358,7 @@ public final class CompanionPlanCodec {
                 // «Скрафти 128 досок» (#105 UELYJ): steps of a stack each, the last one the rest, so the server plans a stack at a
                 // time as it always did — a step that falls short is the runner's «get it», with the stacks before it made.
                 if ("craft_item".equals(type) && count > 64) {
-                    for (int left = count; left > 0; left -= 64) result.add(new PlannedAction(type, 0, Math.min(64, left), item, slot, location));
+                    addStacks(result, new PlannedAction(type, 0, count, item, slot, location));
                     if (result.size() > MAX_STEPS) throw invalid();
                     continue;
                 }
@@ -401,8 +406,7 @@ public final class CompanionPlanCodec {
                 if (result.size() > MAX_STEPS) throw invalid();
             }
             at = "steps";
-            requireStandalone(result);
-            requirePortalLast(result);
+            requireValidSteps(result);
             requireWalkOnly(result, repeat);
             return new DecodedPlan(List.copyOf(result), repeat);
         } catch (RuntimeException exception) { throw refusedOrInvalid(exception, at); }
@@ -425,10 +429,18 @@ public final class CompanionPlanCodec {
         return List.copyOf(result);
     }
 
-    /** Long goals and death-place conversations each have their own result and run as standalone requests. */
+    /** These rules apply to both the decoded plan and the steps produced by the player's wording. */
+    static void requireValidSteps(List<PlannedAction> steps) {
+        if (steps.size() > MAX_STEPS) throw invalid();
+        requireStandalone(steps);
+        requirePortalLast(steps);
+    }
+
+    /** A long goal, death conversation or boat order has its own execution path. */
     private static void requireStandalone(List<PlannedAction> steps) {
         if (steps.size() > 1 && steps.stream().anyMatch(step ->
-                "pursue_goal".equals(step.type()) || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
+                "pursue_goal".equals(step.type()) || "row_boat".equals(step.type())
+                        || CompanionDeathCommands.ACTIONS.contains(step.type()))) throw invalid();
     }
 
     /** Any step after it would end the walk to the portal at once, or find him in another world. */
@@ -469,6 +481,13 @@ public final class CompanionPlanCodec {
     }
 
     private static String clipped(String text) { return text.length() <= 200 ? text : text.substring(0, 200) + "…"; }
+
+    /** The step in steps of a stack each, the last one the rest; a count of a stack or less, «всё» too, is the step itself. */
+    static void addStacks(List<PlannedAction> result, PlannedAction step) {
+        if (step.count() <= 64) result.add(step);
+        else for (int left = step.count(); left > 0; left -= 64)
+            result.add(new PlannedAction(step.type(), step.seconds(), Math.min(64, left), step.item(), step.slot(), step.location()));
+    }
 
     /** Why the plan was refused, for the journal only (plan_rejected); null when the error carries none. */
     public static String reason(Throwable error) {

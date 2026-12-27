@@ -10,11 +10,17 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.animal.Chicken;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.DoublePlantBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
 import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.shapes.CollisionContext;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -116,6 +122,62 @@ public final class CompanionBuildRoomTests {
             h.assertTrue(s.companion.didLastTaskSucceed(), s.companion.getLastTaskResult());
             assertLooksLikeReference(h, s.corner);
         });
+    }
+
+    /**
+     * The plain 5×5 house waits too (ticket 191, 19): no plank goes into the chicken in its wall or above it and no door shuts the house, he
+     * waits past the minute and a half after which a work that stands still is stopped, and finishes the house once it has gone.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 7000)
+    public static void thePlainHouseWaitsForWhoeverStandsInItsWall(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 32));
+        Chicken[] chicken = {null};
+        BlockPos[] cell = {null};
+        long[] waiting = {-1};
+        h.onEachTick(() -> {
+            if (cell[0] == null) {
+                if (!saved(companion).getCompound("SmallHouse").contains("Base")) return;
+                cell[0] = base(companion).offset(0, 1, 2);
+                chicken[0] = h.spawn(EntityType.CHICKEN, h.relativePos(cell[0]));
+                chicken[0].setNoAi(true); chicken[0].setNoGravity(true);
+            }
+            if (chicken[0].isRemoved()) return;
+            chicken[0].setPos(Vec3.atBottomCenterOf(cell[0])); chicken[0].setDeltaMovement(Vec3.ZERO);
+            for (int up = 0; up <= 3; up++) h.assertTrue(h.getLevel().getBlockState(cell[0].above(up)).isAir(), up == 0 ? "A plank was put into the chicken" : "The chicken was built over");
+            if (waiting[0] < 0 && companion.getLastTaskResult().startsWith("Жду, пока освободится")) {
+                h.assertTrue(companion.getLastTaskResult().contains(chicken[0].getName().getString()), "He did not name who stands there: " + companion.getLastTaskResult());
+                waiting[0] = h.getTick();
+            }
+            if (waiting[0] < 0 || h.getTick() - waiting[0] < 1900) return;
+            h.assertTrue(companion.isWorking() && countBlocks(h, Blocks.OAK_DOOR) == 0, "He stopped waiting or shut the house: " + companion.getLastTaskResult());
+            chicken[0].discard();
+        });
+        start(h, companion);
+        h.succeedWhen(() -> {
+            h.assertTrue(cell[0] != null && chicken[0].isRemoved(), "He has not waited for the chicken yet: " + companion.getLastTaskResult());
+            done(h, companion);
+            complete(h, companion, "oak");
+        });
+    }
+
+    /** The ghost is aimed through what a block replaces: its floor is sunk into the ground under snow or grass, and water is still built over. */
+    @GameTest(template = "tall_tree", timeoutTicks = 40)
+    public static void aGhostAimedAtSnowOrGrassGoesIntoTheGround(GameTestHelper h) {
+        var ground = new BlockPos(18, GROUND, 14);
+        h.setBlock(ground, Blocks.GRASS_BLOCK);
+        for (int up = 1; up <= 6; up++) h.setBlock(ground.above(up), Blocks.AIR);
+        for (var cover : List.of(Blocks.AIR, Blocks.SNOW, Blocks.SHORT_GRASS, Blocks.TALL_GRASS, Blocks.OAK_PLANKS, Blocks.WATER)) {
+            h.setBlock(ground.above(), cover);
+            if (cover == Blocks.TALL_GRASS) h.setBlock(ground.above(2), cover.defaultBlockState().setValue(DoublePlantBlock.HALF, DoubleBlockHalf.UPPER));
+            Vec3 eye = h.absolutePos(ground.above(5)).getCenter();
+            var look = h.getLevel().clip(new ClipContext(eye, eye.subtract(0, 8, 0), ClipContext.Block.OUTLINE, ClipContext.Fluid.ANY, CollisionContext.empty()));
+            var goal = cover == Blocks.OAK_PLANKS || cover == Blocks.WATER ? ground.above() : ground;
+            var aimed = CompanionBuildPlacement.aimed(h.getLevel(), look.getBlockPos());
+            h.assertTrue(aimed.equals(h.absolutePos(goal)), "Aimed at " + cover + ": " + h.relativePos(aimed) + " instead of " + goal);
+            for (int up = 2; up >= 1; up--) h.setBlock(ground.above(up), Blocks.AIR);
+        }
+        h.succeed();
     }
 
     /** What is still missing is got before he waits for an occupied cell: the wait is only for when there is nothing else to do. */

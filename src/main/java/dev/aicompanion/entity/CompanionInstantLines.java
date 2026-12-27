@@ -51,6 +51,17 @@ public final class CompanionInstantLines {
         HIT(true, 0, null, List.of("Ай! Ты чего творишь!", "Ай, больно же!", "Эй, ты чего дерёшься!", "Ой! За что!")),
         HIT_AGAIN(true, 0, null, List.of("Да хорош уже!", "Хватит, а!", "Прекрати давай!", "Ну всё, хватит!")),
         HIT_FOE(true, 0, null, List.of("Эй, я свой!", "Свои, свои!", "Осторожно, я свой!", "Не по мне, я свой!")),
+        /**
+         * An order to attack held back (CompanionDanger.holds), by the reason: a crowd, no armour, health low. The line is the order's reply, not a call of its own.
+         * A refusal, never a proposal («давай отойдём», «подлечиться»): the player's bare yes after it asks the attack again (CompanionDangerAnswer), and must not read as agreeing to a retreat.
+         */
+        DANGER(true, 0, null, List.of("Опасно, их много!", "Их слишком много, не полезу!", "Стой, там толпа, так не пойдёт!", "Опасно, там целая толпа!")),
+        /** His own word as he backs off from a crowd (CompanionDanger.backOffBegan), said by the pause of a call; for no armour or low health the two lines below are said. */
+        BACK_OFF(true, 0, null, List.of("Их много, отхожу!", "Их слишком много, отступаю!", "Много их, отхожу назад!", "Не потяну, отхожу!")),
+        /** Guarding when a crowd comes (CompanionDanger.propose): his proposal to leave, once in a fight; no question mark, a murmur never leaves a question open. The player's yes takes it (CompanionDangerAnswer). */
+        FLEE_ASK(true, 0, null, List.of("Их очень много, давай валить отсюда!", "Их слишком много, давай уйдём отсюда!", "Не вытянем, давай уходить!", "Толпа, не справимся, давай бежим!")),
+        DANGER_ARMOUR(true, 0, null, List.of("Без брони не полезу!", "Без брони туда соваться глупо!", "Я без брони, не пойду на них!", "Без доспехов не полезу, они сильнее!")),
+        DANGER_HEALTH(true, 0, null, List.of("Мало здоровья, не полезу!", "Я ранен, туда нельзя!", "Здоровья мало, не потяну!", "Я ранен, в таком виде не полезу!")),
         /** An odd grudge of an offended Oleg, an ordinary remark of his own: once in five minutes. */
         GRUDGE(false, 20 * 60 * 5, null, List.of("Помню, как ты меня бил. Всё помню.", "Помню, как ты меня лупил, между прочим.",
                 "Ты меня бил, а я не забыл.", "Синяки-то помню, как ты меня бил.")),

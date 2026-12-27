@@ -29,7 +29,7 @@ public final class CompanionBedTests {
     /** «Сделай кровать» needs no model: one bed of no named colour, got by the chain that starts from the bag. */
     @GameTest(template = "empty")
     public static void aBedOrderNeedsNoModel(GameTestHelper h) {
-        for (String phrase : List.of("сделай кровать", "скрафти кровать", "Олег, сделай мне кровать"))
+        for (String phrase : List.of("сделай кровать", "скрафти кровать", "Олег, сделай нам кровать"))
             h.assertTrue(("companion work obtain_item 1 " + CompanionBeds.ANY).equals(CompanionLocalCommands.route(phrase, "Олег")),
                     "«" + phrase + "»: " + CompanionLocalCommands.route(phrase, "Олег"));
         h.succeed();

@@ -36,24 +36,26 @@ import java.util.concurrent.CompletableFuture;
  * built-in recording too, though the evening never names it ({@link CompanionMusicLibrary#available()}) — and the files themselves.
  * It is always active (a
  * required pack at the top) and is rebuilt on every resource reload; joining a world reloads the resources when the folder has
- * changed since the last build ({@link #folderChanged()}), so a recording put there is read without any command.
+ * changed since the sound engine last read it ({@link #folderChanged()}), so a recording put there is read without any command.
  *
  * <p>The folder is read afresh for every request too: the fingerprint of its recordings (their paths, sizes and times) is compared
- * with the one the last built pack declared, so files removed and then put back are seen on the first request, not after a restart.
+ * with the one the sound engine read last, so files removed and then put back are seen on the first request, not after a restart.
  */
 public final class CompanionMusicPack implements PackResources {
     static final String ID = "aicompanion_music";
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final String NAMESPACE = AICompanionMod.MOD_ID;
 
-    /** The fingerprint of the folder's recordings the last built pack declared; null until the first one is built. */
-    private static String builtFingerprint;
+    /** The fingerprint of the folder's recordings in the pack the sound engine read last, on a thread of the reload; null before the first. */
+    private static volatile String loadedFingerprint;
 
     private final PackLocationInfo location;
     /** The pack's resource paths of the folder's recordings, by the file they are served from. */
     private final Map<String, Path> files = new LinkedHashMap<>();
     private final byte[] sounds;
     private final byte[] meta;
+    /** The fingerprint of the recordings this pack declares; null for a pack over a test's folder. */
+    private final String fingerprint;
 
     public CompanionMusicPack(PackLocationInfo location) { this(location, CompanionMusicLibrary.folder(), true); }
 
@@ -80,7 +82,7 @@ public final class CompanionMusicPack implements PackResources {
             entry.addProperty("subtitle", "subtitles.aicompanion.guitar");
             root.add(track.soundId().substring(NAMESPACE.length() + 1), entry);
         }
-        if (playerFolder) builtFingerprint = fingerprint.toString();
+        this.fingerprint = playerFolder ? fingerprint.toString() : null;
         this.sounds = root.toString().getBytes(StandardCharsets.UTF_8);
         int format = SharedConstants.getCurrentVersion().getPackVersion(PackType.CLIENT_RESOURCES);
         JsonObject pack = new JsonObject();
@@ -109,15 +111,15 @@ public final class CompanionMusicPack implements PackResources {
     }
 
     /**
-     * Whether the player's folder holds recordings the last built pack did not declare, has lost some, or has one replaced: joining
+     * Whether the player's folder holds recordings the sound engine has not read, has lost some, or has one replaced: joining
      * a world then reloads the resources, so what was put there is heard without a command.
      */
     public static boolean folderChanged() {
-        return !fingerprint(CompanionMusicLibrary.folder()).equals(builtFingerprint);
+        return !fingerprint(CompanionMusicLibrary.folder()).equals(loadedFingerprint);
     }
 
     /**
-     * A request for another tune reads the folder afresh on this client too: when it has changed since the last built pack, the
+     * A request for another tune reads the folder afresh on this client too: when it has changed since the sound engine read it, the
      * resources are reloaded before the request is sent, so a recording put there while the game runs — or put back after the folder
      * was emptied — is one the sound engine knows and is heard without pressing F3+T. Nothing is done when the folder is as the pack
      * last read it.
@@ -148,7 +150,11 @@ public final class CompanionMusicPack implements PackResources {
 
     @Override public IoSupplier<InputStream> getResource(PackType type, ResourceLocation id) {
         if (type != PackType.CLIENT_RESOURCES || !NAMESPACE.equals(id.getNamespace())) return null;
-        if ("sounds.json".equals(id.getPath())) return () -> new ByteArrayInputStream(sounds);
+        if ("sounds.json".equals(id.getPath())) {
+            // Only the sound engine asks for it. The game's resource pack screen builds this pack too, and that loads nothing.
+            if (fingerprint != null) loadedFingerprint = fingerprint;
+            return () -> new ByteArrayInputStream(sounds);
+        }
         Path file = files.get(id.getPath());
         return file == null ? null : IoSupplier.create(file);
     }

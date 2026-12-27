@@ -20,7 +20,11 @@ final class CompanionPlaces {
     private record Place(String dimension, BlockPos pos, String block, boolean placed) { }
     private record HomePlace(String dimension, BlockPos pos) { }
     /** Where home is, and what makes it home. */
-    record Home(BlockPos pos, String source) { }
+    record Home(BlockPos pos, String source) {
+        /** Worked out by him (a build of the player's, his own hut), not said by the player. */
+        boolean guessed() { return source.equals(PLAYER_BUILDS) || source.equals(OWN_HOUSE); }
+    }
+    private static final String PLAYER_BUILDS = "здесь строит игрок", OWN_HOUSE = "мой достроенный дом";
     private static final int HOME_FINDS = 16;
     private static final int HOME_FINDS_FROM = 24;
     private static final int HOME_FINDS_MAX = 24;
@@ -72,6 +76,16 @@ final class CompanionPlaces {
         landmarks.observe(dimension(), kind, pos, owner.blockPosition(), owner.level().getGameTime());
     }
 
+    /** The refusal to make obsidian with the lava he saw himself named in it; «веди туда» goes there then. A pool gone cold since is forgotten. */
+    CompanionObtain.Plan withLava(CompanionObtain.Plan plan) {
+        if (!landscapeUnderstanding || !CompanionObtain.NO_LAVA.equals(plan.refusal())) return plan;
+        for (dev.aicompanion.terrain.LandmarkMemory.Entry seen; (seen = landmarks.recall(dimension(), "lava")) != null; landmarks.forget(seen)) {
+            if (!owner.level().hasChunkAt(seen.pos()) || owner.level().getBlockState(seen.pos()).is(net.minecraft.world.level.block.Blocks.LAVA) && owner.level().getFluidState(seen.pos()).isSource())
+                return new CompanionObtain.Plan(plan.steps(), "Рядом нет ни обсидиана, ни лавы. " + seen.descriptionFrom(owner.blockPosition()) + " Скажи «веди туда» — отведу.");
+        }
+        return plan;
+    }
+
     private String dimension() { return owner.level().dimension().location().toString(); }
     private String key(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
     void remember(BlockPos pos, boolean placed) {
@@ -121,6 +135,14 @@ final class CompanionPlaces {
     /** The player's word: «это наш дом». Stands above anything he worked out himself. */
     void nameHome(BlockPos pos) {
         namedHome = new HomePlace(dimension(), pos.immutable());
+        // His marker «дом» is asked before the named home, so it comes along, from another dimension or switched off too:
+        // else «домой» would still lead to where he lived before.
+        if (owner.getOwnerId() != null && owner.level() instanceof ServerLevel level) {
+            var markers = CompanionMarkers.get(level.getServer());
+            var marked = markers.matching(owner.getOwnerId(), "дом");
+            var marker = marked.size() == 1 ? marked.getFirst() : markers.stored(owner.getOwnerId(), "дом");
+            if (marker != null) markers.addSaid(owner.getOwnerId(), marker.name(), level.dimension(), pos, level.getGameTime());
+        }
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension(), "position", pos);
     }
     /** Home in this dimension: the player's marker «дом», else the home named by «это наш дом», else where the player builds, else the house he finished himself. Null when there is none. */
@@ -137,9 +159,9 @@ final class CompanionPlaces {
         // An entity is read on a worker thread while its chunk loads: the world's save is left to the next refresh on the tick.
         if (!level.getServer().isSameThread()) return null;
         BlockPos built = owner.getOwnerId() == null ? null : CompanionPlayerBuilds.get(level.getServer()).home(owner.getOwnerId(), level);
-        if (built != null) return new Home(built, "здесь строит игрок");
+        if (built != null) return new Home(built, PLAYER_BUILDS);
         BlockPos house = owner.work.house.finishedAnchor(level);
-        return house == null ? null : new Home(house, "мой достроенный дом");
+        return house == null ? null : new Home(house, OWN_HOUSE);
     }
     /**
      * The home the player named when it stands in another dimension, as he reads it («nether»), or "" when the home is

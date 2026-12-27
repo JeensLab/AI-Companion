@@ -61,9 +61,11 @@ public final class CompanionLighting {
             if (slot < 0) nextPlacement = level.getGameTime() + COOLDOWN;
         }
         if (slot < 0) return;
+        // The one layer of snow that place() lets through gives way to the torch, as it does under a player's hand.
+        if (level.getBlockState(place).is(Blocks.SNOW)) level.removeBlock(place, false);
         var state = Blocks.TORCH.defaultBlockState();
         if (!level.isEmptyBlock(place) || !state.canSurvive(level, place) || !level.setBlock(place, state, 3)) return;
-        owner.getItem(slot).shrink(1); owner.setChanged();
+        owner.getItem(slot).shrink(1); owner.setChanged(); owner.forPlayer.used(new ItemStack(Items.TORCH));
         owner.animateAction(1, place, new ItemStack(Items.TORCH));
         var sound = state.getSoundType();
         level.playSound(null, place, sound.getPlaceSound(), SoundSource.BLOCKS, .7F, 1F);
@@ -86,13 +88,18 @@ public final class CompanionLighting {
     }
     /** The torches an unfinished building still takes are its material, not path lights: only those above that count may be put down. */
     private int torchSlot() {
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(Items.TORCH) && !owner.carriedForPlayer(owner.getItem(slot))) return torches() > owner.work.buildingNeeds(Items.TORCH) ? slot : -1;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (spare(owner.getItem(slot)) > 0) return torches() > owner.work.buildingNeeds(Items.TORCH) ? slot : -1;
         return -1;
     }
     private int torches() {
         int count = 0;
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (owner.getItem(slot).is(Items.TORCH) && !owner.carriedForPlayer(owner.getItem(slot))) count += owner.getItem(slot).getCount();
-        return count;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) count += spare(owner.getItem(slot));
+        // Made for the player and not on the way to them yet: a «стой» came between.
+        return Math.min(count, owner.carriedCount("minecraft:torch") - owner.forPlayer.kept("minecraft:torch"));
+    }
+    /** Torches of the stack that are his to put down: not those he is bringing to the player (CompanionHandOver.reserved). */
+    private int spare(ItemStack stack) {
+        return stack.is(Items.TORCH) && !owner.carriedForPlayer(stack) ? stack.getCount() - owner.work.handOver.reserved(stack) : 0;
     }
     private boolean hasStickMaterials() {
         int planks = 0;
@@ -118,9 +125,11 @@ public final class CompanionLighting {
         }
         for (int radius = 1; radius <= 2; radius++) for (Direction side : Direction.Plane.HORIZONTAL) for (int dy : new int[]{0,-1,1}) {
             BlockPos pos = here.relative(side, radius).above(dy);
-            if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !level.isEmptyBlock(pos)
+            if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !CompanionPlacement.bare(level, pos)
                     || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos) || lost.contains(pos)) continue;
             if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos)) continue;
+            // The plank house and the foundation have no plan on the board. The house keeps its ground also while it is left unfinished.
+            if (owner.work.house.blocksLeft() && owner.work.house.holds(pos) || owner.work.foundation.holds(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;
             var hit = level.clip(new ClipContext(owner.getEyePosition(), pos.getCenter(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
             if (hit.getType() == HitResult.Type.MISS) return pos.immutable();

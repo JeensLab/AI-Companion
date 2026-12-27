@@ -33,13 +33,15 @@ public final class CompanionArrowFlight {
 
     /**
      * The flight from {@code from} (where the arrow starts: the archer's eyes, a tenth lower) into {@code target}, or null when no pitch
-     * gets an arrow there clear of blocks. Of the pitches that hit, the middle one of the flattest run: the bow's spread then still lands.
+     * gets an arrow there clear of blocks. Aim through the centre first. If only an edge is exposed, use the middle of the first clear run.
      */
     public static Flight toward(Level level, Vec3 from, AABB target) {
         Vec3 centre = target.getCenter();
         double dx = centre.x - from.x, dz = centre.z - from.z, flat = Math.sqrt(dx * dx + dz * dz);
         double ux = flat < 1e-6 ? 0 : dx / flat, uz = flat < 1e-6 ? 0 : dz / flat;
         AABB box = target.inflate(HIT_MARGIN);
+        Flight centred = throughCentre(level, from, box, centre, flat);
+        if (centred != null) return centred;
         double first = Double.NaN, last = Double.NaN;
         for (double pitch = LOWEST; pitch <= HIGHEST; pitch += STEP) {
             if (fly(level, from, way(ux, uz, pitch), box, centre.y, flat) != null) {
@@ -52,6 +54,34 @@ public final class CompanionArrowFlight {
         List<Vec3> path = fly(level, from, way, box, centre.y, flat);
         if (path == null) return null;
         return new Flight(from.add(way.scale(16)), path);
+    }
+
+    /**
+     * At each tick a full draw reaches a sphere whose centre has fallen with gravity. The target passes inside it on the
+     * direct shot and outside again on the lob. Interpolate within that tick: a high lob can miss at both adjacent whole degrees.
+     */
+    private static Flight throughCentre(Level level, Vec3 from, AABB box, Vec3 centre, double flat) {
+        Vec3 delta = centre.subtract(from);
+        double reach = 0, step = SPEED, fallen = 0, fall = 0, gap = delta.length();
+        for (int tick = 0; tick < LONGEST_FLIGHT; tick++) {
+            double next = Math.hypot(flat, delta.y + fallen + fall) - (reach + step);
+            if ((gap > 0) != (next > 0)) {
+                Vec3 aim = delta.add(0, fallen + fall * gap / (gap - next), 0);
+                double pitch = Math.toDegrees(Math.atan2(aim.y, flat));
+                if (pitch >= LOWEST && pitch <= HIGHEST) {
+                    Vec3 way = aim.normalize();
+                    List<Vec3> path = fly(level, from, way, box, centre.y, flat);
+                    if (path != null) return new Flight(from.add(way.scale(16)), path);
+                }
+                if (next > 0) break;
+            }
+            gap = next;
+            reach += step;
+            step *= DRAG;
+            fallen += fall;
+            fall = fall * DRAG + GRAVITY;
+        }
+        return null;
     }
 
     /**

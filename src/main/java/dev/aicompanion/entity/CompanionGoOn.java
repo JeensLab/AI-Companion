@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.client.PlannedAction;
+import java.util.List;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
@@ -11,8 +13,8 @@ public final class CompanionGoOn {
 
     private CompanionGoOn() { }
 
-    /** «Вернись к цели», «продолжай цель»: the player means the goal, whatever he does now. */
-    public static boolean namesGoal(String text) { return text.toLowerCase(java.util.Locale.ROOT).matches("(?sU).*\\bцел(ь|и|ью)\\b.*"); }
+    /** Server thread: the orders an urgent one took out of the queue before their turn wait for the word too ({@link CompanionParkedOrder}). */
+    public static void keepLine(CompanionEntity c, List<PlannedAction> orders) { c.parked.deferLine(orders); }
 
     /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
     public static String answer(ServerPlayer player, boolean queued) {
@@ -28,14 +30,13 @@ public final class CompanionGoOn {
 
     /**
      * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), a long goal or
-     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it.
+     * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it. Nor is one that waits
+     * for the player beside him (it stands in nobody's way), nor one that cannot go on: taken up, it would stop again at once.
      */
     private static boolean waits(ServerPlayer player, CompanionEntity c) {
         if (c.autonomy().halted() || c.parked.hasRest()) return true;
         if (c.goals().outstanding()) return c.goals().waitsForResume();
-        CompanionAgendaData data = CompanionAgendaData.get(player.server);
-        CompanionAgendaData.Goal goal = data.active(player.getUUID());
-        if (goal == null || !goal.state().outstanding()) return data.deferred(player.getUUID()) != null;
-        return !goal.state().suppressesDeeds();
+        CompanionAgendaData.Goal goal = CompanionAgenda.standing(player);
+        return goal != null && goal.state() != CompanionAgenda.State.TOGETHER && CompanionAgenda.waitsForResume(goal, c);
     }
 }

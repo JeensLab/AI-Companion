@@ -32,9 +32,9 @@ final class OpenRouterSttClient {
                 .thenApply(response -> {
                     if (response.statusCode() < 200 || response.statusCode() >= 300) {
                         throw new IllegalStateException("Распознавание через OpenRouter: HTTP " + response.statusCode()
-                                + errorMessage(response.body()));
+                                + errorMessage(response.body(), key));
                     }
-                    return transcript(response.body());
+                    return transcript(response.body(), key);
                 });
     }
 
@@ -77,7 +77,7 @@ final class OpenRouterSttClient {
         return body.toString();
     }
 
-    static String transcript(String response) {
+    static String transcript(String response, String key) {
         String text;
         try {
             var content = JsonParser.parseString(response).getAsJsonObject().getAsJsonArray("choices").get(0)
@@ -85,7 +85,7 @@ final class OpenRouterSttClient {
             text = content == null || content.isJsonNull() ? "" : content.getAsJsonPrimitive().getAsString().trim();
         } catch (RuntimeException broken) {
             // OpenRouter reports a failed provider inside a 200 reply too: the player gets one line, not a parser message.
-            throw new IllegalStateException("OpenRouter не вернул текст распознавания" + errorMessage(response) + ".");
+            throw new IllegalStateException("OpenRouter не вернул текст распознавания" + errorMessage(response, key) + ".");
         }
         return silence(text) ? "" : text;
     }
@@ -103,10 +103,10 @@ final class OpenRouterSttClient {
         return text.matches("(?s)^[\\[(«\"*].*[\\])»\"*]$") && !text.substring(1, text.length() - 1).matches("(?s).*[\\[(«\"*\\])»].*");
     }
 
-    private static String errorMessage(String body) {
+    private static String errorMessage(String body, String key) {
         try {
             var error = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("error");
-            if (error != null && error.has("message")) return ": " + error.get("message").getAsString();
+            if (error != null && error.has("message")) return ": " + ProviderKey.hidden(error.get("message").getAsString(), key);
         } catch (RuntimeException ignored) {
             // A plain-text error carries nothing more useful than the status.
         }

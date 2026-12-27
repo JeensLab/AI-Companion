@@ -46,7 +46,8 @@ public final class CompanionCraftBatchTests {
         List<PlannedAction> ten = decode(craft(640));
         h.assertTrue(ten.size() == 10 && ten.stream().allMatch(step -> step.type().equals("craft_item") && step.count() == 64
                 && step.item().equals("minecraft:oak_planks")), "640 is not ten stacks of planks: " + ten);
-        for (int count : new int[] {641, 0, -3}) h.assertTrue(rejected(craft(count)), count + " planks were taken");
+        // 0 is «всё» (CompanionWholeStockTests).
+        for (int count : new int[] {641, -3}) h.assertTrue(rejected(craft(count)), count + " planks were taken");
         // Ten steps of 640 and two waits fill the plan's twelve; a third wait is a plan too long.
         String wait = ",{\"action\":\"wait\",\"seconds\":2}";
         h.assertTrue(decode(craft(640) + wait + wait).size() == CompanionPlanCodec.MAX_STEPS, "640 and two waits do not fill the plan");
