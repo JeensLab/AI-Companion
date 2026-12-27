@@ -119,7 +119,7 @@ public final class CompanionGoalDetourTests {
         f.start("defeat_ender_dragon", 0);
         f.goal().counter("food")[1] = CompanionAgenda.MAX_FAILURES - 1;
         h.succeedWhen(() -> {
-            h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED && f.goal().reason().contains("готовой еды"), "Not stopped for the food: " + f.state());
+            h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED && f.goal().reason().contains("дичи не нашёл"), "Not stopped for the food: " + f.state());
             h.assertTrue(f.said("Дальше вместе") == 0, "Set out for the Nether: " + f.lines);
             CompanionPortalBuildTests.putOut(h);
         });
