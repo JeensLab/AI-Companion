@@ -481,9 +481,11 @@ public final class CompanionWork {
         chests.homeOnly = ("store_items".equals(action) || "take_items".equals(action)) && CompanionChests.HOME.equals(location);
         if (!insideHouse && chests.kind == null && !chests.homeOnly && !"near_player".equals(location)) return CompanionActionResult.failed("Неизвестное место выполнения.");
         if (chests.homeOnly) {
+            // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            if (home == null) return CompanionActionResult.failed("Не знаю, где наш дом.");
-            chests.homePos = home.pos();
+            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
+            chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = chests.raw.begin(cell) || aimedBlock ? "auto" : cell;
@@ -570,7 +572,7 @@ public final class CompanionWork {
             case "open_end_portal" -> { CompanionActionResult answer = endPortal.begin(); if (answer != null) return answer; job = Job.PORTAL; phase = Phase.PORTAL; }
             case "compost_items" -> { CompanionActionResult refusal = composting.begin(item, count); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
-            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
+            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count, cell); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
             case "give_items" -> {
                 if (!CompanionGiftKind.accepts(item))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");

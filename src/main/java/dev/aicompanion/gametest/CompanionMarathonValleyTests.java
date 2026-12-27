@@ -209,13 +209,13 @@ public final class CompanionMarathonValleyTests {
         a.script.run("valley-furnace-stone-choice", watch::summary);
     }
 
-    /** A bag full to the last slot: «добудь дерева» is answered honestly and at once, nothing thrown away. */
+    /** A bag full to the last slot with nothing spare in it: «добудь дерева» is answered honestly and at once, nothing thrown away. */
     @GameTest(template = "marathon_valley", batch = "marathon", timeoutTicks = 4000)
     public static void aFullBagIsSaidAtOnce(GameTestHelper h) {
         valley(h);
         var a = new MarathonArena(h, X, Y, Z, 73, 59, 75, 58, 40);
-        var junk = new net.minecraft.world.item.Item[]{Items.DIRT, Items.COBBLESTONE, Items.GRAVEL, Items.SAND, Items.ANDESITE, Items.DIORITE, Items.GRANITE,
-                Items.FLINT, Items.BONE, Items.STRING, Items.FEATHER, Items.WHEAT_SEEDS, Items.CLAY_BALL};
+        var junk = new net.minecraft.world.item.Item[]{Items.COBBLESTONE, Items.FLINT, Items.STRING, Items.FEATHER, Items.WHEAT_SEEDS, Items.CLAY_BALL,
+                Items.COAL, Items.GUNPOWDER, Items.LEATHER, Items.PAPER, Items.BRICK, Items.WHEAT, Items.INK_SAC};
         for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) a.oleg.setItem(slot, new net.minecraft.world.item.ItemStack(junk[slot % junk.length], 64));
         int before = 0; for (int slot = 0; slot < a.oleg.getContainerSize(); slot++) before += a.oleg.getItem(slot).getCount();
         int carried = before;

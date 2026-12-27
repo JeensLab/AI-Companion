@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.Level;
@@ -71,7 +72,9 @@ final class CompanionLavaExit extends Goal {
         if (target == null) return;
         // The code outside the goals (the climb out of water, the death trip) steers him with the navigation: not during the exit.
         c.getNavigation().stop();
-        c.getMoveControl().setWantedPosition(target.getX() + .5, target.getY(), target.getZ() + .5, SPEED);
+        // In lava a player holds «forward» full down; a mob's walking speed waded at less than half of that, and he burned a block from the bank.
+        double speed = c.isInLava() ? 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED) : SPEED;
+        c.getMoveControl().setWantedPosition(target.getX() + .5, target.getY(), target.getZ() + .5, speed);
         jumpToBank(c, target, JUMP_EVERY);
     }
 
@@ -132,7 +135,8 @@ final class CompanionLavaExit extends Goal {
 
     /** No block between his middle and the cell's, and the line is one he can walk or wade: a wade is a straight line, not a route. */
     static boolean open(CompanionEntity c, BlockPos from, BlockPos to) {
-        Vec3 start = Vec3.atCenterOf(from), end = Vec3.atCenterOf(to);
+        // From the height of a bank above him: a line up to one right beside runs through the very edge of its block, and he burned against it.
+        Vec3 end = Vec3.atCenterOf(to), start = new Vec3(from.getX() + .5, Math.max(from.getY(), to.getY()) + .5, from.getZ() + .5);
         return c.level().clip(new ClipContext(start, end, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType() == HitResult.Type.MISS
                 && walkable(c.level(), from, to);
     }
