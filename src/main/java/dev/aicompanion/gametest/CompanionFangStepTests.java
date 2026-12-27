@@ -11,6 +11,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Evoker;
+import net.minecraft.world.entity.monster.Vindicator;
 import net.minecraft.world.entity.projectile.EvokerFangs;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -78,6 +79,59 @@ public final class CompanionFangStepTests {
         h.runAfterDelay(10, () -> cast(evoker, c));
         h.runAfterDelay(40, () -> {
             h.assertTrue(spared == least[0] >= c.getMaxHealth(), "Health fell to " + least[0]);
+            h.succeed();
+        });
+    }
+
+    /** A village street: rows the whole width of a dirt path, the grass beside it a sixteenth higher. He steps up onto it. */
+    @GameTest(template = "tall_tree", batch = "fang_step", timeoutTicks = 200)
+    public static void offADirtPathHeStepsUpOntoTheGrass(GameTestHelper h) {
+        floor(h);
+        for (int x = 2; x <= 29; x++) for (int z = 12; z <= 20; z++) h.setBlock(new BlockPos(x, 1, z), z >= 15 && z <= 17 ? Blocks.DIRT_PATH : Blocks.GRASS_BLOCK);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new Vec3(10.5, 1.9375, 16.5));
+        own(h, c);
+        Evoker evoker = h.spawn(EntityType.EVOKER, new Vec3(24.5, 1.9375, 16.5));
+        evoker.setNoAi(true);
+        h.runAfterDelay(10, () -> {
+            for (int z = -1; z <= 1; z++) for (int l = 0; l < 16; l++)
+                evoker.level().addFreshEntity(new EvokerFangs(evoker.level(), evoker.getX() - 1.25 * (l + 1), evoker.getY(), evoker.getZ() + z, Mth.PI, l, evoker));
+        });
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(c.getHealth() >= c.getMaxHealth(), "Bitten on the street: " + c.getHealth());
+            h.succeed();
+        });
+    }
+
+    /** A foe at his side while he waits for the fangs about him: it is struck then, not only when the last one is gone. */
+    @GameTest(template = "tall_tree", batch = "fang_step", timeoutTicks = 200)
+    public static void whileHeWaitsHeStrikesTheFoeInReach(GameTestHelper h) {
+        floor(h);
+        CompanionEntity c = rig(h, 10, 16);
+        Evoker evoker = evoker(h, c, 24, 16);
+        Vindicator foe = h.spawn(EntityType.VINDICATOR, new Vec3(10.5, 1, 17.8));
+        foe.setNoAi(true);
+        foe.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000);
+        foe.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        c.getAttribute(Attributes.JUMP_STRENGTH).setBaseValue(0);
+        float[] struck = {0}, atStart = {-1};
+        h.onEachTick(() -> {
+            if (c.goalSelector.getAvailableGoals().stream().anyMatch(g -> g.isRunning() && g.getGoal().getClass().getSimpleName().equals("StepGoal"))) {
+                c.setTarget(foe);
+                if (atStart[0] < 0) atStart[0] = foe.getHealth();
+                struck[0] = Math.max(struck[0], atStart[0] - foe.getHealth());
+            }
+        });
+        // One fang under him, and one beside that rises late: he steps aside and waits for it.
+        h.runAfterDelay(10, () -> {
+            atStart[0] = -1;
+            struck[0] = 0;
+            foe.invulnerableTime = 0;
+            foe.setHealth(foe.getMaxHealth());
+            evoker.level().addFreshEntity(new EvokerFangs(evoker.level(), c.getX(), c.getY(), c.getZ(), 0, 6, evoker));
+            evoker.level().addFreshEntity(new EvokerFangs(evoker.level(), c.getX() - 1.8, c.getY(), c.getZ(), 0, 30, evoker));
+        });
+        h.runAfterDelay(45, () -> {
+            h.assertTrue(struck[0] > 0, "The foe in reach was not struck while he waited");
             h.succeed();
         });
     }

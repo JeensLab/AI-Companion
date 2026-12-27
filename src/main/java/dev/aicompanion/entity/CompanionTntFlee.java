@@ -166,7 +166,7 @@ public final class CompanionTntFlee {
 
     static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
         goals.addGoal(0, new FleeGoal(c));
-        goals.addGoal(0, new CompanionFangStep.StepGoal(c.creeperGuard.tnt.fangs));
+        goals.addGoal(1, new CompanionFangStep.StepGoal(c.creeperGuard.tnt.fangs));
     }
 
     /** Priority 0 like the creeper guard, under the lava exit: no goal that moves him keeps him from the run. */

@@ -2,6 +2,9 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.projectile.EvokerFangs;
 import net.minecraft.world.level.ClipContext;
@@ -18,7 +21,8 @@ import java.util.List;
  * Evoker fangs about to snap under him or where his path leads: he steps aside, out of the row or the ring, waits there till the fangs
  * about him are gone, and the fight goes on (the goal only holds the turn). No world scan: fangs are remembered as they join the level
  * near him ({@link CompanionTntFlee#joined}), and only those in his sight count, a moment after they appear. A step is a straight walk over
- * plain ground at his height; with no such spot (a ledge, a narrow passage) he stays. Like the TNT run it needs no switch: self-preservation.
+ * plain ground about level with him; with no such spot (a ledge, a narrow passage) he stays. A foe in his reach is struck meanwhile.
+ * Like the TNT run it needs no switch: self-preservation.
  */
 final class CompanionFangStep {
     /** Ticks a fang has been about before he reacts: the first of a spell rises on its first tick, the bite comes eight ticks later. */
@@ -28,13 +32,21 @@ final class CompanionFangStep {
     /** A fang this near, though not under him, keeps him waiting: the melee walk would take him back into it. */
     private static final double HOLD = 2.5;
     private static final double SPEED = 1.3, SAMPLE = .25, ARRIVED = .15, UNDER = 1.5;
+    /** The rise or fall of a step: a dirt path beside grass, a carpet. A slab or a block is not one. */
+    private static final double RISE = .13;
+    /** A fang bites when its warmup has run down to this, and is harmless for the rest of its stay. */
+    private static final int BITE_AT = -8;
+    /** The longest hold, past the last bite of one spell (a row: 23 ticks); spells of several evokers do not chain it. Ticks to a new search after none found. */
+    private static final int EPISODE_TICKS = 40, RETRY = 5;
     private static final double[] RADII = {.75, 1, 1.5, 2, 2.5, 3};
     private static final int HEADINGS = 16, PATH_AHEAD = 2;
 
     private final CompanionEntity owner;
     final List<EvokerFangs> fangs = new ArrayList<>();
     private Vec3 spot;
-    private long begun;
+    private long begun, retryAt;
+    private BlockPos noSpotAt;
+    private int noSpotFangs;
 
     CompanionFangStep(CompanionEntity owner) { this.owner = owner; }
 
@@ -66,7 +78,9 @@ final class CompanionFangStep {
     }
 
     private boolean prune() {
-        fangs.removeIf(fang -> !fang.isAlive() || fang.level() != owner.level());
+        // Gone, snapped, or never let into the level (the join event can be refused after him).
+        fangs.removeIf(fang -> !fang.isAlive() || fang.level() != owner.level() || fang.warmupDelayTicks <= BITE_AT
+                || ((ServerLevel) fang.level()).getEntity(fang.getId()) != fang);
         return !fangs.isEmpty();
     }
 
@@ -74,12 +88,20 @@ final class CompanionFangStep {
         if (fangs.isEmpty() || !prune() || !owner.isAlive() || owner.isPassenger()) return false;
         Vec3 here = feet();
         if (here == null || !threatened(here)) return false;
+        // No spot was found for these fangs from this block: the same search again only after a while.
+        long now = owner.level().getGameTime();
+        BlockPos block = BlockPos.containing(here);
+        if (now < retryAt && block.equals(noSpotAt) && fangs.size() == noSpotFangs) return false;
         spot = choose(here);
-        return spot != null;
+        if (spot != null) return true;
+        retryAt = now + RETRY;
+        noSpotAt = block;
+        noSpotFangs = fangs.size();
+        return false;
     }
 
     boolean canContinue() {
-        return spot != null && owner.isAlive() && !owner.isPassenger() && prune()
+        return spot != null && owner.isAlive() && !owner.isPassenger() && owner.level().getGameTime() - begun < EPISODE_TICKS && prune()
                 && fangs.stream().anyMatch(fang -> fang.distanceToSqr(owner) < HOLD * HOLD);
     }
 
@@ -105,8 +127,10 @@ final class CompanionFangStep {
         double length = line.length();
         for (double along = SAMPLE; along <= length + 2 * SAMPLE; along += SAMPLE) {
             Vec3 at = from.add(line.scale(along / length));
-            if (WalkNodeEvaluator.getPathTypeStatic(owner, BlockPos.containing(at.x, at.y + .1, at.z)) != PathType.WALKABLE
-                    || !owner.level().noCollision(owner, owner.getDimensions(owner.getPose()).makeBoundingBox(at))) return false;
+            var body = owner.getDimensions(owner.getPose()).makeBoundingBox(at);
+            if (WalkNodeEvaluator.getPathTypeStatic(owner, BlockPos.containing(at.x, at.y + RISE, at.z)) != PathType.WALKABLE
+                    || !owner.level().noCollision(owner, body.setMinY(body.minY + RISE))
+                    || owner.level().clip(new ClipContext(at.add(0, RISE, 0), at.add(0, -RISE, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner)).getType() == HitResult.Type.MISS) return false;
         }
         return true;
     }
@@ -130,10 +154,21 @@ final class CompanionFangStep {
         Vec3 next = here == null ? null : choose(here);
         if (next != null) spot = next;
         owner.getNavigation().stop();
+        strikeInReach();
         if (Math.hypot(spot.x - owner.getX(), spot.z - owner.getZ()) > ARRIVED) owner.getMoveControl().setWantedPosition(spot.x, spot.y, spot.z, SPEED);
     }
 
-    /** Priority 0 like the creeper guard: no goal that moves him walks him back under the fangs. */
+    /** The goal holds the melee one off: the foe that struck him, else his target, gets the ready blow if it is in reach (no jump). */
+    private void strikeInReach() {
+        var hurt = owner.getLastHurtByMob();
+        var foe = hurt != null && owner.isWithinMeleeAttackRange(hurt) ? hurt : owner.getTarget();
+        if (!(foe instanceof Monster monster) || monster instanceof Creeper || !monster.isAlive() || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(monster)
+                || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(monster, owner.combat.provokes(monster))) return;
+        owner.selectWeaponForCombat();
+        owner.combat.strike(monster, owner.getSensing().hasLineOfSight(monster), false);
+    }
+
+    /** Priority 1, below the creeper guard, the TNT run and the breath: they end it at once; the melee walk waits. */
     static final class StepGoal extends Goal {
         private final CompanionFangStep step;
 
