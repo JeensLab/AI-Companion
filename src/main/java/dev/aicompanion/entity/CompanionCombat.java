@@ -199,6 +199,33 @@ final class CompanionCombat {
         if (sweep) CompanionSweep.after(c, target);
     }
 
+    /** A blow of a foe's this recent means it is on him: a skeleton beside him shoots every two seconds, the game keeps the damage source as long. */
+    private static final int STRUCK_TICKS = 40;
+
+    /**
+     * Asked each tick by a goal that holds his legs to save him and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire,
+     * the way out of falling water): a foe that struck him lately and stands in his reach and sight is struck, a plain blow at the pace of his weapon, the choice of foes
+     * that of the hit-back and melee goals. The rescue goes on: no step to the foe, and what was in his hand is back after the blow. With «Оценивать опасность» on, never:
+     * there the steps let go of him instead (CompanionDanger.fights).
+     */
+    void strikeWhileHeld() {
+        LivingEntity foe = c.getLastHurtByMob();
+        if (danger.on() || c.inventoryViewers != 0 || foe == null || c.tickCount - c.getLastHurtByMobTimestamp() >= STRUCK_TICKS || !swingReady()
+                || foe instanceof net.minecraft.world.entity.monster.Creeper || !(foe instanceof net.minecraft.world.entity.monster.Enemy || provokes(foe))
+                || !fairTarget(foe, true) || leavesAlone(foe) || c.waterBucket.shooters.keptFrom(foe) || c.work.expedition.shuns(foe)
+                || !c.isWithinMeleeAttackRange(foe) || !c.getSensing().hasLineOfSight(foe)) return;
+        c.getLookControl().setLookAt(foe);
+        c.equipment.blowWithWeapon(() -> {
+            swung();
+            c.swing(InteractionHand.MAIN_HAND);
+            // The game throws the foe the way the striker faces: towards it for the blow, then back to the way of the rescue.
+            float yaw = c.getYRot();
+            c.setYRot((float) (net.minecraft.util.Mth.atan2(foe.getZ() - c.getZ(), foe.getX() - c.getX()) * 180 / Math.PI) - 90);
+            c.doHurtTarget(foe);
+            c.setYRot(yaw);
+        });
+    }
+
     /**
      * With no sword or axe a fist is no fight: a zombie has the better of it (one health a blow, half of them missing, against three). In his mine
      * or while the diamond goal is his work (going, or paused for a danger), he leaves a monster alone and walks off from one that is on him (see

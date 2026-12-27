@@ -196,6 +196,9 @@ public final class CompanionDanger {
         return player != null && player.isAlive() && player.level() == c.level() && c.distanceToSqr(player) <= PLAYER_BY * PLAYER_BY;
     }
 
+    /** The player's setting «Оценивать опасность». */
+    boolean on() { return on; }
+
     /**
      * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
      * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of

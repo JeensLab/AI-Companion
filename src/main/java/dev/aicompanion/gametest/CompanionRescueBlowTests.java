@@ -1,0 +1,318 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionDanger;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.tags.ItemTags;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.GoalSelector;
+import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.world.level.material.Fluid;
+import net.minecraft.world.level.material.Fluids;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.ticks.LevelTicks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+
+import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
+import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
+import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
+import static dev.aicompanion.gametest.CompanionMineArena.mountain;
+import static dev.aicompanion.gametest.CompanionMineArena.rig;
+
+/**
+ * A rescue holds his legs and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire, the way out of falling water):
+ * a foe that hits him from arm's length is struck all the same, an ordinary blow, and the rescue goes on. With «Оценивать опасность» off, the default;
+ * with it on the pit is CompanionDangerStairsTests'.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionRescueBlowTests {
+    private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, BLOW_EVERY = 20, SWORD_PACE = 12, FIRE = 300, WATCH = 40;
+    private static final float PIT_ZOMBIE_HEALTH = 40, WEAK_BLOW = 1;
+
+    private CompanionRescueBlowTests() { }
+
+    /** Cutting steps with his pickaxe, an iron sword in the bag: a zombie that reaches him there is struck with the sword's own force, the pickaxe is back, and he gets out. */
+    @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aZombieOnHimWhileHeCutsStepsIsStruckAndTheStepsGoOn(GameTestHelper h) { pitFight(h, 1, false); }
+
+    /** Two zombies on him: one blow at the sword's pace, never one for each. */
+    @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void twoZombiesOnHimWhileHeCutsStepsGetOneBlowAtTheSwordsPace(GameTestHelper h) { pitFight(h, 2, false); }
+
+    /** «Стоп» right after his first blow: the rescue ends, and the sword and the pickaxe are both still his. */
+    @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void stopAfterABlowFromTheStepsLosesNeitherSwordNorPickaxe(GameTestHelper h) { pitFight(h, 1, true); }
+
+    private static void pitFight(GameTestHelper h, int foes, boolean stop) {
+        CompanionEntity c = pit(h);
+        var zombies = new ArrayList<Zombie>();
+        float[] health = {0, 0};
+        long[] firstBlow = {-1}, struck = {-1}, stopped = {-1};
+        boolean[] rescuing = {false}, pickaxeAfter = {false};
+        int[] swords = {0}, pickaxes = {0};
+        Item[] pickaxe = {null};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "He died in the pit: health " + c.getHealth());
+            boolean was = rescuing[0];
+            rescuing[0] = running(c, "RecoverRouteGoal");
+            if (zombies.isEmpty()) {
+                // Once he is at it with the pickaxe in his hand: the blow has to change hands and give the pickaxe back.
+                if (!rescuing[0] || !c.getMainHandItem().is(ItemTags.PICKAXES)) return;
+                pickaxe[0] = c.getMainHandItem().getItem();
+                swords[0] = count(c, Items.IRON_SWORD);
+                pickaxes[0] = count(c, pickaxe[0]);
+                for (int i = 0; i < foes; i++) zombies.add(pitZombie(h, c, i));
+                for (int i = 0; i < foes; i++) health[i] = zombies.get(i).getHealth();
+                return;
+            }
+            if (firstBlow[0] < 0 && c.getLastHurtByMob() instanceof Zombie) firstBlow[0] = h.getTick();
+            for (int i = 0; i < foes; i++) {
+                float now = zombies.get(i).getHealth(), lost = health[i] - now;
+                health[i] = now;
+                if (lost <= 0 || !(was && rescuing[0])) continue;
+                // An iron sword takes some five and a half through a zombie's armour, an iron pickaxe under four.
+                h.assertTrue(lost > 4, "Struck for " + lost + ": not the sword's blow");
+                h.assertTrue(struck[0] < 0 || h.getTick() - struck[0] >= SWORD_PACE, "Two blows " + (h.getTick() - struck[0]) + " ticks apart");
+                struck[0] = h.getTick();
+            }
+            if (firstBlow[0] >= 0 && struck[0] < 0) h.assertTrue(h.getTick() - firstBlow[0] <= ANSWER_WITHIN,
+                    "He took blows for " + ANSWER_WITHIN + " ticks without a stroke back: cutting steps " + rescuing[0] + ", hand " + c.getMainHandItem());
+            if (struck[0] < 0) return;
+            h.assertTrue(count(c, Items.IRON_SWORD) == swords[0] && count(c, pickaxe[0]) == pickaxes[0], "Lost a tool: " + c.getStoredItemsSummary() + " hand " + c.getMainHandItem());
+            if (h.getTick() > struck[0] && c.getMainHandItem().is(pickaxe[0])) pickaxeAfter[0] = true;
+            if (stop && stopped[0] < 0) {
+                var owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+                h.assertTrue(CompanionEvents.executeAction(owner, "stop", "", 1).success(), "«Стоп» was not accepted");
+                stopped[0] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(struck[0] >= 0, "He did not strike back from the steps: zombies " + zombies.size() + " first blow " + firstBlow[0]);
+            if (stop) { h.assertTrue(h.getTick() - stopped[0] >= WATCH, "Watching after «стоп»"); return; }
+            h.assertTrue(pickaxeAfter[0], "The pickaxe did not come back into his hand: " + c.getMainHandItem());
+            h.assertTrue(h.relativeVec(c.position()).y >= GROUND, "Not out of the pit yet, at " + h.relativePos(c.blockPosition()).toShortString() + " rescuing " + rescuing[0]);
+        });
+    }
+
+    /** On fire and running to the water with no bucket, a zombie at his heels: it is struck on the way, and the fire is out in time. */
+    @GameTest(template = "empty", batch = "rescue_blow", timeoutTicks = 200, skyAccess = true)
+    public static void aZombieOnHimWhileHeRunsOutOfAFireIsStruck(GameTestHelper h) {
+        floor(h);
+        for (int x = 12; x < 14; x++) for (int z = 5; z < 8; z++) h.setBlock(x, 0, z, Blocks.WATER);
+        CompanionEntity c = spawn(h, 6.5, 1, 6.5);
+        Follower foe = follower(h, c, EntityType.ZOMBIE, "CompanionExtinguish", new Vec3(0, 0, .9));
+        h.runAfterDelay(2, () -> c.setRemainingFireTicks(FIRE));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 2 && !c.isOnFire(), "Still on fire at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(foe.blows > 0, "He did not strike the zombie on his run out of the fire");
+        });
+    }
+
+    /** On his way back to his water a zombie at his heels is struck. */
+    @GameTest(template = "tall_tree", batch = "rescue_blow", timeoutTicks = 400, skyAccess = true)
+    public static void aZombieOnHimOnTheWayBackToHisWaterIsStruck(GameTestHelper h) {
+        floor(h);
+        CompanionEntity c = flungFromHisWater(h, new Vec3(26.5, 1, 16.5), water -> { });
+        Follower foe = follower(h, c, EntityType.ZOMBIE, "FetchGoal", new Vec3(0, 0, .9));
+        h.succeedWhen(() -> {
+            h.assertTrue(count(c, Items.WATER_BUCKET) == 1, "His water is not back: " + c.getStoredItemsSummary());
+            h.assertTrue(foe.blows > 0, "He did not strike the zombie on his way to his water");
+        });
+    }
+
+    /** Shut in a glass cell with no way to his water, the zombie beside him in the open: struck. */
+    @GameTest(template = "tall_tree", batch = "rescue_blow", timeoutTicks = 400, skyAccess = true)
+    public static void aZombieInHisCellWithHimIsStruck(GameTestHelper h) { inACell(h, EntityType.ZOMBIE, false); }
+
+    /** The same zombie the other side of a pane, within an arm's length: no blow through it. */
+    @GameTest(template = "tall_tree", batch = "rescue_blow", timeoutTicks = 400, skyAccess = true)
+    public static void aZombieBehindAPaneIsNotStruckThroughIt(GameTestHelper h) { inACell(h, EntityType.ZOMBIE, true); }
+
+    /** A zombie villager being cured is somebody's: he does not strike it, whatever it does to him. */
+    @GameTest(template = "tall_tree", batch = "rescue_blow", timeoutTicks = 400, skyAccess = true)
+    public static void aVillagerBeingCuredIsNotStruckFromARescue(GameTestHelper h) { inACell(h, EntityType.ZOMBIE_VILLAGER, false); }
+
+    private static void inACell(GameTestHelper h, EntityType<? extends Zombie> type, boolean pane) {
+        floor(h);
+        BlockState bars = Blocks.GLASS_PANE.defaultBlockState().setValue(IronBarsBlock.NORTH, true).setValue(IronBarsBlock.SOUTH, true);
+        boolean open = !pane;
+        // The cell at x 26: glass round it, and to the east either nothing (to x 27) or the pane, with glass beyond.
+        for (int y = 1; y <= 2; y++) {
+            for (int x = 25; x <= 28; x++) { h.setBlock(new BlockPos(x, y, 15), Blocks.GLASS); h.setBlock(new BlockPos(x, y, 17), Blocks.GLASS); }
+            h.setBlock(new BlockPos(25, y, 16), Blocks.GLASS);
+            h.setBlock(new BlockPos(28, y, 16), Blocks.GLASS);
+            h.setBlock(new BlockPos(27, y, 16), open ? Blocks.AIR.defaultBlockState() : bars);
+        }
+        for (int x = 25; x <= 28; x++) for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(x, 3, z), Blocks.GLASS);
+        CompanionEntity c = flungFromHisWater(h, new Vec3(26.8, 1, 16.5), water -> { });
+        Follower foe = follower(h, c, type, "FetchGoal", new Vec3(pane ? 1.0 : .7, 0, 0));
+        if (type == EntityType.ZOMBIE_VILLAGER) foe.mob.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, MobEffectInstance.INFINITE_DURATION));
+        boolean spared = pane || type == EntityType.ZOMBIE_VILLAGER;
+        if (spared) h.onEachTick(() -> h.assertTrue(foe.blows == 0, "Struck the " + type.toShortString()));
+        h.succeedWhen(() -> {
+            h.assertTrue(foe.hits >= (spared ? 2 : 1), "Not hit by it yet: " + foe.hits);
+            if (!spared) h.assertTrue(foe.blows > 0, "He did not strike the zombie beside him");
+        });
+    }
+
+    /** Treading in a fall of water with a way out to one side, a zombie with him: struck on the way out. */
+    @GameTest(template = "tall_tree", batch = "rescue_blow", timeoutTicks = 600)
+    public static void aZombieOnHimOnTheWayOutOfAWaterfallIsStruck(GameTestHelper h) {
+        // The fall of CompanionSwimTests with its way out at the top: a shut shaft of falling water, a gap in its wall over the plateau.
+        for (int x = 8; x <= 24; x++) for (int z = 12; z <= 20; z++) for (int y = 0; y <= 16; y++) {
+            boolean shaft = x == 12 && z == 16, side = Math.abs(x - 12) + Math.abs(z - 16) == 1, gap = x == 13 && z == 16 && y >= 12 && y <= 14;
+            BlockState block = y <= 11 && !(shaft && y >= 1) ? Blocks.STONE.defaultBlockState()
+                    : shaft && y >= 1 && y <= 14 ? Fluids.FLOWING_WATER.getFlowing(8, true).createLegacyBlock()
+                    : side && !gap ? Blocks.STONE.defaultBlockState() : Blocks.AIR.defaultBlockState();
+            h.setBlock(new BlockPos(x, y, z), block);
+        }
+        ((LevelTicks<Fluid>) h.getLevel().getFluidTicks()).clearArea(BoundingBox.fromCorners(h.absolutePos(new BlockPos(8, 0, 12)), h.absolutePos(new BlockPos(24, 16, 20))));
+        CompanionEntity c = spawn(h, 12.5, 7, 16.5);
+        var owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        var at = h.absoluteVec(new Vec3(17.5, 1, 16.5));
+        owner.teleportTo(at.x, at.y, at.z);
+        h.assertTrue(CompanionEvents.executeAction(owner, "come", "", 1).success(), "The order was not accepted");
+        Follower foe = follower(h, c, EntityType.ZOMBIE, "CompanionWaterExit", new Vec3(.6, 0, 0));
+        h.succeedWhen(() -> h.assertTrue(foe.blows > 0, "He did not strike the zombie on his way out of the fall, hits " + foe.hits + ", he at " + h.relativeVec(c.position())));
+    }
+
+    /**
+     * A zombie with no mind of its own, held at {@code off} from him, that hits him once a second while the named rescue has his legs (the run would leave a walking one behind);
+     * {@code blows} counts what he lands on it while the rescue goes on.
+     */
+    private static final class Follower {
+        Mob mob;
+        int hits, blows;
+    }
+
+    private static Follower follower(GameTestHelper h, CompanionEntity c, EntityType<? extends Zombie> type, String rescue, Vec3 off) {
+        var foe = new Follower();
+        Zombie zombie = h.spawn(type, new BlockPos(2, 1, 2));
+        foe.mob = zombie;
+        zombie.setNoAi(true);
+        zombie.setNoGravity(true);
+        zombie.setPersistenceRequired();
+        zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+        zombie.moveTo(h.absoluteVec(new Vec3(2.5, 8, 2.5)));
+        c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        boolean[] ran = {false};
+        long[] next = {0};
+        float[] health = {zombie.getHealth()};
+        h.onEachTick(() -> {
+            float now = zombie.getHealth();
+            // His blow only: water and stone he is held in may hurt it too.
+            var source = zombie.getLastDamageSource();
+            if (now < health[0] && ran[0] && running(c, rescue) && source != null && source.getEntity() == c) foe.blows++;
+            zombie.setHealth(zombie.getMaxHealth());
+            health[0] = zombie.getHealth();
+            ran[0] = running(c, rescue);
+            if (!ran[0]) { zombie.moveTo(h.absoluteVec(new Vec3(2.5, 8, 2.5))); return; }
+            zombie.moveTo(c.getX() + off.x, c.getY() + off.y, c.getZ() + off.z);
+            if (h.getTick() >= next[0] && c.hurt(h.getLevel().damageSources().mobAttack(zombie), .5F)) {
+                foe.hits++;
+                next[0] = h.getTick() + BLOW_EVERY;
+            }
+        });
+        return foe;
+    }
+
+    /** He falls onto his water bucket and, the tick he pours, is set down at {@code away}: out of its reach, so he walks back for it. */
+    private static CompanionEntity flungFromHisWater(GameTestHelper h, Vec3 away, java.util.function.Consumer<BlockPos> then) {
+        CompanionEntity c = spawn(h, 16.5, 31, 16.5);
+        c.setItem(0, new ItemStack(Items.WATER_BUCKET));
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            if (done[0] || count(c, Items.BUCKET) == 0) return;
+            for (BlockPos pos : BlockPos.betweenClosed(0, 1, 0, 31, 4, 31)) {
+                if (!h.getLevel().getFluidState(h.absolutePos(pos)).is(net.minecraft.tags.FluidTags.WATER)) continue;
+                done[0] = true;
+                var at = h.absoluteVec(away);
+                c.teleportTo(at.x, at.y, at.z);
+                c.setDeltaMovement(Vec3.ZERO);
+                c.resetFallDistance();
+                then.accept(pos.immutable());
+                return;
+            }
+        });
+        return c;
+    }
+
+    /** Whether the goal of this name has its turn. The goals of a mob are the game's own and closed to a test. */
+    private static boolean running(CompanionEntity c, String name) {
+        try {
+            var field = Mob.class.getDeclaredField("goalSelector");
+            field.setAccessible(true);
+            return ((GoalSelector) field.get(c)).getAvailableGoals().stream().anyMatch(goal -> goal.isRunning() && goal.getGoal().getClass().getSimpleName().equals(name));
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+    }
+
+    private static Zombie pitZombie(GameTestHelper h, CompanionEntity c, int i) {
+        Vec3 at = c.position();
+        Zombie zombie = h.spawn(EntityType.ZOMBIE, h.relativePos(c.blockPosition()));
+        zombie.moveTo(at.x, at.y, at.z + (i == 0 ? .1 : -.1));
+        zombie.setPersistenceRequired();
+        zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+        zombie.getAttribute(Attributes.ATTACK_DAMAGE).setBaseValue(WEAK_BLOW);
+        zombie.getAttribute(Attributes.MAX_HEALTH).setBaseValue(PIT_ZOMBIE_HEALTH);
+        zombie.setHealth(PIT_ZOMBIE_HEALTH);
+        zombie.setTarget(c);
+        return zombie;
+    }
+
+    /** The pit of CompanionDangerStairsTests with danger sense off: three wide, nine deep, an iron sword in his hand, the player on the turf ten blocks off. */
+    private static CompanionEntity pit(GameTestHelper h) {
+        mountain(h, false);
+        for (int x = CENTER - 1; x <= CENTER + 1; x++) for (int z = CENTER - 1; z <= CENTER + 1; z++) for (int y = GROUND - PIT_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        CompanionEntity c = rig(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        c.setFollowing(true);
+        CompanionDanger.configure(c, false);
+        BlockPos floor = h.absolutePos(new BlockPos(CENTER, GROUND - PIT_DEPTH + 1, CENTER)), owner = h.absolutePos(new BlockPos(CENTER + PLAYER_EAST, GROUND + 1, CENTER));
+        c.teleportTo(floor.getX() + .5, floor.getY(), floor.getZ() + .5);
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(owner.getX() + .5, owner.getY(), owner.getZ() + .5);
+        return c;
+    }
+
+    private static void floor(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(x, 0, z, Blocks.STONE);
+    }
+
+    private static int count(CompanionEntity c, Item item) {
+        int count = c.getMainHandItem().is(item) ? c.getMainHandItem().getCount() : 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+
+    private static CompanionEntity spawn(GameTestHelper h, double x, double y, double z) {
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), new Vec3(x, y, z));
+        var owner = h.makeMockServerPlayerInLevel();
+        var at = h.absoluteVec(new Vec3(1.5, 1, 1.5));
+        owner.teleportTo(at.x, at.y, at.z);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        return companion;
+    }
+}

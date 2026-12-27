@@ -55,7 +55,7 @@ final class CompanionEntityGoals {
         @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.fights(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
-        @Override public void tick() { c.recovery.tick(); }
+        @Override public void tick() { c.recovery.tick(); c.combat.strikeWhileHeld(); }
         // A rescue that ended by itself keeps its own wait: a cancel here cut the wait of a failed one to 40 ticks (ticket 272).
         @Override public void stop() { if (c.recovery.active()) c.recovery.cancel(); c.getNavigation().stop(); }
     }
