@@ -478,7 +478,7 @@ public final class CompanionWholePhraseTests {
                 // What was known before stays known.
                 {"дача", "иди на дачу"}, {"колодец", "иди к колодцу"}, {"замок", "иди к замку"}, {"вигвам", "иди к вигваму"}, {"башня", "иди к башне"},
                 {"станция", "сходи на станцию"}, {"железный рудник", "проведи меня до железного рудника"}, {"дом друга", "иди к дому друга"}};
-        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, List.of(row[0]), "companion place go " + row[0], row[at]);
+        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, List.of(row[0]), "companion place " + (row[at].startsWith("проведи") || row[at].startsWith("отведи") ? "lead " : "go ") + row[0], row[at]);
         routes(h, List.of("старая шахта"), "companion place guard старая шахта", "охраняй старую шахту");
         routes(h, List.of("лесная поляна"), "companion place carry лесная поляна", "отнеси ресы на лесную поляну");
         // Another word that only begins or ends like the name is still asked about, never walked to.
