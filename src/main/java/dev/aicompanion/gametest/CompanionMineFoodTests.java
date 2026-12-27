@@ -145,15 +145,57 @@ public final class CompanionMineFoodTests {
         pigs(h);
         start(h, r, 1);
         h.onEachTick(() -> {
-            int raw = 0;
-            for (int slot = 0; slot < r.c().getContainerSize(); slot++) {
-                ItemStack stack = r.c().getItem(slot);
-                if (stack.is(Items.PORKCHOP)) { stack.setCount(Math.min(stack.getCount(), READY - raw)); raw += stack.getCount(); }
-            }
+            keepRaw(r.c(), READY);
             h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
         });
         h.succeedWhen(() -> h.assertTrue(r.c().mineSite().exists(), "Not gone down | " + report(h, r)));
+    }
+
+    /**
+     * Raw meat in the bag (a hunt cut short, or a gift): the plan only cooks and digs. Wounded, he eats of it on the way (here all but two
+     * pieces are taken): no dig with what is left, he hunts for the rest.
+     */
+    @GameTest(template = "marathon_cave", batch = "mine_food_raw", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void doesNotGoDownShortAfterCookingTheMeatHeCarried(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, cavesBag());
+        give(r.c(), new ItemStack(Items.PORKCHOP, FOOD));
+        r.c().setHealth(r.c().getMaxHealth() - HURT);
+        pigs(h);
+        start(h, r, 1);
+        boolean[] cut = {false}, refused = {false};
+        h.onEachTick(() -> {
+            if (!cut[0] && CompanionAgenda.running(r.p().getUUID())) { keepRaw(r.c(), READY); cut[0] = true; }
+            h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (!refused[0] && goal(h, r).reason().contains("вниз пока не пойду")) {
+                h.assertTrue(livePigs(h) == PIGS, "He hunted before the refusal: the scene proves nothing about cooking alone | " + report(h, r));
+                refused[0] = true;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(refused[0] && livePigs(h) < PIGS && r.c().mineSite().exists(), "Not refused, hunted and gone down | " + report(h, r)));
+    }
+
+    /** Little game about, two pigs and a short catch: he does not go down, asks for the portion that lacks, and goes down when he has it. */
+    @GameTest(template = "marathon_cave", batch = "mine_food_two_pigs", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void asksForTheMissingPortionWhenTheGameRunsOut(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, withoutIronOrFood());
+        for (int i = 0; i < 2; i++) h.spawn(EntityType.PIG, new BlockPos(CENTER + 6 + i * 2, GROUND + 1, CENTER + 6)).setNoAi(true);
+        start(h, r, 1);
+        boolean[] fed = {false};
+        h.onEachTick(() -> {
+            keepRaw(r.c(), READY);
+            h.assertTrue(fed[0] || !r.c().mineSite().exists(), "Went down short of food | " + report(h, r));
+            if (!fed[0] && state(h, r) == CompanionAgenda.State.BLOCKED) {
+                String why = goal(h, r).reason();
+                h.assertTrue(why.contains("животных поблизости нет") && why.contains("Принеси хотя бы 1 порцию") && count(r.c(), Items.COOKED_PORKCHOP) == READY,
+                        "Stopped otherwise: " + report(h, r));
+                give(r.c(), new ItemStack(Items.COOKED_PORKCHOP));
+                CompanionAgenda.resume(r.p(), r.c());
+                fed[0] = true;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(fed[0] && r.c().mineSite().exists(), "Not asked, fed and gone down | " + report(h, r)));
     }
 
     /** The same with no animal to hunt: the usual stop on the surface, asking for food, and no mine. */
@@ -434,6 +476,20 @@ public final class CompanionMineFoodTests {
         give(c, new ItemStack(Items.BREAD, 16));
         give(c, new ItemStack(Items.COAL, 16));
         give(c, new ItemStack(Items.COBBLESTONE, 46));
+    }
+
+    /** Takes the raw pork over {@code most} out of the bag, as if he had eaten it. */
+    private static void keepRaw(CompanionEntity c, int most) {
+        int raw = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            ItemStack stack = c.getItem(slot);
+            if (stack.is(Items.PORKCHOP)) { stack.setCount(Math.min(stack.getCount(), most - raw)); raw += stack.getCount(); }
+        }
+    }
+
+    private static long livePigs(GameTestHelper h) {
+        return h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.animal.Pig.class, new net.minecraft.world.phys.AABB(h.absolutePos(new BlockPos(CENTER, GROUND, CENTER))).inflate(32)).stream()
+                .filter(net.minecraft.world.entity.LivingEntity::isAlive).count();
     }
 
     private static void give(CompanionEntity c, ItemStack stack) {

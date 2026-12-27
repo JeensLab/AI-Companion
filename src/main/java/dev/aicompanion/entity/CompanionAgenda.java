@@ -593,9 +593,7 @@ public final class CompanionAgenda {
         goal.idleTicks = 0; goal.idleSaid = false;
         String trace = CompanionDiagnostics.newTrace();
         run.port = CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning());
-        var mine = mined != null ? mined : goal.book().milestone(milestone);
-        // A wounded man eats the meat off his own hunt: the dig of the same plan waits for the food it was for.
-        if (run.foodTrip && mine != null && mine.kind() == Kind.EXPEDITION) run.port.holdDigUntil(fed -> !mine.foodShort(CompanionFacts.of(fed)));
+        CompanionAgendaWaits.holdDig(run.port, mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);
         CompanionDiagnostics.event(trace, "goal_step_started", "goal", goal.playbook, "milestone", milestone, "plan", plan);
         CompanionPlanRunner.run(plan, run.port).whenComplete((outcome, error) -> {

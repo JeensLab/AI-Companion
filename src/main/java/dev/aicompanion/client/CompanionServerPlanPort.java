@@ -105,7 +105,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
-    /** Whether a goal's hunt left him fed enough for the dig its plan ends with; null for a plan with no such hunt. */
+    /** Whether he is fed enough for the dig that ends a goal's plan with a hunt or a cooking; null for any other plan. */
     private java.util.function.Predicate<CompanionEntity> fedForDig;
 
     public void holdDigUntil(java.util.function.Predicate<CompanionEntity> fed) { fedForDig = fed; }
@@ -318,7 +318,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 }
             }
             if (fedForDig != null && before != null && "dig_for_diamonds".equals(action.type()) && !fedForDig.test(before))
-                return new Dispatch(CompanionActionResult.blocked("Еды после охоты мало, вниз пока не пойду."), 0, player.level().getGameTime());
+                return new Dispatch(CompanionActionResult.blocked("Еды мало, вниз пока не пойду."), 0, player.level().getGameTime());
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());

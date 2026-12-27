@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
@@ -98,6 +99,13 @@ final class CompanionAgendaWaits {
         goal.handOverShort = true;
         data.setDirty();
         return true;
+    }
+
+    /** A plan that hunts or cooks for the dig: a wounded man eats the meat raw on the way, so the dig of that plan waits for the food it was for. */
+    static void holdDig(CompanionServerPlanPort port, Milestone mine, List<PlannedAction> plan) {
+        if (mine != null && mine.kind() == Kind.EXPEDITION && plan.stream().anyMatch(step -> "hunt_animals".equals(step.type())
+                || "smelt_items".equals(step.type()) && CompanionGame.ANY_MEAT.equals(step.item())))
+            port.holdDigUntil(fed -> !mine.foodShort(CompanionFacts.of(fed)));
     }
 
     /**
