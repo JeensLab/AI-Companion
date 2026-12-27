@@ -741,6 +741,7 @@ final class CompanionExpedition {
                 if (failed.lost) { restartHere("Потерял свою лестницу: " + failed.why + "."); return; }
                 if (!failed.lasting) { startBacktrack("Свернуть в сторону тоже не вышло: " + failed.why); return; }
                 w.mine.refuse(failed.from, failed.turn);
+                if (!w.mine.refused(failed.from, dir)) return;
                 Direction side = turns >= MAX_TURNS ? null : CompanionShaftPlan.chooseTurn((ServerLevel) owner.level(), failed.from, dir, w.mine.seals(), w.mine.avoid());
                 if (side == null) startBacktrack("Свернуть в сторону тоже не вышло: " + failed.why);
                 else plan = CompanionExpeditionStep.landing(w, dig, failed.from, side);

@@ -32,13 +32,16 @@ final class CompanionExpeditionDetour {
         return shut && side == null ? null : CompanionExpeditionStep.stair(w, dig, stand, dir);
     }
 
-    /** The side that needs nothing placed and whose landing and first step keep clear of big caves' plugs, the farther from them of two; null with none. */
+    /**
+     * The side that needs nothing placed and whose landing, first step and cells beside the step ahead keep clear of big caves' plugs, the
+     * farther from them of two; null with none. Plugs on both sides of the step are a cave across the way: a turn would only run along it.
+     */
     private static Direction awayFromCave(CompanionWork w, CompanionExpeditionCave cave, ServerLevel level, BlockPos stand, Direction dir) {
         Direction best = null;
         for (Direction side : List.of(CompanionShaftPlan.left(dir), CompanionShaftPlan.right(dir))) {
             BlockPos landing = CompanionShaftPlan.landing(stand, side);
             if (CompanionShaftPlan.turnCost(level, stand, side, w.mine.seals(), w.mine.avoid()) != 0 || cave.crossesWide(CompanionShaftPlan.column(landing))
-                    || cave.crossesWide(CompanionShaftPlan.advanceCells(landing, side))) continue;
+                    || cave.crossesWide(CompanionShaftPlan.advanceCells(landing, side)) || cave.crossesWide(CompanionShaftPlan.advanceCells(landing, dir))) continue;
             if (best == null || cave.fromWide(landing) > cave.fromWide(CompanionShaftPlan.landing(stand, best))) best = side;
         }
         return best;

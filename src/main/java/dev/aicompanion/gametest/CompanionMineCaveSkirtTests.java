@@ -13,6 +13,7 @@ import java.util.Set;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.DIAMOND_FEET;
+import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
 import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
 import static dev.aicompanion.gametest.CompanionMineArena.ended;
 import static dev.aicompanion.gametest.CompanionMineArena.mountain;
@@ -92,13 +93,81 @@ public final class CompanionMineCaveSkirtTests {
     public static void goesOnWithTheCaveOnThreeSides(GameTestHelper h) {
         mountain(h, false);
         Plugs plugs = hall(h, CENTER - 3, CENTER + 3, HALL_Z, HALL_FEET);
+        // One row further round the stand before the hall, so that no side is clear of its plugs there either.
+        for (int x = CENTER - 3; x <= CENTER + 3; x++) for (int y = HALL_FEET + 1; y <= HALL_FEET + HEADROOM; y++) if (x != CENTER) plugs.carve(h, new BlockPos(x, y, HALL_Z + 1));
         CompanionEntity c = rig(h);
         start(h, c, 1);
-        h.onEachTick(() -> plugs.watch(h, c));
+        h.onEachTick(() -> {
+            plugs.watch(h, c);
+            BlockPos feet = rel(h, c.blockPosition());
+            if (feet.getY() > BELOW_THE_HALL && feet.getY() <= GROUND - 2 && feet.getX() != CENTER) h.fail("He did not pass the hall straight: " + feet.toShortString() + " | " + report(c));
+        });
         h.succeedWhen(() -> {
             BlockPos feet = rel(h, c.blockPosition());
             h.assertTrue(plugs.any(), "SETUP: the hall was never plugged | " + report(c));
             h.assertTrue(feet.getY() <= DIAMOND_FEET + 3 && c.isGatheringTask(), "Stopped or not down yet: " + feet.toShortString() + " | " + report(c));
+        });
+    }
+
+    /** The hall to one side: one sealing, and the turn saves time (main: about 6 sealings and 1330 ticks). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aHallToOneSideIsSealedOnce(GameTestHelper h) {
+        measured(h, "side", CENTER, CENTER + 4, 2, 1200);
+    }
+
+    /** A hall across the way, plugs on both sides of the step: straight through it as before, not along its face. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void goesStraightThroughANarrowHallAcrossTheWay(GameTestHelper h) {
+        measured(h, "across7", CENTER - 3, CENTER + 3, 6, 1640);
+    }
+
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void goesStraightThroughAWideHallAcrossTheWay(GameTestHelper h) {
+        measured(h, "across23", CENTER - 11, CENTER + 11, 6, 1640);
+    }
+
+    /** Sealings and ticks down to three blocks over the diamonds, written to the log and held to their limits. */
+    private static void measured(GameTestHelper h, String name, int x0, int x1, int maxSealings, int maxTicks) {
+        mountain(h, false);
+        Plugs plugs = hall(h, x0, x1, HALL_Z, HALL_FEET);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        int[] seen = {0, 0};
+        boolean[] sealing = {false}, done = {false};
+        h.onEachTick(() -> {
+            if (done[0]) return;
+            plugs.watch(h, c);
+            seen[1]++;
+            boolean now = c.expeditionCavePhase().equals("SEAL");
+            if (now && !sealing[0]) seen[0]++;
+            sealing[0] = now;
+        });
+        h.succeedWhen(() -> {
+            BlockPos feet = rel(h, c.blockPosition());
+            h.assertTrue(feet.getY() <= DIAMOND_FEET + 3, "Not down yet: " + feet.toShortString() + " | " + report(c));
+            if (!done[0]) dev.aicompanion.AICompanionMod.LOGGER.info("SKIRT {} sealings={} ticks={} cut={}", name, seen[0], seen[1], plugs.steps());
+            done[0] = true;
+            h.assertTrue(plugs.any() && seen[0] <= maxSealings && seen[1] <= maxTicks, name + ": " + seen[0] + " sealings, " + seen[1] + " ticks | " + report(c));
+        });
+    }
+
+    /** The turn away from the hall opens a room with a zombie and fails: straight on is still open, so the stairs are not given up. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aFailedTurnFromTheCaveDoesNotCostTheStairs(GameTestHelper h) {
+        mountain(h, false);
+        Plugs plugs = hall(h, CENTER, CENTER + 4, HALL_Z, HALL_FEET);
+        h.setBlock(new BlockPos(CENTER + 1, HALL_FEET + 1, HALL_Z + 1), Blocks.BEDROCK);
+        for (int x = CENTER - 5; x <= CENTER - 2; x++) for (int y = HALL_FEET + 1; y <= HALL_FEET + 3; y++) for (int z = HALL_Z + 1; z <= HALL_Z + 3; z++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, new BlockPos(CENTER - 4, HALL_FEET + 1, HALL_Z + 2));
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        h.onEachTick(() -> {
+            plugs.watch(h, c);
+            h.assertTrue(c.mineSite().backtracks() == 0 && !c.expeditionStage().equals("BACKTRACK"), "He backed up his stairs at " + rel(h, c.blockPosition()).toShortString() + " | " + report(c));
+        });
+        h.succeedWhen(() -> {
+            BlockPos feet = rel(h, c.blockPosition());
+            h.assertTrue(plugs.any() && feet.getY() <= BELOW_THE_HALL, "Not below the hall yet: " + feet.toShortString() + " | " + report(c));
         });
     }
 
