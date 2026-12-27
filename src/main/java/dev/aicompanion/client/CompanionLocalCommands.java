@@ -526,7 +526,7 @@ public final class CompanionLocalCommands {
         String kind = cut < 0 ? rest : rest.substring(0, cut);
         String name = cut < 0 ? "" : rest.substring(cut + 1);
         return "remember".equals(kind) ? new PlannedAction("remember_place", 0, 1, name)
-                : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? "lead" : "auto");
+                : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? PlannedAction.LEAD : "auto");
     }
 
     /** The message without the companion's name and a leading «а»/«ну»: what is left is the ask itself. */

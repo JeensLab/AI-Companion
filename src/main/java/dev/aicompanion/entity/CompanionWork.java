@@ -646,8 +646,8 @@ public final class CompanionWork {
             case "go_to_place" -> {
                 CompanionEntity.PlaceTarget target = owner.placeTarget(item);
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
-                placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
-                job = Job.PLACE; phase = Phase.PLACE; owner.portals.leg.started(target);
+                owner.portals.leg.started(target); placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
+                job = Job.PLACE; phase = Phase.PLACE;
             }
             default -> { return CompanionActionResult.failed("Неизвестная работа."); }
         }
@@ -883,8 +883,8 @@ public final class CompanionWork {
      * Arriving within a couple of blocks is the marker; no path at all is said as such.
      */
     void walkToPlace(ServerLevel level) {
-        if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
         if (owner.portals.leg.step(level)) return;
+        if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
             owner.portals.leg.done(); finish(true, arrived);

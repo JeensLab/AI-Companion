@@ -433,7 +433,7 @@ public final class CompanionEvents {
         boolean wasWorking = companion.isGatheringTask();
         // A meal is no task of its own: the work he is on keeps its journal trace.
         if (!meal) companion.diagnosticBind(trace);
-        companion.diagnosticSnapshot("action_before");
+        companion.diagnosticSnapshot("action_before"); companion.portals.leg.ask(dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
             case "goal_pickaxes" -> CompanionAgenda.working(player)
@@ -506,7 +506,7 @@ public final class CompanionEvents {
             // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
-            case "go_to_place" -> CompanionSites.goToPlace(companion, item, "lead".equals(slot));
+            case "go_to_place" -> CompanionSites.goToPlace(companion, item);
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);

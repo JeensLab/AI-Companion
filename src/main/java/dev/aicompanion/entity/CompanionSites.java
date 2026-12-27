@@ -114,7 +114,7 @@ public final class CompanionSites {
      * The walk to a named place. «Пошли домой», «иди к порталу» in the Nether with no mark of that name and no home there is the
      * walk to the portal they came by: the home and the player's marks lie behind it.
      */
-    static CompanionActionResult goToPlace(CompanionEntity companion, String name, boolean lead) {
+    static CompanionActionResult goToPlace(CompanionEntity companion, String name) {
         boolean home = name != null && CompanionMarkerNames.isHome(name);
         if (companion.level() instanceof ServerLevel level && level.dimension() == Level.NETHER
                 && (home || name != null && name.toLowerCase(Locale.ROOT).contains("портал"))
@@ -122,10 +122,7 @@ public final class CompanionSites {
                 && !(companion.markersEnabled() && companion.getOwnerId() != null && CompanionMarkers.get(level.getServer())
                         .matching(companion.getOwnerId(), name).stream().anyMatch(mark -> mark.dimension().equals(level.dimension()))))
             return companion.startWork("walk_heading", Site.PORTAL.item, 0);
-        companion.portals.leg.ask(lead);
-        CompanionActionResult walk = companion.goToPlace(name);
-        companion.portals.leg.ask(false);
-        return walk;
+        return companion.goToPlace(name);
     }
 
     /** Begins the walk to the nearest one; null, or why not. */
