@@ -9,6 +9,7 @@ import net.minecraft.nbt.Tag;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The part of the diamond mine below the iron's level, put aside while a trip after iron alone digs its tunnels higher up (ticket 275), and put
@@ -58,6 +59,11 @@ public final class CompanionMineDeep {
         clear();
         return fits;
     }
+
+    /** The floor under a step put aside: those stairs are still his, and the next trip after diamonds goes down them. */
+    boolean carries(BlockPos floor) { return stands.contains(floor.above()); }
+
+    void addFloors(Set<BlockPos> floors) { for (BlockPos stand : stands) floors.add(stand.below()); }
 
     /** The stairs put aside go on from {@code foot} this way: no tunnel is dug over them. */
     boolean stairsGo(BlockPos foot, Direction way) {

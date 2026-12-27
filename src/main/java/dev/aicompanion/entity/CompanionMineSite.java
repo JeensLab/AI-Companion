@@ -556,20 +556,22 @@ public final class CompanionMineSite {
 
     /**
      * The floors of all his stairs: of the stands, the entrance and the way above. The way up a restart under the ground kept is his stairs too
-     * (run r3c4/void: new stairs cut back under it took a floor out of it), and so is the one he cut up to the surface.
+     * (run r3c4/void: new stairs cut back under it took a floor out of it), and so is the one he cut up to the surface, and the stairs put aside
+     * below iron's level.
      */
     public Set<BlockPos> stairFloors() {
         Set<BlockPos> floors = new HashSet<>();
         for (BlockPos stand : stands) floors.add(stand.below());
         if (entrance != null) floors.add(entrance.below());
         for (BlockPos cell : above) floors.add(cell.below());
+        deep.addFloors(floors);
         return floors;
     }
 
     /** Breaking the floor of a stand (also of the stairs above a restart) would open a hole under the step: {@link #stairFloors} for one cell. */
     public boolean carriesStand(BlockPos floor) {
         BlockPos above = floor.above();
-        return above.equals(entrance) || stands.contains(above) || this.above.contains(above);
+        return above.equals(entrance) || stands.contains(above) || this.above.contains(above) || deep.carries(floor);
     }
 
     private static <T> void remember(Set<T> set, T entry, int cap) {

@@ -71,6 +71,26 @@ public final class CompanionIronLevelTests {
         });
     }
 
+    /** Iron in the floors of the put-aside stairs stays: those stairs are still his, for the trip after iron and for any digging beside them. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theFloorsOfThePutAsideStairsAreLeft(GameTestHelper h) {
+        Scene s = deepMine(h);
+        iron(h, s.stairs);
+        List<BlockPos> floors = s.stairs.stream().filter(stand -> stand.getY() < absolute(h, IRON_AT) && stand.getY() >= absolute(h, IRON_AT) - 2).map(BlockPos::below).toList();
+        h.assertTrue(floors.size() == 2, "No two steps below iron's level: " + floors.size());
+        floors.forEach(floor -> h.getLevel().setBlock(floor, Blocks.IRON_ORE.defaultBlockState(), 2 | 16));
+        start(h, s.c);
+        h.onEachTick(() -> floors.forEach(floor -> h.assertTrue(h.getLevel().getBlockState(floor).is(Blocks.IRON_ORE),
+                "The floor of a put-aside step is dug: " + rel(h, floor).toShortString())));
+        h.succeedWhen(() -> {
+            got(h, s.c);
+            h.assertTrue(!s.c.isWorking() && !s.c.isGatheringTask(), "Still working");
+            var site = s.c.mineSite();
+            h.assertTrue(site.stands().size() < s.stairs.size() - 1, "Nothing put aside: " + site.stands().size());
+            for (BlockPos floor : floors) h.assertTrue(site.carriesStand(floor) && site.stairFloors().contains(floor), "Free to dig: " + rel(h, floor).toShortString());
+        });
+    }
+
     /** A mine begun for iron stops at its level. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aNewMineForIronStopsAtItsLevel(GameTestHelper h) {
