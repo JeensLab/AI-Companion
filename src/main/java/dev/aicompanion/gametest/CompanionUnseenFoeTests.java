@@ -2,10 +2,14 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionNavigation;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.monster.Skeleton;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -14,6 +18,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
@@ -25,6 +30,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.report;
 import static dev.aicompanion.gametest.CompanionMineArena.start;
 import static dev.aicompanion.gametest.CompanionMineFightTests.armed;
 import static dev.aicompanion.gametest.CompanionMineFightTests.place;
+import static dev.aicompanion.gametest.CompanionMineFightTests.skeleton;
 import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 
 /**
@@ -35,7 +41,7 @@ import static dev.aicompanion.gametest.CompanionMineFightTests.zombie;
 @GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionUnseenFoeTests {
-    private static final int WINDOW = 200, HELD = 40, STARTS = 3, DOWN_STEP = 6, FROM_FOOT = 6, TUNNEL = 3, ON = 3, FAR = 8;
+    private static final int WINDOW = 200, HELD = 40, STARTS = 3, DOWN_STEP = 6, FROM_FOOT = 6, TUNNEL = 3, ON = 3, FAR = 8, BUSY_TICKS = 80;
 
     private enum Scene { DOWN, DOWN_BLOW, DOWN_NO_DANGER, DOWN_DIAGONAL, RETREAT, RETREAT_DIAGONAL, DIGGING, GALLERY }
 
@@ -65,18 +71,14 @@ public final class CompanionUnseenFoeTests {
     @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aZombieRoundTheCornerThatAWalkLeadsToIsStillFought(GameTestHelper h) { mine(h, Scene.GALLERY); }
 
-    /** Off any trip: the zombie that struck him is shut in a stone box, the player walks off, and a second zombie in the open is still fought. */
+    /** Off any trip: the zombie that struck him is shut in a bedrock box, the player walks off, and a second zombie in the open is still fought. */
     @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void offATripAZombieBehindRockDoesNotKeepHimFromThePlayerNorFromTheOneInTheOpen(GameTestHelper h) {
-        mountain(h);
-        CompanionEntity c = armed(h);
-        CompanionDanger.configure(c, true);
-        BlockPos here = h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), box = here.east(2);
-        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= 2; dy++)
-            if (dx != 0 || dz != 0 || dy == 2) h.getLevel().setBlock(box.offset(dx, dy, dz), Blocks.STONE.defaultBlockState(), 3);
-        place(c, here);
-        Zombie hidden = still(h, box);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        CompanionEntity c = surface(h);
+        BlockPos here = c.blockPosition(), cell = here.east(2);
+        box(h, cell, 2, true);
+        Zombie hidden = still(h, cell);
+        var owner = owner(h, c);
         int[] tick = {0};
         Zombie[] open = {null};
         h.onEachTick(() -> {
@@ -94,6 +96,128 @@ public final class CompanionUnseenFoeTests {
                     + ", target " + c.getTarget() + ", open zombie " + (open[0] == null ? "not met" : open[0].getHealth()) + " | " + report(c));
             if (open[0] != null && !open[0].isAlive()) h.succeed();
         });
+    }
+
+    /** Two zombies only the player sees, down in their pens, nearer to him than the one in the open: the guard order leaves both and goes for that one. */
+    @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void guardingHimHeLeavesTheOnesOnlyThePlayerSeesAndStrikesTheOneInTheOpen(GameTestHelper h) {
+        CompanionEntity c = surface(h);
+        BlockPos here = c.blockPosition(), pen = here.east(3), other = pen.south(3);
+        box(h, pen, 3, false);
+        box(h, other, 3, false);
+        var owner = owner(h, c);
+        owner.teleportTo(pen.getX() + .5, pen.getY() + 10, pen.getZ() + 1.5);
+        Zombie first = still(h, pen), second = still(h, other), open = still(h, here.west(8));
+        open.setHealth(4);
+        c.setProtecting(true);
+        int[] tick = {0};
+        h.onEachTick(() -> {
+            // As the fight begins: a man led to a pen may climb up to look into it later.
+            h.assertTrue(tick[0] > 5 || owner.hasLineOfSight(first) && owner.hasLineOfSight(second) && !c.hasLineOfSight(first), "SETUP: the pens are not seen by the player alone");
+            h.assertTrue(++tick[0] < WINDOW, "He did not get to the one in the open: at " + rel(h, c.blockPosition()).toShortString() + ", target " + c.getTarget() + " | " + report(c));
+            if (!open.isAlive()) h.succeed();
+        });
+    }
+
+    /** The same zombie, given up behind a wall, comes out and strikes him: it is fought as ever. */
+    @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void theSameZombieThatComesOutAgainIsFought(GameTestHelper h) {
+        CompanionEntity c = surface(h);
+        BlockPos here = c.blockPosition(), cell = here.east(2);
+        box(h, cell, 2, true);
+        Zombie zombie = still(h, cell);
+        zombie.setHealth(4);
+        int[] tick = {0}, gone = {-1};
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (tick[0] == 5) c.setTarget(zombie);
+            if (gone[0] < 0 && tick[0] > 5 && c.getTarget() == null) {
+                gone[0] = tick[0];
+                open(h, cell, 2);
+            }
+            if (gone[0] > 0 && zombie.isAlive() && (tick[0] - gone[0]) % 30 == 1) c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
+            h.assertTrue(tick[0] < WINDOW, "The zombie that came out was not struck down: given up at " + gone[0] + ", target " + c.getTarget() + ", its health " + zombie.getHealth() + " | " + report(c));
+            if (gone[0] > 0 && !zombie.isAlive()) h.succeed();
+        });
+    }
+
+    /** A skeleton given up behind rock shows itself far off and hits him: the bow takes it and the draw is not thrown away at each hit. */
+    @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aSkeletonThatShowsItselfAgainIsShotWithTheBow(GameTestHelper h) {
+        CompanionEntity c = surface(h);
+        BlockPos here = c.blockPosition(), cell = here.east(2);
+        c.setItem(7, new ItemStack(Items.BOW));
+        c.setItem(8, new ItemStack(Items.ARROW, 32));
+        box(h, cell, 2, true);
+        Skeleton skeleton = skeleton(h, cell);
+        skeleton.setNoAi(true);
+        int[] tick = {0}, gone = {-1};
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (tick[0] == 5) c.setTarget(skeleton);
+            if (gone[0] < 0 && tick[0] > 5 && c.getTarget() == null) {
+                gone[0] = tick[0];
+                h.assertTrue(tick[0] > 20, "SETUP: something else dropped the skeleton at " + tick[0]);
+                // Far off, or the guard of the player's side would take the skeleton up as well.
+                owner(h, c).teleportTo(here.getX() + 20.5, here.getY(), here.getZ() + .5);
+                skeleton.teleportTo(here.getX() - 11.5, here.getY(), here.getZ() + .5);
+            }
+            if (gone[0] > 0 && (tick[0] - gone[0]) % 15 == 2) c.hurt(h.getLevel().damageSources().mobAttack(skeleton), 1);
+            c.setHealth(20);
+            h.assertTrue(tick[0] < WINDOW, "No arrow of his reached the skeleton: given up at " + gone[0] + ", target " + c.getTarget() + " | " + report(c));
+            if (gone[0] > 0 && skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+        });
+    }
+
+    /**
+     * A zombie on the move behind a wall a walk leads round, and every tick's cells spent on other searches: no answer to the search is no proof
+     * of no way, and it stays his target till the walk can be found.
+     */
+    @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aZombieWhoseWayIsStillBeingSearchedForIsKept(GameTestHelper h) {
+        CompanionEntity c = surface(h);
+        BlockPos here = c.blockPosition(), behind = here.east(5);
+        for (int z = -3; z <= 3; z++) for (int y = 0; y <= 2; y++) h.getLevel().setBlock(here.offset(3, y, z), Blocks.BEDROCK.defaultBlockState(), 3);
+        Zombie zombie = still(h, behind);
+        zombie.setHealth(4);
+        int[] tick = {0};
+        // The target goals tick before the others: what they spend of the tick's cells is gone when the melee goal asks.
+        var nav = (CompanionNavigation) c.getNavigation();
+        c.targetSelector.addGoal(0, new Goal() {
+            @Override public boolean canUse() {
+                if (tick[0] < BUSY_TICKS) nav.search(Set.of(c.blockPosition().above(30)), 0, 40 + c.tickCount * .001F);
+                return false;
+            }
+        });
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (tick[0] < BUSY_TICKS && tick[0] % 4 == 0 && zombie.isAlive()) zombie.teleportTo(behind.getX() + .5, behind.getY(), behind.getZ() + (tick[0] % 8 == 0 ? .5 : 1.5));
+            if (tick[0] == 5) c.setTarget(zombie);
+            h.assertTrue(tick[0] <= 5 || !zombie.isAlive() || c.getTarget() == zombie, "Given up with no answer yet, at " + tick[0] + " | " + report(c));
+            h.assertTrue(tick[0] < WINDOW, "The zombie behind the wall was not struck down | " + report(c));
+            if (!zombie.isAlive()) h.succeed();
+        });
+    }
+
+    /** Oleg on the turf on top of the mountain, sword in his bag, «Оценивать опасность» on. */
+    private static CompanionEntity surface(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = armed(h);
+        CompanionDanger.configure(c, true);
+        place(c, h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)));
+        return c;
+    }
+
+    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
+
+    /** Bedrock round the cell (his walk digs through stone), {@code height} cells high, with a lid or open to the sky. */
+    private static void box(GameTestHelper h, BlockPos cell, int height, boolean lid) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy < height + (lid ? 1 : 0); dy++)
+            if (dx != 0 || dz != 0 || dy == height) h.getLevel().setBlock(cell.offset(dx, dy, dz), Blocks.BEDROCK.defaultBlockState(), 3);
+    }
+
+    private static void open(GameTestHelper h, BlockPos cell, int height) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int dy = 0; dy <= height; dy++) h.getLevel().setBlock(cell.offset(dx, dy, dz), Blocks.AIR.defaultBlockState(), 3);
     }
 
     private static Zombie still(GameTestHelper h, BlockPos at) {

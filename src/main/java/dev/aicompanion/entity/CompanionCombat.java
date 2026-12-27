@@ -134,9 +134,12 @@ final class CompanionCombat {
 
     /** A short moment: this long without a sight of a foe, and with no way to it, it no longer holds his legs. */
     private static final int UNSEEN_TICKS = 20;
-    /** The foe the melee goal was last asked about and when he last saw it; the one he has given up till he sees it again. */
-    private LivingEntity sought, gaveUp;
-    private int seenAt;
+    /** The foe the melee goal was last asked about, when he last saw it and when it was asked; those given up ({@link #givenUp}). */
+    private LivingEntity sought;
+    private final java.util.Set<LivingEntity> gaveUp = new java.util.HashSet<>();
+    private int seenAt, askedAt;
+    /** The cell the way to an unseen foe is being searched to: the same one till the search answers, or a foe on the move would begin it anew each time. */
+    private net.minecraft.core.BlockPos asked;
 
     /**
      * A monster he neither sees nor has a way to (behind rock, in a pocket beside his stairs) is no fight: the melee goal held his legs by it for
@@ -145,28 +148,46 @@ final class CompanionCombat {
      */
     boolean lostSight(LivingEntity foe) {
         if (foe == null || !hostile(foe) || c.work.isHunting()) return false;
-        if (foe != sought && foe != gaveUp || c.getSensing().hasLineOfSight(foe)) {
+        // Not asked for a while (a goal above held his legs): the moment without sight is counted anew.
+        boolean anew = c.tickCount - askedAt > UNSEEN_TICKS / 4;
+        askedAt = c.tickCount;
+        if (givenUp(foe)) return true;
+        if (foe != sought || anew || c.getSensing().hasLineOfSight(foe)) {
             sought = foe;
             seenAt = c.tickCount;
-            if (foe == gaveUp) gaveUp = null;
+            asked = null;
             return false;
         }
-        if (foe == gaveUp) return true;
         if (c.tickCount - seenAt < UNSEEN_TICKS) return false;
         // Standing his ground (a retreat, a wound) nothing takes him to the foe, a way to it or none.
         if (!standsGround(foe)) {
-            // In the air no way is searched: asked again when he lands.
-            if (!c.onGround() && !c.isInWater()) return false;
-            var path = c.getNavigation().createPath(foe, 0);
-            if (path != null && path.canReach()) {
+            // No answer is no proof of no way: no search can be made (in the air), there is no cell to start it from, or it is not done yet.
+            if (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) return false;
+            if (asked == null) asked = foe.blockPosition();
+            var path = nav.search(java.util.Set.of(asked), 0, nav.followRange(1));
+            if (path == null || path == CompanionNavigation.BUSY) return false;
+            asked = null;
+            if (path.canReach()) {
                 // Walked to at once: the melee goal's own next search may be a second off, and a step back from the foe has stopped the last one.
-                c.getNavigation().moveTo(path, 1.15D);
+                nav.moveTo(path, 1.15D);
                 seenAt = c.tickCount;
                 return false;
             }
+            // A search that ran out of cells (lastSearchExhausted) proves nothing about a way farther round. He lets go all the same, not to be
+            // held for ever: the foe is taken again the moment he sees it.
         }
-        gaveUp = foe;
+        gaveUp.removeIf(one -> !one.isAlive() || one.isRemoved());
+        gaveUp.add(foe);
         return true;
+    }
+
+    /** The foe he has let go of from want of sight and way, and still does not see: the one answer for all who would take it up. Seen again, it is a foe as ever. */
+    boolean givenUp(LivingEntity foe) {
+        if (!gaveUp.contains(foe)) return false;
+        if (!c.getSensing().hasLineOfSight(foe)) return true;
+        gaveUp.remove(foe);
+        sought = null;
+        return false;
     }
 
     /**
@@ -322,7 +343,7 @@ final class CompanionCombat {
         /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && (c.combat.kept(foe) || foe == c.combat.gaveUp || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || c.combat.givenUp(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
         }
         /**
          * A shooter he keeps from stays his target, to be met when it comes within reach, till another strikes the player: this goal would
