@@ -50,6 +50,8 @@ public final class CompanionDrinkFightTests {
         Creeper creeper = h.spawn(EntityType.CREEPER, new BlockPos(18, 1, 16));
         creeper.setTarget(c);
         creeper.ignite();
+        // A foe that is no creeper: the fight that sends him to his potion.
+        zombie(h, 13).setTarget(c);
         int[] shielded = {0};
         h.onEachTick(() -> { if (!creeper.isRemoved() && c.isUsingItem() && c.getUseItem().is(Items.SHIELD)) shielded[0]++; });
         h.runAfterDelay(45, () -> {
@@ -84,7 +86,7 @@ public final class CompanionDrinkFightTests {
         });
     }
 
-    /** While he drinks by a foe: no blow, no shield, a step back at a player's pace with an item in use. */
+    /** While he drinks by a foe: no blow, no shield, a step back at a player's pace with an item in use (some 0.04 blocks a tick). */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void drinkingHeStepsBackSlowlyAndStrikesNobody(GameTestHelper h) {
         CompanionEntity c = spawn(h);
@@ -99,10 +101,14 @@ public final class CompanionDrinkFightTests {
         var from = new net.minecraft.world.phys.Vec3[1];
         int[] ticks = {0};
         float[] health = {0};
-        double[] walked = {0};
+        double[] walked = {0}, longest = {0};
         h.onEachTick(() -> {
             if (!c.actionItem().is(Items.POTION)) return;
-            if (from[0] != null) walked[0] += c.position().subtract(from[0]).horizontalDistance();
+            if (from[0] != null) {
+                double step = c.position().subtract(from[0]).horizontalDistance();
+                walked[0] += step;
+                longest[0] = Math.max(longest[0], step);
+            }
             from[0] = c.position();
             if (ticks[0] == 0) health[0] = zombie.getHealth();
             h.assertTrue(++ticks[0] > 25 || zombie.getHealth() >= health[0], "He struck while drinking, tick " + ticks[0]);
@@ -110,7 +116,7 @@ public final class CompanionDrinkFightTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(potions(c) == 0, "Not drunk yet");
-            h.assertTrue(ticks[0] >= 20 && walked[0] > .3 && walked[0] < 1.8, "Walked " + walked[0] + " in " + ticks[0] + " ticks");
+            h.assertTrue(ticks[0] >= 20 && walked[0] > .3 && longest[0] < .08, "Walked " + walked[0] + " in " + ticks[0] + " ticks, longest step " + longest[0]);
         });
     }
 
