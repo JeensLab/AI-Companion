@@ -467,8 +467,10 @@ public final class CompanionEvents {
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
             case "place_block" -> companion.startWork("place_block", item, count, location);
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
-            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "disenchant_item", "compost_items",
+            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "compost_items",
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
+            // The slot carries what a model's plan left unsaid (CompanionGrinding).
+            case "disenchant_item" -> companion.startWork(action, item, count, location, slot);
             case CompanionHorse.TAME, CompanionHorse.RIDE -> companion.startWork(action, item, count, location);
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
