@@ -13,9 +13,6 @@ public final class CompanionDrinkCommands {
 
     private CompanionDrinkCommands() { }
 
-    /** A meal or a drink: done beside whatever runs, never in the queue and never replacing it. */
-    static boolean sideAct(String type) { return "eat_food".equals(type) || "drink_potion".equals(type); }
-
     /** The phrase asks him to drink a potion, with whatever else: for the model to be made to plan it. */
     static boolean asks(String text) { return !text.contains("?") && ASKS.matcher(text).find(); }
 

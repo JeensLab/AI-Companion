@@ -123,10 +123,11 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food", "drink_potion", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
+            case "drink_potion" -> actions.size() == 1 ? "" : "Окей.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
             // «сыграю другую» over the same recording.
@@ -395,8 +396,9 @@ public final class CompanionDialogue {
             String prefix = "План остановлен: ";
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
+        if (actions.size() == 1 && "drink_potion".equals(actions.getFirst().type()) && report != null && !report.isBlank()) return report.replace("План остановлен: ", "").strip();
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food", "drink_potion").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.

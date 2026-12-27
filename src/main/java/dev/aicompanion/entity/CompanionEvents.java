@@ -396,16 +396,16 @@ public final class CompanionEvents {
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
         // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
-        boolean meal = "eat_food".equals(action) || "drink_potion".equals(action);
+        boolean meal = "eat_food".equals(action);
         // An order of the player comes before the walk back for his own things too: the walk gives way and waits (CompanionDeathTrip).
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
+        meal |= "drink_potion".equals(action);
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
                 && !action.equals("goal_cancel") && !action.equals("goal_defer") && companion.deathTrip.active()) {
             companion.deathTrip.giveWay();
             dev.aicompanion.CompanionDiagnostics.event(trace, "death_recovery_gave_way", "action", action);
         }
-        // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy).
-        // Naming the home is a word, not an order: whatever he is busy with goes on.
+        // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy). Naming the home is a word, not an order: whatever he is busy with goes on.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, action);
@@ -425,7 +425,7 @@ public final class CompanionEvents {
         // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
         if (meal) companion.sleep.giveWayToOrder();
         // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
-        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food", "drink_potion").contains(action)
+        boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food").contains(action)
                 && companion.campfire().playerOrder(action);
         // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);

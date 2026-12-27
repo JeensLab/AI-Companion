@@ -74,7 +74,7 @@ public final class CompanionAgenda {
     /** The walk to the home chest with the diamonds, when the hand-over ran out of time or tries (CompanionAgendaDiamonds): its tries are saved with the goal. */
     static final String STORE_HOME = "handover:chest";
     /** Requests that leave the goal as it is: goals themselves, the bag check, the mode of his own deeds, a question, the name of the home or a place. */
-    private static final Set<String> NEUTRAL = Set.of("pursue_goal", "verify_item", "autonomy", "recall_landmark", "recall_death", "pet_location", "cat_status", "dog_status", "parrot_status", "set_home", "remember_place", "survey_terrain", "eat_food", "drink_potion");
+    private static final Set<String> NEUTRAL = Set.of("pursue_goal", "verify_item", "autonomy", "recall_landmark", "recall_death", "pet_location", "cat_status", "dog_status", "parrot_status", "set_home", "remember_place", "survey_terrain", "eat_food");
     /** A request of only these (follow, stay, guard…) holds the goal until the player says to go on. */
     public static final Set<String> MODES = Set.of("follow", "wait", "come", "enter_room", "walk_heading", "protect", "stop_protect", "stop", "wander", "enter_portal", "campfire_song");
     private static final Map<UUID, Integer> LEASES = new ConcurrentHashMap<>();
@@ -180,7 +180,7 @@ public final class CompanionAgenda {
     static Boolean holds(List<String> types) {
         boolean mode = false;
         for (String type : types) {
-            if (NEUTRAL.contains(type) || type.startsWith("goal_")) continue;
+            if (NEUTRAL.contains(type) || "drink_potion".equals(type) || type.startsWith("goal_")) continue;
             if (!MODES.contains(type)) return false;
             mode = true;
         }

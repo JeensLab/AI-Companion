@@ -228,7 +228,7 @@ public final class CompanionCampfire {
 
     /** The player gave an order: the guitar goes away at once. True if he was playing. */
     public boolean playerOrder(String action) {
-        if (!active()) return false;
+        if (!active() || action.equals("drink_potion")) return false;
         end("player_order:" + action);
         return true;
     }
