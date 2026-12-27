@@ -35,6 +35,7 @@ public final class CompanionMemoryFlow {
     // Only answers to the player and his own topics, which the player answers, are talk; remarks about events, action summaries
     // and acknowledgements would crowd the memory out.
     private static final Set<String> ANSWER_SOURCES = Set.of("model", "clarification", "local_identity", "local_abilities", "topic");
+    private static final Set<String> TALK_SOURCES = Set.of("model", "topic", "joke", "autonomous", "activity_offer");
 
     private static final Object LOCK = new Object();
     private static int playerLines;
@@ -97,6 +98,8 @@ public final class CompanionMemoryFlow {
 
     /** A line of the companion; {@code source} says where it came from. */
     public static void companionSaid(String source, String text) {
+        // His own topic, joke, remark or offer is talk too: «и что дальше?» after it goes on with it.
+        if (source != null && TALK_SOURCES.contains(source)) CompanionRoadSpeech.modelSpoke();
         if (source != null && ANSWER_SOURCES.contains(source)) record(false, text);
     }
 
