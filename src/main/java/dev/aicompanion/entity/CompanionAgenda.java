@@ -166,6 +166,7 @@ public final class CompanionAgenda {
         goal.state = next;
         goal.reason = next == State.HELD ? "Жду: скажи «продолжай», и вернусь к цели." : "";
         data.setDirty();
+        if (next == State.HELD) CompanionRoad.putOff(goal, c);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
 
@@ -503,6 +504,10 @@ public final class CompanionAgenda {
             night = pick.nightSteps(facts);
             c.autonomySay("Темнеет — спускаюсь, факелов хватит на начало.");
         }
+        if (CompanionAgendaMine.torchesCooking(goal, c, pick, facts)) {
+            if (goal.idleTicks == 0) c.autonomySay("Подожду уголь из печи: он на факелы для шахты.");
+            waiting(data, owner, goal, c, "жду, пока в печи дожарится уголь на факелы"); return;
+        }
         List<Step> shield = pick.kind() == Kind.EXPEDITION && !goal.mineAsIs ? Milestone.shieldTrekSteps(facts) : List.of();
         if (!shield.isEmpty()) {
             goal.shieldTrek = true;
@@ -617,6 +622,7 @@ public final class CompanionAgenda {
         boolean neutral = run.cancelled || cause instanceof java.util.concurrent.CancellationException || error == null && (outcome == null || outcome.cancelled())
                 || goal == null || !goal.id.equals(run.goal) || goal.state != State.ACTIVE || c == null || !c.getUUID().equals(run.companion)
                 || danger(c, player);
+        if (neutral && c != null) c.freeCell.takeHuntShut();
         CompanionDiagnostics.event(run.port.trace(), "goal_step_finished", "milestone", run.milestone, "neutral", neutral,
                 "report", outcome == null ? "" : outcome.report(), "error", error == null ? "" : error.toString());
         if (HAND_OVER.equals(run.milestone) && goal != null && goal.id.equals(run.goal) && c != null && c.getUUID().equals(run.companion)) {
@@ -651,6 +657,7 @@ public final class CompanionAgenda {
                 return;
             }
         }
+        if (CompanionAgendaWaits.forBag(data, owner, goal, c, error)) return;
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;
