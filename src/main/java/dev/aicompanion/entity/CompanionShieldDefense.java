@@ -63,7 +63,7 @@ final class CompanionShieldDefense {
         return distance < REACH * REACH || shoots(mob) && distance < SHOT_RANGE * SHOT_RANGE;
     }
 
-    private static boolean shoots(LivingEntity mob) {
+    static boolean shoots(LivingEntity mob) {
         return mob.getMainHandItem().getItem() instanceof ProjectileWeaponItem || mob.getMainHandItem().is(Items.TRIDENT)
                 || mob instanceof Blaze || mob instanceof Ghast || mob instanceof Shulker || mob instanceof Breeze;
     }

@@ -103,8 +103,7 @@ public final class AICompanionClient {
         };
         CompanionWorkCommands.guardingNear = () -> {
             Minecraft client = Minecraft.getInstance();
-            return client.level != null && client.player != null && !client.level.getEntitiesOfClass(dev.aicompanion.entity.CompanionEntity.class,
-                    client.player.getBoundingBox().inflate(64), dev.aicompanion.entity.CompanionEntity::isProtecting).isEmpty();
+            return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
         };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();

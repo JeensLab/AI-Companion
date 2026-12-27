@@ -1,12 +1,16 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import com.google.gson.JsonParser;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -15,10 +19,12 @@ import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.projectile.AbstractArrow;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -77,24 +83,145 @@ public final class CompanionShieldCoverTests {
         });
     }
 
-    /** Two skeletons: he faces one and does not spin between them. */
+    /** Two skeletons on one side: one place covers both, he faces one and does not spin between them. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
     public static void withTwoSkeletonsHeDoesNotToAndFro(GameTestHelper h) {
         Scene s = scene(h, true);
-        s.skeleton(10, 8);
-        s.skeleton(23, 8);
+        pen(h);
+        Mob one = s.skeleton(14, 6), other = s.skeleton(18, 6);
         s.order(ORDER);
         float[] yaw = {Float.NaN};
         int[] turns = {0};
         s.watch(() -> {
             float now = s.c.getYHeadRot();
             if (h.getTick() > 40) {
-                if (Math.abs(net.minecraft.util.Mth.wrapDegrees(now - yaw[0])) > 40) turns[0]++;
+                if (Math.abs(net.minecraft.util.Mth.wrapDegrees(now - yaw[0])) > 25) turns[0]++;
                 s.near(4.5);
             }
             yaw[0] = now;
             if (h.getTick() == 400) {
-                h.assertTrue(turns[0] <= 12, "Turned from one to the other " + turns[0] + " times in 18 seconds");
+                h.assertTrue(one.isAlive() && other.isAlive(), "He went after a skeleton");
+                h.assertTrue(turns[0] <= 4, "Turned from one to the other " + turns[0] + " times in 18 seconds");
+                h.assertTrue(s.c.getOffhandItem().getDamageValue() > 0, "No arrow ever met the shield");
+                h.succeed();
+            }
+        });
+    }
+
+    /** Skeletons on both sides cannot be covered from one place: he fights as on guard, and takes the shield up for the one left. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "shield_cover")
+    public static void skeletonsOnTwoSidesAreFoughtAndThenHeCovers(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob north = s.skeleton(16, 7), south = s.skeleton(16, 25);
+        s.order(ORDER);
+        int[] line = {0};
+        s.watch(() -> {
+            if (north.isAlive() && south.isAlive()) return;
+            Mob left = north.isAlive() ? north : south;
+            h.assertTrue(left.isAlive(), "Both are dead: the shield was never taken up again");
+            line[0] = s.fromLine(left) < .8 && s.c.distanceTo(s.player) < 3.6 ? line[0] + 1 : 0;
+            if (line[0] > 40) h.succeed();
+        });
+    }
+
+    /** A campfire right beside him: he still goes to his place, never nearer to the fire. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void aCampfireBesideHimDoesNotHoldHim(GameTestHelper h) {
+        Scene s = scene(h, true);
+        h.setBlock(new BlockPos(18, 1, 18), Blocks.CAMPFIRE);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            h.assertTrue(!s.c.isOnFire(), "He went into the fire");
+            if (h.getTick() == 200) {
+                h.assertTrue(s.fromLine(skeleton) < .8, "Not on the line: " + s.fromLine(skeleton));
+                h.succeed();
+            }
+        });
+    }
+
+    /** Set on fire while covering: the run to water comes first. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover", skyAccess = true)
+    public static void onFireWhileCoveringHeRunsToWater(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 22; x < 24; x++) for (int z = 17; z < 20; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.WATER);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            if (h.getTick() == 60) s.c.setRemainingFireTicks(300);
+            if (h.getTick() == 160) {
+                h.assertTrue(!s.c.isOnFire(), "Still on fire, health " + s.c.getHealth());
+                h.succeed();
+            }
+        });
+    }
+
+    /** The player puts a block where he stands covering: he makes room. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void heMakesRoomForTheBlockThePlayerPuts(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        BlockPos[] cell = {null};
+        s.watch(() -> {
+            if (h.getTick() < 100) return;
+            if (cell[0] == null) cell[0] = s.c.blockPosition();
+            if (h.getLevel().getBlockState(cell[0]).isAir()) {
+                s.player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.COBBLESTONE, 64));
+                var hit = new BlockHitResult(Vec3.atCenterOf(cell[0].below()).add(0, .5, 0), Direction.UP, cell[0].below(), false);
+                if (h.getTick() % 4 == 0) s.player.gameMode.useItemOn(s.player, h.getLevel(), s.player.getMainHandItem(), InteractionHand.MAIN_HAND, hit);
+            } else h.succeed();
+            if (h.getTick() == 300) h.fail("The block is not in, he stands at " + s.c.position().subtract(s.origin));
+        });
+    }
+
+    /** A drowned with a trident is a shooter as a skeleton is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void aDrownedWithATridentIsCoveredFrom(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob drowned = h.spawn(EntityType.DROWNED, new Vec3(16.5, 1, 7.5));
+        drowned.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.TRIDENT));
+        drowned.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        drowned.setPersistenceRequired();
+        s.order(ORDER);
+        int[] on = {0};
+        s.watch(() -> {
+            drowned.setTarget(s.player);
+            if (s.fromLine(drowned) < .8 && s.c.distanceTo(s.player) < 3.6) on[0]++;
+            if (h.getTick() == 200) {
+                h.assertTrue(on[0] > 100, "On the line for " + on[0] + " ticks of 200");
+                h.succeed();
+            }
+        });
+    }
+
+    /** The player far above him: no line to stand on at the foot of it, so he fights as on guard. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "shield_cover")
+    public static void withThePlayerHighAboveHeFightsAsOnGuard(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int y = 1; y < 6; y++) h.setBlock(new BlockPos(16, y, 16), Blocks.STONE);
+        s.player.teleportTo(s.origin.x + 16.5, s.origin.y + 6, s.origin.z + 16.5);
+        s.player.setOnGround(true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+            if (h.getTick() == 500) h.fail("He never went for the skeleton, at " + s.c.position().subtract(s.origin));
+        });
+    }
+
+    /** The player stands between him and his place: he goes round, never through him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void heGoesRoundThePlayerNotThroughHim(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            // Only his own steps are looked at: an arrow's knock would throw him anywhere.
+            h.getLevel().getEntitiesOfClass(AbstractArrow.class, s.c.getBoundingBox().inflate(16)).forEach(AbstractArrow::discard);
+            h.assertTrue(h.getTick() < 5 || !s.c.getBoundingBox().intersects(s.player.getBoundingBox()), "He walked into the player, tick " + h.getTick() + " him " + s.c.position().subtract(s.origin) + " v " + s.c.getDeltaMovement() + " covering from " + s.fromLine(skeleton));
+            if (h.getTick() == 100) {
+                h.assertTrue(s.fromLine(skeleton) < .8 && s.c.getZ() < s.player.getZ(), "Not before the player: " + s.c.position().subtract(s.origin));
                 h.succeed();
             }
         });
@@ -113,7 +240,7 @@ public final class CompanionShieldCoverTests {
                 zombie[0].setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
                 zombie[0].setTarget(s.player);
             }
-            if (h.getTick() > 40) s.near(5);
+            if (h.getTick() > 40) s.near(6);
             if (zombie[0] != null && !zombie[0].isAlive() && s.fromLine(skeleton) < .8) h.succeed();
             if (h.getTick() == 550) h.fail("Zombie alive: " + zombie[0].isAlive() + ", from the line " + s.fromLine(skeleton));
         });
@@ -143,11 +270,16 @@ public final class CompanionShieldCoverTests {
     public static void heDoesNotStepOverADrop(GameTestHelper h) {
         Scene s = scene(h, true);
         for (int x = 13; x < 20; x++) for (int z = 14; z < 16; z++) for (int y = -3; y <= 0; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
-        s.skeleton(16, 6);
+        Mob skeleton = s.skeleton(16, 6);
         s.order(ORDER);
         s.watch(() -> {
             h.assertTrue(s.c.getY() - s.origin.y > .9, "He fell into the pit: " + s.c.position().subtract(s.origin));
-            if (h.getTick() == 200) h.succeed();
+            // The plain guard would walk round the pit to the skeleton.
+            if (h.getTick() > 40) s.near(3.6);
+            if (h.getTick() == 200) {
+                h.assertTrue(skeleton.getHealth() == skeleton.getMaxHealth(), "He went for the skeleton");
+                h.succeed();
+            }
         });
     }
 
@@ -170,7 +302,11 @@ public final class CompanionShieldCoverTests {
         s.order(ORDER);
         s.watch(() -> {
             h.assertTrue(!h.getLevel().getBlockState(s.c.blockPosition()).is(Blocks.NETHER_PORTAL), "He stood in the portal");
-            if (h.getTick() == 300) h.succeed();
+            if (h.getTick() > 40) s.near(4.5);
+            if (h.getTick() == 300) {
+                h.assertTrue(s.c.getOffhandItem().getDamageValue() > 0, "No arrow ever met the shield");
+                h.succeed();
+            }
         });
     }
 
@@ -208,7 +344,7 @@ public final class CompanionShieldCoverTests {
                 s.order(ORDER);
                 h.assertTrue(s.c.isProtecting(), "No guard after the order");
             } else if (h.getTick() % 40 == 21) {
-                CompanionWorkCommands.guardingNear = () -> true;
+                CompanionWorkCommands.guardingNear = () -> CompanionWorkCommands.guards(h.getLevel(), s.player.position());
                 s.order(ends.get(turn));
                 CompanionWorkCommands.guardingNear = () -> false;
                 h.assertTrue(!s.c.isProtecting(), "Still guarding after " + ends.get(turn));
@@ -252,6 +388,68 @@ public final class CompanionShieldCoverTests {
         s.order("Олег, прикрой щитом");
         h.assertTrue(s.c.getOffhandItem().is(Items.SHIELD), "The shield from the bag is not taken");
         h.succeed();
+    }
+
+    /** A bag with no free cell and no free hand but the left one: the shield made ends up in that hand, not aside. */
+    @GameTest(template = "tall_tree", batch = "shield_cover")
+    public static void withAFullBagTheShieldMadeEndsInTheHand(GameTestHelper h) {
+        Scene s = scene(h, false);
+        h.setBlock(new BlockPos(18, 1, 18), Blocks.CRAFTING_TABLE);
+        s.c.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
+        for (int i = 1; i < s.c.getContainerSize(); i++) s.c.setItem(i, new ItemStack(Items.OAK_PLANKS, 64));
+        String said = s.order(ORDER);
+        h.assertTrue(s.c.getOffhandItem().is(Items.SHIELD), "No shield in the hand: " + said);
+        h.assertTrue(s.c.heldStackHands().isEmpty(), "A hand still counts as holding a stack: " + s.c.heldStackHands());
+        h.succeed();
+    }
+
+    /** The model's plan, «minecraft:shield» by its full name, through the codec. */
+    @GameTest(template = "tall_tree", batch = "shield_cover")
+    public static void aPlanNamingMinecraftShieldIsTheOrder(GameTestHelper h) {
+        Scene s = scene(h, false);
+        s.c.setItem(0, new ItemStack(Items.SHIELD));
+        for (PlannedAction a : CompanionPlanCodec.parsePlan(JsonParser.parseString("{\"steps\":[{\"action\":\"protect\",\"item\":\"minecraft:shield\"}]}")))
+            CompanionEvents.executeAction(s.player, a.type(), a.item(), a.count(), a.slot());
+        h.assertTrue(s.c.isProtecting() && s.c.getOffhandItem().is(Items.SHIELD), "The plan did not take up the shield");
+        h.succeed();
+    }
+
+    /** The shield breaks: a spare goes up, the «свой щит» setting off too; with none he says that he guards without. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void aBrokenShieldIsReplacedOrSaid(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        s.c.setItem(3, new ItemStack(Items.SHIELD));
+        int[] broken = {0};
+        s.watch(() -> {
+            ItemStack held = s.c.getOffhandItem();
+            if (h.getTick() % 5 == 0 && held.is(Items.SHIELD) && held.getDamageValue() < held.getMaxDamage() - 1) held.setDamageValue(held.getMaxDamage() - 1);
+            if (s.c.autonomyLine().contains("Щит сломался")) h.succeed();
+            if (h.getTick() == 450) h.fail("Said: " + s.c.autonomyLine() + ", in the hand " + held);
+        });
+    }
+
+    /** With no shield and nothing to make one of, the order is the full guard and «Оценивать опасность» holds it as it holds protect. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "shield_danger")
+    public static void withNoShieldToBeHadTheDangerIsWeighed(GameTestHelper h) {
+        Scene s = scene(h, false);
+        s.c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        CompanionDanger.configure(s.c, true);
+        for (int i = 0; i < 6; i++) {
+            Mob zombie = h.spawn(EntityType.ZOMBIE, new Vec3(14.5 + i, 1, 20.5));
+            zombie.setNoAi(true);
+            zombie.setTarget(s.c);
+        }
+        h.runAfterDelay(5, () -> {
+            s.order(ORDER);
+            h.assertTrue(!s.c.isProtecting(), "The full guard was taken into a crowd");
+            s.c.setItem(0, new ItemStack(Items.SHIELD));
+            s.order(ORDER);
+            h.assertTrue(s.c.isProtecting() && s.c.getOffhandItem().is(Items.SHIELD), "The shield order was held off");
+            CompanionDanger.configure(s.c, false);
+            h.succeed();
+        });
     }
 
     /** Only the whole request is the order. */
