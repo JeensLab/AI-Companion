@@ -107,20 +107,20 @@ final class CompanionHandOver {
         int size = w.owner.getContainerSize(), slots = giftSlots();
         long[] keys = new long[slots];
         boolean byKind = CompanionToolGift.toolKind(w.requestedItem);
-        int[] power = new int[slots];
+        long[] power = new long[slots];
         for (int index = 0; byKind && index < slots; index++) {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            power[index] = giftMatches(stack) ? CompanionToolGift.power(w.owner, stack) : Integer.MAX_VALUE;
+            power[index] = giftMatches(stack) ? CompanionToolGift.power(w.owner, stack) : Long.MAX_VALUE;
         }
         for (int index = 0; index < slots; index++) {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             long key = Long.MAX_VALUE >>> 8;
             if (giftMatches(stack) && (index < size || justMade(stack))) {
-                // By kind: the one just made first, then the weaker before the stronger.
+                // By kind: the one made for the player first (not one he made for himself), then the weaker before the stronger.
                 long after = 0;
-                if (byKind && !justMade(stack)) {
+                if (byKind && w.owner.forPlayer.kept(id(stack)) <= 0) {
                     after = 1;
-                    for (int other : power) if (other < power[index]) after++;
+                    for (long other : power) if (other < power[index]) after++;
                 }
                 key = (w.owner.forPlayer.another(stack) ? 1L << 40 : 0) + (after << 32) + stack.getDamageValue();
             }

@@ -1,9 +1,13 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.InteractionHand;
@@ -13,17 +17,21 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
-
-import net.minecraft.core.component.DataComponents;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * A tool or a sword the player threw to him (ticket 77): better than his best one is used, a second one is a spare, a third one
- * that is no better is thrown back to the giver. Only what was just given is ever thrown; a named or enchanted one never is. While
+ * that is no better than either of those two is thrown back to the giver, from the hand-over's own reach and only where it cannot be
+ * lost. Only what was just given is ever thrown; a named or enchanted one never is. While
  * he has an order, a goal or a fight he keeps it without a word. Nothing is saved: after a reload he simply keeps what he has.
  */
 public final class CompanionToolGift {
@@ -43,13 +51,19 @@ public final class CompanionToolGift {
     /** How long a return waits for the giver to be near and in sight before he keeps the thing. */
     private static final int RETURN_TICKS = 200;
     private static final int KEEP_TICKS = 20 * 60, CALM_TICKS = 100, FIGHT_RADIUS = 8, HURT_OWNER = 6;
-    private static final double REACH_SQR = 6 * 6;
+    /** The hand-over's own reach (CompanionHandOver): a toss from farther falls short of the player and despawns. */
+    private static final double REACH_SQR = 3.2 * 3.2, REACH_HEIGHT = 1.5;
+    /** By owner: the companions for which «оставь себе» has something to mean. Read by the client's thread of the same game. */
+    private static final Map<UUID, CompanionToolGift> OPEN = new ConcurrentHashMap<>();
 
     private final CompanionEntity c;
     private final List<Gift> waiting = new ArrayList<>();
     /** The player's switch, pushed by every sync (CompanionPreferences). */
     private boolean on = true;
-    private long keepUntil, returnedAt = Long.MIN_VALUE / 2;
+    /** What went back lately, and what of it he was then told to keep if it comes again. */
+    private final Set<Kind> returned = EnumSet.noneOf(Kind.class), kept = EnumSet.noneOf(Kind.class);
+    private long returnedAt, keptUntil;
+    private volatile long openUntil;
 
     CompanionToolGift(CompanionEntity c) { this.c = c; }
 
@@ -58,33 +72,55 @@ public final class CompanionToolGift {
         if (!on) c.equipment.gifts.forget();
     }
 
-    /** «Это тебе», «оставь себе»: what waits to go back stays, and so does what is thrown in the next minute. The answer to say. */
+    /** «Это тебе», «оставь себе»: what waits to go back stays; what has just gone back he keeps if it is thrown again. The answer to say. */
     public static String keep(CompanionEntity c) {
         CompanionToolGift gifts = c.equipment.gifts;
         long now = c.level().getGameTime();
-        gifts.forget();
-        gifts.keepUntil = now + KEEP_TICKS;
-        return now - gifts.returnedAt < KEEP_TICKS ? "Ладно. Подбери и брось ещё раз — оставлю себе." : "Ладно, оставлю себе. Спасибо!";
+        gifts.waiting.clear();
+        boolean again = !gifts.returned.isEmpty() && now - gifts.returnedAt < KEEP_TICKS;
+        if (again) {
+            gifts.kept.addAll(gifts.returned);
+            gifts.keptUntil = now + KEEP_TICKS;
+        }
+        gifts.refresh();
+        return again ? "Ладно. Подбери и брось ещё раз — оставлю себе." : "Ладно, оставлю себе. Спасибо!";
     }
 
-    /** An order of the player: whatever was to go back stays. */
-    void forget() { waiting.clear(); }
+    /** Whether a gift of this player waits to be judged or went back within the last minute: only then the words are an answer to it. */
+    public static boolean open(UUID owner) {
+        CompanionToolGift gifts = OPEN.get(owner);
+        return gifts != null && !gifts.c.isRemoved() && gifts.c.level().getGameTime() < gifts.openUntil;
+    }
+
+    /** An order of the player: whatever was to go back stays, and the words are about the order again. */
+    void forget() {
+        waiting.clear();
+        returned.clear();
+        openUntil = 0;
+    }
+
+    private void refresh() {
+        openUntil = !waiting.isEmpty() ? waiting.getLast().at + RETURN_TICKS + 20 : returned.isEmpty() ? 0 : returnedAt + KEEP_TICKS;
+    }
 
     /** Called as he takes a drop up, with the stack as it lay. */
     void received(ItemEntity fell) {
         var data = fell.getPersistentData();
-        if (!on || c.level().getGameTime() < keepUntil || data.getBoolean(CompanionPlayersThings.MARK)
+        if (!on || data.getBoolean(CompanionPlayersThings.MARK)
                 || data.hasUUID(CompanionBag.BELONGINGS) || data.hasUUID(CompanionBag.BELONGINGS_SPOT)) return;
         // Only what a player threw has a thrower: a block's drop, a mob's loot and a death's scatter have none or a mob.
         if (!(fell.getOwner() instanceof ServerPlayer giver) || !giver.getUUID().equals(c.getOwnerId())) return;
         Kind kind = kind(fell.getItem());
-        if (kind != null && !busy()) waiting.add(new Gift(fell.getItem().copy(), kind, giver.getUUID(), c.level().getGameTime()));
+        if (kind == null || kept.contains(kind) && c.level().getGameTime() < keptUntil || busy()) return;
+        waiting.add(new Gift(fell.getItem().copy(), kind, giver.getUUID(), c.level().getGameTime()));
+        OPEN.put(giver.getUUID(), this);
+        refresh();
     }
 
     /** Once a second; nothing to do unless a gift waits. */
     void tick() {
         if (waiting.isEmpty() || !(c.level() instanceof ServerLevel level)) return;
-        if (busy()) { forget(); return; }
+        if (busy()) { waiting.clear(); refresh(); return; }
         long age = level.getGameTime() - waiting.getLast().at;
         if (age < SETTLE_TICKS) return;
         List<ItemStack> found = new ArrayList<>();
@@ -102,23 +138,33 @@ public final class CompanionToolGift {
         List<ItemStack> own = new ArrayList<>();
         for (ItemStack stack : carried()) if (!c.carriedForPlayer(stack) && found.stream().noneMatch(other -> other == stack)) own.add(stack);
         List<ItemStack> back = new ArrayList<>();
+        Set<Kind> kinds = EnumSet.noneOf(Kind.class);
         ServerPlayer giver = null;
         boolean better = false;
         for (int i : order) {
             ItemStack stack = found.get(i);
             Gift gift = gifts.get(i);
-            List<ItemStack> same = own.stream().filter(mine -> mine.is(gift.kind.tag)).toList();
-            if (same.isEmpty() || same.stream().allMatch(mine -> better(gift.kind).compare(stack, mine) > 0)) better = true;
-            else if (same.size() >= 2 && !stack.isEnchanted() && !stack.has(DataComponents.CUSTOM_NAME)) {
+            List<ItemStack> same = own.stream().filter(mine -> mine.is(gift.kind.tag)).sorted(better(gift.kind).reversed()).toList();
+            if (same.isEmpty() || better(gift.kind).compare(stack, same.getFirst()) > 0) better = true;
+            // Thrown back only when it is no better than either of the two he keeps.
+            else if (same.size() >= 2 && better(gift.kind).compare(stack, same.get(1)) <= 0
+                    && !stack.isEnchanted() && !stack.has(DataComponents.CUSTOM_NAME)) {
                 giver = level.getServer().getPlayerList().getPlayer(gift.giver);
                 back.add(stack);
+                kinds.add(gift.kind);
                 continue;
             }
             own.add(stack);
         }
-        if (!back.isEmpty() && !reachable(giver)) {
-            if (age < RETURN_TICKS) return;
-            back.clear();
+        boolean silent = false;
+        if (!back.isEmpty()) {
+            boolean late = age >= RETURN_TICKS;
+            if (!late && !reachable(level, giver)) return;
+            // Too late, or no room in the giver's bag: it would lie there until it is gone. He keeps it and says nothing.
+            if (late || giver.getInventory().items.stream().filter(ItemStack::isEmpty).count() < back.size()) {
+                back.clear();
+                silent = true;
+            }
         }
         waiting.clear();
         ItemStack shown = ItemStack.EMPTY;
@@ -130,31 +176,37 @@ public final class CompanionToolGift {
         }
         if (!shown.isEmpty()) {
             returnedAt = level.getGameTime();
+            returned.clear();
+            returned.addAll(kinds);
             c.setChanged();
             c.swing(InteractionHand.MAIN_HAND);
             c.animateAction(3, giver.blockPosition(), shown);
             level.playSound(null, c.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .4F, .8F);
             c.autonomySay("Мне хватает двух, да и те не хуже. Держи назад!", false);
         } else if (better) c.autonomySay("О, хорошая штука! Беру в дело.", false);
-        else if (!found.isEmpty()) c.autonomySay("Спасибо, будет на запас.", false);
+        else if (!found.isEmpty() && !silent) c.autonomySay("Спасибо, будет на запас.", false);
+        refresh();
     }
 
-    /** How good a thing of the kind is for its work, wear aside: the game's own speeds, as he picks a tool for a block or a weapon. */
-    static int power(CompanionEntity c, ItemStack stack) {
+    /**
+     * How good a thing of the kind is, wear aside. A tool by its full durability first: it rises with the material, while speed does not
+     * (gold digs, chops and tills faster than diamond, and breaks at once); then by the game's own speed, Efficiency with it. A sword by
+     * its blow, as he picks a weapon.
+     */
+    static long power(CompanionEntity c, ItemStack stack) {
         Kind kind = kind(stack);
         if (kind == null) return 0;
         return switch (kind) {
-            // Diamond ore: gold digs fastest and gets nothing from it.
-            case PICKAXE -> (stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()) ? 10000 : 0) + speed(c, stack, Blocks.DIAMOND_ORE);
-            case AXE -> speed(c, stack, Blocks.OAK_LOG);
-            case SHOVEL -> speed(c, stack, Blocks.DIRT);
-            case HOE -> speed(c, stack, Blocks.HAY_BLOCK);
-            case SWORD -> (int) (c.equipment.meleeScore(stack) / CompanionCombat.attackSpeed(stack) / 10000);
+            case PICKAXE -> tool(c, stack, Blocks.STONE);
+            case AXE -> tool(c, stack, Blocks.OAK_LOG);
+            case SHOVEL -> tool(c, stack, Blocks.DIRT);
+            case HOE -> tool(c, stack, Blocks.HAY_BLOCK);
+            case SWORD -> (long) (c.equipment.meleeScore(stack) / CompanionCombat.attackSpeed(stack) / 10000);
         };
     }
 
-    private static int speed(CompanionEntity c, ItemStack stack, net.minecraft.world.level.block.Block block) {
-        return Math.round(CompanionTools.breakSpeed(c, stack, block.defaultBlockState()) * 10);
+    private static long tool(CompanionEntity c, ItemStack stack, net.minecraft.world.level.block.Block block) {
+        return stack.getMaxDamage() * 100_000L + Math.round(CompanionTools.breakSpeed(c, stack, block.defaultBlockState()) * 10);
     }
 
     /** Whether it is a tool of the four classes or a sword. */
@@ -163,7 +215,7 @@ public final class CompanionToolGift {
     }
 
     private Comparator<ItemStack> better(Kind kind) {
-        return Comparator.<ItemStack>comparingInt(stack -> power(c, stack)).thenComparingInt(stack -> stack.getMaxDamage() - stack.getDamageValue());
+        return Comparator.<ItemStack>comparingLong(stack -> power(c, stack)).thenComparingInt(stack -> stack.getMaxDamage() - stack.getDamageValue());
     }
 
     private static Kind kind(ItemStack stack) {
@@ -181,9 +233,29 @@ public final class CompanionToolGift {
                 monster -> CompanionHostiles.observed(c, monster, FIGHT_RADIUS)).isEmpty();
     }
 
-    private boolean reachable(ServerPlayer giver) {
+    private boolean reachable(ServerLevel level, ServerPlayer giver) {
         return giver != null && giver.isAlive() && !giver.isSpectator() && giver.level() == c.level()
-                && c.distanceToSqr(giver) <= REACH_SQR && c.hasLineOfSight(giver);
+                && c.distanceToSqr(giver) <= REACH_SQR && Math.abs(giver.getY() - c.getY()) <= REACH_HEIGHT
+                && c.hasLineOfSight(giver) && safeBetween(level, giver.position());
+    }
+
+    /** No lava, fire, cactus or drop in the cells from him to the player, nor in the one past the player, where a toss may come down. */
+    private boolean safeBetween(ServerLevel level, Vec3 to) {
+        Vec3 from = c.position(), way = new Vec3(to.x - from.x, 0, to.z - from.z);
+        double length = way.length();
+        Vec3 step = length < .01 ? Vec3.ZERO : way.scale(1 / length);
+        double y = Math.min(from.y, to.y) + .01;
+        for (double at = 0; at <= length + 1; at += .25) {
+            BlockPos cell = BlockPos.containing(from.x + step.x * at, y, from.z + step.z * at);
+            for (BlockPos pos : new BlockPos[]{cell.below(), cell, cell.above()}) {
+                var state = level.getBlockState(pos);
+                if (state.getFluidState().is(FluidTags.LAVA) || state.is(BlockTags.FIRE) || state.is(Blocks.CACTUS)) return false;
+            }
+            if (level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() && level.getFluidState(cell).isEmpty()
+                    && level.getBlockState(cell.below()).getCollisionShape(level, cell.below()).isEmpty()
+                    && level.getFluidState(cell.below()).isEmpty()) return false;
+        }
+        return true;
     }
 
     /** The tools and swords of the bag and of both hands, the stacks themselves. */

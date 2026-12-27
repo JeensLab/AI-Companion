@@ -99,8 +99,16 @@ public final class CompanionLocalAnswers {
 
     private CompanionLocalAnswers() { }
 
+    /** Notes the command the local parser read; true when it is answered here and nothing more is to be run. */
+    static boolean parsed(String command, String trace) {
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (!CompanionLocalCommands.KEEP_GIFT_COMMAND.equals(command)) return false;
+        keepGift(trace);
+        return true;
+    }
+
     /** «Это тебе»: said on the server thread, answered here. */
-    static void keepGift(String trace) {
+    private static void keepGift(String trace) {
         var client = net.minecraft.client.Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return;

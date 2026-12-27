@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionToolGift;
@@ -42,7 +43,8 @@ public final class CompanionToolGiftTests {
         int lines = c.autonomyLineSerial();
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
         h.startSequence().thenIdle(JUDGED).thenExecute(() -> {
-            h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 0 && lying(h, c, Items.WOODEN_PICKAXE) == 1, "Not thrown back: " + state(h, c, Items.WOODEN_PICKAXE));
+            h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 0 && atGiver(h, c, Items.WOODEN_PICKAXE) == 1, "Not thrown back to the player: " + state(h, c, Items.WOODEN_PICKAXE)
+                    + ", at the giver " + atGiver(h, c, Items.WOODEN_PICKAXE));
             h.assertTrue(his(c, Items.IRON_PICKAXE) == 1 && his(c, Items.STONE_PICKAXE) == 1, "His own went: " + c.getStoredItemsSummary());
             h.assertTrue(c.autonomyLineSerial() == lines + 1 && c.autonomyLine().contains("назад"), "Not one line why: " + c.autonomyLine());
         }).thenIdle(100).thenExecute(() -> h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 0, "Picked the returned one up again")).thenSucceed();
@@ -103,13 +105,84 @@ public final class CompanionToolGiftTests {
         }).thenSucceed();
     }
 
+    /** Better than the weaker of his two: kept, nothing goes back, the old one neither. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aThirdBetterThanTheWeakerIsKept(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WOODEN_PICKAXE));
+        int lines = c.autonomyLineSerial();
+        gift(h, c, owner(h, c), new ItemStack(Items.STONE_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> {
+            h.assertTrue(his(c, Items.STONE_PICKAXE) == 1 && his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.STONE_PICKAXE) == 0,
+                    "Not kept: " + state(h, c, Items.STONE_PICKAXE));
+            h.assertTrue(c.autonomyLineSerial() == lines + 1 && c.autonomyLine().contains("запас"), "No line: " + c.autonomyLine());
+        }).thenSucceed();
+    }
+
+    /** Lava between them: a toss could drop into it. He waits and keeps it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void overLavaHeThrowsNothing(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        for (int z = 7; z <= 13; z++) h.setBlock(new BlockPos(11, 0, z), Blocks.LAVA);
+        keptSilently(h, c, owner(h, c));
+    }
+
+    /** The giver 5-6 blocks off behind a lava strip. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void farBehindLavaHeThrowsNothing(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        for (int z = 7; z <= 13; z++) h.setBlock(new BlockPos(13, 0, z), Blocks.LAVA);
+        move(h, owner(h, c), 16.0, 1);
+        keptSilently(h, c, owner(h, c));
+    }
+
+    /** The giver on a ledge three blocks up: the tool would not reach them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void upOnALedgeHeThrowsNothing(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, y, 10), Blocks.STONE);
+        move(h, owner(h, c), 12.5, 4);
+        keptSilently(h, c, owner(h, c));
+    }
+
+    /** No room in the giver's bag: it would lie there until it is gone. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void theGiversFullBagKeepsItWithHim(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        var items = owner(h, c).getInventory().items;
+        for (int slot = 0; slot < items.size(); slot++) items.set(slot, new ItemStack(Items.COBBLESTONE, 64));
+        keptSilently(h, c, owner(h, c));
+    }
+
+    /** The player within reach again only after the ten seconds: it is his by then. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void backAfterTenSecondsNothingIsThrown(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        ServerPlayer player = owner(h, c);
+        c.setFollowing(false);
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        move(h, player, 20.0, 1);
+        h.startSequence().thenIdle(260).thenExecute(() -> move(h, player, 13.0, 1)).thenIdle(JUDGED).thenExecute(() -> h.assertTrue(
+                his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.WOODEN_PICKAXE) == 0, "Thrown late: " + state(h, c, Items.WOODEN_PICKAXE))).thenSucceed();
+    }
+
+    private static void keptSilently(GameTestHelper h, CompanionEntity c, ServerPlayer player) {
+        twoPickaxes(c);
+        c.setFollowing(false);
+        List<String> said = said(h, c);
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(300).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
     /** During an order he only keeps it: no line, no return, and none later when the order is over. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void duringAnOrderItIsOnlyKept(GameTestHelper h) {
         CompanionEntity c = setup(h);
         twoPickaxes(c);
         h.assertTrue(CompanionEvents.executeAction(owner(h, c), "gather_dirt", "", 4).success(), "Order refused: " + c.getLastTaskResult());
-        int lines = c.autonomyLineSerial();
+        List<String> lines = said(h, c);
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
         h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, lines))
                 .thenExecute(() -> CompanionEvents.executeAction(owner(h, c), "stop", "", 1))
@@ -128,19 +201,55 @@ public final class CompanionToolGiftTests {
                 "Returned during a goal: " + state(h, c, Items.WOODEN_PICKAXE))).thenSucceed();
     }
 
-    /** A fight: kept without a word. */
+    /** A target alone, no monster about: kept without a word. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
-    public static void inAFightItIsOnlyKept(GameTestHelper h) {
+    public static void withATargetAloneItIsOnlyKept(GameTestHelper h) {
         CompanionEntity c = setup(h);
         twoPickaxes(c);
-        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(10, 1, 13));
+        var cow = h.spawn(EntityType.COW, new BlockPos(10, 1, 13));
+        cow.setNoAi(true);
+        cow.setInvulnerable(true);
+        List<String> said = said(h, c);
+        h.onEachTick(() -> c.setTarget(cow));
+        gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
+    /** A monster near, no target of his: the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void withAMonsterNearAloneItIsOnlyKept(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        var zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(10, 1, 15));
         zombie.setNoAi(true);
         zombie.setInvulnerable(true);
-        c.setTarget(zombie);
+        List<String> said = said(h, c);
+        h.onEachTick(() -> c.setTarget(null));
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
-        h.startSequence().thenIdle(JUDGED).thenExecute(() -> {
-            h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.WOODEN_PICKAXE) == 0, "Returned in a fight: " + state(h, c, Items.WOODEN_PICKAXE));
-        }).thenSucceed();
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
+    /** The owner below three hearts is trouble: kept without a word. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void withTheOwnerNearDeathItIsOnlyKept(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        owner(h, c).setHealth(5);
+        List<String> said = said(h, c);
+        gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
+    /** Another player's throw is not the owner's gift. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void anotherPlayersThrowIsOnlyKept(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        var other = h.makeMockServerPlayerInLevel();
+        move(h, other, 12.0, 1);
+        List<String> said = said(h, c);
+        gift(h, c, other, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
     }
 
     /** «Стоп» between the pick-up and the return: he keeps it. */
@@ -148,7 +257,7 @@ public final class CompanionToolGiftTests {
     public static void aStopBeforeTheReturnKeepsIt(GameTestHelper h) {
         CompanionEntity c = setup(h);
         twoPickaxes(c);
-        int lines = c.autonomyLineSerial();
+        List<String> lines = said(h, c);
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
         h.startSequence().thenWaitUntil(() -> h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 1, "Not picked up"))
                 .thenExecute(() -> CompanionEvents.executeAction(owner(h, c), "stop", "", 1))
@@ -221,26 +330,56 @@ public final class CompanionToolGiftTests {
                 "Full bag: " + state(h, c, Items.WOODEN_PICKAXE))).thenSucceed();
     }
 
-    /** «Это тебе»: said before or after the throw, he keeps the third one. */
+    /** «Это тебе» while the third one waits to go back: he keeps it. */
     @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void toldItIsHisHeKeepsIt(GameTestHelper h) {
+    public static void toldWhileItWaitsHeKeepsIt(GameTestHelper h) {
         CompanionEntity c = setup(h);
         twoPickaxes(c);
-        CompanionToolGift.keep(c);
-        int lines = c.autonomyLineSerial();
-        gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
-        h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, lines)).thenSucceed();
-    }
-
-    @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void toldAfterThePickupHeKeepsIt(GameTestHelper h) {
-        CompanionEntity c = setup(h);
-        twoPickaxes(c);
-        int lines = c.autonomyLineSerial();
+        UUID player = c.getOwnerId();
+        h.assertTrue(!CompanionToolGift.open(player), "Open with no gift");
+        List<String> said = said(h, c);
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
         h.startSequence().thenWaitUntil(() -> h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 1, "Not picked up"))
-                .thenExecute(() -> CompanionToolGift.keep(c))
-                .thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, lines)).thenSucceed();
+                .thenExecute(() -> {
+                    h.assertTrue(CompanionToolGift.open(player), "A waiting gift is not open");
+                    CompanionToolGift.keep(c);
+                    h.assertTrue(!CompanionToolGift.open(player), "Still open after he was told");
+                })
+                .thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
+    /** «Оставь себе» after the return: thrown again within the minute, it stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void toldAfterTheReturnHeKeepsTheNextThrow(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> {
+            h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 0 && CompanionToolGift.open(c.getOwnerId()), "Not returned or not open: " + state(h, c, Items.WOODEN_PICKAXE));
+            h.assertTrue(CompanionToolGift.keep(c).contains("брось ещё раз"), "Wrong answer");
+            for (ItemEntity item : h.getLevel().getEntitiesOfClass(ItemEntity.class, h.getBounds().inflate(2))) item.discard();
+            gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        }).thenIdle(JUDGED).thenExecute(() -> h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.WOODEN_PICKAXE) == 0,
+                "Thrown back again: " + state(h, c, Items.WOODEN_PICKAXE))).thenSucceed();
+    }
+
+    /** An order after the return, or the switch off: the words are no longer about the gift. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void anOrderOrTheSwitchClosesTheGift(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(JUDGED).thenExecute(() -> {
+            h.assertTrue(CompanionToolGift.open(c.getOwnerId()), "Not open after a return");
+            h.assertTrue(CompanionEvents.executeAction(owner(h, c), "gather_dirt", "", 4).success(), "Order refused");
+            h.assertTrue(!CompanionToolGift.open(c.getOwnerId()), "Open with an order running");
+            gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        }).thenIdle(30).thenExecute(() -> {
+            h.assertTrue(!CompanionToolGift.open(c.getOwnerId()), "A gift during an order is open");
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            CompanionToolGift.setOn(c, false);
+            gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
+        }).thenIdle(30).thenExecute(() -> h.assertTrue(!CompanionToolGift.open(c.getOwnerId()), "Open with the switch off")).thenSucceed();
     }
 
     /** The switch off: as before, everything is simply kept. */
@@ -249,7 +388,7 @@ public final class CompanionToolGiftTests {
         CompanionEntity c = setup(h);
         twoPickaxes(c);
         CompanionToolGift.setOn(c, false);
-        int lines = c.autonomyLineSerial();
+        List<String> lines = said(h, c);
         gift(h, c, owner(h, c), new ItemStack(Items.WOODEN_PICKAXE));
         h.startSequence().thenIdle(JUDGED).thenExecute(() -> keptQuietly(h, c, lines)).thenSucceed();
     }
@@ -280,33 +419,94 @@ public final class CompanionToolGiftTests {
         hand(h, c, "pickaxe", Items.GOLDEN_PICKAXE, Items.DIAMOND_PICKAXE);
     }
 
+    /** One he made for himself is no «just made» one for the player: the weaker goes, his new iron one stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void theOneHeMadeForHimselfStays(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        craftThenHand(h, c, "auto", Items.STONE_PICKAXE, Items.IRON_PICKAXE);
+    }
+
+    /** One made for the player on their order goes, the stronger though it is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void theOneMadeForThePlayerGoes(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        craftThenHand(h, c, dev.aicompanion.client.PlannedAction.FOR_PLAYER, Items.IRON_PICKAXE, Items.STONE_PICKAXE);
+    }
+
+    /** An iron pickaxe made by {@code slot}'s order beside an old stone one, then «дай кирку». */
+    private static void craftThenHand(GameTestHelper h, CompanionEntity c, String slot, Item gone, Item stays) {
+        h.setBlock(new BlockPos(10, 1, 9), Blocks.CRAFTING_TABLE);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(1, new ItemStack(Items.IRON_INGOT, 3));
+        c.setItem(2, new ItemStack(Items.STICK, 2));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "craft_item", "minecraft:iron_pickaxe", 1, slot).status()
+                != dev.aicompanion.entity.CompanionActionResult.Status.FAILED, "Refused: " + c.getLastTaskResult());
+        boolean[] asked = {false};
+        h.succeedWhen(() -> {
+            if (!asked[0]) {
+                h.assertTrue(!c.isWorking() && his(c, Items.IRON_PICKAXE) == 1, "Not made yet: " + c.getLastTaskResult());
+                h.assertTrue(CompanionEvents.executeAction(owner(h, c), "give_items", "pickaxe", 1).success(), "Refused: " + c.getLastTaskResult());
+                asked[0] = true;
+            }
+            h.assertTrue(!c.isWorking() && his(c, gone) == 0 && his(c, stays) == 1,
+                    "Gave the wrong one: " + c.getStoredItemsSummary() + " hand " + c.getMainHandItem() + " " + c.getLastTaskResult());
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aGoldAxeIsTheSpareBesideADiamondOne(GameTestHelper h) { goldAndDiamond(h, "axe", Items.GOLDEN_AXE, Items.DIAMOND_AXE); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aGoldShovelIsTheSpareBesideADiamondOne(GameTestHelper h) { goldAndDiamond(h, "shovel", Items.GOLDEN_SHOVEL, Items.DIAMOND_SHOVEL); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aGoldHoeIsTheSpareBesideADiamondOne(GameTestHelper h) { goldAndDiamond(h, "hoe", Items.GOLDEN_HOE, Items.DIAMOND_HOE); }
+
+    private static void goldAndDiamond(GameTestHelper h, String kind, Item gold, Item diamond) {
+        CompanionEntity c = setup(h);
+        c.setItem(0, new ItemStack(diamond));
+        c.setItem(1, new ItemStack(gold));
+        hand(h, c, kind, gold, diamond);
+    }
+
     private static void hand(GameTestHelper h, CompanionEntity c, String kind, Item gone, Item stays) {
         h.assertTrue(CompanionEvents.executeAction(owner(h, c), "give_items", kind, 1).success(), "Refused: " + c.getLastTaskResult());
         h.succeedWhen(() -> h.assertTrue(!c.isWorking() && his(c, gone) == 0 && his(c, stays) == 1,
                 "Gave the wrong one: " + c.getStoredItemsSummary() + " hand " + c.getMainHandItem() + " " + c.getLastTaskResult()));
     }
 
-    /** The words that mean «keep it», and those that do not. */
+    /** The words that mean «keep it», and those that do not; with no tool waiting none of them does. */
     @GameTest(template = "empty")
     public static void theWordsForKeepingAndForGiving(GameTestHelper h) {
-        for (String said : List.of("держи, это тебе", "Олег, это тебе", "на, это тебе!", "это тебе", "оставь себе", "оставь её себе", "это подарок", "держи, оставь себе"))
-            h.assertTrue("companion keep_gift".equals(CompanionLocalCommands.route(said, "Олег", List.of(), false)), said);
-        for (String said : List.of("держи", "это тебе?", "не оставляй себе", "это не тебе", "оставь себе пару досок", "что тебе оставить себе", "оставь меня", "это тебе не поможет"))
-            h.assertTrue(!"companion keep_gift".equals(CompanionLocalCommands.route(said, "Олег", List.of(), false)), said);
+        var before = CompanionWorkCommands.giftOpen;
+        List<String> keeping = List.of("держи, это тебе", "Олег, это тебе", "на, это тебе!", "это тебе", "это тебе подарок", "оставь себе",
+                "оставь её себе", "это подарок", "держи, оставь себе");
+        try {
+            CompanionWorkCommands.giftOpen = () -> true;
+            for (String said : keeping) h.assertTrue("companion keep_gift".equals(route(said)), said);
+            for (String said : List.of("держи", "это тебе?", "не оставляй себе", "это не тебе", "оставь себе пару досок", "что тебе оставить себе",
+                    "оставь меня", "это тебе не поможет")) h.assertTrue(!"companion keep_gift".equals(route(said)), said);
+            CompanionWorkCommands.giftOpen = () -> false;
+            for (String said : keeping) h.assertTrue(!"companion keep_gift".equals(route(said)), "With no gift: " + said);
+        } finally {
+            CompanionWorkCommands.giftOpen = before;
+        }
         h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion keep_gift"), "It drops the plans");
-        h.assertTrue("companion work give_items 2 pickaxe".equals(CompanionLocalCommands.route("дай две кирки", "Олег", List.of(), false)), "дай две кирки");
+        h.assertTrue("companion work give_items 2 pickaxe".equals(route("дай две кирки")), "дай две кирки");
         for (String said : List.of("не давай кирку", "у тебя есть кирка?")) {
-            String command = CompanionLocalCommands.route(said, "Олег", List.of(), false);
+            String command = route(said);
             h.assertTrue(command == null || !command.contains("give_items"), said + " → " + command);
         }
         h.succeed();
     }
 
+    private static String route(String said) { return CompanionLocalCommands.route(said, "Олег", List.of(), false); }
+
     private static CompanionEntity setup(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 10, 1, 10);
         var player = h.makeMockServerPlayerInLevel();
-        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(14.5, 1, 10.5));
+        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(13.0, 1, 10.5));
         player.teleportTo(at.x, at.y, at.z);
         player.setInvulnerable(true);
         c.setOwnerId(player.getUUID());
@@ -333,9 +533,32 @@ public final class CompanionToolGiftTests {
         h.assertTrue(h.getLevel().addFreshEntity(item), "Not thrown");
     }
 
-    private static void keptQuietly(GameTestHelper h, CompanionEntity c, int lines) {
+    /** Every line he says from now on. */
+    private static List<String> said(GameTestHelper h, CompanionEntity c) {
+        List<String> said = new java.util.ArrayList<>();
+        int[] serial = {c.autonomyLineSerial()};
+        h.onEachTick(() -> {
+            if (c.autonomyLineSerial() != serial[0]) said.add(c.autonomyLine());
+            serial[0] = c.autonomyLineSerial();
+        });
+        return said;
+    }
+
+    private static void move(GameTestHelper h, ServerPlayer player, double x, int y) {
+        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(x, y, 10.5));
+        player.teleportTo(at.x, at.y, at.z);
+    }
+
+    /** In the player's bag, or lying within two blocks and a half of them. */
+    private static int atGiver(GameTestHelper h, CompanionEntity c, Item item) {
+        ServerPlayer player = owner(h, c);
+        return player.getInventory().countItem(item) + h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(2.5, 1, 2.5),
+                e -> e.getItem().is(item)).stream().mapToInt(e -> e.getItem().getCount()).sum();
+    }
+
+    private static void keptQuietly(GameTestHelper h, CompanionEntity c, List<String> said) {
         h.assertTrue(his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.WOODEN_PICKAXE) == 0, "Not kept: " + state(h, c, Items.WOODEN_PICKAXE));
-        h.assertTrue(c.autonomyLineSerial() == lines || !c.autonomyLine().contains("назад") && !c.autonomyLine().contains("запас"), "Spoke: " + c.autonomyLine());
+        h.assertTrue(said.stream().noneMatch(line -> line.contains("назад") || line.contains("запас") || line.contains("в дело")), "Spoke of it: " + said);
     }
 
     private static int his(CompanionEntity c, Item item) {

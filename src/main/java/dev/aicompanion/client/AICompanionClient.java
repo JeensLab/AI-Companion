@@ -101,6 +101,10 @@ public final class AICompanionClient {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
         };
+        CompanionWorkCommands.giftOpen = () -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());
+        };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null

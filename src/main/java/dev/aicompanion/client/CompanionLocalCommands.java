@@ -242,8 +242,9 @@ public final class CompanionLocalCommands {
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
         String made = CompanionCraftOrder.route(text, companionName, names);
         if (made != null) return made;
-        // «Это тебе», «оставь себе»: what was just thrown to him stays (CompanionToolGift). The whole phrase only.
-        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches()) return KEEP_GIFT_COMMAND;
+        // «Это тебе», «оставь себе» about a tool just thrown to him (CompanionToolGift). The whole phrase only, and only with such a tool.
+        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.giftOpen.getAsBoolean())
+            return KEEP_GIFT_COMMAND;
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
@@ -383,7 +384,7 @@ public final class CompanionLocalCommands {
 
     /** Handled by the chat itself, like the answers to his questions: no plan and no order. */
     static final String KEEP_GIFT_COMMAND = "companion keep_gift";
-    private static final java.util.regex.Pattern KEEP_GIFT = java.util.regex.Pattern.compile("(?U)(?:(?:на|держи|бери|вот)[, ]+)?это (?:тебе|подарок)(?:[, ]+держи)?"
+    private static final java.util.regex.Pattern KEEP_GIFT = java.util.regex.Pattern.compile("(?U)(?:(?:на|держи|бери|вот)[, ]+)?это (?:тебе(?: подарок)?|подарок)(?:[, ]+держи)?"
             + "|(?:(?:на|держи|бери|это тебе)[, ]+)?оставь(?: (?:это|ее|его|их))? себе(?: (?:это|ее|его|их))?");
 
     /** The plan step a local command runs. */

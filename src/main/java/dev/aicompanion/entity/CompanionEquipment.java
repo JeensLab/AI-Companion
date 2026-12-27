@@ -359,13 +359,13 @@ final class CompanionEquipment {
         }
     }
 
+    /** What the player threw to him, judged once a second with the hands' own upkeep. */
+    final CompanionToolGift gifts;
+
     /**
      * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
-    /** What the player threw to him, judged once a second with the hands' own upkeep. */
-    final CompanionToolGift gifts;
-
     void wearOwnShield() {
         gifts.tick();
         if (ownShieldOn && !c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
