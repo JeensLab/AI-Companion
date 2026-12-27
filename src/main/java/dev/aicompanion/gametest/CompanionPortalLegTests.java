@@ -45,6 +45,8 @@ public final class CompanionPortalLegTests {
     public static void afterThere(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_led")
     public static void afterLed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_led_on")
+    public static void afterLedOn(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_gone")
     public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_haul")
@@ -217,6 +219,38 @@ public final class CompanionPortalLegTests {
                 s.owner.teleportTo(s.nether, s.mark.getX() - 5.5, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
             }
             h.assertTrue(over.getLastTaskResult().contains("Пришёл к метке «дача»"), "After the player: " + s.said());
+            s.close();
+        });
+    }
+
+    /** Led through the portal, he waits for one left behind on the other side as well: the walk there is still «веди». */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_led_on")
+    public static void ledHeWaitsForOneLeftBehindBeyondThePortal(GameTestHelper h) {
+        Scene s = scene(h, 15, 8);
+        stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
+        // A closed passage out of the room, longer than he lets the player fall behind.
+        BlockPos from = s.room.offset(4, 1, 7), end = s.room.offset(4, 1, 30);
+        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-1, -1, 1), end.offset(1, 2, 1))) s.nether.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), 18);
+        for (BlockPos pos : BlockPos.betweenClosed(from, end.above())) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
+        for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, true);
+        CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
+        long[] over = {-1};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity c = s.there();
+            h.assertTrue(c != null, "Not through");
+            if (over[0] < 0) {
+                s.owner.teleportTo(s.nether, s.room.getX() + 4.5, s.room.getY() + 1, s.room.getZ() - 4.5, 0, 0);
+                over[0] = h.getTick();
+            }
+            if (h.getTick() - over[0] == 250) {
+                h.assertTrue(c.busyForOrders() && !c.blockPosition().closerThan(end, 6), "Walked on alone: " + c.blockPosition() + " " + c.getLastTaskResult());
+                over[0] = 0;
+                s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() + .5, 0, 0);
+            }
+            h.assertTrue(over[0] == 0 && c.getLastTaskResult().contains("Пришёл к метке «поляна»"), "After the player: " + c.blockPosition() + " " + c.getLastTaskResult());
+            for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, false);
             s.close();
         });
     }

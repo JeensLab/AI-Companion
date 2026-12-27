@@ -113,8 +113,6 @@ public final class CompanionPlaceSpeech {
     /** «Отведи меня домой», «проведи нас домой»: the led forms of the walk home that {@link #HOME_GO} does not read. */
     private static final Pattern HOME_LED = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b"
             + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
-    /** The slot of the go_to_place of «веди»: the player walks along and is waited for (CompanionPortalLeg). */
-    public static final String SLOT_LEAD = "lead";
     /** The slot of a go_to_place with more to do after it where the player is: no portal is taken (CompanionPortalLeg). */
     public static final String SLOT_STAY = "stay";
 

@@ -75,7 +75,8 @@ public final class CompanionHomeOffer {
 
     static BlockPos home(CompanionEntity owner) {
         var target = owner.placeTarget("дом");
-        return target.refusal().isEmpty() ? target.pos() : null;
+        // A home behind a portal is no walk to name a side and a distance for.
+        return target.refusal().isEmpty() && target.across() == null ? target.pos() : null;
     }
 
     private static boolean underSky(ServerLevel level, ServerPlayer player) {

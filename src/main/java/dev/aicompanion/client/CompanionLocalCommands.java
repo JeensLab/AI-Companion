@@ -526,8 +526,6 @@ public final class CompanionLocalCommands {
     /** «companion place remember|go|guard|carry <name>»: the name is the rest of the command and may hold spaces.
      * «companion place forget …» never comes here: the chat answers it from the player's own list. */
     private static PlannedAction placeAction(String command) {
-        // «Веди»: the player walks along.
-        if (command.startsWith("companion place lead ")) return new PlannedAction("go_to_place", 0, 1, command.substring(21), CompanionPlaceSpeech.SLOT_LEAD);
         String rest = command.substring("companion place ".length());
         int cut = rest.indexOf(' ');
         String kind = cut < 0 ? rest : rest.substring(0, cut);

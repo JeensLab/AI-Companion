@@ -292,7 +292,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** A walk to a place takes a portal only when the plan needs no player after it («отнеси к даче» does): «веди» brings the player. */
     private String slot(PlannedAction action) {
-        boolean stays = "go_to_place".equals(action.type()) && !CompanionPlaceSpeech.SLOT_LEAD.equals(action.slot())
+        boolean stays = "go_to_place".equals(action.type()) && !PlannedAction.LEAD.equals(action.slot())
                 && plan.stream().skip(step + 1L).anyMatch(next -> !dev.aicompanion.entity.CompanionAway.runsAlone(next.type()));
         return stays ? CompanionPlaceSpeech.SLOT_STAY : action.slot();
     }

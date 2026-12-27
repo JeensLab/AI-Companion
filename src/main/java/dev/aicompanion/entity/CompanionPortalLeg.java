@@ -111,7 +111,7 @@ public final class CompanionPortalLeg {
     }
 
     void ask(String slot) {
-        asked = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_LEAD.equals(slot);
+        asked = dev.aicompanion.client.PlannedAction.LEAD.equals(slot);
         stays = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_STAY.equals(slot);
     }
 
@@ -150,7 +150,11 @@ public final class CompanionPortalLeg {
         if (crossed) {
             c.setPortalCooldown();
             ServerPlayer owner = owner(level);
-            return led && waitingSince >= 0 && !together(level, owner);
+            if (!led || waitingSince < 0) return false;
+            if (!together(level, owner)) return true;
+            // Both are over: from here he waits for one left behind as on any led walk.
+            c.work.escort.begin();
+            return false;
         }
         if (gate == null) return false;
         if (level.hasChunkAt(gate) && !level.getBlockState(gate).is(Blocks.NETHER_PORTAL)) {
