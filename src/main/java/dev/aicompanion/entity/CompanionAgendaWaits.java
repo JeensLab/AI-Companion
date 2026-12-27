@@ -158,4 +158,12 @@ final class CompanionAgendaWaits {
     static boolean ironOutOfReach(String report) {
         return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains(CompanionOreMining.NO_MORE) || report.contains("не нашёл безопасного хода"));
     }
+
+    /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
+    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
+        if (!c.freeCell.takeHuntShut() || error != null) return false;
+        if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0 && goal.playbook().equals("find_diamonds")) { goal.handOverShort = true; data.setDirty(); return true; }
+        CompanionAgenda.block(data, owner, goal, c, "сумка полна, добыче с охоты некуда лечь. Освободи ячейку, и я продолжу.");
+        return true;
+    }
 }
