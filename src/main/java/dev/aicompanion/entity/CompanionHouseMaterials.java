@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 
 /**
  * Where the materials of a template building come from. The wood of the building is the species that grows (the template's own when
@@ -43,7 +44,7 @@ final class CompanionHouseMaterials {
             "_fence_gate", new int[]{4, 1}, "_trapdoor", new int[]{6, 2}, "_pressure_plate", new int[]{2, 1}, "_sign", new int[]{7, 3}, "_wood", new int[]{4, 3}, "stripped__wood", new int[]{4, 3});
     private static final int[] ONE_FOR_ONE = {1, 1};
 
-    /** What to get: {@code logs:<species>}, {@code stone}, {@code dirt} or the id of a loose block, and how many. */
+    /** What to get: {@code logs:<species>}, {@code stone}, {@code dirt}, {@code smelt:glass} or the id of a loose block, and how many. */
     record Gather(String raw, int count) { }
     /** The next gathering, or what he cannot get (both empty: nothing is left to do). */
     record Round(Gather gather, Map<Item, Integer> lacking) { }
@@ -61,6 +62,11 @@ final class CompanionHouseMaterials {
     private CompanionWoodKind logKind;
 
     CompanionHouseMaterials(CompanionEntity owner) { this.owner = owner; }
+
+    private static final String SMELT = "smelt:glass", GLASS = "minecraft:glass", SAND = "minecraft:sand", RED_SAND = "minecraft:red_sand";
+    /** What he makes of sand for windows: plain glass and its panes. */
+    static boolean glass(Item item) { return item == Items.GLASS || item == Items.GLASS_PANE; }
+    boolean smelting() { return last != null && last.raw().equals(SMELT); }
 
     /** A new building. */
     void reset() { woods.clear(); decided = false; restart(); }
@@ -204,9 +210,21 @@ final class CompanionHouseMaterials {
     }
 
     /** What to get next for what is still to build ({@code required}: items by the layer they are first needed in), given nothing can be set down now. */
-    Round next(ServerLevel level, Map<Item, Integer> required) {
+    Round next(ServerLevel level, Map<Item, Integer> required) { return next(level, required, () -> false); }
+
+    /**
+     * Windows come last: glass is got only when there is nothing else to go for and nothing that naming the ungettable would let him set
+     * down ({@code more}), so the tools and the bench for it are not made of the wood the walls still need.
+     */
+    Round next(ServerLevel level, Map<Item, Integer> required, BooleanSupplier more) {
         if (++rounds > MAX_ROUNDS) return new Round(null, Map.of());
-        var round = plan(level, required);
+        Map<Item, Integer> rest = new LinkedHashMap<>(required);
+        if (owner.work.buildPlans.makesGlass) rest.keySet().removeIf(CompanionHouseMaterials::glass);
+        int known = unobtainable.size();
+        var round = plan(level, rest);
+        unobtainable.addAll(round.lacking().keySet());
+        if (rest.size() == required.size() || round.gather() != null || unobtainable.size() > known && more.getAsBoolean()) return round;
+        round = plan(level, required);
         unobtainable.addAll(round.lacking().keySet());
         return round;
     }
@@ -235,9 +253,15 @@ final class CompanionHouseMaterials {
             }
             String id = BuiltInRegistries.ITEM.getKey(item).toString();
             List<Gather> gathers = new ArrayList<>();
-            if (!obtainable(CompanionObtain.plan(level, usable, table, id, target), wood == null ? main : wood, gathers)) { lacking.put(item, missing); continue; }
+            var obtain = CompanionObtain.plan(level, usable, table, id, target);
+            // Nothing of the list has a species (only panes are left): the bench is made of what grows here, not of oak.
+            if (main == null && wood == null && obtain.steps().stream().anyMatch(step -> step.type().equals("gather_wood"))) main = grownHere(level);
+            if (!obtainable(obtain, wood == null ? main : wood, gathers)) { lacking.put(item, missing); continue; }
             if (++kinds > MAX_KINDS) continue;
-            for (Gather gather : gathers) usable = with(usable, rawItem(gather), gather.count());
+            for (Gather gather : gathers) {
+                if (gather.raw().equals(SMELT)) usable = without(usable, gather.count() - count(usable, Items.SAND) > 0 ? Items.RED_SAND : Items.SAND, gather.count());
+                usable = with(usable, rawItem(gather), gather.count());
+            }
             int still = target - count(usable, item);
             if (still > 0) {
                 var crafted = CompanionCrafting.plan(level, usable, id, Math.min(64, still), table);
@@ -258,7 +282,7 @@ final class CompanionHouseMaterials {
         return new Round(null, lacking);
     }
 
-    /** The plan only if every step is one he does here: gathering wood, stone, soil or sand, and crafting; no ore, hunting, furnace or flint. */
+    /** The plan only if every step is one he does here: gathering wood, stone, soil or sand, crafting, and smelting glass; no ore, hunting or flint. */
     private boolean obtainable(CompanionObtain.Plan plan, String wood, List<Gather> out) {
         if (plan.refused()) return false;
         for (var step : plan.steps()) {
@@ -271,13 +295,21 @@ final class CompanionHouseMaterials {
                 }
                 case "gather_stone" -> out.add(new Gather("stone", step.count()));
                 case "gather_dirt" -> out.add(new Gather("dirt", step.count()));
-                case "gather_loose" -> { if (!LOOSE.contains(step.item())) return false; out.add(new Gather(step.item(), step.count())); }
+                case "gather_loose" -> { if (!LOOSE.contains(step.item())) return false; out.add(new Gather(sand(step.item()), step.count())); }
+                // Glass is the one thing a building has him smelt, and only with the player's switch on.
+                case "smelt_items" -> {
+                    if (!owner.work.buildPlans.makesGlass || !step.item().equals(GLASS)) return false;
+                    out.add(new Gather(SMELT, step.count()));
+                }
                 default -> { return false; }
             }
         }
         for (Gather gather : out) if (exhausted.contains(gather.raw())) return false;
         return true;
     }
+
+    /** Red sand makes the same glass: it is dug when no plain sand was found. */
+    private String sand(String raw) { return raw.equals(SAND) && exhausted.contains(SAND) && owner.work.buildPlans.makesGlass ? RED_SAND : raw; }
 
     /** The species most of the building is made of: what a thing with no species of its own (a bench, a chest) is made of. */
     private String mainWood(Map<Item, Integer> required) {
@@ -286,11 +318,19 @@ final class CompanionHouseMaterials {
             String wood = species(path(entry.getKey()));
             if (wood != null) counts.merge(wood, entry.getValue(), Integer::sum);
         }
-        return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse("oak");
+        return counts.entrySet().stream().max(Map.Entry.comparingByValue()).map(Map.Entry::getKey).orElse(null);
+    }
+
+    /** A species with a tree to cut within his search, oak when there is none. */
+    private String grownHere(ServerLevel level) {
+        for (String wood : WOODS)
+            if (!exhausted.contains("logs:" + wood) && cuttable(level, CompanionWoodKind.valueOf(wood.toUpperCase(Locale.ROOT))) > 0) return wood;
+        return "oak";
     }
 
     private static Item rawItem(Gather gather) {
         if (gather.raw().startsWith("logs:")) return BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(gather.raw().substring("logs:".length()) + "_log"));
+        if (gather.raw().equals(SMELT)) return Items.GLASS;
         return switch (gather.raw()) {
             case "stone" -> Items.COBBLESTONE;
             case "dirt" -> Items.DIRT;
@@ -304,7 +344,13 @@ final class CompanionHouseMaterials {
         work.woodAttempts = 0;
         work.deadline = level.getGameTime() + 20 * 600;
         last = gather; lastBefore = have(gather); logKind = null;
-        if (gather.raw().startsWith("logs:")) {
+        if (gather.raw().equals(SMELT)) {
+            var smelt = CompanionSmelting.resolve(level, GLASS, bag());
+            int count = smelt == null ? 0 : Math.min(Math.min(64, gather.count()), CompanionSmelting.count(work.items.carriedItems(), smelt.input()));
+            if (count == 0) { exhausted.add(gather.raw()); last = null; return CompanionHouse.Result.working(); }
+            owner.workStatus("Плавлю песок на стекло для окон.");
+            work.furnaces.begin(smelt, count);
+        } else if (gather.raw().startsWith("logs:")) {
             logKind = CompanionWoodKind.valueOf(gather.raw().substring("logs:".length()).toUpperCase(Locale.ROOT));
             if (cuttable(level, logKind) == 0) { exhausted.add(gather.raw()); return CompanionHouse.Result.working(); }
             owner.workStatus("Не хватает дерева для постройки: иду рубить " + gather.count() + " брёвен " + logKind.genitive() + ".");
@@ -312,6 +358,8 @@ final class CompanionHouseMaterials {
         } else if (gather.raw().equals("stone")) {
             owner.workStatus("Не хватает камня для постройки: иду добывать " + gather.count() + ".");
             work.crafting.requestStone(gather.count());
+        } else if (!gather.raw().equals("dirt") && !CompanionDigGoal.anyNear(owner, CompanionGround.of(gather.raw()))) {
+            exhausted.add(gather.raw()); last = null;
         } else {
             owner.workStatus("Не хватает материала для постройки: иду копать " + gather.count() + " «" + CompanionWork.itemName(rawItem(gather)) + "».");
             work.crafting.requestDig(gather.raw().equals("dirt") ? CompanionGround.SOIL : CompanionGround.of(gather.raw()), gather.count());
@@ -333,6 +381,12 @@ final class CompanionHouseMaterials {
         if (have(last) <= lastBefore) { exhausted.add(last.raw()); decided &= !last.raw().startsWith("logs:"); }
         last = null;
     }
+    /** The smelt of this round is over: one that failed, or gave no glass, is not tried again in this order. */
+    void smeltOver(boolean success) {
+        if (!success) exhausted.add(last.raw());
+        settle();
+    }
+
     private int have(Gather gather) {
         if (gather.raw().equals("stone")) return owner.collectedStone();
         return count(bag(), rawItem(gather));
@@ -372,6 +426,15 @@ final class CompanionHouseMaterials {
         return result;
     }
     private static int count(List<ItemStack> bag, Item item) { return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
+    private static List<ItemStack> without(List<ItemStack> bag, Item item, int count) {
+        List<ItemStack> result = new ArrayList<>();
+        for (ItemStack stack : bag) {
+            int taken = stack.is(item) ? Math.min(count, stack.getCount()) : 0;
+            count -= taken;
+            result.add(taken == 0 ? stack : stack.copyWithCount(stack.getCount() - taken));
+        }
+        return result;
+    }
     private static List<ItemStack> with(List<ItemStack> bag, Item item, int count) {
         List<ItemStack> result = new ArrayList<>(bag);
         result.add(new ItemStack(item, count));
