@@ -34,6 +34,7 @@ final class CompanionEntityNbt {
         tag.putInt("Satiety", c.satiety);
         ContainerHelper.saveAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.save(tag);
+        c.freeCell.save(tag);
         c.temporaryPillar.save(tag);
         c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
@@ -98,6 +99,7 @@ final class CompanionEntityNbt {
         c.satiety = Math.max(0, Math.min(40, tag.getInt("Satiety"))); // absent in older saves: 0
         ContainerHelper.loadAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.load(tag);
+        c.freeCell.load(tag);
         c.recovery.load(tag);
         c.loot.patience.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
