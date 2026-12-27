@@ -410,7 +410,7 @@ final class CompanionOreMining {
     }
 
     /** Breaks a block like a player: real drops for the tool in hand, wear, the drops fall into the world to be picked up. */
-    private boolean harvestOreCell(ServerLevel level, BlockPos pos) {
+    boolean harvestOreCell(ServerLevel level, BlockPos pos) {
         // Leave the step used to get back up, as in stone mining. A vein can contain that very step.
         if (!safeOreSwing(level, pos, true)) return false;
         BlockState state = level.getBlockState(pos);

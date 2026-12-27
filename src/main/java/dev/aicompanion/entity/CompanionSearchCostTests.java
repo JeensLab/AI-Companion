@@ -331,8 +331,15 @@ public final class CompanionSearchCostTests {
             var kept = c.autonomy().returnKept;
             h.assertTrue(kept != null && CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit) && c.autonomy().returnKept == kept, "The climb is looked for again at the next swing");
         });
-        // Past the second an answer holds, whether or not a search has seen the stair go.
-        h.runAtTickTime(35, () -> h.setBlock(new BlockPos(15, 4, 16), Blocks.AIR));
+        // The stair goes without a word to the navigation, as water would take it: the answer still stands, and the blow itself looks anew.
+        h.runAtTickTime(35, () -> {
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(15, 4, 16)), Blocks.AIR.defaultBlockState(), 0);
+            h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The scene is wrong: the answer is not held");
+            c.work.oreExit = exit;
+            h.assertTrue(!c.work.oreMining.harvestOreCell(h.getLevel(), swung) && h.getLevel().getBlockState(swung).is(Blocks.STONE), "The blow took the block by the old answer");
+            c.work.oreExit = null;
+        });
+        // Past the second the old answer is gone too.
         h.runAtTickTime(60, () -> {
             h.assertTrue(!CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The stair is gone and the old answer stands");
             h.succeed();
