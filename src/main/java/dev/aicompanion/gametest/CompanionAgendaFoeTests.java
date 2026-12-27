@@ -41,6 +41,7 @@ public final class CompanionAgendaFoeTests {
     @AfterBatch(batch = "agenda_foe_far") public static void afterFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_shun") public static void after_shun(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_shun_open") public static void after_shun_open(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_foe_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_rule") public static void afterRule(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_many") public static void afterMany(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
@@ -134,9 +135,9 @@ public final class CompanionAgendaFoeTests {
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
     public static void aCreeperWithAWayRoundTheWallIsAThreatToTheThings(GameTestHelper h) { behindAWall(h, EntityType.CREEPER); }
 
-    /** The way round is longer than the finder follows: that is not «no way». */
+    /** A way round of some sixty blocks, far past what a mob itself would follow: still a way. */
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
-    public static void aZombieWithAWayRoundTooLongToFollowIsAThreat(GameTestHelper h) {
+    public static void aZombieWithAVeryLongWayRoundIsAThreat(GameTestHelper h) {
         floor(h);
         wall(h, 29);
         hidden(h, mob(h, EntityType.ZOMBIE, 11, 1, 3), true);
@@ -160,6 +161,111 @@ public final class CompanionAgendaFoeTests {
         roomOfRock(h, 11, 3);
         for (int x = 10; x <= 12; x++) for (int z = 2; z <= 4; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.WATER);
         hidden(h, mob(h, EntityType.DROWNED, 11, 1, 3), false);
+    }
+
+    /** Five blocks up and set back from the lip: with no target a mob drops three, with him as its target it jumps down. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aZombieOnALedgeItWouldJumpFromIsAThreat(GameTestHelper h) { onALedge(h, EntityType.ZOMBIE); }
+
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aCreeperOnALedgeItWouldJumpFromIsAThreat(GameTestHelper h) { onALedge(h, EntityType.CREEPER); }
+
+    private static void onALedge(GameTestHelper h, EntityType<? extends Mob> type) {
+        floor(h);
+        for (int x = 10; x <= 17; x++) for (int z = 0; z <= 6; z++) for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        hidden(h, mob(h, type, 15, 6, 3), true);
+    }
+
+    /** A warden's boom needs neither sight nor a way: rock between them does not shut it off. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aWardenShutInRockIsAThreatToTheThings(GameTestHelper h) {
+        floor(h);
+        for (int x = 9; x <= 13; x++) for (int z = 1; z <= 5; z++) for (int y = 1; y <= 6; y++)
+            h.setBlock(new BlockPos(x, y, z), x > 9 && x < 13 && z > 1 && z < 5 && y < 5 ? Blocks.AIR : Blocks.STONE);
+        hidden(h, mob(h, EntityType.WARDEN, 11, 1, 3), true);
+    }
+
+    /** A closed cave with a wall a spider climbs; the things lie on a slab, a cell that is not empty. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aSpiderThatCanClimbToThingsOnASlabIsAThreat(GameTestHelper h) {
+        floor(h);
+        for (int x = 1; x <= 13; x++) for (int z = 1; z <= 5; z++) for (int y = 1; y <= 7; y++)
+            h.setBlock(new BlockPos(x, y, z), x > 1 && x < 13 && z > 1 && z < 5 && y < 6 && !(x == 7 && y < 4) ? Blocks.AIR : Blocks.STONE);
+        h.setBlock(new BlockPos(3, 1, 3), Blocks.STONE_SLAB);
+        hidden(h, mob(h, EntityType.SPIDER, 11, 1, 3), true);
+    }
+
+    /** He drowned four deep: the things float up, and a creeper on the bank walks to them there. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aDeathDeepInWaterIsJudgedAtTheSurface(GameTestHelper h) {
+        floor(h);
+        for (int x = 0; x <= 20; x++) for (int z = 0; z <= 8; z++) for (int y = 1; y <= 4; y++)
+            h.setBlock(new BlockPos(x, y, z), x >= 2 && x <= 4 && z >= 2 && z <= 4 ? Blocks.WATER : Blocks.STONE);
+        var creeper = mob(h, EntityType.CREEPER, 10, 5, 3);
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(CompanionAgendaBelongings.threaten(h.getLevel(), List.of(creeper), place(h)), "A creeper on the bank of the pool he drowned in was not counted");
+            h.succeed();
+        });
+    }
+
+    /**
+     * The ground under an unloaded chunk is not known: a walk that comes to one is not «no way». The mob stands in a chunk loaded alone,
+     * far from the tests; it is never added to the world, and the place is in the earth under it.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)
+    public static void aWalkThatComesToAnUnloadedChunkIsAThreat(GameTestHelper h) {
+        ServerLevel level = h.getLevel();
+        BlockPos here = h.absolutePos(new BlockPos(16, 1, 16));
+        int x = (here.getX() >> 4) + 500, z = here.getZ() >> 4;
+        level.getChunk(x, z);
+        h.runAfterDelay(2, () -> {
+            level.getChunk(x, z);
+            h.assertFalse(level.hasChunk(x + 1, z), "The chunk beside is loaded, the test proves nothing");
+            var zombie = EntityType.ZOMBIE.create(level);
+            zombie.moveTo(x * 16 + 8.5, here.getY(), z * 16 + 8.5, 0, 0);
+            h.assertTrue(CompanionAgendaBelongings.threaten(level, List.of(zombie), new BlockPos(x * 16 + 8, here.getY() - 3, z * 16 + 8)),
+                    "A walk into an unloaded chunk was taken for no way");
+            h.succeed();
+        });
+    }
+
+    /**
+     * Under ground: his tunnel up to the open, rock, and a big cave of its own (some 4600 cells) with a zombie in it, six blocks from the
+     * things. The zombie cannot get to them.
+     */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_cave", timeoutTicks = 200)
+    public static void aZombieInABigCaveBesideHisTunnelIsNoThreat(GameTestHelper h) {
+        tunnelAndCave(h);
+        var zombie = mob(h, EntityType.ZOMBIE, 9, 1, 3);
+        h.runAfterDelay(10, () -> {
+            h.assertFalse(measured(h, "one in a big cave", List.of(zombie), place(h)), "A mob in a cave of its own was counted");
+            h.succeed();
+        });
+    }
+
+    /** The same with a cave that winds: the walk from end to end of it is long, and all of it leads nowhere near the things. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_cave", timeoutTicks = 200)
+    public static void aZombieInAWindingCaveBesideHisTunnelIsNoThreat(GameTestHelper h) {
+        tunnelAndCave(h);
+        for (int x = 11; x <= 27; x += 8) for (int z = 1; z <= 22; z++) for (int y = 1; y <= 8; y++) {
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+            h.setBlock(new BlockPos(x + 4, y, 25 - z), Blocks.STONE);
+        }
+        var zombie = mob(h, EntityType.ZOMBIE, 9, 1, 3);
+        h.runAfterDelay(10, () -> {
+            h.assertFalse(measured(h, "one in a winding cave", List.of(zombie), place(h)), "A mob in a winding cave of its own was counted");
+            h.succeed();
+        });
+    }
+
+    /** Rock ten high; a tunnel along x = 3 that opens to the sky at its far end; a cave of 24 x 8 x 24 beyond three blocks of rock. */
+    private static void tunnelAndCave(GameTestHelper h) {
+        floor(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 10; y++) {
+            boolean cave = x >= 7 && x <= 30 && z >= 1 && z <= 24 && y <= 8;
+            boolean tunnel = x == 3 && z >= 1 && z <= 30 && (y <= 2 || z >= 28);
+            h.setBlock(new BlockPos(x, y, z), cave || tunnel ? Blocks.AIR : Blocks.STONE);
+        }
     }
 
     @GameTest(template = "tall_tree", batch = "agenda_foe_rule", timeoutTicks = 100)

@@ -5,18 +5,22 @@ import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.ai.navigation.WallClimberNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.breeze.Breeze;
+import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -34,7 +38,7 @@ import java.util.UUID;
 public final class CompanionAgendaBelongings {
     /** The things of a dead companion are searched this far round his death place, and fetched from no farther than a trip he can make. */
     private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4;
-    /** The length of a foe's walk that is still looked for, and the cells the searches may open: each, and all of them together. */
+    /** How far from the foe its walk is followed, and the cells the searches may open: each, and all of them together. */
     private static final int FOE_WALK = FOE_RADIUS * 4, FOE_NODES = 2048, FOE_ALL_NODES = 4096;
     /** The health he goes for his things with after a death: the same he rests up to in a retreat. */
     private static final String FOES_AT_THE_THINGS = "рядом с вещами мобы, а оружия у меня нет";
@@ -114,9 +118,13 @@ public final class CompanionAgendaBelongings {
         return false;
     }
 
-    /** Where the things of a death at this place lie: one who died in a jump or a fall leaves them on the ground under it. */
+    /** Where the things of a death at this place lie: on the ground under one who died in a jump or a fall, at the top of the water he drowned in. */
     private static BlockPos restingAt(ServerLevel level, BlockPos place) {
         BlockPos at = place;
+        if (level.getFluidState(at).is(FluidTags.WATER)) {
+            while (level.getFluidState(at.above()).is(FluidTags.WATER)) at = at.above();
+            return at;
+        }
         while (at.getY() > place.getY() - 8 && open(level, at) && open(level, at.below())) at = at.below();
         return at;
     }
@@ -142,28 +150,51 @@ public final class CompanionAgendaBelongings {
     private static int shutOff(ServerLevel level, Mob foe, BlockPos place, int allowed) {
         var navigation = foe.getNavigation();
         // A spider on a wall walker's navigation is a ground one to the game too; a breeze leaps what no walk crosses.
+        // A warden's boom needs neither sight nor a way.
         if (!(navigation instanceof GroundPathNavigation) || foe instanceof FlyingMob || foe instanceof Blaze || foe instanceof Breeze
-                || foe.isNoGravity() || foe.noPhysics) return -1;
+                || foe instanceof Warden || foe.isNoGravity() || foe.noPhysics) return -1;
         // A finder of our own, not the foe's navigation: that one, asked for a path, remembers the place as its target and the foe (a spider
-        // above all) turns to it. It goes through doors and swims as the foe's own does. The range is the length of the walk, not the foe's
-        // follow range (16 for a skeleton or a spider): a way round a wall of the cube is longer than the cube is wide.
+        // above all) turns to it. It goes through doors and swims as the foe's own does. It looks much farther than the foe's follow range
+        // (16 for a skeleton or a spider): a way round a wall of the cube is longer than the cube is wide.
         int[] opened = {0};
         boolean[] cut = {false};
+        BlockPos at = foe.blockPosition();
+        int drop = dropAtTarget(level, foe);
         var walk = new WalkNodeEvaluator() {
             @Override public int getNeighbors(Node[] out, Node node) {
                 opened[0]++;
-                // A walk this long is not followed further (a fall of one step is under four long): what lies beyond is not known.
-                cut[0] |= node.walkedDistance >= FOE_WALK - 4;
+                // A walk that leads this far from the foe is not followed: what lies beyond is not known.
+                if (node.asBlockPos().distSqr(at) > FOE_WALK * FOE_WALK) { cut[0] = true; return 0; }
+                // The ground under a chunk that is not loaded is not known.
+                cut[0] |= !level.isLoaded(node.asBlockPos().offset(-1, 0, -1)) || !level.isLoaded(node.asBlockPos().offset(1, 0, 1))
+                        || !level.isLoaded(node.asBlockPos().offset(-1, 0, 1)) || !level.isLoaded(node.asBlockPos().offset(1, 0, -1));
                 return super.getNeighbors(out, node);
+            }
+
+            /** The finder drops as far as the foe does with no target; with one it jumps down much farther, and it is asked for that. */
+            @Override protected Node findAcceptedNode(int x, int y, int z, int step, double floor, Direction direction, PathType from) {
+                Node found = super.findAcceptedNode(x, y, z, step, floor, direction, from);
+                if (found == null || found.costMalus >= 0 || getCachedPathType(x, y, z) != PathType.OPEN) return found;
+                for (int down = y - 1; y - down <= drop && down >= level.getMinBuildHeight(); down--) {
+                    PathType type = getCachedPathType(x, down, z);
+                    if (type == PathType.OPEN) continue;
+                    if (mob.getPathfindingMalus(type) < 0) break;
+                    Node land = getNode(x, down, z);
+                    land.type = type;
+                    land.costMalus = Math.max(land.costMalus, mob.getPathfindingMalus(type));
+                    return land;
+                }
+                return found;
             }
         };
         walk.setCanPassDoors(navigation.getNodeEvaluator().canPassDoors());
         walk.setCanOpenDoors(navigation.getNodeEvaluator().canOpenDoors());
         walk.setCanFloat(navigation.getNodeEvaluator().canFloat());
-        BlockPos at = foe.blockPosition();
         int reach = FOE_WALK + 8;
         var region = new PathNavigationRegion(level, at.offset(-reach, -reach, -reach), at.offset(reach, reach, reach));
-        var way = new PathFinder(walk, allowed).findPath(region, foe, Set.of(place), FOE_WALK, 1, 1f);
+        // No length of walk is given to the finder: the one it keeps of a cell is the last way it looked at, not the shortest, and in an open
+        // cave that left cells twenty blocks off untaken. The cells allowed and the distance above bound the search.
+        var way = new PathFinder(walk, allowed).findPath(region, foe, Set.of(place), Float.MAX_VALUE, 1, 1f);
         // The finder opens one cell fewer than allowed at most: that many opened is a search cut short.
         if (way == null || way.canReach() || cut[0] || opened[0] >= allowed - 1) return -1;
         // A spider climbs and one in water swims where the walk finder sees no way: for them any open cells from it to the place are a way.
@@ -172,13 +203,21 @@ public final class CompanionAgendaBelongings {
         return cells < 0 ? -1 : opened[0] + cells;
     }
 
+    /** How far the foe drops once it has a target ({@code Mob} and {@code Creeper.getMaxFallDistance}); asked of it now, it has none. */
+    private static int dropAtTarget(ServerLevel level, Mob foe) {
+        int spare = foe instanceof Creeper ? (int) foe.getHealth() - 1
+                : (int) (foe.getHealth() - foe.getMaxHealth() * .33f) - (3 - level.getDifficulty().getId()) * 4;
+        return Math.max(foe.getMaxFallDistance(), Math.max(0, spare) + 3);
+    }
+
     /** The cells without collision joined to the foe's, all of them shut off from the place; -1 when the place is among them or the cells allowed ran out. */
     private static int openCells(ServerLevel level, BlockPos from, BlockPos place, int allowed) {
         Set<BlockPos> seen = new HashSet<>(List.of(from));
         ArrayDeque<BlockPos> next = new ArrayDeque<>(seen);
         while (!next.isEmpty()) {
             BlockPos at = next.poll();
-            if (at.equals(place)) return -1;
+            // Next to it is there: the things may lie on a slab or a carpet, a cell that is not empty.
+            if (at.distManhattan(place) <= 1) return -1;
             for (Direction side : Direction.values()) {
                 BlockPos to = at.relative(side);
                 if (!level.isLoaded(to)) return -1;
