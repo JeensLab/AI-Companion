@@ -423,7 +423,7 @@ final class CompanionExpedition {
     private void descend() {
         if (plan == null && drift > 0) plan = CompanionExpeditionStep.landing(w, dig, stand, dir);
         if (plan == null) {
-            plan = CompanionExpeditionDetour.next(w, dig, (ServerLevel) owner.level(), stand, dir, turns < MAX_TURNS);
+            plan = CompanionExpeditionDetour.next(w, dig, cave, (ServerLevel) owner.level(), stand, dir, turns < MAX_TURNS, turns < MAX_TURNS / 2);
             if (plan == null) { startBacktrack("Дальше лестницу не прокопать: некуда свернуть"); return; }
         }
         advance();
