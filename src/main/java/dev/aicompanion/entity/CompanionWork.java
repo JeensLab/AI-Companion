@@ -52,6 +52,7 @@ public final class CompanionWork {
     final CompanionHandOver handOver = new CompanionHandOver(this);
     final CompanionExpedition expedition;
     final CompanionHomeTrip trip = new CompanionHomeTrip(this);
+    final CompanionHomeEscort escort = new CompanionHomeEscort(this);
     final CompanionPen pen = new CompanionPen(this); final CompanionBreeding breeding = new CompanionBreeding(this); final CompanionScouting scouting = new CompanionScouting(this); final CompanionTrading trading = new CompanionTrading(this);
     final CompanionCourse course = new CompanionCourse(this);
     final CompanionHouse house; final CompanionBuildPlans buildPlans; final CompanionFoundation foundation;
@@ -644,6 +645,7 @@ public final class CompanionWork {
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
                 placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
                 job = Job.PLACE; phase = Phase.PLACE;
+                escort.reset();
             }
             default -> { return CompanionActionResult.failed("Неизвестная работа."); }
         }
@@ -879,6 +881,7 @@ public final class CompanionWork {
      */
     void walkToPlace(ServerLevel level) {
         if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
+        if (escort.holds(level, placeGoal)) return;
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
             finish(true, arrived);
