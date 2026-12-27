@@ -28,7 +28,7 @@ final class CompanionBowDistance {
     /** How far from the player a step may take him (guarding: nearer), and how near the player it may bring the foe's quarry. */
     private static final double FARTHEST = 16, FARTHEST_GUARDING = 6, BY_PLAYER = 4;
     /** Foes this near count as round him; two of them more than 120 degrees apart surround him. */
-    private static final double ROUND = 9, APART = -.5;
+    private static final double ROUND = 12, APART = -.5;
     /** The cells looked at behind him (three blocks: room for a blow or two that knocks him back), how much farther from each foe the end of them must be, and how near another hostile spoils them. */
     private static final double STEP = .5, GAIN = 1, OCCUPIED = 2.5;
     private static final int STEPS = 6;

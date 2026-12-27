@@ -39,6 +39,9 @@ public final class CompanionBowDistanceTests {
 
         boolean struckWithTheSword() { return sword().getDamageValue() > 0; }
 
+        /** How far back he has gone with the bow in his hand, before any blow: the steps between two blows of the blade are not counted. */
+        double backWithTheBow(net.minecraft.world.phys.Vec3 start) { return !struckWithTheSword() && c.getMainHandItem().is(Items.BOW) ? back(start) : 0; }
+
         ItemStack sword() {
             if (c.getMainHandItem().is(Items.IRON_SWORD)) return c.getMainHandItem();
             for (ItemStack stack : c.companionInventory) if (stack.is(Items.IRON_SWORD)) return stack;
@@ -97,7 +100,7 @@ public final class CompanionBowDistanceTests {
         var start = rig.c.position();
         double[] back = {0}, low = {start.y};
         h.onEachTick(() -> {
-            back[0] = Math.max(back[0], rig.back(start));
+            back[0] = Math.max(back[0], rig.backWithTheBow(start));
             low[0] = Math.min(low[0], rig.c.getY());
         });
         rig.hunt();
@@ -176,7 +179,7 @@ public final class CompanionBowDistanceTests {
         int[] since = {0}, after = {0};
         h.onEachTick(() -> {
             if (said[0] < 0) {
-                if (rig.back(start) < 2) return;
+                if (rig.backWithTheBow(start) < 2) return;
                 rig.say(CompanionLocalCommands.actions(command));
                 said[0] = rig.back(start);
             } else if (++since[0] > 1 && rig.c.archery.distance.stepping) after[0]++;
