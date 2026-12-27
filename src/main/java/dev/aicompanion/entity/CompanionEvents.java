@@ -302,7 +302,7 @@ public final class CompanionEvents {
         CompanionEntity companion = resolveCanonical(player, false);
         if (companion != null) {
             companion.goals().playerOrder("stop"); companion.autonomy().playerOrder("stop");
-            CompanionAgenda.playerOrder(player, companion, "stop"); companion.stopGatheringForPlayer();
+            CompanionAgenda.playerOrder(player, companion, "stop"); companion.work.course.water.order("stop"); companion.stopGatheringForPlayer();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон сейчас не загружен в мир."
                 : "Компаньон остановил текущую задачу."));
@@ -409,6 +409,8 @@ public final class CompanionEvents {
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, action);
+            // Told what the order is, his road over the water sees by what it does whether it is off (CompanionWaterAnswer).
+            companion.work.course.water.order(action);
             // The dig is put aside before the goal hears the order and ends it; neither the agenda's, the goal's nor a deed's dig is parked.
             parkForUrgentOrder(companion, action);
             // The collection of a parked smelt continues his own work: it ends a deed of his, but neither pauses a goal nor undoes a «стой».
@@ -467,8 +469,10 @@ public final class CompanionEvents {
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
             case "place_block" -> companion.startWork("place_block", item, count, location);
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
-            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "disenchant_item", "compost_items",
+            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "compost_items",
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
+            // The slot carries what a model's plan left unsaid (CompanionGrinding).
+            case "disenchant_item" -> companion.startWork(action, item, count, location, slot);
             case CompanionHorse.TAME, CompanionHorse.RIDE -> companion.startWork(action, item, count, location);
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))

@@ -166,6 +166,7 @@ public final class CompanionAgenda {
         goal.state = next;
         goal.reason = next == State.HELD ? "Жду: скажи «продолжай», и вернусь к цели." : "";
         data.setDirty();
+        if (next == State.HELD) CompanionRoad.putOff(goal, c);
         CompanionDiagnostics.event(c.diagnosticTrace(), "goal_interrupted", "goal", goal.playbook, "by", by, "state", next);
     }
 
@@ -502,6 +503,10 @@ public final class CompanionAgenda {
             goal.mineAsIs = true;
             night = pick.nightSteps(facts);
             c.autonomySay("Темнеет — спускаюсь, факелов хватит на начало.");
+        }
+        if (CompanionAgendaMine.torchesCooking(goal, c, pick, facts)) {
+            if (goal.idleTicks == 0) c.autonomySay("Подожду уголь из печи: он на факелы для шахты.");
+            waiting(data, owner, goal, c, "жду, пока в печи дожарится уголь на факелы"); return;
         }
         List<Step> shield = pick.kind() == Kind.EXPEDITION && !goal.mineAsIs ? Milestone.shieldTrekSteps(facts) : List.of();
         if (!shield.isEmpty()) {
