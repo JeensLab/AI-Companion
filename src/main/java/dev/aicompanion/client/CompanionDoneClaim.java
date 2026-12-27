@@ -151,10 +151,16 @@ final class CompanionDoneClaim {
      */
     static boolean takenBack(String order, String name) {
         String[] words = words(CORRECTION.matcher(plain(unnamed(order, name))).replaceAll(" ")).split(" ");
+        // Speech comes without commas: «принеси угля не надо олег».
+        if (words[words.length - 1].equals(plain(name).trim())) words[words.length - 1] = "";
         for (int i = words.length - 1; i >= 0; i--) {
             String word = words[i];
-            // «И не забудь», «не отменяй»: the order stands.
-            if (word.matches(TAKEN_BACK)) return i == 0 || word.equals("не") || !words[i - 1].equals("не");
+            if (word.isEmpty()) continue;
+            String before = i == 0 ? "" : words[i - 1], after = i == words.length - 1 ? "" : words[i + 1];
+            // The order stands: «только не все», «у меня нет», «и не забудь», «не отменяй».
+            if (word.equals("не")) return after.matches("|надо|нужн[а-я]*");
+            if (word.equals("нет")) return before.matches("|а|хотя|ой|да|ну");
+            if (word.matches(TAKEN_BACK)) return !before.equals("не");
             if (!ORDERLY.matcher(word).matches() || word.matches(THING) || DEEDS.stream().anyMatch(deed -> word.matches(deed.verbs))) return false;
         }
         return false;

@@ -202,11 +202,12 @@ public final class CompanionDoneClaimTests {
     public static void aPromiseToATakenBackOrderIsNotAskedAgain(GameTestHelper h) {
         List<String> wrong = new java.util.ArrayList<>();
         for (String order : new String[] {"Принеси угля… а, не надо", "принеси угля а не надо", "Мне палка нужна, хотя нет", "Забери железо. Отмена!",
-                "Принеси угля, стоп", "Принеси угля, а, не надо, Олег", "мне палка нужна, забудь"})
+                "Принеси угля, стоп", "Принеси угля, а, не надо, Олег", "мне палка нужна, забудь", "принеси угля не надо олег"})
             if (retried(order, "Сейчас сделаю.")) wrong.add("asked again: " + order);
         // A live order stays: another thing taken back, a correction, impatience, or a word the guard does not know after «не».
         for (String order : new String[] {"Принеси угля", "не надо камня, добудь дерево", "не надо ждать, добудь камень", "принеси дерево, не надо камня",
-                "Не, принеси угля", "принеси угля, не торопись", "железо мне надо", "отойди и подожди", "принеси угля, я сказал", "не надо, принеси", "принеси угля и не забудь", "принеси угля, не отменяй"})
+                "Не, принеси угля", "принеси угля, не торопись", "железо мне надо", "отойди и подожди", "принеси угля, я сказал", "не надо, принеси", "принеси угля и не забудь", "принеси угля, не отменяй",
+                "сходи за едой у меня нет", "мне нужна еда, у меня нет", "забери железо только не все", "иди туда а не сюда"})
             if (!retried(order, "Сейчас сделаю.")) wrong.add("passed: " + order);
         h.assertTrue(wrong.isEmpty(), String.join("; ", wrong));
         h.succeed();
