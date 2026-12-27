@@ -102,6 +102,7 @@ public final class CompanionPreferences {
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
+                companion.setBowDistance(OpenRouterConfig.BOW_DISTANCE.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
                 dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());

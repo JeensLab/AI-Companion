@@ -502,12 +502,12 @@ public final class CompanionEvents {
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
             case "go_to_place" -> CompanionSites.goToPlace(companion, item);
-            case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
+            case "follow" -> { companion.archery.distance.halt(); companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
-            case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
+            case "wait" -> { companion.archery.distance.halt(); companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);
             case "enter_portal" -> companion.portals.enter((ServerLevel) companion.level(), player, item);
@@ -515,7 +515,7 @@ public final class CompanionEvents {
             // By a lit fire near the player, or by his own one set down from the bag: he sits down and plays (CompanionCampfire).
             case "campfire_song" -> companion.campfire().request(player, item);
             case "come", "enter_room" -> {
-                companion.setFollowing(false);
+                companion.archery.distance.halt(); companion.setFollowing(false);
                 yield companion.startWork(action, "", 1);
             }
             case "walk_heading" -> {
