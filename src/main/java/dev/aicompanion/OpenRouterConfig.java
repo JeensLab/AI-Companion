@@ -43,6 +43,10 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.build_chest_radius")
             .defineInRange("buildChestRadius", CompanionBuildPlans.DEFAULT_CHEST_RADIUS,
                     CompanionBuildPlans.MIN_CHEST_RADIUS, CompanionBuildPlans.MAX_CHEST_RADIUS);
+    public static final ModConfigSpec.BooleanValue BUILD_MAKE_GLASS = BUILDER
+            .comment("Glaze windows: dig sand, smelt it and craft panes when a building needs glass and none is carried.")
+            .translation("config.aicompanion.build_make_glass")
+            .define("buildMakeGlass", true);
     public static final ModConfigSpec.BooleanValue BUILD_PLAYER_BLOCKS = BUILDER
             .comment("Accept the owner's blocks in confirmed blueprints even when the material differs.")
             .translation("config.aicompanion.build_player_blocks")
