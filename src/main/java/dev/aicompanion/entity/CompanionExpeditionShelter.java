@@ -52,7 +52,7 @@ final class CompanionExpeditionShelter {
         int last = Math.min(route.size() - 1, DEEPEST);
         if (at < 0 || at > last || !mine.buried() || mine.stands().size() > MAX_STANDS || !mine.tunnels().isEmpty() || owner.isOnFire() || owner.isInLava()
                 || route.get(at).distSqr(owner.blockPosition()) > NEAR_SQR || !(owner.level() instanceof ServerLevel level)
-                || CompanionMineWay.out(mine, CompanionMineSite.wayUp(mine)).size() != CompanionMineSite.wayUp(mine).size()) return -1;
+                || CompanionMineWay.out(mine, level, CompanionMineSite.wayUp(mine)).size() != CompanionMineSite.wayUp(mine).size()) return -1;
         boolean block = CompanionSeal.available(owner) > 0;
         for (int hold = Math.max(Math.max(at, 2), Math.min(last, FROM_STEP)); hold <= last; hold++) {
             BlockPos plug = route.get(hold - 1).above();

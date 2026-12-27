@@ -75,29 +75,21 @@ final class CompanionMineWay {
     }
 
     /**
-     * Where a restart may take its way up from: {@code from} in {@code way}, or past the tunnel's cells (to the first stand) when one from there
-     * on is no longer sound. Kept in the record, the tunnel would read as a walkable way to the surface and a retreat would go into it.
+     * The way to leave by from a danger: {@link #up} and, for a mine started again under the ground, the ways above its pit as far as they can be walked now.
+     * A gap, a step of more than a block up or down (a fall, a pit under the old stairs) or a level step that is not {@link #sound} (the tunnel he began
+     * the mine again from) leaves {@link #up} alone, as in a mine started on the ground: the retreat walks cell by cell and crosses none of these (the
+     * climb cuts its way through, {@link CompanionExpeditionClimb}). Asked anew each time: the record keeps the cells whatever they look like now.
      */
-    static int soundFrom(CompanionMineSite mine, ServerLevel level, List<BlockPos> way, int from) {
-        int stairs = 0;
-        while (stairs < way.size() && !mine.stands().contains(way.get(stairs))) stairs++;
-        for (int i = from; i < stairs; i++) if (!sound(level, mine, way.get(i), false)) return stairs;
-        return from;
-    }
-
-    /**
-     * The way to leave by from a danger: {@link #up} and, for a mine started again under the ground, the ways above its pit, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
-     * (a fall, a pit under the old stairs). The retreat walks cell by cell and crosses no such gap (the climb cuts its way through them,
-     * {@link CompanionExpeditionClimb}); with one he leaves by {@link #up} as in a mine started on the ground.
-     */
-    static List<BlockPos> out(CompanionMineSite mine, ServerLevel level, BlockPos here) { return out(mine, up(mine, level, here)); }
+    static List<BlockPos> out(CompanionMineSite mine, ServerLevel level, BlockPos here) { return out(mine, level, up(mine, level, here)); }
 
     /** As above, on from {@code cells}: a way up to the entrance. */
-    static List<BlockPos> out(CompanionMineSite mine, List<BlockPos> cells) {
+    static List<BlockPos> out(CompanionMineSite mine, ServerLevel level, List<BlockPos> cells) {
         if (!mine.buried()) return cells;
         BlockPos last = mine.entrance();
         for (BlockPos cell : mine.above()) {
             if (cell.distSqr(last) > CompanionExpeditionClimb.GAP || Math.abs(cell.getY() - last.getY()) > 1) return cells;
+            // A level step is a tunnel (or a rebased stretch of one), a step up or down is his stairs, taken as they are.
+            if (cell.getY() == last.getY() && !cell.equals(last) && !sound(level, mine, cell, false)) return cells;
             last = cell;
         }
         cells.addAll(mine.above());

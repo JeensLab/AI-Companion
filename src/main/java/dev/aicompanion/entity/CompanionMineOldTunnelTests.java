@@ -146,6 +146,95 @@ public final class CompanionMineOldTunnelTests {
         });
     }
 
+    /** Started again twice with no stand dug between, a broken cell in the old stairs: the way to the surface stays in the record as it was. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void restartedTwiceHeKeepsTheOldStairs(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        h.getLevel().setBlock(foot.north(2).above(2), Blocks.GRAVEL.defaultBlockState(), 2 | 16);
+        mine.restart(foot, Direction.EAST, false);
+        mine.buried(true);
+        List<BlockPos> before = List.copyOf(mine.above());
+        mine.restart(foot, Direction.WEST, false);
+        h.assertTrue(before.size() == STEPS + 1 && mine.above().equals(before), "The way above was " + before.size() + " cells, now " + mine.above().size());
+        h.succeed();
+    }
+
+    /** Gravel in the tunnel when the mine is started again: the climb still goes by it, takes the gravel out and cuts no rock. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void afterARestartTheClimbTakesTheGravelOutOfTheTunnel(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        BlockPos surface = mine.entrance(), end = foot.east(EARLIER);
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        mine.openTunnel(Direction.WEST);
+        BlockPos gravel = foot.east(HAZARD_TO);
+        for (int lane = 0; lane < 2; lane++) for (int up = 0; up < 2; up++) h.getLevel().setBlock(gravel.south(lane).above(up), Blocks.GRAVEL.defaultBlockState(), 2 | 16);
+        CompanionEntity c = startedAgain(h, mine, end);
+        c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(2, new ItemStack(Items.IRON_SHOVEL));
+        CompanionExpeditionDig dig = c.work.expedition.dig;
+        CompanionExpeditionClimb climb = new CompanionExpeditionClimb(c.work, dig, new CompanionExpeditionSupply(c.work, dig));
+        int rock = rock(h);
+        boolean[] begun = {false};
+        h.onEachTick(() -> {
+            if (!begun[0]) {
+                if (!c.onGround()) return;
+                climb.begin("проверка", c.blockPosition());
+                h.assertTrue(CompanionMineWay.toSurface(c.work.mine, h.getLevel(), c.blockPosition()).contains(gravel), "The climb's way does not go by the tunnel");
+                begun[0] = true;
+            }
+            if (climb.walking() && climb.tick() != CompanionExpeditionClimb.Result.DONE) return;
+            h.assertTrue(c.blockPosition().distSqr(surface) <= 2 && CompanionShaftPlan.open(h.getLevel(), gravel) && rock(h) == rock,
+                    "At " + c.blockPosition().subtract(foot).toShortString() + " from the old foot, gravel " + h.getLevel().getBlockState(gravel) + ", rock cut " + (rock - rock(h)));
+            h.succeed();
+        });
+    }
+
+    /** A hole in the tunnel's floor when the mine is started again, filled since: the retreat goes by the tunnel to the surface. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void aTunnelMendedAfterTheRestartIsWalkedAgain(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        BlockPos surface = mine.entrance(), end = foot.east(EARLIER), hole = foot.east(HAZARD_TO).below();
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        mine.openTunnel(Direction.WEST);
+        h.getLevel().setBlock(hole, Blocks.AIR.defaultBlockState(), 2 | 16);
+        CompanionEntity c = startedAgain(h, mine, end);
+        h.getLevel().setBlock(hole, Blocks.STONE.defaultBlockState(), 2 | 16);
+        c.setHealth(HURT);
+        boolean[] begun = {false};
+        h.onEachTick(() -> {
+            if (!begun[0]) {
+                if (!c.onGround()) return;
+                c.work.expedition.retreat.begin("проверка", false);
+                begun[0] = true;
+            }
+            c.work.expedition.retreat.tick(h.getLevel());
+            if (c.work.expedition.retreat.leaving()) return;
+            h.assertTrue(c.blockPosition().distSqr(surface) <= 2, "Stopped at " + c.blockPosition().subtract(foot).toShortString() + ": " + c.work.expedition.retreat.text());
+            h.succeed();
+        });
+    }
+
+    private static int rock(GameTestHelper h) {
+        int rock = 0;
+        for (int x = 0; x < WIDTH; x++) for (int z = 0; z < DEPTH; z++) for (int y = 0; y < HEIGHT; y++) if (h.getBlockState(new BlockPos(x, y, z)).is(Blocks.STONE)) rock++;
+        return rock;
+    }
+
+    /** The mine started again at {@code end}, new stairs dug east from there, and him on the second of them. */
+    private static CompanionEntity startedAgain(GameTestHelper h, CompanionMineSite mine, BlockPos end) {
+        mine.restart(end, Direction.EAST, false);
+        mine.buried(true);
+        for (int step = 1; step <= NEW_STAIRS; step++) {
+            BlockPos stand = end.east(step).below(step);
+            for (int up = 0; up < 3; up++) h.getLevel().setBlock(stand.above(up), Blocks.AIR.defaultBlockState(), 2 | 16);
+            mine.reached(stand);
+        }
+        return put(h, mine, end.east(2).below(2));
+    }
+
     /** He began the mine again at the end of the tunnel (two cells of it may be shut since) and is wounded on the new stairs. */
     private static void restarted(GameTestHelper h, Hazard hazard, boolean last) {
         CompanionMineSite mine = new CompanionMineSite();
@@ -160,14 +249,7 @@ public final class CompanionMineOldTunnelTests {
             else if (hazard == Hazard.LAVA_IN_FLOOR) h.getLevel().setBlock(cell.below(), Blocks.LAVA.defaultBlockState(), 2 | 16);
             else for (int down = 1; down <= PIT_DEPTH; down++) h.getLevel().setBlock(cell.below(down), Blocks.AIR.defaultBlockState(), 2 | 16);
         }
-        mine.restart(h.getLevel(), end, Direction.EAST, false);
-        mine.buried(true);
-        for (int step = 1; step <= NEW_STAIRS; step++) {
-            BlockPos stand = end.east(step).below(step);
-            for (int up = 0; up < 3; up++) h.getLevel().setBlock(stand.above(up), Blocks.AIR.defaultBlockState(), 2 | 16);
-            mine.reached(stand);
-        }
-        CompanionEntity c = put(h, mine, end.east(2).below(2));
+        CompanionEntity c = startedAgain(h, mine, end);
         c.setHealth(HURT);
         boolean[] begun = {false}, burnt = {false};
         int[] ticks = {0};
