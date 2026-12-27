@@ -1,5 +1,7 @@
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.entity.CompanionInstantLines;
+import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDangerAnswer;
 import dev.aicompanion.client.CompanionDialogue;
@@ -166,6 +168,43 @@ public final class CompanionThrowOutTests {
         h.assertTrue(yes != null, "The yes was not heard");
         var done = run(h, c, CompanionLocalCommands.actions(yes).getFirst());
         h.assertTrue(done.success() && count(c, Items.DIRT) == 0 && count(c, Items.IRON_PICKAXE) == 0, done.message() + " | " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
+    /**
+     * A «да» answers his latest question: one he asks after «Точно выбросить?» (the water, fishing, where to row, his proposal to leave) ends it,
+     * a line that asks nothing does not.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void aNewQuestionEndsTheAskedOne(GameTestHelper h) {
+        var step = new PlannedAction("drop_items", 0, 0, "minecraft:iron_pickaxe");
+        String asked = "Это твой подарок. " + CompanionThrowOut.ASK;
+        CompanionDangerAnswer.reset();
+        for (String line : new String[]{"Дальше на север большая вода. Обойти тут негде. Плывём?", "Эх, сейчас бы порыбачить. Составишь компанию?", "Куда плывём?"}) {
+            CompanionDangerAnswer.noted(step, asked, 1000);
+            CompanionMemoryFlow.companionSaid("engine_summary", line);
+            h.assertTrue(CompanionDangerAnswer.confirm("да", 1040, "Олег") == null, "The yes to «" + line + "» threw the thing out");
+        }
+        CompanionDangerAnswer.noted(step, asked, 2000);
+        CompanionDangerAnswer.spoken(CompanionInstantLines.Event.FLEE_ASK.lines().get(0), 2010);
+        h.assertTrue(CompanionDangerAnswer.confirm("да", 2400, "Олег") == null, "A late yes to leaving threw the thing out");
+        for (String line : new String[]{asked, "Начался дождь."}) {
+            CompanionDangerAnswer.noted(step, asked, 3000);
+            CompanionMemoryFlow.companionSaid("engine_summary", line);
+            h.assertTrue(CompanionDangerAnswer.confirm("да", 3040, "Олег") != null, "The question was lost after «" + line + "»");
+        }
+        CompanionDangerAnswer.reset();
+        h.succeed();
+    }
+
+    /** «Выброси лишнее и продолжай работу» is two orders: not the bare «продолжай», which would drop the first in silence. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void aThrowBesideGoOnIsNotLost(GameTestHelper h) {
+        for (String two : new String[]{"выброси лишнее и продолжай работу", "продолжай работу и выкинь мусор",
+                "можешь выбросить землю, и продолжай что делал", "Олег, выбрось порох и продолжай заказ"})
+            h.assertTrue(CompanionLocalCommands.route(two, "Олег") == null, "«" + two + "» -> " + CompanionLocalCommands.route(two, "Олег"));
+        for (String one : new String[]{"продолжай работу", "ничего не выбрасывай, продолжай работу"})
+            h.assertTrue("companion goal resume".equals(CompanionLocalCommands.route(one, "Олег")), "«" + one + "» -> " + CompanionLocalCommands.route(one, "Олег"));
         h.succeed();
     }
 

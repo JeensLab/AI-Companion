@@ -80,13 +80,24 @@ public final class CompanionDangerAnswer {
     public static synchronized void noted(PlannedAction step, String report, long tick) { refused(step, report, tick, ""); reported(""); }
 
     /**
+     * A line of his that reaches the player (CompanionMemoryFlow.companionSaid): a new question of his ends the order still held, so that
+     * the «да» to it asks nothing old. The question of that order itself (CompanionThrowOut.ASK) does not.
+     */
+    public static synchronized void said(String line) {
+        if (line != null && line.replace(CompanionThrowOut.ASK, "").indexOf('?') >= 0) forgetHeld();
+    }
+
+    private static void forgetHeld() { held = null; heldAt = NONE; }
+
+    /**
      * His latest word (the companion's observation and the time it was said), seen by the client every tick (CompanionAmbientClient), not when the
      * player speaks: a later remark of his must not hide a proposal to leave. True once for each proposal, the moment it is first seen.
      */
     public static synchronized boolean spoken(String observation, long time) {
         if (observation == null || time == fleeSeen) return false;
         fleeSeen = time;
-        for (String line : Event.FLEE_ASK.lines()) if (observation.contains(line)) { fleeAt = time; return true; }
+        // A proposal to leave asks too, though it ends with no question mark.
+        for (String line : Event.FLEE_ASK.lines()) if (observation.contains(line)) { fleeAt = time; forgetHeld(); return true; }
         return false;
     }
 
