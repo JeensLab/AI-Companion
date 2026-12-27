@@ -37,8 +37,7 @@ public final class CompanionHintPhraseTests {
      *  Possessive: a plain * over a group recurses once per character, and the longest prompt line overflowed the stack on CI. */
     private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\n])++')|//[^\n]*|/\\*(?s:.*?)\\*/");
     /** Hints that are no direct command on purpose, each with its reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of(
-            "сними чары", "names no thing, and the grindstone cannot be undone: a ticket of its own");
+    private static final Map<String, String> EXCEPTIONS = Map.of();
     /** What the code puts into a hint: each variable part of one, by its expression, with words it can hold. A new one fails the test. */
     private static final Map<String, List<String>> PARTS = Map.of(
             "count + \" \" + word", List.of("3 алмаза"),
@@ -46,6 +45,9 @@ public final class CompanionHintPhraseTests {
             "site.to", List.of("к адской крепости", "к порталу"),
             "piece", List.of("шлем", "нагрудник", "поножи", "ботинки"),
             "clean", List.of("дача"),
+            // CompanionGrinding: every item it can hold is walked in CompanionGrindingTests.
+            "phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов"),
+            "phrase(named)", List.of("сними чары с деревянной кирки"),
             "CompanionMarkerNames.clean(said)", List.of("дача"));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(

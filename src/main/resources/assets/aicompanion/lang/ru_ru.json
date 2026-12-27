@@ -22,6 +22,7 @@
   "config.aicompanion.build_foundation": "Фундаменты",
   "config.aicompanion.build_show_board": "Доска стройки",
   "config.aicompanion.build_ghost_transparency": "Прозрачность недостроенных блоков, %",
+  "config.aicompanion.build_make_glass": "Самому делать стекло для окон",
   "config.aicompanion.build_site_chest": "Сундук на стройке",
   "config.aicompanion.build_chest_radius": "Радиус поиска сундуков",
   "config.aicompanion.build_player_blocks": "Учитывать мои блоки на стройке",
