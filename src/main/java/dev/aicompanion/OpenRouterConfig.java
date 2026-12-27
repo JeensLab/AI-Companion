@@ -277,6 +277,11 @@ public final class OpenRouterConfig {
             .comment("Store into and take from barrels, shulker boxes, furnaces, hoppers and dispensers when asked by name, and sort barrels with the chests. Off: chests only.")
             .translation("config.aicompanion.other_containers")
             .define("otherContainers", true);
+    /** Whether «отнеси ресурсы домой» is taken here: into the chests of the home and back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CARRY_HOME = BUILDER
+            .comment("«Carry the loot home»: store it into the chests of the home, keeping his own gear and a stock, and come back. Off: the phrase goes to the model.")
+            .translation("config.aicompanion.carry_home")
+            .define("carryHome", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
             .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
