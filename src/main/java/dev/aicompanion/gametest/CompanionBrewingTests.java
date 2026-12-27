@@ -4,6 +4,9 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -427,6 +430,87 @@ public final class CompanionBrewingTests {
             h.assertTrue(potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
             h.assertTrue(closest[0] > 8, "Went to the far water: " + closest[0]);
         });
+    }
+
+    /**
+     * «Свари мне 3 зелья силы»: the three brewed are handed over. His own potions stay in the bag, his stronger one of the same effect too,
+     * though it lies first: the plain ones he brewed go out before it.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void brewForMeIsHandedOver(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        h.setBlock(STAND, Blocks.BREWING_STAND);
+        c.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.STRONG_STRENGTH));
+        for (int slot = 1; slot < 4; slot++) c.setItem(slot, PotionContents.createItemStack(Items.POTION, Potions.WATER));
+        c.setItem(4, new ItemStack(Items.NETHER_WART)); c.setItem(5, new ItemStack(Items.BLAZE_POWDER, 2));
+        c.setItem(6, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
+        for (String phrase : new String[]{"свари зелья силы", "свари нам 3 зелья силы", "свари себе зелье силы"})
+            h.assertTrue(!CompanionLocalCommands.route(phrase, "Олег").endsWith(" give"), phrase);
+        String command = CompanionLocalCommands.route("свари мне 3 зелья силы", "Олег");
+        h.assertTrue("companion work brew_potions 3 strength give".equals(command), "Route: " + command);
+        ServerPlayer player = owner(h, c);
+        String trace = "gametest-brew-for-me";
+        var run = CompanionPlanRunner.run(CompanionLocalCommands.actions(command),
+                new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), trace, () -> false));
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(given(h, player, Potions.STRENGTH) == 3 && given(h, player, Potions.STRONG_STRENGTH) == 0
+                    && given(h, player, Potions.HEALING) == 0, "Handed: " + run.join().report() + c.getStoredItemsSummary());
+            h.assertTrue(potions(c, Potions.STRONG_STRENGTH) == 1 && potions(c, Potions.HEALING) == 1 && potions(c, Potions.STRENGTH) == 0,
+                    "His own gone: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** With a long goal open «продолжай» is the goal's: the full bag asks for the order again, and that order takes the potions out of the stand. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void fullBagBesideAGoalAsksForTheOrderAgain(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1).success(), "No goal");
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] filled = {false}, asked = {false};
+        var told = new dev.aicompanion.entity.CompanionActionResult[1];
+        h.onEachTick(() -> {
+            // As while a request of the player runs: the goal stays open and takes no step of its own.
+            CompanionAgenda.lease(h.getLevel().getServer(), c.getOwnerId());
+            if (told[0] == null) told[0] = c.workResult(id);
+            var stand = standBlock(h);
+            hurry(h, stand);
+            if (filled[0] || stand.getItem(3).isEmpty()) return;
+            filled[0] = true;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.DIAMOND_SWORD));
+        });
+        h.succeedWhen(() -> {
+            if (!asked[0]) {
+                h.assertTrue(told[0] != null, "Not ended yet");
+                String message = told[0].message();
+                h.assertTrue(message.contains("Сумка полна") && message.contains("«свари 3 зелья лечения»") && !message.contains("«продолжай»"), message);
+                var goOn = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                h.assertTrue(!c.isWorking(), "«Продолжай» reached the brew after all: " + goOn.message());
+                for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.DIAMOND_SWORD)) c.setItem(slot, ItemStack.EMPTY);
+                String again = CompanionLocalCommands.route("свари 3 зелья лечения", "Олег");
+                h.assertTrue("companion work brew_potions 3 healing".equals(again), again);
+                order(h, c, "healing", 3);
+                asked[0] = true;
+                h.assertTrue(false, "Taking the potions out");
+            }
+            done(h, c);
+            h.assertTrue(potions(c, Potions.HEALING) == 3 && standBlock(h).isEmpty(), c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** The potions of this kind he has tossed to the player: lying as his gift or picked up already. */
+    private static int given(GameTestHelper h, ServerPlayer player, Holder<Potion> potion) {
+        java.util.List<ItemStack> stacks = new java.util.ArrayList<>();
+        for (ItemEntity drop : h.getLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(16),
+                drop -> drop.getPersistentData().getBoolean("aicompanion:gift"))) stacks.add(drop.getItem());
+        stacks.addAll(player.getInventory().items);
+        int count = 0;
+        for (ItemStack stack : stacks)
+            if (stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion)) count += stack.getCount();
+        return count;
     }
 
     /** A brew ordered and stopped at once, its saved record then changed as the scene needs. */

@@ -94,7 +94,7 @@ public final class CompanionBrewing {
         boolean hadOwn = ownStand;
         Item hadPut = put;
         if (goesOn && mine != 0 && (otherWorld || far)) return refuse(otherWorld ? "Стойка с моими склянками осталась в другом мире — там и продолжу."
-                : "Стойка с моими склянками далеко, на " + stand.toShortString() + ". Подойди к ней и скажи «продолжай».");
+                : "Стойка с моими склянками далеко, на " + stand.toShortString() + ". Подойди к ней и скажи «" + goOnWords(kind, most) + "».");
         if (mine != 0 && (otherWorld || far)) note += otherWorld ? "Прежние склянки остались в стойке в другом мире. "
                 : "Прежние склянки остались в стойке на " + stand.toShortString() + ". ";
         // Bottles of an order broken off are still in its stand: a new order takes that stand over and collects them.
@@ -282,7 +282,7 @@ public final class CompanionBrewing {
         BrewingStandBlockEntity brewer = standAt(level);
         for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0 && stale(brewer.getItem(slot))) {
             ItemStack out = brewer.getItem(slot);
-            if (!c.freeCell.forDrops(List.of(out))) { keep("Сумка полна: зелья оставил в стойке. Освободи место и скажи «продолжай»."); return; }
+            if (!c.freeCell.forDrops(List.of(out))) { keepFull(); return; }
             takeOut(level, brewer, slot);
             return;
         }
@@ -447,7 +447,7 @@ public final class CompanionBrewing {
         for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0) {
             ItemStack out = brewer.getItem(slot);
             // Left in the stand, the order kept: «продолжай» comes back for them.
-            if (!c.freeCell.forDrops(List.of(out))) { keep("Сумка полна: зелья оставил в стойке. Освободи место и скажи «продолжай»."); return; }
+            if (!c.freeCell.forDrops(List.of(out))) { keepFull(); return; }
             if (potion.matches(out)) done++;
             takeOut(level, brewer, slot);
             return;
@@ -478,6 +478,18 @@ public final class CompanionBrewing {
     }
 
     private void keep(String message) { w.finish(false, message); }
+
+    private void keepFull() { keep("Сумка полна: зелья оставил в стойке. Освободи место и скажи «" + goOnWords(potion, wanted) + "»."); }
+
+    /** What brings him back to the order: «продолжай», unless a long goal is open and takes that word first; then the order said again. */
+    private String goOnWords(CompanionPotion kind, int count) {
+        var server = w.owner.getServer();
+        var owner = w.owner.getOwnerId();
+        var goals = server == null ? null : CompanionAgendaData.get(server);
+        boolean goal = w.owner.goals().outstanding() || goals != null && (goals.deferred(owner) != null
+                || goals.active(owner) != null && goals.active(owner).state.outstanding());
+        return goal ? "свари " + kind.counted(count) : "продолжай";
+    }
 
     private void packUp(ServerLevel level) {
         CompanionEntity c = w.owner;

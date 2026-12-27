@@ -170,6 +170,10 @@ public final class CompanionWorkCommands {
                 case "minecraft:cobblestone" -> "minecraft:stone";
                 default -> null;
             };
+            case "brew_potions" -> {
+                var potion = dev.aicompanion.entity.CompanionPotion.byId(item);
+                yield potion == null ? null : potion.gift();
+            }
             default -> null;
         };
         return brought == null ? null : new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, brought);
