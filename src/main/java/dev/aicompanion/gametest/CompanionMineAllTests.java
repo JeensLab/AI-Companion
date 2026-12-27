@@ -127,7 +127,7 @@ public final class CompanionMineAllTests {
         wall(h);
         List<BlockPos> ores = face(h, 2, 2, 13, 19);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
-        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         h.succeedWhen(() -> {
@@ -151,7 +151,7 @@ public final class CompanionMineAllTests {
                 lapis = face(h, Blocks.LAPIS_ORE, 2, 2, 19, 20);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
         companion.setItem(1, new ItemStack(Items.LAPIS_LAZULI, 10));
-        for (int slot = 2; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 2; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         PlannedAction[] steps = {all("iron"), all("copper"), all("lapis")};
         var plan = plan(h, companion, steps);
@@ -172,7 +172,7 @@ public final class CompanionMineAllTests {
         CompanionEntity companion = flat(h);
         wall(h);
         face(h, 2, 2, 14, 16);
-        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 0; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         PlannedAction[] steps = {all("iron"), all("coal")};
         var plan = plan(h, companion, steps);
@@ -265,7 +265,7 @@ public final class CompanionMineAllTests {
         h.setBlock(low, Blocks.IRON_ORE);
         List<BlockPos> open = face(h, 2, 2, 12, 13);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 10));
-        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         h.succeedWhen(() -> {
@@ -465,7 +465,7 @@ public final class CompanionMineAllTests {
         wall(h);
         face(h, 2, 2, 13, 19);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 62));
-        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.DIRT, 64));
+        for (int slot = 1; slot < companion.getContainerSize(); slot++) companion.setItem(slot, new ItemStack(Items.FEATHER, 64));
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "iron", PlannedAction.ALL_CARRIED).success(), "Order for all the ore not accepted");
         return companion;
