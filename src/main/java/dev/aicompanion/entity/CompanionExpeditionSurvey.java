@@ -19,7 +19,7 @@ final class CompanionExpeditionSurvey {
     private final CompanionEntity owner;
     /** The last ring farther off that was looked at; 0: none yet. */
     private int ring;
-    /** He climbed out where no stair begins: the look is for a new place, the old mine is no way on (its stairs led him here). */
+    /** He climbed out where no stair begins: the look is for a new place, the old mine is no way on (its stairs led him here), and with no place found it is forgotten: led to good ground, he does not go back to it. */
     private boolean away;
 
     CompanionExpeditionSurvey(CompanionEntity owner) { this.owner = owner; }

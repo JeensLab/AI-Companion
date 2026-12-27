@@ -153,8 +153,29 @@ public final class CompanionMineDesertTests {
      */
     @GameTest(template = "marathon_cave", timeoutTicks = 2400, skyAccess = true)
     public static void looksFartherAfterClimbingOutOntoSand(GameTestHelper h) {
+        CompanionEntity c = sentUpOntoSand(h, SAND);
+        h.succeedWhen(() -> {
+            BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
+            h.assertTrue(Math.max(Math.abs(entrance.getX() - CENTER), Math.abs(entrance.getZ() - CENTER)) > SAND,
+                    "No mine off the sand: " + c.getLastTaskResult() + " | at " + CompanionDiamondGoalTests.rel(h, c.blockPosition()).toShortString());
+            h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + c.getLastTaskResult());
+        });
+    }
+
+    /** The same with sand all round: he asks to be led to good ground, and the stairs that led him here are not what he goes on with there. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 1200, skyAccess = true)
+    public static void withNoGroundAfterTheClimbTheOldStairsAreForgotten(GameTestHelper h) {
+        CompanionEntity c = sentUpOntoSand(h, CompanionDiamondGoalTests.SIZE);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getLastTaskResult().contains("Отведи меня туда"), "He does not ask to be led | " + c.getLastTaskResult());
+            h.assertTrue(!c.mineSite().exists(), "The stairs that led him onto the sand are still his mine");
+        });
+    }
+
+    /** Five steps down his own stairs with the same stop three times over, and sandstone this far round their top: his order for diamonds begins with the climb. */
+    private static CompanionEntity sentUpOntoSand(GameTestHelper h, int reach) {
         Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
-        sand(h, SAND);
+        sand(h, reach);
         CompanionEntity c = r.c();
         CompanionMineSite site = c.mineSite();
         site.start(h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), absolute(h, Direction.NORTH));
@@ -168,12 +189,7 @@ public final class CompanionMineDesertTests {
         c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
         for (int i = 0; i < 3; i++) site.stopped(at, 1);
         h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "The order was not accepted: " + c.getLastTaskResult());
-        h.succeedWhen(() -> {
-            BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
-            h.assertTrue(Math.max(Math.abs(entrance.getX() - CENTER), Math.abs(entrance.getZ() - CENTER)) > SAND,
-                    "No mine off the sand: " + c.getLastTaskResult() + " | at " + CompanionDiamondGoalTests.rel(h, c.blockPosition()).toShortString());
-            h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + c.getLastTaskResult());
-        });
+        return c;
     }
 
     /** Sandstone, which holds over an open cell, for the top of the ground this far from the middle of the arena. */

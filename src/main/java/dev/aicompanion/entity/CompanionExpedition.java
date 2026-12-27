@@ -349,7 +349,7 @@ final class CompanionExpedition {
         // No spot for a new entrance here or farther off (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
         if (entrance == null) entrance = survey.far(level, here);
         if (entrance == null && mine.exists() && !survey.away()) { if (survey.over()) stage = Stage.CHECK_NEAR; return; }
-        if (entrance == null || CompanionShaftPlan.noDepth(level, entrance.feet())) { if (entrance != null || survey.over()) end(Ending.BLOCKED, entrance == null ? CompanionExpeditionSurvey.NO_GROUND : CompanionShaftPlan.NO_DEPTH); return; }
+        if (entrance == null || CompanionShaftPlan.noDepth(level, entrance.feet())) { if (entrance != null || survey.over()) { boolean trap = entrance == null && survey.away(); end(Ending.BLOCKED, entrance == null ? CompanionExpeditionSurvey.NO_GROUND : CompanionShaftPlan.NO_DEPTH); if (trap) mine.clear(); } return; }
         mine.start(entrance.feet(), entrance.direction());
         route = List.of(entrance.feet());
         routeIndex = -1;
