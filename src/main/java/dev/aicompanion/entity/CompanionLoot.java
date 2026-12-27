@@ -275,6 +275,7 @@ final class CompanionLoot {
         if (owner.level() instanceof ServerLevel level) {
             level.playSound(null, owner.blockPosition(), SoundEvents.ITEM_PICKUP, SoundSource.NEUTRAL, .2F, 1.1F);
             noteBelonging(level, item, moved, offered.getCount());
+            owner.equipment.putBackOn(item);
         }
         if (offered.isEmpty()) item.discard(); else item.setItem(offered);
     }
