@@ -38,7 +38,7 @@ final class CompanionLava {
 
     /** What he plugs lava with, cheapest first. Never sand or gravel (they fall through lava), never tools or valuables. */
     private static final List<Item> PLUGS = List.of(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.DIRT, Items.NETHERRACK,
-            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF);
+            Items.STONE, Items.ANDESITE, Items.DIORITE, Items.GRANITE, Items.TUFF, Items.BLACKSTONE, Items.BASALT);
 
     /**
      * Why an ore may not be opened now: its drop would fall into lava, lava would run in and there is nothing to plug it with, a lava fall
@@ -168,7 +168,10 @@ final class CompanionLava {
      * fewer blocks than it takes, he asks for them (stream 29.11, #263). The lava is looked for on the straight line to the player, at
      * the level of his floor (on soul sand too), within a few blocks of him; wider lava is no way all the same.
      */
-    static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
+    static String noWayLine(CompanionEntity owner, net.minecraft.world.entity.Entity player) { return plugsShort(owner, player) > 0 ? NO_WAY_LAVA : NO_WAY; }
+
+    /** Plug blocks he is short of for that bridge; 0 when it is not such lava, or his blocks do. */
+    private static int plugsShort(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
         var from = owner.position();
         double dx = player.getX() - from.x, dz = player.getZ() - from.z, length = Math.sqrt(dx * dx + dz * dz);
         int y = net.minecraft.util.Mth.floor(owner.getY() - .5);
@@ -179,7 +182,34 @@ final class CompanionLava {
             BlockPos cell = BlockPos.containing(from.x + dx * t / length, y, from.z + dz * t / length);
             if (level.isLoaded(cell) && at(level, cell)) lava.add(Math.abs(dx) >= Math.abs(dz) ? cell.getX() : cell.getZ());
         }
-        return owner.lavaBridgeOn && !lava.isEmpty() && lava.size() <= 2 && plugsCarried(owner) < lava.size() ? NO_WAY_LAVA : NO_WAY;
+        return owner.lavaBridgeOn && lava.size() <= 2 ? Math.max(0, lava.size() - plugsCarried(owner)) : 0;
+    }
+
+    /**
+     * Free of orders, he digs the blocks for that bridge himself and does not ask (ticket 68): dirt, or stone with a pickaxe where no dirt
+     * is near; not in the Nether. The follow takes the bridge up when the dig ends. False: nothing to dig, or nothing with.
+     */
+    static boolean digsPlugs(CompanionEntity owner, net.minecraft.world.entity.Entity player) {
+        int missing = plugsShort(owner, player);
+        if (missing == 0 || owner.hasActiveWorkOrder() || owner.parked.hasRest() || !(owner.level() instanceof ServerLevel level)) return false;
+        // Not in the Nether: all its ground is netherrack, and looking it over (CompanionPicking.near) held one tick for up to 2 s. There he asks.
+        if (level.dimension() == Level.NETHER) return false;
+        boolean pickaxe = owner.work.items.carriedItems().stream().anyMatch(stack -> stack.is(net.minecraft.tags.ItemTags.PICKAXES));
+        // Only the few cells by him are looked at here: CompanionPicking.near held this tick for 0.2 s on plain ground; the gather searches for itself.
+        boolean near = dirtBeside(level, owner.blockPosition());
+        if (!near && !pickaxe) return false;
+        owner.autonomySay("Между нами лава — накопаю " + (near ? "земли" : "камня") + " на мостик.", false);
+        return (near ? owner.startWork("gather_block", "minecraft:dirt", missing) : owner.startWork("gather_stone", "", missing)).success();
+    }
+
+    /** Some of it lies open by him, about at his level: ground far below or across the land is no «накопаю» while the player waits. */
+    private static boolean dirtBeside(ServerLevel level, BlockPos feet) {
+        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-12, -3, -12), feet.offset(12, 2, 12))) {
+            if (!level.isLoaded(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if ((state.is(Blocks.DIRT) || state.is(Blocks.GRASS_BLOCK)) && level.getBlockState(pos.above()).isAir()) return true;
+        }
+        return false;
     }
 
     /** Plug blocks in his bag. */
@@ -222,19 +252,23 @@ final class CompanionLava {
      * holds it (a waterlogged chest).
      */
     static void plug(CompanionEntity owner, ServerLevel level, Collection<BlockPos> lava) {
-        for (BlockPos cell : lava) {
-            int best = -1;
-            for (int slot = 0; slot < owner.getContainerSize(); slot++)
-                if (plugRank(owner, slot) >= 0 && (best < 0 || plugRank(owner, slot) < plugRank(owner, best))) best = slot;
-            if (best < 0 || !level.getBlockState(cell).is(Blocks.WATER) && !level.getBlockState(cell).is(Blocks.LAVA)) continue;
-            BlockState state = ((BlockItem) owner.getItem(best).getItem()).getBlock().defaultBlockState();
-            if (!level.setBlockAndUpdate(cell, state)) continue;
-            ItemStack used = owner.removeItem(best, 1);
-            owner.animateAction(1, cell, used);
-            var sound = state.getSoundType(level, cell, owner);
-            level.playSound(null, cell, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
-            level.gameEvent(GameEvent.BLOCK_PLACE, cell, GameEvent.Context.of(owner, state));
-        }
+        for (BlockPos cell : lava) if (level.getBlockState(cell).is(Blocks.WATER) || level.getBlockState(cell).is(Blocks.LAVA)) lay(owner, level, cell);
+    }
+
+    /** The same block from his bag laid into one cell, of a bridge too (CompanionBridge: over a drop the cell is air); false if he has none or it was not set. */
+    static boolean lay(CompanionEntity owner, ServerLevel level, BlockPos cell) {
+        int best = -1;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++)
+            if (plugRank(owner, slot) >= 0 && (best < 0 || plugRank(owner, slot) < plugRank(owner, best))) best = slot;
+        if (best < 0) return false;
+        BlockState state = ((BlockItem) owner.getItem(best).getItem()).getBlock().defaultBlockState();
+        if (!level.setBlockAndUpdate(cell, state)) return false;
+        ItemStack used = owner.removeItem(best, 1);
+        owner.animateAction(1, cell, used);
+        var sound = state.getSoundType(level, cell, owner);
+        level.playSound(null, cell, sound.getPlaceSound(), SoundSource.BLOCKS, (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
+        level.gameEvent(GameEvent.BLOCK_PLACE, cell, GameEvent.Context.of(owner, state));
+        return true;
     }
 
     /**
@@ -277,20 +311,24 @@ final class CompanionLava {
         return new Vec3(0, step.y, deadly(c, box.move(0, 0, step.z), rises) ? 0 : step.z);
     }
 
-    /** The place he steers to (no farther than the next cell of a walk) lies over such a drop itself: he means to go there, no run takes him. */
+    /**
+     * The place he steers to lies over such a drop itself: he means to go there, no run takes him. Not on a way he walks: no way leads over
+     * such a place, and one that does is older than the world (a floor dug since), or has a cell of a bridge yet to lay.
+     */
     private static boolean steersOver(net.minecraft.world.entity.Mob c, AABB box, boolean rises) {
+        if (!c.getNavigation().isDone()) return false;
         double x = c.getMoveControl().getWantedX() - c.getX(), z = c.getMoveControl().getWantedZ() - c.getZ();
         return x * x + z * z <= 4 && deadly(c, box.move(x, 0, z), rises);
     }
 
     /**
      * He would touch lava here, or come down to his death: no water and nothing to hold on to within a drop he may take, and the highest
-     * floor under any part of him, where a fall ends, lies under lava or so far down that it kills. {@code rises}: he is jumping, a block
+     * floor under any part of him, where a fall ends, lies under lava or so far down that it takes half his health (falls of 17 and 22 left him 7 hp and 1). {@code rises}: he is jumping, a block
      * a step high is a floor to him.
      */
     private static boolean deadly(net.minecraft.world.entity.LivingEntity c, AABB box, boolean rises) {
         Level level = c.level();
-        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none;
+        int feet = net.minecraft.util.Mth.floor(box.minY - 1e-4), none = feet - LOOK_DOWN, floor = none, lava = none, landing = none;
         boolean open = false;
         int west = net.minecraft.util.Mth.floor(box.minX), east = net.minecraft.util.Mth.floor(box.maxX);
         int north = net.minecraft.util.Mth.floor(box.minZ), south = net.minecraft.util.Mth.floor(box.maxZ);
@@ -303,6 +341,8 @@ final class CompanionLava {
                     if (rises && level.getBlockState(pos.setY(feet + 2)).getCollisionShape(level, pos).isEmpty()) return false;
                     continue; // a wall he is pressed against is no floor
                 }
+                // Come down from a hop beside it, its top still over his feet: the same wall (a floor to him once, and he slid off his bridge along it, to his death).
+                if (!rises && level.getBlockState(pos.setY(feet)).getCollisionShape(level, pos).max(net.minecraft.core.Direction.Axis.Y) + feet > box.minY + (c.onGround() ? c.maxUpStep() : 1e-3)) continue;
                 open = true;
                 for (int y = feet; y > feet - LOOK_DOWN; y--) {
                     BlockState state = level.getBlockState(pos.setY(y));
@@ -311,12 +351,15 @@ final class CompanionLava {
                     boolean near = feet - y <= CompanionMoves.LAND_DROP;
                     if (!state.getFluidState().isEmpty() || near && state.is(net.minecraft.tags.BlockTags.CLIMBABLE)) return false;
                     if (state.getCollisionShape(level, pos).isEmpty()) continue;
-                    if (near) return false;
+                    if (near) { landing = Math.max(landing, y); continue columns; }
                     floor = Math.max(floor, y);
                     continue columns;
                 }
             }
-        return open && (lava > floor || floor == none || feet - floor - CompanionMoves.LAND_DROP >= c.getHealth());
+        // Onto a floor he may step down to; but lava over it, at the side he comes down by, is at his feet there (twice in one walk by a sea, the second his death).
+        if (landing != none) return lava > landing;
+        // Crouching, on a bridge he lays, he steps off no edge deeper than a step down, whatever the fall costs.
+        return open && (c.isCrouching() || lava > floor || floor == none || feet - floor - CompanionMoves.LAND_DROP >= c.getHealth() / 2);
     }
 
     /** A steady flow or fall still makes the things beside it unsafe. Only a settled lake is a safe shore. */

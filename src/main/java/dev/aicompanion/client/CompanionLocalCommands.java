@@ -201,6 +201,8 @@ public final class CompanionLocalCommands {
         // Before the work phrases: «поставь костёр и сыграй» is the evening by the fire, not a block to place.
         String campfire = campfireCommand(normalized, companionName);
         if (campfire != null) return campfire;
+        String haul = CompanionHaulCommands.route(text, companionName, CompanionHaulCommands.on());
+        if (haul != null) return haul;
         // «Подбери» takes what lies on the ground here; «принеси» is the work orders below, where the thing may be far.
         // «Ещё» right after a pickup takes the rest of that same thing, not whatever the model guesses.
         PlannedAction more = CompanionPickUpCommands.more(text, companionName);
@@ -432,6 +434,7 @@ public final class CompanionLocalCommands {
             return java.util.List.of(new PlannedAction("break_block", 0, 1, action.item(), "give", action.location()));
         // «Сплавь всё железо и золото», «добудь всю руду» name several things in one command: a step each.
         if (("smelt_items".equals(action.type()) || "mine_ore".equals(action.type())) && action.item().contains(",")) return eachItem(action);
+        if (CompanionHaulCommands.plan(action) != null) return CompanionHaulCommands.plan(action);
         java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
         // A leaf order of several stacks («добудь 500 листвы») is taken as growing targets of a stack each, as the model's plan
         // is split: the bag is checked against the whole count, and no order is refused for being longer than a stack (19.11).
