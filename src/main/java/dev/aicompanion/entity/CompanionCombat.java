@@ -169,7 +169,9 @@ final class CompanionCombat {
             asked = null;
             if (path.canReach()) {
                 // Walked to at once: the melee goal's own next search may be a second off, and a step back from the foe has stopped the last one.
-                nav.moveTo(path, 1.15D);
+                // Not to one he would not fight now (a bow on his retreat, a foe in the cave he is shutting off, a crowd he holds off from):
+                // nobody would own the walk, and it takes his legs from the retreat or from the plug.
+                if (!c.work.expedition.shuns(foe) && !leavesAlone(foe)) nav.moveTo(path, 1.15D);
                 seenAt = c.tickCount;
                 return false;
             }
