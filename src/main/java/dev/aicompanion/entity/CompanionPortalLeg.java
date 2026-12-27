@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicLong;
  * under the same work id. Led («веди»), he waits for the player before the portal and behind it. The order stays noted until he arrives,
  * so «продолжай» takes it up after a stop, a world left or a portal gone out.
  */
-final class CompanionPortalLeg {
+public final class CompanionPortalLeg {
     /** Farther than this from the portal the walk is a long one (CompanionTravel); nearer, CompanionPortals steps him in. */
     private static final int STEP_FROM = 48;
     /** In the Overworld a portal gone out is made up for only by one this near, as build_portal leads to (CompanionPortalBuild). */
@@ -28,6 +28,8 @@ final class CompanionPortalLeg {
     /** Led: by the portal he waits till the player is this close; on the way he stands when the player is left this far behind, and
      * goes on only with him nearer again, so the edge does not stop and start him. */
     private static final int BESIDE = 8, BEHIND = 16, GO_ON = 9, AT_PORTAL = 5;
+    /** Farther than this the player's client may not have him, so his spoken line does not reach the chat. */
+    private static final int HEARD = 64;
     /** «Веди домой» in the Nether with the player this near: they go together. */
     private static final int TOGETHER = 32;
     /** How long the led player is waited for, and how often a walk into the portal is begun anew before he gives up. */
@@ -64,6 +66,9 @@ final class CompanionPortalLeg {
     private boolean lostInTransit;
 
     CompanionPortalLeg(CompanionEntity c) { this.c = c; }
+
+    /** The walk under way takes a portal: the plan queue gives it more time than a walk in one dimension. */
+    public static boolean on(CompanionEntity c) { return c != null && c.portals.leg.walking(); }
 
     /** A place in another dimension: the walk through a portal, or the old refusal with what can be done about it. */
     static CompanionEntity.PlaceTarget across(CompanionEntity c, ResourceKey<Level> world, BlockPos pos, String name, boolean home, String refusal) {
@@ -154,7 +159,11 @@ final class CompanionPortalLeg {
             // Another one in his place is one he would walk to anyway: not across the world in silence.
             int near = level.dimension() == Level.NETHER ? STEP_FROM : OTHER_WITHIN;
             if (gate == null || c.blockPosition().distSqr(gate) > near * near) { c.work.finish(false, "Портал по дороге погас или сломан, другого поблизости я не знаю. Зажги его и скажи «продолжай»."); return true; }
-            c.autonomySay("Тот портал погас — пойду через другой, у " + gate.toShortString() + ".", true);
+            String other = "Тот портал погас — пойду через другой, у " + gate.toShortString() + ".";
+            c.autonomySay(other, true);
+            // A player who is far off or across does not see him speak.
+            ServerPlayer away = owner(level);
+            if (away != null && (away.level() != level || !c.closerThan(away, HEARD))) away.sendSystemMessage(Component.literal(c.getName().getString() + ": " + other));
         }
         gate = foot(level, gate);
         ServerPlayer owner = owner(level);

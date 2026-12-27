@@ -303,9 +303,13 @@ public final class CompanionPortalLegTests {
         Scene s = scene(h, 15, 8);
         stand(h, s.owner, new BlockPos(29, GROUND + 1, 29));
         // The queue's own net over the walk leaves room for the two waits.
-        int limit = CompanionServerPlanPort.limitSeconds(new PlannedAction("go_to_place", 0, 1, "дача"));
+        int limit = CompanionServerPlanPort.PORTAL_WALK_SECONDS, plain = CompanionServerPlanPort.limitSeconds(new PlannedAction("go_to_place", 0, 1, "дача"));
         h.assertTrue(limit >= CompanionServerPlanPort.WORK_LIMIT_SECONDS + 2 * 180, "The plan cuts a led walk after " + limit + " s");
-        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "lead").success(), "Not sent"));
+        h.assertTrue(plain == CompanionServerPlanPort.WORK_LIMIT_SECONDS, "A walk in one dimension holds the queue for " + plain + " s");
+        h.runAfterDelay(2, () -> {
+            h.assertTrue(!dev.aicompanion.entity.CompanionPortalLeg.on(s.here()), "On a portal walk before the order");
+            h.assertTrue(s.go("дача", "lead").success() && dev.aicompanion.entity.CompanionPortalLeg.on(s.here()), "Not sent through the portal");
+        });
         h.runAfterDelay(2000, () -> {
             CompanionEntity here = s.here();
             h.assertTrue(here != null && here.busyForOrders() && here.getLastTaskResult().contains("Жду тебя у портала"), "Before the portal: " + s.said());
