@@ -119,7 +119,7 @@ public final class CompanionUnseenFoeTests {
         });
     }
 
-    /** The same zombie, given up behind a wall, comes out and strikes him: it is fought as ever. */
+    /** The same zombie, given up behind a wall, shows itself out of his reach and strikes him: it is gone for and fought as ever. */
     @GameTest(batch = "unseen_foe", template = "marathon_cave", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void theSameZombieThatComesOutAgainIsFought(GameTestHelper h) {
         CompanionEntity c = surface(h);
@@ -134,8 +134,10 @@ public final class CompanionUnseenFoeTests {
             if (gone[0] < 0 && tick[0] > 5 && c.getTarget() == null) {
                 gone[0] = tick[0];
                 open(h, cell, 2);
+                // Out of his reach: what stands in it is struck whatever was given up.
+                zombie.teleportTo(here.getX() - 5.5, here.getY(), here.getZ() + .5);
             }
-            if (gone[0] > 0 && zombie.isAlive() && (tick[0] - gone[0]) % 30 == 1) c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
+            if (gone[0] > 0 && tick[0] == gone[0] + 1) c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
             h.assertTrue(tick[0] < WINDOW, "The zombie that came out was not struck down: given up at " + gone[0] + ", target " + c.getTarget() + ", its health " + zombie.getHealth() + " | " + report(c));
             if (gone[0] > 0 && !zombie.isAlive()) h.succeed();
         });
