@@ -1,7 +1,6 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -99,6 +98,8 @@ final class CompanionHouse {
     private final CompanionSiteWalk walk;
     /** The wood and the rounds of getting what a template building lacks. */
     final CompanionHouseMaterials materials;
+    /** The windows of the plank house, glazed once all the rest stands. */
+    final CompanionHouseWindows windows;
     /** Which block of the building comes next, and what the bag allows. */
     final CompanionBuildOrder order;
     /** The blocks the bag has material for cannot be reached: the next round gets the rest first. Set down a block, and it is over. */
@@ -114,7 +115,7 @@ final class CompanionHouse {
     private String lost = "";
 
     CompanionHouse(CompanionEntity owner) { this(owner, false); }
-    CompanionHouse(CompanionEntity owner, boolean template) { this.owner = owner; this.template = template; scaffold = new CompanionScaffold(owner); clearing = new CompanionSiteClearing(owner, this); site = new CompanionHouseSite(this, owner, template, clearing); walk = new CompanionSiteWalk(owner); room = new CompanionHouseRoom(owner, site); materials = new CompanionHouseMaterials(owner); order = new CompanionBuildOrder(this, owner); }
+    CompanionHouse(CompanionEntity owner, boolean template) { this.owner = owner; this.template = template; scaffold = new CompanionScaffold(owner); clearing = new CompanionSiteClearing(owner, this); site = new CompanionHouseSite(this, owner, template, clearing); walk = new CompanionSiteWalk(owner); room = new CompanionHouseRoom(owner, site); materials = new CompanionHouseMaterials(owner); order = new CompanionBuildOrder(this, owner); windows = new CompanionHouseWindows(this, owner); }
 
     /**
      * A building of the catalogue: the one already under way goes on, any other (or a finished one) starts at a new site. What is left of the old
@@ -205,8 +206,8 @@ final class CompanionHouse {
         int size = steps.isEmpty() ? total : steps.size();
         return base != null && (size == 0 || placed.cardinality() < size);
     }
-    /** A saved building or house with blocks still to place or scaffolding still to take down. */
-    boolean unfinished() { return blocksLeft() || base != null && scaffold.hasBlocks(); }
+    /** A saved building or house with blocks still to place, scaffolding still to take down or windows an interrupted order left to do. */
+    boolean unfinished() { return blocksLeft() || base != null && (scaffold.hasBlocks() || windows.pending); }
 
     void begin() {
         prepared = false;
@@ -245,7 +246,7 @@ final class CompanionHouse {
         if (template) owner.work.buildPlans.pauseWork(this);
         cooldown = 0;
         onScaffold = false; scaffold.reset();
-        clearing.reset(); cleared = false; room.reset(); walk.reset(); site.reset();
+        clearing.reset(); cleared = false; room.reset(); walk.reset(); site.reset(); windows.cancel();
         // An order that waited for its place and ended without one: what it was to replace is still his.
         if (stash != null && awaiting()) restoreDropped(); else stash = null;
         awaitUntil = -1;
@@ -258,7 +259,7 @@ final class CompanionHouse {
         load(tag);
     }
 
-    boolean needsPreparation() { return !prepared && !(template && (scaffold.hasBlocks() || !cleared)); }
+    boolean needsPreparation() { return !prepared && !windows.active() && !(template && (scaffold.hasBlocks() || !cleared)); }
     /** The climb and the descent need a tick in the air too, between two jumps. */
     boolean scaffolding() { return template && scaffold.busy(); }
     BlockPos interiorAnchor() { return base == null ? null : base.offset(2, 1, 2); }
@@ -358,6 +359,7 @@ final class CompanionHouse {
         if (template) materials.settle();
         Result unreadable = loadTemplate(level);
         if (unreadable != null) return unreadable;
+        if (windows.active()) return windows.tick(level);
         if (!prepared) {
             // A supply trip can take hundreds of ticks. Recheck the site at departure and after delivery.
             if (!multiLoad() || !cleared || steps.isEmpty() || !owner.work.buildPlans.fetching()) {
@@ -472,13 +474,16 @@ final class CompanionHouse {
             }
             if (path == null || owner.getNavigation().isDone() || owner.getNavigation().isStuck()) path = route(level, step);
             // The route search had no cells left this tick: that is a wait, not a block he cannot get to.
-            if (path == null && routeBusy) progressTime = level.getGameTime();
+            if (path == null && site.routeBusy) progressTime = level.getGameTime();
             if (path != null) {
                 owner.work.route.walk(path, scaffold.roof() ? .65D : 1D);
             }
         }
         return Result.working();
     }
+
+    /** Something a stage of the order left behind, said with its end. */
+    void note(String said) { lost = (lost + " " + said.strip()).strip(); }
 
     /** What the building takes of the item: exactly what its unbuilt cells still need, the template being read when that has not been done (after a load, or before the place is chosen). */
     int reserved(Item item) { return readable() ? stillNeeded(item) : 0; }
@@ -524,7 +529,7 @@ final class CompanionHouse {
         if (template) return new Result(State.DONE, "Построил: " + building.name() + ". Место: " + base.toShortString() + ".", 0);
         String done = repair ? "Починил дом 5×5: чего не хватало, вернул на место." : "Дом готов.";
         repair = false;
-        return new Result(State.DONE, done + " Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
+        return windows.start(new Result(State.DONE, done + " Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0));
     }
 
     private List<Step> blueprint() {
@@ -563,7 +568,7 @@ final class CompanionHouse {
             Step station = new Step(workbench, Blocks.CRAFTING_TABLE.defaultBlockState(), 0);
             Path returnPath = route(level, station);
             // No cells left this tick: a wait, not a bench he cannot get to (a new one would be set down beside it).
-            if (returnPath == null && routeBusy) return Result.working();
+            if (returnPath == null && site.routeBusy) return Result.working();
             if (returnPath != null && returnPath.canReach()) {
                 owner.work.route.walk(returnPath);
                 owner.workStatus("Вернусь к верстаку подготовить материалы для дома.");
@@ -621,6 +626,10 @@ final class CompanionHouse {
         return base != null && (scaffold.owns(pos) || (!template || loaded != null) && pos.getX() >= base.getX() - 1 && pos.getX() <= base.getX() + width() && pos.getZ() >= base.getZ() - 1
                 && pos.getZ() <= base.getZ() + depth() && pos.getY() >= base.getY() - 2 && pos.getY() <= base.getY() + height());
     }
+    boolean beside(BlockPos pos, int margin) {
+        return base != null && (!template || loaded != null) && pos.getX() >= base.getX() - margin && pos.getX() < base.getX() + width() + margin
+                && pos.getZ() >= base.getZ() - margin && pos.getZ() < base.getZ() + depth() + margin;
+    }
     /** The species of the logs being cut for the building; null for any. */
     CompanionWoodKind logKind() { return materials.logKind(); }
 
@@ -631,7 +640,7 @@ final class CompanionHouse {
     private Result round(ServerLevel level) {
         boolean buildable = order.anyBuildable();
         if (buildable && !skipAffordable) return null;
-        var next = materials.next(level, order.remainingMaterials());
+        var next = materials.next(level, order.remainingMaterials(), () -> !skipAffordable && order.anyBuildable());
         if (next.gather() != null) {
             // A new round is a new start for the scaffolding: its limits were for the blocks set down from the bag as it was.
             forgetColumns();
@@ -725,33 +734,11 @@ final class CompanionHouse {
                 && visible(level, owner.getEyePosition(), step.pos);
     }
     boolean visible(ServerLevel level, Vec3 eye, BlockPos pos) { return site.visible(level, eye, pos); }
-    private boolean routeBusy;  boolean routeBusy() { return routeBusy; }
     private Result diagnosed(ServerLevel level, String where, Result result) { CompanionBuildDiagnostics.blocked(this, level, owner, where, result); return result; }
     /** The way to a cell from which the block at {@code pos} is within reach and in sight (for the site clearing); null when there is none. */
     Path routeToBlock(ServerLevel level, BlockPos pos) { return route(level, new Step(pos, Blocks.AIR.defaultBlockState(), 0)); }
-    Path route(ServerLevel level, Step step) {
-        Set<BlockPos> feet = new java.util.HashSet<>();
-        int low = site.lowestStand(step.pos), high = site.highestStand(step.pos);
-        for (int y = low; y <= high; y++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
-            BlockPos pos = new BlockPos(step.pos.getX() + dx, base.getY() + y, step.pos.getZ() + dz);
-            if (multiLoad() && y > 1 && !scaffold.roof() && !CompanionScaffoldColumns.insideBalcony(this, pos)) continue;
-            if (!template && step.door() && pos.getZ() >= base.getZ()) continue;
-            // A bench is used from its reach (CompanionPlacement.reaches), not from a spot only in sight: that one ends the walk short of it for good.
-            if (step.state().is(Blocks.CRAFTING_TABLE) && Vec3.atBottomCenterOf(pos).distanceToSqr(step.pos.getCenter()) > 3.2 * 3.2) continue;
-            if (!level.hasChunkAt(pos) || !level.hasChunkAt(pos.below()) || !level.getFluidState(pos).isEmpty() || !level.getFluidState(pos.above()).isEmpty()) continue;
-            var support = level.getBlockState(pos.below());
-            if (!support.isFaceSturdy(level, pos.below(), Direction.UP) && !(scaffold.roof()
-                    && (support.is(net.minecraft.tags.BlockTags.STAIRS) || support.is(net.minecraft.tags.BlockTags.SLABS)))) continue;
-            AABB body = new AABB(pos.getX() + .2, pos.getY(), pos.getZ() + .2, pos.getX() + .8, pos.getY() + owner.getBbHeight(), pos.getZ() + .8);
-            if (body.intersects(new AABB(step.pos)) || step.second() != null && body.intersects(new AABB(step.second()))) continue;
-            if (!level.noCollision(owner, body) || !visible(level, Vec3.atBottomCenterOf(pos).add(0, owner.getEyeHeight(), 0), step.pos)) continue;
-            feet.add(pos);
-        }
-        var reach = feet.isEmpty() ? null : owner.work.route.cells(feet, 0);
-        routeBusy = reach != null && reach.busy();
-        if (reach != null && reach.found() && scaffold.roof() && !scaffold.canReturn(reach.path())) return null;
-        return reach == null ? null : reach.path();
-    }
+    Path route(ServerLevel level, Step step) { return site.route(level, step); }
+    boolean routeBusy() { return site.routeBusy; }
 
     void save(CompoundTag tag) {
         // While the place of a new building is asked for, the old one is what the world keeps.
@@ -774,11 +761,12 @@ final class CompanionHouse {
         data.putString("Dimension", owner.level().dimension().location().toString());
         data.putLongArray("Placed", placed.toLongArray());
         data.putLong("Touched", touched);
+        if (windows.pending) data.putBoolean("Windows", true);
         if (workbench != null) data.putLong("Workbench", workbench.asLong());
         return data;
     }
     void load(CompoundTag tag) {
-        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); elsewhere = null; unplaced = false; stash = null; touched = 0; repair = false;
+        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); windows.pending = false; elsewhere = null; unplaced = false; stash = null; touched = 0; repair = false;
         if (template) { building = null; loaded = null; steps = List.of(); total = 0; materials.reset(); rotation = Rotation.NONE; }
         CompoundTag data = tag.getCompound(key());
         // The scaffolding of a building not set down yet (an order for another one was waiting for its place) is taken down by the next order.
@@ -791,7 +779,7 @@ final class CompanionHouse {
             rotation = Rotation.values()[Math.floorMod(data.getInt("Rotation"), Rotation.values().length)];
             if (data.contains("Woods")) materials.load(data.getCompound("Woods"));
         }
-        else { wood = data.getString("Wood"); steps = blueprint(); }
+        else { wood = data.getString("Wood"); steps = blueprint(); windows.pending = data.getBoolean("Windows"); }
         if (data.contains("Workbench")) workbench = BlockPos.of(data.getLong("Workbench"));
         placed.or(BitSet.valueOf(data.getLongArray("Placed")));
         int size = template ? total : steps.size();

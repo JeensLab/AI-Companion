@@ -68,10 +68,13 @@ final class CompanionBuildOrder {
     Map<Item, Integer> remainingMaterials() {
         var pending = pending();
         Map<Item, Integer> required = new LinkedHashMap<>();
-        for (boolean last : new boolean[]{false, true}) for (var step : pending)
-            if (house.planks(step.item()) == last) required.merge(step.item(), 1, Integer::sum);
+        for (int turn = 0; turn < 3; turn++) for (var step : pending)
+            if ((glazing(step.item()) ? 2 : house.planks(step.item()) ? 1 : 0) == turn) required.merge(step.item(), 1, Integer::sum);
         return required;
     }
+
+    /** Glass he can make himself: got after everything else, and the layers above the windows do not wait for it. */
+    private boolean glazing(Item item) { return owner.work.buildPlans.makesGlass && CompanionHouseMaterials.glass(item); }
 
     /** The block has its material in the bag or the hands. */
     boolean affordable(CompanionHouse.Step step) {
@@ -88,7 +91,7 @@ final class CompanionBuildOrder {
         var steps = house.steps;
         int gate = Integer.MAX_VALUE;
         for (int index = 0; index < steps.size(); index++)
-            if (!house.placed.get(index) && !affordable(steps.get(index)) && !house.materials.cannotGet(steps.get(index).item())) gate = Math.min(gate, steps.get(index).stage());
+            if (!house.placed.get(index) && !affordable(steps.get(index)) && !house.materials.cannotGet(steps.get(index).item()) && !glazing(steps.get(index).item())) gate = Math.min(gate, steps.get(index).stage());
         return gate;
     }
     boolean buildable(int index, int gate) {
