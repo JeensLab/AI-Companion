@@ -137,14 +137,12 @@ final class CompanionLoot {
         born.put(id, owner.level().getGameTime());
         leftToFoes.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
     }
-
     void releaseSampleDrop(UUID id) {
         pending.remove(id); born.remove(id);
         unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
         if (target != null && target.getUUID().equals(id)) pause();
         patience.forget(id);
     }
-
     /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
     void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
 
