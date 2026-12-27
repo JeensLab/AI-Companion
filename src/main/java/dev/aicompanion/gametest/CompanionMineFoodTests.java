@@ -55,7 +55,7 @@ public final class CompanionMineFoodTests {
     public static void comesUpFromACaveToHuntWhenHeHasNothingToEat(GameTestHelper h) {
         CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, cavesBag());
         pigs(h);
-        huntsAbove(h, r, inTheCave(h, r));
+        huntsAbove(h, r, inTheCave(h, r), FOOD);
     }
 
     /**
@@ -67,7 +67,8 @@ public final class CompanionMineFoodTests {
         CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, withoutIronOrFood());
         pigs(h);
         r.c().setHealth(HURT);
-        huntsAbove(h, r, inTheCave(h, r));
+        // Hurt, he eats raw meat off the hunt, and a poor drop leaves three to cook: the mine counts them as fed.
+        huntsAbove(h, r, inTheCave(h, r), FOOD - 1);
     }
 
     /** With no animal above either the goal stops there, after one way up; «стоп» on the way holds it and «продолжай» takes the way up again. */
@@ -135,6 +136,24 @@ public final class CompanionMineFoodTests {
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
         });
         h.succeedWhen(() -> h.assertTrue(fed[0] && r.c().mineSite().exists(), "Not fed and gone down | " + report(h, r)));
+    }
+
+    /** A hunt that leaves him short (a wounded man eats off it; here all but two chops are taken): no dig with that, he hunts once more first. */
+    @GameTest(template = "marathon_cave", batch = "mine_food_short", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
+    public static void huntsAgainWhenTheHuntLeftHimShort(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, withoutIronOrFood());
+        pigs(h);
+        start(h, r, 1);
+        h.onEachTick(() -> {
+            int raw = 0;
+            for (int slot = 0; slot < r.c().getContainerSize(); slot++) {
+                ItemStack stack = r.c().getItem(slot);
+                if (stack.is(Items.PORKCHOP)) { stack.setCount(Math.min(stack.getCount(), READY - raw)); raw += stack.getCount(); }
+            }
+            h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+        });
+        h.succeedWhen(() -> h.assertTrue(r.c().mineSite().exists(), "Not gone down | " + report(h, r)));
     }
 
     /** The same with no animal to hunt: the usual stop on the surface, asking for food, and no mine. */
@@ -443,13 +462,13 @@ public final class CompanionMineFoodTests {
                 .anyMatch(goal -> goal.getUUID("Owner").equals(r.p().getUUID()) && goal.getBoolean("FoodClimb"));
     }
 
-    /** From the cave to the surface, and four cooked portions there; the goal never stops on the way. */
-    private static void huntsAbove(GameTestHelper h, CompanionDiamondGoalTests.Rig r, Runnable started) {
+    /** From the cave to the surface, and that many cooked portions there; the goal never stops on the way. */
+    private static void huntsAbove(GameTestHelper h, CompanionDiamondGoalTests.Rig r, Runnable started, int portions) {
         int surface = r.c().mineSite().entrance().getY();
         h.onEachTick(() -> h.assertTrue(r.c().isAlive() && state(h, r) != CompanionAgenda.State.BLOCKED, "Died or stopped: " + report(h, r)));
         h.succeedWhen(() -> {
             started.run();
-            h.assertTrue(r.c().getY() >= surface - SURFACE_MARGIN && count(r.c(), Items.COOKED_PORKCHOP) >= FOOD, "Not up and fed yet | " + report(h, r));
+            h.assertTrue(r.c().getY() >= surface - SURFACE_MARGIN && count(r.c(), Items.COOKED_PORKCHOP) >= portions, "Not up and fed yet | " + report(h, r));
         });
     }
 

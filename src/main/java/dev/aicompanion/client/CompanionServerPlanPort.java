@@ -105,6 +105,11 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
+    /** Whether a goal's hunt left him fed enough for the dig its plan ends with; null for a plan with no such hunt. */
+    private java.util.function.Predicate<CompanionEntity> fedForDig;
+
+    public void holdDigUntil(java.util.function.Predicate<CompanionEntity> fed) { fedForDig = fed; }
+
     /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
     public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
@@ -312,6 +317,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                     return new Dispatch(null, 0, 0, wait == null ? new GuideWait(player, player.serverLevel(), now) : wait);
                 }
             }
+            if (fedForDig != null && before != null && "dig_for_diamonds".equals(action.type()) && !fedForDig.test(before))
+                return new Dispatch(CompanionActionResult.blocked("Еды после охоты мало, вниз пока не пойду."), 0, player.level().getGameTime());
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
