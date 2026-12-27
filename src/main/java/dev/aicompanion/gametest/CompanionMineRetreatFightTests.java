@@ -549,7 +549,7 @@ public final class CompanionMineRetreatFightTests {
      * After a real fall, with a single new stair (shelter in the stairs wants two, see the test above): the cave lies {@link #BURIED_FALL} blocks under the old stairs, and the first cell of the way up is two blocks over the pit through
      * rock. The retreat walks no gap (it got him down the new stairs and back, and he died there under three zombies that he let go), so the way out is
      * the new stairs and the entrance as in a mine begun on the ground: after {@link #FALL_TICKS} ticks he is alive. A gap is the climb's
-     * (it cuts its way through, {@link CompanionMineSite#wayOut}). (A per-tick guard that he does not go down the stairs is no use: with two stairs he walks down them himself before the order is prepared, and the test is a coin.)
+     * (it cuts its way through, {@link CompanionMineWay#out}). (A per-tick guard that he does not go down the stairs is no use: with two stairs he walks down them himself before the order is prepared, and the test is a coin.)
      */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void afterAFallIntoACaveWithAGapToTheWayUpHeIsNotWalkedIntoItByTheRetreat(GameTestHelper h) {
@@ -577,7 +577,7 @@ public final class CompanionMineRetreatFightTests {
 
     /**
      * The real deaths of tickets 129 and 136 (runs b123a-3, full129b, t123h-5): a fall through the roof of a cavern, the mine begun again on its floor, the
-     * old stairs far over it (a gap, so there is no walkable way to the surface, {@link CompanionMineSite#wayOut}), three new stairs cut in the rock, and three
+     * old stairs far over it (a gap, so there is no walkable way to the surface, {@link CompanionMineWay#out}), three new stairs cut in the rock, and three
      * zombies from the cave on a wounded man at the entrance. The retreat went up to the entrance in the cave and died there. Now he goes down his
      * new stairs and shuts the step over his head with a block ({@code CompanionExpeditionRetreat.shelter}; the retreat is over in about fifty ticks, with no bread he has nothing to mend by): after {@link #SHELTER_TICKS} ticks he is alive, at the third stair, the plug is
      * in the record (a block of his the climb and the way down take out, not the one slot of the retreat's plug) and no zombie is past it. (The cavern is {@link #SHELTER_FALL} blocks high, not eight and more: the arena is 21 blocks high; the way the roof lies makes no

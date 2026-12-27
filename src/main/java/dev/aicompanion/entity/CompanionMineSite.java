@@ -47,6 +47,7 @@ public final class CompanionMineSite {
     private Direction stairDirection = Direction.NORTH;
     private final List<BlockPos> stands = new ArrayList<>();
     private final List<Tunnel> tunnels = new ArrayList<>();
+    final List<CompanionMineWay.Left> left = new ArrayList<>();
     private final Set<BlockPos> seals = new LinkedHashSet<>();
     /** Moves (a stand and a direction) that stopped an earlier attempt for good, and cells that must not be opened again; oldest dropped first. */
     private final Set<Move> refused = new LinkedHashSet<>();
@@ -232,26 +233,9 @@ public final class CompanionMineSite {
         return cells;
     }
 
-    /**
-     * The way to leave by from a danger: {@link #wayToSurface}, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
-     * (a fall, a pit under the old stairs). The retreat walks cell by cell and crosses no such gap (the climb cuts its way through them,
-     * {@link CompanionExpeditionClimb}); with one he leaves by {@link #wayUp} as in a mine started on the ground.
-     */
-    static List<BlockPos> wayOut(CompanionMineSite mine) {
-        List<BlockPos> cells = wayUp(mine);
-        if (!mine.buried()) return cells;
-        BlockPos last = mine.entrance();
-        for (BlockPos cell : mine.above()) {
-            if (cell.distSqr(last) > CompanionExpeditionClimb.GAP || Math.abs(cell.getY() - last.getY()) > 1) return cells;
-            last = cell;
-        }
-        cells.addAll(mine.above());
-        return cells;
-    }
-
     /** The cells of the record's own way up, and of the ways above it when it is buried, from the cell nearest {@code here} on: what lies below the restart is no way up. */
     private List<BlockPos> wayAbove(BlockPos here) {
-        List<BlockPos> way = wayToSurface(this);
+        List<BlockPos> way = CompanionMineWay.toSurface(this, null, here);
         int from = 0;
         double nearest = NEAR_STAND;
         for (int i = 0; i < way.size(); i++) {
@@ -313,6 +297,7 @@ public final class CompanionMineSite {
         buried = false;
         stands.clear();
         tunnels.clear();
+        left.clear();
         seals.clear();
         temporary.clear();
         refused.clear();
@@ -343,6 +328,7 @@ public final class CompanionMineSite {
         if (count >= stands.size()) return;
         stands.subList(Math.max(0, count), stands.size()).clear();
         tunnels.clear();
+        left.removeIf(one -> !one.base().equals(entrance) && !stands.contains(one.base()));
     }
 
     /**
@@ -352,6 +338,7 @@ public final class CompanionMineSite {
     public boolean rebase(int length, Direction direction) {
         if (entrance == null || length < 1 || stands.size() + length > MAX_STANDS) return false;
         BlockPos foot = foot();
+        CompanionMineWay.leave(this, direction);
         for (int k = 1; k <= length; k++) stands.add(foot.relative(direction, k).immutable());
         tunnels.clear();
         opened++;
@@ -702,6 +689,7 @@ public final class CompanionMineSite {
             list.add(entry);
         }
         mine.put("Tunnels", list);
+        CompanionMineWay.save(this, mine);
         tag.put(KEY, mine);
     }
 
@@ -781,6 +769,7 @@ public final class CompanionMineSite {
             CompoundTag entry = moves.getCompound(i);
             if (entry.contains("Stand", Tag.TAG_LONG)) refused.add(new Move(BlockPos.of(entry.getLong("Stand")), Direction.from2DDataValue(entry.getByte("Direction"))));
         }
+        CompanionMineWay.load(this, mine);
         ListTag list = mine.getList("Tunnels", Tag.TAG_COMPOUND);
         for (int i = 0; i < list.size() && tunnels.size() < MAX_TUNNELS; i++) {
             CompoundTag entry = list.getCompound(i);

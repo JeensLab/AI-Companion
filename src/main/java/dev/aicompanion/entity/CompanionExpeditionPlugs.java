@@ -97,7 +97,7 @@ final class CompanionExpeditionPlugs {
     }
 
     /** A cell of the way that a block of his own (a seal, a temporary block) or a fall of gravel or sand shuts. */
-    private static boolean plugged(ServerLevel level, CompanionMineSite mine, BlockPos cell) {
+    static boolean plugged(ServerLevel level, CompanionMineSite mine, BlockPos cell) {
         if (CompanionShaftPlan.open(level, cell)) return false;
         return mine.seals().contains(cell) || mine.temporary().contains(cell) || level.getBlockState(cell).getBlock() instanceof FallingBlock;
     }
