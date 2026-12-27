@@ -767,6 +767,7 @@ public final class CompanionWork {
         if (activeHouse != null && activeHouse.pauseIfDismantled(level)) return;
         if (roomEntry != null) { roomEntry.tick(level); return; }
         if (job == Job.ROW && owner.isPassenger()) return;
+        escort.keepTime(level);
         if (job != Job.ROW && level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
                 "Не успел довести тебя до знакомого места. Остановился." : "Не успел закончить работу. Остановился, вещи у меня.")); return; }
         if (phase != Phase.SURVEY && phase != Phase.GUIDE && phase != Phase.CAVE_EXIT && phase != Phase.SAMPLE_CONFIRM && phase != Phase.ROW && stalled()) return;

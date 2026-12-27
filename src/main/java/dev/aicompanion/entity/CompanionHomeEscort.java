@@ -2,24 +2,74 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
 
-/** «Проводишь до дома?»: the walk home of go_to_place with the player beside him. He waits for one left behind and guards on the way. */
+import java.util.HashSet;
+import java.util.Set;
+import java.util.UUID;
+
+/**
+ * «Проводишь до дома?»: the walk home of go_to_place with the player beside him. Asked from afar he first comes to them, then waits for
+ * one left behind. No guard order is given: a monster far off that does not care is passed by, and what goes for the two of them or
+ * stands at the way is met as on any walk (CompanionCombat.comesForOwner, the blows returned, the player's defence).
+ */
 final class CompanionHomeEscort {
-    private static final int LAG = 16, REJOIN = 8, WAIT_TICKS = 20 * 60;
+    /** Farther than FETCH from the player he does not set out to bring them home. */
+    private static final int LAG = 16, REJOIN = 8, FETCH = 128, WAIT_TICKS = 20 * 60;
     private final CompanionWork work;
-    private boolean leading, fought;
-    private long waitingSince = -1;
+    private boolean leading, fetching;
+    private long waitingSince = -1, seen;
+    private final Set<UUID> leftAlone = new HashSet<>();
+    private UUID chased;
+    private double nearest;
+    private float health;
+    private long since;
 
     CompanionHomeEscort(CompanionWork work) { this.work = work; }
 
-    void reset() { leading = false; fought = false; waitingSince = -1; }
+    void reset() { leading = false; fetching = false; waitingSince = -1; chased = null; leftAlone.clear(); }
 
     void begin() {
+        var player = work.owner.getOwnerPlayer();
         leading = true;
-        work.owner.enableProtectionForWork(); // the end of the walk home takes it off again (setFollowing)
+        fetching = player != null && work.owner.distanceToSqr(player) > LAG * LAG;
+        seen = work.owner.level().getGameTime();
     }
 
-    /** True while this tick of the walk is not to be walked: a fight, a player behind, or the walk just ended. */
+    private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
+
+    /** Each tick of the order, before its time is judged: what held the work off (a fight on the way) is not the order's time. */
+    void keepTime(ServerLevel level) {
+        if (!active()) return;
+        long now = level.getGameTime(), away = now - seen - 1;
+        seen = now;
+        if (away <= 0) return;
+        work.credit(away);
+        // The seconds of a fight are no seconds without coming closer: the walk is measured anew after it.
+        if (away > 20) work.owner.travel().reset();
+    }
+
+    /** A foe of this walk he got no nearer to, nor hurt, for CompanionWork.CHASE_TICKS: out of reach, left where it is. */
+    boolean passes(LivingEntity foe) {
+        if (foe == null || !active()) return false;
+        if (leftAlone.contains(foe.getUUID())) return true;
+        var c = work.owner;
+        if (foe != c.getTarget()) return false;
+        long now = c.level().getGameTime();
+        double distance = c.distanceToSqr(foe);
+        if (!foe.getUUID().equals(chased) || distance + .5 < nearest || foe.getHealth() < health) {
+            chased = foe.getUUID();
+            nearest = distance;
+            health = foe.getHealth();
+            since = now;
+            return false;
+        }
+        if (now - since <= CompanionWork.CHASE_TICKS) return false;
+        leftAlone.add(chased);
+        return true;
+    }
+
+    /** True while this tick of the walk is not to be walked: the player to fetch or to wait for, or the walk just ended. */
     boolean holds(ServerLevel level, BlockPos goal) {
         if (!leading) return false;
         var c = work.owner;
@@ -28,10 +78,22 @@ final class CompanionHomeEscort {
             work.finish(false, "Мы в разных местах. Остановился.");
             return true;
         }
-        if (c.fighting()) { fought = true; return true; }
-        // The minutes of a fight are no minutes without coming closer: the walk is measured anew after it.
-        if (fought) { c.travel().reset(); fought = false; }
         double apart = Math.sqrt(c.distanceToSqr(player));
+        if (fetching) {
+            if (apart > FETCH) {
+                work.finish(false, "Ты слишком далеко. Подойди ко мне, тогда провожу.");
+                return true;
+            }
+            if (apart > REJOIN) {
+                c.workStatus("Иду к тебе, потом домой.");
+                if (work.route.follow(player.blockPosition(), 4) == CompanionTravel.Step.FAILED)
+                    work.finish(false, "Не могу до тебя дойти. Подойди ко мне, тогда провожу.");
+                return true;
+            }
+            fetching = false;
+            work.route.stop();
+            c.travel().reset();
+        }
         // One who has run ahead is not waited for.
         boolean behind = apart > (waitingSince < 0 ? LAG : REJOIN)
                 && player.distanceToSqr(goal.getCenter()) > c.distanceToSqr(goal.getCenter());
@@ -45,6 +107,8 @@ final class CompanionHomeEscort {
             c.travel().reset();
             c.workStatus("Не отставай, жду тебя.");
         }
+        work.credit(1);
+        work.progress.waiting();
         c.getLookControl().setLookAt(player, 30, 30);
         if (level.getGameTime() - waitingSince > WAIT_TICKS) work.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут.");
         return true;

@@ -256,7 +256,7 @@ public final class CompanionLocalCommands {
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
         // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
         if (CompanionPlaceSpeech.leadsHome(text, companionName)
-                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equals(place.name()))) return "companion place lead дом";
+                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.

@@ -34,7 +34,8 @@ public final class CompanionActivityOfferSession {
     public long question(long now) { return waiting(now) ? sequence : 0; }
 
     public static boolean staleVoiceReply(long heard, long current, String text) {
-        return heard != current && classify(text, true) != Answer.UNRELATED;
+        // «Пошли домой», «веди домой» name the walk themselves: they go on to the router whatever question was open.
+        return heard != current && classify(text, true) != Answer.UNRELATED && !CompanionConversation.normalize(text).matches("(?U).*\\bдом(?:ой|а)\\b.*");
     }
 
     public boolean due(long now, int minutes) {

@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.entity.CompanionActivityOffers;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionHomeOffer;
 import dev.aicompanion.entity.CompanionMarkers;
 import net.minecraft.core.BlockPos;
@@ -65,6 +66,8 @@ public final class CompanionHomeOfferTests {
             no(h, scene, "no home known");
             home(h, scene, 40, 16);
             no(h, scene, "home close");
+            home(h, scene, 1308, 16);
+            no(h, scene, "home farther than one walk promises");
             home(h, scene, 108, 16);
             yes(h, scene, "plain night");
 
@@ -160,7 +163,7 @@ public final class CompanionHomeOfferTests {
                 var c = scene.companion();
                 h.assertTrue(c.workPhase().startsWith("PLACE") && c.getX() > from + 2,
                         "No walk home: " + c.workPhase() + " " + (run.isDone() ? run.join() : ""));
-                h.assertTrue(c.isProtecting(), "He does not guard on the way");
+                h.assertFalse(c.isProtecting(), "A guard order on the way home: he would run after every monster in sight");
                 c.discard();
             });
         });
@@ -233,6 +236,204 @@ public final class CompanionHomeOfferTests {
             h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «дом»") && !c.isProtecting(),
                     "Not home: " + c.workPhase() + " " + c.getLastTaskResult());
         });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aDistantMonsterThatDoesNotCareIsPassedBy(GameTestHelper h) {
+        var scene = armed(h, 4, 3, 26);
+        var c = scene.companion();
+        var zombie = still(h, 14, FLOOR + 1, 28);
+        var chased = new boolean[1];
+        lead(h, scene);
+        h.onEachTick(() -> {
+            along(scene);
+            chased[0] |= c.getTarget() == zombie || c.getZ() - h.absolutePos(new BlockPos(0, 0, 20)).getZ() > 0;
+            h.assertFalse(chased[0], "He left the way for a monster far off: " + c.position());
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(zombie.isAlive(), "He went and killed it");
+            arrived(h, c);
+        });
+    }
+
+    /** It strikes (to him) from a pillar no blade reaches: after a while he walks on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1000)
+    public static void anAttackerOutOfReachDoesNotHoldTheWalk(GameTestHelper h) {
+        var scene = armed(h, 6, 5, 28);
+        var c = scene.companion();
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
+        var zombie = still(h, 12, FLOOR + 4, 20);
+        lead(h, scene);
+        h.runAfterDelay(6, () -> {
+            zombie.setTarget(c);
+            c.setLastHurtByMob(zombie);
+        });
+        h.onEachTick(() -> along(scene));
+        h.succeedWhen(() -> arrived(h, c));
+    }
+
+    /** The player is struck by one ten blocks off the way: he goes for it, then on home. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void anAttackOnThePlayerIsAnsweredAndTheWalkGoesOn(GameTestHelper h) {
+        var scene = armed(h, 6, 5, 28);
+        var c = scene.companion();
+        var zombie = still(h, 12, FLOOR + 1, 26);
+        lead(h, scene);
+        h.runAfterDelay(8, () -> scene.player().setLastHurtByMob(zombie));
+        h.onEachTick(() -> along(scene));
+        h.succeedWhen(() -> {
+            h.assertTrue(!zombie.isAlive() && zombie.getLastHurtByMob() == c, "He did not kill the one who struck the player");
+            arrived(h, c);
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1700)
+    public static void aPlayerWhoDoesNotComeIsGivenUpAfterAMinute(GameTestHelper h) {
+        var scene = scene(h, 22, 21);
+        home(h, scene, 124, 16);
+        var c = scene.companion();
+        lead(h, scene);
+        h.runAfterDelay(10, () -> stand(h, scene, 1, 16));
+        h.runAfterDelay(1100, () -> h.assertTrue(c.workPhase().startsWith("PLACE"), "Gave up before the minute: " + c.getLastTaskResult()));
+        h.runAfterDelay(1150, () -> h.succeedWhen(() -> h.assertTrue(c.getLastTaskResult().contains("Ты отстал"), "Still: " + c.workPhase() + " " + c.getLastTaskResult())));
+    }
+
+    /** 25 blocks apart when asked: he comes to the player first and leads from there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void askedFromAfarHeComesToThePlayerFirst(GameTestHelper h) {
+        var scene = scene(h, 28, 3);
+        home(h, scene, 124, 16);
+        var c = scene.companion();
+        var player = scene.player();
+        double start = player.getX();
+        var met = new boolean[1];
+        lead(h, scene);
+        h.onEachTick(() -> {
+            met[0] |= c.distanceTo(player) <= 9;
+            if (met[0]) along(scene);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(met[0] && c.getX() > start + 12, "Not led: met " + met[0] + " " + c.workPhase() + " " + c.getLastTaskResult());
+            c.discard();
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void askedFromTooFarHeSaysSo(GameTestHelper h) {
+        var scene = scene(h, 28, 3);
+        home(h, scene, 124, 16);
+        var c = scene.companion();
+        h.runAfterDelay(5, () -> {
+            scene.player().teleportTo(c.getX() - 200, c.getY(), c.getZ());
+            queue(h, scene).submit(CompanionLocalCommands.actions("companion place lead дом"), "gametest-home-far", () -> false);
+            h.succeedWhen(() -> h.assertTrue(c.getLastTaskResult().contains("слишком далеко"), "Said: " + c.workPhase() + " " + c.getLastTaskResult()));
+        });
+    }
+
+    /** «Стой» and «стоп» in the middle leave him as they leave an ordinary walk home: no guard, the walk over. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void stopAndStayEndTheWalkWithNothingLeftOn(GameTestHelper h) {
+        var first = scene(h, 8, 7);
+        home(h, first, 124, 16);
+        var c = first.companion();
+        lead(h, first);
+        h.runAfterDelay(30, () -> {
+            CompanionEvents.executeAction(first.player(), "wait", "", 1);
+            h.assertTrue(!c.isWorking() && !c.isProtecting() && !c.isFollowing(), "«Стой»: " + c.workPhase() + " guard " + c.isProtecting() + " follow " + c.isFollowing());
+            h.assertTrue(c.goToPlace("дом").success(), "No ordinary walk");
+            CompanionEvents.executeAction(first.player(), "stop", "", 1);
+            boolean following = c.isFollowing();
+            c.setFollowing(true);
+            queue(h, first).submit(CompanionLocalCommands.actions("companion place lead дом"), "gametest-home-again", () -> false);
+            h.runAfterDelay(30, () -> {
+                h.assertTrue(c.workPhase().startsWith("PLACE"), "Not on the way again: " + c.workPhase());
+                CompanionEvents.executeAction(first.player(), "stop", "", 1);
+                h.assertTrue(!c.isWorking() && !c.isProtecting() && c.isFollowing() == following,
+                        "«Стоп»: " + c.workPhase() + " guard " + c.isProtecting() + " follow " + c.isFollowing());
+                c.discard();
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void thePlayersDeathEndsTheWalk(GameTestHelper h) {
+        walkEndsWhen(h, scene -> scene.player().setHealth(0));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void thePlayerGoneToAnotherDimensionEndsTheWalk(GameTestHelper h) {
+        walkEndsWhen(h, scene -> scene.player().teleportTo(h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER), 0.5, 90, 0.5, 0, 0));
+    }
+
+    private static void walkEndsWhen(GameTestHelper h, java.util.function.Consumer<Scene> what) {
+        var scene = scene(h, 8, 7);
+        home(h, scene, 124, 16);
+        var c = scene.companion();
+        lead(h, scene);
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(c.workPhase().startsWith("PLACE"), "Not on the way: " + c.workPhase());
+            what.accept(scene);
+            h.succeedWhen(() -> {
+                h.assertTrue(!c.isWorking() && !c.isProtecting(), "Still: " + c.workPhase() + " " + c.getLastTaskResult());
+                c.discard();
+            });
+        });
+    }
+
+    @GameTest(template = "empty")
+    public static void homeByItsOtherNamesAndOrdersStayApart(GameTestHelper h) {
+        h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route("проводи домой", "Олег", List.of("Дом"), true)),
+                "A marker typed «Дом»: " + CompanionLocalCommands.route("проводи домой", "Олег", List.of("Дом"), true));
+        h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route("проведи меня до дома", "Олег", List.of("Дом"), true)),
+                "«проведи меня до дома» with «Дом»: " + CompanionLocalCommands.route("проведи меня до дома", "Олег", List.of("Дом"), true));
+        h.assertTrue("companion work store_items 1 resources home".equals(CompanionLocalCommands.route("отнеси домой", "Олег", List.of(), true)),
+                "«отнеси домой»: " + CompanionLocalCommands.route("отнеси домой", "Олег", List.of(), true));
+        h.assertTrue("companion place go дом".equals(CompanionLocalCommands.route("иди домой", "Олег", List.of(), true)), "«иди домой»");
+        h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route("проводи домой", "Олег", List.of(), true)), "«проводи домой»");
+        // A voice phrase that names home is an order whatever question was open when it began; only a bare answer goes stale.
+        for (String phrase : new String[]{"пошли домой", "веди домой", "домой", "давай домой", "проводи до дома"})
+            h.assertFalse(CompanionActivityOfferSession.staleVoiceReply(1, 2, phrase), "Thrown away: " + phrase);
+        for (String answer : new String[]{"да", "пошли", "веди", "нет"})
+            h.assertTrue(CompanionActivityOfferSession.staleVoiceReply(1, 2, answer), "A late answer kept: " + answer);
+        h.succeed();
+    }
+
+    private static Scene armed(GameTestHelper h, int companionX, int playerX, int homeX) {
+        var scene = scene(h, companionX, playerX);
+        home(h, scene, homeX, 16);
+        scene.companion().setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        return scene;
+    }
+
+    private static net.minecraft.world.entity.monster.Zombie still(GameTestHelper h, int x, int y, int z) {
+        var zombie = h.spawn(EntityType.ZOMBIE, x, y, z);
+        zombie.setNoAi(true);
+        zombie.setBaby(false);
+        // The test world may be at noon: a helmet, or the sun does the fighting.
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
+        return zombie;
+    }
+
+    private static void lead(GameTestHelper h, Scene scene) {
+        h.runAfterDelay(5, () -> queue(h, scene).submit(CompanionLocalCommands.actions("companion place lead дом"), "gametest-home-walk", () -> false));
+    }
+
+    /** The player walks behind him, as the one he sees home. */
+    private static void along(Scene scene) {
+        var c = scene.companion();
+        var player = scene.player();
+        if (c.getX() - player.getX() > 3) player.teleportTo(c.getX() - 2, player.getY(), c.getZ());
+    }
+
+    private static void stand(GameTestHelper h, Scene scene, int x, int z) {
+        var at = h.absolutePos(new BlockPos(x, FLOOR + 1, z));
+        scene.player().teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+    }
+
+    private static void arrived(GameTestHelper h, CompanionEntity c) {
+        h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «дом»") && !c.isProtecting(),
+                "Not home: " + c.workPhase() + " " + c.blockPosition() + " " + c.getLastTaskResult());
     }
 
     private static Scene scene(GameTestHelper h, int companionX, int playerX) {

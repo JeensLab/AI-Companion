@@ -20,8 +20,11 @@ import java.util.UUID;
  */
 public final class CompanionHomeOffer {
     static final PlannedAction WALK = new PlannedAction("go_to_place", 0, 1, "дом", PlannedAction.LEAD);
-    /** Nearer than this home is in sight; farther than that one walk (ten minutes of it) does not promise to get there. */
-    private static final int FAR = 64, TOO_FAR = 1500;
+    /**
+     * Nearer than FAR home is in sight. Past TOO_FAR one walk does not promise to get there: its time is ten minutes, and at .19 blocks a
+     * tick (CompanionTravel's own measure of walking) 1200 blocks in a straight line take five of them, the rest left for the way round.
+     */
+    private static final int FAR = 64, TOO_FAR = 1200;
     private static final int FIGHT_TICKS = 200, BLOCK_WORK_TICKS = 20 * 30, BED_RANGE = 8;
     private static final String ASKED = "aicompanion:home_offer_night", BLOCK_WORK = "aicompanion:last_block_work";
     private static final String[] SIDES = {"восток", "юго-восток", "юг", "юго-запад", "запад", "северо-запад", "север", "северо-восток"};
