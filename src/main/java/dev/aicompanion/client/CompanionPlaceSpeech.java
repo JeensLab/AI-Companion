@@ -111,6 +111,8 @@ public final class CompanionPlaceSpeech {
             + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
     /** The slot of the go_to_place of «веди»: the player walks along and is waited for (CompanionPortalLeg). */
     public static final String SLOT_LEAD = "lead";
+    /** The slot of a go_to_place with more to do after it where the player is: no portal is taken (CompanionPortalLeg). */
+    public static final String SLOT_STAY = "stay";
 
     private CompanionPlaceSpeech() { }
 

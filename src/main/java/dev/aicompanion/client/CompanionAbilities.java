@@ -84,7 +84,7 @@ public final class CompanionAbilities {
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability(IRON_DOORS_PHRASE, List.of("follow", "come"), List.of()),
             new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
-            new Ability("запоминаю места и твой дом, вожу тебя туда, в Незер и обратно — через знакомый портал", List.of("remember_place", "go_to_place", "set_home"), List.of()),
+            new Ability("запоминаю места и дом, вожу туда, в Незер и обратно через портал", List.of("remember_place", "go_to_place", "set_home"), List.of()),
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),

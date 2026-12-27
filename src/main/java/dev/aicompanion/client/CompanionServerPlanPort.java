@@ -74,6 +74,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final boolean goal;
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
+    private volatile int step;
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
@@ -132,7 +133,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 ? new PlannedAction(step.type(), step.seconds(), step.count(), place.apply(step), step.slot(), step.location()) : step).toList();
     }
 
-    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
+    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); step = index; progress.accept(plan, index); }
 
     /** Ordered on the same server executor as dispatch, restricted to this request's own work ID. */
     public void cancelWork() {
@@ -289,6 +290,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    /** A walk to a place takes a portal only when the plan needs no player after it («отнеси к даче» does): «веди» brings the player. */
+    private String slot(PlannedAction action) {
+        boolean stays = "go_to_place".equals(action.type()) && !CompanionPlaceSpeech.SLOT_LEAD.equals(action.slot())
+                && plan.stream().skip(step + 1L).anyMatch(next -> !dev.aicompanion.entity.CompanionAway.runsAlone(next.type()));
+        return stays ? CompanionPlaceSpeech.SLOT_STAY : action.slot();
+    }
+
     private CompletableFuture<Attempt> dispatchStep(PlannedAction action, boolean standBy) {
         return dispatchStep(action, standBy, null);
     }
@@ -323,7 +331,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 weighed = null;
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
-                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -514,6 +522,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if ("smelt_items".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * items + 120;
         // A retreat may start as the step ends: its climb and rest grow the server's deadline, and the client must not cut them short.
         if ("dig_for_diamonds".equals(action.type())) return WORK_LIMIT_SECONDS + DIG_RETREAT_SECONDS;
+        // A walk through a portal («веди») waits for the player up to three minutes on each side, and that is no time of the walk.
+        if ("go_to_place".equals(action.type())) return 2 * WORK_LIMIT_SECONDS + 360;
         // A safety net over the server's own deadline of a collection (CompanionFurnaceBatches.collectDeadline): the cooking left, a refuel, the walk.
         if ("collect_smelt".equals(action.type())) return WORK_LIMIT_SECONDS + 10 * 64 + 120 + 180;
         // A walk until «стоп» ends on the server by its own bound (CompanionCourse.LIMIT_SECONDS).

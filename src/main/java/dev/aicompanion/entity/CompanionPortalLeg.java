@@ -23,6 +23,8 @@ import java.util.concurrent.atomic.AtomicLong;
 final class CompanionPortalLeg {
     /** Farther than this from the portal the walk is a long one (CompanionTravel); nearer, CompanionPortals steps him in. */
     private static final int STEP_FROM = 48;
+    /** In the Overworld a portal gone out is made up for only by one this near, as build_portal leads to (CompanionPortalBuild). */
+    private static final int OTHER_WITHIN = 150;
     /** Led: by the portal he waits till the player is this close; on the way he stands when the player is left this far behind, and
      * goes on only with him nearer again, so the edge does not stop and start him. */
     private static final int BESIDE = 8, BEHIND = 16, GO_ON = 9, AT_PORTAL = 5;
@@ -44,6 +46,8 @@ final class CompanionPortalLeg {
     private long at;
     /** The order being taken now is «веди»; consumed by {@link #started}. */
     private boolean asked;
+    /** The order being taken now has more to do where the player is, so it takes no portal. */
+    private boolean stays;
     /** Before the crossing: the portal he walks to and the world behind it; null gate when no leg is on. */
     private BlockPos gate;
     private ResourceKey<Level> to;
@@ -64,7 +68,8 @@ final class CompanionPortalLeg {
     /** A place in another dimension: the walk through a portal, or the old refusal with what can be done about it. */
     static CompanionEntity.PlaceTarget across(CompanionEntity c, ResourceKey<Level> world, BlockPos pos, String name, boolean home, String refusal) {
         ServerLevel level = (ServerLevel) c.level();
-        if (!pair(level.dimension(), world)) return CompanionEntity.PlaceTarget.refused(refusal);
+        // A goal carries nothing of its own through a portal (the spare home of the diamonds): the store after it would be refused there.
+        if (!pair(level.dimension(), world) || c.portals.leg.stays || CompanionEvents.goalDispatching()) return CompanionEntity.PlaceTarget.refused(refusal);
         BlockPos known = portal(c, level);
         if (known == null) return CompanionEntity.PlaceTarget.refused(refusal + " Горящего портала туда я не знаю: проведи меня мимо него — запомню.");
         if (tooFar(c, level, known)) return CompanionEntity.PlaceTarget.refused(refusal + " До портала отсюда далеко: скажи «веди к порталу», а от него дойду.");
@@ -91,12 +96,19 @@ final class CompanionPortalLeg {
     }
 
     private static BlockPos portal(CompanionEntity c, ServerLevel level) {
-        BlockPos known = CompanionPortalBuild.known(c, level, c.blockPosition(), Integer.MAX_VALUE);
+        return foot(level, CompanionPortalBuild.known(c, level, c.blockPosition(), Integer.MAX_VALUE));
+    }
+
+    /** The bottom of the portal's column, where its chunk can be read: one seen from above is remembered by its top. */
+    private static BlockPos foot(ServerLevel level, BlockPos known) {
         while (known != null && level.hasChunkAt(known) && level.getBlockState(known.below()).is(Blocks.NETHER_PORTAL)) known = known.below();
         return known;
     }
 
-    void ask(boolean lead) { asked = lead; }
+    void ask(String slot) {
+        asked = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_LEAD.equals(slot);
+        stays = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_STAY.equals(slot);
+    }
 
     /** «Пошли домой», «иди домой» said beside him in the Nether: the player is taken along, not left there. */
     void leadHome() {
@@ -139,8 +151,12 @@ final class CompanionPortalLeg {
         if (level.hasChunkAt(gate) && !level.getBlockState(gate).is(Blocks.NETHER_PORTAL)) {
             c.portals.stop();
             gate = portal(c, level);
-            if (gate == null || tooFar(c, level, gate)) { c.work.finish(false, "Портал по дороге погас или сломан, другого поблизости я не знаю. Зажги его и скажи «продолжай»."); return true; }
+            // Another one in his place is one he would walk to anyway: not across the world in silence.
+            int near = level.dimension() == Level.NETHER ? STEP_FROM : OTHER_WITHIN;
+            if (gate == null || c.blockPosition().distSqr(gate) > near * near) { c.work.finish(false, "Портал по дороге погас или сломан, другого поблизости я не знаю. Зажги его и скажи «продолжай»."); return true; }
+            c.autonomySay("Тот портал погас — пойду через другой, у " + gate.toShortString() + ".", true);
         }
+        gate = foot(level, gate);
         ServerPlayer owner = owner(level);
         if (led && (owner == null || owner.level().dimension() != to) && waits(level, owner)) return true;
         c.work.owner.workStatus("Иду к порталу у " + gate.toShortString() + ".");
