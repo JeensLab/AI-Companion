@@ -416,7 +416,7 @@ final class CompanionBag {
     boolean stoneAvailable(ServerLevel level) {
         lastStoneScanBatches = 0;
         if (CompanionQuarry.find(c, 1) != null) return true;
-        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c));
+        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c), pos -> c.work.dive.under(level, pos));
         while (true) {
             boolean done = search.scan(level);
             lastStoneScanBatches++;

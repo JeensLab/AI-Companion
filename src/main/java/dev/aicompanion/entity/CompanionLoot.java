@@ -27,9 +27,7 @@ import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
-    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) {
-        return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID());
-    }
+    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) { return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID()); }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
     final CompanionLootPatience patience = new CompanionLootPatience();
@@ -55,7 +53,6 @@ final class CompanionLoot {
     /** How many of each stack this companion itself moved into the bag: the ledger of a death walk, by entity. */
     private final Map<UUID, Integer> takenByMe = new HashMap<>();
     int takenByMe(UUID id) { return takenByMe.getOrDefault(id, 0); }
-
     private final int[] collectedLoose = new int[CompanionGround.values().length];
     private long rescanUntil;
     private boolean collecting;
@@ -79,7 +76,6 @@ final class CompanionLoot {
     private final CompanionBlockBreaking leafBreaking;
     private final Map<UUID, Integer> leavesCleared = new HashMap<>();
     CompanionLoot(CompanionEntity owner) { this.owner = owner; this.leafBreaking = new CompanionBlockBreaking(owner); }
-
     void drop(BlockPos pos, List<ItemStack> drops) {
         if (!(owner.level() instanceof ServerLevel level)) return;
         collecting = true;
