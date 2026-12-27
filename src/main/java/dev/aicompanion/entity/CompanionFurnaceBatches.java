@@ -615,7 +615,7 @@ public final class CompanionFurnaceBatches {
         w.smelt = batch.recipe; w.smeltCount = batch.smeltCount; w.requestedCount = batch.requestedCount;
         w.smeltAll = batch.smeltAll; w.whole = batch.whole; w.mixedMeat = batch.mixedMeat; w.mixedCooked = batch.mixedCooked; w.mixedKinds = batch.mixedKinds; w.tookEarlier = batch.tookEarlier; w.goneEarlier = batch.goneEarlier; w.burntEarlier = batch.burntEarlier;
         w.mixedInputs.clear(); w.mixedInputs.addAll(batch.mixedInputs);
-        w.furnacesShort = batch.furnacesShort; w.lastRound = batch.lastRound; w.ownChain = batch.ownChain;
+        w.furnaces.woodless = false; w.furnacesShort = batch.furnacesShort; w.lastRound = batch.lastRound; w.ownChain = batch.ownChain;
         w.requestedItem = BuiltInRegistries.ITEM.getKey(batch.recipe.input()).toString();
         w.deadline = collectDeadline(batch, level, w.deadline);
         w.lots.addAll(batch.lots);

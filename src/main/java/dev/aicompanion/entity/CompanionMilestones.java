@@ -208,6 +208,12 @@ public final class CompanionMilestones {
             };
         }
 
+        /** The torches of the kit wait for {@code output}: charcoal of his own in a furnace, and what he carries does not make the least of them. */
+        boolean torchesFrom(Item output, CompanionFacts facts) {
+            return kind == Kind.EXPEDITION && (output == Items.CHARCOAL || output == Items.COAL)
+                    && facts.carried(Items.TORCH) + 4L * (facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL)) < TORCHES_MIN;
+        }
+
         private static int materialCount(CompanionFacts facts, Tier tier) {
             return tier.material == null ? 0 : facts.carried(tier.material);
         }
