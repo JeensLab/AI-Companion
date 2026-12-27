@@ -20,7 +20,7 @@ public final class CompanionPlanRequirements {
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
-        CompanionReply reply = forPlayer(asAsked(request, decoded));
+        CompanionReply reply = forPlayer(asAsked(request, CompanionWorkCommands.grindAsSaid(request, decoded)));
         // A repeated route may also contain one-time steps added here, such as placing a chest.
         CompanionPlanCodec.requireValidSteps(reply.actions());
         return reply;

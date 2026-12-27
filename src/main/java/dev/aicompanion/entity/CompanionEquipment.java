@@ -334,6 +334,31 @@ final class CompanionEquipment {
     }
 
     /**
+     * A piece that was on him when he died goes back on as he takes it up, that very stack (ticket 294: it lay in his bag for seven
+     * minutes), unless something as good is on him. Anything else he picks up stays in the bag.
+     */
+    void putBackOn(net.minecraft.world.entity.item.ItemEntity fell) {
+        String was = fell.getPersistentData().getString(CompanionBag.WORN);
+        if (was.isEmpty() || c.inventoryViewers > 0 || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
+                || !fell.getPersistentData().getUUID(CompanionBag.BELONGINGS).equals(c.getOwnerId())) return;
+        EquipmentSlot slot = EquipmentSlot.byName(was);
+        ItemStack worn = c.getItemBySlot(slot);
+        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(fell.getItem(), slot)
+                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return;
+        for (int index = 0; index < c.companionInventory.size(); index++) {
+            ItemStack kept = c.companionInventory.get(index);
+            if (!ItemStack.matches(kept, fell.getItem())) continue;
+            c.companionInventory.set(index, worn.copy()); // one for one: what he wore takes its cell
+            c.setItemSlot(slot, kept);
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", slot.getName(),
+                    "before", worn.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(worn.getItem()),
+                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", "worn_at_death");
+            c.refreshInventorySummary();
+            return;
+        }
+    }
+
+    /**
      * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
