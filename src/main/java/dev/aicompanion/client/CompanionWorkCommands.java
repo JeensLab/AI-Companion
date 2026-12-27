@@ -12,6 +12,8 @@ public final class CompanionWorkCommands {
     /** Whether the player is in the fight with the End's dragon: the client goes by the dragon's bar; tests set their own. */
     public static volatile java.util.function.BooleanSupplier dragonFight = () -> false;
 
+    /** Whether a companion near the player stands guard, set the same way: a bare «хватит» ends a guard and nothing else. */
+    public static volatile java.util.function.BooleanSupplier guardingNear = () -> false;
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
     /** Whether the player is somewhere else than the Nether, set the same way. */

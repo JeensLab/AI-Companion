@@ -342,7 +342,8 @@ public final class CompanionDanger {
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
         if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
-        if (weighed || !ATTACKS.contains(kind)) return null;
+        // The shield order (CompanionBodyguard) is no attack: it is never held off for the foes about.
+        if (weighed || !ATTACKS.contains(kind) || CompanionBodyguard.SHIELD.equals(item)) return null;
         long now = c.level().getGameTime();
         // On a mine trip an order is obeyed as with the setting off, also when it has ended the trip.
         if (c.work.expedition.active()) { obeying = true; lastFoe = now; return null; }

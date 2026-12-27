@@ -1,0 +1,348 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.GameType;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * «Прикрой меня щитом» (ticket 72), the order given by its phrase: real skeletons shoot at the player, Oleg stands between them.
+ * The player is a mock: the test moves it, clears its spawn protection, counts what it loses and heals it back.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionShieldCoverTests {
+    private static final String ORDER = "Олег, прикрой меня щитом";
+
+    private CompanionShieldCoverTests() { }
+
+    /** Open ground, one skeleton ten blocks off: it dies of old age before the player loses three hearts, and Oleg never leaves him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void heStandsBetweenTheSkeletonAndThePlayer(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            if (h.getTick() > 40) s.near(3.6);
+            if (h.getTick() == 400) {
+                h.assertTrue(s.lost <= 4, "The player lost " + s.lost);
+                h.assertTrue(skeleton.isAlive(), "He went and killed the skeleton");
+                h.assertTrue(s.c.getOffhandItem().getDamageValue() > 0, "No arrow ever met the shield");
+                h.succeed();
+            }
+        });
+    }
+
+    /** The player backs away from the skeleton: Oleg goes with him, on the line. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void heKeepsTheLineWhileThePlayerWalksBackwards(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.place(16, 12);
+        s.beside(16, 11);
+        Mob skeleton = s.skeleton(16, 3);
+        s.order(ORDER);
+        int[] off = {0};
+        s.watch(() -> {
+            if (h.getTick() > 60 && h.getTick() <= 180) s.step(0, .12);
+            if (h.getTick() > 60) {
+                s.near(3.8);
+                if (s.fromLine(skeleton) > 1.0) off[0]++;
+            }
+            if (h.getTick() == 260) {
+                h.assertTrue(off[0] < 40, "Off the line for " + off[0] + " ticks");
+                h.assertTrue(s.lost <= 4, "The player lost " + s.lost);
+                h.succeed();
+            }
+        });
+    }
+
+    /** Two skeletons: he faces one and does not spin between them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void withTwoSkeletonsHeDoesNotToAndFro(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.skeleton(10, 8);
+        s.skeleton(23, 8);
+        s.order(ORDER);
+        float[] yaw = {Float.NaN};
+        int[] turns = {0};
+        s.watch(() -> {
+            float now = s.c.getYHeadRot();
+            if (h.getTick() > 40) {
+                if (Math.abs(net.minecraft.util.Mth.wrapDegrees(now - yaw[0])) > 40) turns[0]++;
+                s.near(3.8);
+            }
+            yaw[0] = now;
+            if (h.getTick() == 400) {
+                h.assertTrue(turns[0] <= 12, "Turned from one to the other " + turns[0] + " times in 18 seconds");
+                h.succeed();
+            }
+        });
+    }
+
+    /** A zombie comes to the player's side: it is fought, and Oleg is back on the line after. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "shield_cover")
+    public static void aZombieByThePlayerIsFoughtAndHeComesBack(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        Mob[] zombie = {null};
+        s.watch(() -> {
+            if (h.getTick() == 60) {
+                zombie[0] = h.spawn(EntityType.ZOMBIE, new Vec3(19.5, 1, 17.5));
+                zombie[0].setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                zombie[0].setTarget(s.player);
+            }
+            if (h.getTick() > 40) s.near(5);
+            if (zombie[0] != null && !zombie[0].isAlive() && s.fromLine(skeleton) < .8) h.succeed();
+            if (h.getTick() == 550) h.fail("Zombie alive: " + zombie[0].isAlive() + ", from the line " + s.fromLine(skeleton));
+        });
+    }
+
+    /** The skeleton across a lava trench: he stays on the player's side, out of the lava, and the arrows end on the shield. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void heDoesNotGoAfterASkeletonAcrossLava(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 0; x < 32; x++) for (int z = 10; z < 13; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.LAVA);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            h.assertTrue(!s.c.isInLava() && !s.c.isOnFire() && s.c.getZ() - s.origin.z > 13, "He went to the lava at z " + (s.c.getZ() - s.origin.z));
+            if (h.getTick() > 40) s.near(3.6);
+            if (h.getTick() == 300) {
+                h.assertTrue(s.lost <= 4, "The player lost " + s.lost);
+                h.succeed();
+            }
+        });
+    }
+
+    /** A pit on the side of the shooter, right before the player: he does not step into it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void heDoesNotStepOverADrop(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 13; x < 20; x++) for (int z = 14; z < 16; z++) for (int y = -3; y <= 0; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            h.assertTrue(s.c.getY() - s.origin.y > .9, "He fell into the pit: " + s.c.position().subtract(s.origin));
+            if (h.getTick() == 200) h.succeed();
+        });
+    }
+
+    /** Dirt path underfoot and a lit portal beside the player: he covers him and never steps into the portal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void onADirtPathByAPortalHeNeverStepsIntoIt(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 6; x < 27; x++) for (int z = 10; z < 24; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT_PATH);
+        for (int x = 14; x < 19; x++) {
+            h.setBlock(new BlockPos(x, 0, 14), Blocks.OBSIDIAN);
+            h.setBlock(new BlockPos(x, 4, 14), Blocks.OBSIDIAN);
+        }
+        for (int y = 1; y < 4; y++) {
+            h.setBlock(new BlockPos(14, y, 14), Blocks.OBSIDIAN);
+            h.setBlock(new BlockPos(18, y, 14), Blocks.OBSIDIAN);
+        }
+        for (int x = 15; x < 18; x++) for (int y = 1; y < 4; y++)
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 14)), Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            h.assertTrue(!h.getLevel().getBlockState(s.c.blockPosition()).is(Blocks.NETHER_PORTAL), "He stood in the portal");
+            if (h.getTick() == 300) h.succeed();
+        });
+    }
+
+    /** The player draws his own bow at the skeleton: Oleg stands a step aside of the shot. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void heStepsAsideOfThePlayersShot(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            if (h.getTick() == 80) {
+                s.player.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+                s.player.getInventory().add(new ItemStack(Items.ARROW, 8));
+                s.player.startUsingItem(InteractionHand.MAIN_HAND);
+            }
+            if (h.getTick() >= 80) {
+                h.assertTrue(s.player.isUsingItem(), "The mock player does not draw");
+                s.face(skeleton);
+            }
+            if (h.getTick() > 130) h.assertTrue(s.fromLine(skeleton) > .65, "He stands in the player's shot: " + s.fromLine(skeleton));
+            if (h.getTick() == 200) h.succeed();
+        });
+    }
+
+    /** «Стой», «за мной», «стоп» and «хватит» end it: the guard is off and he does what was said. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void anotherOrderEndsIt(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.skeleton(16, 6);
+        List<String> ends = List.of("Олег, стой", "Олег, за мной", "Олег, иди за мной", "Олег, стоп", "Олег, хватит прикрывать", "Олег, хватит");
+        s.watch(() -> {
+            int turn = (int) h.getTick() / 40;
+            if (turn >= ends.size()) { h.succeed(); return; }
+            if (h.getTick() % 40 == 1) {
+                s.order(ORDER);
+                h.assertTrue(s.c.isProtecting(), "No guard after the order");
+            } else if (h.getTick() % 40 == 21) {
+                CompanionWorkCommands.guardingNear = () -> true;
+                s.order(ends.get(turn));
+                CompanionWorkCommands.guardingNear = () -> false;
+                h.assertTrue(!s.c.isProtecting(), "Still guarding after " + ends.get(turn));
+                h.assertTrue(ends.get(turn).endsWith("стой") != s.c.isFollowing(), "Wrong mode after " + ends.get(turn));
+            }
+        });
+    }
+
+    /** A saved and loaded companion goes on covering. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void aReloadKeepsTheOrder(GameTestHelper h) {
+        Scene s = scene(h, true);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            if (h.getTick() == 100) {
+                CompoundTag saved = s.c.saveWithoutId(new CompoundTag());
+                s.c.setFollowing(true);
+                s.c.load(saved);
+                h.assertTrue(s.c.isProtecting(), "The guard is lost");
+                s.beside(19, 19);
+            }
+            // The plain guard would run off to the skeleton.
+            if (h.getTick() > 180) { s.near(3.6); h.assertTrue(skeleton.isAlive() && s.fromLine(skeleton) < 1.0, "Off the line: " + s.fromLine(skeleton)); }
+            if (h.getTick() == 300) h.succeed();
+        });
+    }
+
+    /** No shield in the hand: one from the bag, or made of what he carries, else he says so and guards as usual. */
+    @GameTest(template = "tall_tree", batch = "shield_cover")
+    public static void theShieldIsTakenOrMadeOrMissed(GameTestHelper h) {
+        Scene s = scene(h, false);
+        String said = s.order(ORDER);
+        h.assertTrue(said.contains("Щита у меня нет") && s.c.isProtecting(), "Said: " + said);
+        s.c.setItem(0, new ItemStack(Items.IRON_INGOT, 1));
+        s.c.setItem(1, new ItemStack(Items.OAK_PLANKS, 16));
+        said = s.order(ORDER);
+        h.assertTrue(s.c.getOffhandItem().is(Items.SHIELD), "No shield made: " + said);
+        s.c.setItem(5, s.c.getOffhandItem().copy());
+        s.c.setItemSlot(EquipmentSlot.OFFHAND, ItemStack.EMPTY);
+        s.order("Олег, прикрой щитом");
+        h.assertTrue(s.c.getOffhandItem().is(Items.SHIELD), "The shield from the bag is not taken");
+        h.succeed();
+    }
+
+    /** Only the whole request is the order. */
+    @GameTest(template = "tall_tree", batch = "shield_cover")
+    public static void onlyAWholeRequestIsTheOrder(GameTestHelper h) {
+        CompanionWorkCommands.guardingNear = () -> false;
+        for (String yes : List.of("прикрой меня", "Олег, прикрой меня!", "прикрой щитом", "закрой меня щитом", "прикрывай меня", "ну прикрой меня щитом, пожалуйста",
+                "прикрой меня от скелетов", "прикрой меня, Олег"))
+            h.assertTrue("companion guard shield".equals(CompanionLocalCommands.route(yes, "Олег")), yes + " -> " + CompanionLocalCommands.route(yes, "Олег"));
+        for (String no : List.of("прикрой дверь", "не прикрывай меня", "не надо меня прикрывать", "прикрой меня?", "ты прикроешь меня", "прикрой, пока я копаю",
+                "закрой меня", "закрой дверь", "прикрой меня и иди домой", "хватит"))
+            h.assertTrue(!"companion guard shield".equals(CompanionLocalCommands.route(no, "Олег")), no + " is taken as the order");
+        h.assertTrue(!"companion unguard".equals(CompanionLocalCommands.route("хватит", "Олег")), "A bare «хватит» with no guard");
+        h.succeed();
+    }
+
+    private static Scene scene(GameTestHelper h, boolean shield) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 17, 1, 18);
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        player.setGameMode(GameType.SURVIVAL);
+        try {
+            var protection = ServerPlayer.class.getDeclaredField("spawnInvulnerableTime");
+            protection.setAccessible(true);
+            protection.setInt(player, 0);
+        } catch (ReflectiveOperationException e) { throw new IllegalStateException(e); }
+        Scene s = new Scene(h, c, player, h.absoluteVec(Vec3.ZERO));
+        s.place(16, 16);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        if (shield) c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
+        return s;
+    }
+
+    private static final class Scene {
+        final GameTestHelper h;
+        final CompanionEntity c;
+        final ServerPlayer player;
+        final Vec3 origin;
+        final List<Mob> shooters = new ArrayList<>();
+        float lost;
+
+        Scene(GameTestHelper h, CompanionEntity c, ServerPlayer player, Vec3 origin) { this.h = h; this.c = c; this.player = player; this.origin = origin; }
+
+        void place(int x, int z) { player.teleportTo(origin.x + x + .5, origin.y + 1, origin.z + z + .5); }
+        void beside(int x, int z) { c.teleportTo(origin.x + x + .5, origin.y + 1, origin.z + z + .5); }
+        void step(double x, double z) { player.moveTo(player.getX() + x, player.getY(), player.getZ() + z); }
+
+        Mob skeleton(int x, int z) {
+            Mob skeleton = h.spawn(EntityType.SKELETON, new Vec3(x + .5, 1, z + .5));
+            skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+            skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+            skeleton.setPersistenceRequired();
+            skeleton.setTarget(player);
+            shooters.add(skeleton);
+            return skeleton;
+        }
+
+        /** As the chat does it: the local command of the phrase, its steps run by the server. */
+        String order(String phrase) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command != null, "No local command for: " + phrase);
+            String said = "";
+            for (PlannedAction a : CompanionLocalCommands.actions(command))
+                said = CompanionEvents.executeAction(player, a.type(), a.item(), a.count(), a.slot()).message();
+            return said;
+        }
+
+        void watch(Runnable check) {
+            h.onEachTick(() -> {
+                if (player.getHealth() < player.getMaxHealth()) {
+                    lost += player.getMaxHealth() - player.getHealth();
+                    player.setHealth(player.getMaxHealth());
+                }
+                check.run();
+            });
+        }
+
+        void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player)); }
+
+        /** How far he stands from the straight line between the player and the mob. */
+        double fromLine(Mob mob) {
+            double dx = mob.getX() - player.getX(), dz = mob.getZ() - player.getZ(), length = Math.hypot(dx, dz);
+            return Math.abs((c.getX() - player.getX()) * dz - (c.getZ() - player.getZ()) * dx) / length;
+        }
+
+        void face(Mob mob) {
+            float yaw = (float) Math.toDegrees(Math.atan2(mob.getZ() - player.getZ(), mob.getX() - player.getX())) - 90;
+            player.setYRot(yaw);
+            player.setYHeadRot(yaw);
+            player.setXRot(0);
+        }
+    }
+}

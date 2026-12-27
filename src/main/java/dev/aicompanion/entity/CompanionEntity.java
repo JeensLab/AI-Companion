@@ -183,6 +183,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionRecovery recovery = new CompanionRecovery(this);
     final CompanionCreeperGuard creeperGuard = new CompanionCreeperGuard(this);
     final CompanionShieldDefense shieldDefense = new CompanionShieldDefense(this);
+    final CompanionBodyguard bodyguard = new CompanionBodyguard(this);
     final CompanionBreath breath = new CompanionBreath(this);
     final CompanionDragonBreath dragonBreath = new CompanionDragonBreath(this);
     final CompanionBoatRide boatRide = new CompanionBoatRide(this);
@@ -452,6 +453,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionEntityGoals.BreatheGoal(this));
         this.goalSelector.addGoal(0, new CompanionEntityGoals.DragonBreathGoal(this));
         this.goalSelector.addGoal(1, new CompanionWaterExit(this));
+        this.goalSelector.addGoal(1, bodyguard);
         this.goalSelector.addGoal(2, new CompanionArchery.BowAttackGoal(this));
         this.goalSelector.addGoal(2, new CompanionCombat.PlayerPaceAttackGoal(this));
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
@@ -664,6 +666,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         entityData.set(DATA_GATHERING_LOGS, temporaryPillar.isRecovering());
         entityData.set(DATA_LOGS_REMAINING, 0);
         protecting = false;
+        bodyguard.clear();
         entityData.set(DATA_PROTECTING, false);
         setTarget(null);
         getNavigation().stop();
@@ -682,6 +685,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.protecting = protecting;
+        bodyguard.clear();
         entityData.set(DATA_PROTECTING, protecting);
         if (protecting) {
             following = false;
@@ -1410,12 +1414,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
      * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target) && !bodyguard.leaves(target); }
 
     /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
         if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
-                || combat.kept(target) || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
+                || combat.kept(target) || bodyguard.leaves(target) || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);
     }
