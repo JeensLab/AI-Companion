@@ -71,9 +71,11 @@ public final class CompanionAgendaData extends SavedData {
         boolean mineAsIs;
         /** The top-up for food found no game while diamonds are already in the bag: they go to the player and the goal ends with them. Not saved: a reload hunts once more. */
         boolean handOverShort;
-        /** Diamonds the confirmed throws of the hand-over gave the player, and the work of the last one counted (a throw counts once). Not saved: the short ending is judged within the session. */
+        /** Diamonds the player has from this goal, by the confirmed throws of the hand-over and by his own hand out of the bag, and the work of the last throw counted (it counts once). */
         int handed;
         long lastThrow = -1;
+        /** The player took diamonds out of the bag, or put some back, since the hand-over was planned: it is planned anew. Not saved: neither is a hand-over under way. */
+        boolean bagTouched;
         /**
          * The game time the first try to hand the diamonds over began (or the walk to the home chest, once it was the way), -1 before it; and the time the
          * hand-over has used since: the seconds the goal was active with the player in his world (CompanionAgendaDiamonds.tickClock). A «стоп», a goal held
@@ -85,8 +87,15 @@ public final class CompanionAgendaData extends SavedData {
         boolean descendForOre;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
         boolean shieldTrek;
-        /** The step wanted wood and he is under the ground, where there is none: the next step is the way up his stairs, then the step again. Not saved: a reload finds out again. */
+        /** The last go to the chests of the home for food: the ready food he had then, and when he may go again with no more (CompanionAgendaFood). Not saved. */
+        int chestFoodHad;
+        long chestFoodAfter;
+        /** The step wanted wood, room for a bench or a furnace, or iron in sight, and he is under the ground, where there is none: the next step is the way up his stairs, then the step again. Not saved: a reload finds out again. */
         boolean ascendForWood;
+        /** He is on his way up for food, and not up yet: his own new steps are no mine to dig on in hungry, after a stop or a reload either (CompanionAgendaWaits). */
+        boolean foodClimb;
+        /** The ways up made for food since he last stood on the surface with enough of it. Not saved: a reload counts anew. */
+        int foodClimbs;
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
@@ -112,7 +121,7 @@ public final class CompanionAgendaData extends SavedData {
         public int resultCount() { return results.size(); }
         /** {attempts, failures in a row} of the milestone. */
         public int[] counter(String key) { return counters.computeIfAbsent(key, unused -> new int[2]); }
-        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier).reached(reached); }
+        public CompanionPlaybooks.Playbook book() { return CompanionPlaybooks.of(playbook, tier, handed).reached(reached); }
         /** The goal by what is really made: diamond gear that fell back to iron is not called diamond. */
         String title() { return fallback && playbook.equals("gear_up") ? "железное снаряжение вместо алмазного, алмазы добыть не вышло" : book().title(); }
 
@@ -174,7 +183,9 @@ public final class CompanionAgendaData extends SavedData {
             });
             tag.put("Counters", counterList);
             if (shieldTrek) tag.putBoolean("ShieldTrek", true);
+            if (handed > 0) { tag.putInt("Handed", handed); tag.putLong("LastThrow", lastThrow); }
             if (bowPutOff) tag.putBoolean("BowPutOff", true);
+            if (foodClimb) tag.putBoolean("FoodClimb", true);
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
@@ -200,13 +211,15 @@ public final class CompanionAgendaData extends SavedData {
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
                 if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())
-                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString())) goal.reached.add(key.getAsString());
+                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
             goal.workTicks = Math.max(0, tag.getLong("WorkTicks"));
             goal.shieldTrek = tag.getBoolean("ShieldTrek");
+            if (tag.contains("Handed", Tag.TAG_INT)) { goal.handed = Math.max(0, tag.getInt("Handed")); goal.lastThrow = tag.getLong("LastThrow"); }
             goal.bowPutOff = tag.getBoolean("BowPutOff");
+            goal.foodClimb = tag.getBoolean("FoodClimb");
             ResourceLocation deathDimension = tag.contains("DeathPos", Tag.TAG_LONG) && tag.contains("DeathDim", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("DeathDim")) : null;
             if (deathDimension != null) {
                 goal.deathPlace = BlockPos.of(tag.getLong("DeathPos")); goal.deathDimension = ResourceKey.create(Registries.DIMENSION, deathDimension);
@@ -248,6 +261,8 @@ public final class CompanionAgendaData extends SavedData {
         trim(deferred);
         setDirty();
     }
+
+    void handOver(UUID from, UUID to) { CompanionOtherAccount.move(active, from, to); CompanionOtherAccount.move(deferred, from, to); setDirty(); }
 
     /** A damaged or hand-edited file must not grow without bound: the oldest owners go first. */
     private static void trim(Map<UUID, Goal> goals) {

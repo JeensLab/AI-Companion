@@ -9,10 +9,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -39,7 +42,7 @@ public final class CompanionMineK15Tests {
             FAR_CHAMBER_X0 = 12, FAR_CHAMBER_X1 = 19, FAR_CHAMBER_Z0 = 11, FAR_CHAMBER_Z1 = 17, CORRIDOR_X = 3, DEEP_Y = 14, HIGH_Y = GROUND - 2, PAST_THE_CAVE = 13,
             OLD_STEPS = 15, TORCHES_SLOT = 3, BIG_STACK = 64, STRIP_FROM = 8, NICHE_BEHIND = 3,
             WEST_X0 = 14, WEST_X1 = 22, EAST_X0 = 26, EAST_X1 = 33, SIDE_Z0 = 12, SIDE_Z1 = 15, STRIP_ABOVE_CAVE = 9, DEEPER_THAN_THE_CAVE = 11,
-            STONE_USES = 70, IRON_WEAR = 5, SLIT_STEP = CENTER - SLIT_Z;
+            STONE_USES = 70, IRON_WEAR = 5, SLIT_STEP = CENTER - SLIT_Z, HALF_STEP = 8, FEW_TORCHES = 6;
 
     private CompanionMineK15Tests() { }
 
@@ -225,6 +228,86 @@ public final class CompanionMineK15Tests {
                 h.assertTrue(!h.getBlockState(new BlockPos(SLIT_X1, SLIT_Y - 1, SLIT_Z)).isAir(), "The way into the cave is left open | " + report(c));
                 h.succeed();
             }
+        });
+    }
+
+    /**
+     * Ticket 237: only the lowest cell of the step opens into a cave, whose roof is at his knees. From the middle of the step the hole is just out of
+     * sight behind the wall over it: he stood there till his patience ran out and went on down past the open cave (runs 421mox4-s314159/mobs,
+     * n457b-s314159/void-4: a fiftieth of a block off the middle).
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveOpenedAtHisFeet(GameTestHelper h) {
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y - 2, SLIT_Z), FLOOR_Y - 2, SLIT_Z, SLIT_Z + 2, 0);
+    }
+
+    /** The same with the highest cell of the step and the floor of the cave over his head, hidden from close to its wall (runs e44on7-s7/restart, mainmobsb7-s20261031/mobs). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveOpenedOverHisHead(GameTestHelper h) {
+        plugsTheHole(h, new BlockPos(SLIT_X1, SLIT_Y, SLIT_Z), SLIT_Y, SLIT_Z - 4, SLIT_Z, .2);
+    }
+
+    /**
+     * A cave three cells high from {@code floor}, beside the stairs so that {@code hole} is the one cell of it a step opens. The step dug, he is put
+     * once where the journals of the runs have him standing: on it, {@code off} from its middle towards the hole.
+     */
+    private static void plugsTheHole(GameTestHelper h, BlockPos hole, int floor, int z0, int z1, double off) {
+        mountain(h, false);
+        air(h, WEST_X0, SLIT_X1, floor, floor + 2, z0, z1);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        BlockPos step = stand(SLIT_STEP);
+        boolean[] met = {false};
+        h.onEachTick(() -> {
+            goesOnDown(h, c);
+            if (!met[0] && "SEAL".equals(c.expeditionCavePhase()) && h.getBlockState(hole).isAir() && CompanionShaftPlan.columnOpen(h.getLevel(), h.absolutePos(step))) {
+                met[0] = true;
+                Vec3 at = h.absoluteVec(new Vec3(step.getX() + .5 - off, step.getY(), step.getZ() + .5));
+                c.teleportTo(at.x, at.y, at.z);
+            }
+            if (feet(h, c) >= hole.getY() - 3) return;
+            h.assertTrue(met[0], "SETUP: the cave was never met, the test proves nothing | " + report(c));
+            h.assertTrue(!h.getBlockState(hole).isAir(), "The way into the cave is left open | " + report(c));
+            h.succeed();
+        });
+    }
+
+    /**
+     * The hole at the feet of the step he is still digging, its highest block not out yet, with too few torches to look the cave over: the cell he
+     * cannot go down to is no place to plug from. He waited there till his patience ran out and left the hole open.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveHalfwayThroughAStepWithFewTorches(GameTestHelper h) {
+        plugsHalfwayThroughAStep(h, false);
+    }
+
+    /** The same with mobs in the cave: he plugs at once and does not finish the step first. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void plugsACaveWithZombiesHalfwayThroughAStep(GameTestHelper h) {
+        plugsHalfwayThroughAStep(h, true);
+    }
+
+    private static void plugsHalfwayThroughAStep(GameTestHelper h, boolean zombies) {
+        mountain(h, false);
+        BlockPos hole = stand(HALF_STEP).west();
+        air(h, WEST_X0, hole.getX(), hole.getY() - 2, hole.getY(), hole.getZ(), hole.getZ() + 2);
+        CompanionEntity c = rig(h);
+        if (!zombies) c.setItem(3, new ItemStack(Items.TORCH, FEW_TORCHES));
+        else for (int i = 0; i < 2; i++) {
+            Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(18 + i, hole.getY() - 2, hole.getZ() + 1));
+            zombie.setPersistenceRequired();
+            zombie.setNoAi(true);
+        }
+        start(h, c, 1);
+        boolean[] met = {false};
+        h.onEachTick(() -> {
+            goesOnDown(h, c);
+            met[0] |= "SEAL".equals(c.expeditionCavePhase());
+            if (feet(h, c) >= hole.getY() - 3) return;
+            h.assertTrue(met[0], "SETUP: the cave was never met, the test proves nothing | " + report(c));
+            // With mobs in the cave the block goes into his own cell beside the hole.
+            h.assertTrue(!h.getBlockState(hole).isAir() || !h.getBlockState(hole.east()).isAir(), "The way into the cave is left open | " + report(c));
+            h.succeed();
         });
     }
 

@@ -41,7 +41,9 @@ final class CompanionChests {
     private static final int PLACED_HINT_TICKS = 20 * 60;
     static final CompanionActionResult COUNT_REFUSED = CompanionActionResult.failed("За раз можно добыть от 1 до 64 блоков.");
 
-    CompanionChests(CompanionWork w) { this.w = w; }
+    final CompanionRawStandIn raw;
+
+    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); }
 
     void resetTarget() {
         kind = null;
@@ -231,7 +233,7 @@ final class CompanionChests {
         if (w.job == CompanionWork.Job.TAKE) {
             if (w.sample != null) w.phase = CompanionWork.Phase.STORE;
             else if (w.transferred >= w.requestedCount)
-                w.finish(true, "Забрал " + w.transferred + " предметов " + from() + ". В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Забрал " + w.transferred + " предметов " + from() + "." + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.phase = CompanionWork.Phase.STORE;
         }
         else if (homeChest != null && w.transferred > 0) {
@@ -247,6 +249,7 @@ final class CompanionChests {
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.target == null) {
+            if (raw.looking()) raw.look(usableChests(level));
             w.target = w.sample == null ? findChest(level) : sampleChest(level);
             w.resetApproach();
         }
@@ -261,6 +264,7 @@ final class CompanionChests {
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
+            if (raw.takeOver()) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
             // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
             // A lid shut when it was looked at may be free now (the block taken away, the cat gone, the chest opened since): asked again.
@@ -275,7 +279,7 @@ final class CompanionChests {
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
             int left = every && w.transferred > 0 ? leftBehind(level) : 0;
-            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -304,7 +308,7 @@ final class CompanionChests {
             w.closeChest();
             if (w.sample != null) w.sample.completeSearch(level);
             else if (w.requestedCount == CompanionWholeStock.EVERY && w.transferred > 0)
-                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте.");
             return;
         }

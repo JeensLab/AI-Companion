@@ -194,6 +194,13 @@ public final class CompanionDeathSpots extends SavedData {
         }
     }
 
+    /** They go over with the companion who fell there, and do not stay behind as the buildings do: a stack taken away leaves one list only. */
+    void handOver(UUID from, UUID to) {
+        List<Spot> his = spots.remove(from);
+        if (his != null) spots.computeIfAbsent(to, key -> new ArrayList<>()).addAll(his);
+        setDirty();
+    }
+
     public List<Spot> all(UUID owner) { return List.copyOf(spots.getOrDefault(owner, List.of())); }
 
     /**

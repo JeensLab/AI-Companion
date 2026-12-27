@@ -7,6 +7,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.Vec3;
 
 final class CompanionSwimming {
     final CompanionEntity c;
@@ -66,9 +67,11 @@ final class CompanionSwimming {
             boolean guidesDown = death != null && c.isInWater() && !c.isInLava() && c.getY() > death.getY() + .5
                     && BlockPos.containing(c.getX(), death.getY(), c.getZ()).equals(death)
                     && c.getAirSupply() > waterOverhead(c) * TICKS_UP_A_BLOCK + 60;
+            // Digging on the bed (CompanionDiveDig): down to it and not lifted off it.
+            boolean digs = c.work.dive.held() && c.isInWater() && !c.isInLava();
             // The game's own sinking for a player's Shift in water (LivingEntity.goDownInWater).
-            if (dives || sinks || down || scoops || guidesDown) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
-            else if (picks) return;
+            if (dives || sinks || down || scoops || guidesDown || digs && !c.onGround()) c.setDeltaMovement(c.getDeltaMovement().add(0, -.04, 0));
+            else if (picks || digs) return;
             else super.tick();
         }
     }
@@ -146,6 +149,41 @@ final class CompanionSwimming {
         return true;
     }
 
+    /**
+     * The game pushes a mob with the whole current wherever there is any, a player only as hard as the water around him runs: the
+     * streams he stands in averaged, and a thin spill under .4 of a block weaker still. He is pushed like the player (ticket 66: one
+     * spilt source carried him off). Looked at only where the game has just pushed him, so nothing is read on dry land.
+     */
+    void pushedLikeAPlayer(Runnable game) {
+        Vec3 before = c.getDeltaMovement();
+        game.run();
+        Vec3 push = c.getDeltaMovement().subtract(before);
+        if (push.lengthSqr() == 0 || c.getFluidHeight(FluidTags.LAVA) > 0) return;
+        var box = c.getBoundingBox().deflate(.001);
+        var pos = new BlockPos.MutableBlockPos();
+        Vec3 sum = Vec3.ZERO;
+        double height = 0;
+        int cells = 0;
+        // The game's own order and sums (Entity.updateFluidHeightAndDoFluidPushing).
+        for (int x = Mth.floor(box.minX); x < Mth.ceil(box.maxX); x++)
+            for (int y = Mth.floor(box.minY); y < Mth.ceil(box.maxY); y++)
+                for (int z = Mth.floor(box.minZ); z < Mth.ceil(box.maxZ); z++) {
+                    var water = c.level().getFluidState(pos.set(x, y, z));
+                    double top = y + water.getHeight(c.level(), pos);
+                    if (!water.is(FluidTags.WATER) || top < box.minY) continue;
+                    height = Math.max(top - box.minY, height);
+                    Vec3 flow = water.getFlow(c.level(), pos);
+                    sum = sum.add(height < .4 ? flow.scale(height) : flow);
+                    cells++;
+                }
+        // A liquid of another mod with no water tag: the game's push stays.
+        if (cells == 0) return;
+        Vec3 current = push.scale(sum.length() / cells);
+        // As for a player standing still: the weakest of currents still shifts him.
+        if (current.lengthSqr() > 0 && Math.abs(before.x) < .003 && Math.abs(before.z) < .003 && current.length() < .0045) current = current.normalize().scale(.0045);
+        c.setDeltaMovement(before.add(current));
+    }
+
     /** Out of the water at a bank, and kept from being carried off a drop by it (ticket 129). Every tick, after the stroke. */
     void climbOutOfWater() {
         climbOut();
@@ -175,6 +213,8 @@ final class CompanionSwimming {
             c.getMoveControl().setWantedPosition(wallOnX ? c.getX() : bank.getX() + .5, c.getY(), wallOnX ? bank.getZ() + .5 : c.getZ(), 1.0);
     }
     private static final double ALIGNED = .12;
+    /** A bank is at most this far over his feet: two out of the water (CompanionMoves); a node higher up the way is none. */
+    private static final double BANK_UP = 2;
 
     /**
      * At a bank a block over the water, like a player: hold the jump while pressing against it, until out (marathon 23.10,
@@ -200,7 +240,7 @@ final class CompanionSwimming {
         if (routed)
             for (int index = path.getNextNodeIndex(); index < Math.min(path.getNodeCount(), path.getNextNodeIndex() + 3) && !bank; index++) {
                 BlockPos node = path.getNodePos(index);
-                bank = node.getY() > c.getY() + above && Math.abs(node.getX() + .5 - c.getX()) < 1.6 && Math.abs(node.getZ() + .5 - c.getZ()) < 1.6;
+                bank = node.getY() > c.getY() + (c.onGround() ? above : 0) && node.getY() <= c.getY() + BANK_UP && Math.abs(node.getX() + .5 - c.getX()) < 1.6 && Math.abs(node.getZ() + .5 - c.getZ()) < 1.6;
                 if (bank) bankNode = node;
             }
         // Bobbing at the bank, the game's navigation gives the route up as «stuck»: then the bank in front of him, if where he is

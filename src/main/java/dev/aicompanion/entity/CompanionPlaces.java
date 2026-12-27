@@ -72,6 +72,16 @@ final class CompanionPlaces {
         landmarks.observe(dimension(), kind, pos, owner.blockPosition(), owner.level().getGameTime());
     }
 
+    /** The refusal to make obsidian with the lava he saw himself named in it; «веди туда» goes there then. A pool gone cold since is forgotten. */
+    CompanionObtain.Plan withLava(CompanionObtain.Plan plan) {
+        if (!landscapeUnderstanding || !CompanionObtain.NO_LAVA.equals(plan.refusal())) return plan;
+        for (dev.aicompanion.terrain.LandmarkMemory.Entry seen; (seen = landmarks.recall(dimension(), "lava")) != null; landmarks.forget(seen)) {
+            if (!owner.level().hasChunkAt(seen.pos()) || owner.level().getBlockState(seen.pos()).is(net.minecraft.world.level.block.Blocks.LAVA) && owner.level().getFluidState(seen.pos()).isSource())
+                return new CompanionObtain.Plan(plan.steps(), "Рядом нет ни обсидиана, ни лавы. " + seen.descriptionFrom(owner.blockPosition()) + " Скажи «веди туда» — отведу.");
+        }
+        return plan;
+    }
+
     private String dimension() { return owner.level().dimension().location().toString(); }
     private String key(String dimension, BlockPos pos) { return dimension + ":" + pos.asLong(); }
     void remember(BlockPos pos, boolean placed) {
