@@ -151,7 +151,7 @@ public final class CompanionPortalLegTests {
             douse.run();
         });
         h.runAfterDelay(30, () -> {
-            h.assertTrue(s.heard.lines("пойду через другой") == 1 && s.here().busyForOrders(), "The other one: " + s.said());
+            h.assertTrue(s.here().autonomyLine().contains("пойду через другой") && s.here().busyForOrders(), "The other one: " + s.said());
             h.getLevel().setBlock(far, Blocks.AIR.defaultBlockState(), 18);
             h.getLevel().setBlock(near, Blocks.AIR.defaultBlockState(), 18);
             s.close();
@@ -465,7 +465,17 @@ public final class CompanionPortalLegTests {
         CompanionEntity there() { return nether.getEntity(id) instanceof CompanionEntity c ? c : null; }
         String said() {
             CompanionEntity c = here() != null ? here() : there();
-            return c == null ? "he is nowhere" : (there() != null ? "Nether " : "Overworld ") + c.blockPosition().toShortString() + ": " + c.getLastTaskResult();
+            return c == null ? "he is nowhere" : (there() != null ? "Nether " : "Overworld ") + c.blockPosition().toShortString() + ": " + c.getLastTaskResult() + noWay(c);
+        }
+        /** CI has seen «нет пути» in the room, not reproduced here: what a search from where he stands says, and what stands between. */
+        private String noWay(CompanionEntity c) {
+            if (c != there() || !c.getLastTaskResult().contains("нет пути")) return "";
+            var path = ((dev.aicompanion.entity.CompanionNavigation)c.getNavigation()).searchNow(java.util.Set.of(mark), 2);
+            var said = new StringBuilder(" [mark chunk ").append(nether.getChunkSource().getChunkNow(mark.getX() >> 4, mark.getZ() >> 4) != null)
+                    .append(", on ground ").append(c.onGround()).append(", search now ").append(path == null ? "none" : path.getNodeCount() + " nodes to " + path.getEndNode() + " reaches " + path.canReach());
+            for (BlockPos pos : BlockPos.betweenClosed(c.blockPosition().getX() - 1, mark.getY(), c.blockPosition().getZ() - 1, mark.getX() + 1, mark.getY() + 1, mark.getZ() + 1))
+                if (!nether.getBlockState(pos).isAir()) said.append(", ").append(nether.getBlockState(pos).getBlock().getDescriptionId()).append(' ').append(pos.toShortString());
+            return said.append(']').toString();
         }
         void close() {
             var markers = CompanionMarkers.get(nether.getServer());
