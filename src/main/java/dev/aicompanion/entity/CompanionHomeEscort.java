@@ -36,6 +36,9 @@ final class CompanionHomeEscort {
         seen = work.owner.level().getGameTime();
     }
 
+    /** The walk goes on led, the player met behind a portal: one who has run ahead is not gone after. */
+    void follow() { begin(); fetching = false; }
+
     private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
 
     /** Each tick of the order, before its time is judged: what held the work off (a fight on the way) is not the order's time. */
@@ -85,7 +88,7 @@ final class CompanionHomeEscort {
                 return true;
             }
             if (apart > REJOIN) {
-                c.workStatus(work.placeHome ? "Иду к тебе, потом домой." : "Иду к тебе, потом поведу.");
+                c.workStatus(work.placeHome || "дом".equalsIgnoreCase(work.placeName) ? "Иду к тебе, потом домой." : "Иду к тебе, потом поведу.");
                 if (work.route.follow(player.blockPosition(), 4) == CompanionTravel.Step.FAILED)
                     work.finish(false, "Не могу до тебя дойти. Подойди ко мне, тогда провожу.");
                 return true;

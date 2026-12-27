@@ -344,11 +344,13 @@ public final class CompanionHomeOfferTests {
         String command = CompanionLocalCommands.route("веди к даче", "Олег", List.of("дача"), true);
         h.assertTrue("companion place lead дача".equals(command), "«веди к даче»: " + command);
         h.runAfterDelay(5, () -> queue(h, scene).submit(CompanionLocalCommands.actions(command), "gametest-led-marker", () -> false));
-        h.runAfterDelay(20, () -> h.assertTrue(c.getLastTaskResult().contains("потом поведу"), "On the way to the player: " + c.getLastTaskResult()));
+        boolean[] said = {false};
+        h.onEachTick(() -> said[0] |= c.getLastTaskResult().contains("потом поведу"));
         long[] met = {-1};
         h.succeedWhen(() -> {
             if (met[0] < 0 && c.distanceTo(player) <= 9) met[0] = h.getTick();
             h.assertTrue(met[0] >= 0 && h.getTick() - met[0] > 200, "Not come to the player yet, or not long enough with him");
+            h.assertTrue(said[0], "Nothing said on the way to the player");
             h.assertTrue(c.workPhase().startsWith("PLACE") && c.distanceTo(player) < 20, "He left the player behind: " + c.distanceTo(player) + " " + c.workPhase() + " " + c.getLastTaskResult());
             c.discard();
         });

@@ -46,7 +46,11 @@ public final class CompanionPortalLegTests {
     @AfterBatch(batch = "leg_led")
     public static void afterLed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_led_on")
-    public static void afterLedOn(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    public static void afterLedOn(ServerLevel level) { afterPassage(level); }
+    @AfterBatch(batch = "leg_led_resumed")
+    public static void afterLedResumed(ServerLevel level) { afterPassage(level); }
+    @AfterBatch(batch = "leg_led_ahead")
+    public static void afterLedAhead(ServerLevel level) { afterPassage(level); }
     @AfterBatch(batch = "leg_gone")
     public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_haul")
@@ -223,36 +227,84 @@ public final class CompanionPortalLegTests {
         });
     }
 
-    /** Led through the portal, he waits for one left behind on the other side as well: the walk there is still «веди». */
+    /** Led through the portal, he waits for one left behind on the other side as well, and for one who went back into it: the walk there is still «веди». */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_led_on")
-    public static void ledHeWaitsForOneLeftBehindBeyondThePortal(GameTestHelper h) {
+    public static void ledHeWaitsForOneLeftBehindBeyondThePortal(GameTestHelper h) { ledOn(h, false); }
+
+    /** The same after «стоп» and «продолжай» said there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_led_resumed")
+    public static void ledAndTakenUpBeyondThePortalHeStillWaits(GameTestHelper h) { ledOn(h, true); }
+
+    private static void ledOn(GameTestHelper h, boolean resumed) {
         Scene s = scene(h, 15, 8);
         stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
-        // A closed passage out of the room, longer than he lets the player fall behind.
-        BlockPos from = s.room.offset(4, 1, 7), end = s.room.offset(4, 1, 30);
-        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-1, -1, 1), end.offset(1, 2, 1))) s.nether.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), 18);
-        for (BlockPos pos : BlockPos.betweenClosed(from, end.above())) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
-        for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, true);
+        BlockPos end = passage(s);
         CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
         h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
         long[] over = {-1};
+        boolean[] waited = {false};
         h.succeedWhen(() -> {
             s.keep.run();
             CompanionEntity c = s.there();
             h.assertTrue(c != null, "Not through");
+            long since = h.getTick() - over[0];
             if (over[0] < 0) {
-                s.owner.teleportTo(s.nether, s.room.getX() + 4.5, s.room.getY() + 1, s.room.getZ() - 4.5, 0, 0);
+                besidePortal(s);
                 over[0] = h.getTick();
-            }
-            if (h.getTick() - over[0] == 250) {
+                if (resumed) {
+                    CompanionEvents.executeAction(s.owner, "stop", "", 1);
+                    var on = CompanionEvents.executeAction(s.owner, "goal_resume", "", 1);
+                    h.assertTrue(on.success(), "Not taken up: " + on.message());
+                }
+            } else if (!waited[0]) {
+                // A moment back in the Overworld, he already on his way.
+                if (!resumed && since == 20) stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
+                if (!resumed && since == 50) besidePortal(s);
+                h.assertTrue(since >= 300, "Too early to tell");
                 h.assertTrue(c.busyForOrders() && !c.blockPosition().closerThan(end, 6), "Walked on alone: " + c.blockPosition() + " " + c.getLastTaskResult());
-                over[0] = 0;
+                waited[0] = true;
                 s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() + .5, 0, 0);
             }
-            h.assertTrue(over[0] == 0 && c.getLastTaskResult().contains("Пришёл к метке «поляна»"), "After the player: " + c.blockPosition() + " " + c.getLastTaskResult());
-            for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, false);
+            h.assertTrue(waited[0] && c.getLastTaskResult().contains("Пришёл к метке «поляна»"), "After the player: " + c.blockPosition() + " " + c.getLastTaskResult());
             s.close();
         });
+    }
+
+    /** The player who came over first and ran on ahead is not gone after: he walks to the mark. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_led_ahead")
+    public static void ledHeDoesNotGoAfterOneWhoRanAhead(GameTestHelper h) {
+        Scene s = scene(h, 15, 8);
+        stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
+        BlockPos end = passage(s);
+        CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity c = s.there();
+            h.assertTrue(c != null, "Not through");
+            if (s.owner.level() != s.nether) s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() - 3.5, 0, 0);
+            if (c.getLastTaskResult().contains("Иду к тебе")) h.fail("Went after the player: " + c.blockPosition());
+            h.assertTrue(c.getLastTaskResult().contains("Пришёл к метке «поляна»"), "On the way: " + c.blockPosition() + " " + c.getLastTaskResult());
+            s.close();
+        });
+    }
+
+    private static void besidePortal(Scene s) { s.owner.teleportTo(s.nether, s.room.getX() + 4.5, s.room.getY() + 1, s.room.getZ() - 4.5, 0, 0); }
+
+    /** A closed passage out of the room, longer than he lets the player fall behind, its chunks held till the batch is over; its far end. */
+    private static BlockPos passage(Scene s) {
+        BlockPos from = s.room.offset(4, 1, 7), end = s.room.offset(4, 1, 30);
+        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-1, -1, 1), end.offset(1, 2, 1))) s.nether.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), 18);
+        for (BlockPos pos : BlockPos.betweenClosed(from, end.above())) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
+        for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, true);
+        return end;
+    }
+
+    private static void afterPassage(ServerLevel level) {
+        CompanionFixtureCleanup.afterAtomicTests(level);
+        ServerLevel nether = level.getServer().getLevel(Level.NETHER);
+        for (long chunk : nether.getForcedChunks().toLongArray())
+            nether.setChunkForced(net.minecraft.world.level.ChunkPos.getX(chunk), net.minecraft.world.level.ChunkPos.getZ(chunk), false);
     }
 
     /** The portal goes out on the way: an honest line, the order kept, and «продолжай» after it is lit again. With none known, one line and no walk. */
