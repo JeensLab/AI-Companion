@@ -121,7 +121,7 @@ final class CompanionParkedOrder {
                     location, forPlan && digging);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
                     digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location, forPlan && digging);
-            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, SLEEP -> null;
+            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, SLEEP -> null;
         };
     }
 
@@ -155,6 +155,7 @@ final class CompanionParkedOrder {
     private String dimension() { return owner.level().dimension().location().toString(); }
 
     void tick() {
+        owner.work.brewing.afterLoad();
         if (resumedTask != 0 && !owner.work.isActive()) tellEnd();
         // The rest of a dig belongs to the world it was made in: a summon, a portal or a save loaded elsewhere drops it, silently.
         if (parked != null && (!enabled || !parked.dimension().equals(dimension()))) parked = null;
@@ -199,7 +200,18 @@ final class CompanionParkedOrder {
     /** «Продолжай»: the rest put aside, or else the walk he led that was broken off. */
     CompanionActionResult resumeOrWalk() {
         CompanionActionResult rest = resume();
+        if (rest == null) rest = resumeBrew();
         return rest != null ? rest : owner.work.course.memory.resume();
+    }
+
+    /** A brew broken off by «стоп» or an urgent order: its end is said as of a resumed dig. */
+    private CompanionActionResult resumeBrew() {
+        CompanionActionResult result = owner.work.brewing.resume();
+        if (result == null || !result.success()) return result;
+        resumedTask = owner.activeWorkId();
+        owed = giving = null;
+        owner.autonomySay("Продолжаю варить зелья.", false);
+        return result;
     }
 
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
