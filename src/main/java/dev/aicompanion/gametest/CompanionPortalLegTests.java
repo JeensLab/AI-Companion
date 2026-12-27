@@ -2,6 +2,9 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
+import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionMarkers;
@@ -56,6 +59,105 @@ public final class CompanionPortalLegTests {
     public static void afterFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_reload")
     public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    @AfterBatch(batch = "leg_two")
+    public static void afterTwo(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_goal")
+    public static void afterGoal(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_top")
+    public static void afterTop(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_other")
+    public static void afterOther(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** «Отнеси ресы к даче», «охраняй дачу», a plan that calls him back after the walk: the player stays, so he does not leave. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_two")
+    public static void aWalkWithMoreToDoAfterItDoesNotLeave(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        var plans = List.of(CompanionLocalCommands.actions("companion place carry дача"), CompanionLocalCommands.actions("companion place guard дача"),
+                List.of(new PlannedAction("go_to_place", 0, 1, "дача"), new PlannedAction("come", 0, 1)));
+        var run = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        int[] at = {0};
+        h.runAfterDelay(2, () -> s.here().setItem(0, new ItemStack(Items.DIAMOND, 3)));
+        h.succeedWhen(() -> {
+            s.keep.run();
+            h.assertTrue(h.getTick() > 3, "Not yet");
+            h.assertTrue(s.there() == null, "Left through the portal on " + plans.get(at[0]) + ": " + s.said());
+            if (run.get() == null) run.set(CompanionPlanRunner.run(plans.get(at[0]), new CompanionServerPlanPort(h.getLevel().getServer(),
+                    s.owner.getUUID(), "gametest-leg-two-" + at[0], () -> false)));
+            h.assertTrue(run.get().isDone(), "Running " + plans.get(at[0]) + ": " + s.said());
+            String report = run.get().join().report();
+            h.assertTrue(report.contains("в другом измерении"), "On " + plans.get(at[0]) + ": " + report);
+            CompanionEvents.executeAction(s.owner, "stop", "", 1);
+            run.set(null);
+            h.assertTrue(++at[0] == plans.size(), "Next plan");
+            h.assertTrue(s.here().getItem(0).getCount() == 3, "The bag: " + s.here().getItem(0));
+            s.close();
+        });
+    }
+
+    /** The spare home of the diamond goal is in the Nether: the diamonds are not carried through the portal. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "leg_goal")
+    public static void aGoalsOwnWalkTakesNoPortal(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        h.runAfterDelay(2, () -> {
+            var sent = CompanionEvents.executeGoal(s.owner, "go_to_place", "дача", 1, "auto", "gametest-leg-goal", "near_player");
+            h.assertTrue(!sent.success() && sent.message().contains("в другом измерении") && !s.here().busyForOrders(), "Taken: " + sent.message());
+            s.close();
+            h.succeed();
+        });
+    }
+
+    /** A portal remembered by its top while its column could not be read: seen nearer, he walks in at its foot. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_top")
+    public static void aPortalKnownByItsTopIsEnteredAtItsFoot(GameTestHelper h) {
+        Scene s = scene(h, 6, 3);
+        var lit = Blocks.NETHER_PORTAL.defaultBlockState();
+        h.runAfterDelay(2, () -> {
+            for (int x = 15; x <= 16; x++) for (int y = GROUND + 2; y <= GROUND + 3; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 16)), Blocks.AIR.defaultBlockState(), 18);
+            s.here().rememberPlaced(h.absolutePos(GATE.above(2)));
+            h.assertTrue(s.go("дача", "auto").success(), "Not sent");
+            for (int x = 15; x <= 16; x++) for (int y = GROUND + 2; y <= GROUND + 3; y++) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 16)), lit, 18);
+        });
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there();
+            h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "Not there: " + s.said());
+            s.close();
+        });
+    }
+
+    /** The portal goes out in the Overworld: another one far off is not walked to in silence, one near is named. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_other")
+    public static void aPortalGoneOutIsNotSwappedForAFarOne(GameTestHelper h) {
+        Scene s = scene(h, 3, 3);
+        BlockPos far = h.absolutePos(GATE).offset(200, 0, 0), near = h.absolutePos(new BlockPos(28, GROUND + 2, 16));
+        var lit = Blocks.NETHER_PORTAL.defaultBlockState();
+        Runnable douse = () -> {
+            for (int x = 15; x <= 16; x++) for (int y = GROUND + 2; y <= GROUND + 4; y++) h.setBlock(new BlockPos(x, y, 16), Blocks.AIR);
+        };
+        h.runAfterDelay(2, () -> {
+            h.getLevel().setBlock(far, lit, 18);
+            s.here().rememberPlaced(far);
+            h.assertTrue(s.go("дача", "auto").success(), "Not sent");
+            douse.run();
+        });
+        h.runAfterDelay(20, () -> {
+            CompanionEntity here = s.here();
+            h.assertTrue(here.getLastTaskResult().contains("погас или сломан") && !here.busyForOrders(), "Off to the far one: " + s.said());
+            lightPortal(h);
+            h.getLevel().setBlock(near, lit, 18);
+            here.rememberPlaced(near);
+            h.assertTrue(s.go("дача", "auto").success(), "Not sent again");
+            douse.run();
+        });
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(s.heard.lines("пойду через другой") == 1 && s.here().busyForOrders(), "The other one: " + s.said());
+            h.getLevel().setBlock(far, Blocks.AIR.defaultBlockState(), 18);
+            h.getLevel().setBlock(near, Blocks.AIR.defaultBlockState(), 18);
+            s.close();
+            h.succeed();
+        });
+    }
 
     /** There and back: to a mark in the Nether, stopped after the crossing and taken up by «продолжай»; then home by the portal he came out of, the player staying in the Nether. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_there")
@@ -198,6 +300,9 @@ public final class CompanionPortalLegTests {
     public static void aLongWaitIsNoStallAndEndsInItsOwnWords(GameTestHelper h) {
         Scene s = scene(h, 15, 8);
         stand(h, s.owner, new BlockPos(29, GROUND + 1, 29));
+        // The queue's own net over the walk leaves room for the two waits.
+        int limit = CompanionServerPlanPort.limitSeconds(new PlannedAction("go_to_place", 0, 1, "дача"));
+        h.assertTrue(limit >= CompanionServerPlanPort.WORK_LIMIT_SECONDS + 2 * 180, "The plan cuts a led walk after " + limit + " s");
         h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "lead").success(), "Not sent"));
         h.runAfterDelay(2000, () -> {
             CompanionEntity here = s.here();
