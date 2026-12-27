@@ -346,7 +346,11 @@ public final class CompanionFerryTests {
             CompanionEvents.getOwnedCompanion(player);
             oleg.setSearchRadius(60);
             boolean stronghold = "stronghold".equals(item);
-            if (stronghold) oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+            if (stronghold) {
+                oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+                // The arena is too short for 192: after the crossing he would head past its wall (as CompanionEyeCourseTests set it).
+                CompanionCourse.secondThrow = 40;
+            }
             h.onEachTick(this::play);
             // The eyes are given before the walk begins.
             if (stronghold) oleg.setItem(1, new ItemStack(Items.ENDER_EYE, 8));
