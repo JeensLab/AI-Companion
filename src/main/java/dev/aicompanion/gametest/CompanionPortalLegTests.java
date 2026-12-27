@@ -161,6 +161,10 @@ public final class CompanionPortalLegTests {
                     Blocks.GRASS_BLOCK.defaultBlockState(), s.owner));
             var guess = c.startWork("store_items", "resources", 1, "home");
             h.assertTrue(!guess.success() && guess.message().contains("в другом измерении") && c.getItem(0).getCount() == 3, "A guessed home: " + guess.message());
+            // With no portal known the walk is told how to learn one; a haul goes through none and is not.
+            for (int x = 15; x <= 16; x++) for (int y = GROUND + 2; y <= GROUND + 4; y++) h.setBlock(new BlockPos(x, y, 16), Blocks.AIR);
+            var dark = c.startWork("store_items", "resources", 1, "home");
+            h.assertTrue(!dark.success() && dark.message().endsWith("не дойти."), "No portal known: " + dark.message());
             s.close();
             h.succeed();
         });
@@ -262,8 +266,10 @@ public final class CompanionPortalLegTests {
             CompanionEntity over = s.there();
             if (home[0] == null) {
                 h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "To the Nether: " + s.said());
-                // The room's portal goes out; one he has been by stands 80 blocks off.
-                for (BlockPos pos : BlockPos.betweenClosed(s.room.offset(0, 2, 0), s.room.offset(1, 4, 0))) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
+                // The portal he came out of goes out; one he has been by stands 80 blocks off. Copies run at once stand a few blocks
+                // apart in the Nether, so it need not be the one of this room.
+                for (BlockPos pos : BlockPos.betweenClosed(over.blockPosition().offset(-48, -3, -48), over.blockPosition().offset(48, 4, 48)))
+                    if (s.nether.getBlockState(pos).is(Blocks.NETHER_PORTAL)) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
                 BlockPos far = over.blockPosition().offset(80, 0, 0);
                 s.nether.setBlock(far, Blocks.NETHER_PORTAL.defaultBlockState(), 18);
                 over.rememberPlaced(far);

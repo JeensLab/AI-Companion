@@ -79,8 +79,10 @@ final class CompanionPortalLeg {
 
     /** Why the place cannot be reached without crossing, or "": for work that does not go through portals (a haul home). */
     static String onFoot(CompanionEntity.PlaceTarget target) {
-        return target.across() == null ? target.refusal()
-                : "Дом в другом измерении (" + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.";
+        if (target.across() != null) return "Дом в другом измерении (" + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.";
+        // The advice about a portal is for a walk: no other work goes through it.
+        int end = target.refusal().indexOf("не дойти.");
+        return end < 0 ? target.refusal() : target.refusal().substring(0, end + "не дойти.".length());
     }
 
     /** ponytail: the long walk (CompanionTravel) is not proven over lava, so in the Nether only a short one; the far way is «веди к порталу». */
@@ -137,7 +139,7 @@ final class CompanionPortalLeg {
         if (level.hasChunkAt(gate) && !level.getBlockState(gate).is(Blocks.NETHER_PORTAL)) {
             c.portals.stop();
             gate = portal(c, level);
-            if (gate == null) { c.work.finish(false, "Портал по дороге погас или сломан, другого я не знаю. Зажги его и скажи «продолжай»."); return true; }
+            if (gate == null || tooFar(c, level, gate)) { c.work.finish(false, "Портал по дороге погас или сломан, другого поблизости я не знаю. Зажги его и скажи «продолжай»."); return true; }
         }
         ServerPlayer owner = owner(level);
         if (led && (owner == null || owner.level().dimension() != to) && waits(level, owner)) return true;
