@@ -90,6 +90,8 @@ final class CompanionAgendaMine {
     /** Such a trip starts the count of the empty ones anew, and iron brought starts the tries of the stages that wait for it anew. */
     static void brought(Goal goal, Milestone milestone, List<Integer> before, CompanionEntity c) {
         CompanionFacts facts = CompanionFacts.of(c);
+        // The third number of a mine step's progress is the cells the mine had opened as it began (Milestone.progress).
+        if (ironTrip(milestone)) goal.ironDug = before != null && c.mineSite().openedTotal() > before.get(2);
         if (!gained(milestone, before, facts)) return;
         goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
         if (ironTrip(milestone))

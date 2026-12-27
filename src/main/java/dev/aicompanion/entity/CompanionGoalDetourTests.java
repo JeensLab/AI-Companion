@@ -151,6 +151,7 @@ public final class CompanionGoalDetourTests {
         f.start("defeat_ender_dragon", 0);
         CompanionEvents.executeAction(f.p, "stop", "", 1);
         var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        f.goal().ironDug = true;
         h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Not put aside");
         h.assertTrue(f.goal().aside.containsKey(FLINT) && f.goal().aside.containsKey(BUCKET), "Not all: " + f.goal().aside.keySet());
         String listed = CompanionAgendaDetour.listed(f.goal(), 200);
@@ -162,6 +163,44 @@ public final class CompanionGoalDetourTests {
         h.assertTrue(!CompanionAgendaDetour.noIronTrip(f.goal(), f.goal().book().milestone(FLINT)), "Put aside for gravel, barred from the mine");
         h.assertTrue(CompanionAgendaView.statusText(CompanionAgendaData.get(h.getLevel().getServer()), f.p.getUUID(), f.c).contains("Отложил — "), "Not told in the status");
         h.assertTrue(CompanionAgendaView.of(f.c).obstacle().startsWith("отложено: "), "Not told to the model");
+        h.succeed();
+    }
+
+    /**
+     * A trip that dug nothing (refused for food or for lack of ground) was no empty trip for iron: the one try of the stage may still go down.
+     * One that did dig and brought none bars it.
+     */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 100)
+    public static void onlyATripThatDugBarsTheNextOneForIron(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(4, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
+        for (boolean dug : new boolean[]{false, true}) {
+            f.goal().ironDug = false;
+            var before = trip.progress(CompanionFacts.of(f.c), false, f.goal().book().milestones());
+            if (dug) {
+                f.c.mineSite().start(h.absolutePos(new BlockPos(8, 1, 8)), net.minecraft.core.Direction.NORTH);
+                f.c.mineSite().reached(h.absolutePos(new BlockPos(8, 0, 7)));
+            }
+            CompanionAgendaMine.brought(f.goal(), trip, before, f.c);
+            f.goal().aside.clear();
+            h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, trip, "железа не нашёл."), "Not put aside");
+            f.goal().aside.get(FLINT).retrying = true;
+            h.assertTrue(CompanionAgendaDetour.noIronTrip(f.goal(), f.goal().book().milestone(FLINT)) == dug,
+                    dug ? "A new round of trips for iron" : "Barred from the mine he never went down");
+        }
+        h.succeed();
+    }
+
+    /** What the player is asked to do about it is said with what is lacking. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theAskToLeadHimIsNotDroppedWithTheReason(GameTestHelper h) {
+        String way = CompanionAgendaDetour.first("Не смог дойти до входа в шахту. Отведи меня туда, где земля или камень.");
+        String ground = CompanionAgendaDetour.first("Для шахты нужна земля или камень, не песок. Отведи меня туда.");
+        h.assertTrue(way.equals("Не смог дойти до входа в шахту. Отведи меня туда, где земля или камень")
+                && ground.equals("Для шахты нужна земля или камень, не песок. Отведи меня туда"), way + " | " + ground);
         h.succeed();
     }
 

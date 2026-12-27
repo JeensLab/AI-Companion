@@ -9,7 +9,6 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,7 +34,7 @@ final class CompanionAgendaDetour {
         String why = "";
         final Map<Item, Integer> had = new HashMap<>();
         boolean retrying, retried;
-        /** Put aside because trips to the mine brought no iron: its one try does not set out on them again. */
+        /** Put aside because a trip that did dig brought no iron: its one try does not set out on them again. */
         boolean iron;
     }
 
@@ -174,10 +173,15 @@ final class CompanionAgendaDetour {
         return text.length() <= room ? text : text.substring(0, Math.max(1, room - 1)).stripTrailing() + "…";
     }
 
-    /** The first sentence that says what is lacking: a mechanics report opens with its counts, and ends with words about asking again. */
+    /** The first sentence that says what is lacking, with the ask to lead him somewhere after it: a mechanics report opens with its counts, and ends with words about asking again. */
     static String first(String why) {
         String[] sentences = why.replaceFirst("^Выпало \\d+ из \\d+ [^:]*: ", "").split("(?<=\\.) ");
-        String sentence = Arrays.stream(sentences).filter(part -> !COUNTS.matcher(part).find()).findFirst().orElse(sentences[0]);
+        int at = 0;
+        while (at < sentences.length && COUNTS.matcher(sentences[at]).find()) at++;
+        if (at == sentences.length) at = 0;
+        String sentence = sentences[at];
+        // Where to lead him is what the player can do about it: it goes with the reason.
+        if (at + 1 < sentences.length && sentences[at + 1].startsWith("Отведи меня туда")) sentence += " " + sentences[at + 1];
         return sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
     }
 
@@ -208,7 +212,7 @@ final class CompanionAgendaDetour {
             } else aside.retried = true;
             aside.why = why;
             aside.retrying = false;
-            aside.iron |= CompanionAgendaMine.ironTrip(milestone);
+            aside.iron |= CompanionAgendaMine.ironTrip(milestone) && goal.ironDug;
             aside.had.clear();
             for (Item item : makings(stage, goal.fallback)) aside.had.put(item, facts.carried(item));
             // A mine he could not go down to for want of food is taken up again when food turns up.
