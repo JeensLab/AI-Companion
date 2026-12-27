@@ -98,4 +98,24 @@ public final class CompanionLocalAnswers {
     }
 
     private CompanionLocalAnswers() { }
+
+    /** «Это тебе»: said on the server thread, answered here. */
+    static void keepGift(String trace) {
+        var client = net.minecraft.client.Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return;
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
+            if (companion == null) return;
+            String message = dev.aicompanion.entity.CompanionToolGift.keep(companion);
+            client.execute(() -> {
+                if (client.level != world) return;
+                OpenRouterClient.recordSpokenLine(message);
+                CompanionChatScreen.addVoiceReply(message, trace, "keep_gift");
+            });
+        });
+    }
 }

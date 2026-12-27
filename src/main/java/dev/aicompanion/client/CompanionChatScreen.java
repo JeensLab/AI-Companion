@@ -288,7 +288,7 @@ public final class CompanionChatScreen extends Screen {
         }
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
         if (CompanionLocalCommands.KEEP_GIFT_COMMAND.equals(command)) {
-            keepGift(trace);
+            CompanionLocalAnswers.keepGift(trace);
             return;
         }
         if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
@@ -333,25 +333,6 @@ public final class CompanionChatScreen extends Screen {
             if (!acknowledgement.isBlank()) addVoiceReply(acknowledgement, trace, "local_acknowledgement");
         }
         runLocalActions(actions, null, trace, asked);
-    }
-
-    private static void keepGift(String trace) {
-        var client = Minecraft.getInstance();
-        var server = client.getSingleplayerServer();
-        if (server == null || client.player == null || client.level == null) return;
-        var playerId = client.player.getUUID();
-        var world = client.level;
-        server.execute(() -> {
-            var player = server.getPlayerList().getPlayer(playerId);
-            var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
-            if (companion == null) return;
-            String message = dev.aicompanion.entity.CompanionToolGift.keep(companion);
-            client.execute(() -> {
-                if (client.level != world) return;
-                OpenRouterClient.recordSpokenLine(message);
-                addVoiceReply(message, trace, "keep_gift");
-            });
-        });
     }
 
     private static void pointMarker(String name, String sight, String trace) {
