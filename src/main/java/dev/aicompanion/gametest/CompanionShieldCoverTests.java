@@ -459,6 +459,159 @@ public final class CompanionShieldCoverTests {
         });
     }
 
+    /** A step up between him and his place, well before it: he jumps it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "shield_cover")
+    public static void heClimbsAStepFarFromHisPlace(GameTestHelper h) { climb(h, 20.5); }
+
+    /** The same step, started pressed against it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "shield_cover")
+    public static void heClimbsAStepHeStandsAgainst(GameTestHelper h) { climb(h, 18.31); }
+
+    private static void climb(GameTestHelper h, double from) {
+        Scene s = scene(h, true);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 18; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        s.player.teleportTo(s.origin.x + 16.5, s.origin.y + 2, s.origin.z + 16.5);
+        s.c.teleportTo(s.origin.x + 16.5, s.origin.y + 1, s.origin.z + from);
+        Mob skeleton = h.spawn(EntityType.SKELETON, new Vec3(16.5, 2, 6.5));
+        skeleton.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
+        skeleton.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        skeleton.setPersistenceRequired();
+        skeleton.setTarget(s.player);
+        s.order(ORDER);
+        s.watch(() -> {
+            s.noArrows();
+            if (h.getTick() == 100) {
+                h.assertTrue(s.c.getY() - s.origin.y > 1.9 && s.fromLine(skeleton) < .8 && s.c.getZ() < s.player.getZ(),
+                        "Not on his place: " + s.c.position().subtract(s.origin));
+                h.succeed();
+            }
+        });
+    }
+
+    /** A bump one block high between him and a place at his own height. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "shield_cover")
+    public static void heGetsOverABumpToHisPlace(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 0; x < 32; x++) h.setBlock(new BlockPos(x, 1, 13), Blocks.STONE);
+        s.beside(16, 11);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            s.noArrows();
+            if (h.getTick() == 100) {
+                h.assertTrue(s.c.getZ() - s.origin.z > 14 && s.fromLine(skeleton) < .8, "Not over the bump: " + s.c.position().subtract(s.origin));
+                h.succeed();
+            }
+        });
+    }
+
+    /** The player backs up a small hillside with the skeleton below in sight: he climbs after, on the line. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void heBacksUpAHillsideWithThePlayer(GameTestHelper h) {
+        Scene s = scene(h, true);
+        // Three steps of one block, three cells apart.
+        for (int x = 0; x < 32; x++) for (int z = 18; z < 30; z++) for (int y = 1; y <= Math.min(3, (z - 15) / 3); y++)
+            h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            s.noArrows();
+            if (h.getTick() > 60 && h.getTick() <= 160) {
+                double z = s.player.getZ() - s.origin.z + .09;
+                s.player.moveTo(s.player.getX(), s.origin.y + 1 + Math.max(0, Math.min(3, ((int) z - 15) / 3)), s.origin.z + z);
+            }
+            s.player.setOnGround(true);
+            if (h.getTick() > 60) s.near(4.5);
+            if (h.getTick() == 220) {
+                h.assertTrue(s.c.getY() - s.origin.y > 2.9 && s.fromLine(skeleton) < .8, "Left behind: " + s.c.position().subtract(s.origin));
+                h.succeed();
+            }
+        });
+    }
+
+    /** The player across a gully two deep with steps down into it: he comes over and does not go to and fro. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void acrossAGullyHeDoesNotGoToAndFro(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 0; x < 32; x++) {
+            for (int z = 17; z < 20; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.AIR);
+            h.setBlock(new BlockPos(x, -1, 17), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, -1, 18), Blocks.AIR);
+            h.setBlock(new BlockPos(x, -2, 18), Blocks.BEDROCK);
+            h.setBlock(new BlockPos(x, -1, 19), Blocks.BEDROCK);
+        }
+        s.beside(16, 22);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        double[] last = {22.5};
+        int[] way = {0}, turns = {0};
+        s.watch(() -> {
+            s.noArrows();
+            double z = s.c.getZ() - s.origin.z;
+            if (Math.abs(z - last[0]) > .4) {
+                int now = z < last[0] ? -1 : 1;
+                if (way[0] != 0 && now != way[0]) turns[0]++;
+                way[0] = now;
+                last[0] = z;
+            }
+            if (h.getTick() == 300) {
+                h.assertTrue(z < 17 && turns[0] <= 2, "At " + s.c.position().subtract(s.origin) + " after " + turns[0] + " turns");
+                h.succeed();
+            }
+        });
+    }
+
+    /** A fence between him and his place, the player near: after a moment he fights as on guard. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "shield_cover")
+    public static void behindAFenceHeFightsAsOnGuard(GameTestHelper h) {
+        Scene s = scene(h, true);
+        for (int x = 12; x <= 21; x++) h.setBlock(new BlockPos(x, 1, 17), Blocks.OAK_FENCE);
+        Mob skeleton = s.skeleton(16, 6);
+        s.order(ORDER);
+        s.watch(() -> {
+            s.noArrows();
+            if (skeleton.getHealth() < skeleton.getMaxHealth()) h.succeed();
+            if (h.getTick() == 500) h.fail("He stands at " + s.c.position().subtract(s.origin) + " target " + s.c.getTarget());
+        });
+    }
+
+    /** The order on and nothing shooting: a thing on the ground is picked up as ever. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void inPeaceHeStillPicksThingsUp(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.order(ORDER);
+        // His own kill's drop, five blocks off.
+        h.runAfterDelay(10, () -> {
+            Mob pig = h.spawnWithNoFreeWill(EntityType.PIG, new Vec3(22.5, 1, 18.5));
+            pig.hurt(s.c.damageSources().mobAttack(s.c), 100);
+        });
+        s.watch(() -> {
+            if (h.getTick() > 20 && java.util.stream.IntStream.range(0, s.c.getContainerSize()).anyMatch(i -> s.c.getItem(i).is(Items.PORKCHOP))) h.succeed();
+        });
+    }
+
+    /** A full bag and both hands full: a shield could not be held, so it is the full guard and is weighed like it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "shield_danger")
+    public static void withNowhereToHoldAShieldTheDangerIsWeighed(GameTestHelper h) {
+        Scene s = scene(h, false);
+        h.setBlock(new BlockPos(18, 1, 18), Blocks.CRAFTING_TABLE);
+        s.c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.TORCH, 8));
+        s.c.setItem(0, new ItemStack(Items.IRON_INGOT, 64));
+        for (int i = 1; i < s.c.getContainerSize(); i++) s.c.setItem(i, new ItemStack(Items.OAK_PLANKS, 64));
+        CompanionDanger.configure(s.c, true);
+        for (int i = 0; i < 6; i++) {
+            Mob zombie = h.spawn(EntityType.ZOMBIE, new Vec3(14.5 + i, 1, 20.5));
+            zombie.setNoAi(true);
+            zombie.setTarget(s.c);
+        }
+        h.runAfterDelay(5, () -> {
+            String said = s.order(ORDER);
+            h.assertTrue(!s.c.isProtecting(), "The full guard was taken into a crowd: " + said);
+            CompanionDanger.configure(s.c, false);
+            h.succeed();
+        });
+    }
+
     /** Only the whole request is the order. */
     @GameTest(template = "tall_tree", batch = "shield_cover")
     public static void onlyAWholeRequestIsTheOrder(GameTestHelper h) {
@@ -547,6 +700,7 @@ public final class CompanionShieldCoverTests {
             });
         }
 
+        void noArrows() { h.getLevel().getEntitiesOfClass(AbstractArrow.class, c.getBoundingBox().inflate(16)).forEach(AbstractArrow::discard); }
         void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player)); }
 
         /** How far he stands from the straight line between the player and the mob. */

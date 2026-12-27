@@ -44,7 +44,7 @@ public final class CompanionBodyguard extends Goal {
     /** Where he stands, blocks from the player towards the shooter; aside, while the player draws on it. */
     private static final double AHEAD = 1.3, ASIDE = 1.2;
     /** His own pace and, to keep up with a player who runs, the pace of one; the spot is taken as reached within this. */
-    private static final double PACE = .23, FAST = .28, THERE = .05;
+    private static final double PACE = .23, FAST = .28, THERE = .05, HEADWAY = .5;
     /** A new look for shooters this often; the one he faces is kept at least this long, and this long after it drops out of sight. */
     private static final int LOOK = 5, KEPT = 15, LOST = 20;
     private static final double SAMPLE = .4, DROP = 1.05, EDGE = .15;
@@ -57,14 +57,19 @@ public final class CompanionBodyguard extends Goal {
     private static final double APART = Math.toRadians(45), TOGETHER = Math.toRadians(35);
     private static final int SPLIT = 10, JOINED = 40;
     /** The height between the player and him past which there is no line to stand on. */
-    private static final double LEVEL = 1.5;
+    private static final double LEVEL = 1.5, EVEN = 1.1;
+    /** Ticks with no safe way or no headway after which he stops trying: far from the player for CLEAR ticks, beside them as on guard for OPEN. */
+    private static final int STUCK = 20, CLEAR = 40, OPEN = 100;
 
     private final CompanionEntity c;
     private boolean ordered, covering, apart, uneven;
     private Mob shooter;
     private List<Mob> shooting = List.of();
-    private int chosenAt, seenAt, changingSince, givenUpTill;
-    private double side;
+    private int chosenAt, seenAt, changingSince, unevenSince, givenUpTill;
+    private double side, pushX, pushZ;
+    private boolean rise, hopping;
+    private Vec3 mark;
+    private int markedAt, openTill;
 
     CompanionBodyguard(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
@@ -87,9 +92,8 @@ public final class CompanionBodyguard extends Goal {
     private String make() {
         CompanionCrafting.Plan plan = plan(false);
         if (plan == null || plan.shortage()) return "Щита у меня нет, и сделать не из чего.";
-        boolean handFree = c.getMainHandItem().isEmpty() || c.getOffhandItem().isEmpty();
         // No cell and no hand to hold the made thing: the materials are kept, not turned into a shield with nowhere to be.
-        if (!plan.success() && !handFree) return "Щита у меня нет, а сделать некуда: сумка и руки заняты.";
+        if (!plan.success() && !handFree()) return "Щита у меня нет, а сделать некуда: сумка и руки заняты.";
         CompanionActionResult made = c.work.items.craftFromBagMakingRoom("minecraft:shield", 1);
         if (!made.success()) return "Щита у меня нет. " + made.message();
         if (c.work.items.gridBlockIs("minecraft:shield")) c.work.items.gridIntoLeftHand();
@@ -110,9 +114,12 @@ public final class CompanionBodyguard extends Goal {
     /** Whether the order would find him a shield: without one it is the full guard and is weighed like it (CompanionDanger). */
     boolean canShield() {
         if (shielded() || c.companionInventory.stream().anyMatch(stack -> isShield(stack) && !c.carriedForPlayer(stack))) return true;
-        CompanionCrafting.Plan plan = plan(true);
-        return plan != null && plan.success() && !(plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK));
+        // The same bag and hands as make() asks for: a cell for the thing, or a hand to hold it.
+        CompanionCrafting.Plan plan = plan(true), asIs = plan(false);
+        return plan != null && plan.success() && (asIs.success() || handFree()) && !(plan.placeTable() && !c.newBenchAllowed && c.hasKnownCraftingTableWithin(CompanionToolSense.BENCH_WALK));
     }
+
+    private boolean handFree() { return c.getMainHandItem().isEmpty() || c.getOffhandItem().isEmpty(); }
 
     /** The shield in his left hand broke: a spare goes up, whatever the «свой щит» setting; with none he says so. */
     void broke() {
@@ -122,7 +129,7 @@ public final class CompanionBodyguard extends Goal {
     /** He has just stepped out of the way of the player's block: not straight back into its cell. */
     void madeRoom() { givenUpTill = c.tickCount + 40; }
 
-    void clear() { ordered = apart = uneven = false; shooter = null; shooting = List.of(); }
+    void clear() { ordered = apart = uneven = hopping = false; openTill = givenUpTill = 0; unevenSince = 0; shooter = null; shooting = List.of(); }
     void save(CompoundTag tag) { tag.putBoolean("ShieldCover", ordered); }
     void load(CompoundTag tag) { ordered = tag.getBoolean("ShieldCover") && c.protecting; }
 
@@ -130,7 +137,10 @@ public final class CompanionBodyguard extends Goal {
     private boolean shielded() { return isShield(c.getOffhandItem()); }
 
     /** The order stands and can be kept with the shield: no hiding from shots, no walking off to a far foe. */
-    boolean active() { return ordered && c.protecting && shielded() && !apart && !uneven && !c.hasActiveWorkOrder(); }
+    boolean active() { return ordered && c.protecting && shielded() && !apart && !uneven && c.tickCount >= openTill && !c.hasActiveWorkOrder(); }
+
+    /** The order has a shooter to hold the shield to: nothing else takes his legs. */
+    boolean holding() { return active() && shooter != null; }
 
     /** On the line this tick; the shield is up and faces {@link #shooter}. */
     boolean covering() { return covering; }
@@ -157,8 +167,10 @@ public final class CompanionBodyguard extends Goal {
         if (!ordered || !c.protecting || c.tickCount % LOOK != 0 || !(c.level() instanceof ServerLevel level)) return;
         ServerPlayer owner = c.getOwnerPlayer();
         if (owner == null) return;
-        if (owner.onGround()) uneven = Math.abs(owner.getY() - c.getY()) > LEVEL;
         boolean none = shooting.isEmpty();
+        if (owner.onGround()) level(Math.abs(owner.getY() - c.getY()), none);
+        // Given up beside the player and in a fight since: seen through before the shield is tried again.
+        if (c.tickCount < openTill && c.getTarget() != null) openTill = Math.max(openTill, c.tickCount + STUCK);
         shooting = level.getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(SHOOTERS), mob -> aims(mob, owner));
         spread(owner, none);
         if (shooter != null && (!shooter.isAlive() || shooter.level() != level || shooter.distanceToSqr(owner) > SHOOTERS * SHOOTERS)) shooter = null;
@@ -172,6 +184,18 @@ public final class CompanionBodyguard extends Goal {
         if (shooter != null && (c.tickCount - chosenAt < KEPT || rank(best, owner) > rank(shooter, owner) - 3)) return;
         shooter = best;
         chosenAt = seenAt = c.tickCount;
+    }
+
+    /** The player well above or below, with two heights and two waits as for the shooters. */
+    private void level(double between, boolean first) {
+        boolean now = between > (uneven ? EVEN : LEVEL);
+        if (now == uneven) unevenSince = 0;
+        else if (first && now) uneven = true;
+        else if (unevenSince == 0) unevenSince = c.tickCount;
+        else if (c.tickCount - unevenSince >= (uneven ? JOINED : SPLIT)) {
+            uneven = now;
+            unevenSince = 0;
+        }
     }
 
     /** Whether the shooters stand too far apart, with the two waits that keep him from going to and fro; at once when the first appear. */
@@ -210,7 +234,7 @@ public final class CompanionBodyguard extends Goal {
 
     @Override public boolean canContinueToUse() { return canUse(); }
     @Override public boolean requiresUpdateEveryTick() { return true; }
-    @Override public void start() { c.getNavigation().stop(); }
+    @Override public void start() { c.getNavigation().stop(); mark = null; hopping = false; }
     @Override public void stop() { covering = false; }
 
     @Override public void tick() {
@@ -223,20 +247,32 @@ public final class CompanionBodyguard extends Goal {
         c.setYRot(yaw);
         c.setYBodyRot(yaw);
         c.setYHeadRot(yaw);
-        // A knock from a hit plays out: steering through its hop would carry him over an edge.
-        if (!c.onGround() || c.getDeltaMovement().y > 0) return;
-        Vec3 spot = spot(level, owner);
-        if (spot == null) {
-            // No straight safe step to any place on the line: far from the player, the following walks him the long way.
-            if (c.distanceToSqr(owner) > 16) givenUpTill = c.tickCount + 40;
-            halt();
+        // A knock from a hit plays out: steering through its hop would carry him over an edge. His own jump is steered to its end.
+        if (!c.onGround() || c.getDeltaMovement().y > 0) {
+            if (hopping && c.hurtTime == 0) c.setDeltaMovement(pushX, c.getDeltaMovement().y, pushZ);
             return;
         }
-        double dx = spot.x - c.getX(), dz = spot.z - c.getZ(), length = Math.hypot(dx, dz);
-        if (length < THERE) { halt(); return; }
+        hopping = false;
+        Vec3 spot = spot(level, owner);
+        double dx = spot == null ? 0 : spot.x - c.getX(), dz = spot == null ? 0 : spot.z - c.getZ(), length = Math.hypot(dx, dz);
+        if (mark == null || spot != null && (length < HEADWAY || Math.hypot(c.getX() - mark.x, c.getZ() - mark.z) > HEADWAY)) {
+            mark = c.position();
+            markedAt = c.tickCount;
+        } else if (c.tickCount - markedAt >= STUCK) {
+            // No safe way, or none he gets along: far from the player the following walks him the long way, beside them he guards as ever.
+            if (c.distanceToSqr(owner) > 16) givenUpTill = c.tickCount + CLEAR;
+            else openTill = c.tickCount + OPEN;
+            mark = null;
+        }
+        if (spot == null || length < THERE) { halt(); return; }
         double pace = Math.min(length, owner.isSprinting() ? FAST : PACE);
-        c.setDeltaMovement(dx / length * pace, c.getDeltaMovement().y, dz / length * pace);
-        if (spot.y > c.getY() + c.maxUpStep() && length < 1.2) c.getJumpControl().jump();
+        pushX = dx / length * pace;
+        pushZ = dz / length * pace;
+        c.setDeltaMovement(pushX, c.getDeltaMovement().y, pushZ);
+        if (rise) {
+            hopping = true;
+            c.getJumpControl().jump();
+        }
     }
 
     private void halt() { c.setDeltaMovement(0, c.getDeltaMovement().y, 0); }
@@ -313,13 +349,15 @@ public final class CompanionBodyguard extends Goal {
         int samples = Math.max(1, (int) Math.ceil(length / SAMPLE));
         AABB box = c.getBoundingBox().deflate(1.0E-4);
         double y = c.getY();
-        boolean leaving = burns(level, box);
+        boolean leaving = burns(level, box), first = false;
         for (int i = 1; i <= samples; i++) {
             double part = (double) i / samples, x = fromX + (toX - fromX) * part, z = fromZ + (toZ - fromZ) * part;
             AABB at = box.move(x - fromX, y - c.getY(), z - fromZ);
             double lift = level.noCollision(c, at) ? 0 : level.noCollision(c, at.move(0, c.maxUpStep(), 0)) ? c.maxUpStep()
                     : level.noCollision(c, at.move(0, DROP, 0)) ? DROP : -1;
             if (lift < 0) return null;
+            // The very next stretch is higher than a step: he has to jump now.
+            if (i == 1) first = lift > c.maxUpStep();
             AABB lifted = at.move(0, lift, 0);
             double down = -(lift + DROP);
             // Floor well under him, not under the rim of his box alone: from there a hair of drift takes him over the edge.
@@ -336,7 +374,9 @@ public final class CompanionBodyguard extends Goal {
         BlockPos here = BlockPos.containing(fromX, c.getY() + .01, fromZ), end = BlockPos.containing(toX, y + .01, toZ);
         boolean fine = CompanionFootwork.harmless(level, end)
                 || !CompanionFootwork.harmless(level, here) && hazard(level, end, toX, toZ) >= hazard(level, here, fromX, fromZ) - .01;
-        return fine ? new Vec3(toX, y, toZ) : null;
+        if (!fine) return null;
+        rise = first;
+        return new Vec3(toX, y, toZ);
     }
 
     private static boolean clear(ServerLevel level, AABB box) {
