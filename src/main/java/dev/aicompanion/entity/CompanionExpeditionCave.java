@@ -63,7 +63,7 @@ final class CompanionExpeditionCave {
     private BlockPos plugged;
     /** Stone was cut from the wall for this cave once already, and whether the cutting is for the plugs yet to lay (else for the judgement). */
     private boolean stocked, resealing;
-    /** The cave cells this order left open: the answer to a later «стоп» names them too. */
+    /** The cave cells left open in this expedition: its report and a later «стоп» name the ones still open. */
     private final Set<BlockPos> given = new LinkedHashSet<>();
 
     /** {@code stone}: cuts stone from the rock beside him for this tick, false once it has got what it can. */
@@ -143,10 +143,10 @@ final class CompanionExpeditionCave {
         return all.contains("Пролом заделать") ? all : (all + leftOpen()).strip();
     }
 
-    /** The word of what he leaves open in this order: empty when nothing is. */
+    /** The word of what he leaves open in this expedition: empty when nothing is. */
     String leftOpen() {
         Set<BlockPos> open = left();
-        if (owner.level() instanceof ServerLevel level) for (BlockPos hole : given) if (w.mine.breaches.containsKey(hole) && level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) open.add(hole);
+        if (owner.level() instanceof ServerLevel level) for (BlockPos hole : given) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) open.add(hole);
         if (open.isEmpty()) return "";
         // Cells side by side are one breach.
         boolean one = open.stream().filter(a -> open.stream().noneMatch(b -> b.compareTo(a) < 0 && a.distManhattan(b) == 1)).count() == 1;
@@ -160,7 +160,6 @@ final class CompanionExpeditionCave {
     }
 
     void reset() {
-        keepOpen();
         given.clear();
         phase = Phase.IDLE;
         cave = null;
@@ -186,10 +185,9 @@ final class CompanionExpeditionCave {
      * True while the cave has this tick. {@code planCells}: the cells of the advance under way (none between advances);
      * {@code mining}: he is digging his mine, not walking it or fetching ore from afar.
      */
-    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining, boolean walkingDown) {
+    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining) {
         if (failure != null) return true;
         if (phase == Phase.IDLE) {
-            if ((mining || walkingDown) && reopen(level)) return true;
             if (mining && judgeOpen(level, planCells)) return true;
             if (dig.broken == seenBroken) return false;
             seenBroken = dig.broken;
@@ -580,47 +578,7 @@ final class CompanionExpeditionCave {
         return found;
     }
 
-    /** The most cave cells left open that the record keeps; the oldest are dropped. */
-    private static final int BREACHES = 32;
-
-    private void keepOpen() {
-        for (BlockPos hole : left()) {
-            given.add(hole);
-            w.mine.breaches.put(hole, sides((ServerLevel) owner.level(), hole));
-            if (w.mine.breaches.size() > BREACHES) w.mine.breaches.remove(w.mine.breaches.keySet().iterator().next());
-        }
-    }
-
-    /** Which of the six cells around are open, his own plugs counted as they were: a change means someone has dug or built there. */
-    private int sides(ServerLevel level, BlockPos hole) {
-        int open = 0;
-        for (Direction side : Direction.values()) {
-            BlockPos next = hole.relative(side);
-            if (level.getBlockState(next).isAir() || w.mine.seals().contains(next)) open |= 1 << side.ordinal();
-        }
-        return open;
-    }
-
-    /**
-     * A cell left open before is plugged as he passes it, that cell and no other: no look at the cave, no retreat, no stone cut for it. One with
-     * anything in it now, or dug or built beside since, is forgotten.
-     */
-    private boolean reopen(ServerLevel level) {
-        for (var breaches = w.mine.breaches.entrySet().iterator(); breaches.hasNext();) {
-            var breach = breaches.next();
-            BlockPos hole = breach.getKey();
-            if (hole.distSqr(owner.blockPosition()) > CompanionMineSite.NEAR_STAND || !level.isLoaded(hole)) continue;
-            if (!level.getBlockState(hole).isAir() || sides(level, hole) != breach.getValue()) { breaches.remove(); continue; }
-            if (!CompanionSeal.place(owner, hole).placed()) continue;
-            breaches.remove();
-            w.mine.sealed(hole);
-            sealed.add(hole);
-            work++;
-            note("Пролом заделал.");
-            return true;
-        }
-        return false;
-    }
+    private void keepOpen() { given.addAll(left()); }
 
     /** Open cells of the cave beside the mine (or beside the advance under way), nearest first. */
     private List<BlockPos> openTouching(ServerLevel level) {
