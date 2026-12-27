@@ -167,6 +167,10 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
             handOverWaits.run();
+        // A long goal in line says so at once: it is met with silence until its turn otherwise. Not behind a task only being cancelled.
+        if (!actions.isEmpty() && "pursue_goal".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED
+                && queue.snapshot().stream().anyMatch(view -> view.status() == CompanionTaskQueue.Status.RUNNING || view.status() == CompanionTaskQueue.Status.WAITING))
+            sortingNotice.accept("Сначала закончу то, что делаю, потом возьмусь за это.");
         return task.completion();
     }
 
@@ -213,8 +217,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                         if (companion != null) companion.deferPlan(List.of(), port.deferToken());
                     }));
                 }
-                CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
-                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed());
+                CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed(), outcome.partial());
             }).whenComplete((report, error) -> {
                 if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
                 CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
@@ -246,7 +250,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         long started = System.nanoTime();
         mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
-            CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+            CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
             return outcome.report();
         }).whenComplete((report, error) -> {
             if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);

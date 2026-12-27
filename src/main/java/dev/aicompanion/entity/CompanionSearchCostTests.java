@@ -315,6 +315,38 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /**
+     * Twice the same goal in a sealed room, asked for every second. A block that comes and goes far from where he can walk costs no search;
+     * the room opened, the next answer is a way into it.
+     */
+    @GameTest(template = "marathon_far", timeoutTicks = 700)
+    public static void aBlockChangedFarFromWhereHeCanWalkCostsNoSearch(GameTestHelper h) {
+        box(h, 0, 0, 0, 20, 8, 20, Blocks.AIR);
+        box(h, 0, 1, 0, 20, 1, 20, Blocks.STONE);
+        for (int[] side : new int[][]{{0, 0, 20, 0}, {0, 20, 20, 20}, {0, 0, 0, 20}, {20, 0, 20, 20}}) box(h, side[0], 2, side[1], side[2], 7, side[3], Blocks.BARRIER);
+        BlockPos goal = sealed(h, 11, 2, 11);
+        CompanionEntity c = spawn(h, 5, 2, 5);
+        c.setSearchRadius(16);
+        long[] cells = new long[3];
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 20;
+            if (t < 0) return;
+            if (t % 200 == 0 && t / 200 < 3) cells[t / 200] = CompanionNavigation.meterOf(c).nodes();
+            if (t < 400) {
+                if (t >= 200 && t % 5 == 0) h.setBlock(new BlockPos(10, 4, 60), t % 10 == 0 ? Blocks.STONE : Blocks.AIR);
+                if (t % 20 == 0) h.assertTrue(!c.work.route.cells(Set.of(goal), 1).found(), "A way into the sealed room");
+                return;
+            }
+            if (t == 400) {
+                long still = cells[1] - cells[0], changing = cells[2] - cells[1];
+                h.assertTrue(still > 0 && changing <= still, "Cells searched with a block changing far off: " + changing + ", with none: " + still);
+                box(h, 11, 2, 13, 11, 3, 13, Blocks.AIR);
+            }
+            if (c.work.route.cells(Set.of(goal), 1).found()) { h.succeed(); return; }
+            h.assertTrue(t <= 402, "The opened room is not seen");
+        });
+    }
+
     /** A room of bedrock 5 by 5, its corner here; the cell in its middle. */
     private static BlockPos sealed(GameTestHelper h, int x, int y, int z) {
         box(h, x, y, z, x + 4, y + 3, z + 4, Blocks.BEDROCK);

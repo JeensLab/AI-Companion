@@ -97,7 +97,7 @@ public final class CompanionChatScreen extends Screen {
         // and «ещё отвечает на прошлую просьбу… сделает следом» says so, as for voice.
         addLine(Component.literal("Ты: " + text).withStyle(ChatFormatting.WHITE));
         var stop = CompanionAfterStop.split(text, companionName());
-        if (stop != null) { stopThenOrder(stop, trace, sampleInHand(), aimedBlock(), CompanionActionExecutor.askedNow()); return; }
+        if (stop != null) { stopThenOrder(stop, trace, sampleInHand(), CompanionCamera.aimedBlock(), CompanionCamera.sight(), CompanionActionExecutor.askedNow()); return; }
         // An answer to «Сколько …?» goes to the pipeline that asked: no local rule reads «давай всё» or «5» before it.
         if (CompanionMessageHandler.handle(text, trace, again, () -> trySampleCraftReply(text, trace, pendingSampleCraft()),
                 CompanionChatScreen::sampleInHand, action -> {
@@ -110,6 +110,7 @@ public final class CompanionChatScreen extends Screen {
         boolean promised = announceThinking(OpenRouterClient.isBusy());
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
+        String sight = CompanionCamera.sight();
         var askedAt = CompanionActionExecutor.askedNow();
         long pauseGeneration = helmPauseGeneration;
 
@@ -127,7 +128,7 @@ public final class CompanionChatScreen extends Screen {
                     dropThinkingLine();
                     return;
                 }
-                if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) {
+                if (runModelBoatOrder(reply, trace, viewYaw, sight, pauseGeneration)) {
                     dropThinkingLine();
                     return;
                 }
@@ -195,7 +196,7 @@ public final class CompanionChatScreen extends Screen {
         if (death == null && CompanionDeathCommands.asksToGuide(text) && CompanionActionExecutor.tasks().stream().anyMatch(task ->
                 switch (task.status()) {
                     case QUEUED, RUNNING, WAITING -> task.steps().stream().anyMatch(step -> "guide_death".equals(step.type()));
-                    case CANCELLING, COMPLETED, BLOCKED, CANCELLED -> false;
+                    case CANCELLING, COMPLETED, PARTIAL, BLOCKED, CANCELLED -> false;
                 })) return CompanionDeathCommands.GUIDE_STATUS;
         if (death != null && (death.startsWith("companion work guide_death ") || death.startsWith("companion work offer_death_guide ")
                 || death.startsWith("companion work decline_death_guide "))) {
@@ -250,17 +251,17 @@ public final class CompanionChatScreen extends Screen {
     }
 
     static void runLocalCommand(String command, String trace) {
-        runLocalCommand(command, trace, CompanionBlockOrder.COMMAND.equals(command) ? aimedBlock() : null, CompanionActionExecutor.askedNow());
+        runLocalCommand(command, trace, CompanionBlockOrder.COMMAND.equals(command) ? CompanionCamera.aimedBlock() : null, CompanionCamera.sight(), CompanionActionExecutor.askedNow());
     }
 
-    /** {@code asked}: where the player stood when he asked, for a voice order not where he is once the speech is recognised. */
-    private static void runLocalCommand(String command, String trace, PlannedAction aimedBlock, dev.aicompanion.entity.CompanionAskedPoint asked) {
+    /** {@code asked}: where the player stood when he asked, for a voice order not where he is once the speech is recognised; {@code sight}: CompanionCamera.sight() then. */
+    private static void runLocalCommand(String command, String trace, PlannedAction aimedBlock, String sight, dev.aicompanion.entity.CompanionAskedPoint asked) {
         if (CompanionBlockOrder.COMMAND.equals(command)) {
             CompanionDiagnostics.event(trace, "message_route", "route", CompanionBlockOrder.ACTION);
             if (!OpenRouterConfig.BREAK_TARGET.get()) {
                 addVoiceReply("Копание блока под прицелом выключено в настройках.", trace, CompanionBlockOrder.ACTION, false);
             } else if (aimedBlock == null) {
-                addVoiceReply(CompanionBlockOrder.NO_TARGET, trace, CompanionBlockOrder.ACTION, false);
+                addVoiceReply(CompanionBlockOrder.noTarget(sight), trace, CompanionBlockOrder.ACTION, false);
             } else runLocalActions(List.of(aimedBlock), trace);
             return;
         }
@@ -295,7 +296,7 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         if (command.startsWith("companion place point ")) {
-            pointMarker(command.substring("companion place point ".length()), trace);
+            pointMarker(command.substring("companion place point ".length()), sight, trace);
             return;
         }
         List<PlannedAction> actions = CompanionLocalCommands.actions(command);
@@ -313,7 +314,7 @@ public final class CompanionChatScreen extends Screen {
             }
             if (action.type().equals("pet_location") || action.type().equals("row_turn") || action.type().equals("row_boat")) {
                 if (action.type().equals("row_turn") && action.item().equals("pause")) helmPauseGeneration++;
-                runImmediateAction(withBoatView(action, viewYaw()), trace);
+                runImmediateAction(withBoatView(action, viewYaw(), sight), trace);
                 return;
             }
             for (var kind : CompanionPet.values()) {
@@ -330,7 +331,7 @@ public final class CompanionChatScreen extends Screen {
         runLocalActions(actions, null, trace, asked);
     }
 
-    private static void pointMarker(String name, String trace) {
+    private static void pointMarker(String name, String sight, String trace) {
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || client.level == null) return;
@@ -339,7 +340,7 @@ public final class CompanionChatScreen extends Screen {
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null || !player.level().dimension().equals(world.dimension())) return;
-            String message = CompanionMarkerBoard.addPointed(player, name).message();
+            String message = CompanionMarkerBoard.addPointed(player, name, sight).message();
             client.execute(() -> {
                 if (client.level != world) return;
                 OpenRouterClient.recordSpokenLine(message);
@@ -353,16 +354,17 @@ public final class CompanionChatScreen extends Screen {
         return player == null ? 0 : net.minecraft.util.Mth.wrapDegrees(player.getViewYRot(1));
     }
 
-    private static PlannedAction withBoatView(PlannedAction action, float yaw) {
+    private static PlannedAction withBoatView(PlannedAction action, float yaw, String sight) {
+        if (!"auto".equals(sight) && !"pet_location".equals(action.type())) return new PlannedAction(action.type(), action.seconds(), action.count(), action.item(), sight, action.location());
         if (!"row_boat".equals(action.type()) || !"ride:sight".equals(action.item())) return action;
         return new PlannedAction(action.type(), action.seconds(), action.count(), action.item() + ":" + yaw, action.slot(), action.location());
     }
 
     private static long helmPauseGeneration;
 
-    private static boolean runModelBoatOrder(CompanionReply reply, String trace, float viewYaw, long pauseGeneration) {
+    private static boolean runModelBoatOrder(CompanionReply reply, String trace, float viewYaw, String sight, long pauseGeneration) {
         if (!reply.boatOrder()) return false;
-        if (pauseGeneration == helmPauseGeneration) runImmediateAction(withBoatView(reply.actions().getFirst(), viewYaw), trace);
+        if (pauseGeneration == helmPauseGeneration) runImmediateAction(withBoatView(reply.actions().getFirst(), viewYaw, sight), trace);
         return true;
     }
 
@@ -377,8 +379,8 @@ public final class CompanionChatScreen extends Screen {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null || generation != CompanionActionExecutor.currentPlanGeneration()) return;
             var result = action.type().equals("row_boat")
-                    ? dev.aicompanion.entity.CompanionBoatCrossing.retarget(player, action.item())
-                    : dev.aicompanion.entity.CompanionEvents.executeAction(player, action.type(), action.item(), action.count());
+                    ? dev.aicompanion.entity.CompanionBoatCrossing.retarget(player, action.item(), action.slot())
+                    : dev.aicompanion.entity.CompanionEvents.executeAction(player, action.type(), action.item(), action.count(), action.slot());
             client.execute(() -> {
                 if (client.level != world || generation != CompanionActionExecutor.currentPlanGeneration()) return;
                 if (result == null) { runLocalActions(List.of(action), trace); return; }
@@ -542,7 +544,8 @@ public final class CompanionChatScreen extends Screen {
         long heardPlanGeneration = CompanionActionExecutor.currentPlanGeneration();
         var heardWorld = minecraft.level;
         var sample = sampleInHand();
-        var aimed = aimedBlock();
+        var aimed = CompanionCamera.aimedBlock();
+        String sight = CompanionCamera.sight();
         var askedAt = CompanionActionExecutor.askedNow();
         var craftQuestion = pendingSampleCraft();
         var heardContext = discussedDeaths;
@@ -581,8 +584,8 @@ public final class CompanionChatScreen extends Screen {
                     return;
                 }
                 var stop = CompanionAfterStop.split(text, companionName());
-                if (stop != null) stopThenOrder(stop, trace, sample, aimed, askedAt);
-                else sendVoiceMessage(text, trace, sample, craftQuestion, aimed, askedAt, heardPlanGeneration, heardContext);
+                if (stop != null) stopThenOrder(stop, trace, sample, aimed, sight, askedAt);
+                else sendVoiceMessage(text, trace, sample, craftQuestion, aimed, sight, askedAt, heardPlanGeneration, heardContext);
             }
         }));
     }
@@ -590,17 +593,6 @@ public final class CompanionChatScreen extends Screen {
     private static net.minecraft.world.item.ItemStack sampleInHand() {
         var player = Minecraft.getInstance().player;
         return player == null ? net.minecraft.world.item.ItemStack.EMPTY : player.getMainHandItem().copy();
-    }
-
-    private static PlannedAction aimedBlock() {
-        var client = Minecraft.getInstance();
-        var player = client.player;
-        if (player == null || client.level == null) return null;
-        var hit = client.hitResult;
-        // Vanilla may stop at the player's shorter interaction range. Extend a miss, while respecting a hit on an entity.
-        if (hit == null || hit.getType() == net.minecraft.world.phys.HitResult.Type.MISS)
-            hit = player.pick(CompanionBlockOrder.RANGE, 1, false);
-        return CompanionBlockOrder.capture(player, hit);
     }
 
     private record SampleCraftQuestion(java.util.UUID companionId, long workId, long generation) { }
@@ -657,14 +649,18 @@ public final class CompanionChatScreen extends Screen {
     }
 
     /** «Стоп. А теперь добудь камень»: he stops as at the bare word, and once he has, the order goes on as the next phrase; its line is in the chat already. */
-    private static void stopThenOrder(CompanionAfterStop.Said said, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
-        sendVoiceMessage(said.stop(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths);
-        CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
+    private static void stopThenOrder(CompanionAfterStop.Said said, String trace, net.minecraft.world.item.ItemStack sample, PlannedAction aimed, String sight, dev.aicompanion.entity.CompanionAskedPoint askedAt) {
+        sendVoiceMessage(said.stop(), trace, sample, null, aimed, sight, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths);
+        CompanionActionExecutor.afterStop(() -> sendVoiceMessage(said.order(), trace, sample, null, aimed, sight, askedAt, CompanionActionExecutor.currentPlanGeneration(), discussedDeaths));
     }
 
+    /** {@code sight} of the voice message on its way to the model: the part that asks it is a method of its own in another open change. */
+    private static String voiceSight = "auto";
+
     private static void sendVoiceMessage(String text, String trace, net.minecraft.world.item.ItemStack sample, SampleCraftQuestion craftQuestion,
-                                         PlannedAction aimed, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
+                                         PlannedAction aimed, String sight, dev.aicompanion.entity.CompanionAskedPoint askedAt, long heardPlanGeneration, DiscussedDeaths heardContext) {
         Minecraft minecraft = Minecraft.getInstance();
+        voiceSight = sight;
         String again = answerToDanger(text, askedAt == null ? -1 : askedAt.tick());
         // A transcript may arrive after the offer it answered was replaced or consumed.
         if (heardContext != discussedDeaths
@@ -674,13 +670,14 @@ public final class CompanionChatScreen extends Screen {
                 () -> sample, action -> {
             if (!CompanionBlockOrder.COMMAND.equals(action) || heardPlanGeneration == CompanionActionExecutor.currentPlanGeneration()) {
                 OpenRouterClient.recordPlayerOrder(text);
-                runLocalCommand(action, trace, aimed, askedAt);
+                runLocalCommand(action, trace, aimed, sight, askedAt);
             }
         })) return;
         long deathTurn = deathConversationTurn;
 
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
+        String picture = voiceSight;
         long pauseGeneration = helmPauseGeneration;
         CompanionDiagnostics.event(trace, "message_route", "route", "openrouter");
         // «Распознаю речь...» is over; «думает…» used to replace it here. Not that of another phrase or a new «Запись...».
@@ -707,7 +704,7 @@ public final class CompanionChatScreen extends Screen {
                 return;
             }
             if (runDeathModelAction(reply, trace, deathTurn)) return;
-            if (runModelBoatOrder(reply, trace, viewYaw, pauseGeneration)) return;
+            if (runModelBoatOrder(reply, trace, viewYaw, picture, pauseGeneration)) return;
             String replyText = modelText(reply);
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");

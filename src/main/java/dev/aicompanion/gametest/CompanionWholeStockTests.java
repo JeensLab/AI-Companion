@@ -245,7 +245,8 @@ public final class CompanionWholeStockTests {
         for (Object[] c : pairs) {
             var steps = List.of(step((String) c[1], (String) c[2], (int) c[3]), step((String) c[4], (String) c[5], (int) c[6]));
             var plan = apply((String) c[0], steps);
-            if (!plan.equals(steps)) wrong.add("«" + c[0] + "» -> " + plan);
+            // The amounts and the things; a metal said bare is marked besides (PlannedAction.RAW_TOO).
+            if (!plan.stream().map(step -> step.item() + " " + step.count()).toList().equals(steps.stream().map(step -> step.item() + " " + step.count()).toList())) wrong.add("«" + c[0] + "» -> " + plan);
         }
         // A zero after another step: its own words decide it, not the number the model gave the other one.
         Object[][] zeros = {

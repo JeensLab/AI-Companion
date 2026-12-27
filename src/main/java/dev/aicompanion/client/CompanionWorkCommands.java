@@ -562,6 +562,11 @@ public final class CompanionWorkCommands {
         if (value.matches("^(?:(?:давай|теперь)[ ,]+)?(?:(?:сбей|сбивай|разбей|разбивай|бей|убей|убивай|добей|добивай|атакуй|руби|собьем|убьем|бьем)(?: по)?|стреляй (?:по|в))(?: все| эти| остальные| остальным)? "
                 + "(?:кристалл(?:ы|ам?)?|дракон[ау])(?: (?:края|энда))?(?: (?:на|с) (?:колонн|столб|баш)\\p{L}+)?(?: из лука)?$") && dragonFight.getAsBoolean())
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
+        // The long goals he tells the player to ask for («Скажи «победи дракона», и займусь»): the bare order, with anything more it is the model's.
+        if (value.matches("^(?:давай[ ,]+)?(?:победи|убей|одолей) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
+            return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
+        if (value.matches("^(?:давай[ ,]+)?подготовься к (?:незеру|аду|нижнему миру|походу в (?:незер|ад|нижний мир))$"))
+            return new PlannedAction("pursue_goal", 0, 1, "prepare_nether");
         // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
         // with none near it is the Nether's: the frame that stands here is lit, and none is begun for it.
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал$") && endFrameNear.getAsBoolean())

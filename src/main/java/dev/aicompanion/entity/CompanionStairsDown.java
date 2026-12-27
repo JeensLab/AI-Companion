@@ -4,6 +4,7 @@ import dev.aicompanion.entity.CompanionExpeditionStairsUp.Result;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -39,6 +40,11 @@ final class CompanionStairsDown {
     private final BlockPos goal;
     private Direction way;
     private CompanionExpeditionStep step;
+    /** Sand over the next step, broken first, and the move it is over. */
+    private BlockPos clearing;
+    private Move cleared;
+    /** Till when the next move waits for what was over the last one to come down. */
+    private long settle;
     private int steps, back, lost;
     /** Why it stopped, short, for the player. */
     String why = "";
@@ -67,14 +73,17 @@ final class CompanionStairsDown {
     boolean stillBy() { return w.owner.blockPosition().distSqr(foot()) <= CompanionMineSite.NEAR_STAND; }
 
     /** Stopped for now: the pick is let go, the stairs stay as they are. */
-    void pause() { step = null; dig.flush(); dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
+    void pause() { step = null; clearing = null; dig.flush(); dig.reset(); dig.ironForRock(CompanionExpeditionDig.SPARE_DURABILITY); }
 
     Result tick(ServerLevel level) {
         if (step == null) {
+            if (level.getGameTime() < settle || !level.getEntitiesOfClass(FallingBlockEntity.class, w.owner.getBoundingBox().inflate(4, 8, 4)).isEmpty()) return Result.WORKING;
             BlockPos at = foot();
             if (arrived(level, at)) return Result.ARRIVED;
             if (steps >= MAX_STEPS) { why = "ступеней вышло слишком много"; return Result.STUCK; }
+            if (clearing != null) return clear(level);
             step = next(level, at);
+            if (step == null && clearing != null) return Result.WORKING;
             if (step == null) {
                 if (stands.size() == 1 || ++back > MAX_BACK) { if (why.isEmpty()) why = "со всех сторон вода, лава или чужая постройка"; return Result.STUCK; }
                 stands.removeLast();
@@ -84,7 +93,7 @@ final class CompanionStairsDown {
         }
         switch (step.tick(level)) {
             case WORKING -> { }
-            case DONE -> { stands.add(step.to); site.reached(step.to); way = step.turn; steps++; step = null; }
+            case DONE -> { stands.add(step.to); site.reached(step.to); way = step.turn; steps++; settle(level, step.to); step = null; }
             case NO_TOOL -> { step = null; dig.flush(); return Result.NO_TOOL; }
             case FULL -> { why = "сумка полна"; refuse(step.from, step.to); step = null; }
             case BLOCKED -> {
@@ -100,6 +109,27 @@ final class CompanionStairsDown {
             }
         }
         return Result.WORKING;
+    }
+
+    /** The sand over the way comes out first, block by block: opened under, it would fill the step. */
+    private Result clear(ServerLevel level) {
+        if (CompanionDescentGround.lavaBehind(level, List.of(clearing))) { refused.add(cleared); clearing = null; return Result.WORKING; }
+        if (!dig.reach(foot())) {
+            if (dig.walkStuck()) { why = "не подойти к ступени"; refused.add(cleared); clearing = null; }
+            return Result.WORKING;
+        }
+        switch (dig.dig(level, clearing)) {
+            case WORKING -> { }
+            case DONE, FULL -> { settle(level, clearing); clearing = null; }
+            case NO_TOOL -> { clearing = null; return Result.NO_TOOL; }
+            case NO_HAND, STUCK -> { why = "над ходом песок, а убрать его не вышло"; refused.add(cleared); clearing = null; }
+        }
+        return Result.WORKING;
+    }
+
+    /** Gravel begins to fall two ticks after what held it is gone. */
+    private void settle(ServerLevel level, BlockPos about) {
+        if (CompanionDescentGround.falling(level, about)) settle = level.getGameTime() + 5;
     }
 
     private void refuse(BlockPos from, BlockPos to) {
@@ -124,7 +154,11 @@ final class CompanionStairsDown {
                 BlockPos to = down ? CompanionShaftPlan.nextStand(at, d) : CompanionShaftPlan.landing(at, d);
                 if (refused.contains(new Move(at, d, down)) || stands.contains(to)) continue;
                 List<BlockPos> cells = down ? CompanionShaftPlan.advanceCells(at, d) : CompanionShaftPlan.column(to);
+                if (cells.stream().anyMatch(cell -> CompanionDescentGround.wet(level, cell)) || CompanionDescentGround.lavaBehind(level, cells)) continue;
                 throughTheWall(level, cells);
+                throughTheSand(level, cells);
+                BlockPos loose = CompanionDescentGround.loose(w.owner, level, cells);
+                if (loose != null && !theirs.test(loose)) { clearing = loose; cleared = new Move(at, d, down); return null; }
                 var hazard = CompanionShaftPlan.assess(level, at, cells, List.of(to.below()), site.seals(), avoid, true);
                 if (hazard.kind() == CompanionShaftPlan.Kind.BLOCKED) continue;
                 return (down ? CompanionExpeditionStep.stair(w, dig, at, d) : CompanionExpeditionStep.landing(w, dig, at, d)).of(site);
@@ -152,6 +186,16 @@ final class CompanionStairsDown {
                 BlockPos beside = cell.relative(side);
                 apart &= level.hasChunkAt(beside) && (!CompanionShaftPlan.built(level, beside) || wall(level, beside));
             }
+            if (apart) site.sealed(cell);
+        }
+    }
+
+    /** Sand, sandstone and their like are his to open on this way, but for what a player set and what stands by a building. */
+    private void throughTheSand(ServerLevel level, List<BlockPos> cells) {
+        for (BlockPos cell : cells) {
+            if (!level.hasChunkAt(cell) || !CompanionDescentGround.soft(level.getBlockState(cell)) || theirs.test(cell)) continue;
+            boolean apart = true;
+            for (Direction side : Direction.values()) apart &= !CompanionShaftPlan.built(level, cell.relative(side));
             if (apart) site.sealed(cell);
         }
     }
