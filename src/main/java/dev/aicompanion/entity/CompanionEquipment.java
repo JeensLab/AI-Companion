@@ -409,7 +409,9 @@ final class CompanionEquipment {
         if (weapon.isEmpty() || weapon == held || slot < 0) {
             // The hand may have changed since the game last looked at it (a rescue takes its tool and the weapon comes back between ticks).
             handAttributes(held, held);
+            boolean armed = !held.isEmpty();
             blow.run();
+            if (armed && held.isEmpty()) c.refreshInventorySummary();
             return;
         }
         ItemStack fresh = weapon.copy();
@@ -423,6 +425,8 @@ final class CompanionEquipment {
         c.setItemSlot(EquipmentSlot.MAINHAND, held);
         c.companionInventory.set(slot, used);
         handAttributes(fresh, held);
+        // Broken on the blow: gone from the bag he reads out.
+        if (used.isEmpty()) c.refreshInventorySummary();
     }
 
     private void handAttributes(ItemStack from, ItemStack to) {

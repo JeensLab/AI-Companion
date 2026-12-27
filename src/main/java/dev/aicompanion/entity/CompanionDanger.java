@@ -196,9 +196,6 @@ public final class CompanionDanger {
         return player != null && player.isAlive() && player.level() == c.level() && c.distanceToSqr(player) <= PLAYER_BY * PLAYER_BY;
     }
 
-    /** The player's setting «Оценивать опасность». */
-    boolean on() { return on; }
-
     /**
      * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
      * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of
@@ -213,11 +210,22 @@ public final class CompanionDanger {
         var source = c.getLastDamageSource();
         var attacker = c.getLastHurtByMob();
         if (source == null || !source.is(DamageTypes.MOB_ATTACK) || attacker == null || !attacker.isAlive() || c.distanceToSqr(attacker) >= ON_HIM * ON_HIM) return false;
+        return !overwhelmedAfter(attacker) && struckByFoeOnHim() && !c.combat.unarmedOnTask();
+    }
+
+    /**
+     * Whether the foe that struck him is one of a crowd not to be answered, for a blow dealt while a rescue holds his legs (CompanionCombat.strikeWhileHeld): there a foe
+     * on him is a corner for that one blow, whatever {@link #holdsOff} says, and nothing else of the danger changes. A hurt or a burn says as little as with the setting off.
+     */
+    boolean tooManyToStrike(LivingEntity attacker) { return on && overwhelmedAfter(attacker); }
+
+    /** A crowd twice his gear about him now, weighed with the one that struck him last. */
+    private boolean overwhelmedAfter(LivingEntity attacker) {
         // The foe that struck him came after the last look (the half second, the second with nothing in sight): looked at again, so that the crowd it belongs to is weighed too.
         int blow = c.getLastHurtByMobTimestamp();
         if (blow != lookedForBlow && !foes.contains(attacker)) { lookedForBlow = blow; looked = Long.MIN_VALUE / 2; }
         look(c.level().getGameTime());
-        return !overwhelming() && struckByFoeOnHim() && !c.combat.unarmedOnTask();
+        return !foes.isEmpty() && overwhelming();
     }
 
     /** A crowd twice his gear and more (the reserve at full health: wounds alone make no crowd overwhelming, they make him fight from a corner all the more) or a boss. */
