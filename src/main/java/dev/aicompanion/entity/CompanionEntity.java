@@ -144,7 +144,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCombat combat = new CompanionCombat(this);
     final CompanionArchery archery = new CompanionArchery(this);
     final CompanionEndCrystals endCrystals = new CompanionEndCrystals(this);
-    final CompanionPortals portals = new CompanionPortals(this);
+    final CompanionStuckArrows stuckArrows = new CompanionStuckArrows(this);
+    final CompanionPortals portals = new CompanionPortals(this); final CompanionFirstThrough firstThrough = new CompanionFirstThrough(this);
     /** The errand into the Nether: its record, and the crossing that keeps the work that walked in (CompanionErrand). */
     final CompanionErrand errand = new CompanionErrand(this);
     final CompanionEating meals = new CompanionEating(this);
@@ -170,7 +171,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean buildWayOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
-    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // lava on a route is bridged with his blocks (CompanionMoves.lay, CompanionCrossing; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     boolean pickUpNearby = true;
     int pickUpRadius = 16;
@@ -235,6 +236,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
+    final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -457,7 +459,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
         this.goalSelector.addGoal(2, new CompanionEntityGoals.PickupLootGoal(this));
         this.goalSelector.addGoal(3, new CompanionEndCrystals.CrystalGoal(this));
-        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this));
+        this.goalSelector.addGoal(3, new CompanionStuckArrows.PickUpGoal(this));
+        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this)); this.goalSelector.addGoal(3, new CompanionFirstThrough.HoldGoal(this));
         this.goalSelector.addGoal(3, new CompanionGatherGoals.GatherLogsGoal(this));
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
@@ -474,12 +477,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override public boolean canUse() { return following && !protecting && !autonomy.staysAtWork() && inventoryViewers == 0 && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canUse(); }
             @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
-                var position = super.getPosition();
-                var owner = getOwnerPlayer();
+                var position = super.getPosition(); var owner = getOwnerPlayer();
                 // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
                 return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
                         && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
             }
+            @Override public void start() { ((CompanionNavigation)getNavigation()).stroll(wantedX, wantedY, wantedZ, speedModifier); }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new CompanionCombat.HitBackGoal(this));
@@ -526,8 +529,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return isAlive() && player.getUUID().equals(getOwnerId()) && player.distanceToSqr(this) < 64.0D;
     }
     @Override public void clearContent() { companionInventory.clear(); setChanged(); }
-    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); } }
-    @Override public void stopOpen(Player player) { if (!level().isClientSide) inventoryViewers = Math.max(0, inventoryViewers - 1); }
+    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); freeCell.windowOpened(); } }
+    @Override public void stopOpen(Player player) { if (!level().isClientSide) { inventoryViewers = Math.max(0, inventoryViewers - 1); freeCell.windowClosed(); } }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -595,7 +598,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
-                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO).add(Attributes.SUBMERGED_MINING_SPEED)
                 .build());
     }
 
@@ -996,7 +999,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
-    public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
+    public CompanionObtain.Plan obtainPlan(String item, int count) { return obtainPlan(item, count, java.util.Set.of()); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return bag.obtainPlan(item, count, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
@@ -1132,11 +1136,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return !level().getFluidState(below).is(FluidTags.LAVA);
     }
 
-    /**
-     * In the water a mob's stroke is its walking speed (0.3), a player's the whole push of the key (0.98): in water to the knee,
-     * where no bobbing helps, he waded a block in two seconds and fell behind the player swimming to the island (marathon
-     * 23.10, «берег»). Like a player: the push of the key, as far as he means to go at a walk.
-     */
+    @Override public void updateFluidHeightAndDoFluidPushing() { swimming.pushedLikeAPlayer(() -> super.updateFluidHeightAndDoFluidPushing()); }
+
+    /** A mob's stroke in water is its walking speed (0.3), a player's the key's whole push (0.98): wading he fell behind (marathon 23.10, «берег»). */
     @Override public void travel(Vec3 input) {
         if (stuckInBlocks()) input = new Vec3(0.0D, input.y, 0.0D);
         if (isInWater() && !isInLava() && (input.x != 0 || input.z != 0)) {
@@ -1146,6 +1148,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         }
         super.travel(input);
     }
+
+    boolean thrown; // By a blow, till he stands again: no edge holds him (CompanionLava.heldAtEdge).
+    @Override protected Vec3 maybeBackOffFromEdge(Vec3 step, net.minecraft.world.entity.MoverType mover) { return level().isClientSide || mover != net.minecraft.world.entity.MoverType.SELF ? step : CompanionLava.heldAtEdge(this, step); }
 
     /** Sitting by the fire he faces it: the body keeps the direction he sat down in (CompanionCampfire sets it as his yaw, which the */
     @Override protected net.minecraft.world.entity.ai.control.BodyRotationControl createBodyControl() {
@@ -1206,8 +1211,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
-        work.course.watch();
+        work.course.eyes.watch();
         loot.tickNearby();
+        freeCell.tick();
         // A column held for the drop it was the way to climbs to it and comes back once it is in his bag (CompanionPillar.tickHeld).
         temporaryPillar.tickHeld();
         if (level() instanceof ServerLevel serverLevel) playersThings.tick(serverLevel);
@@ -1217,7 +1223,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         social.tick();
         lighting.tick();
         campfire.tick();
-        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); errand.tick(serverLevel); }
+        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
         // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
@@ -1377,8 +1383,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         gateGoal.removed();
-        boolean marked = errand.crossing(transition.newLevel());
-        try { return super.changeDimension(transition); } finally { errand.crossed(marked); }
+        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing();
+        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); }
     }
 
     ServerPlayer getOwnerPlayer() {

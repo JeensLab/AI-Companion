@@ -2,6 +2,7 @@ package dev.aicompanion.inventory;
 
 import com.mojang.datafixers.util.Pair;
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionAgendaDiamonds;
 import dev.aicompanion.entity.CompanionBond;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionHappeningEvents;
@@ -17,6 +18,7 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.InventoryMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.EnchantmentEffectComponents;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
@@ -102,16 +104,19 @@ public final class CompanionMenu extends AbstractContainerMenu {
         List<String> added = new ArrayList<>();
         Set<String> kinds = new LinkedHashSet<>(beforeCompanion.keySet());
         kinds.addAll(afterCompanion.keySet());
+        int diamondsTaken = 0;
         for (String kind : kinds) {
             int companionDelta = afterCompanion.getOrDefault(kind, 0) - beforeCompanion.getOrDefault(kind, 0);
             int playerDelta = afterPlayer.getOrDefault(kind, 0) - beforePlayer.getOrDefault(kind, 0);
             int delta = companionDelta > 0 ? Math.min(companionDelta, Math.max(0, -playerDelta)) : companionDelta;
             if (delta == 0) continue;
+            if (samples.get(kind).is(Items.DIAMOND)) diamondsTaken -= delta;
             changes.add(CompanionBond.change(samples.get(kind), delta));
             if (delta > 0 && added.size() < 3) added.add(delta + " × " + samples.get(kind).getItem().getDescription().getString());
         }
         beforeCompanion = null;
         beforePlayer = null;
+        if (diamondsTaken != 0) CompanionAgendaDiamonds.takenByHand(companion, giver.getUUID(), diamondsTaken);
         CompanionHappeningEvents.gift(giver, changes, String.join(", ", added));
     }
 

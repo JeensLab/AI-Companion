@@ -65,6 +65,7 @@ public final class CompanionHappeningsTests {
         }
         NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementEarnEvent(p, advancement("aicompanion:test/plain", AdvancementType.TASK, true, true)));
         NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementEarnEvent(p, advancement("minecraft:story/mine_diamond", AdvancementType.TASK, true, true)));
+        NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementEarnEvent(p, advancement("minecraft:end/kill_dragon", AdvancementType.TASK, true, true)));
         NeoForge.EVENT_BUS.post(new AdvancementEvent.AdvancementEarnEvent(p, advancement("aicompanion:test/hard", AdvancementType.CHALLENGE, true, true)));
         NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerChangedDimensionEvent(p, Level.OVERWORLD, Level.NETHER));
         var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
@@ -83,6 +84,7 @@ public final class CompanionHappeningsTests {
         var expected = Map.of("player_death", CompanionHappenings.Importance.HIGH,
                 "advancement:aicompanion:test/plain", CompanionHappenings.Importance.NORMAL,
                 "advancement:minecraft:story/mine_diamond", CompanionHappenings.Importance.HIGH,
+                "advancement:minecraft:end/kill_dragon", CompanionHappenings.Importance.HIGH,
                 "advancement:aicompanion:test/hard", CompanionHappenings.Importance.HIGH,
                 "dimension", CompanionHappenings.Importance.LOW, "rescue", CompanionHappenings.Importance.NORMAL,
                 "survived", CompanionHappenings.Importance.NORMAL, "return", CompanionHappenings.Importance.HIGH,

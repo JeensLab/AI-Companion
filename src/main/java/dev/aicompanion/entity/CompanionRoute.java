@@ -63,21 +63,33 @@ public final class CompanionRoute {
     CompanionRoute(CompanionWork w) { this.w = w; }
 
     /**
+     * The cells a group of blocks is worked from, while the search to them goes on: looked for once, not at every tick of the search, and
+     * kept the same, as an animal walking through them would else begin it anew. For a second at most, and not past a block changed near him.
+     */
+    private record Stands(Set<BlockPos> blocks, Need need, Map<BlockPos, BlockPos> cells, long at, long changes) { }
+    private Stands stands;
+
+    /**
      * The block a player would go to first: one search to the cells of all of them at once, so the nearest on foot wins, not the
      * nearest by the straight line. Beyond one search the same is asked of a wider one: that is a far goal, not a lost one.
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
+        long now = owner.level().getGameTime(), changes = changes();
+        Set<BlockPos> asked = Set.copyOf(blocks);
+        boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
-        for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
+        if (!same) for (BlockPos block : blocks) for (BlockPos stand : CompanionMiningNavigation.standCells(owner, block, need.reach(), need.chopLogs(), need.avoidStandingOnTarget())) {
             if (need.forTheDrop() && !CompanionMiningNavigation.dropCollectable(owner.level(), block, stand)) continue;
             BlockPos other = blockAt.get(stand);
             if (other == null || stand.distSqr(block) < stand.distSqr(other)) blockAt.put(stand, block.immutable());
         }
-        if (blockAt.isEmpty()) return failed(blocks, "no stand cell");
-        Map<BlockPos, BlockPos> chosen = unoccupied(owner, blockAt);
-        Reach found = find(chosen.keySet(), 0, chosen::get);
-        return found.found() || found.busy() ? found : failed(blocks, found.reason());
+        if (!same && blockAt.isEmpty()) return failed(blocks, "no stand cell");
+        if (!same) stands = new Stands(asked, need, unoccupied(owner, blockAt), now, changes);
+        Reach found = find(stands.cells().keySet(), 0, stands.cells()::get);
+        if (found.busy()) return found;
+        stands = null;
+        return found.found() ? found : failed(blocks, found.reason());
     }
 
     /**
@@ -89,6 +101,15 @@ public final class CompanionRoute {
         Reach found = find(cells, accuracy, cell -> null);
         return found.found() || found.busy() || cells.isEmpty() ? found : failed(cells, found.reason());
     }
+
+    /** The same by a sea of lava, on foot only and its search spread over ticks: whole searches, and wider ones, for each drop out of reach there took ticks over 10 ms by the hundred. */
+    Reach beside(Set<BlockPos> cells) {
+        Path path = nav().unhurried(cells, NEAR);
+        if (path == CompanionNavigation.BUSY) return new Reach(Kind.NONE, null, null, 0, BUSY);
+        if (!reaches(path, cells, 0)) return new Reach(Kind.NONE, null, null, 0, "no route");
+        return new Reach(Kind.WALK, null, path, CompanionMiningNavigation.length(w.owner, path), "near");
+    }
+    private static final int NEAR = 64;
 
     private Reach find(Set<BlockPos> cells, int accuracy, java.util.function.Function<BlockPos, BlockPos> blockOf) {
         CompanionEntity owner = w.owner;
@@ -215,7 +236,7 @@ public final class CompanionRoute {
     int busyAnswers() { return busyAnswers; }
 
     /** The block updates the navigation has seen: a cached search answer dies with them. */
-    long changes() { return nav().changes(); }
+    long changes() { return nav().changes() + nav().elsewhere(); }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 

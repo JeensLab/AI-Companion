@@ -39,7 +39,7 @@ final class CompanionWhereabouts {
     static String needs(CompanionEntity c, CompanionAgendaView.View agenda) {
         if (agenda != null && !agenda.obstacle().isEmpty() && (agenda.state() == CompanionAgenda.State.BLOCKED || waitsForFood(c))) return agenda.obstacle();
         if (c.goals().state() == CompanionGoals.State.BLOCKED) return "кирки — " + c.goals().reason();
-        if (c.getHealth() <= c.getMaxHealth() / 2 && !CompanionEating.hasMeal(c)) return "еда — я ранен, а есть нечего";
+        if (CompanionEating.woundedWithoutFood(c)) return "еда — я ранен, а есть нечего";
         return "";
     }
 

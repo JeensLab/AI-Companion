@@ -105,12 +105,13 @@ final class CompanionToolSense {
     }
 
     /** The best tool Oleg can make right now that is faster than everything he carries, or null. */
-    /** A diamond expedition (an order or the step of a goal) is running, or a find_diamonds goal is outstanding: its diamonds are the player's. */
+    /** A diamond expedition (an order or the step of a goal) is running, or a find_diamonds goal is outstanding, put aside too: its diamonds are the player's. */
     private boolean diamondsWanted() {
         if (owner.work.job == CompanionWork.Job.EXPEDITION || owner.work.job == CompanionWork.Job.ORE && owner.work.ore == CompanionOre.Kind.DIAMOND) return true;
         if (owner.getServer() == null || owner.getOwnerId() == null) return false;
-        CompanionAgendaData.Goal goal = CompanionAgendaData.get(owner.getServer()).active(owner.getOwnerId());
-        return goal != null && goal.state().outstanding() && goal.playbook().equals("find_diamonds");
+        CompanionAgendaData data = CompanionAgendaData.get(owner.getServer());
+        return java.util.stream.Stream.of(data.active(owner.getOwnerId()), data.deferred(owner.getOwnerId()))
+                .anyMatch(goal -> goal != null && goal.state().outstanding() && goal.playbook().equals("find_diamonds"));
     }
 
     private String upgradeTarget() {

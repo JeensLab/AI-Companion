@@ -111,13 +111,9 @@ public final class CompanionDeathDialogClientProbe {
                 case 6 -> {
                     if (chatCount("Какой раз тебя интересует?") < 2) return;
                     previousTask = lastTask();
-                    var context = CompanionChatScreen.class.getDeclaredField("discussedDeaths");
-                    context.setAccessible(true);
-                    var sampleQuestion = CompanionChatScreen.class.getDeclaredMethod("pendingSampleCraft").getReturnType();
-                    var voice = CompanionChatScreen.class.getDeclaredMethod("sendVoiceMessage", String.class, String.class,
-                            net.minecraft.world.item.ItemStack.class, sampleQuestion, context.getType());
+                    var voice = CompanionChatScreen.class.getDeclaredMethod("processVoiceInBackground", CompletableFuture.class, long.class);
                     voice.setAccessible(true);
-                    voice.invoke(null, "gjcktlybq", "death-dialog-probe", net.minecraft.world.item.ItemStack.EMPTY, null, context.get(null));
+                    voice.invoke(null, CompletableFuture.completedFuture("gjcktlybq"), 0L);
                     stage++;
                 }
                 case 7 -> {

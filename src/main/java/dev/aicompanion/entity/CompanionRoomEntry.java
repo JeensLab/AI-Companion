@@ -29,10 +29,13 @@ final class CompanionRoomEntry {
     private final Room room;
     private BlockPos doorway;
     private boolean needsDoor;
+    /** He comes in on his own (ShelterGoal.comeInForTheNight), not by «заходи»: nothing of it is reported, and not getting in he follows on. */
+    private final boolean byHimself;
 
     private CompanionRoomEntry(CompanionWork work, Room room) {
         this.work = work;
         this.room = room;
+        byHimself = work.owner.roomShelter.starting;
         needsDoor = !room.cells().contains(work.owner.blockPosition());
     }
 
@@ -67,36 +70,36 @@ final class CompanionRoomEntry {
         var nav = (CompanionNavigation) companion.getNavigation();
         ServerPlayer player = companion.getOwnerPlayer();
         if (level.getGameTime() > work.deadline) {
-            work.finish(CompanionActionResult.timeout("Не успел зайти и закрыть дверь."));
+            finish(CompanionActionResult.timeout("Не успел зайти и закрыть дверь."));
             return;
         }
         if (!companion.roomShelter.enabled) {
-            work.finish(CompanionActionResult.blocked("Понимание помещений выключено в настройках."));
+            finish(CompanionActionResult.blocked("Понимание помещений выключено в настройках."));
             return;
         }
         if (player == null || !room.cells().contains(player.blockPosition())) {
-            work.finish(false, "Ты уже вышел из комнаты. Позови меня ещё раз.");
+            finish(CompanionActionResult.failed("Ты уже вышел из комнаты. Позови меня ещё раз."));
             return;
         }
 
         boolean inside = room.cells().contains(companion.blockPosition());
         if (inside && needsDoor) {
             if (doorway == null) {
-                work.finish(false, "Не смог войти через дверь.");
+                finish(CompanionActionResult.failed("Не смог войти через дверь."));
                 return;
             }
             AABB opening = new AABB(doorway).expandTowards(0, 1, 0);
             if (!opening.intersects(companion.getBoundingBox()) && !opening.intersects(player.getBoundingBox())) {
                 if (!close(level, companion, doorway)) {
-                    work.finish(false, "Я внутри, но не могу закрыть эту дверь.");
+                    finish(CompanionActionResult.failed("Я внутри, но не могу закрыть эту дверь."));
                     return;
                 }
                 needsDoor = false;
             }
         }
         if (inside && !needsDoor && companion.distanceToSqr(player) <= 4 && companion.hasLineOfSight(player)) {
-            work.finish(true, doorway == null ? "Я рядом, внутри. Подожду здесь." : "Я внутри. Дверь закрыл. Подожду здесь.");
-            companion.roomShelter.stay(room);
+            finish(CompanionActionResult.ok(doorway == null ? "Я рядом, внутри. Подожду здесь." : "Я внутри. Дверь закрыл. Подожду здесь."));
+            companion.roomShelter.stay(room, byHimself);
             return;
         }
 
@@ -123,8 +126,12 @@ final class CompanionRoomEntry {
         if (route == CompanionNavigation.BUSY) return;
         if (route == null || !route.canReach() || !targets.contains(route.getEndNode().asBlockPos())
                 || needsDoor && !inside && entrance(level, route) == null || !nav.moveTo(route, 1.15)) {
-            work.finish(false, "Не нашёл проходимую дверь в твою комнату.");
+            finish(CompanionActionResult.failed("Не нашёл проходимую дверь в твою комнату."));
         }
+    }
+
+    private void finish(CompanionActionResult result) {
+        if (byHimself) work.owner.finishFollowing(); else work.finish(result);
     }
 
     private BlockPos entrance(ServerLevel level, Path path) {
@@ -166,7 +173,36 @@ final class CompanionRoomEntry {
             setFlags(EnumSet.of(Flag.MOVE, Flag.JUMP));
         }
 
-        private void stay(Room room) { this.room = room; }
+        /** Between two tries of his own to come in, and between two looks at a place that is no room. */
+        private static final int NEXT_TRY = 600, NEXT_LOOK = 100;
+        private boolean starting, byHimself;
+        private long nextTry;
+
+        private void stay(Room room, boolean byHimself) { this.room = room; this.byHimself = byHimself; if (byHimself) nextTry = 0; }
+
+        /** He is on his way in without a word from the player: not an order, so any order takes over from it. */
+        boolean comingIn() { return starting || companion.work.roomEntry != null && companion.work.roomEntry.byHimself; }
+
+        /** He waits inside because he was told to, not because he came in for the night: then the player's bed time does not move him. */
+        boolean holdingByOrder() { return holding() && !byHimself; }
+
+        /**
+         * The player shut himself in for the night and he, free and following, is left behind the wall: the follow goal is content with
+         * eight blocks, whatever stands between. He comes in as by «заходи» and shuts the door. Called every tick, looks once in two seconds.
+         */
+        void comeInForTheNight(ServerLevel level) {
+            if (!enabled || companion.tickCount % 40 != 0 || !level.isNight() || level.getGameTime() < nextTry || holding()) return;
+            ServerPlayer player = companion.getOwnerPlayer();
+            if (player == null || !player.isAlive() || player.isSpectator() || player.level() != level || companion.isProtecting() || companion.autonomy.staysAtWork()
+                    || !companion.sleep.freeBeside(player) || companion.hasLineOfSight(player)) return;
+            nextTry = level.getGameTime() + NEXT_LOOK;
+            Room found = Room.find(level, player.blockPosition());
+            if (found == null || found.includingDoorway(companion.blockPosition())) return;
+            nextTry = level.getGameTime() + NEXT_TRY;
+            starting = true;
+            companion.startWork("enter_room", "", 1);
+            starting = false;
+        }
 
         void leave() { room = null; }
 

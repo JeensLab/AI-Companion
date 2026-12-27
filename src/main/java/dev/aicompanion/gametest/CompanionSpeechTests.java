@@ -3,6 +3,7 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionNumbers;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
@@ -79,6 +80,21 @@ public final class CompanionSpeechTests {
         h.assertTrue(CompanionWorkCommands.parse("добудь пять железа", "Олег").count() == 5, "local ore in words");
         h.assertTrue(CompanionWorkCommands.parse("добудь железа сколько сможешь", "Олег").count() == 16, "local ore as many");
         h.assertTrue(CompanionWorkCommands.parse("переплавь всё железо", "Олег").count() == PlannedAction.ALL_CARRIED, "local smelt all");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void zeroIsNotTheDefaultGatherAmount(GameTestHelper h) {
+        for (String phrase : List.of("Олег, добудь 0 камня", "добудь 0 камней", "добудь 0 песка", "накопай 0 красного песка",
+                "выкопай 0 гравия", "добудь 0 кремня", "собери 0 листвы", "наруби 0 брёвен", "добудь 0 железа",
+                "добудь 0 алмазов рядом", "сруби ноль деревьев", "накопай нуль камня", "добудь 0 стаков камня")) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command == null, "A zero became an order: " + phrase + " -> " + command);
+        }
+        h.assertTrue("companion work gather_stone 8 resources".equals(CompanionLocalCommands.route("добудь   камня", "Олег")),
+                "A missing count lost its default");
+        h.assertTrue("companion work gather_stone 3 resources".equals(CompanionLocalCommands.route("добудь 3 камня", "Олег")),
+                "A positive count was lost");
         h.succeed();
     }
 
