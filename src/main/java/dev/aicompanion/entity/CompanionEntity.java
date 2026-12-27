@@ -170,7 +170,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean buildWayOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
-    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // lava on a route is bridged with his blocks (CompanionMoves.lay, CompanionCrossing; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     boolean pickUpNearby = true;
     int pickUpRadius = 16;
@@ -236,6 +236,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
+    final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -528,8 +529,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return isAlive() && player.getUUID().equals(getOwnerId()) && player.distanceToSqr(this) < 64.0D;
     }
     @Override public void clearContent() { companionInventory.clear(); setChanged(); }
-    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); } }
-    @Override public void stopOpen(Player player) { if (!level().isClientSide) inventoryViewers = Math.max(0, inventoryViewers - 1); }
+    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); freeCell.windowOpened(); } }
+    @Override public void stopOpen(Player player) { if (!level().isClientSide) { inventoryViewers = Math.max(0, inventoryViewers - 1); freeCell.windowClosed(); } }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -1214,6 +1215,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
         work.course.eyes.watch();
         loot.tickNearby();
+        freeCell.tick();
         // A column held for the drop it was the way to climbs to it and comes back once it is in his bag (CompanionPillar.tickHeld).
         temporaryPillar.tickHeld();
         if (level() instanceof ServerLevel serverLevel) playersThings.tick(serverLevel);

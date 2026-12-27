@@ -415,9 +415,9 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.find_buildings")
             .define("findBuildings", true);
 
-    /** Whether narrow lava on his way to the player or to work is bridged with blocks from his bag. On unless the player turns it off. */
+    /** Whether lava is bridged with his blocks: narrow on his way to the player or to work, a sea of it where he leads the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LAVA_BRIDGE = BUILDER
-            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he asks for a couple. Off: lava is no way for him, as before.")
+            .comment("Lava one or two blocks wide on his way to the player or to work: he lays cobblestone, dirt or netherrack from his bag into it and walks over; the bridge stays. Too few blocks: he digs them near by, or asks for a couple. Where he leads the player to a fortress or by compass in the Nether he bridges a sea of lava too. Off: lava is no way for him, as before.")
             .translation("config.aicompanion.lava_bridge")
             .define("lavaBridge", true);
 
@@ -466,6 +466,12 @@ public final class OpenRouterConfig {
             .comment("«Копай вот этот блок»: Oleg breaks the single block the player aims at within five blocks and picks up its drop. Off: such requests are refused.")
             .translation("config.aicompanion.break_target")
             .define("breakTargetBlock", true);
+
+    /** Whether a full bag is made room in by throwing spare things out in the middle of an order. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue TOSS_SPARE = BUILDER
+            .comment("Working on an order with a full bag, he throws what he can do without on the ground (rubble, mob leftovers, outdated tools) and goes on. Off: he throws nothing out and says the bag is full.")
+            .translation("config.aicompanion.toss_spare")
+            .define("tossSpare", true);
 
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PICK_UP_NEARBY = BUILDER
