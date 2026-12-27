@@ -175,6 +175,67 @@ public final class CompanionTravelResetTests {
     @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
     public static void thePlayerTeleportedAsideIsNotFollowedOffTheLedge(GameTestHelper h) { teleportedBack(h, 13, 17); }
 
+    /** The shortest teleport meant to be seen on foot, about eight blocks. */
+    @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
+    public static void aTeleportOfEightBlocksIsSeen(GameTestHelper h) { teleportedBack(h, 27, 23); }
+
+    /**
+     * Ticket 151, the other side: he climbs a ladder six blocks while the player walks on above. The player is far from where he was
+     * when Oleg left the ground, and has only walked: no leg is dropped for it.
+     */
+    @GameTest(template = "marathon_far", batch = "tp_ladder", timeoutTicks = 400)
+    public static void thePlayerWalkingOnWhileOlegClimbsIsNotTakenForTeleported(GameTestHelper h) {
+        for (int x = 0; x <= 40; x++) for (int z = 0; z <= 40; z++) for (int y = 0; y <= 14; y++)
+            h.setBlock(new BlockPos(x, y, z), x == 0 || x == 40 || z == 0 || z == 40 ? Blocks.BARRIER
+                    : y == 0 ? Blocks.BEDROCK : y <= (z < 20 ? 2 : 8) ? Blocks.STONE : Blocks.AIR);
+        for (int y = 3; y <= 8; y++) h.setBlock(new BlockPos(20, y, 19), Blocks.LADDER.defaultBlockState()
+                .setValue(net.minecraft.world.level.block.LadderBlock.FACING, net.minecraft.core.Direction.NORTH));
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 20, 3, 14);
+        var player = owned(h, c, 20, 9, 24);
+        c.setFollowing(false);
+        double[] x = {20.5, .2};
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0) return;
+            if (t == 0) c.setFollowing(true);
+            if (x[0] > 34 || x[0] < 6) x[1] = -x[1];
+            x[0] += x[1];
+            var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(x[0], 9, 24.5));
+            player.teleportTo(at.x, at.y, at.z);
+            h.assertTrue(c.travel().teleports == 0, "A walking player taken for teleported " + t + " ticks into the following");
+            if (c.getY() < h.absolutePos(new BlockPos(0, 9, 0)).getY() - .1 || c.distanceTo(player) > 6) return;
+            h.succeed();
+        });
+    }
+
+    /** A player moving steadily at a block and a half a tick, far off: he keeps coming nearer, and no leg is dropped for it. */
+    @GameTest(template = "marathon_far", batch = "tp_fast", timeoutTicks = 400)
+    public static void thePlayerMovingFastAndSteadilyIsNotTakenForTeleported(GameTestHelper h) {
+        for (int x = 0; x <= 60; x++) for (int z = 0; z <= 120; z++) for (int y = 0; y <= 6; y++)
+            h.setBlock(new BlockPos(x, y, z), x == 0 || x == 60 || z == 0 || z == 120 ? Blocks.BARRIER : y == 0 ? Blocks.STONE : Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 30, 1, 8);
+        var player = owned(h, c, 30, 1, 100);
+        c.setFollowing(false);
+        c.setSearchRadius(64);
+        double[] x = {30.5, 1.5}, apart = {0};
+        CompanionNavigation.Meter[] from = {null};
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0) return;
+            if (t == 0) { c.setFollowing(true); apart[0] = c.distanceTo(player); from[0] = CompanionNavigation.meterOf(c); }
+            if (x[0] > 45 || x[0] < 15) x[1] = -x[1];
+            x[0] += x[1];
+            var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(x[0], 1, 100.5));
+            player.teleportTo(at.x, at.y, at.z);
+            h.assertTrue(c.travel().teleports == 0, "A steadily moving player taken for teleported " + t + " ticks into the following");
+            if (t < 200) return;
+            long nodes = CompanionNavigation.meterOf(c).since(from[0]).nodes();
+            System.out.println("TP151FAST apart=" + apart[0] + " now=" + c.distanceTo(player) + " nodes=" + nodes);
+            h.assertTrue(c.distanceTo(player) < apart[0] - 30, "He does not come nearer: " + c.distanceTo(player) + " blocks, " + apart[0] + " at the start");
+            h.succeed();
+        });
+    }
+
     private static void teleportedBack(GameTestHelper h, int x, int z) {
         // Ground with its top at y 8 up to z 23, three blocks lower from there on; barriers round it.
         for (int i = 0; i <= 40; i++) for (int j = 0; j <= 40; j++) for (int y = 0; y <= 14; y++)

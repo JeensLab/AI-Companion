@@ -59,11 +59,18 @@ final class CompanionTravel {
     // The walk is a follow (the goal is the player and moves on), not a walk to a place.
     private boolean following;
     /**
-     * The player followed was moved at once, not walked there (/tp, a pearl): more than this in one step. A walk, a sprint and the
-     * fastest fall stay under it. The leg in hand led to where he was, maybe off a ledge with no way back up (ticket 151).
+     * The player followed was teleported (/tp, a pearl): he is farther from where he was last seen than {@link #JUMPED} blocks and what
+     * ordinary movement covers in the ticks since. The leg in hand led to where he was, maybe off a ledge with no way back up (ticket 151).
+     * Blocks a tick: on foot and in creative flight {@link #ON_FOOT} (sprint-flight is 1.09); riding, gliding or with riptide, and
+     * downwards always, {@link #FAST} (a boat on blue ice 3.64, an elytra dive 3.4, a fall 3.92 at gravity .08 and drag .98). Looked at
+     * every other tick: seen from 7 blocks on foot, from 12 while he rides or glides; a shorter teleport passes as movement.
      */
-    private static final int JUMPED = 4;
-    private boolean jumped;
+    private static final double JUMPED = 4, ON_FOOT = 1.5, FAST = 4;
+    private net.minecraft.world.phys.Vec3 seen;
+    private long seenAt;
+    private boolean wasFast, jumped;
+    /** How many legs were dropped for a teleport (GameTest). */
+    int teleports;
     // He runs (sprints) up to this tick: set by every step that wants it, so it lapses by itself when the walk ends.
     private int runUntil;
     /** A walk this far from its goal is run, like a player holding Ctrl on a long way; nearer, at a walk. */
@@ -128,6 +135,18 @@ final class CompanionTravel {
     /** The same without telling: a goal that moves on (a hunted mob) starts a new walk at every step, a line per block would be spam. */
     private void clear() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
 
+    /** The follow goal's look at the player, each time it runs, also while Oleg is in the air and cannot walk on (see {@link #JUMPED}). */
+    void watch(net.minecraft.server.level.ServerPlayer player) {
+        long now = player.level().getGameTime();
+        boolean fast = player.isPassenger() || player.isFallFlying() || player.isAutoSpinAttack();
+        if (goal != null && seen != null) {
+            var moved = player.position().subtract(seen);
+            double ticks = now - seenAt, allowed = JUMPED + (fast || wasFast ? FAST : ON_FOOT) * ticks;
+            if (moved.horizontalDistance() > allowed || moved.y > allowed || -moved.y > JUMPED + FAST * ticks) jumped = true;
+        }
+        seen = player.position(); seenAt = now; wasFast = fast;
+    }
+
     /**
      * Towards a goal that moves on (the player walking): the walk keeps its legs and its measure of progress while the goal
      * shifts by less than sixteen blocks (so does its time bound: a player on the move does not extend it); a larger jump starts a new walk.
@@ -135,7 +154,6 @@ final class CompanionTravel {
      */
     Step follow(BlockPos target, double near, boolean runs) {
         this.runs = runs; following = true;
-        if (goal != null && goal.distSqr(target) > JUMPED * JUMPED) jumped = true;
         if (goal != null && !target.equals(goal) && goal.distSqr(target) <= 16 * 16) { goal = target.immutable(); best = Math.min(best, distance()); }
         return step(target, near);
     }
@@ -171,7 +189,7 @@ final class CompanionTravel {
         if (now - lastProgress > PATIENCE) { owner.getNavigation().stop(); told("FAILED", "no progress for half a minute"); return Step.FAILED; }
         if (!owner.onGround() && !owner.isInWater()) return Step.WALKING;
         // Only once he stands: stopped in the middle of a jump or on a ladder he would fall.
-        if (jumped) { jumped = false; owner.getNavigation().stop(); drop(); leg = null; legPartial = false; turn = 0; wideFailedAt = Long.MIN_VALUE / 2; }
+        if (jumped) { jumped = false; teleports++; owner.getNavigation().stop(); drop(); leg = null; legPartial = false; turn = 0; }
         boolean over = leg == null || owner.getNavigation().isDone() || owner.getNavigation().isStuck();
         searchOnly = false;
         // A leg is over (or there was none): the next one. A search still going on is given its share every tick, and while it goes
