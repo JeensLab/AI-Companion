@@ -164,4 +164,34 @@ public final class CompanionLootLoopTests {
         h.runAtTickTime(20, () -> h.succeedWhen(() -> h.assertTrue(item[0].isRemoved(),
                 "Not taken: drop " + h.relativeVec(item[0].position()) + ", he " + h.relativeVec(c.position()))));
     }
+
+    /**
+     * A block broken over deep water: its drop starts as a harvest's does, sinks far and comes up again. He is on the bank and waits for it
+     * the whole way, as he did before drops in water got their one wait.
+     */
+    private static void harvestIntoPond(GameTestHelper h, int depth, int over) {
+        CompanionSingleRouteTests.box(h, 0, 0, 0, 30, 12, 30, Blocks.STONE);
+        CompanionSingleRouteTests.box(h, 0, 13, 0, 30, 20, 30, Blocks.AIR);
+        CompanionSingleRouteTests.box(h, 12, 13 - depth, 12, 16, 12, 16, Blocks.WATER);
+        CompanionEntity c = CompanionSingleRouteTests.spawn(h, 9, 13, 14);
+        ItemEntity[] item = {null};
+        h.runAtTickTime(10, () -> {
+            item[0] = cobble(h, 14.5, 13.35 + over, 14.5);
+            item[0].setDeltaMovement(0, .12, 0);
+            item[0].setPickUpDelay(10);
+            c.claimDrops(List.of(item[0]));
+        });
+        h.onEachTick(() -> {
+            if (item[0] == null) return;
+            if (item[0].isRemoved()) h.succeed();
+            else h.assertTrue(waited(c), "Stopped waiting at tick " + h.getTick() + ", the drop at " + h.relativeVec(item[0].position()));
+        });
+    }
+
+    @GameTest(template = "marathon_cave", timeoutTicks = 700)
+    public static void aHarvestSunkEightDeepIsWaitedForUntilItIsTaken(GameTestHelper h) { harvestIntoPond(h, 8, 3); }
+
+    /** Deep enough that it is still sinking when a try of standing by it would have run out. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 700)
+    public static void aHarvestSunkTenDeepIsWaitedForUntilItIsTaken(GameTestHelper h) { harvestIntoPond(h, 10, 0); }
 }

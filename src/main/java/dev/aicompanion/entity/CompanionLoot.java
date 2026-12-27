@@ -437,7 +437,7 @@ final class CompanionLoot {
         owner.workStatus("Подбираю добытые вещи.");
         owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
         double distance = owner.distanceToSqr(target);
-        if (distance + .05 < bestDistance) { bestDistance = distance; lastProgress = level.getGameTime(); }
+        if (distance + .05 < bestDistance || CompanionLootPatience.underway(target)) { bestDistance = Math.min(bestDistance, distance); lastProgress = level.getGameTime(); }
         // Along a route longer than one search the distance to the drop first grows: walking on is progress there.
         if (farRoute && path != null && level.getGameTime() < farUntil && (farMoved == null || owner.position().distanceToSqr(farMoved) > .7 * .7)) { farMoved = owner.position(); lastProgress = level.getGameTime(); }
         // A drop floating on the water rises to the surface and drifts with the current: while it is moving, the chase is
@@ -507,7 +507,7 @@ final class CompanionLoot {
             // from this spot at once; walking four blocks away gives it another chance.
             boolean atRest = (target.onGround() || target.isInWater()) && !target.hasPickUpDelay()
                     && level.getGameTime() - born.getOrDefault(target.getUUID(), 0L) >= SETTLE;
-            if (atRest && (!target.isInWater() || once && patience.wasTried(target.getUUID())) && (path == null || !path.canReach())) {
+            if (atRest && !CompanionLootPatience.underway(target) && (!target.isInWater() || once && patience.wasTried(target.getUUID())) && (path == null || !path.canReach())) {
                 // A drop in a pocket under the leaves of a bush or a crown: a player breaks a leaf or two and takes it (marathon
                 // 23.10, «долина»: a log fell into a dip under a bush, the leaves shut every cell he could take it from).
                 BlockPos blocking = leavesCleared.getOrDefault(target.getUUID(), 0) < LEAVES_PER_DROP ? leafInTheWay(level, target) : null;
