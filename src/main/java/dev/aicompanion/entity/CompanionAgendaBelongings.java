@@ -16,6 +16,7 @@ import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.breeze.Breeze;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Node;
@@ -39,7 +40,7 @@ public final class CompanionAgendaBelongings {
     /** The things of a dead companion are searched this far round his death place, and fetched from no farther than a trip he can make. */
     private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4;
     /** How far from the foe its walk is followed, and the cells the searches may open: each, and all of them together. */
-    private static final int FOE_WALK = FOE_RADIUS * 4, FOE_NODES = 2048, FOE_ALL_NODES = 4096;
+    private static final int FOE_WALK = FOE_RADIUS * 4, FOE_NODES = 2048, FOE_ALL_NODES = 2048;
     /** The health he goes for his things with after a death: the same he rests up to in a retreat. */
     private static final String FOES_AT_THE_THINGS = "рядом с вещами мобы, а оружия у меня нет";
     private static final float RECOVER_HEALTH = CompanionExpeditionRetreat.FIT;
@@ -91,10 +92,10 @@ public final class CompanionAgendaBelongings {
         return false;
     }
 
-    /** A hostile (any {@link Enemy}: slimes and phantoms too) with a mind of its own near the place that can get at it. */
+    /** A hostile (any {@link Enemy}: phantoms too; not a slime or a magma cube, they hurt only players and golems) with a mind of its own near the place that can get at it. */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
         return threaten(level, level.getEntitiesOfClass(Mob.class, new AABB(place).inflate(FOE_RADIUS),
-                foe -> foe instanceof Enemy && foe.isAlive() && !foe.isNoAi()), place);
+                foe -> foe instanceof Enemy && !(foe instanceof Slime) && foe.isAlive() && !foe.isNoAi()), place);
     }
 
     /**
@@ -163,6 +164,8 @@ public final class CompanionAgendaBelongings {
         var walk = new WalkNodeEvaluator() {
             @Override public int getNeighbors(Node[] out, Node node) {
                 opened[0]++;
+                // The answer is known: the rest of the search would only cost time.
+                if (cut[0]) return 0;
                 // A walk that leads this far from the foe is not followed: what lies beyond is not known.
                 if (node.asBlockPos().distSqr(at) > FOE_WALK * FOE_WALK) { cut[0] = true; return 0; }
                 // The ground under a chunk that is not loaded is not known.
