@@ -674,7 +674,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digHeld(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
             return;
         }

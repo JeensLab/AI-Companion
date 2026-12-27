@@ -109,11 +109,6 @@ final class CompanionAgendaWaits {
         return port;
     }
 
-    /** The dig was refused for the food ({@link #holdDig}): he did not go down. The failure is still counted, so the hunts do not go round for ever. */
-    static boolean digHeld(CompanionPlanRunner.Outcome outcome) {
-        return outcome != null && outcome.report().contains(CompanionServerPlanPort.SHORT_FOR_DIG);
-    }
-
     /**
      * The top-up stopped before the mine for lack of food, and the descent is not allowed without it. A hunt that found no game at all
      * changes nothing by waiting: with full health the goal stops at once and asks for food; a hurt one (or a hunt that saw game it could not
@@ -121,6 +116,15 @@ final class CompanionAgendaWaits {
      * seen and however he feels: the goal stops at once and asks for the gate.
      */
     static boolean forGame(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, CompanionPlanRunner.Outcome outcome, Throwable error) {
+        // The dig refused for the food ({@link #holdDig}) is no trip into the mine; the failure still counts, so the hunts do not go round for ever.
+        if (milestone.kind() == Kind.EXPEDITION && error == null && outcome != null && outcome.report().contains(CompanionServerPlanPort.SHORT_FOR_DIG)) {
+            goal.hungryWaits = 0;
+            goal.reason = CompanionAgenda.reason(outcome.report());
+            data.setDirty();
+            if (++goal.counter(milestone.key())[1] >= CompanionAgenda.MAX_FAILURES)
+                CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, milestone.label(goal.fallback) + ": " + goal.reason);
+            return true;
+        }
         if (milestone.kind() != Kind.EXPEDITION || error != null || outcome == null
                 || outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type())) || !milestone.foodShort(CompanionFacts.of(c))) return false;
         // The food of a trip for iron is what the goal comes back to, not the search for iron that sent him.
