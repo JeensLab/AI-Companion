@@ -147,7 +147,10 @@ public final class CompanionMineSite {
     public void restart(BlockPos here, Direction stair) { restart(here, stair, false); }
 
     /** As above; with {@code keepCaves} the caves beside him stay banned: a restart that is a change of way must not go where he fled from. */
-    public void restart(BlockPos here, Direction stair, boolean keepCaves) {
+    public void restart(BlockPos here, Direction stair, boolean keepCaves) { restart(null, here, stair, keepCaves); }
+
+    /** As above; with a {@code level} the tunnel he stands in goes into the way above only while the walk back along it is sound. */
+    public void restart(ServerLevel level, BlockPos here, Direction stair, boolean keepCaves) {
         Set<Long> near = new HashSet<>();
         for (int x = (here.getX() - CAVE_FORGOTTEN) >> 2; x <= (here.getX() + CAVE_FORGOTTEN) >> 2; x++)
             for (int y = (here.getY() - CAVE_FORGOTTEN) >> 2; y <= (here.getY() + CAVE_FORGOTTEN) >> 2; y++)
@@ -159,7 +162,7 @@ public final class CompanionMineSite {
         List<Move> moves = List.copyOf(refused);
         // Under the ground the entrance is no way to the surface: the surface one is kept. A restart on open ground makes that spot the surface entrance.
         BlockPos surface = buried || origin == null ? origin : entrance;
-        List<BlockPos> up = wayAbove(here);
+        List<BlockPos> up = wayAbove(level, here);
         Set<BlockPos> ownAir = new LinkedHashSet<>(dug);
         ownAir.addAll(mineCells(this));
         Set<Direction> sides = EnumSet.noneOf(Direction.class);
@@ -212,13 +215,6 @@ public final class CompanionMineSite {
         return cells;
     }
 
-    /** The way up to the surface: {@link #wayUp}, and for a mine started again under the ground the ways above its pit. */
-    static List<BlockPos> wayToSurface(CompanionMineSite mine) {
-        List<BlockPos> cells = wayUp(mine);
-        if (mine.buried()) cells.addAll(mine.above());
-        return cells;
-    }
-
     /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
     static List<BlockPos> wayUp(CompanionMineSite mine) {
         List<BlockPos> cells = new ArrayList<>();
@@ -234,14 +230,16 @@ public final class CompanionMineSite {
     }
 
     /** The cells of the record's own way up, and of the ways above it when it is buried, from the cell nearest {@code here} on: what lies below the restart is no way up. */
-    private List<BlockPos> wayAbove(BlockPos here) {
-        List<BlockPos> way = CompanionMineWay.toSurface(this, null, here);
+    private List<BlockPos> wayAbove(ServerLevel level, BlockPos here) {
+        List<BlockPos> way = CompanionMineWay.up(this, level, here);
+        if (buried) way.addAll(above);
         int from = 0;
         double nearest = NEAR_STAND;
         for (int i = 0; i < way.size(); i++) {
             double distance = way.get(i).distSqr(here);
             if (distance <= nearest) { from = i; nearest = distance; }
         }
+        if (level != null) from = CompanionMineWay.soundFrom(this, level, way, from);
         List<BlockPos> tail = way.subList(from, way.size());
         return List.copyOf(tail.subList(Math.max(0, tail.size() - MAX_ABOVE), tail.size()));
     }

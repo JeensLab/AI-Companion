@@ -5,69 +5,133 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** A retreat from a tunnel of his that is not the last one of the record goes up his stairs, as from the last one. */
+import java.util.List;
+import java.util.Set;
+
+/** The way up from a tunnel of his that is not the last one of the record: the retreat, the restart from there, the creeper wall. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineOldTunnelTests {
-    private static final int WIDTH = 32, DEPTH = 12, HEIGHT = 12, FOOT = 14, STEPS = 6, EARLIER = 14, LONG = 12, MOVED = 10;
+    private static final int WIDTH = 36, DEPTH = 12, HEIGHT = 14, FOOT = 14, FOOTY = 6, STEPS = 4, EARLIER = 14, LONG = 12, MOVED = 10;
+    private static final int NEW_STAIRS = 4, HAZARD_FROM = 5, HAZARD_TO = 6, PIT_DEPTH = 4, PATIENCE = 600, HE_AT = 8;
+    private static final float HURT = 6;
+
+    private enum Hazard { NONE, LAVA_IN_TUNNEL, LAVA_IN_FLOOR, PIT }
 
     private CompanionMineOldTunnelTests() { }
 
     /** Walking back from the earlier tunnel to begin the next one: the next is already in the record, with nothing dug yet. */
-    @GameTest(template = "marathon_cave", timeoutTicks = 600)
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
     public static void retreatsOutOfAnEarlierTunnel(GameTestHelper h) {
         CompanionMineSite mine = new CompanionMineSite();
         BlockPos foot = stairs(h, mine);
         tunnel(h, mine, foot, Direction.EAST, EARLIER);
         mine.openTunnel(Direction.WEST);
-        retreat(h, mine, foot.east(EARLIER));
+        retreatsTo(h, mine, foot.east(EARLIER), mine.entrance());
     }
 
     /** The base of the tunnels moved on along the long one: the other one stays behind, off the stand that was the foot. */
-    @GameTest(template = "marathon_cave", timeoutTicks = 600)
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
     public static void retreatsOutOfATunnelLeftAtTheOldBase(GameTestHelper h) {
         CompanionMineSite mine = new CompanionMineSite();
         BlockPos foot = stairs(h, mine);
         tunnel(h, mine, foot, Direction.EAST, EARLIER);
         tunnel(h, mine, foot, Direction.WEST, LONG);
         h.assertTrue(mine.rebase(MOVED, Direction.WEST), "The base did not move");
-        retreat(h, mine, foot.east(EARLIER));
+        retreatsTo(h, mine, foot.east(EARLIER), mine.entrance());
+    }
+
+    /** Gravel in the lane he walks back by: the retreat cannot take it out, so he rests where he is and does not push at it half way. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void gravelInTheEarlierTunnelKeepsHimWhereHeIs(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        mine.openTunnel(Direction.WEST);
+        for (int up = 0; up < 2; up++) h.getLevel().setBlock(foot.east(HAZARD_TO).above(up), Blocks.GRAVEL.defaultBlockState(), 2 | 16);
+        retreatsTo(h, mine, foot.east(EARLIER), foot.east(EARLIER));
+    }
+
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void restartedInAnEarlierTunnelHeRetreatsToTheSurface(GameTestHelper h) { restarted(h, Hazard.NONE, false); }
+
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void restartedBeyondLavaInTheTunnelHeShelters(GameTestHelper h) { restarted(h, Hazard.LAVA_IN_TUNNEL, false); }
+
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void restartedBeyondLavaInTheFloorHeShelters(GameTestHelper h) { restarted(h, Hazard.LAVA_IN_FLOOR, false); }
+
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void restartedBeyondAPitHeShelters(GameTestHelper h) { restarted(h, Hazard.PIT, false); }
+
+    /** The same from the last tunnel of the record. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void restartedBeyondLavaInTheLastTunnelHeShelters(GameTestHelper h) { restarted(h, Hazard.LAVA_IN_FLOOR, true); }
+
+    /** A creeper in an earlier tunnel, towards the stairs or deeper: both lanes are shut at head height, three cells off. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 200)
+    public static void theCreeperWallShutsBothLanesOfAnEarlierTunnel(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        mine.openTunnel(Direction.WEST);
+        CompanionEntity c = put(h, mine, foot.east(HE_AT));
+        var creeper = h.spawn(EntityType.CREEPER, FOOT + 1, FOOTY, 2 + STEPS);
+        creeper.setNoAi(true);
+        h.onEachTick(() -> {
+            if (!c.onGround()) return;
+            CompanionCreeperWall wall = new CompanionCreeperWall(c);
+            for (int[] side : new int[][] {{1, HE_AT - 3}, {EARLIER, HE_AT + 3}}) {
+                creeper.teleportTo(foot.getX() + side[0] + .5, foot.getY(), foot.getZ() + .5);
+                List<BlockPos> way = CompanionMineWay.up(c.work.mine, h.getLevel(), c.blockPosition());
+                List<BlockPos> cells = wall.shutCells(way, wall.at(h.getLevel(), way), creeper);
+                BlockPos head = foot.east(side[1]).above();
+                h.assertTrue(Set.copyOf(cells).equals(Set.of(head, head.south())),
+                        "Creeper at " + side[0] + ": the wall is " + cells.stream().map(cell -> cell.subtract(foot).toShortString()).toList());
+            }
+            h.succeed();
+        });
     }
 
     /** Solid rock with a staircase down to the south; returns its foot. The record holds the stands from the entrance to the foot. */
     private static BlockPos stairs(GameTestHelper h, CompanionMineSite mine) {
         for (int x = 0; x < WIDTH; x++) for (int z = 0; z < DEPTH; z++) for (int y = 0; y < HEIGHT; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        for (int step = 0; step <= STEPS; step++) for (int up = 0; up < 3; up++) h.setBlock(new BlockPos(FOOT, 1 + STEPS - step + up, 2 + step), Blocks.AIR);
-        mine.start(h.absolutePos(new BlockPos(FOOT, 1 + STEPS, 2)), Direction.SOUTH);
-        for (int step = 1; step <= STEPS; step++) mine.reached(h.absolutePos(new BlockPos(FOOT, 1 + STEPS - step, 2 + step)));
+        for (int step = 0; step <= STEPS; step++) for (int up = 0; up < 3; up++) h.setBlock(new BlockPos(FOOT, FOOTY + STEPS - step + up, 2 + step), Blocks.AIR);
+        mine.start(h.absolutePos(new BlockPos(FOOT, FOOTY + STEPS, 2)), Direction.SOUTH);
+        for (int step = 1; step <= STEPS; step++) mine.reached(h.absolutePos(new BlockPos(FOOT, FOOTY + STEPS - step, 2 + step)));
         return mine.foot();
     }
 
+    /** Two lanes, as he digs them. */
     private static void tunnel(GameTestHelper h, CompanionMineSite mine, BlockPos foot, Direction direction, int length) {
         mine.openTunnel(direction);
         for (int k = 1; k <= length; k++) {
-            BlockPos cell = foot.relative(direction, k);
-            h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
-            h.getLevel().setBlock(cell.above(), Blocks.AIR.defaultBlockState(), 2 | 16);
+            for (BlockPos cell : CompanionShaftPlan.tunnelCells(foot.relative(direction, k - 1), direction)) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
             mine.extendTunnel();
         }
     }
 
-    private static void retreat(GameTestHelper h, CompanionMineSite mine, BlockPos here) {
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), FOOT, 1, 2 + STEPS);
+    /** A companion at {@code here} with the record the scene built. */
+    private static CompanionEntity put(GameTestHelper h, CompanionMineSite mine, BlockPos here) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), FOOT, FOOTY, 2 + STEPS);
         c.setFollowing(false);
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 8));
-        // His record is the one the scene built.
         var tag = new net.minecraft.nbt.CompoundTag();
         mine.save(tag);
         c.work.mine.load(tag);
         c.teleportTo(here.getX() + .5, here.getY(), here.getZ() + .5);
+        return c;
+    }
+
+    private static void retreatsTo(GameTestHelper h, CompanionMineSite mine, BlockPos here, BlockPos goal) {
+        CompanionEntity c = put(h, mine, here);
         boolean[] begun = {false};
         h.onEachTick(() -> {
             if (!begun[0]) {
@@ -77,8 +141,50 @@ public final class CompanionMineOldTunnelTests {
             }
             c.work.expedition.retreat.tick(h.getLevel());
             if (c.work.expedition.retreat.leaving()) return;
-            h.assertTrue(c.blockPosition().distSqr(c.work.mine.entrance()) <= 2,
-                    "Stopped at " + c.blockPosition() + ", the entrance is " + c.work.mine.entrance() + ": " + c.work.expedition.retreat.text());
+            h.assertTrue(c.blockPosition().distSqr(goal) <= 2, "Stopped at " + c.blockPosition() + ", expected " + goal + ": " + c.work.expedition.retreat.text());
+            h.succeed();
+        });
+    }
+
+    /** He began the mine again at the end of the tunnel (two cells of it may be shut since) and is wounded on the new stairs. */
+    private static void restarted(GameTestHelper h, Hazard hazard, boolean last) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        BlockPos surface = mine.entrance();
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        if (!last) mine.openTunnel(Direction.WEST);
+        BlockPos end = foot.east(EARLIER);
+        if (hazard != Hazard.NONE) for (int k = HAZARD_FROM; k <= HAZARD_TO; k++) for (int lane = 0; lane < 2; lane++) {
+            BlockPos cell = foot.east(k).south(lane);
+            if (hazard == Hazard.LAVA_IN_TUNNEL) h.getLevel().setBlock(cell, Blocks.LAVA.defaultBlockState(), 3);
+            else if (hazard == Hazard.LAVA_IN_FLOOR) h.getLevel().setBlock(cell.below(), Blocks.LAVA.defaultBlockState(), 2 | 16);
+            else for (int down = 1; down <= PIT_DEPTH; down++) h.getLevel().setBlock(cell.below(down), Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        mine.restart(h.getLevel(), end, Direction.EAST, false);
+        mine.buried(true);
+        for (int step = 1; step <= NEW_STAIRS; step++) {
+            BlockPos stand = end.east(step).below(step);
+            for (int up = 0; up < 3; up++) h.getLevel().setBlock(stand.above(up), Blocks.AIR.defaultBlockState(), 2 | 16);
+            mine.reached(stand);
+        }
+        CompanionEntity c = put(h, mine, end.east(2).below(2));
+        c.setHealth(HURT);
+        boolean[] begun = {false}, burnt = {false};
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (!begun[0]) {
+                if (!c.onGround()) return;
+                c.work.expedition.retreat.begin("проверка", false);
+                begun[0] = true;
+            }
+            c.work.expedition.retreat.tick(h.getLevel());
+            burnt[0] |= c.isInLava();
+            if (c.isAlive() && c.work.expedition.retreat.leaving() && ++ticks[0] < PATIENCE) return;
+            String text = hazard + " last=" + last + " alive=" + c.isAlive() + " burnt=" + burnt[0] + " at " + c.blockPosition().subtract(foot).toShortString()
+                    + " from the old foot: " + c.work.expedition.retreat.text();
+            h.assertTrue(c.isAlive() && !burnt[0], text);
+            if (hazard == Hazard.NONE) h.assertTrue(c.blockPosition().distSqr(surface) <= 2, text);
+            else h.assertTrue(c.blockPosition().getX() > end.getX() && text.contains(CompanionExpeditionRetreat.SHELTERED), text);
             h.succeed();
         });
     }

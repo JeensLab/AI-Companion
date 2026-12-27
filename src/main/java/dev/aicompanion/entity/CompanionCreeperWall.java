@@ -336,12 +336,11 @@ final class CompanionCreeperWall {
     /** The cell above the stand, and in a 2x2 tunnel the one beside it too: a creeper is nearly two blocks tall and cannot pass under them. */
     private List<BlockPos> headRow(List<BlockPos> way, int index) {
         BlockPos cell = way.get(index);
-        List<CompanionMineSite.Tunnel> tunnels = c.work.mine.tunnels();
-        if (!tunnels.isEmpty() && index < tunnels.get(tunnels.size() - 1).length()) {
-            BlockPos beside = cell.relative(CompanionShaftPlan.right(tunnels.get(tunnels.size() - 1).direction()));
-            return List.of(cell.above(), beside.above());
-        }
-        return List.of(cell.above());
+        // A level step of the way is a tunnel, whichever of his it is, and it runs from the cell nearer the entrance to this one.
+        BlockPos next = index + 1 < way.size() ? way.get(index + 1) : cell;
+        Direction along = Direction.fromDelta(cell.getX() - next.getX(), cell.getY() - next.getY(), cell.getZ() - next.getZ());
+        if (along == null || along.getAxis().isVertical()) return List.of(cell.above());
+        return List.of(cell.above(), cell.relative(CompanionShaftPlan.right(along)).above());
     }
 
     /** +1 when the creeper is towards the entrance, -1 when it is towards the depth; one off the route is at the end of it that it is nearer to (a cave opens onto the depth end). */

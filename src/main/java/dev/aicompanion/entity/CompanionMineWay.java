@@ -6,6 +6,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.FallingBlock;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -26,9 +27,12 @@ final class CompanionMineWay {
     /**
      * {@link CompanionMineSite#wayUp}, unless a cell of another tunnel is nearer to him than every cell of that way: then from that cell back to
      * the tunnel's base and up the stairs from there. With a {@code level} such a tunnel is taken only while the whole walk back along it is
-     * still sound ({@code null}: the record as it is, for what a restart keeps).
+     * still sound ({@code null}: the record as it is), and listed as far beyond him as it stays so: the creeper wall stands deeper than he is too.
+     * A fall of gravel is not sound here: the walk of a retreat cannot take it out ({@link #toSurface}: the climb can).
      */
-    static List<BlockPos> up(CompanionMineSite mine, ServerLevel level, BlockPos here) {
+    static List<BlockPos> up(CompanionMineSite mine, ServerLevel level, BlockPos here) { return up(mine, level, here, false); }
+
+    private static List<BlockPos> up(CompanionMineSite mine, ServerLevel level, BlockPos here, boolean unplugs) {
         List<BlockPos> usual = CompanionMineSite.wayUp(mine);
         double best = CompanionMineSite.NEAR_STAND + 1;
         for (BlockPos cell : usual) best = Math.min(best, cell.distSqr(here));
@@ -37,6 +41,7 @@ final class CompanionMineWay {
         List<CompanionMineSite.Tunnel> tunnels = mine.tunnels();
         for (int i = 0; i < tunnels.size() + mine.left.size(); i++) {
             Left one = i < tunnels.size() ? new Left(mine.foot(), tunnels.get(i)) : mine.left.get(i - tunnels.size());
+            if (!one.base().equals(mine.entrance()) && !mine.stands().contains(one.base())) continue;
             Direction d = one.tunnel().direction();
             int along = (here.getX() - one.base().getX()) * d.getStepX() + (here.getZ() - one.base().getZ()) * d.getStepZ();
             int k = Math.min(Math.max(along, 1), one.tunnel().length());
@@ -48,8 +53,13 @@ final class CompanionMineWay {
         List<BlockPos> cells = new ArrayList<>();
         for (int k = at; k >= 1; k--) {
             BlockPos cell = in.base().relative(in.tunnel().direction(), k);
-            if (level != null && !sound(level, mine, cell)) return usual;
+            if (level != null && !sound(level, mine, cell, unplugs)) return usual;
             cells.add(cell);
+        }
+        for (int k = at + 1; k <= in.tunnel().length(); k++) {
+            BlockPos cell = in.base().relative(in.tunnel().direction(), k);
+            if (level != null && !sound(level, mine, cell, unplugs)) break;
+            cells.add(0, cell);
         }
         List<BlockPos> stands = mine.stands();
         for (int i = stands.indexOf(in.base()); i >= 0; i--) cells.add(stands.get(i));
@@ -57,15 +67,26 @@ final class CompanionMineWay {
         return cells;
     }
 
-    /** {@link CompanionMineSite#wayToSurface} from where he is. */
+    /** The climb's way to the surface: {@link #up}, gravel let through, and for a mine started again under the ground the ways above its pit. */
     static List<BlockPos> toSurface(CompanionMineSite mine, ServerLevel level, BlockPos here) {
-        List<BlockPos> cells = up(mine, level, here);
+        List<BlockPos> cells = up(mine, level, here, true);
         if (mine.buried()) cells.addAll(mine.above());
         return cells;
     }
 
     /**
-     * The way to leave by from a danger: {@link #toSurface}, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
+     * Where a restart may take its way up from: {@code from} in {@code way}, or past the tunnel's cells (to the first stand) when one from there
+     * on is no longer sound. Kept in the record, the tunnel would read as a walkable way to the surface and a retreat would go into it.
+     */
+    static int soundFrom(CompanionMineSite mine, ServerLevel level, List<BlockPos> way, int from) {
+        int stairs = 0;
+        while (stairs < way.size() && !mine.stands().contains(way.get(stairs))) stairs++;
+        for (int i = from; i < stairs; i++) if (!sound(level, mine, way.get(i), false)) return stairs;
+        return from;
+    }
+
+    /**
+     * The way to leave by from a danger: {@link #up} and, for a mine started again under the ground, the ways above its pit, unless the part of it past the entrance of a mine started again under the ground has a gap, or a step of more than a block up or down
      * (a fall, a pit under the old stairs). The retreat walks cell by cell and crosses no such gap (the climb cuts its way through them,
      * {@link CompanionExpeditionClimb}); with one he leaves by {@link #up} as in a mine started on the ground.
      */
@@ -84,11 +105,12 @@ final class CompanionMineWay {
     }
 
     /** A floor to step on, and room for his body or a block he can take out: no water or lava in the cell, no plug of his that holds it back. */
-    private static boolean sound(ServerLevel level, CompanionMineSite mine, BlockPos cell) {
+    private static boolean sound(ServerLevel level, CompanionMineSite mine, BlockPos cell, boolean unplugs) {
         BlockPos floor = cell.below();
         if (!level.hasChunkAt(cell) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) return false;
         for (BlockPos body : new BlockPos[] {cell, cell.above()}) {
-            if (!CompanionShaftPlan.open(level, body) && (!CompanionExpeditionPlugs.plugged(level, mine, body) || CompanionExpeditionDig.holdsLiquid(level, body))) return false;
+            if (!CompanionShaftPlan.open(level, body) && (!CompanionExpeditionPlugs.plugged(level, mine, body) || CompanionExpeditionDig.holdsLiquid(level, body)
+                    || !unplugs && level.getBlockState(body).getBlock() instanceof FallingBlock)) return false;
         }
         return true;
     }
