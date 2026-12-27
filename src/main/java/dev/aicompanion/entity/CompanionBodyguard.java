@@ -119,6 +119,9 @@ public final class CompanionBodyguard extends Goal {
         if (ordered && !takeUp()) c.autonomySay("Щит сломался. Охраняю без щита.");
     }
 
+    /** He has just stepped out of the way of the player's block: not straight back into its cell. */
+    void madeRoom() { givenUpTill = c.tickCount + 40; }
+
     void clear() { ordered = apart = uneven = false; shooter = null; shooting = List.of(); }
     void save(CompoundTag tag) { tag.putBoolean("ShieldCover", ordered); }
     void load(CompoundTag tag) { ordered = tag.getBoolean("ShieldCover") && c.protecting; }
@@ -270,8 +273,8 @@ public final class CompanionBodyguard extends Goal {
             }
         // The player is between him and his place: round by the side, not through him (he would be pushed, over an edge perhaps).
         if (inTheWay)
-            // First to the corner before and beside him; with no way to it, level with him.
-            for (double along : new double[] {AHEAD_OF_SEVERAL, 0})
+            // First to the corner before and beside him; else level with him; pressed against his back, away behind first.
+            for (double along : new double[] {AHEAD_OF_SEVERAL, 0, -AHEAD_OF_SEVERAL})
                 for (double round : new double[] {sideNow, -sideNow}) {
                     double toX = owner.getX() - uz * round * AHEAD + ux * along, toZ = owner.getZ() + ux * round * AHEAD + uz * along;
                     if (crosses(owner, toX, toZ)) continue;

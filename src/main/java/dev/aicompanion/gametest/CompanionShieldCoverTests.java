@@ -88,6 +88,8 @@ public final class CompanionShieldCoverTests {
     public static void withTwoSkeletonsHeDoesNotToAndFro(GameTestHelper h) {
         Scene s = scene(h, true);
         pen(h);
+        // Apart, or a stray arrow sets them on each other.
+        for (int z = 4; z < 9; z++) for (int y = 1; y < 4; y++) h.setBlock(new BlockPos(16, y, z), Blocks.GLASS);
         Mob one = s.skeleton(14, 6), other = s.skeleton(18, 6);
         s.order(ORDER);
         float[] yaw = {Float.NaN};
@@ -300,11 +302,13 @@ public final class CompanionShieldCoverTests {
         }
         for (int x = 15; x < 18; x++) for (int y = 1; y < 4; y++)
             h.getLevel().setBlock(h.absolutePos(new BlockPos(x, y, 14)), Blocks.NETHER_PORTAL.defaultBlockState(), 18);
-        s.skeleton(16, 6);
+        // Kept where it is, or it walks round the frame to the player and is rightly fought.
+        pen(h);
+        Mob skeleton = s.skeleton(16, 6);
         s.order(ORDER);
         s.watch(() -> {
             h.assertTrue(!h.getLevel().getBlockState(s.c.blockPosition()).is(Blocks.NETHER_PORTAL), "He stood in the portal");
-            if (h.getTick() > 40) s.near(4.5);
+            if (h.getTick() > 40) h.assertTrue(s.c.distanceTo(s.player) <= 4.5, "Away at " + h.getTick() + ": him " + s.c.position().subtract(s.origin) + " skeleton " + skeleton.position().subtract(s.origin) + " sees " + skeleton.hasLineOfSight(s.player) + " target " + s.c.getTarget());
             if (h.getTick() == 300) {
                 // Arrows may go through the portal and never come: his place before the player is what is looked at.
                 h.assertTrue(s.c.getZ() < s.player.getZ() - .5, "Not before the player: " + s.c.position().subtract(s.origin));
