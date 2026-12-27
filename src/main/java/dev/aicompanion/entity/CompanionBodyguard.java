@@ -36,7 +36,7 @@ public final class CompanionBodyguard extends Goal {
     /** Where he stands, blocks from the player towards the shooter; aside, while the player draws on it. */
     private static final double AHEAD = 1.3, ASIDE = 1.2;
     /** His own pace and, to keep up with a player who runs, the pace of one; the spot is taken as reached within this. */
-    private static final double PACE = .23, FAST = .28, THERE = .12;
+    private static final double PACE = .23, FAST = .28, THERE = .05;
     /** A new look for shooters this often; the one he faces is kept at least this long, and this long after it drops out of sight. */
     private static final int LOOK = 5, KEPT = 15, LOST = 20;
     private static final double SAMPLE = .4, DROP = 1.05, EDGE = .15;
@@ -128,7 +128,8 @@ public final class CompanionBodyguard extends Goal {
         c.setYRot(yaw);
         c.setYBodyRot(yaw);
         c.setYHeadRot(yaw);
-        if (!c.onGround()) return;
+        // A knock from a hit plays out: steering through its hop would carry him over an edge.
+        if (!c.onGround() || c.getDeltaMovement().y > 0) return;
         Vec3 spot = spot(level, owner);
         if (spot == null) {
             // No straight safe step to any place on the line: far from the player, the following walks him the long way.
