@@ -36,6 +36,7 @@ public final class CompanionPreferences {
         boolean playerBlocks = OpenRouterConfig.BUILD_PLAYER_BLOCKS.get();
         boolean siteChest = OpenRouterConfig.BUILD_SITE_CHEST.get();
         boolean foundation = OpenRouterConfig.BUILD_FOUNDATION.get();
+        boolean makeGlass = OpenRouterConfig.BUILD_MAKE_GLASS.get();
         int chestRadius = OpenRouterConfig.BUILD_CHEST_RADIUS.get();
         int leisureFishing = OpenRouterConfig.FISHING_LEISURE_MINUTES.get();
         boolean conversationAvailable = CompanionAmbientClient.availableForObservation();
@@ -81,10 +82,12 @@ public final class CompanionPreferences {
                 companion.setGuardByPlayer(OpenRouterConfig.GUARD_NEAREST_TO_PLAYER.get());
                 companion.setOtherContainers(OpenRouterConfig.OTHER_CONTAINERS.get());
                 companion.autonomy().setStoresInPlayersChests(OpenRouterConfig.PLAYERS_CHESTS.get());
+                dev.aicompanion.entity.CompanionFreeCell.setOn(companion, OpenRouterConfig.TOSS_SPARE.get());
                 companion.setPickUpNearby(OpenRouterConfig.PICK_UP_NEARBY.get(), OpenRouterConfig.PICK_UP_RADIUS.get());
                 companion.setMarkersEnabled(OpenRouterConfig.MARKERS.get());
                 CompanionBuildPlans.acceptPlayerBlocks(companion, playerBlocks);
                 CompanionBuildPlans.siteChests(companion, siteChest, chestRadius);
+                CompanionBuildPlans.makeGlass(companion, makeGlass);
                 dev.aicompanion.entity.CompanionBuildPlacement.setFoundationEnabled(companion, foundation);
                 if (companion.level() == player.level()) {
                     String order = CompanionBuildPlans.takeInterrupted(companion);
@@ -95,6 +98,7 @@ public final class CompanionPreferences {
                 }
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
+                dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionHuntRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());

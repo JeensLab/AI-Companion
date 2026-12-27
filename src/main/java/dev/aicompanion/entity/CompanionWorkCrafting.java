@@ -27,6 +27,8 @@ final class CompanionWorkCrafting {
         if (CompanionTools.equip(w.owner, ItemTags.SHOVELS, Blocks.DIRT.defaultBlockState())) { startDigging(); return; }
         if (approachCraftingTable()) return;
         if (!w.items.moveHandMaterialsToBag()) return;
+        // The wooden one only when no cell makes the stone one possible.
+        if (!w.owner.freeCell.forCraft("minecraft:stone_shovel", 1, w.owner.hasCraftingTableNearby())) w.owner.freeCell.forCraft("minecraft:wooden_shovel", 1, w.owner.hasCraftingTableNearby());
         if (CompanionTools.craft(w.owner, "shovel", Blocks.DIRT.defaultBlockState(), ItemTags.SHOVELS)) startDigging();
         // Only here: the craft may free the slot, while a walk for wood with no room for the dig is a wasted one.
         else if (w.owner.gathering.bagFull(w.ground)) w.finish(false, w.ground.bagFullReport(0, w.requestedCount));
@@ -48,6 +50,7 @@ final class CompanionWorkCrafting {
         if (remainder == 0) { w.finish(true, "Нужные пригодные кирки уже есть."); return; }
         if (remainder > 0) w.requestedCount = remainder;
         if (++w.craftAttempts > 6) { w.finish(false, "Для этой вещи пока не хватает доступных материалов."); return; }
+        w.owner.freeCell.forCraft(w.requestedItem, w.requestedCount, w.owner.hasCraftingTableNearby());
         CompanionActionResult result = w.owner.forPlayer.making(() -> w.owner.craftFromBag(w.requestedItem, w.requestedCount));
         if (result.success()) {
             String report = result.message().split(" В сумке:")[0];
@@ -83,6 +86,8 @@ final class CompanionWorkCrafting {
         if (best.isEmpty()) {
             if (approachCraftingTable()) return;
             if (!w.items.moveHandMaterialsToBag()) return;
+            // The wooden one only when no cell makes the stone one possible.
+            if (!w.owner.freeCell.forCraft("minecraft:stone_pickaxe", 1, w.owner.hasCraftingTableNearby())) w.owner.freeCell.forCraft("minecraft:wooden_pickaxe", 1, w.owner.hasCraftingTableNearby());
             // A worn-out pickaxe with mined cobblestone in the bag is replaced by the better stone one.
             String replacement = w.items.countStoneMaterials() - w.buildingStone() >= 3 && w.items.keepingOrderStone(() -> w.owner.craftFromBag("minecraft:stone_pickaxe", 1).success())
                     ? "minecraft:stone_pickaxe" : "minecraft:wooden_pickaxe";
@@ -105,7 +110,7 @@ final class CompanionWorkCrafting {
         }
         w.owner.workStatus("Кирка готова, ищу доступный камень.");
         if (w.stoneSearch == null && w.owner.level() instanceof ServerLevel level) {
-            w.stoneSearch = new CompanionStoneSearch(level, w.owner.blockPosition(), w.owner.getSearchRadius(), CompanionQuarry.mineFloors(w.owner));
+            w.stoneSearch = new CompanionStoneSearch(level, w.owner.blockPosition(), w.owner.getSearchRadius(), CompanionQuarry.mineFloors(w.owner), pos -> w.dive.under(level, pos));
             // Game log 22.10 (efc17045): the place of the order, 54 blocks back up the hill before the wood trip, stood for
             // «where mining started»; no route back there ended the work without a stone. The way back is from where mining starts.
             w.workOrigin = w.stoneMining.miningOrigin(); w.returnRouteBlocked = false; w.nextReturnCheck = w.returnBlockedSince = 0; w.returnMisses = 0;

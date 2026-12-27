@@ -114,6 +114,7 @@ public final class CompanionParkHold {
         return switch (item) {
             case "logs" -> LOG_SUFFIXES.stream().anyMatch(product::endsWith);
             case "stone" -> STONE.contains(product);
+            case "iron" -> product.equals("minecraft:iron_ingot") || product.equals("minecraft:raw_iron");
             default -> false;
         };
     }
