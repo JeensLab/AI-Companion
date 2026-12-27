@@ -11,18 +11,25 @@ import java.util.Set;
 final class CompanionBrewWater {
     private static final int NEAR = 16, TRIES = 4, SAME_POND = 3;
     private static final double REACH = 4;
+    /** How far the remembered water may be to be gone back to when none is found about. */
+    private static final int BACK = 48;
 
     private final CompanionWork w;
     /** The place found; saved with the order. */
     BlockPos at;
-    private BlockPos origin;
+    private BlockPos origin, old;
     private final Set<BlockPos> dry = new HashSet<>();
 
     CompanionBrewWater(CompanionWork w) { this.w = w; }
 
+    /** A new order, or one taken up far from the water remembered, looks for it anew. */
     void begin(boolean goesOn) {
         dry.clear();
-        if (!goesOn) { at = null; origin = w.owner.blockPosition(); }
+        old = null;
+        if (goesOn && at != null && at.closerThan(w.owner.blockPosition(), NEAR)) return;
+        if (goesOn) old = at;
+        at = null;
+        origin = w.owner.blockPosition();
     }
 
     /**
@@ -34,6 +41,7 @@ final class CompanionBrewWater {
         if (at != null && (!level.hasChunkAt(at) || isWater(level, at))) return at;
         at = origin == null || !level.hasChunkAt(origin) ? null : search(level, origin);
         if (at == null) at = search(level, w.owner.blockPosition());
+        if (at == null && old != null && !dry.contains(old) && old.closerThan(w.owner.blockPosition(), BACK)) at = old;
         return at;
     }
 

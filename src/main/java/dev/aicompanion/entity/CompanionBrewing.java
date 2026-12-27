@@ -59,7 +59,7 @@ public final class CompanionBrewing {
     private final Map<Item, Integer> fetch = new LinkedHashMap<>();
     private BlockPos opened, source;
     private final CompanionBrewWater water;
-    /** When the work was broken off. {@code refused}: «продолжай» was answered why not, while his bottles stay in a stand. */
+    /** When the work was broken off. {@code refused}: «продолжай» was answered why not; the order waits, behind a walk. */
     private long at;
     private boolean refused, turnedDown;
     private CompanionActionResult ending;
@@ -84,17 +84,19 @@ public final class CompanionBrewing {
         int most = Math.min(count, CompanionPotion.MAX);
         note = count > most ? "За раз варю не больше трёх — сварю три. " : "";
         String here = level.dimension().location().toString();
-        // The same order given again goes on with what is left of it; one with nothing left is a new order, unless «продолжай» asks.
-        boolean goesOn = potion == kind && wanted == most && (resuming || remaining() > 0 && level.getGameTime() - at <= KEPT);
+        // A stand in another world or out of reach is not a new order's.
+        boolean otherWorld = potion != null && !here.equals(dimension), far = stand != null && !stand.closerThan(c.blockPosition(), CompanionBrewPlaces.STAND_NEAR);
+        // The same order given again beside its stand goes on with what is left; else it is a new one, unless «продолжай» asks.
+        boolean goesOn = potion == kind && wanted == most && (resuming || !otherWorld && !far && remaining() > 0 && level.getGameTime() - at <= KEPT);
         CompanionPotion before = potion;
         int hadDone = done, hadLost = lost, hadWanted = wanted, hadMine = mine;
         BlockPos hadStand = stand;
         boolean hadOwn = ownStand;
         Item hadPut = put;
-        // A stand in another world or out of reach is not this order's; what is done stays done.
-        boolean otherWorld = potion != null && !here.equals(dimension), far = stand != null && !stand.closerThan(c.blockPosition(), CompanionBrewPlaces.STAND_NEAR);
         if (goesOn && mine != 0 && (otherWorld || far)) return refuse(otherWorld ? "Стойка с моими склянками осталась в другом мире — там и продолжу."
                 : "Стойка с моими склянками далеко, на " + stand.toShortString() + ". Подойди к ней и скажи «продолжай».");
+        if (mine != 0 && (otherWorld || far)) note += otherWorld ? "Прежние склянки остались в стойке в другом мире. "
+                : "Прежние склянки остались в стойке на " + stand.toShortString() + ". ";
         // Bottles of an order broken off are still in its stand: a new order takes that stand over and collects them.
         if (otherWorld || far || stand == null || level.hasChunkAt(stand) && standAt(level) == null || !goesOn && mine == 0 && !ownStand) forgetStand();
         potion = kind; wanted = most; if (!goesOn) done = lost = 0;
@@ -559,12 +561,12 @@ public final class CompanionBrewing {
 
     /** When the brew «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when it gives way to anything else. */
     long brokenAt() {
-        return potion == null || w.job == CompanionWork.Job.BREW || refused || w.owner.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at;
+        return potion == null || w.job == CompanionWork.Job.BREW || refused || !on || w.owner.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at;
     }
 
     /**
-     * «Продолжай»: the order broken off goes on; null when there is none. One that cannot go on says why once and is dropped, unless
-     * his bottles are still in a stand.
+     * «Продолжай»: the order broken off goes on; null when there is none. One that cannot go on yet says why and is kept, giving way
+     * to a walk.
      */
     CompanionActionResult resume() {
         if (potion == null || w.job == CompanionWork.Job.BREW) return null;
@@ -573,9 +575,7 @@ public final class CompanionBrewing {
         turnedDown = false;
         CompanionActionResult result = w.owner.startWork(ACTION, potion.id, wanted);
         resuming = false;
-        if (!result.success() && turnedDown) {
-            if (mine == 0) clear(); else refused = true;
-        }
+        if (!result.success() && turnedDown) refused = true;
         return result;
     }
 
@@ -598,6 +598,7 @@ public final class CompanionBrewing {
         if (put != null) saved.putString("Put", BuiltInRegistries.ITEM.getKey(put).toString());
         boolean active = w.job == CompanionWork.Job.BREW || reloaded;
         saved.putBoolean("Active", active);
+        saved.putBoolean("Refused", refused);
         saved.putLong("At", active ? w.owner.level().getGameTime() : at);
         if (water.at != null) saved.putLong("Water", water.at.asLong());
         tag.put(SAVED, saved);
@@ -615,7 +616,7 @@ public final class CompanionBrewing {
         put = saved.contains("Put") ? BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(saved.getString("Put"))) : null;
         reloaded = saved.getBoolean("Active");
         at = saved.getLong("At");
-        refused = false;
+        refused = saved.getBoolean("Refused");
         water.at = saved.contains("Water") ? BlockPos.of(saved.getLong("Water")) : null;
     }
 }

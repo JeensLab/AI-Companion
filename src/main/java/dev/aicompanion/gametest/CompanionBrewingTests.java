@@ -373,6 +373,62 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** «Продолжай» with something missing names it and keeps the order: once handed over, the next one brews. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aShortageKeepsTheOrder(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        kept(h, c, tag -> { });
+        c.setItem(3, ItemStack.EMPTY);
+        var why = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+        h.assertTrue(!why.success() && why.message().contains("нужны"), why.message());
+        c.setItem(3, new ItemStack(Items.NETHER_WART));
+        var again = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+        h.assertTrue(again.success(), "Order forgotten: " + again.message());
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** The same phrase again beside a free stand is a new order, whatever was left in one far away. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aNewPhraseFarFromTheOldStandIsANewOrder(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        BlockPos gone = h.absolutePos(STAND).offset(30000, 0, 0);
+        kept(h, c, tag -> { tag.putLong("Stand", gone.asLong()); tag.putInt("Mine", 7); });
+        var result = CompanionEvents.executeAction(owner(h, c), "brew_potions", "healing", 3);
+        h.assertTrue(result.success() && result.message().contains("остались в стойке"), result.message());
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+        });
+    }
+
+    /** Water remembered far from where he goes on is looked for anew: the near one is used. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void farRememberedWaterIsSearchedForAnew(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        for (int slot = 0; slot < 3; slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItem(0, new ItemStack(Items.GLASS_BOTTLE, 3));
+        BlockPos near = new BlockPos(16, 0, 20), far = new BlockPos(31, 0, 31);
+        h.setBlock(near, Blocks.WATER);
+        h.setBlock(far, Blocks.WATER);
+        kept(h, c, tag -> tag.putLong("Water", h.absolutePos(far).asLong()));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1).success(), "Not resumed");
+        double[] closest = {Double.MAX_VALUE};
+        h.onEachTick(() -> {
+            closest[0] = Math.min(closest[0], c.position().distanceTo(Vec3.atCenterOf(h.absolutePos(far))));
+            hurry(h, standBlock(h));
+        });
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+            h.assertTrue(closest[0] > 8, "Went to the far water: " + closest[0]);
+        });
+    }
+
     /** A brew ordered and stopped at once, its saved record then changed as the scene needs. */
     private static void kept(GameTestHelper h, CompanionEntity c, java.util.function.Consumer<CompoundTag> change) {
         CompoundTag saved = c.saveWithoutId(new CompoundTag());
