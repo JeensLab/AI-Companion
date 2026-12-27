@@ -33,10 +33,10 @@ final class CompanionStepWatch {
 
     /**
      * On the way into the cell that jammed him, the node before it counts only from its middle: at its edge, as the game has it, he walked
-     * from there into the same wall again (the door beside a current). Nothing is walked back to: the way is the one just searched.
+     * from there into the same wall again (the door beside a current). Nothing is walked back to. For a while after that search only, and never in a fight.
      */
     boolean holds(Path path) {
-        if (jammed == null || path == null || path.isDone() || path.getNextNodeIndex() + 1 >= path.getNodeCount()) return false;
+        if (jammed == null || seen - searchedAt >= FORGOTTEN || mob.getTarget() != null || path == null || path.isDone() || path.getNextNodeIndex() + 1 >= path.getNodeCount()) return false;
         Node after = path.getNode(path.getNextNodeIndex() + 1);
         return after.x == jammed.getX() && after.y == jammed.getY() && after.z == jammed.getZ();
     }

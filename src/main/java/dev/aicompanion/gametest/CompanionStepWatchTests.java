@@ -155,6 +155,7 @@ public final class CompanionStepWatchTests {
             walk(c, goal);
             if (h.getTick() < 200) return;
             h.assertTrue(c.position().x - h.absoluteVec(Vec3.ZERO).x > 10, "Did not come up to the cow, at " + at(h, c));
+            h.assertTrue(c.position().x < cow.position().x, "Pushed past the cow, nothing was proved, at " + at(h, c));
             h.assertTrue(jammed(c).isEmpty(), "Counted as jammed behind a cow: " + jammed(c));
             h.succeed();
         });
