@@ -1,6 +1,6 @@
 package dev.aicompanion.entity;
 
-import net.minecraft.core.registries.Registries;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
@@ -32,10 +32,11 @@ public final class CompanionWorldClock {
 
     /**
      * What the answer is made of. {@code noDayDimension}: «в Незере», «в Краю»… where the sky has no day and night, null elsewhere;
-     * {@code canSleep}: the bed would take him right now; {@code sky}: what falls here when the weather is bad.
+     * {@code canSleep}: the bed would take him right now; {@code sky}: what falls here when the weather is bad;
+     * {@code weatherCycle}: a night slept through ends the rain only with it on.
      */
     public record Facts(long dayTime, String noDayDimension, boolean clockRuns, boolean raining, Biome.Precipitation sky,
-                        boolean canSleep, int sleepless, boolean phantomsOn, boolean peaceful) { }
+                        boolean canSleep, boolean weatherCycle, int sleepless, int sinceDeath, boolean phantomsOn, boolean peaceful) { }
 
     private CompanionWorldClock() { }
 
@@ -46,14 +47,18 @@ public final class CompanionWorldClock {
 
     /** Called on the server thread. */
     public static String answer(ServerPlayer player, Topic topic) {
-        ServerLevel level = player.serverLevel();
+        var stats = player.getStats();
+        return answer(topic, facts(player.serverLevel(), player.blockPosition(),
+                stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)), stats.getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_DEATH))));
+    }
+
+    public static Facts facts(ServerLevel level, BlockPos pos, int sleepless, int sinceDeath) {
         String noDay = !level.dimensionType().hasFixedTime() ? null
                 : level.dimension() == Level.NETHER ? "В Незере" : level.dimension() == Level.END ? "В Краю" : "Здесь";
-        var biome = level.getBiome(player.blockPosition()).value();
-        return answer(topic, new Facts(level.getDayTime(), noDay, level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT),
-                level.isRaining(), biome.getPrecipitationAt(player.blockPosition()), noDay == null && !level.isDay(),
-                player.getStats().getValue(Stats.CUSTOM.get(Stats.TIME_SINCE_REST)),
-                level.getGameRules().getBoolean(GameRules.RULE_DOINSOMNIA), level.getDifficulty() == Difficulty.PEACEFUL));
+        return new Facts(level.getDayTime(), noDay, level.getGameRules().getBoolean(GameRules.RULE_DAYLIGHT),
+                level.isRaining(), level.getBiome(pos).value().getPrecipitationAt(pos), noDay == null && !level.isDay(),
+                level.getGameRules().getBoolean(GameRules.RULE_WEATHER_CYCLE), sleepless, sinceDeath,
+                level.getGameRules().getBoolean(GameRules.RULE_DOINSOMNIA), level.getDifficulty() == Difficulty.PEACEFUL);
     }
 
     public static String answer(Topic topic, Facts facts) {
@@ -114,13 +119,15 @@ public final class CompanionWorldClock {
             case SNOW -> "Сейчас идёт снег.";
             case NONE -> "Сейчас пасмурно, но тут не льёт.";
         };
-        return now + " Когда кончится, не знаю: заранее этого не видно." + (facts.canSleep() ? " Можно переждать сном." : "");
+        return now + " Когда кончится, не знаю: заранее этого не видно." + (facts.canSleep() && facts.weatherCycle() ? " Можно переждать сном." : "");
     }
 
     private static String sleepless(Facts facts) {
         long days = facts.sleepless() / DAY;
-        String said = "Ты не спал " + (days == 0 ? "меньше суток."
-                : days + " " + plural(days, "игровой день", "игровых дня", "игровых дней") + ".");
+        String count = days + " " + plural(days, "игровой день", "игровых дня", "игровых дней") + ".";
+        // Player.die resets the count too: unless he has lived longer than it, the last reset may be a death and not a bed.
+        String said = facts.sinceDeath() > facts.sleepless() ? "Ты не спал " + (days == 0 ? "меньше суток." : count)
+                : "После сна или смерти " + (days == 0 ? "прошло меньше суток." : plural(days, "прошёл ", "прошло ", "прошло ") + count);
         if (facts.noDayDimension() != null) return said + " " + facts.noDayDimension() + " фантомы не появляются.";
         if (!facts.phantomsOn()) return said + " Фантомы в этом мире выключены.";
         if (facts.peaceful()) return said + " Сложность мирная, фантомов не будет.";
