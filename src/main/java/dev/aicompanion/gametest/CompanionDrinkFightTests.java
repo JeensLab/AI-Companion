@@ -6,8 +6,11 @@ import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
@@ -28,7 +31,7 @@ public final class CompanionDrinkFightTests {
         CompanionEntity c = spawn(h);
         c.setHealth(8);
         Creeper creeper = h.spawn(EntityType.CREEPER, new BlockPos(18, 1, 16));
-        h.spawn(EntityType.ZOMBIE, new BlockPos(13, 1, 16)).setTarget(c);
+        zombie(h, 13).setTarget(c);
         creeper.setTarget(c);
         creeper.ignite();
         h.runAfterDelay(60, () -> {
@@ -63,7 +66,7 @@ public final class CompanionDrinkFightTests {
         CompanionEntity c = spawn(h);
         var player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         c.setHealth(6);
-        Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(18, 1, 16));
+        Zombie zombie = zombie(h, 18);
         zombie.setTarget(c);
         long[] stopped = {-1};
         h.onEachTick(() -> {
@@ -88,8 +91,10 @@ public final class CompanionDrinkFightTests {
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         c.setItemSlot(EquipmentSlot.OFFHAND, new ItemStack(Items.SHIELD));
         c.setHealth(6);
-        Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(18, 1, 16));
-        zombie.setNoAi(true);
+        Zombie zombie = zombie(h, 18);
+        // It stands, but is awake: the step back is from a foe with its wits (CompanionFootwork), and no blow of it throws him.
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
         c.setTarget(zombie);
         var from = new net.minecraft.world.phys.Vec3[1];
         int[] ticks = {0};
@@ -107,6 +112,13 @@ public final class CompanionDrinkFightTests {
             h.assertTrue(potions(c) == 0, "Not drunk yet");
             h.assertTrue(ticks[0] >= 20 && walked[0] > .3 && walked[0] < 1.8, "Walked " + walked[0] + " in " + ticks[0] + " ticks");
         });
+    }
+
+    /** One the noon sun does not burn: a burn would read as a blow of his, and set him alight. */
+    private static Zombie zombie(GameTestHelper h, int x) {
+        Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(x, 1, 16));
+        zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+        return zombie;
     }
 
     private static int potions(CompanionEntity c) {
