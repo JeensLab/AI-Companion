@@ -170,7 +170,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean buildWayOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
-    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // lava on a route is bridged with his blocks (CompanionMoves.lay, CompanionCrossing; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     boolean pickUpNearby = true;
     int pickUpRadius = 16;
@@ -595,7 +595,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
-                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO).add(Attributes.SUBMERGED_MINING_SPEED)
                 .build());
     }
 
@@ -1133,11 +1133,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return !level().getFluidState(below).is(FluidTags.LAVA);
     }
 
-    /**
-     * In the water a mob's stroke is its walking speed (0.3), a player's the whole push of the key (0.98): in water to the knee,
-     * where no bobbing helps, he waded a block in two seconds and fell behind the player swimming to the island (marathon
-     * 23.10, «берег»). Like a player: the push of the key, as far as he means to go at a walk.
-     */
+    @Override public void updateFluidHeightAndDoFluidPushing() { swimming.pushedLikeAPlayer(() -> super.updateFluidHeightAndDoFluidPushing()); }
+
+    /** A mob's stroke in water is its walking speed (0.3), a player's the key's whole push (0.98): wading he fell behind (marathon 23.10, «берег»). */
     @Override public void travel(Vec3 input) {
         if (stuckInBlocks()) input = new Vec3(0.0D, input.y, 0.0D);
         if (isInWater() && !isInLava() && (input.x != 0 || input.z != 0)) {

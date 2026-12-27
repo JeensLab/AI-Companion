@@ -12,6 +12,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.HashSet;
+import java.util.function.Predicate;
 
 /** Incremental loaded-section search. Keeps exposed targets spread across the search area. */
 final class CompanionStoneSearch {
@@ -25,8 +27,12 @@ final class CompanionStoneSearch {
     private final Set<BlockPos> kept;
     private final Map<BlockPos, BlockPos> samples = new LinkedHashMap<>();
 
-    CompanionStoneSearch(ServerLevel level, BlockPos origin, int radius, Set<BlockPos> kept) {
-        this.kept = kept;
+    /** A face under water that is dived for (CompanionDiveDig), and those of the samples that are such. */
+    private final Predicate<BlockPos> under;
+    private final Set<BlockPos> wet = new HashSet<>();
+
+    CompanionStoneSearch(ServerLevel level, BlockPos origin, int radius, Set<BlockPos> kept, Predicate<BlockPos> under) {
+        this.kept = kept; this.under = under;
         this.origin = origin.immutable(); this.radius = Math.clamp(radius, 16, CompanionEntity.MAX_SEARCH_RADIUS);
         minY = Math.max(level.getMinBuildHeight(), origin.getY() - 24);
         maxY = Math.min(level.getMaxBuildHeight() - 1, origin.getY() + 32);
@@ -54,12 +60,18 @@ final class CompanionStoneSearch {
                 if (!CompanionWork.isStone(section.getBlockState(x, y & 15, z))) continue;
                 BlockPos pos = new BlockPos((next.cx << 4) + x, y, (next.cz << 4) + z);
                 long dx = pos.getX() - origin.getX(), dz = pos.getZ() - origin.getZ();
-                if (dx * dx + dz * dz > (long)radius * radius || !exposed(level, pos) || kept.contains(pos)) continue;
+                if (dx * dx + dz * dz > (long)radius * radius) continue;
+                boolean dry = exposed(level, pos);
+                if (!dry && !under.test(pos) || kept.contains(pos)) continue;
                 // One starting face per 3x3x3 cell prevents an inaccessible cave nearby from
                 // crowding every reachable cliff out of the result. New faces are added after mining.
                 BlockPos cell = new BlockPos(Math.floorDiv(pos.getX(), 3), Math.floorDiv(pos.getY(), 3), Math.floorDiv(pos.getZ(), 3));
                 BlockPos old = samples.get(cell);
-                if (old == null || pos.distSqr(origin) < old.distSqr(origin)) samples.put(cell, pos);
+                boolean oldWet = old != null && wet.contains(old);
+                if (old == null || (oldWet == !dry ? pos.distSqr(origin) < old.distSqr(origin) : dry)) {
+                    samples.put(cell, pos);
+                    if (!dry) wet.add(pos);
+                }
             }
         }
         return pending.isEmpty();

@@ -66,7 +66,7 @@ final class CompanionCreeperGuard {
     private static final float STRIKE_BEFORE = .3F;
     private static final double LUNGE = 4;
     /** {@link Creeper#getSwelling} counts the fuse over this many ticks. */
-    private static final int SWELL_TICKS = 28;
+    static final int SWELL_TICKS = 28;
     /**
      * A run that gains less than this many blocks on a lit creeper in this many ticks goes nowhere ({@link #stalled}): a wall instead. The
      * ticks are enough for a run along a wall to gain a block on a creeper three blocks off (in six it gains under one, from the first slow steps).
@@ -82,7 +82,7 @@ final class CompanionCreeperGuard {
     private static final int WALL_QUIET = 40, WALL_CEILING = 300;
     static final double FUSE_NEAR = NEAR + 3;
     /** The blow that kills a lit creeper ({@link #finishes}) is waited for only with this many ticks of the fuse to spare, and its hurt time down to this. */
-    private static final int FINISH_SPARE = 2, HURT_HALF = 10;
+    static final int FINISH_SPARE = 2, HURT_HALF = 10;
     /**
      * The house: a creeper this near its middle is walked away before the fight, until it is this far from it; he waits for it when it falls
      * this far behind, so that it keeps after him.
@@ -324,7 +324,7 @@ final class CompanionCreeperGuard {
     void tick() {
         if (!(owner.level() instanceof ServerLevel level)) return;
         long now = level.getGameTime();
-        if (!shielded) strikeBack();
+        if (!shielded) strikeBack(level);
         if (wall.standing()) { tickWall(level, now); return; }
         Creeper creeper = seen(level);
         lookAtFuse(creeper, now);
@@ -692,28 +692,30 @@ final class CompanionCreeperGuard {
      * A foe that is no creeper struck him lately and stands in his reach: it is struck back as he goes, a blow at the player's pace. The guard
      * holds the turn, so the melee goal cannot, and a zombie on his way up stops the run there (series r4 20261031 mobs: nine health, a
      * creeper's fuse by the stairs, a hundred ticks of the dash up into a zombie, none of its blows answered, dead).
+     * A creeper about to blow in his reach takes that blow instead ({@link CompanionFuseBlow}).
      */
-    private void strikeBack() {
+    private void strikeBack(ServerLevel level) {
         // A lit creeper that this swing would kill takes it (finish): a blow at the zombie instead lets it blow.
-        if (owner.level() instanceof ServerLevel level && threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
+        if (threats(level).stream().anyMatch(creeper -> lit(creeper) && finishes(creeper))) return;
         if (!(owner.getLastHurtByMob() instanceof Monster foe) || foe instanceof Creeper || !foe.isAlive() || owner.tickCount - owner.getLastHurtByMobTimestamp() >= CAUGHT_TICKS
                 || !owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(foe) || owner.combat.unarmedOnTask() || !owner.combat.fairTarget(foe, owner.combat.provokes(foe))) return;
-        owner.selectWeaponForCombat();
-        owner.combat.swung();
-        owner.swing(InteractionHand.MAIN_HAND);
-        event("struck_back", null, -1, "foe", foe.getType().toShortString(), "landed", owner.doHurtTarget(foe));
+        owner.selectWeaponForCombat(); // the blow is certain now, and its weapon sets how soon the next one comes
+        Creeper burning = CompanionFuseBlow.target(owner, threats(level));
+        boolean landed = strike(burning != null ? burning : foe);
+        if (burning != null && landed) landed();
+        event(burning != null ? "struck_off" : "struck_back", burning, -1, "foe", foe.getType().toShortString(), "landed", landed);
     }
 
     /** A blow of his landed on a creeper, the melee goal's or his own: the retreats behind it were a fight, not a flight. */
     void landed() { retreats = 0; }
 
-    /** A blow at the player's pace, shared with the melee goal; true when it hurt the creeper. */
-    private boolean strike(Creeper creeper) {
-        if (!owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(creeper)) return false;
+    /** A blow at the player's pace, shared with the melee goal; true when it hurt. */
+    private boolean strike(Monster target) {
+        if (!owner.combat.swingReady() || !owner.isWithinMeleeAttackRange(target)) return false;
         owner.selectWeaponForCombat();
         owner.combat.swung();
         owner.swing(InteractionHand.MAIN_HAND);
-        return owner.doHurtTarget(creeper);
+        return owner.doHurtTarget(target);
     }
 
     /** Every creeper about that could hurt him, in sight or not: the way out of one must not lead to another. */

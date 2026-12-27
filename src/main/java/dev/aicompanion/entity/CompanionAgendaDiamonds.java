@@ -36,7 +36,7 @@ public final class CompanionAgendaDiamonds {
     /** A step of the diamond goal is running for the player right now: what it crafts and sets down in it is the goal's own. */
     static boolean goalRuns(MinecraftServer server, UUID owner) {
         Goal goal = CompanionAgenda.goal(server, owner);
-        return goal != null && CompanionAgenda.running(owner) && (goal.playbook().equals("find_diamonds") || CompanionAgenda.mining(owner));
+        return goal != null && CompanionAgenda.running(owner);
     }
 
     /** The hand-over has begun and used up its time. */
@@ -240,7 +240,9 @@ public final class CompanionAgendaDiamonds {
         goal.results.removeIf(result -> CompanionAgenda.HAND_OVER.equals(result.getString("Milestone")));
         goal.counters.remove(CompanionAgenda.HAND_OVER); goal.counters.remove(CompanionAgenda.STORE_HOME);
         goal.handOverShort = false; goal.handed = 0; goal.announced = ""; goal.handOverSince = -1; goal.handOverSpent = 0;
-        CompanionAgenda.block(data, owner, goal, c, "отдал " + given + " из " + asked + " алмазов: еды нет, животных поблизости тоже, а без еды вниз не пойду. Принеси еды.");
+        CompanionFacts facts = CompanionFacts.of(c);
+        CompanionAgenda.block(data, owner, goal, c, "отдал " + given + " из " + asked + " алмазов: еды мало, " + (facts.belowMine() ? "а под землёй её не найти, и без запаса дальше копать не буду."
+                : "животных поблизости нет, а без запаса вниз не пойду.") + CompanionAgendaWaits.bringFood(null, facts));
         return true;
     }
 }

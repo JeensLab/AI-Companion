@@ -18,6 +18,8 @@ final class CompanionCourseEye {
     private static final int PICK_TICKS = 20 * 15;
     /** His fallen eye is taken where it came to lie within this many blocks of his feet up or down, and has this long to land. */
     private static final int AT_HAND = 4, LAND_TICKS = 20 * 5;
+    /** Farther up or down only where he can walk to it, so far up or down and so long a way; sunk deep it floats up this long. */
+    private static final int BY_A_WAY = 16, WAY = 48, RISE_TICKS = 20 * 20;
 
     private final CompanionCourse course;
     /**
@@ -29,8 +31,45 @@ final class CompanionCourseEye {
     private boolean sinks, claimed;
     boolean broke, picking;
     private long fell;
+    /** Where the eye was thrown from whose flight this walk goes by, with none thrown anew; null when it goes by its own. */
+    BlockPos from;
 
     CompanionCourseEye(CompanionCourse course) { this.course = course; }
+
+    /** How many eyes have shown the way to this place already: none, one (its flight is walked), two (the place is known). */
+    int recall(ServerLevel level, BlockPos place) {
+        from = null;
+        if (course.memory.knows(level, place)) return 2;
+        from = course.memory.flewFrom(level, place);
+        if (from == null) return 0;
+        // With no eye he still leads as far as that flight tells, and says so at once: the player may have been about to make some.
+        if (course.w.items.countCarried(Items.ENDER_EYE) == 0) course.w.owner.autonomySay("Очей Края у меня нет: веду по прошлому броску, оно летело на "
+                + flewTo(level, place) + ". Дальше понадобится ещё одно.", false);
+        return 1;
+    }
+
+    /** «Восток»: where his one eye flew, from where he threw it; the line he walks now may lead to another side of that. */
+    String flewTo(ServerLevel level, BlockPos place) {
+        BlockPos start = course.memory.flewFrom(level, place);
+        if (start == null) return course.side();
+        double dx = place.getX() - start.getX(), dz = place.getZ() - start.getZ(), far = Math.max(1, Math.hypot(dx, dz));
+        return CompanionCourse.byVector((int) Math.round(dx / far), (int) Math.round(dz / far)).name();
+    }
+
+    /** What the line is laid to: with one remembered flight, the point on it where the second eye is due, or here when he is far from its start. */
+    BlockPos toward(BlockPos goal, int thrown) {
+        if (thrown != 1 || from == null) return goal;
+        BlockPos here = course.w.owner.blockPosition();
+        double dx = goal.getX() - from.getX(), dz = goal.getZ() - from.getZ(), far = Math.max(1, Math.hypot(dx, dz));
+        if (Math.hypot(here.getX() - from.getX(), here.getZ() - from.getZ()) >= CompanionCourse.secondThrow)
+            return here.offset((int) Math.round(dx / far * 2), 0, (int) Math.round(dz / far * 2));
+        return from.offset((int) Math.round(dx / far * CompanionCourse.secondThrow), 0, (int) Math.round(dz / far * CompanionCourse.secondThrow));
+    }
+
+    /** Why the walk ends at one throw with no eye left. */
+    String noMore() {
+        return from != null ? "Где крепость, по одному броску не понять: нужно ещё око Края." : broke ? "Око разбилось, больше нет." : "Око подобрать не смог, больше нет.";
+    }
 
     /** An eye of his thrown as a player throws one (EnderEyeItem.use): it flies a dozen blocks toward the stronghold, or down into it. */
     boolean throwAt(ServerLevel level, BlockPos goal, boolean over) {
@@ -78,13 +117,34 @@ final class CompanionCourseEye {
             boolean landed = lying.onGround() || lying.isInWater();
             // The route starts at the surface. A route to the riverbed can lead all the way round the bank while the eye floats up.
             boolean rising = lying.isInWater() && level.getFluidState(lying.blockPosition().above()).is(net.minecraft.tags.FluidTags.WATER);
-            if (lying.isAlive() && (!landed || rising) && now - fell <= LAND_TICKS) return;
-            claimed = lying.isAlive() && landed && Math.abs(lying.getY() - w.owner.getY()) <= AT_HAND && after;
-            if (claimed) w.owner.claimDrops(java.util.List.of(lying));
+            if (lying.isAlive() && (!landed || rising) && now - fell <= (rising ? RISE_TICKS : LAND_TICKS)) return;
+            double off = Math.abs(lying.getY() - w.owner.getY());
+            claimed = lying.isAlive() && landed && off <= AT_HAND && after;
+            if (!claimed && lying.isAlive() && landed && after && off <= BY_A_WAY) {
+                Boolean way = way(level);
+                // This tick's search went elsewhere: asked again.
+                if (way == null && now - fell <= RISE_TICKS) return;
+                claimed = Boolean.TRUE.equals(way);
+            }
+            // The time to get to it counts from when he sets out: rising out of deep water took most of it (game 26.12).
+            if (claimed) { w.owner.claimDrops(java.util.List.of(lying)); fell = now; }
             else if (lying.isAlive() && landed && after) eyeLeft(lying);
         } else if (lying.isAlive() && now - fell > PICK_TICKS) { w.owner.loot.shun(lying.getUUID(), now + 20 * 300); claimed = false; eyeLeft(lying); }
         // In his bag, left where it lies, or given up.
         if (!claimed || !lying.isAlive()) { lying = null; picking = false; }
+    }
+
+    /** Whether he walks to where it lies, with no drop on the way that would leave him down a pit; null when not searched yet. */
+    private Boolean way(ServerLevel level) {
+        var owner = course.w.owner;
+        if (!owner.onGround() && !owner.isInWater()) return null;
+        java.util.Set<BlockPos> feet = new java.util.HashSet<>();
+        for (BlockPos spot : BlockPos.betweenClosed(lying.blockPosition().offset(-1, -1, -1), lying.blockPosition().offset(1, 0, 1)))
+            if (CompanionMiningNavigation.pickupStand(owner, spot)) feet.add(spot.immutable());
+        if (feet.isEmpty()) return false;
+        var reach = course.w.route.cells(feet, 0);
+        if (reach.busy()) return null;
+        return reach.found() && reach.length() <= WAY && !CompanionMiningNavigation.drops(owner, reach.path());
     }
 
     /** His eye fell where he does not go for it (up a tree, down a pit) or did not get to: said once, the player may take it. */
