@@ -650,8 +650,8 @@ public final class CompanionShieldCoverTests {
             if (s.c.actionItem().is(Items.POTION)) {
                 // The player walks on, so the line moves away from under him.
                 s.step(0, .12);
-                // The bottle is seen in his hand for a moment after the last sip: the drink itself is 32 ticks.
-                if (from[0] != null && ticks[0] < 30) longest[0] = Math.max(longest[0], s.c.position().subtract(from[0]).horizontalDistance());
+                // A goal is let go every other tick, and the bottle is seen in his hand for a moment after the last sip (32 ticks).
+                if (ticks[0] > 2 && ticks[0] < 30) longest[0] = Math.max(longest[0], s.c.position().subtract(from[0]).horizontalDistance());
                 from[0] = s.c.position();
                 ticks[0]++;
             } else if (ticks[0] > 0) {
