@@ -24,6 +24,20 @@ final class CompanionFurnaces {
 
     CompanionFurnaces(CompanionWork w) { this.w = w; }
 
+    /** A smelt that is a stage of another work (the glass of a building): the same furnaces, started afresh. */
+    void begin(CompanionSmelting.Recipe recipe, int count) {
+        w.smelt = recipe; w.smeltCount = w.requestedCount = count;
+        w.whole = w.smeltAll = w.mixedMeat = w.lastRound = w.ownChain = w.ironPrep = false;
+        w.mixedCooked = w.mixedKinds = w.tookEarlier = w.goneEarlier = w.burntEarlier = 0;
+        w.mixedInputs.clear(); clear();
+        w.craftAttempts = 0; w.phase = CompanionWork.Phase.FURNACE; w.resetTarget();
+    }
+    /** Forgets the furnaces taken; what stands in them stays there. */
+    void clear() {
+        w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null;
+        w.ownFurnaceFailed = w.furnacesShort = w.smokerTried = false; w.furnacesPlaced = 0; w.benchClimbs = w.benchCutWait = 0; w.benchCutRescues = -1;
+    }
+
     String furnaceNote() {
         // Smelting as its own order or as the iron step of a tool: either way the furnaces are ours.
         // «Всё» cut short also says how far it got; finishSmelt drops the flag once its own report has said it.

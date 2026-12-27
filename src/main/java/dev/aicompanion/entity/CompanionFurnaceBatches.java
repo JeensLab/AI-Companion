@@ -119,7 +119,8 @@ public final class CompanionFurnaceBatches {
 
     /** Hands a long wait to a batch: true when the work was parked and has nothing more to do. */
     boolean parkIfLong(CompanionWork w, ServerLevel level) {
-        if (w.ironPrep || parkableId != w.taskId) return false;
+        // A building waits for its glass: parked, the order would end with the smelt's success for its own.
+        if (w.ironPrep || w.job == CompanionWork.Job.HOUSE || parkableId != w.taskId) return false;
         List<CompanionWork.Lot> open = w.lots.stream().filter(CompanionWork.Lot::open).toList();
         long remaining = 0;
         for (CompanionWork.Lot lot : open) {

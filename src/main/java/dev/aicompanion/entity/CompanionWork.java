@@ -391,6 +391,8 @@ public final class CompanionWork {
     /** What the scaffolding left on the ground, said with the end of whatever order it is (once). */ private String houseNote() { return job == Job.HOUSE && templateJob ? templateHouse.takeLost() : ""; }
     int buildingNeeds(net.minecraft.world.item.Item item) { var now = holding(); return now == null ? 0 : now.reserved(item); }
     boolean buildingGround(BlockPos pos) { var now = building(); return now != null && now.holds(pos); }
+    /** Loose ground this close to the house of the order is left where it is: under its walls and its step on a beach. */
+    boolean besideHouse(BlockPos pos) { return job == Job.HOUSE && (templateJob ? templateHouse : house).beside(pos, 3); }
     /** A step of a building (a block set down or cleared, a scaffold block up or down) is progress: the time of the order starts again. */
     void progressed() { deadline = Math.max(deadline, owner.level().getGameTime() + 20 * 600); }
 
@@ -1054,7 +1056,7 @@ public final class CompanionWork {
     void finish(CompanionActionResult result) {
         if (foundation.resumeAfterGathering(result) || oreMining.endsWithWhatWasMined(result)) return;
         // A round of getting what a building lacks that came to nothing is told to the player at the end, with the rest: back to the building.
-        if (job == Job.HOUSE && templateJob && templateHouse.gathering() && CompanionHouseOrders.shortRound(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
+        if (job == Job.HOUSE && (templateJob ? templateHouse : house).windows.roundOver(phase, result)) { afterStone = null; phase = Phase.BUILD; resetTarget(); return; }
         // The diamond goal reads from the evidence what went into the chests of the home (a reload mid-store loses it: the result is not saved).
         if (chests.homeOnly && job == Job.STORE && result.evidence() == null) result = result.withEvidence(homeStoreEvidence());
         if (job == Job.FARM) result = farming.sowing.ended(result); owner.goals().skillCompleted(result.evidence());
