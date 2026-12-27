@@ -84,6 +84,10 @@ public final class CompanionAgendaData extends SavedData {
         long chestFoodAfter;
         /** The step wanted wood, room for a bench or a furnace, or iron in sight, and he is under the ground, where there is none: the next step is the way up his stairs, then the step again. Not saved: a reload finds out again. */
         boolean ascendForWood;
+        /** He is on his way up for food, and not up yet: his own new steps are no mine to dig on in hungry, after a stop or a reload either (CompanionAgendaWaits). */
+        boolean foodClimb;
+        /** The ways up made for food since he last stood on the surface with enough of it. Not saved: a reload counts anew. */
+        int foodClimbs;
         /** Waits for food that a hurt goal has made, and the game time they last to. Not saved: a reload tries the step again. */
         int hungryWaits;
         long waitUntil;
@@ -163,6 +167,7 @@ public final class CompanionAgendaData extends SavedData {
             if (shieldTrek) tag.putBoolean("ShieldTrek", true);
             if (handed > 0) { tag.putInt("Handed", handed); tag.putLong("LastThrow", lastThrow); }
             if (bowPutOff) tag.putBoolean("BowPutOff", true);
+            if (foodClimb) tag.putBoolean("FoodClimb", true);
             ListTag resultList = new ListTag();
             results.forEach(result -> resultList.add(result.copy()));
             tag.put("Results", resultList);
@@ -195,6 +200,7 @@ public final class CompanionAgendaData extends SavedData {
             goal.shieldTrek = tag.getBoolean("ShieldTrek");
             if (tag.contains("Handed", Tag.TAG_INT)) { goal.handed = Math.max(0, tag.getInt("Handed")); goal.lastThrow = tag.getLong("LastThrow"); }
             goal.bowPutOff = tag.getBoolean("BowPutOff");
+            goal.foodClimb = tag.getBoolean("FoodClimb");
             ResourceLocation deathDimension = tag.contains("DeathPos", Tag.TAG_LONG) && tag.contains("DeathDim", Tag.TAG_STRING) ? ResourceLocation.tryParse(tag.getString("DeathDim")) : null;
             if (deathDimension != null) {
                 goal.deathPlace = BlockPos.of(tag.getLong("DeathPos")); goal.deathDimension = ResourceKey.create(Registries.DIMENSION, deathDimension);
