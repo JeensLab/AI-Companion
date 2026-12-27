@@ -54,7 +54,7 @@ public final class CompanionPlaceSpeech {
     private static final Pattern FORGET_ALL = Pattern.compile("(?U)^(?:забудь|забудьте|удали|удалите)\\s+вс[её]\\b\\s*(.*)$");
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
-            + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
+            + "|ступай|ступайте|веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b(?:\\s+(?:меня|нас)\\b)?[\\s,!]+)?домой\\b(.*)$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -102,12 +102,12 @@ public final class CompanionPlaceSpeech {
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
     private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
-    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b");
+    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|пошли|пойдем|идем)\\b");
 
     private CompanionPlaceSpeech() { }
 
-    /** «Веди», «проводи», «отведи меня»: the player comes along and is waited for at a portal (CompanionPortalLeg). */
-    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT)).find(); }
+    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for at a portal (CompanionPortalLeg). */
+    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */
     public static Result parse(String text, String companionName, List<String> knownNames, boolean enabled) {

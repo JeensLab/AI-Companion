@@ -483,7 +483,7 @@ public final class CompanionWork {
         if (chests.homeOnly) {
             // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            String refusal = home == null || home.guessed() ? CompanionPortalLeg.onFoot(owner.placeTarget("дом")) : "";
             if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }

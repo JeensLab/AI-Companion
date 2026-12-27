@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionMarkers;
@@ -11,9 +12,14 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.NetherPortalBlock;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.common.util.BlockSnapshot;
+import net.neoforged.neoforge.event.level.BlockEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -38,6 +44,18 @@ public final class CompanionPortalLegTests {
     public static void afterLed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_gone")
     public static void afterGone(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_haul")
+    public static void afterHaul(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_flap")
+    public static void afterFlap(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_wait")
+    public static void afterWait(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_together")
+    public static void afterTogether(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_far")
+    public static void afterFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_reload")
+    public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     /** There and back: to a mark in the Nether, stopped after the crossing and taken up by «продолжай»; then home by the portal he came out of, the player staying in the Nether. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_there")
@@ -62,8 +80,8 @@ public final class CompanionPortalLegTests {
             }
             if (step[0] == 2) {
                 h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "In the Nether: " + s.said());
-                // Said by the player beside him in the Nether, who stays there: he goes home alone.
-                s.owner.teleportTo(s.nether, s.mark.getX() - 1.5, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
+                // Said by the player in the Nether, far from him, who stays there: he goes home alone.
+                s.owner.teleportTo(s.nether, s.mark.getX() + 60, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
                 var home = s.go("дом", "auto");
                 h.assertTrue(home.success(), "Home: " + home.message());
                 step[0] = 3;
@@ -124,12 +142,211 @@ public final class CompanionPortalLegTests {
         });
     }
 
+    /** «Отнеси ресурсы домой» with the home across a known portal: the old refusal, not a walk through it and no crash. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "leg_haul")
+    public static void aHaulHomeAcrossThePortalIsRefused(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        h.runAfterDelay(2, () -> {
+            CompanionEntity c = s.here();
+            var markers = CompanionMarkers.get(s.nether.getServer());
+            for (var mark : List.copyOf(markers.all(s.owner.getUUID()))) markers.remove(s.owner.getUUID(), mark.id());
+            markers.add(s.owner.getUUID(), "дом", Level.NETHER, s.mark, 0);
+            c.setItem(0, new ItemStack(Items.DIAMOND, 3));
+            var none = c.startWork("store_items", "resources", 1, "home");
+            h.assertTrue(!none.success() && none.message().contains("в другом измерении"), "No home here: " + none.message());
+            // A chest of the player's here is only a guess at home: it is no home while he said where it is.
+            BlockPos chest = new BlockPos(9, GROUND + 1, 16);
+            h.setBlock(chest, Blocks.CHEST);
+            NeoForge.EVENT_BUS.post(new BlockEvent.EntityPlaceEvent(BlockSnapshot.create(h.getLevel().dimension(), h.getLevel(), h.absolutePos(chest)),
+                    Blocks.GRASS_BLOCK.defaultBlockState(), s.owner));
+            var guess = c.startWork("store_items", "resources", 1, "home");
+            h.assertTrue(!guess.success() && guess.message().contains("в другом измерении") && c.getItem(0).getCount() == 3, "A guessed home: " + guess.message());
+            s.close();
+            h.succeed();
+        });
+    }
+
+    /** Led, the player falls behind again and again: no pause is a failed try at the portal, and «жду тебя» is said once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_flap")
+    public static void manyPausesNeitherFailNorRepeat(GameTestHelper h) {
+        Scene s = scene(h, 15, 3);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "lead").success(), "Not sent"));
+        for (int round = 0; round < 6; round++) {
+            h.runAfterDelay(5 + round * 16, () -> stand(h, s.owner, new BlockPos(29, GROUND + 1, 29)));
+            h.runAfterDelay(15 + round * 16, () -> {
+                if (s.here() != null) s.owner.teleportTo(h.getLevel(), s.here().getX() + 2, s.here().getY(), s.here().getZ(), 0, 0);
+            });
+        }
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there();
+            h.assertTrue(over != null, "Not through: " + s.said());
+            if (s.owner.level() != s.nether) s.owner.teleportTo(s.nether, s.mark.getX() - 5.5, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
+            h.assertTrue(over.getLastTaskResult().contains("Пришёл к метке «дача»"), "After the pauses: " + s.said());
+            long lines = s.heard.lines("Жду тебя, пойдём");
+            h.assertTrue(lines == 1, "Said " + lines + " times");
+            s.close();
+        });
+    }
+
+    /** Led, he waits longer than the minute and a half of an idle order on both sides, and gives up after three minutes in his own words. */
+    @GameTest(template = "tall_tree", timeoutTicks = 9000, batch = "leg_wait")
+    public static void aLongWaitIsNoStallAndEndsInItsOwnWords(GameTestHelper h) {
+        Scene s = scene(h, 15, 8);
+        stand(h, s.owner, new BlockPos(29, GROUND + 1, 29));
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "lead").success(), "Not sent"));
+        h.runAfterDelay(2000, () -> {
+            CompanionEntity here = s.here();
+            h.assertTrue(here != null && here.busyForOrders() && here.getLastTaskResult().contains("Жду тебя у портала"), "Before the portal: " + s.said());
+            stand(h, s.owner, new BlockPos(15, GROUND + 1, 12));
+        });
+        long[] over = {0};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity there = s.there();
+            h.assertTrue(there != null, "Not through: " + s.said());
+            if (over[0] == 0) over[0] = h.getTick();
+            if (h.getTick() - over[0] < 2000) {
+                h.assertTrue(h.getTick() - over[0] < 20 || there.busyForOrders() && there.getLastTaskResult().contains("Жду тебя у портала"), "Behind the portal: " + s.said());
+                h.fail("Waiting");
+            }
+            h.assertTrue(there.getLastTaskResult().contains("Не дождался тебя у портала"), "The end: " + s.said());
+            s.close();
+        });
+    }
+
+    /** «Пошли домой» from the Nether, together: led through the portal as before it; with the portal far, the old course to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_together")
+    public static void homeFromTheNetherTogetherIsLed(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "auto").success(), "Not sent"));
+        int[] step = {0};
+        long[] waitFrom = {0};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there(), here = s.here();
+            if (step[0] == 0) {
+                h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "To the Nether: " + s.said());
+                s.owner.teleportTo(s.nether, over.getX() + 1, over.getY(), over.getZ(), 0, 0);
+                var order = CompanionLocalCommands.actions(CompanionLocalCommands.route("пошли домой", "Олег", List.of("дом"), true)).getLast();
+                h.assertTrue(s.go(order.item(), order.slot()).success(), "Home not taken");
+                s.owner.teleportTo(s.nether, s.mark.getX() + 60, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
+                step[0] = 1;
+                waitFrom[0] = h.getTick();
+            }
+            if (step[0] == 1) {
+                h.assertTrue(over != null, "Went without the player: " + s.said());
+                h.assertTrue(h.getTick() - waitFrom[0] > 100, "Watched a while");
+                s.owner.teleportTo(s.nether, over.getX() + 1, over.getY(), over.getZ(), 0, 0);
+                step[0] = 2;
+            }
+            if (step[0] == 2) {
+                h.assertTrue(here != null, "Not back: " + s.said());
+                s.owner.teleportTo(h.getLevel(), here.getX() + 1, here.getY(), here.getZ(), 0, 0);
+                step[0] = 3;
+            }
+            h.assertTrue(here != null && here.getLastTaskResult().contains("Пришёл к метке «дом»"), "Home: " + s.said());
+            h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route("веди меня домой", "Олег", List.of("дом"), true)), "«веди меня домой»");
+            s.close();
+        });
+    }
+
+    /** With the portal farther than a short walk in the Nether, the way home is the course to it, which knows the Nether. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_far")
+    public static void aFarPortalInTheNetherIsTheOldCourse(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "auto").success(), "Not sent"));
+        dev.aicompanion.entity.CompanionActionResult[] home = {null};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there();
+            if (home[0] == null) {
+                h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "To the Nether: " + s.said());
+                // The room's portal goes out; one he has been by stands 80 blocks off.
+                for (BlockPos pos : BlockPos.betweenClosed(s.room.offset(0, 2, 0), s.room.offset(1, 4, 0))) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
+                BlockPos far = over.blockPosition().offset(80, 0, 0);
+                s.nether.setBlock(far, Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+                over.rememberPlaced(far);
+                s.owner.teleportTo(s.nether, over.getX() + 1, over.getY(), over.getZ(), 0, 0);
+                home[0] = s.go("дом", "auto");
+                CompanionEvents.executeAction(s.owner, "stop", "", 1);
+                s.nether.setBlock(far, Blocks.AIR.defaultBlockState(), 18);
+            }
+            h.assertTrue(home[0].success() && home[0].message().contains("к порталу"), "Far off: " + home[0].message());
+            s.close();
+        });
+    }
+
+    /** A home named by word, not by a mark; the world saved and loaded in the middle of the walk, on an errand's record; the switch off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_reload")
+    public static void aNamedHomeSurvivesAReload(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        h.runAfterDelay(2, () -> {
+            var markers = CompanionMarkers.get(s.nether.getServer());
+            for (var mark : List.copyOf(markers.all(s.owner.getUUID()))) if (mark.name().equals("дом")) markers.remove(s.owner.getUUID(), mark.id());
+            stand(h, s.owner, HOME);
+            h.assertTrue(CompanionEvents.executeAction(s.owner, "set_home", "", 1).success(), "Home not taken");
+            s.owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+            var off = s.go("дача", "auto");
+            h.assertTrue(!off.success() && off.message().contains("«Работа вдали от игрока»") && !s.here().busyForOrders(), "Switch off: " + off.message());
+            s.owner.getPersistentData().remove("aicompanion:chunk_loading_enabled");
+            h.assertTrue(s.go("дача", "auto").success(), "Not sent");
+        });
+        int[] step = {0};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there(), here = s.here();
+            if (step[0] == 0) {
+                h.assertTrue(over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "To the Nether: " + s.said());
+                s.owner.teleportTo(s.nether, s.mark.getX() + 60, s.mark.getY(), s.mark.getZ() + .5, 0, 0);
+                // As after an errand for items: its record is on him when the walk home is said.
+                var errand = new net.minecraft.nbt.CompoundTag();
+                errand.putLong("Home", h.absolutePos(GATE).asLong());
+                errand.putLong("Deadline", s.nether.getGameTime() + 6000);
+                reload(h, s, over, errand);
+                step[0] = 1;
+                h.fail("Loaded");
+            }
+            if (step[0] == 1) {
+                h.assertTrue(over != null && over.tickCount > 2, "Not ticking yet");
+                var home = s.go("дом", "auto");
+                h.assertTrue(home.success(), "The named home: " + home.message());
+                step[0] = 2;
+                h.fail("Walking");
+            }
+            if (step[0] == 2) {
+                reload(h, s, over, null);
+                step[0] = 3;
+                h.fail("Loaded in the middle of the walk");
+            }
+            if (step[0] == 3) {
+                h.assertTrue(over != null && over.tickCount > 2, "Not ticking yet");
+                var on = CompanionEvents.executeAction(s.owner, "goal_resume", "", 1);
+                h.assertTrue(on.success(), "Not taken up: " + on.message());
+                step[0] = 4;
+            }
+            h.assertTrue(here != null && here.blockPosition().closerThan(h.absolutePos(HOME), 3) && !here.busyForOrders(), "Home: " + s.said());
+            s.close();
+        });
+    }
+
+    /** The world saved and loaded around him: a new entity out of his saved data, with an errand's record when one is given. */
+    private static void reload(GameTestHelper h, Scene s, CompanionEntity c, net.minecraft.nbt.CompoundTag errand) {
+        var tag = c.saveWithoutId(new net.minecraft.nbt.CompoundTag());
+        if (errand != null) tag.put("Errand", errand);
+        c.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+        CompanionEntity loaded = AICompanionMod.COMPANION.get().create(s.nether);
+        loaded.load(tag);
+        h.assertTrue(s.nether.addFreshEntity(loaded), "Not loaded");
+    }
+
     private static void stand(GameTestHelper h, ServerPlayer owner, BlockPos cell) {
         BlockPos at = h.absolutePos(cell);
         owner.teleportTo(h.getLevel(), at.getX() + .5, at.getY(), at.getZ() + .5, 0, 0);
     }
 
-    private record Scene(GameTestHelper h, ServerLevel nether, UUID id, ServerPlayer owner, BlockPos room, BlockPos mark, Runnable keep) {
+    private record Scene(GameTestHelper h, ServerLevel nether, UUID id, ServerPlayer owner, BlockPos room, BlockPos mark, Runnable keep,
+                         CompanionPortalTests.Heard heard) {
         dev.aicompanion.entity.CompanionActionResult go(String name, String slot) { return CompanionEvents.executeAction(owner, "go_to_place", name, 1, slot); }
         CompanionEntity here() { return h.getLevel().getEntity(id) instanceof CompanionEntity c ? c : null; }
         CompanionEntity there() { return nether.getEntity(id) instanceof CompanionEntity c ? c : null; }
@@ -154,7 +371,11 @@ public final class CompanionPortalLegTests {
     private static Scene scene(GameTestHelper h, int x, int z) {
         ground(h);
         lightPortal(h);
-        CompanionEntity companion = spawn(h, x, z);
+        var heard = heard(h);
+        CompanionEntity companion = heard.companion();
+        BlockPos start = h.absolutePos(new BlockPos(x, GROUND + 1, z));
+        companion.moveTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+        stand(h, heard.owner(), new BlockPos(x + 1, GROUND + 1, z + 1));
         companion.rememberPlaced(h.absolutePos(GATE));
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
         h.assertTrue(nether != null, "No Nether to test with");
@@ -167,10 +388,10 @@ public final class CompanionPortalLegTests {
         for (int dx = -1; dx <= 2; dx++) for (int dy = 1; dy <= 5; dy++)
             nether.setBlock(room.offset(dx, dy, 0), dx == -1 || dx == 2 || dy == 1 || dy == 5 ? Blocks.OBSIDIAN.defaultBlockState() : lit, 18);
         BlockPos mark = room.offset(5, 1, 5);
-        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        var owner = heard.owner();
         var markers = CompanionMarkers.get(nether.getServer());
         markers.add(owner.getUUID(), "дача", Level.NETHER, mark, 0);
         markers.add(owner.getUUID(), "дом", Level.OVERWORLD, h.absolutePos(HOME), 0);
-        return new Scene(h, nether, companion.getUUID(), owner, room, mark, keep);
+        return new Scene(h, nether, companion.getUUID(), owner, room, mark, keep, heard);
     }
 }

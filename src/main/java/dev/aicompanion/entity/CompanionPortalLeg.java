@@ -23,8 +23,11 @@ import java.util.concurrent.atomic.AtomicLong;
 final class CompanionPortalLeg {
     /** Farther than this from the portal the walk is a long one (CompanionTravel); nearer, CompanionPortals steps him in. */
     private static final int STEP_FROM = 48;
-    /** Led: by the portal he waits till the player is this close; on the way he stands when the player is left this far behind. */
-    private static final int BESIDE = 8, BEHIND = 16, AT_PORTAL = 5;
+    /** Led: by the portal he waits till the player is this close; on the way he stands when the player is left this far behind, and
+     * goes on only with him nearer again, so the edge does not stop and start him. */
+    private static final int BESIDE = 8, BEHIND = 16, GO_ON = 9, AT_PORTAL = 5;
+    /** «Веди домой» in the Nether with the player this near: they go together. */
+    private static final int TOGETHER = 32;
     /** How long the led player is waited for, and how often a walk into the portal is begun anew before he gives up. */
     private static final int WAIT_TICKS = 20 * 180, TRIES = 3;
     /** A noted order older than this is not taken up by «продолжай». */
@@ -47,6 +50,8 @@ final class CompanionPortalLeg {
     /** This walk came through a portal: the game's wait after a crossing is kept up, so he is not pushed back. */
     private boolean crossed;
     private long waitingSince;
+    /** «Жду тебя» was said on this side of the portal: once, however often the player falls behind. */
+    private boolean told;
     private int tries;
     /** The portal of the noted order: lit again, he knows it again, wherever he stands. */
     private BlockPos last;
@@ -60,7 +65,9 @@ final class CompanionPortalLeg {
     static CompanionEntity.PlaceTarget across(CompanionEntity c, ResourceKey<Level> world, BlockPos pos, String name, boolean home, String refusal) {
         ServerLevel level = (ServerLevel) c.level();
         if (!pair(level.dimension(), world)) return CompanionEntity.PlaceTarget.refused(refusal);
-        if (portal(c, level) == null) return CompanionEntity.PlaceTarget.refused(refusal + " Горящего портала туда я не знаю: проведи меня мимо него — запомню.");
+        BlockPos known = portal(c, level);
+        if (known == null) return CompanionEntity.PlaceTarget.refused(refusal + " Горящего портала туда я не знаю: проведи меня мимо него — запомню.");
+        if (tooFar(c, level, known)) return CompanionEntity.PlaceTarget.refused(refusal + " До портала отсюда далеко: скажи «веди к порталу», а от него дойду.");
         // The same switch as for the errand into the Nether: on the far side with no player he would freeze.
         if (!CompanionErrand.holdsChunks(c, level)) return CompanionEntity.PlaceTarget.refused(refusal + " Включи «Работа вдали от игрока», тогда пройду порталом.");
         return new CompanionEntity.PlaceTarget(pos, name, home, "", world);
@@ -68,6 +75,17 @@ final class CompanionPortalLeg {
 
     private static boolean pair(ResourceKey<Level> from, ResourceKey<Level> to) {
         return from == Level.OVERWORLD && to == Level.NETHER || from == Level.NETHER && to == Level.OVERWORLD;
+    }
+
+    /** Why the place cannot be reached without crossing, or "": for work that does not go through portals (a haul home). */
+    static String onFoot(CompanionEntity.PlaceTarget target) {
+        return target.across() == null ? target.refusal()
+                : "Дом в другом измерении (" + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.";
+    }
+
+    /** ponytail: the long walk (CompanionTravel) is not proven over lava, so in the Nether only a short one; the far way is «веди к порталу». */
+    private static boolean tooFar(CompanionEntity c, ServerLevel level, BlockPos gate) {
+        return level.dimension() == Level.NETHER && c.blockPosition().distSqr(gate) > STEP_FROM * STEP_FROM;
     }
 
     private static BlockPos portal(CompanionEntity c, ServerLevel level) {
@@ -78,23 +96,35 @@ final class CompanionPortalLeg {
 
     void ask(boolean lead) { asked = lead; }
 
+    /** «Пошли домой», «иди домой» said beside him in the Nether: the player is taken along, not left there. */
+    void leadHome() {
+        if (!(c.level() instanceof ServerLevel level) || level.dimension() != Level.NETHER) return;
+        ServerPlayer owner = owner(level);
+        if (owner != null && owner.level() == level && c.closerThan(owner, TOGETHER)) asked = true;
+    }
+
     /** The walk to a place begins: with a portal on the way or not. */
     void started(CompanionEntity.PlaceTarget target) {
         boolean lead = asked;
         asked = false;
-        gate = null; crossed = false; waitingSince = 0; tries = 0;
+        gate = null; crossed = false; waitingSince = 0; tries = 0; told = false;
         if (target.across() == null) {
             // The rest of a noted order (after the crossing, or «продолжай») keeps it; another place replaces it.
             if (!target.name().equals(name)) name = null;
             return;
         }
         ServerLevel level = (ServerLevel) c.level();
+        // The errand's record would be lifted on the other side, and its «follow» would call the walk off.
+        c.errand.drop();
         name = target.name(); led = lead; at = level.getGameTime(); to = target.across(); gate = portal(c, level); last = gate;
         c.autonomySay("Это " + (to == Level.NETHER ? "в Незере" : "в верхнем мире") + " — пойду через портал у " + gate.toShortString() + ".", true);
     }
 
     /** The walk to the portal is on: CompanionPortals neither drives it nor takes the player's leaving for a parting. */
     boolean walking() { return gate != null; }
+
+    /** The portal he walks to, or null. */
+    BlockPos gate() { return gate; }
 
     /** The work's tick; true while the portal (or the wait behind it) is in the way of the walk to the place. */
     boolean step(ServerLevel level) {
@@ -129,8 +159,10 @@ final class CompanionPortalLeg {
     private boolean waits(ServerLevel level, ServerPlayer owner) {
         boolean here = owner != null && owner.level() == level;
         boolean stands = c.blockPosition().closerThan(gate, AT_PORTAL) ? !here || !c.closerThan(owner, BESIDE)
-                : !here || !c.closerThan(owner, BEHIND) && owner.blockPosition().distSqr(gate) > c.blockPosition().distSqr(gate);
+                : !here || !c.closerThan(owner, waitingSince == 0 ? BEHIND : GO_ON) && owner.blockPosition().distSqr(gate) > c.blockPosition().distSqr(gate);
         if (!stands) { waitingSince = 0; return false; }
+        // The walk begun again after a wait is no new try.
+        tries = 0;
         c.portals.stop();
         c.travel().reset();
         c.getNavigation().stop();
@@ -147,10 +179,16 @@ final class CompanionPortalLeg {
     }
 
     private void wait(ServerLevel level, ServerPlayer owner, String line) {
-        if (waitingSince == 0) {
-            waitingSince = level.getGameTime();
-            if (owner != null) owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + line));
-        } else if (level.getGameTime() - waitingSince > WAIT_TICKS) {
+        // Waiting is neither a stall nor time off the work's limit: the wait has its own end.
+        c.work.progress.waiting();
+        c.work.deadline++;
+        c.workStatus("Жду тебя у портала.");
+        if (!told && owner != null) {
+            told = true;
+            owner.sendSystemMessage(Component.literal(c.getName().getString() + ": " + line));
+        }
+        if (waitingSince == 0) waitingSince = level.getGameTime();
+        else if (level.getGameTime() - waitingSince > WAIT_TICKS) {
             c.work.finish(false, "Не дождался тебя у портала. Скажи «продолжай», когда будешь рядом.");
         }
     }

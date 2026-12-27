@@ -304,6 +304,11 @@ final class CompanionErrand {
         c.syncWorkState();
     }
 
+    /** A walk home through the portal has taken the errand's place: the record goes, and nothing calls him to follow. */
+    void drop() {
+        home = exit = null; since = deadline = 0;
+    }
+
     /** Back in the overworld: the errand is over, and he follows the player again. */
     private void lift() {
         home = exit = null; since = deadline = 0;
