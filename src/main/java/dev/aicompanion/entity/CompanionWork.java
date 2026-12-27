@@ -284,7 +284,7 @@ public final class CompanionWork {
     static final class Lot {
         final BlockPos pos;
         final boolean placed;
-        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel; // tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
+        int count, outputBefore, ready, taken, rawBack, fuelOurs, fuelTheirs, misses, tookOut, gone, rawFuel, fed; // fed: of its own product, burnt under the rest when no wood was found; tookOut: ours taken out by someone else, smelt all the same; gone: raw taken out; rawFuel: raw burnt as its own fuel
         net.minecraft.world.item.Item fuelPut;
         boolean loaded, emptied, gaveUp, stuck, stalled, again, productOnly; // again: used by an earlier round of this work; productOnly: a leftover, the top slot is not his
         long progressTick;
@@ -597,7 +597,7 @@ public final class CompanionWork {
                 whole = count == WHOLE_STOCK;
                 smeltAll = whole || count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; lastRound = ownChain = false;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; lastRound = ownChain = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);
@@ -789,6 +789,7 @@ public final class CompanionWork {
             if (owner.collectedLogs() <= woodBeforeRequest) {
                 // Before the full bag: it has no room for logs, not for the soil asked for.
                 if (job == Job.DIRT) { crafting.startDigging(); return; }
+                if (afterWood == Phase.COOK && owner.gathering.noTreeFound && furnaces.feedsItself((ServerLevel) owner.level())) { phase = afterWood; resetTarget(); return; }
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
