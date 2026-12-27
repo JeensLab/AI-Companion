@@ -30,7 +30,8 @@ final class CompanionFangStep {
     private static final double BITE = .95;
     /** A fang this near, though not under him, keeps him waiting: the melee walk would take him back into it. */
     private static final double HOLD = 2.5;
-    private static final double SPEED = 1.3, SAMPLE = .25, ARRIVED = .15, UNDER = 1.5;
+    // The push of a player's sprint: a pace goes by its square (CompanionTravel), 1.14 is 5.6 blocks a second.
+    private static final double SPEED = 1.14, SAMPLE = .25, ARRIVED = .15, UNDER = 1.5;
     /** The rise or fall of a step: a dirt path beside grass, a carpet. A slab or a block is not one. */
     private static final double RISE = .13;
     /** A fang bites when its warmup has run down to this, and is harmless for the rest of its stay. */
