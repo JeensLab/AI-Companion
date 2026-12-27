@@ -53,6 +53,17 @@ final class CompanionExpeditionSupply {
     }
 
     /**
+     * The stone pickaxes are gone and a dearer one (iron with wear to spare to it, diamond) would go on the rock: a new stone one is
+     * made between the steps. True while it is being made.
+     */
+    boolean restockPickaxe() {
+        if (w.items.countCarried(Items.STONE_PICKAXE) > 0 || !(dig.ironForRock || dig.hardPickaxe() != null) || !canMakePickaxe()) return false;
+        boolean made = craftStonePickaxe();
+        if (w.items.countCarried(Items.STONE_PICKAXE) > 0) dig.keepIron();
+        return made;
+    }
+
+    /**
      * No free cell for the bench on this stand (the stairs one cell wide, lit and plugged): a niche is cut in the wall first (ticket 170), true while he cuts. Only
      * with a pickaxe for rock: the iron one gives the two blocks of the niche even out of the wear kept for ore (the stone one made there spares the rest; in the run
      * it had eight left), but never out of what a diamond itself takes.

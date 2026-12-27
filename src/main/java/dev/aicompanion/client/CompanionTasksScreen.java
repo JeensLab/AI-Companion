@@ -93,7 +93,7 @@ public final class CompanionTasksScreen extends Screen {
             boolean queued = task.status() == CompanionTaskQueue.Status.QUEUED;
             String state = switch (task.status()) {
                 case QUEUED -> "В очереди"; case RUNNING -> "Выполняется"; case CANCELLING -> "Отменяется";
-                case COMPLETED -> "Завершено"; case BLOCKED -> "Не выполнено"; case CANCELLED -> "Отменено"; case WAITING -> "Ждёт";
+                case COMPLETED -> "Завершено"; case PARTIAL -> "Выполнено частично"; case BLOCKED -> "Не выполнено"; case CANCELLED -> "Отменено"; case WAITING -> "Ждёт";
             };
             details.add(state + ((running || waiting) && task.step() >= 0 ? " · шаг " + (task.step() + 1) + " из " + task.steps().size() : ""));
             details.add("Приоритет: " + priorityName(task.priority()));
@@ -109,7 +109,7 @@ public final class CompanionTasksScreen extends Screen {
                 details.add(""); details.add("Результат: " + (fullReport && selected.equals("queue:" + task.id())
                         ? CompanionDialogue.names(task.report()) : summary));
             }
-            int color = queued || waiting ? 0xE6C77C : running ? 0x75D9CB : task.status() == CompanionTaskQueue.Status.COMPLETED ? 0x91C998 : 0xB6A8A8;
+            int color = queued || waiting || task.status() == CompanionTaskQueue.Status.PARTIAL ? 0xE6C77C : running ? 0x75D9CB : task.status() == CompanionTaskQueue.Status.COMPLETED ? 0x91C998 : 0xB6A8A8;
             var first = task.steps().getFirst();
             var site = task.site();
             String title = site == null ? CompanionDialogue.describe(first) : site.name() + " · " + site.corner().toShortString();
@@ -162,7 +162,7 @@ public final class CompanionTasksScreen extends Screen {
             } else details.add(markGlyph(line.mark()) + " " + line.label());
         }
         details.add("");
-        details.add("✔ сделано  ▶ сейчас  · дальше  ✖ не умею  ! помеха");
+        details.add("✔ сделано  ▶ сейчас  · дальше  + вместе с тобой  ! помеха");
         if (!goal.deferredTitle().isEmpty()) { details.add(""); details.add("Отложена цель «" + goal.deferredTitle() + "»."); }
         int color = goal.state() == CompanionAgenda.State.BLOCKED ? 0xE0907A
                 : goal.deferredOnly() || goal.state() != CompanionAgenda.State.ACTIVE ? 0xE6C77C : 0x86BDE8;
@@ -171,13 +171,13 @@ public final class CompanionTasksScreen extends Screen {
                 goal.canDefer() ? () -> control("defer_goal") : null);
     }
     private static String markGlyph(CompanionAgendaView.Mark mark) {
-        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case CANNOT -> "✖"; case OBSTACLE -> "!"; };
+        return switch (mark) { case DONE -> "✔"; case CURRENT -> "▶"; case LATER -> "·"; case TOGETHER -> "+"; case OBSTACLE -> "!"; };
     }
     private static String agendaState(CompanionAgendaView.View goal) {
         if (goal.deferredOnly()) return "Отложена";
         return switch (goal.state()) {
             case ACTIVE -> "Выполняется"; case INTERRUPTED -> "Отвлёкся на просьбу"; case HELD -> "На паузе";
-            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь";
+            case PAUSED_DANGER -> "Пауза: опасность"; case BLOCKED -> "Нужна помощь"; case TOGETHER -> "Ждёт тебя";
             case COMPLETED -> "Выполнена"; case CANCELLED -> "Отменена";
         };
     }

@@ -68,7 +68,10 @@ public final class CompanionEndPortal {
                 : empty(level).isEmpty() ? CompanionActionResult.failed("Во всех рамках уже есть очи, а портал не открылся: рамка собрана не так.")
                 : w.items.countCarried(Items.ENDER_EYE) == 0 ? CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.") : null;
         // No work of his begins: the ring is not kept, or the next portal built for the Nether would be taken for this one (active()).
-        if (answer != null) ring = List.of();
+        if (answer != null) {
+            count(level);
+            ring = List.of();
+        }
         else spawner = spawnerNear(level);
         return answer;
     }
@@ -80,11 +83,14 @@ public final class CompanionEndPortal {
 
     String jobName() { return "очи в портал Края"; }
 
-    /** An End portal's block near him: «зайди в портал» is answered about the End then (CompanionPortals). */
-    static boolean openNear(ServerLevel level, BlockPos from, int radius) {
-        for (BlockPos pos : BlockPos.betweenClosed(from.offset(-radius, -radius, -radius), from.offset(radius, radius, radius)))
-            if (level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL)) return true;
-        return false;
+    /** The End portal's block nearest to the place, or null: where «зайди в портал» sends him then (CompanionPortals). */
+    static BlockPos openNear(ServerLevel level, BlockPos from, int radius) {
+        return BlockPos.findClosestMatch(from, radius, radius, pos -> level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.END_PORTAL)).orElse(null);
+    }
+
+    /** A lit portal of the Nether or an open one of the End this near the player (the client asks): a bare «заходи первым» is then about it. */
+    public static boolean portalNear(net.minecraft.world.level.Level level, BlockPos from) {
+        return BlockPos.findClosestMatch(from, 6, 4, pos -> level.getBlockState(pos).is(net.minecraft.tags.BlockTags.PORTALS)).isPresent();
     }
 
     /** A frame of the End within the box he looks round in for one (the client asks round the player): a bare «активируй портал» is then this. */
@@ -135,6 +141,9 @@ public final class CompanionEndPortal {
                 && net.minecraft.world.entity.EntityType.byString(block.getSpawner().save(new net.minecraft.nbt.CompoundTag()).getCompound("SpawnData").getCompound("entity").getString("id"))
                         .filter(type -> type == net.minecraft.world.entity.EntityType.SILVERFISH).isPresent();
     }
+
+    /** The frames still empty, for the dragon goal: however the work ends, this is what its eyes are made for. */
+    private void count(ServerLevel level) { CompanionAgendaTogether.framesCounted(w.owner, open(level) ? 0 : empty(level).size()); }
 
     private List<BlockPos> empty(ServerLevel level) {
         return ring.stream().filter(pos -> { BlockState state = level.getBlockState(pos); return state.is(Blocks.END_PORTAL_FRAME) && !state.getValue(EndPortalFrameBlock.HAS_EYE); }).toList();
@@ -240,6 +249,7 @@ public final class CompanionEndPortal {
 
     /** What he did of the spawner goes first in what he says at the end. */
     private void end(boolean done, String text) {
+        count((ServerLevel) w.owner.level());
         w.finish(done, (broke ? "Сломал спаунер. " : missed ? "К спаунеру не подойти — оставил. " : "") + text);
     }
 

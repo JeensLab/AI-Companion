@@ -64,6 +64,8 @@ final class CompanionHouse {
     BlockPos base;
     private String wood = "oak";
     final BitSet placed = new BitSet();
+    /** The plank house was finished once and the order puts back what is gone of it: the end is told as a repair (not saved). */
+    boolean repair;
     private final BitSet playerBreaks = new BitSet();
     List<Step> steps = List.of();
     private boolean prepared;
@@ -520,7 +522,9 @@ final class CompanionHouse {
     private Result finished() {
         if (template) owner.work.buildPlans.finish(this);
         if (template) return new Result(State.DONE, "Построил: " + building.name() + ". Место: " + base.toShortString() + ".", 0);
-        return new Result(State.DONE, "Дом готов. Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
+        String done = repair ? "Починил дом 5×5: чего не хватало, вернул на место." : "Дом готов.";
+        repair = false;
+        return new Result(State.DONE, done + " Вход с северной стороны, координаты: " + base.offset(2, 1, 0).toShortString() + ".", 0);
     }
 
     private List<Step> blueprint() {
@@ -678,9 +682,10 @@ final class CompanionHouse {
             Step step = steps.get(index);
             if (!level.hasChunkAt(step.pos)) return Result.failed("Стройка сейчас за пределами загруженной области. Вернёмся поближе и продолжим.");
             if (edits != null && edits.steps().get(index)) { placed.set(index); continue; }
-            if (placed.get(index) && !site.matches(level, step)) placed.clear(index);
-            // A building is judged by its blocks in the world: one that already stands (a saved bit lost) is not placed again.
-            if (template && !placed.get(index) && site.matches(level, step)) placed.set(index);
+            // What the player set in place of a block of the plank house is his house now, not a hole in it.
+            if (placed.get(index) && (template ? !site.matches(level, step) : site.free(level, step))) placed.clear(index);
+            // A building is judged by its blocks in the world: one that already stands (a saved bit lost, a hole the player mended) is not placed again.
+            if (!placed.get(index) && site.matches(level, step)) placed.set(index);
             if (!placed.get(index) && !site.free(level, step)) {
                 if (!template) return Result.failed("На месте дома появились чужие блоки. Не буду их ломать; освободи площадку и попроси достроить дом.");
                 String why = obstruction(level, step);
@@ -773,7 +778,7 @@ final class CompanionHouse {
         return data;
     }
     void load(CompoundTag tag) {
-        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); elsewhere = null; unplaced = false; stash = null; touched = 0;
+        base = null; workbench = null; placed.clear(); scaffold.forget(); begin(); elsewhere = null; unplaced = false; stash = null; touched = 0; repair = false;
         if (template) { building = null; loaded = null; steps = List.of(); total = 0; materials.reset(); rotation = Rotation.NONE; }
         CompoundTag data = tag.getCompound(key());
         // The scaffolding of a building not set down yet (an order for another one was waiting for its place) is taken down by the next order.

@@ -467,13 +467,14 @@ public final class CompanionPickUp {
         if (meaning == null) return CompanionActionResult.failed("Не понял, что подобрать: «" + item + "».");
         if (count < 1 || count > 64) return CompanionActionResult.failed("За раз подбираю от 1 до 64 предметов.");
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для подбора нужен загруженный мир.");
-        boolean fallback = meaning.fallbackAction() != null;
+        // The player in another world asks for what lies there; a hunt or a dig in its place needs an order of its own.
+        boolean fallback = meaning.fallbackAction() != null && !CompanionAway.playerElsewhere(c);
         // The order says how much: «подбери 8 брёвен» falls back on 8, the route's 64 («no number») keeps the meaning's own amount.
         int wanted = count < ALL_AT_ONCE ? count : meaning.fallbackCount();
         if (!c.pickUpNearby() && fallback) return c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
         var found = find(level, c.blockPosition(), c.pickUpRadius(), meaning, count, c.getOwnerId());
         var room = new ArrayList<ItemEntity>();
-        for (ItemEntity drop : found) if (c.canStoreDrops(List.of(drop.getItem().copyWithCount(1)))) room.add(drop);
+        for (ItemEntity drop : found) if (c.loot.hasRoomFor(drop)) room.add(drop);
         if (!room.isEmpty()) {
             CompanionActionResult started = c.startWork("pick_up_nearby", item, count);
             if (started.success()) c.loot.claim(room);

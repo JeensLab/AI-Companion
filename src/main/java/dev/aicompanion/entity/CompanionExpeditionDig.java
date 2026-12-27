@@ -83,6 +83,15 @@ final class CompanionExpeditionDig {
 
     boolean hasTool(BlockState state) { return toolFor(state) != null; }
 
+    /** The air that is his and no cave: the mine of the record, the cells of the advance under way, the holes of the ores and the niches. */
+    Set<BlockPos> mineAir(List<BlockPos> advance) {
+        Set<BlockPos> mine = CompanionMineSite.mineCells(w.mine);
+        mine.addAll(advance);
+        mine.addAll(minedOre);
+        mine.addAll(ownAir);
+        return mine;
+    }
+
     /** Forgets the cell being worked on, so a second try at it starts with fresh patience. */
     void forget() { cell = null; cellTicks = unseen = 0; }
 
@@ -264,7 +273,7 @@ final class CompanionExpeditionDig {
 
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
-    /** Rock and soil with stone pickaxes, an iron one with wear to spare once no stone pickaxe could be made; ore with the cheapest pickaxe that gets its drop. */
+    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop. */
     private Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
         Item best = null;
@@ -277,11 +286,15 @@ final class CompanionExpeditionDig {
         return best;
     }
 
+    /**
+     * Stone pickaxes; with none, and no new one made (CompanionExpeditionSupply.restockPickaxe), the iron one while it has wear to
+     * spare ({@link #reserve}): beside a diamond pickaxe at once, alone once that is allowed ({@link #ironForRock}). The diamond or
+     * netherite one only when there is no other.
+     */
     private Item rockTool() {
         if (count(Items.STONE_PICKAXE) > 0) return Items.STONE_PICKAXE;
         Item hard = hardPickaxe();
-        if (hard != null) return hard;
-        return ironForRock && ironLeft(reserve()) ? Items.IRON_PICKAXE : null;
+        return (ironForRock || hard != null) && ironLeft(reserve()) ? Items.IRON_PICKAXE : hard;
     }
 
     /**

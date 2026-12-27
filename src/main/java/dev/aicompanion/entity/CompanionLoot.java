@@ -27,6 +27,9 @@ import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
+    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) {
+        return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID());
+    }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
     final CompanionLootPatience patience = new CompanionLootPatience();
@@ -146,6 +149,9 @@ final class CompanionLoot {
         patience.forget(id);
     }
 
+    /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
+    void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
+
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
         while (!sites.isEmpty() && sites.peekFirst().expires < level.getGameTime()) sites.removeFirst();
@@ -164,7 +170,7 @@ final class CompanionLoot {
             if (before == 0) { releaseSampleDrop(id); continue; }
             // What fell out of the dead player is kept apart for him, as the loose pickup does.
             if (item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)) owner.playersThings.keep(offered);
-            else owner.storeLoot(offered);
+            else owner.storeInCompanionInventory(offered);
             int moved = before - offered.getCount();
             if (moved == 0) continue;
             if (item.getItem().is(ItemTags.LOGS)) collectedLogs += moved;
@@ -239,7 +245,7 @@ final class CompanionLoot {
             ItemStack offered = item.getItem().copy();
             int before = offered.getCount();
             if (item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)) owner.playersThings.keep(offered);
-            else owner.storeLoot(offered);
+            else owner.storeInCompanionInventory(offered);
             int moved = before - offered.getCount();
             if (moved == 0) continue;
             if (item.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
@@ -304,7 +310,7 @@ final class CompanionLoot {
     }
     private boolean waits(ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
-                || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
+                || hasRoomFor(item)
                 && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
     }
     private boolean settling(ServerLevel level, UUID id, ItemEntity item) {
@@ -438,6 +444,8 @@ final class CompanionLoot {
             target = null; owner.work.route.stop(); return;
         }
         if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+        // A drop in a hole on the bed: the float holds him over it, he dives (CompanionDiveDig).
+        if (owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
@@ -721,9 +729,10 @@ final class CompanionLoot {
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
                 && (owner.work.job != CompanionWork.Job.GIVE || owner.distanceToSqr(item) < GIVE_REACH * GIVE_REACH)
-                && !rubbleFarBelow(item) && !behindThePlug(item)
-                && owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)));
+                && !rubbleFarBelow(item) && !behindThePlug(item) && hasRoomFor(item);
     }
+    /** What fell out of the dead player is kept apart from the bag, a full one too. */
+    boolean hasRoomFor(ItemEntity item) { return item.getPersistentData().getBoolean(CompanionPlayersThings.MARK) || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1))); }
     /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
     private boolean rubbleFarBelow(ItemEntity item) {
         return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());

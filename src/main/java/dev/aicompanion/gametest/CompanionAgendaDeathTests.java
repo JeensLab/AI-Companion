@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -415,6 +416,23 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
+    /** Iron gear with no iron in sight: this goal digs no mine to look for it from, so the same answer stops it after three tries. It used to ask all twelve times, standing on the spot. */
+    @GameTest(template = "tall_tree", batch = "agenda_descend", timeoutTicks = 1200)
+    public static void ironGearWithNoIronInSightStopsAfterThreeTries(GameTestHelper h) {
+        var player = survivalPlayer(h);
+        var c = body(h, player);
+        c.setHealth(c.getMaxHealth());
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE); h.setBlock(new BlockPos(19, 1, 16), Blocks.FURNACE);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE)); c.setItem(1, new ItemStack(Items.COAL, 8)); c.setItem(2, new ItemStack(Items.STICK, 8));
+        start(h, player);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            int tries = goal.counter("materials:iron")[0];
+            h.assertTrue(goal.state() == CompanionAgenda.State.BLOCKED, "The goal still runs after " + tries + " tries: " + goal.state());
+            h.assertTrue(tries == 3, "Stopped after " + tries + " tries: " + goal.reason());
+        });
+    }
+
     /**
      * A crowd he cuts down one by one is a fight he wins, however long (series b1712b and n166c, mobs): the minute counts from the last foe
      * that fell, and after the fight the goal goes on by itself. A foe that never falls: CompanionAgendaTests.dangerThatNeverPassesBlocksTheGoal.
@@ -464,7 +482,7 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    private static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
+    static net.minecraft.world.entity.monster.Zombie standingFoe(GameTestHelper h, int x) {
         var foe = h.spawn(net.minecraft.world.entity.EntityType.ZOMBIE, x, 1, 25);
         foe.setNoAi(true);
         foe.setInvulnerable(true);
@@ -496,7 +514,7 @@ public final class CompanionAgendaDeathTests {
         });
     }
 
-    private static void start(GameTestHelper h, ServerPlayer player) {
+    static void start(GameTestHelper h, ServerPlayer player) {
         var result = CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
         h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
     }
@@ -517,7 +535,7 @@ public final class CompanionAgendaDeathTests {
         zombie.setPersistenceRequired();
     }
 
-    private static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
+    static CompanionEntity body(GameTestHelper h, ServerPlayer player) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         player.teleportTo(c.getX() - 5, c.getY(), c.getZ() - 5);
@@ -528,7 +546,7 @@ public final class CompanionAgendaDeathTests {
         return c;
     }
 
-    private static ServerPlayer survivalPlayer(GameTestHelper h) {
+    static ServerPlayer survivalPlayer(GameTestHelper h) {
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(UUID.randomUUID(), "test-mock-player"), false);
         var p = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);

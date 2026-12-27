@@ -221,6 +221,18 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     /** How many block changes near him there have been (the route's own caches compare it to know their answers are old). */
     long changes() { return changes; }
 
+    /** What the searches of the last while read of the world, in two halves: neither is let go before the longest kept answer (CompanionRoute's, {@link #SEEN} ticks) is. */
+    private CompanionSearch.Seen seen = new CompanionSearch.Seen(), seenBefore = new CompanionSearch.Seen();
+    private static final int SEEN = 100;
+    private long seenSince, elsewhere;
+    /** The block changes no search could have seen: old to them is nothing by these, to answers got otherwise (CompanionWaySearch) they count too. */
+    long elsewhere() { return elsewhere; }
+
+    private void saw(CompanionSearch search, long now) {
+        if (now - seenSince > SEEN) { seenBefore = seen; seen = new CompanionSearch.Seen(); seenSince = now; }
+        seen.add(search.seen);
+    }
+
     /**
      * Every block change of the level is asked here: one near him (his own digging and placing too) makes what the finished searches
      * saw of the world old, so they are dropped; a search still running goes on (dropping it at every change would never let it end).
@@ -228,6 +240,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     @Override public boolean shouldRecomputePath(BlockPos pos) {
         // A block of his own tunnel is what the way he walks was searched for: nothing searched is old by it, and the way is not searched again.
         if (pos.equals(ownBreak)) return false;
+        // Where none of them looked (leaves falling behind the hill, a farm's pistons, a door across the village): their answers stand.
+        if (!seen.near(pos) && !seenBefore.near(pos)) {
+            if (pos.closerThan(mob.blockPosition(), followRange(3))) elsewhere++;
+            return super.shouldRecomputePath(pos);
+        }
         double range = followRange(3);
         if (Math.abs(pos.getX() - mob.getX()) <= range && Math.abs(pos.getY() - mob.getY()) <= range && Math.abs(pos.getZ() - mob.getZ()) <= range) {
             changed();
@@ -488,6 +505,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             int share = whole ? Integer.MAX_VALUE : (int)Math.max(0, cap - tickCells);
             long before = search.expanded();
             search.advance(share, now);
+            saw(search, now);
             cells = search.expanded() - before;
             searched += cells;
             if (search.state() == CompanionSearch.State.FOUND) searches.remove(key);
@@ -556,6 +574,28 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         if (search == null) own.done(); else search.budget = Math.min(search.budget, limit);
         return search;
     }
+
+    /**
+     * A walk to one of these cells if a look finds one, {@link #GLANCE_CELLS} at the most, else null. For what is not worth a search to its end: that
+     * the player followed is by now beside him (CompanionTravel), a stroll. Not kept: no answer to one who wants to know whether there is a way.
+     */
+    Path glance(Set<BlockPos> targets, int accuracy) {
+        if (targets == null || !canUpdatePath()) return null;
+        long now = level.getGameTime(), start = System.nanoTime();
+        roll(now);
+        CompanionSearch look = begin(new Key(targets, accuracy, followRange(1), 0, Dig.OFF), now, GLANCE_CELLS);
+        if (look == null) return null;
+        look.advance((int)Math.max(0, TICK_CELLS - tickCells), now);
+        searched += look.expanded(); tickShared += look.expanded(); maxTickCells = Math.max(maxTickCells, tickShared);
+        spent(System.nanoTime() - start, look.expanded());
+        return look.reached() ? look.from(mob.position()) : null;
+    }
+
+    /**
+     * A stroll beside the player, to a cell picked at random: only if it is near on foot. A cell of a cave under the ground he stands on has no way
+     * to it, and finding that out took a tick's whole share for choices (1500 cells, 11 to 14 ms).
+     */
+    void stroll(double x, double y, double z, double speed) { moveTo(glance(cellsOf(BlockPos.containing(x, y, z)), 1), speed); }
 
     /** The walk is over or its goal changed: the search to it is not gone on with. */
     void forget(CompanionSearch search) { searches.values().remove(search); }
@@ -632,6 +672,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
 
     /** Cells one tick's searches may expand together: counted in cells, not ms, so the answer does not depend on the machine's speed. */
     static final int TICK_CELLS = 600;
+    /** Cells of one look ({@link #glance}): a third of a tick's share; for the player followed once a second at the most. */
+    static final int GLANCE_CELLS = 200;
     /** Choices among many targets ask for the answer now and go through many searches; they get a larger share (a stone's faces: ten ticks to a search at 600 left him standing 10 s). */
     public static final int CHOICE_CELLS = 1500;
     /** The searches of this tick have expanded that many cells already: a choice that goes on searching waits for the next one. */

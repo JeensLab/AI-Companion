@@ -504,6 +504,9 @@ final class CompanionExpeditionClimb {
     /** The staircase came out at {@code to}: the cells of the way it led past are left out of the record, if its steps went in in their place. */
     private void cutPast(BlockPos to) { if (recordAt >= 0) w.mine.wayCutPast(recordAt, to); }
 
+    /** The climb cuts steps of its own now; a way it only walks up needs no new pickaxe on it. */
+    boolean cutsStairs() { return phase == Phase.STAIRS_TO_WAY || phase == Phase.STAIRS_UP; }
+
     /** The one time the expedition lets the self-rescue work: its walls are the plan at any other. */
     boolean cuttingOut() { return phase == Phase.CUT_OUT && outcome.isEmpty(); }
 

@@ -226,7 +226,9 @@ public final class CompanionPlaceSpeech {
         }
         // «Иди в портал»: the game's portal, not an unknown marker — going in is the router's enter_portal (#259).
         // One word may stand before it, as in the router's rule: «иди в этот портал», «иди в адский портал».
-        if (kind == Kind.GO && words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))) return Result.none();
+        // «Иди в край» and nothing more is the End, too.
+        if (kind == Kind.GO && (words.stream().limit(2).anyMatch(w -> w.startsWith("портал") || w.startsWith("незер"))
+                || words.size() == 1 && (words.getFirst().equals("край") || words.getFirst().equals("энд")))) return Result.none();
         // «Сходи в лес, наруби дров», «иди в дом, жди там»: more than one leg, so the model plans it all and no rule below takes a part.
         if (hasSteps(target)) return Result.model();
         // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
@@ -236,7 +238,7 @@ public final class CompanionPlaceSpeech {
         if (CompanionTradeWords.about(said) || words.getFirst().startsWith("деревн")) return Result.none();
         // «Веди к крепости» with no marker named so is the walk where his eye of ender flies (CompanionHeadingCommands); with a
         // «крепость у реки» or a «крепость2» among the markers it is still the question which one.
-        if (words.getFirst().startsWith("крепост") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
+        if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);

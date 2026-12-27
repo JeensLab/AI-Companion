@@ -30,6 +30,34 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionWorkTests {
+    /** A saved delivery is still evidence for its own order. Older saves may not carry a result at all. */
+    @GameTest(template = "tall_tree")
+    public static void workReloadKeepsEvidenceAndAcceptsOldSaves(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        CompoundTag tag = new CompoundTag();
+        c.addAdditionalSaveData(tag);
+        tag.putLong("WorkSequence", 42);
+        var evidence = new CompanionActionResult.Evidence(41, "give_items", "minecraft:diamond", 2, c.getOwnerId(), null, null);
+        var delivered = CompanionActionResult.ok("Delivered").withEvidence(evidence);
+        tag.putLong("CompletedWorkId", 41);
+        tag.put("CompletedWorkResult", delivered.save());
+        c.readAdditionalSaveData(tag);
+        h.assertTrue(delivered.equals(c.workResult(41)), "Delivery evidence changed on load");
+        CompoundTag saved = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        h.assertTrue(saved.getLong("CompletedWorkId") == 41 && delivered.save().equals(saved.getCompound("CompletedWorkResult")),
+                "The result cannot be read by the old save format");
+
+        tag.remove("CompletedWorkId");
+        tag.remove("CompletedWorkResult");
+        c.readAdditionalSaveData(tag);
+        var old = c.workResult(41);
+        h.assertTrue(old != null && old.status() == CompanionActionResult.Status.CANCELLED, "A result leaked into a save without one");
+        h.assertTrue(c.startWork("gather_stone", "", 1).success() && c.activeWorkId() > 42, "A saved work id was reused");
+        c.stopGatheringForPlayer();
+        h.succeed();
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aFinishedOrderCannotAnswerForTheNextOne(GameTestHelper h) {
         CompanionEntity c = setup(h);

@@ -109,9 +109,9 @@ public final class CompanionPlanRunner {
     public record Verdict(Decision decision, PlannedAction retry, String reason) { }
     /**
      * cancelled: the plan ended by its own cancel, not by what the steps did. rest: what a cancel left of a plan of several steps (from
-     * the first one not confirmed done), for an urgent order to put aside; empty otherwise.
+     * the first one not confirmed done), for an urgent order to put aside; empty otherwise. partial: it went on with less than was asked.
      */
-    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest, boolean failed) {
+    public record Outcome(String report, List<PlannedAction> skipped, int recoveries, boolean cancelled, List<PlannedAction> rest, boolean failed, boolean partial) {
         /** Whether the order is done, for the task list: never read from the words of the report. */
         public boolean completed() { return !failed && !cancelled; }
     }
@@ -127,8 +127,10 @@ public final class CompanionPlanRunner {
         if (cancelled || result.status() == Status.CANCELLED) return stop("cancelled");
         if (result.status() == Status.PARKED) return new Verdict(Decision.PARK, null, "parked");
         if (result.success()) return new Verdict(Decision.CONTINUE, null, "verified");
-        if (attempt.goesOn()) return new Verdict(Decision.CONTINUE, null, "fallback_work_failed");
+        if (attempt.goesOn() || CompanionStepReport.nextTake(action, attempt, later)) return new Verdict(Decision.CONTINUE, null, attempt.goesOn() ? "fallback_work_failed" : CompanionStepReport.NEXT_TAKE);
         if (CompanionDialogue.continueAfterPartialGather(action, later, false, result.message())) return new Verdict(Decision.CONTINUE, null, "partial_gather_feeds_craft");
+        // A gather out of time is first repeated for the rest, below; what its last try leaves is handed over.
+        if (attempt.started() && (result.status() != Status.TIMEOUT || retried || recoveries >= MAX_RECOVERIES) && givesWhatCame(action, later)) return new Verdict(Decision.CONTINUE, null, PARTIAL_GIVEN);
         if (result.status() == Status.BLOCKED) return stop("blocked");
         int gained = before.progress() >= 0 && after.progress() >= 0 ? after.progress() - before.progress() : -1;
         if (result.status() == Status.TIMEOUT && GATHER.contains(action.type()) && gained >= action.count())
@@ -142,6 +144,14 @@ public final class CompanionPlanRunner {
                     action.item(), action.slot(), action.location()), "timeout_after_progress");
         }
         return stop("failed");
+    }
+
+    private static final String PARTIAL_GIVEN = "partial_gather_given";
+
+    /** «Наруби мне дров» that fell short: what did come is still the player's, so the hand-over of all that came follows (PlannedAction.JUST_MADE, counted). */
+    private static boolean givesWhatCame(PlannedAction action, List<PlannedAction> later) {
+        return CompanionWorkCommands.gift(action.type(), action.item()) != null && !later.isEmpty()
+                && "give_items".equals(later.getFirst().type()) && later.getFirst().count() < PlannedAction.JUST_MADE;
     }
 
     public static CompletableFuture<Outcome> run(List<PlannedAction> plan, Port port) {
@@ -173,9 +183,18 @@ public final class CompanionPlanRunner {
             int place = at;
             return (counted ? port.made(give.item(), PlannedAction.JUST_MADE - 1 - give.count()) : port.stock(give.item())).thenCompose(have -> {
                 int count = counted ? have : PlannedAction.JUST_MADE - 1 - have;
+                // Nothing came at all: the reason of the step that failed is the answer.
+                if (counted && count <= 0 && run.cameShort != null) {
+                    run.plan.remove(place);
+                    run.reports.remove(CompanionShortOrder.CAME_SHORT + run.cameShort);
+                    run.reports.add("План остановлен: " + run.cameShort);
+                    run.failed = true;
+                    return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
+                }
                 // Nothing of what was made is left (used up while the plan waited): no hand-over, as 0 is «всё» and the old ones stay.
                 if (counted && count <= 0) {
                     run.plan.remove(place);
+                    run.failed = true;
                     run.reports.add("План остановлен: " + PlannedAction.noneLeft(CompanionDialogue.itemName(give.item())));
                     return step(run, index, index < run.plan.size() ? run.plan.get(index) : null, false);
                 }
@@ -337,7 +356,7 @@ public final class CompanionPlanRunner {
                 PlannedAction obtain = new PlannedAction("obtain_item", 0, short_.count(), short_.item());
                 CompanionDiagnostics.event(port.trace(), "portal_to_obtain", "step", number, "action", action, "obtain", obtain);
                 // «Новый» or «здесь» said stays, a golem's kind and the fish asked for; else the step names what it lacked, so an obtain_item given up drops it.
-                String kept = "new".equals(action.item()) || "here".equals(action.item()) || "build_golem".equals(action.type()) || "fish".equals(action.type()) ? action.item() : short_.item();
+                String kept = "new".equals(action.item()) || "here".equals(action.item()) || "light".equals(action.item()) || "build_golem".equals(action.type()) || "fish".equals(action.type()) ? action.item() : short_.item();
                 PlannedAction built = new PlannedAction(action.type(), 0, action.count(), kept);
                 run.plan.set(index, built);
                 run.builtAfter = built; run.builtFor = short_.item();
@@ -367,12 +386,14 @@ public final class CompanionPlanRunner {
             }
             return switch (verdict.decision()) {
                 case CONTINUE -> {
-                    run.failed |= attempt.goesOn() && !result.success();
-                    run.reports.add(result.message());
+                    run.failed |= (attempt.goesOn() || CompanionStepReport.NEXT_TAKE.equals(verdict.reason())) && !result.success();
+                    run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
+                    run.reports.add(run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else { run.obtain = null; run.gathered.clear(); run.craftRequested = null; }
                     }
+                    run.partial |= run.cameShort != null || "partial_gather_feeds_craft".equals(verdict.reason()) && "hunt_animals".equals(action.type()) && !dev.aicompanion.entity.CompanionGame.foodRun(action.item());
                     yield step(run, index + 1, index + 1 < run.plan.size() ? run.plan.get(index + 1) : null, false);
                 }
                 case RETRY -> {
@@ -716,7 +737,7 @@ public final class CompanionPlanRunner {
         int absent;
         boolean cancelled;
         /** A step stopped the plan, a part was given up or a fallback work failed: set where the report is told so. */
-        boolean failed;
+        boolean failed, partial;
         /** The obtain_item being run, where its unfinished steps end in the plan, and what the replan after the last step must know. */
         PlannedAction obtain;
         /** The lines of a leaf order's partial gathers, kept for the report in case the replan gives the order up. */
@@ -731,6 +752,8 @@ public final class CompanionPlanRunner {
         /** The last failure message among the no-gain steps in a row, if any of them failed. */
         String noGainFailure;
         String helpWarning = "";
+        /** The message of the step before, when it fell short and what it brought is to be handed over (givesWhatCame). */
+        String cameShort;
         /** The message of a wood search that found no tree (status NO_TREE: not a chance to repeat, the same for every part that needs wood): later parts that need wood give up with it at once. */
         String noTree;
         /** Whether the search for wood of no species in particular found none (then no wood step runs), else the species it found none of (only their steps give up). */
@@ -771,7 +794,7 @@ public final class CompanionPlanRunner {
             List<String> lines = new ArrayList<>(reports.stream().filter(Objects::nonNull).toList());
             if (!skipped.isEmpty()) CompanionDiagnostics.event(port.trace(), "step_skipped", "actions", skipped, "reason", "previous_step_failed");
             if (!skipped.isEmpty()) lines.add(CompanionDialogue.SKIPPED_PREFIX + CompanionDialogue.describeAll(skipped));
-            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed);
+            return new Outcome(String.join("\n", lines), List.copyOf(skipped), recoveries, cancelled, cancelled && rest != null ? rest : List.of(), failed, partial);
         }
     }
 }
