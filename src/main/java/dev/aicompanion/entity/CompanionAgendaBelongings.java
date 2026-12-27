@@ -4,17 +4,33 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.FlyingMob;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.ai.navigation.GroundPathNavigation;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Monster;
+import net.minecraft.world.entity.monster.Blaze;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.PathNavigationRegion;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.PathFinder;
+import net.minecraft.world.level.pathfinder.WalkNodeEvaluator;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /** The trip of a long goal for his things after a death: whether he goes for them, and why not (moved out of {@link CompanionAgenda}). */
-final class CompanionAgendaBelongings {
+public final class CompanionAgendaBelongings {
     /** The things of a dead companion are searched this far round his death place, and fetched from no farther than a trip he can make. */
-    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12;
+    private static final int RECOVER_RADIUS = 8, RECOVER_RANGE = 96, VOID_MARGIN = 4, FOE_RADIUS = 12, FOE_CLOSE = 4;
+    /** The length of a foe's walk that is still looked for, and the cells the searches may open: each, and all of them together. */
+    private static final int FOE_WALK = FOE_RADIUS * 4, FOE_NODES = 2048, FOE_ALL_NODES = 4096;
     /** The health he goes for his things with after a death: the same he rests up to in a retreat. */
     private static final String FOES_AT_THE_THINGS = "рядом с вещами мобы, а оружия у меня нет";
     private static final float RECOVER_HEALTH = CompanionExpeditionRetreat.FIT;
@@ -66,8 +82,74 @@ final class CompanionAgendaBelongings {
         return false;
     }
 
-    /** A living hostile with a mind of its own near the place: without a weapon he would meet it with bare hands, as in the death before. */
+    /** A hostile (any {@link Enemy}: slimes and phantoms too) with a mind of its own near the place that can get at it. */
     private static boolean foeNear(ServerLevel level, BlockPos place) {
-        return !level.getEntitiesOfClass(Monster.class, new AABB(place).inflate(FOE_RADIUS), foe -> foe.isAlive() && !foe.isNoAi()).isEmpty();
+        return threaten(level, level.getEntitiesOfClass(Mob.class, new AABB(place).inflate(FOE_RADIUS),
+                foe -> foe instanceof Enemy && foe.isAlive() && !foe.isNoAi()), place);
+    }
+
+    /**
+     * Whether any of these foes is a threat to the things at the place: without a weapon (after a death the sword lies with the other things)
+     * he would meet it with bare hands. One shut in rock beside the place (underground there is almost always one in the cube) is none: a foe
+     * counts if it stands there, sees the place, or has a walk to it. What cannot be told counts: a second death costs more than the things.
+     * Asked once a death, not every tick. Public for the GameTests.
+     */
+    public static boolean threaten(ServerLevel level, List<Mob> foes, BlockPos place) {
+        BlockPos things = restingAt(level, place);
+        // The cheap answers for all of them first: one that stands there or sees the place spares every search.
+        if (foes.stream().anyMatch(foe -> atOrSees(level, foe, things))) return true;
+        List<Mob> nearest = new ArrayList<>(foes);
+        nearest.sort(Comparator.comparingDouble(foe -> foe.distanceToSqr(Vec3.atCenterOf(things))));
+        int nodes = FOE_ALL_NODES;
+        for (Mob foe : nearest) {
+            int opened = shutOff(level, foe, things, Math.min(nodes, FOE_NODES));
+            if (opened < 0) return true;
+            nodes -= opened;
+        }
+        return false;
+    }
+
+    /** Where the things of a death at this place lie: one who died in a jump or a fall leaves them on the ground under it. */
+    private static BlockPos restingAt(ServerLevel level, BlockPos place) {
+        BlockPos at = place;
+        while (at.getY() > place.getY() - 8 && open(level, at) && open(level, at.below())) at = at.below();
+        return at;
+    }
+
+    private static boolean open(ServerLevel level, BlockPos cell) {
+        var state = level.getBlockState(cell);
+        return state.getFluidState().isEmpty() && state.getCollisionShape(level, cell).isEmpty();
+    }
+
+    private static boolean atOrSees(ServerLevel level, Mob foe, BlockPos place) {
+        if (Math.abs(foe.getBlockX() - place.getX()) <= FOE_CLOSE && Math.abs(foe.getBlockZ() - place.getZ()) <= FOE_CLOSE && Math.abs(foe.getBlockY() - place.getY()) <= 1) return true;
+        return level.clip(new ClipContext(foe.getEyePosition(), Vec3.atCenterOf(place).add(0, .5, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, foe))
+                .getType() == HitResult.Type.MISS;
+    }
+
+    /**
+     * The cells opened to learn that the foe has no walk to the place; -1 when it has one or that cannot be told: it flies, swims or goes through
+     * walls, or the cells allowed ran out. One in a jump or a fall is judged from the ground under it, where the finder starts.
+     */
+    private static int shutOff(ServerLevel level, Mob foe, BlockPos place, int allowed) {
+        // ponytail: a spider is judged by a walk too, so one in an open pit with no way round counts as none; a climb search when that bites.
+        var navigation = foe.getNavigation();
+        if (!(navigation instanceof GroundPathNavigation) || foe instanceof FlyingMob || foe instanceof Blaze || foe.isNoGravity() || foe.noPhysics) return -1;
+        // A finder of our own, not the foe's navigation: that one, asked for a path, remembers the place as its target and the foe (a spider
+        // above all) turns to it. It goes through doors and swims as the foe's own does. The range is the length of the walk, not the foe's
+        // follow range (16 for a skeleton or a spider): a way round a wall of the cube is longer than the cube is wide.
+        int[] opened = {0};
+        var walk = new WalkNodeEvaluator() {
+            @Override public int getNeighbors(Node[] out, Node node) { opened[0]++; return super.getNeighbors(out, node); }
+        };
+        walk.setCanPassDoors(navigation.getNodeEvaluator().canPassDoors());
+        walk.setCanOpenDoors(navigation.getNodeEvaluator().canOpenDoors());
+        walk.setCanFloat(navigation.getNodeEvaluator().canFloat());
+        BlockPos at = foe.blockPosition();
+        int reach = FOE_WALK + 8;
+        var region = new PathNavigationRegion(level, at.offset(-reach, -reach, -reach), at.offset(reach, reach, reach));
+        var way = new PathFinder(walk, allowed).findPath(region, foe, Set.of(place), FOE_WALK, 1, 1f);
+        // The finder opens one cell fewer than allowed at most: that many opened is a search cut short.
+        return way == null || way.canReach() || opened[0] >= allowed - 1 ? -1 : opened[0];
     }
 }
