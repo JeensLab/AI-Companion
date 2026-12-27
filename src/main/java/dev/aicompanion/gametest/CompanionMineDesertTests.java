@@ -3,8 +3,10 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.gametest.CompanionDiamondGoalTests.Rig;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
@@ -27,6 +29,7 @@ import static dev.aicompanion.gametest.CompanionDiamondGoalTests.GROUND;
 public final class CompanionMineDesertTests {
     /** The sand reaches this far from him on every side; past it the grass of the arena. */
     private static final int SAND = 14;
+    private static final int FARTHER = 19, FAR_MINE = 100;
     /** A pad of sand so high over the arenas that no other ground is within the look for an entrance from it. */
     private static final int PAD_Y = 80, PAD = 5;
     /** A plateau of sand with sheer cliffs, within the height the look for an entrance reaches and past any fall or jump of his. */
@@ -93,6 +96,105 @@ public final class CompanionMineDesertTests {
             h.assertTrue(entrance.distManhattan(led) <= PLATEAU, "He left the ground he was led to for " + entrance.toShortString());
             h.assertTrue(reason[0].contains("Отведи меня"), "He did not say what to do: " + reason[0]);
         });
+    }
+
+    /** Nearer, grass one block thick on terracotta, as a wooded badlands has it; farther, grass on earth and stone: he walks to the farther one. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 2400, skyAccess = true)
+    public static void walksPastAThinCoatOfGrassOnTerracotta(GameTestHelper h) {
+        Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
+        for (int x = 1; x <= CENTER + FARTHER; x++) for (int z = 1; z < CompanionDiamondGoalTests.SIZE - 1; z++) {
+            boolean coat = x >= CENTER - 18 && x <= CENTER - 15 && Math.abs(z - CENTER) <= 3;
+            for (int y = GROUND - 6; y < GROUND; y++) h.setBlock(new BlockPos(x, y, z), coat ? Blocks.TERRACOTTA : Blocks.SANDSTONE);
+            h.setBlock(new BlockPos(x, GROUND, z), coat ? Blocks.GRASS_BLOCK : Blocks.SAND);
+        }
+        CompanionDiamondGoalTests.start(h, r, 1);
+        CompanionEntity c = r.c();
+        h.succeedWhen(() -> {
+            h.assertTrue(c.mineSite().exists(), "No mine begun | " + CompanionDiamondGoalTests.report(h, r));
+            BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
+            h.assertTrue(entrance.getX() > CENTER + SAND, "The entrance is not on the deep ground: " + entrance.toShortString());
+            h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + CompanionDiamondGoalTests.report(h, r));
+        });
+    }
+
+    /** A mine of an earlier day a hundred blocks off and grass fifteen blocks off: he digs on the grass, he does not walk off to the old mine. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 2400, skyAccess = true)
+    public static void prefersTheGroundNearbyToAnOldMineFarOff(GameTestHelper h) {
+        Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
+        sand(h, SAND);
+        oldMine(h, r);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        CompanionEntity c = r.c();
+        h.succeedWhen(() -> {
+            BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
+            h.assertTrue(entrance.getX() < CENTER + FAR_MINE, "He keeps to the old mine | " + CompanionDiamondGoalTests.report(h, r));
+            h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + CompanionDiamondGoalTests.report(h, r));
+        });
+    }
+
+    /** With no ground for a stair anywhere round him the old mine is still where he goes, and its record stays. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 1200, skyAccess = true)
+    public static void goesToTheOldMineWhenAllRoundIsSand(GameTestHelper h) {
+        Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
+        sand(h, CompanionDiamondGoalTests.SIZE);
+        BlockPos old = oldMine(h, r);
+        CompanionDiamondGoalTests.start(h, r, 1);
+        CompanionEntity c = r.c();
+        h.succeedWhen(() -> {
+            h.assertTrue(c.mineSite().exists() && c.mineSite().entrance().equals(old), "The old mine is given up | " + CompanionDiamondGoalTests.report(h, r));
+            h.assertTrue(CompanionDiamondGoalTests.rel(h, c.blockPosition()).getX() > CENTER + 15, "He does not set out for the old mine | " + CompanionDiamondGoalTests.report(h, r));
+        });
+    }
+
+    /**
+     * A stop that came again sends him up his stairs, and they come out on sandstone: he looks farther for ground and begins anew there,
+     * instead of saying there is no way up and going down the same stairs.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 2400, skyAccess = true)
+    public static void looksFartherAfterClimbingOutOntoSand(GameTestHelper h) {
+        Rig r = CompanionDiamondGoalTests.rig(h, false, CompanionDiamondGoalTests.supplies(32, 4));
+        sand(h, SAND);
+        CompanionEntity c = r.c();
+        CompanionMineSite site = c.mineSite();
+        site.start(h.absolutePos(new BlockPos(CENTER, GROUND + 1, CENTER)), absolute(h, Direction.NORTH));
+        BlockPos stand = new BlockPos(CENTER, GROUND + 1, CENTER);
+        for (int step = 1; step <= 7; step++) {
+            stand = stand.offset(0, step <= 5 ? -1 : 0, -1);
+            for (int up = 0; up < 3; up++) h.setBlock(stand.above(up), Blocks.AIR);
+            if (step <= 5) site.reached(h.absolutePos(stand));
+        }
+        BlockPos at = h.absolutePos(stand);
+        c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        for (int i = 0; i < 3; i++) site.stopped(at, 1);
+        h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "The order was not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            BlockPos entrance = CompanionDiamondGoalTests.rel(h, c.mineSite().entrance());
+            h.assertTrue(Math.max(Math.abs(entrance.getX() - CENTER), Math.abs(entrance.getZ() - CENTER)) > SAND,
+                    "No mine off the sand: " + c.getLastTaskResult() + " | at " + CompanionDiamondGoalTests.rel(h, c.blockPosition()).toShortString());
+            h.assertTrue(c.mineSite().stands().size() >= 3, "No stairs dug yet | " + c.getLastTaskResult());
+        });
+    }
+
+    /** Sandstone, which holds over an open cell, for the top of the ground this far from the middle of the arena. */
+    private static void sand(GameTestHelper h, int reach) {
+        for (int x = Math.max(1, CENTER - reach); x <= Math.min(CompanionDiamondGoalTests.SIZE - 2, CENTER + reach); x++)
+            for (int z = Math.max(1, CENTER - reach); z <= Math.min(CompanionDiamondGoalTests.SIZE - 2, CENTER + reach); z++)
+                for (int y = GROUND - 3; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.SANDSTONE);
+    }
+
+    /** A mine with three steps dug, {@link #FAR_MINE} blocks off. */
+    private static BlockPos oldMine(GameTestHelper h, Rig r) {
+        BlockPos entrance = new BlockPos(CENTER + FAR_MINE, GROUND + 1, CENTER);
+        CompanionMineSite site = r.c().mineSite();
+        site.start(h.absolutePos(entrance), absolute(h, Direction.EAST));
+        for (int step = 1; step <= 3; step++) site.reached(h.absolutePos(entrance.offset(step, -step, 0)));
+        return h.absolutePos(entrance);
+    }
+
+    /** A direction of the arena in the world: a test may stand rotated. */
+    private static Direction absolute(GameTestHelper h, Direction side) {
+        BlockPos d = h.absolutePos(BlockPos.ZERO.relative(side)).subtract(h.absolutePos(BlockPos.ZERO));
+        return Direction.getNearest(d.getX(), 0, d.getZ());
     }
 
     private static void plateau(GameTestHelper h) {

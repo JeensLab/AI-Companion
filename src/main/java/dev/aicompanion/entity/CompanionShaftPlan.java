@@ -35,6 +35,7 @@ public final class CompanionShaftPlan {
     /** Eye height of a standing companion above his feet cell's floor, for judging reach from a stand he is not on yet. */
     private static final double EYE = 1.62;
     private static final int WATER_AROUND = 6, SURFACE_SCAN_UP = 8, SURFACE_SCAN_DOWN = 24;
+    private static final int GROUND_DEPTH = 6;
 
     private CompanionShaftPlan() { }
 
@@ -175,13 +176,25 @@ public final class CompanionShaftPlan {
             if (Math.max(Math.abs(dx), Math.abs(dz)) != r || !level.hasChunkAt(from.offset(dx, 0, dz))) continue;
             BlockPos feet = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, from.offset(dx, 0, dz));
             int height = Math.abs(feet.getY() - from.getY());
-            Entrance entrance = height >= off ? null : entranceAt(level, feet);
+            Entrance entrance = height >= off || !deepGround(level, feet) ? null : entranceAt(level, feet);
             if (entrance != null) { best = entrance; off = height; }
         }
         return best;
     }
 
     public record Entrance(BlockPos feet, Direction direction) { }
+
+    /**
+     * Nothing but air and what he digs this deep under the spot. Far off only such ground is worth the walk: the coat of grass of a wooded
+     * badlands lies on terracotta, and the stairs ended at their second step.
+     */
+    private static boolean deepGround(ServerLevel level, BlockPos feet) {
+        for (int down = 1; down <= GROUND_DEPTH; down++) {
+            BlockState state = level.getBlockState(feet.below(down));
+            if (!state.isAir() && !CompanionOre.tunnelable(state)) return false;
+        }
+        return true;
+    }
 
     /** The first open cell with something under it, looking down from a few blocks above the column's given height. */
     private static BlockPos topOpenCell(ServerLevel level, BlockPos column) {

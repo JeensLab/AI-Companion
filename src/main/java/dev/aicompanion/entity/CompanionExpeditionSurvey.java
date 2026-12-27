@@ -19,10 +19,21 @@ final class CompanionExpeditionSurvey {
     private final CompanionEntity owner;
     /** The last ring farther off that was looked at; 0: none yet. */
     private int ring;
+    /** He climbed out where no stair begins: the look is for a new place, the old mine is no way on (its stairs led him here). */
+    private boolean away;
 
     CompanionExpeditionSurvey(CompanionEntity owner) { this.owner = owner; }
 
-    void reset() { ring = 0; }
+    void reset() { ring = 0; away = false; }
+
+    /** Starts the look anew from the spot he climbed out to; false under a roof: that may be a cave yet. */
+    boolean lookFrom(ServerLevel level, BlockPos here) {
+        if (!CompanionExpeditionRecord.underSky(level, here.above())) return false;
+        ring = 0;
+        return away = true;
+    }
+
+    boolean away() { return away; }
 
     CompanionShaftPlan.Entrance near(ServerLevel level, BlockPos here) {
         if (ring > 0) return null;

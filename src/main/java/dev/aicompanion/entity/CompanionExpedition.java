@@ -325,7 +325,7 @@ final class CompanionExpedition {
             end(Ending.SUPPLIES, CompanionExpeditionClimb.shortage(dig, false, false) + (above ? " Копать нечем, остался наверху." : " Копать нечем, остался на месте."));
             return;
         }
-        if (mine.exists()) {
+        if (mine.exists() && !survey.away()) {
             mine.verify(level, here);
             int shunned = mine.firstShunned();
             if (shunned >= 0) { sealCell = mine.stands().get(shunned).above(); mine.forbid(sealCell); mine.truncate(shunned); }
@@ -346,9 +346,9 @@ final class CompanionExpedition {
         // A buried record is no reason to start again while he stands on the surface: only under the ground is the pit the place to go on from.
         if (mine.exists() && (mine.buried() && !CompanionExpeditionRecord.underSky(level, here.above()) || here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above()))) { restartHere("Я под землёй, а своей лестницы рядом нет."); return; }
         CompanionShaftPlan.Entrance entrance = survey.near(level, here);
-        // No spot for a new entrance here (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
-        if (entrance == null && mine.exists()) { stage = Stage.CHECK_NEAR; return; }
+        // No spot for a new entrance here or farther off (a lake shore): the known mine is the way out, the walk to it ends in a restart at the entrance if it fails.
         if (entrance == null) entrance = survey.far(level, here);
+        if (entrance == null && mine.exists() && !survey.away()) { if (survey.over()) stage = Stage.CHECK_NEAR; return; }
         if (entrance == null || CompanionShaftPlan.noDepth(level, entrance.feet())) { if (entrance != null || survey.over()) end(Ending.BLOCKED, entrance == null ? CompanionExpeditionSurvey.NO_GROUND : CompanionShaftPlan.NO_DEPTH); return; }
         mine.start(entrance.feet(), entrance.direction());
         route = List.of(entrance.feet());
@@ -506,7 +506,7 @@ final class CompanionExpedition {
     private boolean leaveForSurface(ServerLevel level, String why, boolean anyway) {
         CompanionMineSite mine = w.mine;
         if (!mine.exists() || mine.origin() == null || fresh >= MAX_FRESH) return false;
-        if (owner.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH) return startOnSurface(level);
+        if (owner.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH) return startOnSurface(level, false);
         if (noWayUp()) return false;
         if (anyway) climb.beginAnyway(why, owner.blockPosition());
         else climb.begin(why, owner.blockPosition());
@@ -535,18 +535,18 @@ final class CompanionExpedition {
         if (resurfaceWhy == null) { end(Ending.SUPPLIES, climb.text()); return; }
         String why = resurfaceWhy;
         resurfaceWhy = null;
-        if (!startOnSurface(level)) end(Ending.BLOCKED, CompanionExpeditionRecord.deep(level, w.mine, owner.blockPosition()) ? climb.text() : why);
+        if (!startOnSurface(level, true)) end(Ending.BLOCKED, CompanionExpeditionRecord.deep(level, w.mine, owner.blockPosition()) ? climb.text() : why);
     }
 
     /** On the surface with the old entrance out of reach: the mine begins at another entrance near him, on a side not tried from the first one. */
-    private boolean startOnSurface(ServerLevel level) {
+    private boolean startOnSurface(ServerLevel level, boolean lookFarther) {
         CompanionMineSite mine = w.mine;
         BlockPos here = owner.blockPosition();
         // Open ground below the entrance is the surface too, as the climb that brought him there counts it.
         if (fresh >= MAX_FRESH || mine.origin() == null || here.getY() < mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH
                 && !CompanionExpeditionClimb.surface(level, mine, CompanionExpeditionRecord.standingCell(level, owner))) return false;
         CompanionShaftPlan.Entrance entrance = CompanionShaftPlan.chooseEntrance(level, here, CompanionExpeditionSurvey.NEAR_RADIUS);
-        if (entrance == null) return false;
+        if (entrance == null) { if (!lookFarther || !survey.lookFrom(level, here)) return false; dropPlan(); tunnel = driftAlong = null; turns = softFails = drift = 0; wetTurn = false; fresh++; stage = Stage.LOCATE; return true; }
         Direction side = entrance.direction();
         if (entrance.feet().equals(mine.origin())) {
             for (Direction d : Direction.Plane.HORIZONTAL) {
