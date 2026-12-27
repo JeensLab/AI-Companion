@@ -164,6 +164,43 @@ public final class CompanionTravelResetTests {
         });
     }
 
+    /**
+     * Ticket 151: the player teleported back beside the way he has walked. The leg to the player's old place was walked to its end,
+     * off a ledge three blocks high, and from below he dug his way out: now he turns back where he is.
+     */
+    @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
+    public static void thePlayerTeleportedBackIsNotFollowedOffTheLedge(GameTestHelper h) { teleportedBack(h, 21, 14); }
+
+    /** The same with the player teleported off to the side. */
+    @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
+    public static void thePlayerTeleportedAsideIsNotFollowedOffTheLedge(GameTestHelper h) { teleportedBack(h, 13, 17); }
+
+    private static void teleportedBack(GameTestHelper h, int x, int z) {
+        // Ground with its top at y 8 up to z 23, three blocks lower from there on; barriers round it.
+        for (int i = 0; i <= 40; i++) for (int j = 0; j <= 40; j++) for (int y = 0; y <= 14; y++)
+            h.setBlock(new BlockPos(i, y, j), i == 0 || i == 40 || j == 0 || j == 40 ? Blocks.BARRIER
+                    : y == 0 ? Blocks.BEDROCK : y <= (j < 24 ? 8 : 5) ? Blocks.DIRT : Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 20, 9, 14);
+        var player = owned(h, c, 20, 6, 27);
+        c.setFollowing(false);
+        c.setSearchRadius(64);
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0) return;
+            if (t == 0) c.setFollowing(true);
+            if (t == 22) {
+                BlockPos at = h.absolutePos(new BlockPos(x, 9, z));
+                h.assertTrue(c.getZ() < h.absolutePos(new BlockPos(0, 0, 23)).getZ() && c.distanceTo(player) > 4, "Not on the way to the ledge: nothing is shown");
+                player.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+            }
+            if (t < 22) return;
+            h.assertTrue(c.getY() > h.absolutePos(new BlockPos(0, 8, 0)).getY(), "He walked off the ledge to where the player was, " + (t - 22) + " ticks after the teleport");
+            if (t < 100) return;
+            h.assertTrue(c.distanceTo(player) < 6, "Not by the player: " + c.distanceTo(player) + " blocks");
+            h.succeed();
+        });
+    }
+
     private static CompanionEntity floor(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);

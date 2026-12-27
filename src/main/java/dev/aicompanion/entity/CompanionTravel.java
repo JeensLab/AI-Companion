@@ -58,6 +58,12 @@ final class CompanionTravel {
     private boolean runs;
     // The walk is a follow (the goal is the player and moves on), not a walk to a place.
     private boolean following;
+    /**
+     * The player followed was moved at once, not walked there (/tp, a pearl): more than this in one step. A walk, a sprint and the
+     * fastest fall stay under it. The leg in hand led to where he was, maybe off a ledge with no way back up (ticket 151).
+     */
+    private static final int JUMPED = 4;
+    private boolean jumped;
     // He runs (sprints) up to this tick: set by every step that wants it, so it lapses by itself when the walk ends.
     private int runUntil;
     /** A walk this far from its goal is run, like a player holding Ctrl on a long way; nearer, at a walk. */
@@ -117,6 +123,7 @@ final class CompanionTravel {
             else told("ABANDONED", "reset");
         }
         clear();
+        jumped = false;
     }
     /** The same without telling: a goal that moves on (a hunted mob) starts a new walk at every step, a line per block would be spam. */
     private void clear() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
@@ -128,6 +135,7 @@ final class CompanionTravel {
      */
     Step follow(BlockPos target, double near, boolean runs) {
         this.runs = runs; following = true;
+        if (goal != null && goal.distSqr(target) > JUMPED * JUMPED) jumped = true;
         if (goal != null && !target.equals(goal) && goal.distSqr(target) <= 16 * 16) { goal = target.immutable(); best = Math.min(best, distance()); }
         return step(target, near);
     }
@@ -162,6 +170,8 @@ final class CompanionTravel {
                 && (legMoved == null || Math.hypot(owner.getX() - legMoved.x, owner.getZ() - legMoved.z) >= PROGRESS)) { legMoved = owner.position(); lastProgress = now; }
         if (now - lastProgress > PATIENCE) { owner.getNavigation().stop(); told("FAILED", "no progress for half a minute"); return Step.FAILED; }
         if (!owner.onGround() && !owner.isInWater()) return Step.WALKING;
+        // Only once he stands: stopped in the middle of a jump or on a ladder he would fall.
+        if (jumped) { jumped = false; owner.getNavigation().stop(); drop(); leg = null; legPartial = false; turn = 0; wideFailedAt = Long.MIN_VALUE / 2; }
         boolean over = leg == null || owner.getNavigation().isDone() || owner.getNavigation().isStuck();
         searchOnly = false;
         // A leg is over (or there was none): the next one. A search still going on is given its share every tick, and while it goes
