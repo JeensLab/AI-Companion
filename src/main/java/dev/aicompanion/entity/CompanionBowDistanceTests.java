@@ -341,7 +341,7 @@ public final class CompanionBowDistanceTests {
     public static void guardingWithoutTheWatchHeBacksOffToo(GameTestHelper h) {
         var rig = rig(h);
         rig.c.setGuardByPlayer(false);
-        var husk = husk(rig, Z + 5, 40);
+        var husk = husk(rig, Z + 8, 40);
         int[] steps = {0};
         h.onEachTick(() -> { if (rig.c.archery.distance.stepping) steps[0]++; });
         rig.say(List.of(new PlannedAction("protect", 0, 1)));
