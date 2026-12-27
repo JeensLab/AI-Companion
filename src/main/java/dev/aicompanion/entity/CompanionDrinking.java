@@ -116,7 +116,7 @@ public final class CompanionDrinking {
     private boolean legsTaken(ItemStack bottle, float health) {
         boolean wadesDrinking = Kind.FIRE_RESISTANCE.matches(bottle) && health > WADES_DRINKING;
         return c.goalSelector().getAvailableGoals().stream().filter(WrappedGoal::isRunning).map(WrappedGoal::getGoal).anyMatch(goal ->
-                goal instanceof CompanionCreeperGuard.GuardGoal || goal instanceof CompanionTntFlee.FleeGoal || goal instanceof CompanionEntityGoals.DragonBreathGoal
+                goal instanceof CompanionCreeperGuard.GuardGoal || goal instanceof CompanionTntFlee.FleeGoal || goal instanceof CompanionFangStep.StepGoal || goal instanceof CompanionEntityGoals.DragonBreathGoal
                         || goal instanceof CompanionEntityGoals.BreatheGoal || goal instanceof CompanionExtinguish || goal instanceof CompanionLavaExit && !wadesDrinking);
     }
 

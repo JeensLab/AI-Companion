@@ -122,6 +122,31 @@ public final class CompanionDrinkFightTests {
         });
     }
 
+    /** Evoker fangs come up under him with the bottle at his mouth: it is put away, he steps out of them at full pace, and drinks after. */
+    @GameTest(template = "tall_tree", batch = "drink_fangs", timeoutTicks = 300)
+    public static void fangsUnderHimComeBeforeTheBottle(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setHealth(6);
+        Zombie zombie = zombie(h, 18);
+        zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(0);
+        c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        c.setTarget(zombie);
+        long[] cast = {-1};
+        h.onEachTick(() -> {
+            zombie.setHealth(20);
+            if (cast[0] >= 0 || !c.actionItem().is(Items.POTION)) return;
+            cast[0] = h.getTick();
+            // A row across him, as long as the walk from the foe: only a step aside clears it.
+            for (int i = -3; i <= 3; i++) h.getLevel().addFreshEntity(new net.minecraft.world.entity.projectile.EvokerFangs(h.getLevel(),
+                    c.getX() + i, c.getY(), c.getZ(), 0, 4, null));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(cast[0] >= 0 && h.getTick() - cast[0] > 30, "The fangs are not over");
+            h.assertTrue(c.isAlive() && c.getHealth() >= 6, "Bitten with the bottle at his mouth: " + c.getHealth());
+            h.assertTrue(potions(c) == 0, "Not drunk after the fangs");
+        });
+    }
+
     /** One the noon sun does not burn: a burn would read as a blow of his, and set him alight. */
     private static Zombie zombie(GameTestHelper h, int x) {
         Zombie zombie = h.spawn(EntityType.ZOMBIE, new BlockPos(x, 1, 16));
