@@ -213,6 +213,23 @@ public final class CompanionHomeOfferTests {
         });
     }
 
+    /** A player who ran past the home is not one who fell behind: he walks on to it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void thePlayerPastTheHomeIsNotWaitedFor(GameTestHelper h) {
+        var scene = scene(h, 3, 4);
+        home(h, scene, 16, 16);
+        var c = scene.companion();
+        lead(h, scene);
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(c.workPhase().startsWith("PLACE"), "Not on the way: " + c.workPhase());
+            stand(h, scene, 29, 16);
+        });
+        h.succeedWhen(() -> {
+            arrived(h, c);
+            c.discard();
+        });
+    }
+
     /** A monster on the way is fought, the walk goes on after it, and at home the guard of the walk ends. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void onTheWayHomeHeFightsAndGoesOn(GameTestHelper h) {

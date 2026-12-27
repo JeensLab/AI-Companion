@@ -97,9 +97,10 @@ final class CompanionHomeEscort {
             work.route.stop();
             c.travel().reset();
         }
-        // One who has run ahead is not waited for.
+        // One who has run ahead is not waited for, nor one past the place: that one has the place nearer than him.
+        double playersWay = player.distanceToSqr(goal.getCenter());
         boolean behind = apart > (waitingSince < 0 ? LAG : REJOIN)
-                && player.distanceToSqr(goal.getCenter()) > c.distanceToSqr(goal.getCenter());
+                && playersWay > c.distanceToSqr(goal.getCenter()) && playersWay > apart * apart;
         if (!behind) {
             waitingSince = -1;
             return false;
