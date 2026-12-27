@@ -54,7 +54,7 @@ public final class CompanionPlaceSpeech {
     private static final Pattern FORGET_ALL = Pattern.compile("(?U)^(?:забудь|забудьте|удали|удалите)\\s+вс[её]\\b\\s*(.*)$");
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
-            + "|ступай|ступайте|веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b(?:\\s+(?:меня|нас)\\b)?[\\s,!]+)?домой\\b(.*)$");
+            + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -104,6 +104,12 @@ public final class CompanionPlaceSpeech {
 
     private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|пошли|пойдем|идем)\\b");
 
+    /** «Отведи меня домой», «проведи нас домой»: the led forms of the walk home that {@link #HOME_GO} does not read. */
+    private static final Pattern HOME_LED = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b"
+            + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
+    /** The slot of the go_to_place of «веди»: the player walks along and is waited for (CompanionPortalLeg). */
+    public static final String SLOT_LEAD = "lead";
+
     private CompanionPlaceSpeech() { }
 
     /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for at a portal (CompanionPortalLeg). */
@@ -120,6 +126,7 @@ public final class CompanionPlaceSpeech {
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);
+        if (!home.matches()) home = HOME_LED.matcher(said);
         if (home.matches()) return new Result(Kind.GO, HOME_NAME, null, CompanionMarkerNames.clean(home.group(1)));
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди

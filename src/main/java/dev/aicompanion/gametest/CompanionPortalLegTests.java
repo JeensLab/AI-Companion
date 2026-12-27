@@ -251,6 +251,8 @@ public final class CompanionPortalLegTests {
             }
             h.assertTrue(here != null && here.getLastTaskResult().contains("Пришёл к метке «дом»"), "Home: " + s.said());
             h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route("веди меня домой", "Олег", List.of("дом"), true)), "«веди меня домой»");
+            for (String said : List.of("отведи меня домой", "проведи нас домой", "доведи домой"))
+                h.assertTrue("companion place lead дом".equals(CompanionLocalCommands.route(said, "Олег", List.of("дом"), true)), "«" + said + "»");
             s.close();
         });
     }
