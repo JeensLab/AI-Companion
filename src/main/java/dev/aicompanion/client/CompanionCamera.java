@@ -6,6 +6,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionCampfire;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionOrderSight;
 import net.minecraft.client.CameraType;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -40,15 +41,28 @@ public final class CompanionCamera {
     private static CameraType perspective;
     private static HitResult playerHit;
     private static Entity playerPick;
+    /** What the game found in the middle of the last picture through his eyes. */
+    private static HitResult seen;
 
     private CompanionCamera() { }
 
     static boolean watching() { return target != null; }
     static boolean lookingThrough(CompanionEntity entity) { return perspective != null && target == entity; }
 
+    /** The block «этот блок» means: in the middle of the picture on the screen, his while the player looks through his eyes. */
+    public static PlannedAction aimedBlock() {
+        var mc = Minecraft.getInstance();
+        if (mc.player == null || mc.level == null) return null;
+        return watching() ? CompanionBlockOrder.aimed(target, seen) : CompanionBlockOrder.aimed(mc.player, mc.hitResult);
+    }
+
+    /** The same picture for an order by sight the server resolves (CompanionOrderSight); «auto» for the player's own look, which the server reads itself. */
+    public static String sight() { return watching() ? CompanionOrderSight.of(target).slot() : "auto"; }
+
     static void forgetWorld() {
         restore(Minecraft.getInstance());
         target = null;
+        seen = null;
     }
 
     private static boolean available(Minecraft mc) {
@@ -78,6 +92,7 @@ public final class CompanionCamera {
             if (!valid(mc) || toggle || mc.options.keyTogglePerspective.consumeClick()) target = null;
         } else if (toggle && available(mc)) {
             target = CompanionVoiceAudio.speaker();
+            seen = null;
             if (target == null || !valid(mc)) {
                 target = null;
                 mc.gui.setOverlayMessage(Component.literal("Компаньона нет поблизости."), false);
@@ -143,6 +158,7 @@ public final class CompanionCamera {
         mc.options.setCameraType(perspective);
         if (mc.cameraEntity == target) {
             mc.cameraEntity = mc.player;
+            seen = mc.hitResult;
             mc.hitResult = playerHit;
             mc.crosshairPickEntity = playerPick;
         }
@@ -185,12 +201,12 @@ public final class CompanionCamera {
             event.setCanceled(true);
             return;
         }
+        // The crosshair stays: an order by sight takes what is under it, and the game outlines no block for a camera that is not a player.
         if (!layer.equals(VanillaGuiLayers.CROSSHAIR)) return;
-        event.setCanceled(true);
         var mc = Minecraft.getInstance();
         if (mc.options.hideGui) return;
         var gui = event.getGuiGraphics();
-        String label = "Companion view   [" + KEY.getTranslatedKeyMessage().getString() + "] Return";
+        String label = "Мир глазами Олега   [" + KEY.getTranslatedKeyMessage().getString() + "] Вернуться";
         int x = (gui.guiWidth() - mc.font.width(label)) / 2, y = gui.guiHeight() - 16;
         gui.fill(x - 5, y - 3, gui.guiWidth() - x + 5, y + 11, 0xB010141A);
         gui.drawString(mc.font, label, x, y, 0xFFFFFFFF);

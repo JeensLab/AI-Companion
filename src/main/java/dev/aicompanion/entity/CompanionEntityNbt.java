@@ -34,6 +34,7 @@ final class CompanionEntityNbt {
         tag.putInt("Satiety", c.satiety);
         ContainerHelper.saveAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.save(tag);
+        c.freeCell.save(tag);
         c.temporaryPillar.save(tag);
         c.creeperGuard.saveWall(tag);
         c.recovery.save(tag);
@@ -98,6 +99,7 @@ final class CompanionEntityNbt {
         c.satiety = Math.max(0, Math.min(40, tag.getInt("Satiety"))); // absent in older saves: 0
         ContainerHelper.loadAllItems(tag, c.companionInventory, c.level().registryAccess());
         c.playersThings.load(tag);
+        c.freeCell.load(tag);
         c.recovery.load(tag);
         c.loot.patience.load(tag);
         c.deeds.load(tag); c.places.load(tag); c.traders().load(tag); c.refreshTraders(); c.autonomy.load(tag); c.setDeathRecovery(!tag.contains("DeathRecovery") || tag.getBoolean("DeathRecovery"));
@@ -134,7 +136,8 @@ final class CompanionEntityNbt {
         c.setCanPickUpLoot(false);
         boolean crossed = c.errand.load(tag); c.firstThrough.load(tag);
         var work = new CompanionWorkRecovery(tag.getBoolean("WorkActive"), tag.getLong("WorkSequence"),
-                tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"));
+                tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"),
+                tag.contains(CompanionFurnaceBatchNbt.CUT_NOTE) ? tag.getString(CompanionFurnaceBatchNbt.CUT_NOTE) : " Вещи остались у меня.");
         boolean continuingBuild = work.resumeAfterLoad(c, crossed);
         c.goals.load(tag);
         // Interrupted gathering belongs to the outcome now: old remaining counts are not a new order.

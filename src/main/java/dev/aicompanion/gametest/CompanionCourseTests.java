@@ -285,6 +285,26 @@ public final class CompanionCourseTests {
         });
     }
 
+    /** The bare «плывём» is read as a boat order (row_boat ride:forward): with no boat about he swims on where the water stopped him. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void theBareWordToHisOwnQuestionSwimsWhenThereIsNoBoat(GameTestHelper h) {
+        CompanionEntity companion = deepArena(h);
+        lake(h, 40, 90, 1, 126);
+        long id = lead(h, companion, "east", 0, true);
+        long[] swim = {0};
+        h.succeedWhen(() -> {
+            if (swim[0] == 0) {
+                CompanionActionResult result = finished(h, companion, id);
+                h.assertTrue(!result.success() && result.message().contains("Плывём"), result.message());
+                CompanionActionResult again = CompanionEvents.executeAction(owner(h, companion), "row_boat", "ride:forward", 1);
+                h.assertTrue(again.success(), "«Плывём» refused: " + again.message());
+                swim[0] = companion.activeWorkId();
+                h.fail("swimming");
+            }
+            h.assertTrue(at(h, companion).getX() >= START_X + 60, "Not swum over: " + at(h, companion).toShortString() + " " + companion.getLastTaskResult());
+        });
+    }
+
     /**
      * Wide water with no way round: one question, swim or not. The same heading again from that shore is the player's «плывём»:
      * he swims, however wide.
@@ -409,8 +429,31 @@ public final class CompanionCourseTests {
             CompanionActionResult result = finished(h, companion, id);
             h.assertTrue(!result.success() && result.message().contains("отстал"), result.message());
             h.assertTrue(farthest[0] <= 28, "Went " + farthest[0] + " blocks from the player");
-            // Hurried on twice, in words of the model, before he gives up.
-            h.assertTrue(urged.size() == 2, "Urged: " + urged);
+            // One line of the model about it; the half-minute warning is the status line.
+            h.assertTrue(urged.size() == 1, "Urged: " + urged);
+        });
+    }
+
+    /** A player who keeps catching up and falling behind on one road is told about by the model once (game 26.12: 22 times). */
+    @GameTest(template = "large_search", timeoutTicks = 2400, skyAccess = true)
+    public static void aPlayerFallingBehindAgainIsNotToldAboutAgain(GameTestHelper h) {
+        CompanionEntity companion = arena(h, null);
+        ServerPlayer player = owner(h, companion);
+        lead(h, companion, "east", 0, false);
+        int[] heard = {companion.socialSequence(), 0, 0, 0};
+        h.onEachTick(() -> {
+            if (companion.socialSequence() != heard[0]) {
+                heard[0] = companion.socialSequence();
+                if (companion.socialObservation().contains("отстал")) heard[1]++;
+            }
+            double far = Math.hypot(companion.getX() - player.getX(), companion.getZ() - player.getZ());
+            // Waited for: the player comes up, and stays there while the companion walks off again.
+            heard[3] = far > 24 ? heard[3] + 1 : 0;
+            if (heard[3] >= 40 && heard[2] < 3) { heard[2]++; player.teleportTo(companion.getX() - 2, companion.getY(), companion.getZ()); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(heard[2] == 3, "Left behind " + heard[2] + " times");
+            h.assertTrue(heard[1] == 1, "Lines of the model: " + heard[1]);
         });
     }
 
@@ -451,6 +494,8 @@ public final class CompanionCourseTests {
                 {"отведи меня к крепости края", "companion work walk_heading 0 stronghold"},
                 {"брось око", "companion work walk_heading 0 stronghold"},
                 {"кинь око края", "companion work walk_heading 0 stronghold"},
+                {"найди комнату портала", "companion work walk_heading 0 stronghold"},
+                {"веди к порталу края", "companion work walk_heading 0 stronghold"},
                 {"веди на восток 70 блоков", "companion work walk_heading 70 east"},
                 {"веди на восток", "companion work walk_heading 0 east"},
                 {"пошли в сторону севера", "companion work walk_heading 0 north"},
@@ -459,7 +504,7 @@ public final class CompanionCourseTests {
             String routed = CompanionLocalCommands.route(pair[0], "Олег");
             h.assertTrue(pair[1].equals(routed), "«" + pair[0] + "» routed as " + routed);
         }
-        for (String other : new String[]{"иди на север и добудь дерево", "веди на юг, пока не найдем дракона", "что на севере"}) {
+        for (String other : new String[]{"иди на север и добудь дерево", "веди на юг, пока не найдем дракона", "что на севере", "найди портал", "где комната портала", "не веди к порталу края", "пошли в портал края", "пойдем в портал края", "идем в портал края"}) {
             String routed = CompanionLocalCommands.route(other, "Олег");
             h.assertTrue(routed == null || !routed.contains("walk_heading"), "«" + other + "» routed as " + routed);
         }

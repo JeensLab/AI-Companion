@@ -65,7 +65,7 @@ final class CompanionExpedition {
     /** The walk to the stairs' foot began under the ground off the stairs, so surfacing on the way is no arrival at them. */
     private boolean joinedBelow;
     private long credited;
-    private int startDiamonds, progress, stairSteps, turns, routeIndex, softFails, fresh;
+    int startDiamonds; private int progress, stairSteps, turns, routeIndex, softFails, fresh;
     /** Landings left of the level way off from liquid under the stairs, and how many such ways this step has dug ({@link #wetTurn}: the last turn was for liquid). */
     private int drift, drifts;
     private BlockPos stand, head, sealCell;
@@ -236,6 +236,7 @@ final class CompanionExpedition {
         if (danger != null) { startRetreat(level, danger); return; }
         if (plan == null && digging && ore.pending() && mineOre(level, stage == Stage.BRANCH ? CompanionExpeditionOre.Mode.TUNNEL : CompanionExpeditionOre.Mode.NEAR)) return;
         if (plan == null && stage == Stage.DESCEND && stock.tick(level, stand, dir, List.of())) return;
+        if (plan == null && (digging || stage == Stage.CLIMB && climb.cutsStairs()) && supply.restockPickaxe()) return;
         if (plan == null) supply.craftTorches(level);
         if (plan == null && digging && level.getGameTime() >= nextLightClimb && outOfLight(level)) {
             if (climbForLight()) {
@@ -687,8 +688,6 @@ final class CompanionExpedition {
         progress++;
         softFails = 0;
         supply.forgiveFailedCrafts();
-        // The iron pickaxe digging the rock never runs out of a tool, so the stone one that failed for want of room is tried again on each new stand.
-        if (dig.ironForRock && w.items.countCarried(Items.STONE_PICKAXE) == 0 && supply.canMakePickaxe() && supply.craftStonePickaxe()) dig.keepIron();
         ore.scan = true;
         switch (done.kind) {
             case STAIR -> {

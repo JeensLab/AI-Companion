@@ -70,7 +70,7 @@ public final class CompanionEvents {
         } else if (!data.getUUID(CANONICAL_COMPANION).equals(companion.getUUID())) {
             UUID canonicalId = data.getUUID(CANONICAL_COMPANION);
             for (ServerLevel level : server.getAllLevels()) {
-                if (level.getEntity(canonicalId) instanceof CompanionEntity canonical && canonical.isAlive()) {
+                if (level.getEntity(canonicalId) instanceof CompanionEntity canonical && canonical.isAlive() && companion.getOwnerId().equals(canonical.getOwnerId())) { // else CompanionOtherAccount
                     canonical.mergeStoredItemsFrom(companion);
                     // Not added at all, instead of removing it in the middle of being added (review 22.10, М4).
                     event.setCanceled(true);
@@ -144,8 +144,7 @@ public final class CompanionEvents {
                         var chunks = player.serverLevel().getChunkSource(); chunks.removeEntity(companion); chunks.addEntity(companion);
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
-                            ? CompanionMemorial.get(player.getServer()).awaitsReturn(player.getUUID()) ? "Компаньон вернётся, когда рядом с тобой будет где встать."
-                            : "Компаньон сейчас выгружен из мира; он не создан повторно."
+                            ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон сейчас выгружен из мира; он не создан повторно.")
                             : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
                     return at == null ? 0 : 1;
                 }))
@@ -319,7 +318,7 @@ public final class CompanionEvents {
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
-        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resume();
+        CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
         return back != null ? back : companion.goals().resume();
     }
 
@@ -458,6 +457,7 @@ public final class CompanionEvents {
                 CompanionActionResult repeat = count == 1 && !goalDispatch && !anew && !more ? companion.alreadyMade(item) : null;
                 if (repeat != null) yield repeat;
                 companion.forPlayer.order(anew || more ? item : null, anew);
+                companion.freeCell.forOrder(item, count, companion.hasCraftingTableNearby() || companion.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP));
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
@@ -507,7 +507,7 @@ public final class CompanionEvents {
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
-            case CompanionBoatCrossing.ACTION -> companion.startWork(action, item, count, location, slot);
+            case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);
@@ -558,6 +558,7 @@ public final class CompanionEvents {
             case "autonomy" -> companion.autonomy().setEnabled("on".equals(item));
             default -> CompanionActionResult.failed("Неподдерживаемое действие: " + action);
         };
+        if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
         String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
@@ -708,6 +709,7 @@ public final class CompanionEvents {
         MinecraftServer server = companion.level().getServer();
         if (ownerId == null || server == null) return;
         CompanionMemorial.get(server).died(ownerId, companion.getUUID(), memory, server.overworld().getGameTime() + RETURN_TICKS);
+        CompanionMemorial.get(server).fell(ownerId, net.minecraft.core.GlobalPos.of(companion.level().dimension(), companion.blockPosition()), server.overworld().getGameTime());
         if (dropped) CompanionAgenda.died(server, ownerId, companion.level().dimension(), companion.blockPosition());
         ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
         if (owner == null) return;
@@ -726,18 +728,19 @@ public final class CompanionEvents {
         for (UUID ownerId : memorial.waitingOwners()) {
             ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
             // No safe place, no search: the sweep of all entities is not run every second while he waits.
-            if (owner != null && memorial.mayReturn(ownerId, server.overworld().getGameTime()) && CompanionArrival.back(owner) != null) resolveCanonical(owner, true);
+            if (owner != null && !memorial.holds(owner) && memorial.mayReturn(ownerId, server.overworld().getGameTime()) && CompanionArrival.back(owner) != null) resolveCanonical(owner, true);
         }
     }
 
     /** The player's persistent UUID prevents replacements when the companion's chunk is unloaded. */
-    private static CompanionEntity resolveCanonical(ServerPlayer player, boolean spawnIfUnregistered) {
+    static CompanionEntity resolveCanonical(ServerPlayer player, boolean spawnIfUnregistered) {
         var data = player.getPersistentData();
         var memorial = CompanionMemorial.get(player.getServer());
         if (data.hasUUID(CANONICAL_COMPANION) && memorial.isDead(data.getUUID(CANONICAL_COMPANION))) data.remove(CANONICAL_COMPANION);
         UUID canonicalId = data.hasUUID(CANONICAL_COMPANION) ? data.getUUID(CANONICAL_COMPANION) : null;
         // Polling (every second while a plan runs) finds him by UUID; the full sweep with duplicate merging is kept for
         // orders, commands and login (review 22.10, М7: all entities of all worlds were walked every second).
+        if (canonicalId == null && memorial.notToBeFound(player.getUUID(), spawnIfUnregistered && !autonomousDispatch && !goalDispatch)) return null;
         long now = player.getServer().getTickCount();
         Sweep swept = LAST_SWEEP.get(player.getUUID());
         if (canonicalId != null && !spawnIfUnregistered && swept != null && canonicalId.equals(swept.canonical()) && now - swept.tick() < SWEEP_TICKS && now >= swept.tick())
@@ -765,7 +768,7 @@ public final class CompanionEvents {
         if (canonical != null) {
             for (CompanionEntity duplicate : owned) {
                 if (duplicate == canonical) continue;
-                canonical.mergeStoredItemsFrom(duplicate);
+                duplicate.work.cancel(); canonical.mergeStoredItemsFrom(duplicate); // what the work has out of the bag comes back first
                 duplicate.discard();
             }
             LAST_SWEEP.put(player.getUUID(), new Sweep(canonical.getUUID(), now));

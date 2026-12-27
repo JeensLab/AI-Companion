@@ -9,8 +9,11 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
 
@@ -115,7 +118,7 @@ final class CompanionDigGoal extends Goal {
             if (++noDirtTicks >= 80) finish(flintMode() ? flint.report(c.requestedLogs, "гравия или места для него поблизости больше нет. Отведи меня к открытому участку гравия и попроси снова.")
                     : ground().isLoose()
                     ? "Нашёл только " + gathered + " из " + c.requestedLogs + " блоков " + ground().genitive()
-                            + " поблизости. Отведи меня от воды к открытому участку " + ground().genitive() + " и попроси снова."
+                            + " поблизости." + (c.work.dive.refusal().isEmpty() ? " Отведи меня от воды к открытому участку " + ground().genitive() + " и попроси снова." : c.work.dive.refusal())
                     : "Нашёл только " + gathered + " из " + c.requestedLogs
                             + " блоков земли поблизости. Поставь меня у открытого участка земли и попроси снова.");
             return;
@@ -128,10 +131,14 @@ final class CompanionDigGoal extends Goal {
             unreachable.add(target.immutable()); c.dirtBreaking.reset(); target = null; approachPath = null; c.work.route.stop(); return;
         }
         if (distance + .05 < targetBest) { targetBest = distance; targetProgress = c.tickCount; }
-        if (c.tickCount - targetSince > 20 * 30 || c.tickCount - targetProgress > 160) {
+        // A block on the bed: the way down and the breaths have their own patience (CompanionDiveDig).
+        boolean dive = c.work.dive.under((ServerLevel)c.level(), target);
+        if (!dive && (c.tickCount - targetSince > 20 * 30 || c.tickCount - targetProgress > 160)) {
             unreachable.add(target.immutable()); c.dirtBreaking.reset(); target = null; approachPath = null; c.work.route.stop(); return;
         }
-        if (distance <= CompanionEntity.LOG_INTERACTION_RANGE_SQR && CompanionMiningNavigation.visible(c, c.getEyePosition(), target)
+        int wet = dive ? c.work.dive.reach((ServerLevel)c.level(), target) : 0;
+        if (wet < 0) { unreachable.add(target.immutable()); c.dirtBreaking.reset(); target = null; approachPath = null; return; }
+        if (wet > 0 || !dive && distance <= CompanionEntity.LOG_INTERACTION_RANGE_SQR && CompanionMiningNavigation.visible(c, c.getEyePosition(), target)
                 && CompanionMiningNavigation.dropCollectable((ServerLevel)c.level(), target, c.blockPosition())) {
             c.work.route.stop();
             if (flintMode()) flint.arm(); else c.selectToolForBlock(c.level().getBlockState(target));
@@ -156,6 +163,7 @@ final class CompanionDigGoal extends Goal {
         }
 
         c.dirtBreaking.reset();
+        if (dive) return;
 
         // Stuck on his own way to this block, not on a walk before it (following, a hand-over).
         if (approachPath != null && c.work.route.stuck()) {
@@ -270,7 +278,28 @@ final class CompanionDigGoal extends Goal {
                 }
             }
         }
+        if (best == null && bestOfHis == null && ground().isLoose()) return underWater(playersOwn);
         return best != null ? best : bestOfHis;
+    }
+
+    /** Where the last look under water found nothing to dive for, and until when it is not made again from there. */
+    private BlockPos barrenAt;
+    private int barrenUntil;
+
+    /** No dry one about: a loose block on the bed of the water, dived for (CompanionDiveDig), deeper than the dry look goes. */
+    private BlockPos underWater(Predicate<BlockPos> playersOwn) {
+        ServerLevel level = (ServerLevel)c.level();
+        BlockPos origin = c.blockPosition();
+        // Thousands of cells and a try at the nearest of them: not every tick of the wait for a dry one.
+        if (origin.equals(barrenAt) && c.tickCount < barrenUntil) return null;
+        List<BlockPos> found = new ArrayList<>();
+        for (BlockPos pos : BlockPos.betweenClosed(origin.offset(-CompanionDiveDig.NEAR, -CompanionPicking.DEEP - 2, -CompanionDiveDig.NEAR), origin.offset(CompanionDiveDig.NEAR, 1, CompanionDiveDig.NEAR)))
+            if (level.hasChunkAt(pos) && ground().matches(level.getBlockState(pos)) && c.leashAllows(pos) && !unreachable.contains(pos)
+                    && c.work.dive.under(level, pos) && ground().safeCell(level, pos, c) && !playersOwn.test(pos)) found.add(pos.immutable());
+        found.sort(Comparator.comparingDouble(pos -> pos.distSqr(origin)));
+        BlockPos chosen = c.work.dive.choose(level, found);
+        if (chosen == null) { barrenAt = origin; barrenUntil = c.tickCount + 30; }
+        return chosen;
     }
 
     /** Flint mode: gravel he put down comes first, then one from the bag goes down; natural gravel is dug only while he carries none. */

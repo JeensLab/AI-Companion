@@ -296,7 +296,7 @@ public final class CompanionPickUp {
     static List<ItemEntity> find(ServerLevel level, BlockPos center, int radius, Meaning meaning, int limit, java.util.UUID playerId) {
         List<ItemEntity> found = new ArrayList<>();
         for (ItemEntity drop : level.getEntitiesOfClass(ItemEntity.class, new AABB(center).inflate(radius))) {
-            if (!within(drop, center, radius) || !pickable(drop, playerId) || !meaning.is(drop.getItem())) continue;
+            if (!within(drop, center, radius) || !pickable(drop, playerId, meaning != ANY && !meaning.leaving()) || !meaning.is(drop.getItem())) continue;
             found.add(drop);
         }
         found.sort(Comparator.comparingDouble(drop -> drop.distanceToSqr(center.getCenter())));
@@ -402,11 +402,14 @@ public final class CompanionPickUp {
     }
 
     /** A drop the order may take: alive, not empty, not a gift, not junk he let go and not aimed at somebody else. */
-    static boolean pickable(ItemEntity drop, java.util.UUID playerId) {
+    static boolean pickable(ItemEntity drop, java.util.UUID playerId) { return pickable(drop, playerId, false); }
+
+    /** {@code named}: the order names the thing, so what he threw out of a full bag is taken back. */
+    private static boolean pickable(ItemEntity drop, java.util.UUID playerId, boolean named) {
         if (!drop.isAlive() || drop.getItem().isEmpty()) return false;
         if (drop.getPersistentData().getBoolean("aicompanion:gift")) return false;
-        // Junk he let go to free a slot: the loose pickup leaves it, so the order must leave it too.
-        if (drop.getPersistentData().getBoolean(CompanionBag.JUNK)) return false;
+        // Junk he let go to free a slot: the loose pickup leaves it, and so does «подбери всё».
+        if (drop.getPersistentData().getBoolean(CompanionBag.JUNK) && !(named && drop.getPersistentData().getBoolean(CompanionBag.SPARED))) return false;
         return drop.getTarget() == null || drop.getTarget().equals(playerId);
     }
 
@@ -471,13 +474,14 @@ public final class CompanionPickUp {
         if (meaning == null) return CompanionActionResult.failed("Не понял, что подобрать: «" + item + "».");
         if (count < 1 || count > 64) return CompanionActionResult.failed("За раз подбираю от 1 до 64 предметов.");
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для подбора нужен загруженный мир.");
-        boolean fallback = meaning.fallbackAction() != null;
+        // The player in another world asks for what lies there; a hunt or a dig in its place needs an order of its own.
+        boolean fallback = meaning.fallbackAction() != null && !CompanionAway.playerElsewhere(c);
         // The order says how much: «подбери 8 брёвен» falls back on 8, the route's 64 («no number») keeps the meaning's own amount.
         int wanted = count < ALL_AT_ONCE ? count : meaning.fallbackCount();
         if (!c.pickUpNearby() && fallback) return c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
         var found = find(level, c.blockPosition(), c.pickUpRadius(), meaning, count, c.getOwnerId());
         var room = new ArrayList<ItemEntity>();
-        for (ItemEntity drop : found) if (c.canStoreDrops(List.of(drop.getItem().copyWithCount(1)))) room.add(drop);
+        for (ItemEntity drop : found) if (c.loot.hasRoomFor(drop)) room.add(drop);
         if (!room.isEmpty()) {
             CompanionActionResult started = c.startWork("pick_up_nearby", item, count);
             if (started.success()) { c.loot.claim(room); c.stuckArrows.retry(); }
@@ -567,6 +571,7 @@ public final class CompanionPickUp {
     static int carried(CompanionWork w) {
         int count = 0;
         for (ItemStack stack : w.items.carriedItems()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
+        for (ItemStack stack : w.owner.getArmorSlots()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount(); // put on as he took it
         for (ItemStack stack : w.owner.playersThings.held()) if (w.pickUp != null && w.pickUp.is(stack)) count += stack.getCount();
         return count;
     }

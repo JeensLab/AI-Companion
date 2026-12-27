@@ -20,6 +20,8 @@ import java.util.Set;
 /** A parked batch on disk. The recipe is not stored, only its item ids: the world's recipes decide again when the batch is read. */
 final class CompanionFurnaceBatchNbt {
     static final String KEY = "FurnaceBatches";
+    /** Where the work a save finds at its furnaces has things in them, in the words for the player; absent when it has none there. */
+    static final String CUT_NOTE = "WorkFurnaces";
     private static final int MAX_COUNT = 64 * 36;
 
     private CompanionFurnaceBatchNbt() { }
@@ -100,7 +102,7 @@ final class CompanionFurnaceBatchNbt {
         tag.putInt("Gone", lot.gone); tag.putInt("RawFuel", lot.rawFuel);
         if (lot.fuelPut != null) tag.putString("FuelPut", id(lot.fuelPut));
         tag.putBoolean("Loaded", lot.loaded); tag.putBoolean("Emptied", lot.emptied); tag.putBoolean("GaveUp", lot.gaveUp);
-        tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled);
+        tag.putBoolean("Stuck", lot.stuck); tag.putBoolean("Stalled", lot.stalled); tag.putBoolean("ProductOnly", lot.productOnly);
         tag.putLong("ProgressTick", lot.progressTick);
         return tag;
     }
@@ -112,7 +114,7 @@ final class CompanionFurnaceBatchNbt {
         lot.gone = count(tag, "Gone"); lot.rawFuel = count(tag, "RawFuel");
         lot.fuelPut = tag.contains("FuelPut") ? item(tag.getString("FuelPut")) : null;
         lot.loaded = tag.getBoolean("Loaded"); lot.emptied = tag.getBoolean("Emptied"); lot.gaveUp = tag.getBoolean("GaveUp");
-        lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled");
+        lot.stuck = tag.getBoolean("Stuck"); lot.stalled = tag.getBoolean("Stalled"); lot.productOnly = tag.getBoolean("ProductOnly");
         lot.progressTick = tag.getLong("ProgressTick");
         return lot;
     }

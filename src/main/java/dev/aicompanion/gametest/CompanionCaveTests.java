@@ -53,6 +53,7 @@ public final class CompanionCaveTests {
     /** A hall east of the chamber: some 1700 cells within twenty blocks of the breach, more than the 1500 a cave's walk takes in. */
     private static final int HALL_X1 = 44, HALL_Z1 = 14, HALL_TOP = 9;
     private static final BlockPos BREACH_FEET = new BlockPos(25, DIAMOND_FEET, 3), BREACH_HEAD = BREACH_FEET.above();
+    private static final String LEFT_OPEN_SAID = "до конца не вышло";
     private static final BlockPos CAVE_DIAMOND = new BlockPos(29, DIAMOND_FEET - 1, 6);
 
     private static final class Watch {
@@ -243,6 +244,7 @@ public final class CompanionCaveTests {
         h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time. " + summary(h, c, w, cave) + " | " + report(c)));
         h.onEachTick(() -> settle(h, c, id, w, cave, problems -> {
             if (!w.expired) problems.add("SETUP: the step time never ran out in the cave");
+            if (String.valueOf(c.workResult(id)).contains(LEFT_OPEN_SAID)) problems.add("he told of a breach left open, and it is closed");
         }));
     }
 
@@ -268,6 +270,7 @@ public final class CompanionCaveTests {
         h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Out of time. " + summary(h, c, w, cave) + " | " + report(c)));
         h.onEachTick(() -> settle(h, c, id, w, cave, problems -> {
             if (!w.expired) problems.add("SETUP: the step time never ran out at the cave");
+            if (String.valueOf(c.workResult(id)).contains(LEFT_OPEN_SAID)) problems.add("he told of a breach left open, and it is closed");
             if (w.insideTicks > 0) problems.add("went into the cave with the step's time out, for " + w.insideTicks + " ticks");
         }));
     }

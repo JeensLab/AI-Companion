@@ -14,6 +14,9 @@ final class CompanionHunting {
 
     CompanionHunting(CompanionWork w) { this.w = w; }
 
+    private CompanionHuntRange range;
+    CompanionHuntRange range() { if (range == null) range = new CompanionHuntRange(this); return range; }
+
     void fightNearby(ServerLevel level) {
         java.util.List<net.minecraft.world.entity.Mob> remaining = new ArrayList<>();
         boolean unavailable = false;
@@ -151,8 +154,17 @@ final class CompanionHunting {
      * so the meat goes into one furnace. Calves and somebody's animals (named, leashed, shut in a pen) are spared, and the report says so.
      */
     void hunt(ServerLevel level) {
+        if (range().walking(level)) return;
         if (w.gameKills >= w.gameWanted) { w.finish(true, gameReport(true)); return; }
+        // Room before the blow, and for the meat of the last one still lying: a tick for the pickup to take it (#270).
+        if (w.owner.freeCell.forGame(w.game)) return;
+        if (java.util.Arrays.stream(CompanionGame.Kind.values()).noneMatch(kind -> (w.game == null || kind == w.game) && w.owner.freeCell.fits(kind, w.gameForFood))) {
+            finishShut();
+            return;
+        }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
+        // The cell its drops were to go to is taken since: another kind is chosen.
+        if (current != null && !w.owner.freeCell.fits(CompanionGame.Kind.of(current), w.gameForFood)) current = null;
         if (current == null) {
             if (w.owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal animal && !CompanionCombat.hostile(animal)) w.owner.setTarget(null);
             // Vanilla builds no route at all while he is in the air: that is no evidence against any animal.
@@ -167,8 +179,8 @@ final class CompanionHunting {
                 // None within one route: walk towards the nearest in legs (game log 23.10: «пускай ищет даже если еда далеко»).
                 w.gameSkipped.clear();
                 List<net.minecraft.world.entity.animal.Animal> any = huntable(level);
-                if (any.isEmpty()) { finishHunt(level); return; }
-                if (w.gameTravels >= 3) { w.finish(false, gameReport(false) + " К остальным животным не нашёл пути."); return; }
+                if (any.isEmpty()) { if (!range().farther(level)) finishHunt(level); return; }
+                if (w.gameTravels >= 3) { if (!pastThem(level, any)) w.finish(false, gameReport(false) + " К остальным животным не нашёл пути." + range().note()); return; }
                 // Not towards one the wide search has gone round and found no way to: that walk only ends in a corner.
                 BlockPos to = null;
                 for (var animal : any.stream().sorted(Comparator.comparingDouble(w.owner::distanceToSqr)).toList()) {
@@ -178,7 +190,10 @@ final class CompanionHunting {
                     if (!none) { to = animal.blockPosition(); break; }
                     w.gameSkipped.put(animal.getUUID(), level.getGameTime() + 20 * 30);
                 }
-                if (to == null) { w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + " К остальным животным пути нет."); return; }
+                if (to == null) {
+                    if (!pastThem(level, any)) w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + " К остальным животным пути нет." + range().note());
+                    return;
+                }
                 w.gameTravel = to;
                 travelToGame(level);
                 return;
@@ -188,6 +203,17 @@ final class CompanionHunting {
         w.owner.selectWeaponForCombat(); w.owner.setTarget(current); w.owner.movementIntent(current.blockPosition());
         var kind = CompanionGame.Kind.of(current);
         w.owner.workStatus("Охочусь на " + (kind == null ? "животное" : kind.one) + ", добыл " + w.gameKills + " из " + w.gameWanted + ".");
+    }
+
+    /** Animals there is no way to, set aside for the whole order as the penned are. */
+    final java.util.Set<java.util.UUID> noWay = new java.util.HashSet<>();
+
+    /** None of these can be walked to: a hunt for food goes on farther; false when the order ends here. */
+    private boolean pastThem(ServerLevel level, List<net.minecraft.world.entity.animal.Animal> any) {
+        any.forEach(animal -> noWay.add(animal.getUUID()));
+        if (!range().farther(level)) return false;
+        w.gameTravels = 0;
+        return true;
     }
 
     /** The walk to game far off; true while walking. On arrival the nearest is chosen again; a failed walk skips them for a while. */
@@ -226,7 +252,7 @@ final class CompanionHunting {
         w.owner.getNavigation().stop();
     }
 
-    private List<net.minecraft.world.entity.animal.Animal> huntable(ServerLevel level) {
+    List<net.minecraft.world.entity.animal.Animal> huntable(ServerLevel level) {
         long now = level.getGameTime();
         w.gameSkipped.values().removeIf(until -> until < now);
         int radius = w.huntRadius();
@@ -234,8 +260,9 @@ final class CompanionHunting {
                 new AABB(w.owner.autonomy().running() ? w.gameAnchor : w.owner.blockPosition()).inflate(radius, 12, radius), animal -> {
                     var kind = CompanionGame.Kind.of(animal);
                     return kind != null && (w.game == null || kind == w.game) && !w.gameSkipped.containsKey(animal.getUUID()) && !penned.contains(animal.getUUID())
-                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind);
+                            && w.owner.leashAllows(animal.blockPosition()) && w.owner.fairTarget(animal, false) && CompanionGame.huntable(animal, kind) && w.owner.freeCell.fits(kind, w.gameForFood);
                 });
+        found.removeIf(animal -> noWay.contains(animal.getUUID()));
         // A food run accepts every kind. An unreachable member of the previous herd must not hide reachable food.
         // Keep the herd preference only for the ordinary «any» hunt.
         if (!w.gameForFood && w.game == null && w.gameLastKind != null && found.stream().anyMatch(animal -> CompanionGame.Kind.of(animal) == w.gameLastKind))
@@ -352,19 +379,30 @@ final class CompanionHunting {
         return shape.isEmpty() ? 0 : shape.max(net.minecraft.core.Direction.Axis.Y);
     }
 
+    /** What the next animal would drop has nowhere to go (#270). */
+    private void finishShut() {
+        w.owner.setTarget(null);
+        boolean done = w.gameForFood && w.gameKills > 0;
+        if (!done) w.owner.freeCell.noRoomForGame();
+        w.finish(done, gameReport(false) + " Сумка полна, " + (w.gameForFood ? "мясу" : "добыче") + " некуда лечь — больше никого не трогаю. Освободи ячейку.");
+    }
+
     /** Nothing more to take here: an honest account of who was left and why. */
     private void finishHunt(ServerLevel level) {
         int radius = w.huntRadius();
-        int young = 0, others = 0;
+        int young = 0, others = 0, shut = 0;
         for (var animal : level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new AABB(w.owner.blockPosition()).inflate(radius, 12, radius),
                 animal -> animal.isAlive() && CompanionGame.Kind.of(animal) != null && (w.game == null || CompanionGame.Kind.of(animal) == w.game))) {
             if (animal.isBaby()) young++;
             else if (animal.hasCustomName() || animal.isLeashed()) others++;
+            else if (!penned.contains(animal.getUUID()) && !w.owner.freeCell.fits(CompanionGame.Kind.of(animal), w.gameForFood)) shut++;
         }
+        // Game stands here and only the bag keeps him from it: that, not «no more of them».
+        if (shut > 0) { finishShut(); return; }
         String why = young + others == 0 ? " В пределах " + radius + " блоков " + (w.game == null ? "животных" : w.game.many) + " больше не нашёл."
                 : " Больше брать не стал:" + (young > 0 ? " " + young + " — детёныши" : "")
                 + (others > 0 ? (young > 0 ? "," : "") + " " + others + " — с именем или на поводке, чьи-то" : "") + ".";
-        w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + why);
+        w.finish(w.gameKills >= w.gameWanted || w.gameForFood && w.gameKills > 0, gameReport(false) + why + range().note());
     }
 
     /** «Добыл 3 коровы: в сумке прибавилось 5 «Сырая говядина», 2 «Кожа».» — counted in the bag, not promised. */
