@@ -39,7 +39,7 @@ final class CompanionMessageHandler {
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return true; }
         if (answerMemoryCommand(action, trace)) return true;
         if (answerAbilities(action, text, trace)) return true;
-        if (answerWhereGoing(action, text, trace)) return true;
+        if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
         if (answerGoOn(action, text, trace)) return true;
         if (clarifyPlace(action, text, trace)) return true;
         if (answerPlaceForget(action, text, trace)) return true;
@@ -158,34 +158,6 @@ final class CompanionMessageHandler {
         String answer = "Я " + companionName() + ".";
         OpenRouterClient.recordLocalExchange(userText, answer);
         addVoiceReply(answer, trace, "local_identity");
-    }
-
-    /** «Куда идёшь?»: asked of the server, which alone knows his walk; the question and the answer are kept in the model's history like the other local answers. */
-    private static boolean answerWhereGoing(String action, String text, String trace) {
-        String asked = "companion " + dev.aicompanion.entity.CompanionWhereGoing.ACTION;
-        // «Что ты делаешь?» is the same kind of question («… now»), answered from the same facts.
-        String here = asked + " " + dev.aicompanion.entity.CompanionWhereGoing.HERE;
-        if (action == null || !action.equals(asked) && !action.equals(here) && !action.equals(asked + " " + dev.aicompanion.entity.CompanionWhereGoing.NOW)) return false;
-        String item = action.substring(asked.length()).strip();
-        var client = Minecraft.getInstance();
-        var server = client.getSingleplayerServer();
-        if (server == null || client.player == null || client.level == null) return false;
-        CompanionDiagnostics.event(trace, "message_route", "route", "local_where_going");
-        var playerId = client.player.getUUID();
-        var world = client.level;
-        server.execute(() -> {
-            var player = server.getPlayerList().getPlayer(playerId);
-            if (player == null) return;
-            var result = dev.aicompanion.entity.CompanionEvents.executeAction(player, dev.aicompanion.entity.CompanionWhereGoing.ACTION, item, 1);
-            client.execute(() -> {
-                if (client.level != world) return;
-                OpenRouterClient.recordLocalExchange(text, result.message());
-                addVoiceReply(result.message(), trace, "local_where_going", !action.equals(here));
-                // «Где ты?»: the coordinates are for the eyes, the voice stops before them.
-                if (action.equals(here)) CompanionSpeech.speak(CompanionDialogue.speakable(result.message()), trace);
-            });
-        });
-        return true;
     }
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */

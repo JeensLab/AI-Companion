@@ -484,11 +484,16 @@ public final class CompanionMilestones {
     }
 
     /** {@link #lacking} for {@code wanted} eyes: those not wanted count as had already. */
-    static int toGet(CompanionFacts facts, Item item, int wanted) {
-        return lacking(have -> facts.ours(have) + (have == Items.ENDER_EYE ? EYES - wanted : 0), item);
+    static int toGet(CompanionFacts facts, Item item, int wanted) { return toGet(facts::ours, item, wanted); }
+
+    /** The same by the caller's own count of what they have. */
+    static int toGet(ToIntFunction<Item> ours, Item item, int wanted) {
+        return lacking(have -> ours.applyAsInt(have) + (have == Items.ENDER_EYE ? EYES - wanted : 0), item);
     }
 
-    private static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) {
+    private static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) { return rodsForFrames(facts::ours, all); }
+
+    static boolean rodsForFrames(ToIntFunction<Item> facts, List<Milestone> all) {
         int wanted = all.stream().filter(milestone -> milestone.kind() == Kind.EYES).mapToInt(Milestone::count).findFirst().orElse(FRAMES);
         return toGet(facts, Items.BLAZE_ROD, Math.min(wanted, FRAMES)) == 0;
     }
