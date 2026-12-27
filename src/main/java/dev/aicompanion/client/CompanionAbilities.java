@@ -80,6 +80,7 @@ public final class CompanionAbilities {
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
+            new Ability("прикрываю тебя щитом от стрел", List.of("protect"), List.of()),
             new Ability(DRAGON_BLADE_PHRASE, List.of("hunt_mobs"), List.of()),
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),

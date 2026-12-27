@@ -93,6 +93,7 @@ public final class CompanionMakeRoom extends Goal {
         if (aside == null) return;
         origin = companion.position();
         step = aside;
+        companion.bodyguard.madeRoom();
         until = companion.tickCount + STEP_TICKS;
     }
 
