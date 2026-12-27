@@ -315,7 +315,7 @@ public final class OpenRouterClient {
                 if (decoded.actions().isEmpty()) text = decoded.text(); else silence = "plan";
             } catch (IllegalStateException empty) { silence = "empty"; }
             CompanionDiagnostics.event(trace, "ambient_reply", "finishReason", scalar(choice, "finish_reason"),
-                    "reasoningTokens", reasoningTokens(response), "silence", silence);
+                    "reasoningTokens", usage(response, "completion_tokens_details", "reasoning_tokens"), "silence", silence);
             return text;
         });
         // Background speech has its own request slot. A player's message must not wait for it.
@@ -454,7 +454,9 @@ public final class OpenRouterClient {
     private static CompanionReply decoded(JsonObject response, String userText, boolean forcePlan, String trace) {
         JsonObject choice = response.getAsJsonArray("choices").get(0).getAsJsonObject();
         CompanionDiagnostics.event(trace, "model_response_metadata", "actualModel", scalar(response, "model"),
-                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"));
+                "provider", scalar(response, "provider"), "responseId", scalar(response, "id"), "finishReason", scalar(choice, "finish_reason"),
+                // How much of the prompt the provider took from its cache: without it nobody sees whether the unchanged beginning is worth anything.
+                "promptTokens", usage(response, "prompt_tokens"), "cachedTokens", usage(response, "prompt_tokens_details", "cached_tokens"));
         if ("length".equals(scalar(choice, "finish_reason"))) {
             throw new IllegalStateException("Ответ модели оборвался до завершения. План не запущен; попроси выполнить меньше действий за раз.");
         }
@@ -497,11 +499,11 @@ public final class OpenRouterClient {
         return object.has(key) && object.get(key).isJsonPrimitive() ? object.get(key).getAsString() : "unknown";
     }
 
-    /** usage.completion_tokens_details.reasoning_tokens; providers omit it or send null. */
-    private static String reasoningTokens(JsonObject response) {
-        var usage = response.get("usage");
-        var details = usage != null && usage.isJsonObject() ? usage.getAsJsonObject().get("completion_tokens_details") : null;
-        return details != null && details.isJsonObject() ? scalar(details.getAsJsonObject(), "reasoning_tokens") : "unknown";
+    /** A number from the usage of an answer, {@code path} below it: completion_tokens_details, reasoning_tokens. Providers omit any part of it or send null. */
+    public static String usage(JsonObject response, String... path) {
+        JsonElement at = response.get("usage");
+        for (String key : path) at = at != null && at.isJsonObject() ? at.getAsJsonObject().get(key) : null;
+        return at != null && at.isJsonPrimitive() ? at.getAsString() : "unknown";
     }
 
     /** Words that put the sorting off («потом», «в следующий раз», not «потому») or make it «разложи по полочкам» (explain). */
@@ -704,7 +706,7 @@ public final class OpenRouterClient {
                 + "harvest_crops — собрать созревший урожай вокруг игрока и тут же посадить заново на тех же грядках из выпавших семян, моркови и картофеля; item — только эта культура, без item — любая; count не указывай, если игрок не назвал число: соберёт всё созревшее. Недозревшее не трогает и говорит, сколько ещё растёт. Тыкву и арбуз срывает у стебля, а стебель оставляет — на нём вырастет новый плод. "
                 + "use_bone_meal — посыпать костной мукой из своей сумки: item sapling — ближайший к игроку саженец, пока не вырастет дерево (до 12 муки на один); иначе item — культура или пусто: неспелые грядки вокруг игрока, пока не созреют или не кончится мука; count — сколько грядок (не сколько муки), не указывай его, если игрок не назвал число грядок. Урожай не собирает и выросшее дерево не рубит — для этого отдельный шаг harvest_crops или gather_wood, если игрок просил. Своей муки нет — сначала obtain_item minecraft:bone_meal, только если игрок просил её сделать. На траву, грибы, бамбук и прочее муку не сыплет. Стебли тыквы и арбуза мука доращивает, но сам плод появляется только со временем. "
                 + "pick_up — подобрать то, что уже лежит на земле рядом с тобой: item — точный ID предмета (minecraft:chicken, minecraft:beef, minecraft:porkchop, minecraft:mutton, minecraft:diamond, minecraft:oak_log, minecraft:cobblestone…), count — сколько взять, 1–64 (без числа — всё подходящее). "
-                + "«Подбери» — это взять лежащее, а не добыть: «курица» — мясо курицы, «алмазы» — алмаз и алмазная руда, «брёвна» — любые брёвна, «камни» — камень и булыжник. Ты идёшь к ближайшему подходящему дропу, в том числе в воде и на другой высоте, и подбираешь его; охоту и добычу не начинаешь, если вещь уже лежит. "
+                + "«Подбери» — это взять лежащее, а не добыть: «курица» — мясо курицы, «алмазы» — алмаз и алмазная руда, «брёвна» — любые брёвна, «камни» — камень и булыжник. Ты идёшь к ближайшему подходящему дропу, в том числе в воде и на другой высоте, и подбираешь его; охоту и добычу не начинаешь, если вещь уже лежит. Стрелы, торчащие в земле и стенах, — тоже pick_up с item minecraft:arrow, хотя в снимке их нет. "
                 + "Если рядом ничего подходящего нет, честно скажешь, что лежит вокруг («рядом нет курицы, только камень»), и только потом возьмёшься за охоту или добычу. «Принеси» — другое: вещь может быть далеко, её надо достать и отдать игроку. "
                 + "break_block — сломать уже стоящий блок («сломай печку», «разбери верстак», «разбей сундук»): item — полный ID блока (minecraft:furnace, minecraft:crafting_table, minecraft:chest), count не указывай. Ты идёшь к ближайшему к игроку блоку такого вида в радиусе 16 блоков от него и ломаешь его с подходящим инструментом; блок и всё, что в нём лежало, подбираешь. give true — если игрок просит отдать («и отдай мне»): тогда всё это бросишь ему под ноги, без give оставишь у себя. Для просьбы сломать не используй pick_up, take_items и give_items: стоящий блок ломается, даже если такой же предмет лежит в сундуке. Неломаемое (бедрок) и то, на что нет инструмента, ломать не станешь и скажешь об этом. "
                 + "gather_stone — найти и добыть 1–64 блока природного камня (обычный камень, глубинный сланец, чернокамень; из него выпадает булыжник). Булыжные постройки игрока не разбираешь. Гранит, диорит, андезит, туф, кальцит и глубинный булыжник по названию — не gather_stone, а obtain_item с точным ID: берёшь там, где он виден рядом (склон, овраг, пещера). "
@@ -783,8 +785,8 @@ public final class OpenRouterClient {
                 + "Для мечей и инструментов используй mainhand, для щита offhand, для брони auto. unequip_item убирает предмет из указанного slot в сумку. "
                 + "repair_item — «почини»: сложить две одинаковые изношенные вещи из своей сумки в одну, как в сетке крафта; зачарованные не складывает (чары пропали бы); "
                 + "item — точный ID (minecraft:iron_pickaxe) или вид без материала: pickaxe, axe, sword, shovel, hoe, helmet, chestplate, leggings, boots. "
-                + "disenchant_item — «сними чары»: снять чары на точиле рядом (или на своём, сделанном из сумки), опыт выпадает у точила; item — как у repair_item, "
-                + "count — сколько вещей (1 — самую дешёвую по чарам; «со всех» — 64). Проклятия точило не снимает. Обе — только со своими вещами; вещь игрока («мой меч») — попроси положить тебе в сумку. "
+                + "disenchant_item — «сними чары»: снять чары на точиле рядом (или на своём, сделанном из сумки), опыт выпадает у точила; item — как у repair_item и как назвал игрок: без материала — вид, материал сам не выбирай; "
+                + "count — сколько вещей (1 — названную; «со всех» — 64); подходят разные — тебе вернётся вопрос, какую. Проклятия точило не снимает. Обе — только со своими вещами; вещь игрока («мой меч») — попроси положить тебе в сумку. "
                 + "compost_items — костная мука в компостере рядом (или в своём, сделанном из сумки): кладёт растения из своей сумки по одному, готовую муку забирает себе. "
                 + "item — scrap (растительный хлам: саженцы, семена, листва, трава, цветы; еду и урожай не трогает, по 4 саженца и 16 семян каждого вида бережёт), saplings, seeds, leaves или точный ID того, что назвал игрок (названное кладёт как сказано, без запаса, хоть еду; группы saplings, seeds, leaves тоже без запаса: на «лишние саженцы» укажи saplings и count = сколько их в сумке минус 4). "
                 + "count — для scrap сколько костной муки сделать, для остального сколько штук положить (1–64); если игрок не назвал число, count не указывай — тогда всё, что есть. «Сделай костную муку» без слова «компостер» — это craft_item из костей. "
@@ -1262,7 +1264,8 @@ public final class OpenRouterClient {
         JsonObject action = new JsonObject();
         action.addProperty("type", "string");
         JsonArray actionNames = new JsonArray();
-        ALLOWED_ACTIONS.forEach(actionNames::add);
+        // Set.of has another order in every launch, and the schema stands before the prompt: unsorted, the provider's cache of the whole beginning missed after each start of the game.
+        ALLOWED_ACTIONS.stream().sorted().forEach(actionNames::add);
         action.add("enum", actionNames);
         itemProperties.add("action", action);
         JsonObject count = new JsonObject();

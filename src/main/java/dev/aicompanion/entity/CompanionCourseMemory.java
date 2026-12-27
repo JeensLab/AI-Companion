@@ -27,6 +27,9 @@ final class CompanionCourseMemory {
     private long at;
     private BlockPos place;
     private boolean sunk;
+    /** One eye's flight: thrown from here towards that place, in this world. */
+    private BlockPos flewFrom, flewTo;
+    private ResourceKey<Level> flewWorld;
 
     CompanionCourseMemory(CompanionWork w) { this.w = w; }
 
@@ -37,10 +40,15 @@ final class CompanionCourseMemory {
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
-    void begun() { item = null; }
+    void begun() { item = null; w.course.water.drop(); }
+
+    /** The walk just over was closed by wide water: «плывём» may answer it. */
+    void askedToSwim(double dirX, double dirZ) { if (item != null) w.course.water.asked(item, left, dirX, dirZ); }
 
     /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
     CompanionActionResult resume() {
+        CompanionActionResult crossing = w.course.water.resume(true);
+        if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         return w.owner.startWork("walk_heading", item, left);
@@ -51,10 +59,12 @@ final class CompanionCourseMemory {
      * water near by) he does not stand waiting for one: the walk the water closed is taken up, swimming.
      */
     CompanionActionResult boatOrSwim(String aim, int count, String location, String cell) {
+        CompanionActionResult ferried = "ride:forward".equals(aim) ? w.course.water.answer() : null;
+        if (ferried != null) return ferried;
         var owner = w.owner;
         var player = owner.getOwnerPlayer();
         String walk = "ride:forward".equals(aim) && item != null && owner.level() instanceof ServerLevel level ? w.course.waterStop(level) : null;
-        if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem)
+        if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem && !stack.is(net.minecraft.tags.ItemTags.CHEST_BOATS))
                 && !(player.getVehicle() instanceof Boat) && CompanionBoatRoute.nearbyBoats(owner, player.serverLevel(), player, boat -> true).isEmpty())
             return owner.startWork("walk_heading", walk, left);
         return owner.startWork(CompanionBoatCrossing.ACTION, aim, count, location, cell);
@@ -66,6 +76,10 @@ final class CompanionCourseMemory {
         this.place = place; placeWorld = level.dimension();
     }
 
+    void flew(ServerLevel level, BlockPos from, BlockPos to) { flewFrom = from; flewTo = to; flewWorld = level.dimension(); }
+    /** Where the eye was thrown from that flew towards this place; null when none did. */
+    BlockPos flewFrom(ServerLevel level, BlockPos to) { return to.equals(flewTo) && level.dimension() == flewWorld ? flewFrom : null; }
+
     boolean knows(ServerLevel level, BlockPos found) { return found.equals(place) && level.dimension() == placeWorld; }
     boolean sunk(ServerLevel level, BlockPos found) { return sunk && knows(level, found); }
     /** The place an eye went into the ground over, in this world; null when none has. */
@@ -75,18 +89,24 @@ final class CompanionCourseMemory {
     void save(CompoundTag tag) {
         w.course.keep();
         CompoundTag kept = new CompoundTag();
+        if (flewTo != null) { kept.putLong("FlewFrom", flewFrom.asLong()); kept.putLong("FlewTo", flewTo.asLong()); kept.putString("FlewWorld", flewWorld.location().toString()); }
         if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); }
         if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
+        w.course.water.save(kept);
         if (!kept.isEmpty()) tag.put(KEY, kept);
     }
 
     void load(CompoundTag tag) {
         CompoundTag kept = tag.getCompound(KEY);
+        flewFrom = kept.contains("FlewTo") ? BlockPos.of(kept.getLong("FlewFrom")) : null;
+        flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
+        flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
         item = kept.contains("Item") ? kept.getString("Item") : null;
         left = kept.getInt("Left"); at = kept.getLong("At"); world = item == null ? null : dimension(kept.getString("World"));
         place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
         placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
         sunk = kept.getBoolean("Sunk");
+        w.course.water.load(kept);
     }
 
     private static ResourceKey<Level> dimension(String id) { return ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(id)); }

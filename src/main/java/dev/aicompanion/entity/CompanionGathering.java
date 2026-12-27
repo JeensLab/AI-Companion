@@ -147,7 +147,7 @@ final class CompanionGathering {
         c.takeToolForBlock(state);
         ItemStack tool = c.getMainHandItem();
         var drops = CompanionTools.drops(state, serverLevel, pos, serverLevel.getBlockEntity(pos), c, tool);
-        if (requireBagSpace && !canStoreDrops(drops)) { c.putToolAway(); return false; }
+        if (requireBagSpace && !c.freeCell.forDrops(drops)) { c.putToolAway(); return false; }
         if (!serverLevel.destroyBlock(pos, false, c, 512)) { c.putToolAway(); return false; }
         CompanionTools.wearOnBreak(tool, serverLevel, state, pos, c);
         c.swing(InteractionHand.MAIN_HAND);
@@ -184,7 +184,7 @@ final class CompanionGathering {
     }
 
     private boolean hasRoomFor(Item item) {
-        return canStoreDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
+        return c.freeCell.forDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
     }
 
     boolean canStoreDrops(List<ItemStack> drops) {

@@ -257,7 +257,7 @@ final class CompanionMobDrops {
         if (w.hunting.retreat(level, alive)) { back = chosenAt; return; }
         // What has fallen is picked up before the next one is struck: one pearl ordered is one enderman.
         if (c.hasPendingLoot()) { c.setTarget(null); return; }
-        if (!w.items.canStore(List.of(new ItemStack(item)))) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + (got == 0 ? "" : " Добыл " + got + " из " + wanted + "."))); return; }
+        if (!c.freeCell.forDrops(List.of(new ItemStack(item)))) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + (got == 0 ? "" : " Добыл " + got + " из " + wanted + "."))); return; }
         if (spawner == null && level.getGameTime() - looked >= SPAWNER_LOOK) { looked = level.getGameTime(); spawner = spawner(c, level, kinds); }
         if (alive.isEmpty()) {
             if (back != null && w.route.follow(back, 2) == CompanionTravel.Step.WALKING) { c.workStatus("Поел, возвращаюсь за «" + name() + "»."); return; }

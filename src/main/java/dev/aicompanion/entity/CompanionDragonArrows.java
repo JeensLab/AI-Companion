@@ -69,6 +69,8 @@ public final class CompanionDragonArrows {
         for (EnderDragon one : c.endCrystals.dragons)
             if (flies(one) && c.distanceToSqr(one) <= READY_RANGE * READY_RANGE && (dragon == null || c.distanceToSqr(one) < c.distanceToSqr(dragon))) dragon = one;
         if (dragon == null) return false;
+        // Short of arrows with misses lying about and the dragon far off: they come first (CompanionStuckArrows).
+        if (c.stuckArrows.low() && c.stuckArrows.wants()) return false;
         if (c.archery.armed()) return true;
         if (toldStart && !toldEmpty) { toldEmpty = true; c.endCrystals.say("Стрелять по дракону больше нечем."); }
         return false;
