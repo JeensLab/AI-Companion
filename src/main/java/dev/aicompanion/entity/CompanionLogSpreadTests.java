@@ -120,13 +120,13 @@ public final class CompanionLogSpreadTests {
 
     @GameTest(template = "large_search", timeoutTicks = 200)
     public static void aWideWoodHeHasNoRoomForIsAskedAboutABoundedPartATick(GameTestHelper h) {
-        // Two solid layers of oak and room in the bag for birch alone.
+        // Two solid layers of oak and room in the bag for birch alone: coal, unlike dirt, is not thrown away for it.
         for (int x = 4; x < 124; x++) for (int z = 4; z < 124; z++) {
             h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
             if (Math.abs(x - 64) > 7 || Math.abs(z - 64) > 7) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, y, z), Blocks.OAK_LOG);
         }
         CompanionEntity c = companion(h, new BlockPos(64, 1, 64));
-        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, slot == 0 ? new ItemStack(Items.BIRCH_LOG) : new ItemStack(Items.DIRT, 64));
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, slot == 0 ? new ItemStack(Items.BIRCH_LOG) : new ItemStack(Items.COAL, 64));
         h.runAfterDelay(2, () -> {
             var goal = order(c, 8);
             long tested = 0, read = 0;
