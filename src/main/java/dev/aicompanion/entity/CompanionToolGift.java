@@ -17,6 +17,7 @@ import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -31,7 +32,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * A tool or a sword the player threw to him (ticket 77): better than his best one is used, a second one is a spare, a third one
  * that is no better than either of those two is thrown back to the giver, from the hand-over's own reach and only where it cannot be
- * lost. Only what was just given is ever thrown; a named or enchanted one never is. While
+ * lost. Following, he walks up to a giver a few steps off first. Only what was just given is ever thrown; a named or enchanted one never is. While
  * he has an order, a goal or a fight he keeps it without a word. Nothing is saved: after a reload he simply keeps what he has.
  */
 public final class CompanionToolGift {
@@ -53,6 +54,8 @@ public final class CompanionToolGift {
     private static final int KEEP_TICKS = 20 * 60, CALM_TICKS = 100, FIGHT_RADIUS = 8, HURT_OWNER = 6;
     /** The hand-over's own reach (CompanionHandOver): a toss from farther falls short of the player and despawns. */
     private static final double REACH_SQR = 3.2 * 3.2, REACH_HEIGHT = 1.5;
+    /** How far off a giver he still walks up to. */
+    private static final double WALK_SQR = 12 * 12;
     /** By owner: the companions for which «оставь себе» has something to mean. Read by the client's thread of the same game. */
     private static final Map<UUID, CompanionToolGift> OPEN = new ConcurrentHashMap<>();
 
@@ -64,6 +67,9 @@ public final class CompanionToolGift {
     private final Set<Kind> returned = EnumSet.noneOf(Kind.class), kept = EnumSet.noneOf(Kind.class);
     private long returnedAt, keptUntil;
     private volatile long openUntil;
+    /** A tool is to go back and the giver is out of reach; where the giver stood when the way to them was last searched. */
+    private boolean due;
+    private BlockPos asked;
 
     CompanionToolGift(CompanionEntity c) { this.c = c; }
 
@@ -76,7 +82,7 @@ public final class CompanionToolGift {
     public static String keep(CompanionEntity c) {
         CompanionToolGift gifts = c.equipment.gifts;
         long now = c.level().getGameTime();
-        gifts.waiting.clear();
+        gifts.stopWaiting();
         boolean again = !gifts.returned.isEmpty() && now - gifts.returnedAt < KEEP_TICKS;
         if (again) {
             gifts.kept.addAll(gifts.returned);
@@ -94,7 +100,7 @@ public final class CompanionToolGift {
 
     /** An order of the player: whatever was to go back stays, and the words are about the order again. */
     void forget() {
-        waiting.clear();
+        stopWaiting();
         returned.clear();
         openUntil = 0;
     }
@@ -120,7 +126,7 @@ public final class CompanionToolGift {
     /** Once a second; nothing to do unless a gift waits. */
     void tick() {
         if (waiting.isEmpty() || !(c.level() instanceof ServerLevel level)) return;
-        if (busy()) { waiting.clear(); refresh(); return; }
+        if (busy()) { stopWaiting(); refresh(); return; }
         long age = level.getGameTime() - waiting.getLast().at;
         if (age < SETTLE_TICKS) return;
         List<ItemStack> found = new ArrayList<>();
@@ -159,14 +165,14 @@ public final class CompanionToolGift {
         boolean silent = false;
         if (!back.isEmpty()) {
             boolean late = age >= RETURN_TICKS;
-            if (!late && !reachable(level, giver)) return;
+            if (!late && !reachable(level, giver)) { due = true; return; }
             // Too late, or no room in the giver's bag: it would lie there until it is gone. He keeps it and says nothing.
             if (late || giver.getInventory().items.stream().filter(ItemStack::isEmpty).count() < back.size()) {
                 back.clear();
                 silent = true;
             }
         }
-        waiting.clear();
+        stopWaiting();
         ItemStack shown = ItemStack.EMPTY;
         for (ItemStack stack : back) {
             ItemStack thrown = stack.copy();
@@ -186,6 +192,57 @@ public final class CompanionToolGift {
         } else if (better) c.autonomySay("О, хорошая штука! Беру в дело.", false);
         else if (!found.isEmpty() && !silent) c.autonomySay("Спасибо, будет на запас.", false);
         refresh();
+    }
+
+    /**
+     * A gift waits and its giver is about, within a dozen blocks: following, his legs are the return's (FollowPlayerGoal), so that
+     * no stroll takes him off. A fight or danger ends it at once, and he keeps the thing.
+     */
+    boolean holdsFor(ServerPlayer owner) {
+        if (waiting.isEmpty() || !waiting.getLast().giver.equals(owner.getUUID()) || !owner.isAlive() || owner.isSpectator()
+                || owner.level() != c.level() || c.level().getGameTime() - waiting.getLast().at >= RETURN_TICKS
+                || c.distanceToSqr(owner) > WALK_SQR) return false;
+        if (!busy()) return true;
+        stopWaiting();
+        refresh();
+        return false;
+    }
+
+    /**
+     * One tick of the walk up to the giver: a plain way only (the search neither digs nor bridges here), asked once and again only
+     * when the giver has moved over three blocks. With no such way he stays where he is.
+     */
+    void walkBack(ServerPlayer giver) {
+        if (!(c.level() instanceof ServerLevel level)) return;
+        var nav = (CompanionNavigation) c.getNavigation();
+        if (!due) { nav.stop(); return; }
+        if (reachable(level, giver)) { nav.stop(); tick(); return; }
+        if (!c.onGround() || asked != null && giver.blockPosition().distSqr(asked) <= 9) return;
+        // Not the following's own way to the same player, which may dig or bridge: the search would hand it on.
+        nav.stop();
+        Path way = nav.search(Set.of(giver.blockPosition()), 2);
+        if (way == CompanionNavigation.BUSY) return;
+        asked = giver.blockPosition();
+        if (way != null && way.canReach() && onFoot(level, way)) c.work.route.walk(way);
+    }
+
+    /** No water, no ladder or vine, and no jump over a gap (lava, a drop) on the way. */
+    private static boolean onFoot(ServerLevel level, Path way) {
+        for (int i = 0; i < way.getNodeCount(); i++) {
+            BlockPos cell = way.getNodePos(i);
+            var state = level.getBlockState(cell);
+            if (!state.getFluidState().isEmpty() || state.is(BlockTags.CLIMBABLE)) return false;
+            if (i == 0) continue;
+            BlockPos from = way.getNodePos(i - 1);
+            if (Math.abs(cell.getX() - from.getX()) > 1 || Math.abs(cell.getZ() - from.getZ()) > 1) return false;
+        }
+        return true;
+    }
+
+    private void stopWaiting() {
+        waiting.clear();
+        due = false;
+        asked = null;
     }
 
     /**

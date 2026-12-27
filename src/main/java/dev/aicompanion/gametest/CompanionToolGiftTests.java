@@ -168,6 +168,121 @@ public final class CompanionToolGiftTests {
                 his(c, Items.WOODEN_PICKAXE) == 1 && lying(h, c, Items.WOODEN_PICKAXE) == 0, "Thrown late: " + state(h, c, Items.WOODEN_PICKAXE))).thenSucceed();
     }
 
+    /** A giver a few steps off on flat ground: he walks up and the tool lands at them; the following goes on as before. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void heWalksUpToAGiverAFewStepsOff(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        ServerPlayer player = owner(h, c);
+        move(h, player, 16.0, 1);
+        List<String> said = said(h, c);
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(atGiver(h, c, Items.WOODEN_PICKAXE) == 1, "Not brought back: " + state(h, c, Items.WOODEN_PICKAXE)
+                        + " at " + h.relativeVec(c.position())))
+                .thenExecute(() -> {
+                    h.assertTrue(said.size() == 1 && said.getFirst().contains("назад"), "Said: " + said);
+                    move(h, player, 26.0, 1);
+                })
+                .thenWaitUntil(() -> h.assertTrue(c.distanceTo(player) <= 6, "Not following after: " + c.distanceTo(player)))
+                .thenSucceed();
+    }
+
+    /** The giver walks on while the return waits: he goes after them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void heGoesAfterAGiverWalkingAway(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        ServerPlayer player = owner(h, c);
+        move(h, player, 16.0, 1);
+        double[] x = {16};
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.onEachTick(() -> {
+            if (x[0] < 23 && his(c, Items.WOODEN_PICKAXE) == 1) move(h, player, x[0] += .1, 1);
+        });
+        h.succeedWhen(() -> h.assertTrue(x[0] >= 23 && atGiver(h, c, Items.WOODEN_PICKAXE) == 1, "Not brought back: " + state(h, c, Items.WOODEN_PICKAXE)
+                + " at " + h.relativeVec(c.position())));
+    }
+
+    /** «Стоп» on the way: the tool stays with him (the following itself goes on after it, as after any «стоп»). */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aStopOnTheWayKeepsIt(GameTestHelper h) { toldOnTheWay(h, "stop"); }
+
+    /** «Стой» on the way: the walk ends where he is. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void aStayOnTheWayEndsTheWalk(GameTestHelper h) { toldOnTheWay(h, "wait"); }
+
+    private static void toldOnTheWay(GameTestHelper h, String order) {
+        CompanionEntity c = setup(h);
+        twoPickaxes(c);
+        ServerPlayer player = owner(h, c);
+        move(h, player, 17.5, 1);
+        List<String> said = said(h, c);
+        // Measured from where the gift was taken up: a stroll before that is no walk to the giver.
+        double[] far = {-1};
+        var stopped = new net.minecraft.world.phys.Vec3[1];
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenWaitUntil(() -> {
+                    if (far[0] < 0 && his(c, Items.WOODEN_PICKAXE) == 1) far[0] = c.distanceTo(player);
+                    h.assertTrue(far[0] > 0 && c.distanceTo(player) < far[0] - 1, "Not on the way");
+                })
+                .thenExecute(() -> CompanionEvents.executeAction(player, order, "", 1))
+                .thenIdle(10).thenExecute(() -> stopped[0] = c.position())
+                .thenIdle(JUDGED).thenExecute(() -> {
+                    keptQuietly(h, c, said);
+                    if (order.equals("wait")) h.assertTrue(c.position().distanceTo(stopped[0]) < .3 && c.distanceTo(player) > 3.2, "Walked on: " + h.relativeVec(c.position()));
+                }).thenSucceed();
+    }
+
+    /** Told to stay before the gift: he does not leave his place for a giver out of reach. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void toldToStayHeDoesNotLeaveHisPlace(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        ServerPlayer player = owner(h, c);
+        move(h, player, 16.0, 1);
+        h.assertTrue(CompanionEvents.executeAction(player, "wait", "", 1).success(), "Refused: " + c.getLastTaskResult());
+        staysPut(h, c, player);
+    }
+
+    /** Lava all across, no way round: not a step into it or over it, and the tool stays. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void behindLavaWithNoWayRoundHeKeepsIt(GameTestHelper h) { keptThisSide(h, Blocks.LAVA); }
+
+    /** Water all across: he does not swim for it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void behindWaterHeDoesNotSwimForIt(GameTestHelper h) { keptThisSide(h, Blocks.WATER); }
+
+    private static void keptThisSide(GameTestHelper h, net.minecraft.world.level.block.Block across) {
+        CompanionEntity c = setup(h);
+        // Under the floor first: water and lava stay where they are put.
+        for (int z = 0; z < 32; z++) {
+            h.setBlock(new BlockPos(13, -1, z), Blocks.STONE);
+            h.setBlock(new BlockPos(13, 0, z), across);
+        }
+        ServerPlayer player = owner(h, c);
+        move(h, player, 16.0, 1);
+        float health = c.getHealth();
+        // The ten seconds of the return: after them he is on his own again, and the stroll of the following goes where it goes.
+        h.onEachTick(() -> {
+            if (h.getTick() < 200) h.assertTrue(h.relativeVec(c.position()).x < 13.5 && !c.isInWater() && !c.isInLava() && !c.isOnFire() && c.getHealth() >= health,
+                    "Went in: " + h.relativeVec(c.position()));
+        });
+        twoPickaxes(c);
+        List<String> said = said(h, c);
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(300).thenExecute(() -> keptQuietly(h, c, said)).thenSucceed();
+    }
+
+    private static void staysPut(GameTestHelper h, CompanionEntity c, ServerPlayer player) {
+        twoPickaxes(c);
+        var spot = c.position();
+        List<String> said = said(h, c);
+        gift(h, c, player, new ItemStack(Items.WOODEN_PICKAXE));
+        h.startSequence().thenIdle(300).thenExecute(() -> {
+            keptQuietly(h, c, said);
+            h.assertTrue(c.position().distanceTo(spot) < .5, "Left his place: " + h.relativeVec(c.position()));
+        }).thenSucceed();
+    }
+
     private static void keptSilently(GameTestHelper h, CompanionEntity c, ServerPlayer player) {
         twoPickaxes(c);
         c.setFollowing(false);
@@ -513,9 +628,6 @@ public final class CompanionToolGiftTests {
         player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(player);
         c.setLifestyle(false, false);
-        // Following, he strolls about on his own, out of the arm's reach of a return: the scenes are about the gift, so he stays put.
-        var spot = c.position();
-        h.onEachTick(() -> c.setPos(spot));
         return c;
     }
 
