@@ -159,6 +159,7 @@ public final class CompanionDialogue {
             case "repair_item" -> "Сейчас сложу две в одну.";
             case "disenchant_item" -> "Ага, сниму чары на точиле.";
             case "compost_items" -> "Ага, займусь компостером.";
+            case "brew_potions" -> "Ага, займусь зельем.";
             case "fish" -> "Ага, пойду порыбачу.";
             case "pursue_goal" -> "defeat_ender_dragon".equals(actions.getFirst().item()) ? "" : "Дело долгое. Прикину, докуда смогу дойти."; // the fight or the goal: the server's answer comes at once
             default -> "Окей.";
@@ -275,6 +276,8 @@ public final class CompanionDialogue {
             case "build_portal" -> "построить портал в Незер";
             case "open_end_portal" -> "вставить очи в портал Края";
             case "build_cobble_gen" -> "построить генератор булыжника";
+            case "brew_potions" -> dev.aicompanion.entity.CompanionPotion.byId(action.item()) == null ? "сварить зелье"
+                    : "сварить зелья " + dev.aicompanion.entity.CompanionPotion.byId(action.item()).genitive() + " (" + Math.min(action.count(), 3) + " шт.)";
             case "build_golem" -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема";
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";

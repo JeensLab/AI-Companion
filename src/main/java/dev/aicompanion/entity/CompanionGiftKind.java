@@ -25,15 +25,21 @@ public final class CompanionGiftKind {
     private static final Map<String, CompanionItemWords.Forms> FORMS = Map.of(
             "logs", new CompanionItemWords.Forms("дерево", "дерево", "дерева"), "stone", new CompanionItemWords.Forms("камень", "камень", "камня"),
             "planks", new CompanionItemWords.Forms("доски", "доски", "досок"), "clay", new CompanionItemWords.Forms("глина", "глину", "глины"),
-            "coal", new CompanionItemWords.Forms("уголь", "уголь", "угля"), "food", new CompanionItemWords.Forms("еда", "еду", "нормальной еды"),
+            "coal", new CompanionItemWords.Forms("уголь", "уголь", "угля"), "potion:healing", potion("лечения"),
+            "potion:fire_resistance", potion("огнестойкости"), "potion:strength", potion("силы"), "food", new CompanionItemWords.Forms("еда", "еду", "нормальной еды"),
             "spare", new CompanionItemWords.Forms("что-нибудь ненужное", "что-нибудь ненужное", "лишнего"));
 
     private CompanionGiftKind() { }
+
+    private static CompanionItemWords.Forms potion(String of) { return new CompanionItemWords.Forms("зелье " + of, "зелье " + of, "зелья " + of); }
 
     /** The kind the words name («кирку», «что-нибудь поесть»), or null. */
     public static String named(String words) {
         if (FOOD.contains(words.replaceFirst("^что[- ]нибудь ", ""))) return "food";
         if (SPARE.contains(words)) return "spare";
+        // Potions are one item: the kind is named by its effect («зелье лечения»).
+        for (CompanionPotion potion : CompanionPotion.values())
+            if (words.matches("(?:зелье|зелья|зелий) " + potion.genitive())) return potion.gift();
         for (String[] word : WORDS) if (CompanionItemLookup.sameWord(words, word[0])) return word[1];
         return null;
     }
@@ -54,7 +60,7 @@ public final class CompanionGiftKind {
             case "clay" -> stack.is(Items.CLAY) || stack.is(Items.CLAY_BALL);
             case "coal" -> stack.is(ItemTags.COALS);
             case "spare" -> junk(stack);
-            default -> CompanionGrinding.matches(c, stack, kind);
+            default -> CompanionPotion.byGift(kind) != null ? CompanionPotion.byGift(kind).matches(stack) : CompanionGrinding.matches(c, stack, kind);
         };
     }
 
