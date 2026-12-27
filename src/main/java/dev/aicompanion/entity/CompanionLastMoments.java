@@ -157,12 +157,17 @@ public final class CompanionLastMoments {
         if (foe[i] != null) text.append(" foe ").append(BuiltInRegistries.ENTITY_TYPE.getKey(foe[i]).getPath());
         long bit = 1;
         for (WrappedGoal goal : c.goalSelector().getAvailableGoals()) {
-            if ((goals[i] & bit) != 0) text.append(" goal ").append(goal.getGoal().getClass().getSimpleName().replace("Companion", ""));
+            if ((goals[i] & bit) != 0) text.append(" goal ").append(name(goal.getGoal().getClass()));
             bit <<= 1;
         }
         if (path[i] != NONE) text.append(" path ").append(BlockPos.of(path[i]).toShortString().replace(" ", ""));
         if (wanted[i] != NONE) text.append(" wanted ").append(BlockPos.of(wanted[i]).toShortString().replace(" ", ""));
         return text.toString().trim();
+    }
+
+    /** The stroll is an anonymous subclass, which has no name of its own. */
+    private static String name(Class<?> goal) {
+        return (goal.isAnonymousClass() ? goal.getSuperclass() : goal).getSimpleName().replace("Companion", "");
     }
 
     /** «ticks to death, damage taken, source, attacker's type and distance», oldest first, parted by «|». */
