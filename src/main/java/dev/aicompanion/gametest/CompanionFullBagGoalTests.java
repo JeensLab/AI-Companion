@@ -161,6 +161,32 @@ public final class CompanionFullBagGoalTests {
         h.succeed();
     }
 
+    /** Game log of 26.12, 11:36: the flint dig found no cell for gravel or flint with a stack of dirt in the bag. */
+    @GameTest(template = "large_search", timeoutTicks = 1200)
+    public static void theFlintDigThrowsOutRubbleInsteadOfStopping(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        // The shovel in the hand from the start: taken from the bag it would leave the cell the flint needs.
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SHOVEL));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.DIRT, 51), new ItemStack(Items.COBBLESTONE, 64));
+        for (int x = 11; x <= 13; x++) for (int z = 8; z <= 10; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GRAVEL);
+        h.assertTrue(goal(h, c, "gather_loose", "minecraft:flint", 1).success(), "The flint order was not taken: " + c.getLastTaskResult());
+        h.succeedWhen(() -> h.assertTrue(lying(h, c, Items.DIRT) == 51 && count(c, Items.GRAVEL) + count(c, Items.FLINT) > 0,
+                "Nothing dug: " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary()));
+    }
+
+    /** Same log, 11:41: «некуда класть» on a hunt for a drop, the dirt still in the bag. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void aHuntForADropThrowsOutRubbleForIt(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        fill(c, new ItemStack(Items.COAL, 64), new ItemStack(Items.DIRT, 64), new ItemStack(Items.COBBLESTONE, 64));
+        var spider = h.spawn(EntityType.SPIDER, 12, 1, 8);
+        spider.setNoAi(true);
+        h.assertTrue(order(h, c, "hunt_drop", "minecraft:string", 1).success(), "The hunt was not taken: " + c.getLastTaskResult());
+        h.succeedWhen(() -> h.assertTrue(lying(h, c, Items.DIRT) == 64 && spider.getHealth() < spider.getMaxHealth(),
+                "Not hunted: " + c.getLastTaskResult() + " | " + c.getStoredItemsSummary()));
+    }
+
     /** The setting off: nothing is thrown out, the bag is full as before. */
     @GameTest(template = "large_search", timeoutTicks = 800)
     public static void switchedOffNothingIsThrownOut(GameTestHelper h) {

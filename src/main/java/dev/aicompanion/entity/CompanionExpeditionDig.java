@@ -239,7 +239,7 @@ final class CompanionExpeditionDig {
                 if (stack.is(SEALING_ROCK.get(k)) && owner.work.handOver.reserved(stack) == 0 && CompanionSeal.available(owner) - stack.getCount() > 0) { slot = i; break; }
             }
         }
-        if (slot < 0) return false;
+        if (slot < 0) return owner.freeCell.oneCell();
         ItemStack thrown = owner.getItem(slot);
         owner.setItem(slot, ItemStack.EMPTY);
         toss(owner, level, owner.blockPosition(), List.of(thrown));
@@ -281,7 +281,7 @@ final class CompanionExpeditionDig {
 
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
-    /** Rock and soil with stone pickaxes, an iron one with wear to spare once no stone pickaxe could be made; ore with the cheapest pickaxe that gets its drop. */
+    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop. */
     private Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
         Item best = null;
@@ -294,11 +294,15 @@ final class CompanionExpeditionDig {
         return best;
     }
 
+    /**
+     * Stone pickaxes; with none, and no new one made (CompanionExpeditionSupply.restockPickaxe), the iron one while it has wear to
+     * spare ({@link #reserve}): beside a diamond pickaxe at once, alone once that is allowed ({@link #ironForRock}). The diamond or
+     * netherite one only when there is no other.
+     */
     private Item rockTool() {
         if (count(Items.STONE_PICKAXE) > 0) return Items.STONE_PICKAXE;
         Item hard = hardPickaxe();
-        if (hard != null) return hard;
-        return ironForRock && ironLeft(reserve()) ? Items.IRON_PICKAXE : null;
+        return (ironForRock || hard != null) && ironLeft(reserve()) ? Items.IRON_PICKAXE : hard;
     }
 
     /**
@@ -460,8 +464,13 @@ final class CompanionExpeditionDig {
     private static boolean blocksHisWay(ServerLevel level, BlockPos cell, BlockPos to) {
         BlockState state = level.getBlockState(cell);
         if (cell.getY() > to.getY() + 1 || !CompanionSeal.kind(state) || state.hasBlockEntity() || state.getCollisionShape(level, cell).isEmpty()) return false;
-        for (Direction side : Direction.values()) if (!level.getFluidState(cell.relative(side)).isEmpty()) return false;
-        return true;
+        return !holdsLiquid(level, cell);
+    }
+
+    /** Water or lava against the block, which taking it out would let through. */
+    static boolean holdsLiquid(ServerLevel level, BlockPos cell) {
+        for (Direction side : Direction.values()) if (!level.getFluidState(cell.relative(side)).isEmpty()) return true;
+        return false;
     }
 
     double distSqr(BlockPos cell) { return owner.blockPosition().distSqr(cell); }

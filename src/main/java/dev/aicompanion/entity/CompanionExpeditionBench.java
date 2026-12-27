@@ -10,8 +10,8 @@ import java.util.List;
 
 /**
  * The bench he set down on a step of his stairs to make a pickaxe is taken up by hand again before he goes on: in a passage one cell
- * wide it would shut the way. On the surface, the bench of the kit he set down himself goes back into the bag before the way down, from as
- * far as the kit was made (void of seed 7: forty-eight blocks from the entrance). The cells are the mine's temporary blocks, which are saved,
+ * wide it would shut the way. The bench a long goal set down to craft goes back into the bag too: on the surface before the way down, from as
+ * far as the kit was made (void of seed 7: forty-eight blocks from the entrance), underground from as far as the mine's own benches. The cells are the mine's temporary blocks, which are saved,
  * so a taking cut short by a quit goes on after the load. The effort is bounded per step; a bench left standing stays in the record and the
  * next step tries again.
  */
@@ -66,10 +66,11 @@ final class CompanionExpeditionBench {
 
     /**
      * The nearest bench of the mine's temporary blocks within reach of a walk; a cell with nothing in it any more is forgotten.
-     * On the surface with no bench in the bag, the bench the diamond goal set down for its kit counts too (the mine's kit benches, saved): the kit
+     * With no bench in the bag, the bench a long goal set down to craft counts too (the mine's kit benches, saved): the kit
      * goes down with him (void-2 of seed 7: the bench of the kit stayed by the entrance after a craft, and no pickaxe could be made below). It counts
      * from a pit the mine begins in too, not only under the sky (retreat of seed 7: the mine was started again in a roofed pit, and the descent went
-     * on without the bench). A bench of his house or one set down on a player's order is none of these, and stays where it stands.
+     * on without the bench). Underground too (live run 26.12: the goal crafted the diamond pickaxe down there, the mine walked off without the bench, and
+     * with no wood no stone pickaxe was made again). A bench of his house or one set down on a player's order is none of these, and stays where it stands.
      */
     private BlockPos nearest(ServerLevel level) {
         BlockPos best = null;
@@ -81,8 +82,9 @@ final class CompanionExpeditionBench {
             double distance = owner.distanceToSqr(cell.getCenter());
             if (state.is(Blocks.CRAFTING_TABLE) && distance <= bestDistance) { best = cell; bestDistance = distance; }
         }
-        if (best != null || w.items.countCarried(Items.CRAFTING_TABLE) > 0 || !atTopOfTheMine(level)) return best;
-        bestDistance = (double) KIT_NEAR * KIT_NEAR;
+        if (best != null || w.items.countCarried(Items.CRAFTING_TABLE) > 0) return best;
+        int near = atTopOfTheMine(level) ? KIT_NEAR : NEAR;
+        bestDistance = (double) near * near;
         for (BlockPos cell : List.copyOf(w.mine.kitBenches())) {
             if (!level.hasChunkAt(cell)) continue;
             if (!level.getBlockState(cell).is(Blocks.CRAFTING_TABLE)) { w.mine.taken(cell); continue; }

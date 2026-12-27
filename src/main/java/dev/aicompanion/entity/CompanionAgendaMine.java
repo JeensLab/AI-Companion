@@ -139,4 +139,13 @@ final class CompanionAgendaMine {
         data.setDirty();
         c.autonomySay("Алмазов добыть не вышло: " + goal.reason + " Сделаю снаряжение из железа.");
     }
+
+    /**
+     * The charcoal for the kit's torches still cooks in his own furnace: he waits for it above. The kit planned anew would fell for the same
+     * charcoal once more, and stopped the goal at «не нашёл доступного дерева» with the first eight logs cooking beside him. A trip as he is waits for nothing.
+     */
+    static boolean torchesCooking(Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
+        return !goal.mineAsIs && !facts.belowMine() && c.level() instanceof net.minecraft.server.level.ServerLevel level
+                && c.batches().cookingOutputs(level).stream().anyMatch(output -> pick.torchesFrom(output, facts));
+    }
 }

@@ -184,7 +184,7 @@ final class CompanionGathering {
     }
 
     private boolean hasRoomFor(Item item) {
-        return canStoreDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
+        return c.freeCell.forDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
     }
 
     boolean canStoreDrops(List<ItemStack> drops) {
