@@ -20,6 +20,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
@@ -56,8 +57,8 @@ public final class CompanionToolGift {
     private static final double REACH_SQR = 3.2 * 3.2, REACH_HEIGHT = 1.5;
     /** How far off a giver he still walks up to. */
     private static final double WALK_SQR = 12 * 12;
-    /** By owner: the companions for which «оставь себе» has something to mean. Read by the client's thread of the same game. */
-    private static final Map<UUID, CompanionToolGift> OPEN = new ConcurrentHashMap<>();
+    /** By owner: the companions for which «оставь себе» has something to mean. Read by the client's thread of the same game; weak, so that a world left behind is not kept in memory. */
+    private static final Map<UUID, WeakReference<CompanionToolGift>> OPEN = new ConcurrentHashMap<>();
 
     private final CompanionEntity c;
     private final List<Gift> waiting = new ArrayList<>();
@@ -94,7 +95,8 @@ public final class CompanionToolGift {
 
     /** Whether a gift of this player waits to be judged or went back within the last minute: only then the words are an answer to it. */
     public static boolean open(UUID owner) {
-        CompanionToolGift gifts = OPEN.get(owner);
+        WeakReference<CompanionToolGift> held = OPEN.get(owner);
+        CompanionToolGift gifts = held == null ? null : held.get();
         return gifts != null && !gifts.c.isRemoved() && gifts.c.level().getGameTime() < gifts.openUntil;
     }
 
@@ -119,7 +121,7 @@ public final class CompanionToolGift {
         Kind kind = kind(fell.getItem());
         if (kind == null || kept.contains(kind) && c.level().getGameTime() < keptUntil || busy()) return;
         waiting.add(new Gift(fell.getItem().copy(), kind, giver.getUUID(), c.level().getGameTime()));
-        OPEN.put(giver.getUUID(), this);
+        OPEN.put(giver.getUUID(), new WeakReference<>(this));
         refresh();
     }
 
