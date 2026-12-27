@@ -2,10 +2,12 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -35,9 +37,15 @@ final class CompanionStoneMining {
 
     /**
      * Stair cells that would have cut his way back: the next order plans the very same stairs, so they are never planned again
-     * (issue 266: the same refusal every five minutes). Not saved: after a load each is refused once more.
+     * (issue 266: the same refusal every five minutes). Kept for this place only and not saved: after a load or a move away
+     * each is refused once more. Read through {@link #cutsHere}.
      */
     private final Set<BlockPos> cutsWayBack = new HashSet<>();
+    private ResourceKey<Level> cutsIn;
+    private BlockPos cutsAround;
+    /** The stairs given up in order {@code swapsOrder}. */
+    private int swaps;
+    private long swapsOrder;
 
     CompanionStoneMining(CompanionWork w) { this.w = w; }
 
@@ -202,7 +210,7 @@ final class CompanionStoneMining {
                 if (!w.quarryTried && !w.returnRouteBlocked && (w.exitCell == null || w.workOrigin.getY() - w.owner.getY() < CompanionWork.MAX_MINE_DEPTH)) {
                     w.quarryTried = true;
                     int busy = w.route.busyAnswers();
-                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, union(w.rejected, cutsWayBack));
+                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, union(w.rejected, cutsHere()));
                     // A start it could not search to for want of this tick's cells is not one without a way: the plan is made again next tick.
                     if (quarry == null && w.route.busyAnswers() != busy) { w.quarryTried = false; return true; }
                     if (quarry != null && quarry.cells().stream().allMatch(w.stoneMining::withinWorkDepth)) {
@@ -324,14 +332,25 @@ final class CompanionStoneMining {
 
     /** A stair cell he may not break: these stairs are left and others planned; after a few such, the order says why it ends. */
     private void otherStairs(String refusal) {
-        cutsWayBack.add(w.target.immutable());
-        if (w.blockedStairReplans++ >= STAIR_REPLANS) { w.finish(CompanionActionResult.blocked(refusal)); return; }
+        cutsHere().add(w.target.immutable());
+        if (swapsOrder != w.taskId) { swapsOrder = w.taskId; swaps = 0; }
+        if (swaps++ >= STAIR_REPLANS) { w.finish(CompanionActionResult.blocked(refusal)); return; }
         w.rejected.addAll(w.quarrySoil);
+        w.quarrySupports.clear(); // the floors of the stairs given up: the next ones may go through them
         if (w.stairs > 0) w.stairs--; // stairs given up are not one of the few an order digs
         w.clearCracks(); w.quarrySoil.clear(); w.quarryTried = false; w.stepChecked = null; w.resetTarget();
         w.cooldown = 10; // a plan of stairs is a search: not one a tick
     }
-    private static final int STAIR_REPLANS = 8;
+    private static final int STAIR_REPLANS = 4;
+
+    /** {@link #cutsWayBack}, emptied in another dimension or farther off than any stairs planned there reach. */
+    private Set<BlockPos> cutsHere() {
+        BlockPos at = w.owner.blockPosition();
+        if (w.owner.level().dimension() != cutsIn || at.distSqr(cutsAround) > 32 * 32) {
+            cutsWayBack.clear(); cutsIn = w.owner.level().dimension(); cutsAround = at.immutable();
+        }
+        return cutsWayBack;
+    }
 
     private static Set<BlockPos> union(Set<BlockPos> a, Set<BlockPos> b) {
         Set<BlockPos> both = new HashSet<>(a);
