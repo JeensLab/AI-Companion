@@ -308,6 +308,7 @@ final class CompanionHandOver {
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
         for (ItemStack gift : tossed) w.owner.forPlayer.given(id(gift)); // the order may name only its kind
+        tossed.forEach(w.brewing::handedOver);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

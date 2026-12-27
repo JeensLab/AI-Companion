@@ -91,12 +91,19 @@ public final class CompanionDrinking {
         nextLook = level.getGameTime() + 5;
         // ponytail: the mine keeps its own rules of healing and retreat; drinking there wants a night series first.
         if (c.work.expedition.active()) return false;
-        ItemStack fire = burning && !c.hasEffect(MobEffects.FIRE_RESISTANCE) ? best(Kind.FIRE_RESISTANCE) : ItemStack.EMPTY;
+        ItemStack fire = burning && !c.hasEffect(MobEffects.FIRE_RESISTANCE) ? spare(Kind.FIRE_RESISTANCE) : ItemStack.EMPTY;
         if (!fire.isEmpty() && fireWorthIt(level) && !blastNear(level) && !legsTaken(fire, c.getHealth())) { start(fire); return true; }
-        ItemStack healing = low ? best(Kind.HEALING) : ItemStack.EMPTY;
+        ItemStack healing = low ? spare(Kind.HEALING) : ItemStack.EMPTY;
         if (healing.isEmpty() || !foeAbout(level) || blastNear(level) || legsTaken(healing, c.getHealth())) return false;
         start(healing);
         return true;
+    }
+
+    /** A bottle he may take by himself: none while he holds no more of the kind than he brewed for the player and still owes. */
+    private ItemStack spare(Kind kind) {
+        CompanionPotion brewed = CompanionPotion.valueOf(kind.name());
+        int promised = c.work.brewing.promised(brewed);
+        return promised > 0 && c.work.brewing.held(brewed) <= promised ? ItemStack.EMPTY : best(kind);
     }
 
     private boolean blastNear(ServerLevel level) {
@@ -206,6 +213,9 @@ public final class CompanionDrinking {
         c.eating = ItemStack.EMPTY;
         Kind kind = null;
         for (Kind each : Kind.values()) if (kind == null && each.matches(drunk)) kind = each;
+        CompanionPotion brewed = kind == null ? null : CompanionPotion.valueOf(kind.name());
+        // The last ones he holds are the player's: drunk on a word only, and said so.
+        boolean theirs = brewed != null && c.work.brewing.promised(brewed) >= c.work.brewing.held(brewed) && c.work.brewing.held(brewed) > 0;
         for (ItemStack stack : c.companionInventory) if (kind != null && ItemStack.isSameItemSameComponents(stack, drunk)) {
             stack.shrink(1); c.setChanged();
             // As a player's drink (PotionItem.finishUsingItem): instant health at once, the rest as effects, the bottle left.
@@ -219,8 +229,9 @@ public final class CompanionDrinking {
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "companion_drank", "entity", c.getUUID(),
                     "potion", kind.id, "health", c.getHealth());
             c.observeEvent("eat", "Выпил зелье " + kind.genitive + ".");
+            String owed = theirs ? " Это было из сваренных для тебя, осталось " + c.work.brewing.promised(brewed) + "." : "";
             if (!c.meals.answerOrder(CompanionActionResult.ok("Выпил зелье " + kind.genitive + ": здоровье " + CompanionEating.health(healthBefore) + " → "
-                    + CompanionEating.health(c.getHealth()) + " из " + CompanionEating.health(c.getMaxHealth()) + ".")
+                    + CompanionEating.health(c.getHealth()) + " из " + CompanionEating.health(c.getMaxHealth()) + "." + owed)
                     .withEvidence(new CompanionActionResult.Evidence(0, "drink_potion", BuiltInRegistries.ITEM.getKey(drunk.getItem()).toString(), 1, null, null, null)))
                     && c.talksOnOwn()) c.autonomySay("Выпил " + kind.drunk + ".", false);
             return;
