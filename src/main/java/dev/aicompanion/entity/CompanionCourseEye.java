@@ -61,9 +61,11 @@ final class CompanionCourseEye {
         if (thrown != 1 || from == null) return goal;
         BlockPos here = course.w.owner.blockPosition();
         double dx = goal.getX() - from.getX(), dz = goal.getZ() - from.getZ(), far = Math.max(1, Math.hypot(dx, dz));
-        if (Math.hypot(here.getX() - from.getX(), here.getZ() - from.getZ()) >= CompanionCourse.secondThrow)
+        // No farther than the place itself, as the first walk goes (ticket 308).
+        double out = Math.min(CompanionCourse.secondThrow, far);
+        if (Math.hypot(here.getX() - from.getX(), here.getZ() - from.getZ()) >= out)
             return here.offset((int) Math.round(dx / far * 2), 0, (int) Math.round(dz / far * 2));
-        return from.offset((int) Math.round(dx / far * CompanionCourse.secondThrow), 0, (int) Math.round(dz / far * CompanionCourse.secondThrow));
+        return from.offset((int) Math.round(dx / far * out), 0, (int) Math.round(dz / far * out));
     }
 
     /** Why the walk ends at one throw with no eye left. */

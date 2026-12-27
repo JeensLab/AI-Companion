@@ -280,6 +280,41 @@ public final class CompanionEyeCourseTests {
         });
     }
 
+    /**
+     * «Стой» after the first throw and «продолжай», the stronghold nearer to it than the second throw is taken (ticket 308): the
+     * second eye is thrown at the place, as without the stop, not past it.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void stoppedShortOfANearPlaceHeThrowsTheSecondEyeThere(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long[] id = {c.activeWorkId()};
+        Set<UUID> thrown = new HashSet<>();
+        int[] second = {0};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            int x = c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX();
+            for (EyeOfEnder eye : h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40)))
+                if (thrown.add(eye.getUUID()) && thrown.size() == 2) second[0] = x;
+            if (stopped[0] || x < START_X + 8) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(again.success(), "«Продолжай»: " + again.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0], "Not stopped yet");
+            CompanionActionResult result = c.workResult(id[0]);
+            h.assertTrue(result != null && !c.isWorking() && result.success(), "Still walking: " + c.getLastTaskResult());
+            h.assertTrue(second[0] <= START_X + 28 && thrown.size() == 2, "Second eye at x " + second[0] + " of " + (START_X + 24) + ", thrown " + thrown.size());
+        });
+    }
+
     /** His eye fell on a height with steps up to it (game 26.12: a hill by the shore, eleven up): he walks up for it. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200)
     public static void anEyeUpAHillIsWalkedUpFor(GameTestHelper h) {
