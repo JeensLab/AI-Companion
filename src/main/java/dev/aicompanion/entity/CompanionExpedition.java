@@ -173,7 +173,6 @@ final class CompanionExpedition {
             owner.workStatus("Снова встал на том же месте: начинаю лестницу заново отсюда, в другую сторону.");
         } else leaveForSurface(level, NO_WAY_HERE, true);
     }
-
     String leftOpen() { return cave.leftOpen(); }
     void reset() {
         dig.reset();
