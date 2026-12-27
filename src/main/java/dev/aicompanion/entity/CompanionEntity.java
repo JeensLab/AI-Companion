@@ -170,7 +170,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean buildWayOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
-    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // lava on a route is bridged with his blocks (CompanionMoves.lay, CompanionCrossing; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     boolean pickUpNearby = true;
     int pickUpRadius = 16;
