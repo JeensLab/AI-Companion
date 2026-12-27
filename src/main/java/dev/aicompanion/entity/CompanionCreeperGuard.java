@@ -445,20 +445,20 @@ final class CompanionCreeperGuard {
         if (at >= 0) {
             Vec3 target = wall.alongRoute(way, at, creeper, FLEE_CELLS), clear = retreatSpot(way, threats, target);
             flee = clear != null ? clear : target;
-            return flee != null;
+            return flee != null && (!wall.outOfReach(threats) || reachable(flee));
         }
         // By the player a step away stays by him: a creeper that hunts him would else lead him off a step at a time (review of PR #95).
         var player = owner.getOwnerPlayer();
         if (player != null && player.level() == level && owner.distanceTo(player) <= LEASH_FROM) {
             flee = byThePlayer(threats, creeper, player.position());
-            return true;
+            return !wall.outOfReach(threats) || reachable(flee);
         }
         // Off his passage: to the nearest cell of it that is farther from the creeper than he is, else simply away from it.
         Vec3 target = wall.passageFrom(way, creeper);
         if (target == null) target = LandRandomPos.getPosAway(owner, FLEE_RANGE, FLEE_HEIGHT, creeper.position());
         Vec3 clear = retreatSpot(way, threats, target);
         flee = clear != null ? clear : target;
-        return flee != null;
+        return flee != null && (!wall.outOfReach(threats) || reachable(flee));
     }
 
     /**

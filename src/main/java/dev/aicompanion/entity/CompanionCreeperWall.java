@@ -57,6 +57,8 @@ final class CompanionCreeperWall {
     private static final int SEARCH_SPAN = 16, SEARCH_NODES = 256;
     /** A walk that ends this near his stand is near enough: the fuse is lit at three blocks, and he steps about his stand. */
     private static final double LIGHTS_WITHIN = 4;
+    /** A creeper lights under this, feet to feet (SwellGoal); one this far below him or farther never does. */
+    private static final double SWELLS_UNDER = 3;
     /**
      * A blow this recent from a mob that is no creeper means it is at him, wherever it stands (a skeleton's arrows come up to sixty ticks apart);
      * one after him in his sight this near is at him with no blow yet (a zombie his blow threw back comes straight on).
@@ -91,6 +93,14 @@ final class CompanionCreeperWall {
     /** The cell of his way he stands at under the ground, or -1: on the surface and off his way the guard does as anywhere else. */
     int at(ServerLevel level, List<BlockPos> way) {
         return level.canSeeSky(c.blockPosition()) ? -1 : indexOf(way, c.blockPosition(), ON_ROUTE_SQR);
+    }
+
+    /**
+     * He is on top of his own column and every creeper about stands three blocks or more below his feet: none lights a fuse at him there
+     * (a creeper lights under three blocks, feet to feet), so with nowhere to walk to the flight has no reason to hold his legs (ticket 171).
+     */
+    boolean outOfReach(List<Creeper> threats) {
+        return c.temporaryPillar.onTop() && threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= SWELLS_UNDER);
     }
 
     /**
