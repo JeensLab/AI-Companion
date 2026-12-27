@@ -595,7 +595,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
-                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO).add(Attributes.SUBMERGED_MINING_SPEED)
                 .build());
     }
 
@@ -1133,11 +1133,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return !level().getFluidState(below).is(FluidTags.LAVA);
     }
 
-    /**
-     * In the water a mob's stroke is its walking speed (0.3), a player's the whole push of the key (0.98): in water to the knee,
-     * where no bobbing helps, he waded a block in two seconds and fell behind the player swimming to the island (marathon
-     * 23.10, «берег»). Like a player: the push of the key, as far as he means to go at a walk.
-     */
+    @Override public void updateFluidHeightAndDoFluidPushing() { swimming.pushedLikeAPlayer(() -> super.updateFluidHeightAndDoFluidPushing()); }
+
+    /** A mob's stroke in water is its walking speed (0.3), a player's the key's whole push (0.98): wading he fell behind (marathon 23.10, «берег»). */
     @Override public void travel(Vec3 input) {
         if (stuckInBlocks()) input = new Vec3(0.0D, input.y, 0.0D);
         if (isInWater() && !isInLava() && (input.x != 0 || input.z != 0)) {
@@ -1210,7 +1208,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
-        work.course.watch();
+        work.course.eyes.watch();
         loot.tickNearby();
         // A column held for the drop it was the way to climbs to it and comes back once it is in his bag (CompanionPillar.tickHeld).
         temporaryPillar.tickHeld();

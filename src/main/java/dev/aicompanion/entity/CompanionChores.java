@@ -158,7 +158,7 @@ final class CompanionChores {
 
     /** Whether the item is to be had about him by one of these chores: a sheep of the colour to shear, a cow to milk, an egg that lies. */
     static boolean about(CompanionEntity c, ServerLevel level, Item wanted) {
-        if (poured(wanted) != null) return pool(c, level, wanted, Set.of()) != null;
+        if (poured(wanted) != null) return pool(c, level, wanted, Set.of()) != null || wanted == Items.LAVA_BUCKET && CompanionLavaSeen.goes(c);   // or seen, for a goal
         Catch caught = CATCHES.get(wanted);
         if (caught != null) return !swimmers(c, level, caught.kind(), Set.of()).isEmpty();
         DyeColor colour = fleece(wanted);

@@ -33,6 +33,26 @@ final class CompanionSearch {
 
     enum State { RUNNING, FOUND, EXHAUSTED }
 
+    /** The box of the cells searches expanded: a block changed farther from it than a move looks was read by none of them, and opens and shuts no way of theirs. */
+    static final class Seen {
+        /** A jump over two cells, the landing and the ring round it; a fall of twenty into water that catches him; the ten of water he swims up through. */
+        private static final int SIDE = 6, DOWN = 24, UP = 13;
+        private int minX = Integer.MAX_VALUE, minY = minX, minZ = minX, maxX = Integer.MIN_VALUE, maxY = maxX, maxZ = maxX;
+
+        private void add(int x0, int y0, int z0, int x1, int y1, int z1) {
+            minX = Math.min(minX, x0); minY = Math.min(minY, y0); minZ = Math.min(minZ, z0);
+            maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1); maxZ = Math.max(maxZ, z1);
+        }
+
+        void add(Seen other) { add(other.minX, other.minY, other.minZ, other.maxX, other.maxY, other.maxZ); }
+
+        boolean near(BlockPos pos) {
+            return pos.getX() >= minX - (long)SIDE && pos.getX() <= maxX + (long)SIDE && pos.getZ() >= minZ - (long)SIDE && pos.getZ() <= maxZ + (long)SIDE
+                    && pos.getY() >= minY - (long)DOWN && pos.getY() <= maxY + (long)UP;
+        }
+    }
+    final Seen seen;
+
     /** A path of this search, told from the game's own (CompanionNavigation leaves it to be walked as it is). */
     static final class Found extends Path {
         /** How near its target the search had to come and how far it saw: a search of the same path again asks the same. */
@@ -91,7 +111,7 @@ final class CompanionSearch {
     private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;
         this.moves = new CompanionMoves(eval, mob, plugs, digging); this.digs = digging != null;
-        this.origin = mob.position(); this.originBlock = mob.blockPosition();
+        this.origin = mob.position(); this.originBlock = mob.blockPosition(); this.seen = new Seen();
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
         minX = x0; maxX = x1; minZ = z0; maxZ = z1;
@@ -107,7 +127,7 @@ final class CompanionSearch {
     private CompanionSearch(CompanionSearch from, Set<BlockPos> targets, int accuracy, long now) {
         this.eval = from.eval; this.moves = from.moves; this.start = from.start; this.origin = from.origin; this.originBlock = from.originBlock;
         this.range = from.range; this.targets = targets; this.accuracy = accuracy; this.born = now; this.stopAt = -1; this.complete = true; this.limited = from.limited;
-        this.digs = from.digs; this.least = Float.MAX_VALUE;
+        this.digs = from.digs; this.least = Float.MAX_VALUE; this.seen = from.seen;
         closed.addAll(from.closed);
         tunnelled.addAll(from.tunnelled);
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
@@ -151,6 +171,7 @@ final class CompanionSearch {
             if (node.closed) continue;
             node.closed = true; expanded++;
             closed.add(node);
+            seen.add(node.x, node.y, node.z, node.x, node.y, node.z);
             BlockPos hit = reached(node);
             if (hit != null) return finish(State.FOUND, build(node, hit, true), now);
             if (stopAt >= 0 && walkedTo(node)) {

@@ -64,6 +64,8 @@ final class CompanionRecovery {
     private boolean playerFell;
     CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); }
     boolean active() { return active; }
+    /** The cell he stands in: on soul sand, a path or farmland, a little lower than a block, his position is that block itself. */
+    private BlockPos feet() { return BlockPos.containing(owner.getX(), owner.getY() + .13, owner.getZ()); }
     /** How many rescues have started: a work paused by one reads the change once it runs again. */
     int begun() { return begun; }
 
@@ -104,7 +106,7 @@ final class CompanionRecovery {
         boolean trying = !owner.getNavigation().isDone();
         int walls = 0;
         for (Direction direction : Direction.Plane.HORIZONTAL) {
-            BlockPos side = owner.blockPosition().relative(direction).above();
+            BlockPos side = feet().relative(direction).above();
             if (!owner.level().getBlockState(side).getCollisionShape(owner.level(), side).isEmpty()) walls++;
         }
         // Game log 22.10 (b65ec97a, efc17045): the stone a block above his feet, right in front of him, and an idle moment
@@ -196,16 +198,16 @@ final class CompanionRecovery {
         // three blocks lower — a drop that does not hurt (marathon 23.10: on a pillar of soil seven high, «иди ко мне» ended in
         // «застрял» while every block under him was soil).
         // Not for a drop lying below (he walks to it), and not back down the steps he has just cut up a wall.
-        if (destination.getY() < owner.getY() - 1.5 && !climbing && !owner.hasPendingLoot() && safeBelow(level, owner.blockPosition().below())) {
+        if (destination.getY() < owner.getY() - 1.5 && !climbing && !owner.hasPendingLoot() && safeBelow(level, feet().below())) {
             // On a stair of his mine the hole would cut his way up: he goes down beside it, and through it only where no side is fit.
-            if (ownStairFloor(owner.blockPosition().below()) && stepOffStairs(level)) return;
-            digTarget = owner.blockPosition().below().immutable(); dig(level); return;
+            if (ownStairFloor(feet().below()) && stepOffStairs(level)) return;
+            digTarget = feet().below().immutable(); dig(level); return;
         }
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
         if (destination.getY() > owner.getY() + 1.5 && stairStep(level)) return;
         if (destination.getY() > owner.getY() + .5 && prepareBlock() && canJump(level)) {
-            BlockPos cell = owner.blockPosition();
+            BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
                 owner.getNavigation().stop(); owner.getMoveControl().setWantedPosition(cell.getX() + .5, cell.getY(), cell.getZ() + .5, .6); return;
@@ -222,7 +224,7 @@ final class CompanionRecovery {
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
         // Shut in right under his own stairs: their floor goes last.
-        BlockPos roof = owner.blockPosition().above(2);
+        BlockPos roof = feet().above(2);
         if (destination.getY() > owner.getY() + 1.5 && ownStairFloor(roof) && diggable(level, roof)) { digTarget = roof.immutable(); dig(level); return; }
         // An item just dislodged above the mob may still be falling toward pickup range.
         if (owner.hasPendingLoot() && elapsed < 150) return;
@@ -263,14 +265,15 @@ final class CompanionRecovery {
     }
     private boolean spare(ItemStack stack) {
         if (!buildingBlock(stack) || owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack)) return false;
-        if (CompanionTools.soilItem(stack) || stack.is(Items.STONE)) return true;
+        if (CompanionTools.soilItem(stack) || stack.is(Items.STONE) || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT)) return true;
         if (stack.is(ItemTags.PLANKS)) return owner.workWoodSpare();
         long reserve = owner.workStoneReserve();
         return CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) - reserve >= 1;
     }
     private boolean buildingBlock(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem && (CompanionTools.soilItem(stack) || stack.is(ItemTags.PLANKS)
-                || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE));
+                || stack.is(Items.COBBLESTONE) || stack.is(Items.STONE) || stack.is(Items.COBBLED_DEEPSLATE)
+                || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT) || stack.is(Items.BLACKSTONE));
     }
     /** A stair or tunnel cell of his mine, feet or head: a block set there shuts his own way, and the climb or the walk back cannot open it again. */
     private boolean ownMineCell(BlockPos cell) {
@@ -282,7 +285,7 @@ final class CompanionRecovery {
     /** The floor of a stair of his mine: without it the next stair is two blocks up. The record keeps no dimension, a mine is dug in the Overworld only. */
     private boolean ownStairFloor(BlockPos pos) { return owner.level().dimension() == Level.OVERWORLD && owner.work.mine.carriesStand(pos); }
     private boolean canJump(ServerLevel level) {
-        BlockPos cell = owner.blockPosition();
+        BlockPos cell = feet();
         if (ownMineCell(cell) || !level.hasChunkAt(cell) || !level.getFluidState(cell).isEmpty() || !level.getBlockState(cell).canBeReplaced()
                 || !level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)) return false;
         for (int y = 1; y <= 3; y++) {
@@ -310,7 +313,7 @@ final class CompanionRecovery {
         if (jumpTicks > 30 && owner.onGround()) { jumpCell = null; digTarget = findDigTarget(level); }
     }
     private boolean stairStep(ServerLevel level) {
-        BlockPos feet = owner.blockPosition();
+        BlockPos feet = feet();
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
         directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
         for (Direction direction : directions) {
@@ -348,7 +351,7 @@ final class CompanionRecovery {
      * building, a pressure plate, tripwire, berry bush or powder snow, or a cell with lava beside it.
      */
     private boolean tunnelStep(ServerLevel level) {
-        BlockPos feet = owner.blockPosition();
+        BlockPos feet = feet();
         java.util.function.Predicate<BlockPos> builds = CompanionPicking.sites(owner, level);
         java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
         directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> direction == stairDirection ? -1 : feet.relative(direction).distSqr(destination)));
@@ -359,7 +362,7 @@ final class CompanionRecovery {
     }
     /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
     private boolean stepOffStairs(ServerLevel level) {
-        BlockPos feet = owner.blockPosition();
+        BlockPos feet = feet();
         java.util.function.Predicate<BlockPos> builds = CompanionPicking.sites(owner, level);
         for (Direction direction : Direction.Plane.HORIZONTAL) {
             BlockPos side = feet.relative(direction);
@@ -374,7 +377,7 @@ final class CompanionRecovery {
      * What he dug may still lie about, it is no reason to open the walls meanwhile. False when it ends: the rescue goes on as usual.
      */
     private boolean goAside(ServerLevel level) {
-        BlockPos feet = owner.blockPosition();
+        BlockPos feet = feet();
         if (feet.getX() == aside.getX() && feet.getZ() == aside.getZ() && feet.getY() <= aside.getY()) {
             if (destination.getY() < owner.getY() - 1.5 && !ownStairFloor(feet.below()) && safeBelow(level, feet.below())) {
                 if (Math.abs(owner.getX() - feet.getX() - .5) > .15 || Math.abs(owner.getZ() - feet.getZ() - .5) > .15) {
@@ -409,13 +412,13 @@ final class CompanionRecovery {
     /** Onto the step just cut; a step that cannot be taken is not tried again from the same cell. */
     private void stepUp() {
         owner.getMoveControl().setWantedPosition(stepUp.getX() + .5, stepUp.getY(), stepUp.getZ() + .5, .6);
-        if (owner.getY() >= stepUp.getY() - .01 && owner.blockPosition().equals(stepUp)) { stepUp = null; return; }
+        if (feet().equals(stepUp)) { stepUp = null; return; }
         if (owner.onGround() && ++stepTicks % 8 == 0) owner.getJumpControl().jump();
         if (stepTicks > 48) { blockedStairs.add(stepFrom.asLong() * 4 + stairDirection.get2DDataValue()); stairDirection = null; stepUp = null; }
     }
 
     private BlockPos findDigTarget(ServerLevel level) {
-        BlockPos feet = owner.blockPosition();
+        BlockPos feet = feet();
         for (int up : new int[]{2, 3}) if (safeToDig(level, feet.above(up))) return feet.above(up);
         ListDirection[] directions = new ListDirection[4]; int index = 0;
         for (Direction direction : Direction.Plane.HORIZONTAL) directions[index++] = new ListDirection(direction, feet.relative(direction).distSqr(destination));
@@ -483,11 +486,15 @@ final class CompanionRecovery {
         return false;
     }
     /**
-     * Stone to dig a way out of: the natural stone, and the Nether's and the End's own (recon 04.11, E1: in a pocket of netherrack, by
-     * the End's obsidian platform «Не могу к тебе пройти»). Not in isStone: stone orders count by it.
+     * Ground to dig a way out of: the natural stone, and the Nether's and the End's own (recon 04.11, E1: in a pocket of netherrack, by
+     * the End's obsidian platform «Не могу к тебе пройти»), with all the surface of the Nether's five lands. Not in isStone: stone orders count by it.
      */
     static boolean rock(BlockState state) {
-        return CompanionWork.isStone(state) || state.is(Blocks.NETHERRACK) || state.is(Blocks.END_STONE);
+        return CompanionWork.isStone(state) || state.is(net.minecraft.tags.BlockTags.BASE_STONE_NETHER) || state.is(Blocks.END_STONE) || netherTop(state);
+    }
+    /** What covers the Nether's rock in its forests and the valley of souls. */
+    static boolean netherTop(BlockState state) {
+        return state.is(net.minecraft.tags.BlockTags.NYLIUM) || state.is(net.minecraft.tags.BlockTags.WART_BLOCKS) || state.is(Blocks.SOUL_SAND) || state.is(Blocks.SOUL_SOIL);
     }
     /** A cell he must not walk into: a trigger, a bush that hurts, powder snow, lava beside it. */
     private static boolean trap(ServerLevel level, BlockPos cell) {
@@ -512,17 +519,19 @@ final class CompanionRecovery {
         return false;
     }
     private boolean safeTarget(ServerLevel level, BlockPos pos) {
-        if (pos.equals(owner.blockPosition().below())) return safeBelow(level, pos);
-        return pos.equals(owner.blockPosition().above(2)) ? diggable(level, pos) : safeToDig(level, pos);
+        if (pos.equals(feet().below())) return safeBelow(level, pos);
+        return pos.equals(feet().above(2)) ? diggable(level, pos) : safeToDig(level, pos);
     }
     private void dig(ServerLevel level) {
         BlockState state = level.getBlockState(digTarget);
-        // Stone with no pickaxe of his: one is made of the wood in the bag (netherrack goes in 2 s by hand: no wood and bench
-        // spent on it), then the rule takes the tool for the block.
-        if (rock(state) && CompanionTools.count(owner, ItemTags.PICKAXES) == 0 && !state.is(Blocks.NETHERRACK) && makePickaxe(level, state)) return;
-        owner.takeToolForBlock(state);
+        // Stone with no pickaxe of his, or only a diamond one: one is made of what the bag has (netherrack goes in 2 s by hand, and so
+        // does what covers it: no wood and bench spent on it), then the rule takes the tool for the block, the diamond one only with no other.
+        if (rock(state) && (CompanionTools.count(owner, ItemTags.PICKAXES) == 0 || owner.work.items.onlyDearPickaxe())
+                && state.getDestroySpeed(level, digTarget) > 1 && makePickaxe(level, state)) return;
+        // One choice of the tool, not the best one and then the spared one: that was two swaps every tick of a block.
+        if (!owner.work.items.holdSparePickaxe(state)) owner.takeToolForBlock(state);
         owner.getLookControl().setLookAt(digTarget.getX() + .5, digTarget.getY() + .5, digTarget.getZ() + .5);
-        owner.workStatus(digTarget.equals(owner.blockPosition().below()) ? "Спускаюсь: раскапываю блок под ногами." : "Расчищаю небольшой проход, чтобы выбраться.");
+        owner.workStatus(digTarget.equals(feet().below()) ? "Спускаюсь: раскапываю блок под ногами." : "Расчищаю небольшой проход, чтобы выбраться.");
         if (!breaking.tick(level, digTarget)) return;
         var tool = owner.getMainHandItem();
         var drops = CompanionTools.drops(state, level, digTarget, null, owner, tool);
@@ -536,7 +545,7 @@ final class CompanionRecovery {
     }
     /**
      * No pickaxe for the stone: one is made of the wood in the bag, even wood kept for the work — two logs' worth against some 7.5 s a
-     * stone by hand. A wooden one: stone may be the work's or the player's. Only when the craft will go through (a failed one would be a deed and a worried face each stone), not of the player's
+     * stone by hand. A wooden one: stone may be the work's or the player's. Beside a diamond pickaxe alone a stone one (ticket 273). Only when the craft will go through (a failed one would be a deed and a worried face each stone), not of the player's
      * things. True when a bench was set down for it: taken again first.
      */
     private boolean makePickaxe(ServerLevel level, BlockState state) {
@@ -548,13 +557,19 @@ final class CompanionRecovery {
             ItemStack stack = owner.getItem(slot);
             if ((stack.is(ItemTags.LOGS) || stack.is(ItemTags.PLANKS)) && owner.carriedForPlayer(stack)) return false;
         }
+        boolean stone = owner.work.items.onlyDearPickaxe();
+        String item = stone ? "minecraft:stone_pickaxe" : "minecraft:wooden_pickaxe";
         boolean benchHere = owner.hasCraftingTableNearby();
-        if (!CompanionCrafting.plan(level, owner.companionInventory, "minecraft:wooden_pickaxe", 1, benchHere).success()) return false;
+        // A stone one is only a saving: not of stone a stone order or a building counts, and not for a bench a full bag would leave
+        // down here (he has a pickaxe to get out with).
+        if (stone && (owner.work.job == CompanionWork.Job.STONE || owner.work.job == CompanionWork.Job.HOUSE
+                || owner.work.job == CompanionWork.Job.FOUNDATION || !benchHere && !owner.work.items.roomForTheBenchBack())) return false;
+        if (!CompanionCrafting.plan(level, owner.companionInventory, item, 1, benchHere).success()) return false;
         if (!benchHere && owner.placement.findPlacementPosition(level, Blocks.CRAFTING_TABLE, owner.blockPosition(), pos -> true) == null) return false;
         // Stuck down here, the bench he remembers up there is no walk: a new one is set down as for a work that cannot reach it.
         boolean newBench = owner.newBenchAllowed;
         owner.allowNewBench(true); owner.placement.benchSetDown = null;
-        boolean made = owner.craftFromBag("minecraft:wooden_pickaxe", 1).success();
+        boolean made = owner.craftFromBag(item, 1).success();
         owner.allowNewBench(newBench);
         bench = owner.placement.benchSetDown;
         if (made) CompanionTools.equip(owner, ItemTags.PICKAXES, state);
@@ -584,7 +599,9 @@ final class CompanionRecovery {
         restoreHand();
         if (success && (placed > 0 || dug > 0)) owner.routeRecovered();
         active = false; stalled = 0; observed = owner.position(); jumpCell = digTarget = null; stepUp = aside = null; breaking.reset();
-        retryAfter = owner.level().getGameTime() + (success ? 40 : 200);
+        // Not a step from where it began: a long pause, in which the work's own patience runs out and it ends with its reason.
+        // Every rescue pauses the work, which starts that patience over, so the two went round for good (ticket 272).
+        retryAfter = owner.level().getGameTime() + (success || start.distanceToSqr(owner.position()) > 2.25 ? 40 : 200);
         // With no work running, the status still holds the result of the finished one (game log 22.10: «Выбрался…» replaced it).
         if (owner.hasActiveWorkOrder()) owner.workStatus(success ? "Выбрался, продолжаю задачу." : "Здесь пока не получилось выбраться безопасным способом.");
     }

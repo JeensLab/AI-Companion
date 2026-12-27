@@ -62,6 +62,7 @@
   "config.aicompanion.carry_home": "Carry the loot home",
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.diamond_mine": "Diamond mine",
+  "config.aicompanion.dive_dig": "Dive and dig under water",
   "config.aicompanion.model_thinking": "Model thinking",
   "config.aicompanion.temperature": "Temperature",
   "config.aicompanion.top_p": "top_p",
