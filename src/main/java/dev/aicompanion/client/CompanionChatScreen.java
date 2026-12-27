@@ -676,6 +676,12 @@ public final class CompanionChatScreen extends Screen {
         })) return;
         long deathTurn = deathConversationTurn;
 
+        askModel(text, trace, askedAt, deathTurn);
+    }
+
+    /** The spoken way to the model; also for a question the server has no data to answer itself ({@link CompanionWhereGoingClient}). */
+    static void askModel(String text, String trace, dev.aicompanion.entity.CompanionAskedPoint askedAt, long deathTurn) {
+        Minecraft minecraft = Minecraft.getInstance();
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
         String picture = voiceSight;
@@ -718,6 +724,8 @@ public final class CompanionChatScreen extends Screen {
             }
         }));
     }
+
+    static long deathTurn() { return deathConversationTurn; }
 
     private static boolean answersDeathOffer(String text, DiscussedDeaths context) {
         return context != null && CompanionLocalCommands.deathGuideAnswer(text, companionName(), context.offeredRoute()) != null;
