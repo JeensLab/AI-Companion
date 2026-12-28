@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAutonomy;
+import dev.aicompanion.entity.CompanionWorldClock;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -18,7 +19,7 @@ import java.util.Set;
  * selection drawn without repeats that says how many of the list it shows, so two asks do not read back the same
  * five and five lines are not taken for all of them (idea 4NTZD, issue #105).
  *
- * Scope: everything the player can ask him to do, including the local camera key and aimed block order, the plan codec's actions
+ * Scope: everything the player can ask him to do, including the local camera key, aimed block order and clock questions, the plan codec's actions
  * and the autonomy deeds ({@link CompanionAutonomy.Deed}). Passive behaviour — the health
  * bar, damage numbers, his gaze, idle murmurs, music by the fire — is not something the player asks for and is
  * deliberately not an ability.
@@ -64,6 +65,7 @@ public final class CompanionAbilities {
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
+    private static final String CLOCK_PHRASE = "говорю, сколько до рассвета, какая луна, идёт ли дождь и про сон";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
@@ -98,6 +100,7 @@ public final class CompanionAbilities {
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
             new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),
+            new Ability(CLOCK_PHRASE, List.of(CompanionWorldClock.ACTION), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере, руде или лаве", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
             new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
@@ -218,6 +221,7 @@ public final class CompanionAbilities {
                          boolean dangerSenseEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
+                .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
                 .filter(ability -> roomEntryEnabled || !ability.actions().contains("enter_room"))
@@ -303,7 +307,8 @@ public final class CompanionAbilities {
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action))
+                if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
+                        && !CompanionWorldClock.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
@@ -320,6 +325,8 @@ public final class CompanionAbilities {
             throw new IllegalStateException("CompanionAbilities: no ability names " + CAMERA_ACTION);
         if (!claimedActions.contains(CompanionBlockOrder.ACTION))
             throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionBlockOrder.ACTION);
+        if (!claimedActions.contains(CompanionWorldClock.ACTION))
+            throw new IllegalStateException("CompanionAbilities: no ability names " + CompanionWorldClock.ACTION);
         for (String deed : knownDeeds)
             if (!claimedDeeds.contains(deed))
                 throw new IllegalStateException("CompanionAbilities: the autonomy has the deed " + deed + ", but no ability names it");
