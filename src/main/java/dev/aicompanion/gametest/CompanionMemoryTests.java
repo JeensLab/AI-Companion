@@ -404,12 +404,18 @@ public final class CompanionMemoryTests {
     @GameTest(template = "empty")
     public static void forgetQuestionsDoNotEraseMemoryOrMarkers(GameTestHelper h) {
         for (boolean enabled : new boolean[]{true, false}) {
-            for (String phrase : List.of("Олег, забудь всё?", "Сотри свою память?", "Очисти память?!", "Забудь дачу?", "Забудь метку дача?", "Удали все метки?")) {
+            for (String phrase : List.of("Олег, забудь всё?", "Сотри свою память?", "Очисти память?!", "Забудь дачу?", "Забудь метку дача?", "Удали все метки?",
+                    "Забудь дачу? Пожалуйста?", "Забудь всё? Спасибо?")) {
                 String route = CompanionLocalCommands.route(phrase, "Олег", List.of("дача"), enabled);
                 h.assertTrue(route == null, phrase + " -> " + route);
             }
-            h.assertTrue("companion place forget дача".equals(CompanionLocalCommands.route("Забудь дачу!", "Олег", List.of("дача"), enabled)),
-                    "Lost a direct marker removal");
+            for (String phrase : List.of("Забудь дачу!", "Забудь дачу, ладно?", "Забудь дачу, пожалуйста?", "Забудь дачу, спасибо?",
+                    "Удали метку дача, пожалуйста?", "Олег, забудь дачу, ПЛИЗ?", "Забудь дачу, давай?")) {
+                String route = CompanionLocalCommands.route(phrase, "Олег", List.of("дача"), enabled);
+                h.assertTrue("companion place forget дача".equals(route), phrase + " -> " + route);
+            }
+            h.assertTrue("companion place forget".equals(CompanionLocalCommands.route("Олег, забудь всё, пожалуйста?", "Олег", List.of("дача"), enabled)),
+                    "A polite request to clear markers should only clear markers");
         }
         h.assertTrue("companion memory forget".equals(CompanionLocalCommands.route("Олег, забудь всё!", "Олег")), "Lost the forget order");
         h.assertTrue("companion memory show".equals(CompanionLocalCommands.route("Что ты обо мне помнишь?", "Олег")), "Lost the memory question");
