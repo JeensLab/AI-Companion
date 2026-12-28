@@ -212,6 +212,11 @@ public final class CompanionDanger {
         return !overwhelmedAfter(attacker) && struckByFoeOnHim() && !c.combat.unarmedOnTask();
     }
 
+    /** Struck while he cuts steps, he would back off and there is room to: on a slope, not in a pit, where the steps are the only way from it. */
+    boolean leavesTheSteps() {
+        return fights() && holdsOff() && c.level() instanceof ServerLevel level && c.combat.footwork.roomFrom(level, c.getLastHurtByMob());
+    }
+
     /**
      * Whether the foe that struck him is one of a crowd not to be answered, for a blow dealt while a rescue holds his legs (CompanionCombat.strikeWhileHeld): there a foe
      * on him is a corner for that one blow, whatever {@link #holdsOff} says, and nothing else of the danger changes. A hurt or a burn says as little as with the setting off.

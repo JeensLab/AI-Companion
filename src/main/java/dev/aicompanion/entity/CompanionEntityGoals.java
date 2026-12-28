@@ -51,8 +51,8 @@ final class CompanionEntityGoals {
         final CompanionEntity c;
         RecoverRouteGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
         @Override public boolean canUse() { return c.recovery.canStart() && !c.combat.danger.fights(); }
-        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps gets a blow from where he is (strikeWhileHeld), the steps go on. */
-        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems(); }
+        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps gets a blow from where he is (strikeWhileHeld), the steps go on. In the open they let go of him when he would back off. */
+        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.leavesTheSteps(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
         @Override public void tick() { c.recovery.tick(); c.combat.strikeWhileHeld(); }
