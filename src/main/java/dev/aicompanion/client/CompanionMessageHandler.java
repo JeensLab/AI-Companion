@@ -27,7 +27,7 @@ final class CompanionMessageHandler {
      * The caller knows which craft question and target were current when the player spoke or typed.
      * Only an unhandled message goes to the model.
      */
-    static boolean handle(String text, String trace, String again, BooleanSupplier craftReply, Supplier<ItemStack> sample,
+    static boolean handle(String text, String trace, String again, long recording, BooleanSupplier craftReply, Supplier<ItemStack> sample,
                           Consumer<String> localOrder) {
         boolean answer = CompanionWholeStockQuestion.heard(text, companionName());
         if (!answer && craftReply.getAsBoolean()) return true;
@@ -37,15 +37,16 @@ final class CompanionMessageHandler {
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return true;
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return true; }
+        if (answerWorldClock(action, text, trace)) return true;
         if (answerMemoryCommand(action, trace)) return true;
         if (answerAbilities(action, text, trace)) return true;
         if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
-        if (answerGoOn(action, text, trace)) return true;
+        if (answerGoOn(action, text, trace, recording)) return true;
         if (clarifyPlace(action, text, trace)) return true;
         if (answerPlaceForget(action, text, trace)) return true;
         if (action != null && Minecraft.getInstance().getConnection() != null) {
             if (CompanionGhostPlacement.offer(action)) return true;
-            if (refusedAway(text, action, trace)) return true;
+            if (refusedAway(text, action, trace, recording)) return true;
             localOrder.accept(action);
             return true;
         }
@@ -64,6 +65,30 @@ final class CompanionMessageHandler {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_clarification", "reason", "place_" + asked.substring(0, asked.indexOf(' ')));
         OpenRouterClient.recordLocalExchange(text, question);
         addVoiceReply(question, trace, "clarification");
+        return true;
+    }
+
+    /** «Сколько до рассвета?»: read on the server from the player's world; the queue and whatever he does are not touched. */
+    private static boolean answerWorldClock(String action, String text, String trace) {
+        String asked = "companion " + dev.aicompanion.entity.CompanionWorldClock.ACTION + " ";
+        if (action == null || !action.startsWith(asked)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null || client.level == null) return false;
+        var topic = dev.aicompanion.entity.CompanionWorldClock.Topic.valueOf(action.substring(asked.length()).toUpperCase(java.util.Locale.ROOT));
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_world_clock");
+        var playerId = client.player.getUUID();
+        var world = client.level;
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            if (player == null) return;
+            String answer = dev.aicompanion.entity.CompanionWorldClock.answer(player, topic);
+            client.execute(() -> {
+                if (client.level != world) return;
+                OpenRouterClient.recordLocalExchange(text, answer);
+                addVoiceReply(answer, trace, "local_world_clock");
+            });
+        });
         return true;
     }
 
@@ -161,7 +186,7 @@ final class CompanionMessageHandler {
     }
 
     /** «Продолжай»: the server says first whether anything waits for the word; if not, and he is at work, he answers and the plans in the queue stay. */
-    private static boolean answerGoOn(String action, String text, String trace) {
+    private static boolean answerGoOn(String action, String text, String trace, long recording) {
         if (!"companion goal resume".equals(action)) return false;
         var client = Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -180,7 +205,7 @@ final class CompanionMessageHandler {
                     OpenRouterClient.recordLocalExchange(text, said);
                     addVoiceReply(said, trace, "local_go_on");
                 }, () -> {
-                    if (refusedAway(text, action, trace)) return;
+                    if (refusedAway(text, action, trace, recording)) return;
                     OpenRouterClient.recordPlayerOrder(text);
                     runLocalCommand(action, trace);
                 });
