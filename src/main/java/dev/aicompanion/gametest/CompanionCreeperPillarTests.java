@@ -85,6 +85,26 @@ public final class CompanionCreeperPillarTests {
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperBelowAColumnOfTwoIsStillActedOn(GameTestHelper h) { lowColumn(h, 2); }
 
+    /**
+     * The descent asked for on a column of two with a creeper right at its foot and no way off: from up there it can already light, so
+     * the flight holds him as before and he does not take the column down towards it. The creeper has no goals: it never lights.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCreeperAtTheFootOfAColumnOfTwoStopsTheDescent(GameTestHelper h) {
+        onColumn(h, Place.CORRIDOR, 2, 1, (c, creeper, t) -> {
+            if (t == 0) {
+                creeper.goalSelector.removeAllGoals(goal -> true);
+                creeper.targetSelector.removeAllGoals(goal -> true);
+            }
+            if (t == SETTLE) c.temporaryPillar().requestCleanup();
+            h.assertTrue(c.isAlive(), "Died | " + report(c));
+            h.assertTrue(c.getTemporarySupportCount() == 2, "He came down to the creeper | " + report(c));
+            if (t < ACTS_BY) return;
+            h.assertTrue(CompanionCreeperGuardTests.journal(c, "flee"), "The guard did not take the turn | " + report(c));
+            h.succeed();
+        });
+    }
+
     /** A creeper up on a ledge at the level of his feet could come at him: the flight holds him as before, though there is no way either. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aCreeperAtHisLevelStillHasTheFlight(GameTestHelper h) {

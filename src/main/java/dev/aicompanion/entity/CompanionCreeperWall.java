@@ -101,13 +101,16 @@ final class CompanionCreeperWall {
     /**
      * On top of his own column, with nowhere to walk to, a flight from an unlit creeper has no reason to hold his legs (ticket 171): with
      * every creeper three blocks or more below his feet none lights at him there (a creeper lights under three blocks, feet to feet), unless
-     * he is waiting up there to mend; and a descent under way is not stopped by one still below him, or he would hang in reach of its fuse.
+     * he is waiting up there to mend; and a descent under way is not stopped by one still below him that could not light at him from the
+     * column's foot either. One that could is, once he is down in reach of its fuse (the last two blocks), the flight's as with no column.
      * Never let go to with a charged one about.
      */
     boolean outOfReach(List<Creeper> threats) {
         if (!c.temporaryPillar.onTop() || threats.stream().anyMatch(Creeper::isPowered)) return false;
         if (threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= SWELLS_UNDER)) return !mending();
-        return c.temporaryPillar.isRecovering() && threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= BELOW);
+        Vec3 foot = Vec3.atBottomCenterOf(c.temporaryPillar.foot());
+        return c.temporaryPillar.isRecovering() && threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= BELOW
+                && creeper.distanceToSqr(foot) >= SWELLS_UNDER * SWELLS_UNDER);
     }
 
     /** Too hurt to fight a creeper and with something to mend him ({@link CompanionAgendaBelongings} waits the same way). */
