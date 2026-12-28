@@ -39,7 +39,7 @@ public final class CompanionShieldCoverSwitchTests {
         h.assertTrue(said.contains("выключено в настройках"), "Said: " + said);
         h.assertTrue(s.c.isProtecting() && !covers(s) && s.c.getOffhandItem().isEmpty(), "The cover started");
         s.c.setFollowing(true);
-        said = s.order("Олег, охраняй меня");
+        said = s.order("Олег, защищай меня");
         h.assertTrue(s.c.isProtecting() && !covers(s) && !said.contains("щит"), "The ordinary guard: " + said);
         h.succeed();
     }
