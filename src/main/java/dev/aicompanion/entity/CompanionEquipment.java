@@ -395,7 +395,7 @@ final class CompanionEquipment {
     }
 
     /**
-     * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow), for a goal that must keep its tool: the two trade places for the blow alone and are
+     * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow) or a pickaxe over a bare hand, for a goal that must keep its tool: the two trade places for the blow alone and are
      * back after it, the same stacks in the same cells. The game gives a new hand item its damage only on the next tick, so it is given and taken back here.
      */
     void blowWithWeapon(Runnable blow) {
@@ -404,6 +404,11 @@ final class CompanionEquipment {
         if (!chosen.isEmpty() && matchesEquipment(held, chosen)) weapon = held;
         else if (!chosen.isEmpty()) weapon = bestWeapon(stack -> matchesEquipment(stack, chosen));
         if (weapon.isEmpty()) weapon = betterThanHand();
+        // One blow, not a fight: a stone pickaxe loses to a fist by damage over time, yet its blow is three times the fist's.
+        if (weapon.isEmpty() && !isMelee(held) && !held.is(ItemTags.PICKAXES)) {
+            ItemStack pickaxe = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
+            if (!pickaxe.isEmpty() && equipmentScore(pickaxe, EquipmentSlot.MAINHAND) > equipmentScore(held, EquipmentSlot.MAINHAND)) weapon = pickaxe;
+        }
         int slot = -1;
         for (int i = 0; i < c.companionInventory.size(); i++) if (c.companionInventory.get(i) == weapon) slot = i;
         if (weapon.isEmpty() || weapon == held || slot < 0) {
