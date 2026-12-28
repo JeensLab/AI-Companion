@@ -17,12 +17,16 @@ import java.util.List;
 import java.util.Set;
 
 final class CompanionBag {
+    /** On a piece of armor that fell out of its slot: it goes back there when he takes it up (CompanionEquipment#putBackOn). */
+    static final String WORN = "aicompanion:worn";
     /** On every item that fell from him at death: the owner's UUID, so the goal that outlives him can fetch its own things (CompanionAgenda.died). */
     static final String BELONGINGS = "aicompanion:belongings";
     /** The death these things fell from, so a walk fetches exactly them and never somebody else's pile. */
     static final String BELONGINGS_SPOT = "aicompanion:belongings_spot";
     /** On junk he let go to make room for his own things: never counted as part of a death place again. */
     static final String JUNK = "aicompanion:junk";
+    /** Junk thrown out of a full bag (#270): an order naming the thing takes it back. */
+    static final String SPARED = "aicompanion:spared";
     /** How the AI summary names what a grid craft left in the 3×3 grid rather than in the bag. */
     private static final String GRID_CELL = " (в сетке крафта)";
     final CompanionEntity c;
@@ -211,10 +215,15 @@ final class CompanionBag {
         java.util.List<ItemStack> belongings = new java.util.ArrayList<>();
         for (int slot = 0; slot < c.companionInventory.size(); slot++) { belongings.add(c.companionInventory.get(slot)); c.companionInventory.set(slot, ItemStack.EMPTY); }
         for (EquipmentSlot slot : CompanionEquipmentContainer.SLOTS) { belongings.add(c.getItemBySlot(slot)); c.setItemSlot(slot, ItemStack.EMPTY); }
-        for (ItemStack stack : belongings) if (!stack.isEmpty()) {
+        int armor = belongings.size() - CompanionEquipmentContainer.SLOTS.length;
+        for (int index = 0; index < belongings.size(); index++) {
+            ItemStack stack = belongings.get(index);
+            if (stack.isEmpty()) continue;
             var item = c.spawnAtLocation(stack.copy(), 0.5F);
             if (item != null) {
                 markFallen(item, spot);
+                EquipmentSlot slot = index < armor ? null : CompanionEquipmentContainer.SLOTS[index - armor];
+                if (slot != null && slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR) item.getPersistentData().putString(WORN, slot.getName());
                 fallen.add(item);
             }
         }
@@ -321,9 +330,9 @@ final class CompanionBag {
         CompanionObtain.Trip trip = new CompanionObtain.Trip(serverLevel.dimension() == net.minecraft.world.level.Level.OVERWORLD ? CompanionPortals.litNear(serverLevel, c.blockPosition()) : null,
                 c.errand.away(), CompanionErrand.holdsChunks(c, serverLevel));
         var natural = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, false, barren);
-        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return natural;
+        if (!allowOwnBuilds || (!natural.refused() && planResourcesAvailable(serverLevel, natural, grows))) return c.places.withLava(natural);
         var fallback = planObtain(serverLevel, carried, bench, item, count, grows, roams, trip, wanted0, newOnly, true, barren);
-        return fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback;
+        return c.places.withLava(fallback.refused() || fallback.steps().equals(natural.steps()) ? natural : fallback);
     }
 
     private CompanionObtain.Plan planObtain(ServerLevel serverLevel, List<ItemStack> carried, boolean bench, String item, int count,
@@ -416,7 +425,7 @@ final class CompanionBag {
     boolean stoneAvailable(ServerLevel level) {
         lastStoneScanBatches = 0;
         if (CompanionQuarry.find(c, 1) != null) return true;
-        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c));
+        CompanionStoneSearch search = new CompanionStoneSearch(level, c.blockPosition(), c.getSearchRadius(), CompanionQuarry.mineFloors(c), pos -> c.work.dive.under(level, pos));
         while (true) {
             boolean done = search.scan(level);
             lastStoneScanBatches++;

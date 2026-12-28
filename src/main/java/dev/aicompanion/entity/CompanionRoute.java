@@ -84,7 +84,7 @@ public final class CompanionRoute {
      */
     Reach nearest(Collection<BlockPos> blocks, Need need) {
         CompanionEntity owner = w.owner;
-        long now = owner.level().getGameTime(), changes = nav().changes();
+        long now = owner.level().getGameTime(), changes = changes();
         Set<BlockPos> asked = Set.copyOf(blocks);
         boolean same = stands != null && now - stands.at() < 20 && stands.changes() == changes && stands.need().equals(need) && stands.blocks().equals(asked);
         Map<BlockPos, BlockPos> blockAt = new HashMap<>();
@@ -117,6 +117,15 @@ public final class CompanionRoute {
         Reach found = find(cells, accuracy, cell -> null);
         return found.found() || found.busy() || cells.isEmpty() ? found : failed(cells, found.reason());
     }
+
+    /** The same by a sea of lava, on foot only and its search spread over ticks: whole searches, and wider ones, for each drop out of reach there took ticks over 10 ms by the hundred. */
+    Reach beside(Set<BlockPos> cells) {
+        Path path = nav().unhurried(cells, NEAR);
+        if (path == CompanionNavigation.BUSY) return new Reach(Kind.NONE, null, null, 0, BUSY);
+        if (!reaches(path, cells, 0)) return new Reach(Kind.NONE, null, null, 0, "no route");
+        return new Reach(Kind.WALK, null, path, CompanionMiningNavigation.length(w.owner, path), "near");
+    }
+    private static final int NEAR = 64;
 
     private Reach find(Set<BlockPos> cells, int accuracy, java.util.function.Function<BlockPos, BlockPos> blockOf) {
         CompanionEntity owner = w.owner;
@@ -254,7 +263,7 @@ public final class CompanionRoute {
     int notSearchedAnswers() { return notSearchedAnswers; }
 
     /** The block updates the navigation has seen: a cached search answer dies with them. */
-    long changes() { return nav().changes(); }
+    long changes() { return nav().changes() + nav().elsewhere(); }
 
     private CompanionNavigation nav() { return (CompanionNavigation)w.owner.getNavigation(); }
 

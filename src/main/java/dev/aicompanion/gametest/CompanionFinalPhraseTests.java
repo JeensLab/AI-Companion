@@ -65,6 +65,9 @@ public final class CompanionFinalPhraseTests {
         says(h, plan("hunt_animals cow 2", "hunt_animals pig 3"), cows + "\n" + pigs, "Готово, добыл 2 коровы и 3 свиньи.");
         says(h, plan("hunt_animals cow 2", "hunt_animals pig 3", "smelt_items meat 1"), cows + "\n" + pigs + "\nПереплавил 8.", "Готово, добыл 2 коровы и 3 свиньи и пожарил мясо.");
         says(h, plan("hunt_animals cow 18", "hunt_animals pig 3"), cows.replace("2 коровы", "16 коров") + "\n" + cows + "\n" + pigs, "Готово, добыл 18 коров и 3 свиньи.");
+        String cut = "Добыл 1 корову из 3: в сумке прибавилось 3 «Сырая говядина». В пределах 32 блоков коров больше не нашёл.\nПереплавил 3.";
+        says(h, plan("hunt_animals cow 3", "smelt_items meat 1"), cut, "Добыл 1 корову из 3 и пожарил мясо.");
+        says(h, List.of(new PlannedAction("hunt_animals", 0, 3, "food"), new PlannedAction("smelt_items", 0, 1, "minecraft:meat")), cut, "Готово, добыл 1 корову и пожарил мясо.");
         h.succeed();
     }
 

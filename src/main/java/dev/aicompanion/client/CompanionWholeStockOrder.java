@@ -410,7 +410,7 @@ final class CompanionWholeStockOrder {
         var notes = new StringBuilder();
         for (int i = 0; i < lines.size(); i++) {
             var line = lines.get(i);
-            things.add(give ? line.group(1) : line.group(1) + " «" + name.apply(steps.get(i).item()) + "»");
+            things.add(give ? line.group(1) : line.group(1) + " «" + name.apply(CompanionStepReport.took(line.group(2), steps.get(i).item())) + "»");
             String note = line.group(give ? 3 : 2);
             if (give || note.contains("не влезло") || note.contains("Ещё есть")) notes.append(note);
         }
