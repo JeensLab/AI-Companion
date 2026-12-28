@@ -52,6 +52,21 @@ public final class CompanionHeadingCommandTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aFutureStopKeepsTheHeading(GameTestHelper h) {
+        check(h, "Олег, веди на север, пока я не скажу «стоп»", "companion work walk_heading 0 north");
+        check(h, "веди на восток, пока я тебе не скажу стоп", "companion work walk_heading 0 east");
+        check(h, "веди на юго-восток, покуда не скажу тебе: «стоп»!", "companion work walk_heading 0 southeast");
+        check(h, "плыви по реке, пока я не скажу «стоп»", "companion work row_boat 1 ride:river");
+        check(h, "плыви на запад, пока не скажу «стоп»", "companion work row_boat 1 ride:west");
+        check(h, "плыви вдоль берега, пока я не скажу стоп", "companion work row_boat 1 ride:coast");
+        check(h, "Стоп! Веди на север, пока я не скажу «стоп»", "companion stop");
+        check(h, "плыви на юг, пока я не скажу «стоп». Стоп!", "companion stop");
+        check(h, "веди на север, пока не скажу. Стоп!", "companion stop");
+        check(h, "веди на север, пока я не скажу «стоп», потом домой", null);
+        h.succeed();
+    }
+
     private static void check(GameTestHelper h, String said, String expected, String... markers) {
         String actual = CompanionLocalCommands.route(said, "Олег", List.of(markers), true);
         h.assertTrue(Objects.equals(expected, actual), "«" + said + "» expected " + expected + ", got " + actual);

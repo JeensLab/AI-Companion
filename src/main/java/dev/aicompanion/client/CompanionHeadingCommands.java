@@ -9,12 +9,14 @@ import java.util.regex.Pattern;
 public final class CompanionHeadingCommands {
     private static final String COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String DISTANCE = "(\\d{1,4})\\s*(?:блок\\p{L}*|шаг\\p{L}*|метр\\p{L}*)?";
+    private static final String UNTIL_STOP = "(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+стоп[»\"'”’“]?";
+    private static final String ROW_UNTIL_STOP = "(?:[\\s,]+" + UNTIL_STOP + ")?";
     private static final Pattern ORDER = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|двигай|двигаем|шагай|пройди|пройдем)(?:\\s+(?:нас|меня))?"
             + "(?:\\s+" + DISTANCE + ")?"
             + "\\s+(?:на|в\\s+сторону|к)\\s+(" + COMPASS + ")[ауе]?"
             + "(?:\\s+" + DISTANCE + ")?"
-            + "(?:[\\s,]+(?:пока|покуда)\\s+не\\s+(?:(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)|скажу\\s+стоп))?"
+            + "(?:[\\s,]+(?:" + UNTIL_STOP + "|(?:пока|покуда)\\s+не\\s+(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)))?"
             + "[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     /**
      * «Веди к крепости», «найди адскую крепость»: the fortress of the Nether named so, the End's («крепость Края», «брось око»: where
@@ -42,7 +44,6 @@ public final class CompanionHeadingCommands {
     private static final String ROW_SIDE = "(?:(чуть|сильно)\\s+)?(левее|правее|на\\s*лево|на\\s*право)";
     private static final String ROW_VESSEL = "на\\s*(?:(?:этой|этом)\\s+)?(?:лодке|плоту|ней|нем)";
     private static final String ROW_MOVE = "плыви|плыть|греби|грести|плывем|гребем|поплыли";
-    private static final String ROW_UNTIL_STOP = "(?:[\\s,]+пока\\s+(?:я\\s+)?не\\s+скажу\\s+стоп)?";
     private static final Pattern ROW = Pattern.compile("(?sU)" + ROW_POLITE + ROW_START
             + "(?:\\s+(?:на\\s+(" + COMPASS + ")|" + ROW_SIDE + "))?" + ROW_END);
     private static final Pattern ROW_TURN = Pattern.compile("(?sU)" + ROW_POLITE
