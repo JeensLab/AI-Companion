@@ -61,6 +61,7 @@
   "config.aicompanion.lively_habits": "Lively habits",
   "config.aicompanion.other_containers": "Containers other than chests",
   "config.aicompanion.carry_home": "Carry the loot home",
+  "config.aicompanion.portal_road": "Road through a portal",
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.diamond_mine": "Diamond mine",
   "config.aicompanion.dive_dig": "Dive and dig under water",

@@ -58,6 +58,7 @@ public final class CompanionPreferences {
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
+            dev.aicompanion.entity.CompanionPortalLeg.setOn(player, OpenRouterConfig.PORTAL_ROAD.get());
             boolean markers = OpenRouterConfig.MARKERS.get();
             // The names the client may recognise without a model request; the settings screen reads the list itself.
             CompanionMarkerView.pull(player, markers, (names, on) -> client.execute(() -> {

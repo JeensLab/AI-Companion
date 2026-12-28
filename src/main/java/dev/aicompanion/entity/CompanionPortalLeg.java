@@ -37,6 +37,8 @@ public final class CompanionPortalLeg {
     /** A noted order older than this is not taken up by «продолжай». */
     private static final long KEPT = 20L * 60 * 30;
     private static final String KEY = "PortalLeg";
+    private static final String SWITCH = "aicompanion:portal_road_enabled";
+    private static final String TURN_ON = "Включи «Дорога через портал» в настройках";
     private static final Set<String> KEEPS = Set.of("go_to_place", "come", "enter_room", "hunt_mobs", "give_items", "collect_smelt");
     private static final Set<Long> CROSSING = ConcurrentHashMap.newKeySet();
     private static final AtomicLong TOKENS = new AtomicLong(1);
@@ -67,6 +69,13 @@ public final class CompanionPortalLeg {
 
     CompanionPortalLeg(CompanionEntity c) { this.c = c; }
 
+    /** The player's switch, kept on him like the chunk loading one: it outlives the new entity of a crossing and a reload. */
+    public static void setOn(ServerPlayer player, boolean on) { player.getPersistentData().putBoolean(SWITCH, on); }
+
+    private static boolean roadOn(ServerPlayer owner) {
+        return owner == null || !owner.getPersistentData().contains(SWITCH) || owner.getPersistentData().getBoolean(SWITCH);
+    }
+
     /** The walk under way takes a portal: the plan queue gives it more time than a walk in one dimension. */
     public static boolean on(CompanionEntity c) { return c != null && c.portals.leg.walking(); }
 
@@ -75,6 +84,7 @@ public final class CompanionPortalLeg {
         ServerLevel level = (ServerLevel) c.level();
         // A goal carries nothing of its own through a portal (the spare home of the diamonds): the store after it would be refused there.
         if (!pair(level.dimension(), world) || c.portals.leg.stays || CompanionEvents.goalDispatching()) return CompanionEntity.PlaceTarget.refused(refusal);
+        if (!roadOn(c.portals.leg.owner(level))) return CompanionEntity.PlaceTarget.refused(refusal + " Дорога через портал выключена. " + TURN_ON + ", тогда пройду.");
         BlockPos known = portal(c, level);
         if (known == null) return CompanionEntity.PlaceTarget.refused(refusal + " Горящего портала туда я не знаю: проведи меня мимо него — запомню.");
         if (tooFar(c, level, known)) return CompanionEntity.PlaceTarget.refused(refusal + " До портала отсюда далеко: скажи «веди к порталу», а от него дойду.");
@@ -153,6 +163,8 @@ public final class CompanionPortalLeg {
             return led && waitingSince >= 0 && !together(level, owner);
         }
         if (gate == null) return false;
+        // Switched off on the way: not through; the order stays noted for «продолжай».
+        if (!roadOn(owner(level))) { c.work.finish(false, "Дорогу через портал выключили — туда не пойду. " + TURN_ON + " и скажи «продолжай»."); return true; }
         if (level.hasChunkAt(gate) && !level.getBlockState(gate).is(Blocks.NETHER_PORTAL)) {
             c.portals.stop();
             gate = portal(c, level);

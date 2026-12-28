@@ -60,6 +60,11 @@ public final class CompanionPortalLegTests {
     @AfterBatch(batch = "leg_reload")
     public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
+    @AfterBatch(batch = "leg_off")
+    public static void afterOff(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_switched")
+    public static void afterSwitched(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
     @AfterBatch(batch = "leg_two")
     public static void afterTwo(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_goal")
@@ -447,6 +452,79 @@ public final class CompanionPortalLegTests {
             h.assertTrue(here != null && here.blockPosition().closerThan(h.absolutePos(HOME), 3) && !here.busyForOrders(), "Home: " + s.said());
             s.close();
         });
+    }
+
+    /** «Дорога через портал» off: a walk and a plan step to the other dimension are refused with its name; the walk here is as before. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_off")
+    public static void withTheRoadOffTheOtherDimensionIsRefused(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        var run = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.runAfterDelay(2, () -> {
+            dev.aicompanion.entity.CompanionPortalLeg.setOn(s.owner, false);
+            for (String slot : List.of("auto", "lead")) {
+                var sent = s.go("дача", slot);
+                h.assertTrue(!sent.success() && sent.message().contains("«Дорога через портал»") && !s.here().busyForOrders(), "Road off, " + slot + ": " + sent.message());
+            }
+            run.set(CompanionPlanRunner.run(CompanionLocalCommands.actions("companion place lead дача"),
+                    new CompanionServerPlanPort(h.getLevel().getServer(), s.owner.getUUID(), "gametest-leg-off", () -> false)));
+        });
+        boolean[] near = {false};
+        h.succeedWhen(() -> {
+            s.keep.run();
+            h.assertTrue(s.there() == null, "Through the portal: " + s.said());
+            if (!near[0]) {
+                h.assertTrue(run.get() != null && run.get().isDone(), "The plan: " + s.said());
+                String report = run.get().join().report();
+                h.assertTrue(report.contains("«Дорога через портал»"), "The plan's answer: " + report);
+                var here = s.go("дом", "auto");
+                h.assertTrue(here.success(), "In his own world: " + here.message());
+                near[0] = true;
+            }
+            h.assertTrue(s.here() != null && s.here().getLastTaskResult().contains("Пришёл к метке «дом»"), "Home: " + s.said());
+            s.close();
+        });
+    }
+
+    /** The switch turned off on the way: he does not go through, «продолжай» says why, and with it on again takes the walk up. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "leg_switched")
+    public static void theRoadSwitchedOffOnTheWayStopsBeforeThePortal(GameTestHelper h) {
+        Scene s = scene(h, 3, 3);
+        h.runAfterDelay(2, () -> h.assertTrue(s.go("дача", "auto").success(), "Not sent"));
+        h.runAfterDelay(6, () -> dev.aicompanion.entity.CompanionPortalLeg.setOn(s.owner, false));
+        h.runAfterDelay(40, () -> {
+            CompanionEntity here = s.here();
+            h.assertTrue(here != null && !here.busyForOrders() && here.getLastTaskResult().contains("выключили"), "Switched off: " + s.said());
+            var off = CompanionEvents.executeAction(s.owner, "goal_resume", "", 1);
+            h.assertTrue(!off.success() && off.message().contains("«Дорога через портал»"), "Taken up while off: " + off.message());
+            dev.aicompanion.entity.CompanionPortalLeg.setOn(s.owner, true);
+            var on = CompanionEvents.executeAction(s.owner, "goal_resume", "", 1);
+            h.assertTrue(on.success(), "Not taken up: " + on.message());
+        });
+        h.succeedWhen(() -> {
+            s.keep.run();
+            CompanionEntity over = s.there();
+            h.assertTrue(h.getTick() > 40 && over != null && over.getLastTaskResult().contains("Пришёл к метке «дача»"), "Not there: " + s.said());
+            s.close();
+        });
+    }
+
+    /** The abilities: one phrase, about the portal, goes with the switch. The answer reads the client setting, loaded here for the while. */
+    @GameTest(template = "empty", batch = "leg_abilities")
+    public static void thePortalRoadIsNamedOnlyWithItsSwitchOn(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
+        net.neoforged.fml.config.ConfigTracker.acceptSyncedConfig(net.neoforged.fml.config.ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        try {
+            dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.set(true);
+            String enabled = dev.aicompanion.client.CompanionAbilities.answer(command);
+            dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.set(false);
+            String disabled = dev.aicompanion.client.CompanionAbilities.answer(command);
+            var gone = dev.aicompanion.client.CompanionAbilities.phrases().stream().filter(p -> enabled.contains(p) && !disabled.contains(p)).toList();
+            var added = dev.aicompanion.client.CompanionAbilities.phrases().stream().filter(p -> !enabled.contains(p) && disabled.contains(p)).toList();
+            h.assertTrue(gone.size() == 1 && gone.getFirst().contains("через портал") && added.isEmpty(), "The switch takes out " + gone + ", adds " + added);
+        } finally {
+            dev.aicompanion.OpenRouterConfig.SPEC.acceptConfig(null);
+        }
+        h.succeed();
     }
 
     /** The world saved and loaded around him: a new entity out of his saved data, with an errand's record when one is given. */

@@ -499,6 +499,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.markers")
             .define("markers", true);
 
+    /** Whether a walk to a place in the other dimension takes a portal (CompanionPortalLeg). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_ROAD = BUILDER
+            .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
+            .translation("config.aicompanion.portal_road")
+            .define("portalRoad", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private OpenRouterConfig() {
