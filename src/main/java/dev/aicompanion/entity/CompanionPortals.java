@@ -151,7 +151,7 @@ final class CompanionPortals {
             if (level.getGameTime() >= giveUpAt || !isPortal(level.getBlockState(portal))) giveUp(owner);
             return;
         }
-        if (playerHere || owner == null || leg.walking()) return;
+        if (playerHere || owner == null || leg.walking() || leg.waitsBeyond()) return;
         if (playerSeen == null) { c.playersThings.fetch(level, owner); return; }
         BlockPos taken = portalNear(level, playerSeen);
         if (diedHere) c.playersThings.playerDied(playerSeen);

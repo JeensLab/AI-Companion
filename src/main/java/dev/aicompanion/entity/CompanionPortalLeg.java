@@ -58,7 +58,7 @@ public final class CompanionPortalLeg {
     /** This walk came through a portal: the game's wait after a crossing is kept up, so he is not pushed back. */
     private boolean crossed;
     private long waitingSince;
-    /** «Жду тебя» was said on this side of the portal: once, however often the player falls behind. */
+    /** «Жду тебя» was said: once before the portal, however often the player falls behind, and anew each time he goes back through it. */
     private boolean told;
     private int tries;
     /** The portal of the noted order: lit again, he knows it again, wherever he stands. */
@@ -153,6 +153,9 @@ public final class CompanionPortalLeg {
     /** The walk to the portal is on: CompanionPortals neither drives it nor takes the player's leaving for a parting. */
     boolean walking() { return gate != null; }
 
+    /** Led on behind the portal: one who goes back through it is waited for, and told so here. */
+    boolean waitsBeyond() { return crossed && led; }
+
     /** The portal he walks to, or null. */
     BlockPos gate() { return gate; }
 
@@ -219,7 +222,7 @@ public final class CompanionPortalLeg {
     /** Led, behind the portal: true once the player has come over; till then he waits where he came out. */
     private boolean together(ServerLevel level, ServerPlayer owner) {
         if (owner != null && owner.level() == level) { waitingSince = -1; return true; }
-        if (waitingSince < 0) { waitingSince = 0; c.travel().reset(); }
+        if (waitingSince < 0) { waitingSince = 0; told = false; c.travel().reset(); }
         c.getNavigation().stop();
         wait(level, owner, "Я по ту сторону портала, жду тебя.");
         return false;
@@ -267,7 +270,9 @@ public final class CompanionPortalLeg {
         CompanionActionResult result = c.goToPlace(name);
         asked = false;
         // Taken up behind the portal, a led walk is led on: the player is waited for there as after the crossing.
-        if (led && result.success() && gate == null && c.work.isActive()) { crossed = true; waitingSince = 0; }
+        if (led && result.success() && c.work.isActive()) {
+            if (gate == null) { crossed = true; waitingSince = 0; } else c.work.escort.begin();
+        }
         return result;
     }
 

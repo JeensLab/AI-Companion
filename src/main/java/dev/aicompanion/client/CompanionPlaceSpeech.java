@@ -118,7 +118,7 @@ public final class CompanionPlaceSpeech {
 
     private CompanionPlaceSpeech() { }
 
-    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for at a portal (CompanionPortalLeg). */
+    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for, on the way (CompanionHomeEscort) and at a portal (CompanionPortalLeg). */
     static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */

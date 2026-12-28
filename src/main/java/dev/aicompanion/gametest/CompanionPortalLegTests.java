@@ -272,6 +272,7 @@ public final class CompanionPortalLegTests {
                 if (!resumed && h.getTick() == back[0] + 1300) besidePortal(s);
                 h.assertTrue(resumed ? since >= 300 : h.getTick() >= back[0] + 1500, "Too early to tell");
                 h.assertTrue(c.busyForOrders() && !c.blockPosition().closerThan(end, 6), "Walked on alone: " + c.blockPosition() + " " + c.getLastTaskResult());
+                h.assertTrue(resumed || s.heard.lines("Я по ту сторону портала, жду тебя") > 0 && s.heard.lines("останусь здесь") == 0, "Not told that he waits");
                 waited[0] = true;
                 s.owner.teleportTo(s.nether, end.getX() + .5, end.getY(), end.getZ() + .5, 0, 0);
             }
