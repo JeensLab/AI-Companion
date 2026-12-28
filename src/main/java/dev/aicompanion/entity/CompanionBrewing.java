@@ -59,6 +59,8 @@ public final class CompanionBrewing {
     private int lay;
     /** The game time by which the brew seen in the stand at the last look is over; 0: none was under way. */
     private long ends;
+    /** His last tick of the work. A word of the player's in the same game tick comes after the stand has had its own. */
+    private long ticked = -1;
     /** Loaded from a save in the middle of the work: taken up again by itself. */
     private boolean reloaded, resuming;
 
@@ -244,6 +246,11 @@ public final class CompanionBrewing {
     }
 
     void tick(ServerLevel level) {
+        step(level);
+        ticked = level.getGameTime();
+    }
+
+    private void step(ServerLevel level) {
         CompanionEntity c = w.owner;
         w.progress.reset();
         if (level.getGameTime() < nextAt) return;
@@ -252,6 +259,8 @@ public final class CompanionBrewing {
         if (ending != null) { packUp(level); return; }
         if (stand != null && level.hasChunkAt(stand) && standAt(level) == null) { broken(level); return; }
         look(level);
+        // The end of a brew is watched tick by tick: what goes in or out of the stand right after it is the player's.
+        if (ends > 0 && ends - level.getGameTime() <= PACE) nextAt = level.getGameTime() + 1;
         if (stale(level) > 0) { clearOut(level); return; }
         if (!fetch.isEmpty()) { fetch(level); return; }
         for (var entry : need(level).entrySet()) {
@@ -407,16 +416,17 @@ public final class CompanionBrewing {
         ItemStack top = brewer.getItem(3);
         int time = CompanionBrewPlaces.brewTime(brewer);
         // The brew he saw has had its time, whatever lies on top by now; or its ingredient no longer lies there whole.
-        boolean brewed = under != null && (ends > 0 && level.getGameTime() >= ends || !(top.is(under) && top.getCount() >= lay));
-        boolean swapped = false, turned = false;
+        long now = level.getGameTime() + (ticked == level.getGameTime() ? 1 : 0);
+        boolean over = under != null && ends > 0 && now >= ends;
+        boolean brewed = under != null && (over || !(top.is(under) && top.getCount() >= lay));
+        boolean swapped = false;
         for (int slot = 0; slot < 3; slot++) {
             if ((mine & 1 << slot) == 0) continue;
             ItemStack stack = brewer.getItem(slot);
-            String now = CompanionPotion.inside(stack);
+            String holds = CompanionPotion.inside(stack);
             // Null: a save from before the slots were remembered, any bottle of a brew passes once.
-            if (seen[slot] == null ? bottle(stack) : now.equals(seen[slot]) || brewed && now.equals(CompanionPotion.brewedFrom(seen[slot], under))) {
-                turned |= seen[slot] != null && !now.equals(seen[slot]);
-                seen[slot] = now;
+            if (seen[slot] == null ? bottle(stack) : holds.equals(seen[slot]) || brewed && holds.equals(CompanionPotion.brewedFrom(seen[slot], under))) {
+                seen[slot] = holds;
                 continue;
             }
             mine &= ~(1 << slot);
@@ -424,12 +434,18 @@ public final class CompanionBrewing {
             if (seen[slot] == null || ofThisOrder(seen[slot])) lost++;
             swapped |= !stack.isEmpty();
         }
-        // His own ingredient went into that brew: one lying there now is the player's.
-        if (turned && put == under) put = null;
+        // His own ingredient went into that brew, whoever has the bottles now: one lying there is the player's.
+        if (over && put == under || mine == 0 && !top.is(put)) put = null;
         // What brews now, for the next look.
         if (!top.isEmpty() && (time > 0 || top.is(under))) { under = top.getItem(); lay = top.getCount(); }
-        ends = time > 0 ? level.getGameTime() + time : 0;
+        ends = time > 0 && brews(level, brewer) ? now + time : 0;
         if (swapped) w.owner.autonomySay("Мою склянку в стойке подменили — чужое не трогаю.", false);
+    }
+
+    /** The game's own question: with the bottles taken out the stand stops, and the ingredient stays. */
+    private static boolean brews(ServerLevel level, BrewingStandBlockEntity brewer) {
+        for (int slot = 0; slot < 3; slot++) if (level.potionBrewing().hasMix(brewer.getItem(slot), brewer.getItem(3))) return true;
+        return false;
     }
 
     private boolean ofThisOrder(String inside) {

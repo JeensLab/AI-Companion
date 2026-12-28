@@ -367,6 +367,45 @@ public final class CompanionBrewingTests {
         h.succeedWhen(() -> h.assertTrue(stopped[0], "Nothing brewed yet"));
     }
 
+    /** The one bottle is taken as the brew ends and a fresh wart put in, then «стоп» at once: the wart is the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aWartPutInForATakenBottleStaysOnStop(GameTestHelper h) { bottleTaken(h, true, true); }
+
+    /** The same, and he ends the order himself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aWartPutInForATakenBottleStaysWhenHeEnds(GameTestHelper h) { bottleTaken(h, true, false); }
+
+    /** The bottle is taken before the wart has brewed: the wart lies there unspent and goes back into his bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void hisUnspentWartComesBackWithTheBottleTaken(GameTestHelper h) { bottleTaken(h, false, false); }
+
+    private static void bottleTaken(GameTestHelper h, boolean brewed, boolean stop) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 1);
+        boolean[] taken = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (taken[0] || stand == null) return;
+            hurry(h, stand);
+            // Two ticks before the end is as late as a brew is broken off.
+            int time = stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime");
+            if (brewed ? !holds(stand.getItem(0), Potions.AWKWARD) : time == 0 || time > 2) return;
+            taken[0] = true;
+            stand.setItem(0, ItemStack.EMPTY);
+            if (!brewed) return;
+            h.assertTrue(stand.getItem(3).isEmpty(), "He was there first: " + stand.getItem(3));
+            stand.setItem(3, new ItemStack(Items.NETHER_WART));
+            if (stop) CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0], "No bottle taken yet");
+            done(h, c);
+            int lying = standBlock(h).getItem(3).getCount();
+            h.assertTrue(count(c, Items.NETHER_WART) == (brewed ? 0 : 1) && lying == (brewed ? 1 : 0),
+                    "Warts in his bag " + count(c, Items.NETHER_WART) + ", in the stand " + lying);
+        });
+    }
+
     /** Switched off, the server refuses the order, said in the chat or planned by the model, and nothing is touched. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void switchedOffTheOrderIsRefused(GameTestHelper h) {
