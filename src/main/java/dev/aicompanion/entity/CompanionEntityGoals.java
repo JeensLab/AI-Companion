@@ -51,11 +51,11 @@ final class CompanionEntityGoals {
         final CompanionEntity c;
         RecoverRouteGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
         @Override public boolean canUse() { return c.recovery.canStart() && !c.combat.danger.fights(); }
-        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps (CompanionDanger.fights) is answered, not left to strike. */
-        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.fights(); }
+        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps gets a blow from where he is (strikeWhileHeld), the steps go on. In the open they let go of him when he would back off. */
+        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.leavesTheSteps(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
-        @Override public void tick() { c.recovery.tick(); }
+        @Override public void tick() { c.recovery.tick(); c.combat.strikeWhileHeld(); }
         // A rescue that ended by itself keeps its own wait: a cancel here cut the wait of a failed one to 40 ticks (ticket 272).
         @Override public void stop() { if (c.recovery.active()) c.recovery.cancel(); c.getNavigation().stop(); }
     }
@@ -228,6 +228,7 @@ final class CompanionEntityGoals {
         @Override
         public void tick() {
             if (owner == null) return;
+            companion.travel().watch(owner);
             // The eyes follow the bond (CompanionGaze, owner 29.10): on the player while it is warm, past his shoulder while he is
             // only wary, and left to themselves once it is bad.
             switch (CompanionGaze.eyesFor(companion.gazeBondScore())) {
