@@ -33,7 +33,7 @@ final class CompanionCombat {
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
-    private LivingEntity defended;
+    LivingEntity defended;
 
     CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
 

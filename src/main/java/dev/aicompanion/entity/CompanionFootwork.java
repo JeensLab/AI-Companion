@@ -182,10 +182,14 @@ final class CompanionFootwork {
     }
 
     /** He can stand with his feet at this point: his body fits there, no fluid is in it and some part of his footprint rests on a solid floor. */
-    private static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
+    static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
         BlockPos feet = BlockPos.containing(x, y + SETTLED, z);
         if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
-        if (level.getBlockCollisions(owner, owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED)).iterator().hasNext()) return false;
+        var body = owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED);
+        if (level.getBlockCollisions(owner, body).iterator().hasNext()) return false;
+        // A portal is a wall, as to his own ways (CompanionNodeEvaluator), but for the cells he stands in already.
+        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ)))
+            if (level.getBlockState(cell).is(BlockTags.PORTALS) && !owner.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell))) return false;
         if (!harmless(level, feet)) return false;
         double half = owner.getBbWidth() / 2 - EDGE;
         for (int sx = -1; sx <= 1; sx += 2) {
