@@ -664,7 +664,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
             return;
         }
@@ -698,7 +698,7 @@ public final class CompanionAgenda {
             return;
         }
         // The mine has another way to try from this stop: the next step takes it, and only when those are spent does the stop count.
-        if (milestone.kind() == Kind.EXPEDITION && error == null && c.mineSite().stopWayLeft()) return;
+        if (milestone.kind() == Kind.EXPEDITION && error == null && !CompanionAgendaWaits.digRefused(outcome) && c.mineSite().stopWayLeft()) return;
         counter[1]++;
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
@@ -708,7 +708,7 @@ public final class CompanionAgenda {
             return;
         }
         boolean spent = milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal();
-        if (counter[1] >= MAX_FAILURES || spent) CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, milestone.label(goal.fallback) + ": " + why);
+        if (counter[1] >= MAX_FAILURES || spent) CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, milestone.label(goal.fallback) + ": " + why + CompanionAgendaWaits.askFood(milestone, c, outcome, error));
     }
 
     /** The run under way mines the diamonds of a gear milestone. */

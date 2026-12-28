@@ -44,6 +44,7 @@ public final class CompanionMineFoodTests {
     private static final float HURT = 5;
     /** His own tunnel, and what the food stage of the dragon goal lacks with two portions in the bag. */
     private static final int TUNNEL = 6, READY = 2;
+    private static final String MINE = "expedition:diamond";
 
     private CompanionMineFoodTests() { }
 
@@ -138,7 +139,7 @@ public final class CompanionMineFoodTests {
         h.succeedWhen(() -> h.assertTrue(fed[0] && r.c().mineSite().exists(), "Not fed and gone down | " + report(h, r)));
     }
 
-    /** A hunt that leaves him short (a wounded man eats off it; here all but two chops are taken): no dig with that, he hunts once more first. */
+    /** A hunt that leaves him short (a wounded man eats off it; here all but two chops are taken): no dig with that, he waits a minute and hunts once more. */
     @GameTest(template = "marathon_cave", batch = "mine_food_short", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
     public static void huntsAgainWhenTheHuntLeftHimShort(GameTestHelper h) {
         CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, withoutIronOrFood());
@@ -146,17 +147,19 @@ public final class CompanionMineFoodTests {
         start(h, r, 1);
         // One trip short of the cap: a dig refused for the food is no trip into the mine.
         goal(h, r).counter("mine:steps")[0] = TRIP_CAP - 1;
+        long[] wait = {0, 0};
         h.onEachTick(() -> {
             keepRaw(r.c(), READY);
+            waitsAMinute(h, r, wait);
             h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
         });
-        h.succeedWhen(() -> h.assertTrue(r.c().mineSite().exists(), "Not gone down | " + report(h, r)));
+        h.succeedWhen(() -> h.assertTrue(wait[0] > 0 && r.c().mineSite().exists(), "Not refused, waited and gone down | " + report(h, r)));
     }
 
     /**
      * Raw meat in the bag (a hunt cut short, or a gift): the plan only cooks and digs. Wounded, he eats of it on the way (here all but two
-     * pieces are taken): no dig with what is left, he hunts for the rest.
+     * pieces are taken): no dig with what is left, he waits a minute and hunts for the rest.
      */
     @GameTest(template = "marathon_cave", batch = "mine_food_raw", timeoutTicks = HUNT_TIMEOUT, skyAccess = true)
     public static void doesNotGoDownShortAfterCookingTheMeatHeCarried(GameTestHelper h) {
@@ -166,7 +169,9 @@ public final class CompanionMineFoodTests {
         pigs(h);
         start(h, r, 1);
         boolean[] cut = {false}, refused = {false};
+        long[] wait = {0, 0};
         h.onEachTick(() -> {
+            waitsAMinute(h, r, wait);
             if (!cut[0] && CompanionAgenda.running(r.p().getUUID())) { keepRaw(r.c(), READY); cut[0] = true; }
             h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
@@ -176,6 +181,23 @@ public final class CompanionMineFoodTests {
             }
         });
         h.succeedWhen(() -> h.assertTrue(refused[0] && livePigs(h) < PIGS && r.c().mineSite().exists(), "Not refused, hunted and gone down | " + report(h, r)));
+    }
+
+    /** The last of the waits and failures are spent, and this short catch brought more food than any before: both count anew. */
+    @GameTest(template = "marathon_cave", batch = "mine_food_progress", timeoutTicks = STOP_TIMEOUT, skyAccess = true)
+    public static void countsTheHuntsAnewWhenTheFoodGrew(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = lastShortDig(h);
+        h.succeedWhen(() -> h.assertTrue(goal(h, r).reason().contains("вниз пока не пойду") && state(h, r) != CompanionAgenda.State.BLOCKED
+                && goal(h, r).counter(MINE)[1] == 0 && !r.c().mineSite().exists(), "Not counted anew | " + report(h, r)));
+    }
+
+    /** The same with no more food than before: the goal gives up and asks for the portion that lacks. */
+    @GameTest(template = "marathon_cave", batch = "mine_food_spent", timeoutTicks = STOP_TIMEOUT, skyAccess = true)
+    public static void asksForTheMissingPortionWhenItGivesUp(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = lastShortDig(h);
+        goal(h, r).counter("food:short")[1] = 3;
+        h.succeedWhen(() -> h.assertTrue(state(h, r) == CompanionAgenda.State.BLOCKED && goal(h, r).reason().contains("вниз пока не пойду")
+                && goal(h, r).reason().contains("Принеси хотя бы 1 порцию") && !r.c().mineSite().exists(), "Not asked | " + report(h, r)));
     }
 
     /** Little game about, two pigs and a short catch: he does not go down, asks for the portion that lacks, and goes down when he has it. */
@@ -478,6 +500,36 @@ public final class CompanionMineFoodTests {
         give(c, new ItemStack(Items.BREAD, 16));
         give(c, new ItemStack(Items.COAL, 16));
         give(c, new ItemStack(Items.COBBLESTONE, 46));
+    }
+
+    /** A plan that cooks two chops and has its dig refused, with every wait spent and one failure left before the stop. */
+    private static CompanionDiamondGoalTests.Rig lastShortDig(GameTestHelper h) {
+        CompanionDiamondGoalTests.Rig r = CompanionDiamondGoalTests.rig(h, false, cavesBag());
+        give(r.c(), new ItemStack(Items.PORKCHOP, FOOD));
+        start(h, r, 1);
+        goal(h, r).counter(MINE)[1] = 2;
+        try {
+            var waits = CompanionAgendaData.Goal.class.getDeclaredField("hungryWaits");
+            waits.setAccessible(true);
+            waits.setInt(goal(h, r), 4);
+        } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
+        boolean[] cut = {false};
+        h.onEachTick(() -> {
+            if (!cut[0] && CompanionAgenda.running(r.p().getUUID())) { keepRaw(r.c(), READY); cut[0] = true; }
+        });
+        return r;
+    }
+
+    /** From the first refusal of the dig a minute passes with no animal hunted; {@code wait}: its end and the pigs then alive. */
+    private static void waitsAMinute(GameTestHelper h, CompanionDiamondGoalTests.Rig r, long[] wait) {
+        long now = h.getLevel().getGameTime();
+        if (wait[0] == 0 && goal(h, r).reason().contains("вниз пока не пойду")) {
+            try { wait[0] = (long) CompanionSingleRouteTests.field(goal(h, r), "waitUntil"); }
+            catch (Exception error) { throw new IllegalStateException(error); }
+            wait[1] = livePigs(h);
+            h.assertTrue(wait[0] - now > 1000, "No minute of waiting after the refusal | " + report(h, r));
+        }
+        h.assertTrue(now >= wait[0] || livePigs(h) == wait[1], "Hunted before the minute was out | " + report(h, r));
     }
 
     /** Takes the raw pork over {@code most} out of the bag, as if he had eaten it. */
