@@ -1,9 +1,15 @@
 package dev.aicompanion.client;
 
 /** A validated, allowlisted action proposed by the model. */
-public record PlannedAction(String type, int seconds, int count, String item, String slot, String location) {
+public record PlannedAction(String type, int seconds, int count, String item, String slot, String location, boolean interrupted, boolean continuation) {
     /** smelt_items without a number: everything of that raw material carried when the step starts (at most a stack). */
     public static final int ALL_CARRIED = dev.aicompanion.entity.CompanionWork.ALL_CARRIED;
+    public PlannedAction(String type, int seconds, int count, String item, String slot, String location) {
+        this(type, seconds, count, item, slot, location, false, false);
+    }
+    public PlannedAction(String type, int seconds, int count, String item, String slot, String location, boolean interrupted) {
+        this(type, seconds, count, item, slot, location, interrupted, false);
+    }
     /**
      * give_items after a craft with no number said: all the craft made (CompanionForPlayer). For what was not crafted (a smelt, a reload in
      * between) CompanionPlanRunner counts the bag before and keeps it in the step ({@link #JUST_MADE} - 1 - stock): then it is the growth.
@@ -15,6 +21,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
      * things already made for them and not given yet are a repeat (CompanionForPlayer.owed), never his own.
      */
     public static final String FOR_PLAYER = "for_player";
+    /** The slot of the go_to_place of «проводи домой»: the player walks along, he waits for them and guards (CompanionHomeEscort). */
+    public static final String LEAD = "lead";
     /** The same craft as a step of its obtain_item chain: the order is under way, so what the step before made is no repeat. */
     public static final String FOR_PLAYER_MORE = "for_player_more";
     /** The slot of a take_items of an ingot whose metal was said bare («железо»): the raw one may stand in (CompanionRawStandIn). */
@@ -25,9 +33,10 @@ public record PlannedAction(String type, int seconds, int count, String item, St
      * same words, as the player's own look makes none. A course by sight is another one with every look.
      */
     PlannedAction withoutPicture() {
-        return !dev.aicompanion.entity.CompanionOrderSight.picture(slot) || "ride:sight".equals(item) ? this : new PlannedAction(type, seconds, count, item, "auto", location);
+        return !dev.aicompanion.entity.CompanionOrderSight.picture(slot) || "ride:sight".equals(item) ? this
+                : new PlannedAction(type, seconds, count, item, "auto", location, interrupted, continuation);
     }
-    PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location); }
+    public PlannedAction withCount(int count) { return new PlannedAction(type, seconds, count, item, slot, location, interrupted, continuation); }
     public PlannedAction(String type, int seconds, int count, String item, String slot) {
         this(type, seconds, count, item, slot, "near_player");
     }
@@ -37,6 +46,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
     public PlannedAction(String type, int seconds, int count) {
         this(type, seconds, count, "", "auto");
     }
+    /** The root obtain_item put aside by an urgent order: resumed later with the stock and mode it started with. */
+    public PlannedAction asInterrupted() { return interrupted ? this : new PlannedAction(type, seconds, count, item, slot, location, true, continuation); }
     /** smelt_items of «всё»: the whole stock, a stack a round. Never the model's: the codec refuses a count below 1. */
     public static final int WHOLE_STOCK = dev.aicompanion.entity.CompanionWork.WHOLE_STOCK;
 }
