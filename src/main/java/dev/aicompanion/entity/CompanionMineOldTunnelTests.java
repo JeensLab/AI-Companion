@@ -13,6 +13,7 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -75,6 +76,47 @@ public final class CompanionMineOldTunnelTests {
         h.assertTrue(up.size() == EARLIER + STEPS + 1 && up.get(0).equals(end) && up.get(EARLIER).equals(foot) && up.get(up.size() - 1).equals(surface),
                 "The way up is not whole: " + up);
         h.succeed();
+    }
+
+    /**
+     * The next diamond order given at the end of the tunnel left behind: he walks back along it to its base and on to the new foot, on the level.
+     * The end lies near the entrance, so a tunnel not known as his own sends him to the top of the stairs and down again.
+     */
+    @GameTest(template = "marathon_cave", timeoutTicks = 900)
+    public static void aNewOrderWalksBackThroughTheLeftTunnel(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        tunnel(h, mine, foot, Direction.WEST, LONG);
+        h.assertTrue(mine.rebase(MOVED, Direction.WEST), "The base did not move");
+        BlockPos base = mine.foot();
+        CompanionEntity c = put(h, mine, foot.east(EARLIER));
+        c.setItem(1, new ItemStack(Items.STONE_PICKAXE));
+        c.setItem(2, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(3, new ItemStack(Items.TORCH, 32));
+        c.setItem(4, new ItemStack(Items.BREAD, 8));
+        // An order needs his player in the world, or the work stops at once.
+        var player = h.makeMockServerPlayerInLevel();
+        player.teleportTo(mine.entrance().getX() + .5, mine.entrance().getY(), mine.entrance().getZ() + .5);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        int rock = rock(h);
+        boolean[] begun = {false};
+        Set<BlockPos> passed = new HashSet<>();
+        h.onEachTick(() -> {
+            if (!begun[0]) {
+                if (!c.onGround()) return;
+                h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
+                begun[0] = true;
+            }
+            BlockPos at = c.blockPosition();
+            passed.add(at);
+            h.assertTrue(!c.onGround() || at.getY() <= foot.getY(), "Climbed the stairs instead of the tunnel, at " + at.subtract(foot).toShortString() + " from the old foot");
+            if (!at.equals(base)) return;
+            for (int k = 0; k < EARLIER; k++) h.assertTrue(passed.contains(foot.east(k)) || passed.contains(foot.east(k).south()), "Did not walk the tunnel's cell " + k);
+            h.assertTrue(rock(h) == rock, "Rock cut on the way: " + (rock - rock(h)));
+            h.succeed();
+        });
     }
 
     /** Gravel in the lane he walks back by: the retreat cannot take it out, so he rests where he is and does not push at it half way. */
