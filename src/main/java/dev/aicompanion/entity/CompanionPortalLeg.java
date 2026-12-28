@@ -121,7 +121,7 @@ public final class CompanionPortalLeg {
     }
 
     void ask(String slot) {
-        asked = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_LEAD.equals(slot);
+        asked = dev.aicompanion.client.PlannedAction.LEAD.equals(slot);
         stays = dev.aicompanion.client.CompanionPlaceSpeech.SLOT_STAY.equals(slot);
     }
 
@@ -139,7 +139,8 @@ public final class CompanionPortalLeg {
         gate = null; crossed = false; waitingSince = 0; tries = 0; told = false;
         if (target.across() == null) {
             // The rest of a noted order (after the crossing, or «продолжай») keeps it; another place replaces it.
-            if (!target.name().equals(name)) name = null;
+            if (target.name().equals(name)) led = lead;
+            else name = null;
             return;
         }
         ServerLevel level = (ServerLevel) c.level();
@@ -160,7 +161,13 @@ public final class CompanionPortalLeg {
         if (crossed) {
             c.setPortalCooldown();
             ServerPlayer owner = owner(level);
-            return led && waitingSince >= 0 && !together(level, owner);
+            if (!led) return false;
+            boolean met = waitingSince < 0;
+            // One who goes back through the portal is waited for again.
+            if (!together(level, owner)) return true;
+            // Both are over: from here he waits for one left behind as on any led walk.
+            if (!met) c.work.escort.follow();
+            return false;
         }
         if (gate == null) return false;
         // Switched off on the way: not through; the order stays noted for «продолжай».
@@ -212,6 +219,7 @@ public final class CompanionPortalLeg {
     /** Led, behind the portal: true once the player has come over; till then he waits where he came out. */
     private boolean together(ServerLevel level, ServerPlayer owner) {
         if (owner != null && owner.level() == level) { waitingSince = -1; return true; }
+        if (waitingSince < 0) { waitingSince = 0; c.travel().reset(); }
         c.getNavigation().stop();
         wait(level, owner, "Я по ту сторону портала, жду тебя.");
         return false;
@@ -258,6 +266,8 @@ public final class CompanionPortalLeg {
         if (last != null && c.level() instanceof ServerLevel level && level.hasChunkAt(last) && level.getBlockState(last).is(Blocks.NETHER_PORTAL)) c.rememberObserved(last);
         CompanionActionResult result = c.goToPlace(name);
         asked = false;
+        // Taken up behind the portal, a led walk is led on: the player is waited for there as after the crossing.
+        if (led && result.success() && gate == null && c.work.isActive()) { crossed = true; waitingSince = 0; }
         return result;
     }
 
@@ -311,6 +321,7 @@ public final class CompanionPortalLeg {
         // The portal he came out of is the way back.
         CompanionPortalBuild.known(c, level, c.blockPosition(), 0);
         c.work.taskId = work - 1;
+        asked = led;
         CompanionActionResult result = c.goToPlace(name);
         if (c.work.isActive()) { crossed = true; waitingSince = 0; return; }
         c.work.taskId = work;
