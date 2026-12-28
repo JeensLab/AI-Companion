@@ -31,6 +31,7 @@ import java.util.List;
 public final class CompanionChatScreen extends Screen {
     private static final int MAX_HISTORY_LINES = 200;
     private static final List<Component> conversation = new ArrayList<>();
+    private static final CompanionShownWorld shownWorld = new CompanionShownWorld();
     private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
@@ -945,6 +946,10 @@ public final class CompanionChatScreen extends Screen {
      * The oldest «...» belongs to this reply: requests are answered in order. Only the last line was checked before, so a
      * message typed while waiting («забудь всё», a second request) left a grey «...» for good (review of PR #19).
      */
+    static synchronized void enterWorld(String world) {
+        shownWorld.enter(world, conversation);
+    }
+
     private static synchronized void dropThinkingLine() {
         for (var it = conversation.iterator(); it.hasNext(); ) {
             if (it.next().getString().equals("...")) { it.remove(); return; }
