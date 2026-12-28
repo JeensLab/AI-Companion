@@ -141,7 +141,7 @@ public final class CompanionToolGift {
         }
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < gifts.size(); i++) order.add(i);
-        order.sort((a, b) -> better(gifts.get(b).kind).compare(found.get(b), found.get(a)) > 0 ? 1 : -1);
+        order.sort((a, b) -> better(gifts.get(b).kind).compare(found.get(b), found.get(a)));
         // His own of the kind: not the gifts, and not what he carries for the player.
         List<ItemStack> own = new ArrayList<>();
         for (ItemStack stack : carried()) if (!c.carriedForPlayer(stack) && found.stream().noneMatch(other -> other == stack)) own.add(stack);

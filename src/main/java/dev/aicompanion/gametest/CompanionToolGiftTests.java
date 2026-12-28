@@ -523,6 +523,23 @@ public final class CompanionToolGiftTests {
         hand(h, c, "pickaxe", Items.STONE_PICKAXE, Items.IRON_PICKAXE);
     }
 
+    /** Of two alike the worn one is the spare, whichever slot comes first. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void askedForAPickaxeHeGivesTheMoreWornOfTwoAlike(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        ItemStack worn = new ItemStack(Items.IRON_PICKAXE);
+        worn.setDamageValue(200);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(1, worn);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "give_items", "pickaxe", 1).success(), "Refused: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isWorking() && his(c, Items.IRON_PICKAXE) == 1, "Not given: " + c.getLastTaskResult());
+            boolean wornStays = c.getMainHandItem().isDamaged();
+            for (int slot = 0; slot < c.getContainerSize(); slot++) wornStays |= c.getItem(slot).isDamaged();
+            h.assertTrue(!wornStays, "He kept the worn one and gave the whole one");
+        });
+    }
+
     @GameTest(template = "tall_tree", timeoutTicks = 600)
     public static void askedForASwordHeGivesTheSpare(GameTestHelper h) {
         CompanionEntity c = setup(h);

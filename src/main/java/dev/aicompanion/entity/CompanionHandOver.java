@@ -101,7 +101,7 @@ final class CompanionHandOver {
      * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
      * enchantment or things inside last (CompanionForPlayer.another). The hands are after the bag, but not for a tool he has just made: the
      * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for. Asked for by its kind («дай кирку»), the weaker tool of
-     * the bag goes first and his best one stays (ticket 77).
+     * the bag goes first and his best one stays (ticket 77); of two alike the more worn one goes, unless one was made for the player.
      */
     private int[] giftOrder() {
         int size = w.owner.getContainerSize(), slots = giftSlots();
@@ -117,12 +117,13 @@ final class CompanionHandOver {
             long key = Long.MAX_VALUE >>> 8;
             if (giftMatches(stack) && (index < size || justMade(stack))) {
                 // By kind: the one made for the player first (not one he made for himself), then the weaker before the stronger.
-                long after = 0;
+                long after = 0, wear = stack.getDamageValue();
                 if (byKind && w.owner.forPlayer.kept(id(stack)) <= 0) {
                     after = 1;
+                    wear = stack.getMaxDamage() - stack.getDamageValue();
                     for (long other : power) if (other < power[index]) after++;
                 }
-                key = (w.owner.forPlayer.another(stack) ? 1L << 40 : 0) + (after << 32) + stack.getDamageValue();
+                key = (w.owner.forPlayer.another(stack) ? 1L << 40 : 0) + (after << 32) + wear;
             }
             keys[index] = key << 8 | index;
         }
