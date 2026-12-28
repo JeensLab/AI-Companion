@@ -119,6 +119,9 @@ public final class CompanionLocalCommands {
         if (road != null) return road;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
+        // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
+        String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
+        if (clock != null) return clock;
         // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
         if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
                 .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
@@ -613,6 +616,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.
         if (command.startsWith("companion where_going")) return false;
+        if (command.startsWith("companion world_clock ")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 // In the fight itself it comes before the work he is on; away from it the long goal waits its turn.

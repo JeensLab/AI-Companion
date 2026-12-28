@@ -31,7 +31,7 @@ public final class CompanionMineSite {
     public static final int RESTARTS_CARRIED = 20 * 120;
     /** The ways of getting on from a stop that came again: the stairs anew from the spot, then the way up. Past them the stop is final until he stands elsewhere. */
     public static final int STOP_WAYS = 2;
-    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
+    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_DEAD_ENDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
 
     /** Squared distance within which he counts as standing at a stand; the expedition's own measure of "the same spot". */
     static final int NEAR_STAND = 12;
@@ -56,6 +56,8 @@ public final class CompanionMineSite {
      * them again. Cells, not one box per cave: the box of a big cave would hold the whole staircase and shut every step down.
      */
     private final Set<Long> caves = new LinkedHashSet<>();
+    /** Where his own stairs got stuck, the last few places: the mine begins again away from them. Only a hint, so not saved. */
+    private final Set<BlockPos> deadEnds = new LinkedHashSet<>();
     /** How often the stairs were backed up from a dead end, a cave sent him up, and the mine was started again where he stood: each is bounded. */
     private int backtracks, retreats, restarts;
     /**
@@ -154,7 +156,7 @@ public final class CompanionMineSite {
         List<Long> kept = caves.stream().filter(cell -> keepCaves || !near.contains(cell)).toList();
         int count = restarts + 1;
         // His plugs stay his: a block he laid must not read as a wall of the rock around the new mine.
-        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary);
+        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary), stuck = List.copyOf(deadEnds);
         List<Move> moves = List.copyOf(refused);
         // Under the ground the entrance is no way to the surface: the surface one is kept. A restart on open ground makes that spot the surface entrance.
         BlockPos surface = buried || origin == null ? origin : entrance;
@@ -185,6 +187,7 @@ public final class CompanionMineSite {
         temporary.addAll(standing);
         forbidden.addAll(banned);
         refused.addAll(moves);
+        deadEnds.addAll(stuck);
         restarts = count;
     }
 
@@ -299,6 +302,7 @@ public final class CompanionMineSite {
 
     public void clear() {
         entrance = null;
+        deep.clear();
         above.clear();
         dug.clear();
         origin = null;
@@ -317,6 +321,7 @@ public final class CompanionMineSite {
         temporary.clear();
         refused.clear();
         forbidden.clear();
+        deadEnds.clear();
     }
 
     public BlockPos entrance() { return entrance; }
@@ -328,12 +333,18 @@ public final class CompanionMineSite {
 
     public boolean originTried(Direction side) { return originSides.contains(side); }
 
+    public void deadEnd(BlockPos here) { remember(deadEnds, here.immutable(), MAX_DEAD_ENDS); }
+
+    Set<BlockPos> deadEnds() { return Collections.unmodifiableSet(deadEnds); }
+
     public List<BlockPos> stands() { return Collections.unmodifiableList(stands); }
 
     public BlockPos foot() { return stands.isEmpty() ? entrance : stands.get(stands.size() - 1); }
 
     public void reached(BlockPos stand) {
         if (entrance == null || stands.size() >= MAX_STANDS || stand.equals(foot())) return;
+        // The stairs going on down leave the tunnels of a higher foot behind (an iron trip's, say).
+        if (stand.getY() < foot().getY()) tunnels.clear();
         stands.add(stand.immutable());
         opened++;
     }
@@ -359,6 +370,11 @@ public final class CompanionMineSite {
     }
 
     public List<Tunnel> tunnels() { return Collections.unmodifiableList(tunnels); }
+
+    private final CompanionMineDeep deep = new CompanionMineDeep();
+    public CompanionMineDeep deep() { return deep; }
+    void putAside(int count) { deep.putAside(stands, tunnels, count); }
+    void takeBack() { deep.putBack(stands, tunnels); }
 
     /** The foot or the head of a cell of a tunnel off the stairs' foot. */
     boolean inTunnel(BlockPos pos) {
@@ -548,20 +564,22 @@ public final class CompanionMineSite {
 
     /**
      * The floors of all his stairs: of the stands, the entrance and the way above. The way up a restart under the ground kept is his stairs too
-     * (run r3c4/void: new stairs cut back under it took a floor out of it), and so is the one he cut up to the surface.
+     * (run r3c4/void: new stairs cut back under it took a floor out of it), and so is the one he cut up to the surface, and the stairs put aside
+     * below iron's level.
      */
     public Set<BlockPos> stairFloors() {
         Set<BlockPos> floors = new HashSet<>();
         for (BlockPos stand : stands) floors.add(stand.below());
         if (entrance != null) floors.add(entrance.below());
         for (BlockPos cell : above) floors.add(cell.below());
+        deep.addFloors(floors);
         return floors;
     }
 
     /** Breaking the floor of a stand (also of the stairs above a restart) would open a hole under the step: {@link #stairFloors} for one cell. */
     public boolean carriesStand(BlockPos floor) {
         BlockPos above = floor.above();
-        return above.equals(entrance) || stands.contains(above) || this.above.contains(above);
+        return above.equals(entrance) || stands.contains(above) || this.above.contains(above) || deep.carries(floor);
     }
 
     private static <T> void remember(Set<T> set, T entry, int cap) {
@@ -606,47 +624,18 @@ public final class CompanionMineSite {
      */
     public int verify(ServerLevel level, BlockPos here) {
         if (entrance == null) return 0;
-        int near = here == null ? 0 : routeNear(here);
-        if (near == 0 && level.hasChunkAt(entrance) && !columnOpen(level, entrance)) {
+        int near = here == null ? 0 : CompanionMineStands.routeNear(entrance, stands, here);
+        if (near == 0 && level.hasChunkAt(entrance) && !CompanionMineStands.columnOpen(level, entrance, temporary)) {
             truncate(0);
         } else {
             int kept = Math.max(near - 1, 0);
-            while (kept < stands.size() && !closed(level, stands.get(kept), kept == 0 ? entrance : stands.get(kept - 1))) kept++;
+            while (kept < stands.size() && !CompanionMineStands.closed(level, stands.get(kept), kept == 0 ? entrance : stands.get(kept - 1), plug, temporary)) kept++;
             truncate(kept);
         }
         seals.removeIf(cell -> level.hasChunkAt(cell) && level.getBlockState(cell).isAir());
         temporary.removeIf(cell -> level.hasChunkAt(cell) && level.getBlockState(cell).isAir());
         if (plug != null && level.hasChunkAt(plug) && level.getBlockState(plug).isAir()) plug = null;
         return stands.size();
-    }
-
-    /** The place on the route (the entrance is 0, the stands follow) he stands at or beside, as the expedition finds it; 0 also when none is near, as then the whole stairs are judged. */
-    private int routeNear(BlockPos here) {
-        int best = 0;
-        double bestDistance = NEAR_STAND;
-        for (int i = 0; i <= stands.size(); i++) {
-            double distance = (i == 0 ? entrance : stands.get(i - 1)).distSqr(here);
-            if (distance <= bestDistance) { best = i; bestDistance = distance; }
-        }
-        return best;
-    }
-
-    private boolean columnOpen(ServerLevel level, BlockPos stand) {
-        for (BlockPos cell : CompanionShaftPlan.column(stand)) if (!level.hasChunkAt(cell) || !CompanionShaftPlan.open(level, cell) && !temporary.contains(cell)) return false;
-        return true;
-    }
-
-    /** The stand's column is open, or closed only by his own plug (a retreat leaves it; the next step takes it out) or a temporary block, and a floor holds under it. */
-    private boolean closed(ServerLevel level, BlockPos stand, BlockPos previous) {
-        if (!level.hasChunkAt(stand)) return false;
-        BlockPos floor = stand.below();
-        if (!level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) return true;
-        // A stand level with the one before it is the base of a tunnel, which is two cells high.
-        List<BlockPos> column = stand.getY() == previous.getY() ? List.of(stand, stand.above()) : CompanionShaftPlan.column(stand);
-        for (BlockPos cell : column) {
-            if (!CompanionShaftPlan.open(level, cell) && !cell.equals(plug) && !temporary.contains(cell)) return true;
-        }
-        return false;
     }
 
     public void save(CompoundTag tag) {
@@ -659,6 +648,7 @@ public final class CompanionMineSite {
         if (noCoalAbove) tag.putBoolean(NO_COAL_KEY, true);
         if (entrance == null) return;
         CompoundTag mine = new CompoundTag();
+        deep.save(mine);
         mine.putLong("Entrance", entrance.asLong());
         mine.putByte("Direction", (byte) stairDirection.get2DDataValue());
         mine.putLongArray("Stands", stands.stream().mapToLong(BlockPos::asLong).toArray());
@@ -754,6 +744,7 @@ public final class CompanionMineSite {
         CompoundTag mine = tag.getCompound(KEY);
         if (!mine.contains("Entrance", Tag.TAG_LONG)) return;
         entrance = BlockPos.of(mine.getLong("Entrance"));
+        deep.load(mine);
         stairDirection = Direction.from2DDataValue(mine.getByte("Direction"));
         for (long packed : mine.getLongArray("Stands")) if (stands.size() < MAX_STANDS) stands.add(BlockPos.of(packed));
         for (long packed : mine.getLongArray("Seals")) if (seals.size() < MAX_SEALS) seals.add(BlockPos.of(packed));

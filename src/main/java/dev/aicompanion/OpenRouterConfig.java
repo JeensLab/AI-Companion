@@ -379,7 +379,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
-            .comment("A long goal that finds no game near walks by day up to 128 blocks to look for it and comes back. Off: it hunts only as far as the search distance reaches.")
+            .comment("A long goal that finds no game or no tree near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
@@ -503,6 +503,12 @@ public final class OpenRouterConfig {
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")
             .translation("config.aicompanion.markers")
             .define("markers", true);
+
+    /** Whether «сколько до рассвета?», the moon, the weather and sleep are answered from the game's data. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CLOCK_ANSWERS = BUILDER
+            .comment("Answer questions about the time of day, the moon, the weather and sleep from the game's data, without the model. Off: they go to the model.")
+            .translation("config.aicompanion.clock_answers")
+            .define("clockAnswers", true);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 

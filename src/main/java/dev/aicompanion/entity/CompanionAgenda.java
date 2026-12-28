@@ -568,8 +568,9 @@ public final class CompanionAgenda {
         run.mined = mined;
         run.foodTrip = plan.stream().anyMatch(step -> "hunt_animals".equals(step.type()));
         goal.idleTicks = 0; goal.idleSaid = false;
+        c.gathering.range().newStep();
         String trace = CompanionDiagnostics.newTrace();
-        run.port = CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning());
+        run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);
         CompanionDiagnostics.event(trace, "goal_step_started", "goal", goal.playbook, "milestone", milestone, "plan", plan);
         CompanionPlanRunner.run(plan, run.port).whenComplete((outcome, error) -> {
@@ -610,7 +611,7 @@ public final class CompanionAgenda {
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);
         // Hunted, cooked and down to the dig in one plan: the hungry spell is over, though no look on the surface saw him fed.
-        if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null
+        if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null && !CompanionAgendaWaits.digRefused(outcome)
                 && outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type()))) goal.foodClimbs = 0;
         // A top-up that stopped the plan before the mine is no failure of the mine: the next step goes down with what he has,
         // but only once the food and sticks are in the bag; otherwise the failed top-up counts like any failed step.
@@ -633,6 +634,7 @@ public final class CompanionAgenda {
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;
         if (CompanionAgendaFood.noGame(data, owner, goal, milestone, c, run.progress, outcome, error)) return;
+        if (CompanionAgendaWaits.forDaylight(data, goal, milestone, c, run.progress, error)) return;
         int[] counter = goal.counter(milestone.key());
         counter[0]++;
         CompanionFacts facts = CompanionFacts.of(c);
@@ -646,7 +648,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, CompanionAgendaMine.tooMany(milestone, why));
             return;
         }
@@ -680,7 +682,7 @@ public final class CompanionAgenda {
             return;
         }
         // The mine has another way to try from this stop: the next step takes it, and only when those are spent does the stop count.
-        if (milestone.kind() == Kind.EXPEDITION && error == null && c.mineSite().stopWayLeft()) return;
+        if (milestone.kind() == Kind.EXPEDITION && error == null && !CompanionAgendaWaits.digRefused(outcome) && c.mineSite().stopWayLeft()) return;
         counter[1]++;
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
@@ -691,7 +693,7 @@ public final class CompanionAgenda {
             return;
         }
         boolean spent = milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal();
-        if (counter[1] >= MAX_FAILURES || spent) CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, milestone.label(goal.fallback) + ": " + why);
+        if (counter[1] >= MAX_FAILURES || spent) CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, milestone.label(goal.fallback) + ": " + why + CompanionAgendaWaits.askFood(milestone, c, outcome, error));
     }
 
     /** The run under way mines the diamonds of a gear milestone. */
