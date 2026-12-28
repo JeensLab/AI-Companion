@@ -1,6 +1,5 @@
 package dev.aicompanion.client;
 
-import java.util.Map;
 import java.util.regex.Pattern;
 
 /**
@@ -8,11 +7,12 @@ import java.util.regex.Pattern;
  * the order, so a request with more in it («…и добудь дерево») goes to the model. «Веди к крепости», «брось око» the same.
  */
 public final class CompanionHeadingCommands {
+    private static final String COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String DISTANCE = "(\\d{1,4})\\s*(?:блок\\p{L}*|шаг\\p{L}*|метр\\p{L}*)?";
     private static final Pattern ORDER = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|двигай|двигаем|шагай|пройди|пройдем)(?:\\s+(?:нас|меня))?"
             + "(?:\\s+" + DISTANCE + ")?"
-            + "\\s+(?:на|в\\s+сторону|к)\\s+((?:северо|юго)[\\s-]?(?:запад|восток)\\p{L}*|(?:север|юг|запад|восток)\\p{L}*)"
+            + "\\s+(?:на|в\\s+сторону|к)\\s+(" + COMPASS + ")[ауе]?"
             + "(?:\\s+" + DISTANCE + ")?"
             + "(?:[\\s,]+(?:пока|покуда)\\s+не\\s+(?:(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)|скажу\\s+стоп))?"
             + "[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
@@ -41,11 +41,10 @@ public final class CompanionHeadingCommands {
     private static final String ROW_END = "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|друг))?[\\s,.!?]*(?:пожалуйста)?[\\s.!?]*";
     private static final String ROW_SIDE = "(?:(чуть|сильно)\\s+)?(левее|правее|на\\s*лево|на\\s*право)";
     private static final String ROW_VESSEL = "на\\s*(?:(?:этой|этом)\\s+)?(?:лодке|плоту|ней|нем)";
-    private static final String ROW_COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String ROW_MOVE = "плыви|плыть|греби|грести|плывем|гребем|поплыли";
     private static final String ROW_UNTIL_STOP = "(?:[\\s,]+пока\\s+(?:я\\s+)?не\\s+скажу\\s+стоп)?";
     private static final Pattern ROW = Pattern.compile("(?sU)" + ROW_POLITE + ROW_START
-            + "(?:\\s+(?:на\\s+(" + ROW_COMPASS + ")|" + ROW_SIDE + "))?" + ROW_END);
+            + "(?:\\s+(?:на\\s+(" + COMPASS + ")|" + ROW_SIDE + "))?" + ROW_END);
     private static final Pattern ROW_TURN = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:(?:греби|возьми|поверни|держи)\\s+)?" + ROW_SIDE + ROW_END);
     private static final Pattern ROW_LANDMARK = Pattern.compile("(?sU)" + ROW_POLITE + "(?:(" + ROW_START + ")\\s+|(" + ROW_MOVE + ")\\s+)?"
@@ -71,11 +70,11 @@ public final class CompanionHeadingCommands {
     private static final Pattern ROW_WAIT = Pattern.compile("(?sU)(?:нет|(?:я\\s+)?не\\s+готова?|подожди|погоди)" + ROW_END);
     private static final Pattern ROW_COURSE = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:" + ROW_MOVE + "|продолжай\\s+(?:плыть|грести))"
-            + "(?:\\s+" + ROW_VESSEL + ")?(?:\\s+(прямо|вперед|дальше|назад|обратно|(?:вон\\s+)?туда)|\\s+на\\s+(" + ROW_COMPASS + "))?"
+            + "(?:\\s+" + ROW_VESSEL + ")?(?:\\s+(прямо|вперед|дальше|назад|обратно|(?:вон\\s+)?туда)|\\s+на\\s+(" + COMPASS + "))?"
             + ROW_UNTIL_STOP + ROW_END);
     private static final String ROW_SEA = "(?:до|в)\\s+(?:моря|море|океана|океан)|к\\s+(?:морю|океану)";
     private static final String ROW_LAKE = "(?:до\\s+озера|в\\s+озеро|к\\s+озеру|на\\s+озеро)";
-    private static final Pattern ROW_COMPASS_REPLY = Pattern.compile("(?sU)" + ROW_POLITE + "на\\s+(" + ROW_COMPASS + ")" + ROW_END);
+    private static final Pattern ROW_COMPASS_REPLY = Pattern.compile("(?sU)" + ROW_POLITE + "на\\s+(" + COMPASS + ")" + ROW_END);
     private static final Pattern ROW_BACK = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:(" + ROW_MOVE + ")\\s+)?(?:(чуть|немного|немножко)\\s+)?(?:назад|обратно)" + ROW_END);
     private static final Pattern ROW_CHANNEL = Pattern.compile("(?sU)" + ROW_POLITE
@@ -134,10 +133,6 @@ public final class CompanionHeadingCommands {
             + "|(" + ROW_RIDE_TARGET + ")(?:\\s+" + ROW_VESSEL + ")?)"
             + "|можешь\\s+(?:меня|нас)\\s+(" + ROW_COAST_TARGET + ")\\s+(?:прокатить|покатать))"
             + "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|поплыли|погнали|поехали))*" + ROW_END);
-    private static final Map<String, String> TARGETS = Map.ofEntries(Map.entry("деревн", "village"), Map.entry("вод", "water"),
-            Map.entry("озер", "water"), Map.entry("рек", "water"), Map.entry("мор", "water"), Map.entry("лес", "forest"),
-            Map.entry("деревь", "forest"), Map.entry("джунгл", "jungle"), Map.entry("животн", "animals"), Map.entry("коров", "cow"), Map.entry("свин", "pig"),
-            Map.entry("овц", "sheep"), Map.entry("овец", "sheep"), Map.entry("кур", "chicken"), Map.entry("кролик", "rabbit"));
 
     private CompanionHeadingCommands() { }
 
@@ -262,7 +257,9 @@ public final class CompanionHeadingCommands {
         String distance = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
         String target = matcher.group(4) == null ? "" : target(matcher.group(4));
         if (heading == null || target == null || matcher.group(1) != null && matcher.group(3) != null) return null;
-        return "companion work walk_heading " + (distance == null ? 0 : Integer.parseInt(distance)) + " " + heading + (target.isEmpty() ? "" : ":" + target);
+        int blocks = distance == null ? 0 : Integer.parseInt(distance);
+        if (distance != null && blocks == 0) return null; // Only an omitted distance means «until told to stop».
+        return "companion work walk_heading " + blocks + " " + heading + (target.isEmpty() ? "" : ":" + target);
     }
 
     /** The way round, while the companion's question about the water lives; null otherwise, and the model hears the phrase. */
@@ -285,16 +282,18 @@ public final class CompanionHeadingCommands {
         return !name.isEmpty() && rest.startsWith(name) ? rest.substring(name.length()).replaceFirst("(?sU)^[\\s\\p{Punct}—]+", "") : rest;
     }
 
-    /** «северо-востока», «юго запад», «западу» → northeast, southwest, west. */
     private static String heading(String word) {
-        String w = word.replaceAll("[\\s-]", "");
-        String northSouth = w.startsWith("северо") ? "north" : w.startsWith("юго") ? "south" : "";
-        String rest = northSouth.isEmpty() ? w : w.substring(northSouth.equals("north") ? 6 : 3);
-        if (northSouth.isEmpty() && rest.startsWith("север")) return "north";
-        if (northSouth.isEmpty() && rest.startsWith("юг")) return "south";
-        if (rest.startsWith("запад")) return northSouth + "west";
-        if (rest.startsWith("восток")) return northSouth + "east";
-        return null;
+        return switch (word.replaceAll("[\\s-]", "")) {
+            case "север" -> "north";
+            case "северовосток" -> "northeast";
+            case "восток" -> "east";
+            case "юговосток" -> "southeast";
+            case "юг" -> "south";
+            case "югозапад" -> "southwest";
+            case "запад" -> "west";
+            case "северозапад" -> "northwest";
+            default -> null;
+        };
     }
 
     private static String rowSide(String strength, String word) {
@@ -303,7 +302,19 @@ public final class CompanionHeadingCommands {
     }
 
     private static String target(String word) {
-        for (var entry : TARGETS.entrySet()) if (word.startsWith(entry.getKey())) return entry.getValue();
-        return null;
+        // The whole noun matters: «морковь» starts like «море», «лестница» like «лес».
+        return switch (word) {
+            case "деревню", "деревни", "деревень", "деревушку", "деревеньку" -> "village";
+            case "воду", "воды", "озеро", "озера", "реку", "реки", "море", "моря" -> "water";
+            case "лес", "леса", "лесок", "деревья", "деревьев" -> "forest";
+            case "джунгли", "джунглей" -> "jungle";
+            case "животных", "животное", "животного" -> "animals";
+            case "корову", "коровы", "коров", "коровок", "коровку" -> "cow";
+            case "свинью", "свиньи", "свиней", "свинку", "свинок" -> "pig";
+            case "овцу", "овцы", "овец", "овечку", "овечек" -> "sheep";
+            case "курицу", "курицы", "куриц", "кур", "курочку", "курочек" -> "chicken";
+            case "кролика", "кроликов" -> "rabbit";
+            default -> null;
+        };
     }
 }
