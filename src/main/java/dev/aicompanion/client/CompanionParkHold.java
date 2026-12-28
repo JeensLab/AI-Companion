@@ -97,7 +97,7 @@ public final class CompanionParkHold {
                  // The block or the place the player has pointed at, a bucket of water.
                  CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "fill_bucket",
                  "goal_status", "goal_cancel", "goal_defer", "goal_resume",
-                 "repair_item", "disenchant_item", "compost_items", "go_to_place", "remember_place", "fish", "sleep", "eat_food",
+                 "repair_item", "disenchant_item", "compost_items", "go_to_place", "remember_place", "fish", "sleep", "eat_food", "drop_items",
                  "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location" -> false;
             default -> true;
