@@ -433,7 +433,7 @@ public final class CompanionEvents {
         boolean wasWorking = companion.isGatheringTask();
         // A meal is no task of its own: the work he is on keeps its journal trace.
         if (!meal) companion.diagnosticBind(trace);
-        companion.diagnosticSnapshot("action_before");
+        companion.diagnosticSnapshot("action_before"); companion.portals.leg.ask(slot);
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
             case "goal_pickaxes" -> CompanionAgenda.working(player)

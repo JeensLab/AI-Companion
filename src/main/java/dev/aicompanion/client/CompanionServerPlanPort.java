@@ -74,6 +74,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private final boolean goal;
     /** The plan as the runner has it now: the class of the whole request decides how it interrupts a long goal. */
     private volatile List<PlannedAction> plan = List.of();
+    private volatile int step;
     /** Where the player stood when he asked (taken on the client thread by the caller), or null. Fixed before the first step. */
     private volatile CompanionAskedPoint asked;
 
@@ -157,7 +158,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 ? new PlannedAction(step.type(), step.seconds(), step.count(), place.apply(step), step.slot(), step.location()) : step).toList();
     }
 
-    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); progress.accept(plan, index); }
+    @Override public void progress(java.util.List<PlannedAction> plan, int index) { this.plan = List.copyOf(plan); step = index; progress.accept(plan, index); }
 
     /** Ordered on the same server executor as dispatch, restricted to this request's own work ID. */
     public void cancelWork() {
@@ -320,6 +321,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    /** A walk to a place takes a portal only when the plan needs no player after it («отнеси к даче» does): «веди» brings the player. */
+    private String slot(PlannedAction action) {
+        boolean stays = "go_to_place".equals(action.type()) && !PlannedAction.LEAD.equals(action.slot())
+                && plan.stream().skip(step + 1L).anyMatch(next -> !dev.aicompanion.entity.CompanionAway.runsAlone(next.type()));
+        return stays ? CompanionPlaceSpeech.SLOT_STAY : action.slot();
+    }
+
     private CompletableFuture<Attempt> dispatchStep(PlannedAction action, boolean standBy) {
         return dispatchStep(action, standBy, null);
     }
@@ -340,7 +348,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                     int now = server.getTickCount();
                     if (wait != null && now - wait.since() >= WORK_LIMIT_SECONDS * 20)
                         return new Dispatch(CompanionActionResult.timeout("Я так и не освободился. Маршрут к месту смерти остановлен."), 0, 0);
-                    return new Dispatch(null, 0, 0, wait == null ? new GuideWait(player, player.serverLevel(), now) : wait);
+                    return new Dispatch(null, 0, 0, wait == null ? new GuideWait(player, player.serverLevel(), now) : wait, false);
                 }
             }
             if (fedForDig != null && before != null && "dig_for_diamonds".equals(action.type()) && !fedForDig.test(before))
@@ -356,7 +364,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 weighed = null;
                 if (offer != null && offer.steps().getFirst().type().equals(action.type())) result = offer.start(player, trace);
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
-                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), action.slot(), trace, action.location());
+                else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
@@ -368,7 +376,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (result.success() && work != previousWork) ownedWorkId = work;
             if (standBy && result.success() && work != previousWork) standByWork = work;
             else if (parkable() && work > 0 && result.success() && work != previousWork && PARKABLE_WORK.contains(action.type())) markParkable(companion, work);
-            return new Dispatch(result, result.success() && work != previousWork ? work : 0, player.level().getGameTime());
+            return new Dispatch(result, result.success() && work != previousWork ? work : 0, player.level().getGameTime(), null,
+                    "go_to_place".equals(action.type()) && dev.aicompanion.entity.CompanionPortalLeg.on(companion));
         }).thenCompose(dispatch -> {
             if (wait == null && dispatch.guideWait() != null) waitsBusy(action.type());
             if (dispatch.guideWait() != null) return pause(1).thenCompose(unused -> dispatchStep(action, standBy, dispatch.guideWait()));
@@ -377,7 +386,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (result.status() == CompanionActionResult.Status.BLOCKED) CompanionDangerAnswer.refused(action, result.message(), dispatch.tick(), trace);
             if (!result.success()) return CompletableFuture.completedFuture(new Attempt(result, false));
             CompletableFuture<CompanionActionResult> verified;
-            if (dispatch.workId() > 0 && tracksWork(action.type())) verified = waitForWork(dispatch.workId(), dispatch.tick(), limitSeconds(action));
+            if (dispatch.workId() > 0 && tracksWork(action.type())) verified = waitForWork(dispatch.workId(), dispatch.tick(), dispatch.portal() ? PORTAL_WALK_SECONDS : limitSeconds(action));
             else if ("gather_wood".equals(action.type())) verified = waitForGathering(dispatch.workId(), dispatch.tick());
             else if ("wait".equals(action.type())) verified = waitSeconds(action.seconds(), result);
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
@@ -571,6 +580,9 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             sleeper.wake().completeExceptionally(new IllegalStateException("Мир закрыт, поручение остановлено."));
         }
     }
+
+    /** A walk through a portal («веди») waits for the player up to three minutes on each side, and that is no time of the walk. */
+    public static final int PORTAL_WALK_SECONDS = 2 * WORK_LIMIT_SECONDS + 360;
 
     /** Smelting waits for the recipe time on top of the preparation: ten seconds an item, so the server ends it first. */
     public static int limitSeconds(PlannedAction action) {
@@ -770,8 +782,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }
     private record GuideWait(ServerPlayer player, ServerLevel level, int since) { }
-    private record Dispatch(CompanionActionResult result, long workId, long tick, GuideWait guideWait) {
-        Dispatch(CompanionActionResult result, long workId, long tick) { this(result, workId, tick, null); }
+    private record Dispatch(CompanionActionResult result, long workId, long tick, GuideWait guideWait, boolean portal) {
+        Dispatch(CompanionActionResult result, long workId, long tick) { this(result, workId, tick, null, false); }
     }
     private record GatherState(boolean active, CompanionActionResult result) { }
 }

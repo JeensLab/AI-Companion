@@ -108,7 +108,18 @@ public final class CompanionPlaceSpeech {
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
     private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
+    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|пошли|пойдем|идем)\\b");
+
+    /** «Отведи меня домой», «проведи нас домой»: the led forms of the walk home that {@link #HOME_GO} does not read. */
+    private static final Pattern HOME_LED = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b"
+            + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
+    /** The slot of a go_to_place with more to do after it where the player is: no portal is taken (CompanionPortalLeg). */
+    public static final String SLOT_STAY = "stay";
+
     private CompanionPlaceSpeech() { }
+
+    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for, on the way (CompanionHomeEscort) and at a portal (CompanionPortalLeg). */
+    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */
     public static Result parse(String text, String companionName, List<String> knownNames, boolean enabled) {
@@ -121,6 +132,7 @@ public final class CompanionPlaceSpeech {
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);
+        if (!home.matches()) home = HOME_LED.matcher(said);
         if (home.matches()) return new Result(Kind.GO, HOME_NAME, null, CompanionMarkerNames.clean(home.group(1)));
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди

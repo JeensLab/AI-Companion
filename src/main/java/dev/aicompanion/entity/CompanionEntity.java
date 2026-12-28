@@ -939,8 +939,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     /** Where a place order walks: the marker the name means, or the home for «дом», or the honest reason there is no walk. */
-    record PlaceTarget(BlockPos pos, String name, boolean home, String refusal) {
-        static PlaceTarget refused(String line) { return new PlaceTarget(null, "", false, line); }
+    record PlaceTarget(BlockPos pos, String name, boolean home, String refusal, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> across) {
+        static PlaceTarget refused(String line) { return new PlaceTarget(null, "", false, line, null); }
     }
 
     PlaceTarget placeTarget(String name) {
@@ -954,19 +954,19 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             if (found.size() == 1) {
                 CompanionMarkers.Marker marker = found.getFirst();
                 if (!marker.dimension().equals(level.dimension()))
-                    return PlaceTarget.refused("Метка «" + marker.name() + "» в другом измерении ("
+                    return CompanionPortalLeg.across(this, marker.dimension(), marker.pos(), marker.name(), false, "Метка «" + marker.name() + "» в другом измерении ("
                             + CompanionMarkers.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
-                return new PlaceTarget(marker.pos(), marker.name(), false, "");
+                return new PlaceTarget(marker.pos(), marker.name(), false, "", null);
             }
         } else if (!homeWord) return PlaceTarget.refused("Метки на карте выключены.");
         if (!homeWord) return PlaceTarget.refused(CompanionMarkers.unknown(name, CompanionMarkers.get(level.getServer()).all(getOwnerId())));
         // The player's word outranks what he worked out himself: a home named in another world is still the home, and the
         // walk home cannot cross. Said as it is, even when a build of the player's stands here (CompanionPlaces.home()).
-        String elsewhere = places.homeElsewhere();
-        if (!elsewhere.isEmpty())
-            return PlaceTarget.refused("Дом в другом измерении (" + elsewhere + "), пешком отсюда туда не дойти.");
+        var away = places.homeAway();
+        if (away != null)
+            return CompanionPortalLeg.across(this, away.dimension(), away.pos(), "дом", true, "Дом в другом измерении (" + places.homeElsewhere() + "), пешком отсюда туда не дойти.");
         CompanionPlaces.Home home = places.home();
-        if (home != null) return new PlaceTarget(home.pos(), "дом", true, "");
+        if (home != null) return new PlaceTarget(home.pos(), "дом", true, "", null);
         return PlaceTarget.refused("Я ещё не знаю, где наш дом. Скажи «это наш дом», и я запомню.");
     }
 
@@ -987,7 +987,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         CompanionActionResult result = work.start(action, item, count, location, cell);
         // An answer with no work begun («Рядом уже есть портал»): he follows on, and the order put aside stays.
         if (result.success() && work.isActive()) {
-            if (!sleep.preparingAutomatically()) parked.replacedBy(action);
+            if (!sleep.preparingAutomatically()) { parked.replacedBy(action); portals.leg.replacedBy(action); }
         } else finishFollowing();
         if (!sleep.preparingAutomatically()) recordActionResult(result);
         syncWorkState();
@@ -1400,8 +1400,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         gateGoal.removed();
-        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing();
-        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); }
+        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing(); portals.leg.crossing(transition.newLevel());
+        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); portals.leg.crossed(); }
     }
 
     ServerPlayer getOwnerPlayer() {

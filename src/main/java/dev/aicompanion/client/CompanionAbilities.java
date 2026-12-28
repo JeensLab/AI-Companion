@@ -63,6 +63,7 @@ public final class CompanionAbilities {
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
+    private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
     private static final String CLOCK_PHRASE = "говорю, сколько до рассвета, какая луна, идёт ли дождь и про сон";
@@ -88,6 +89,7 @@ public final class CompanionAbilities {
             new Ability(IRON_DOORS_PHRASE, List.of("follow", "come"), List.of()),
             new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
             new Ability("запоминаю места и твой дом, вожу тебя туда", List.of("remember_place", "go_to_place", "set_home"), List.of()),
+            new Ability(PORTAL_ROAD_PHRASE, List.of("go_to_place"), List.of()),
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
@@ -236,6 +238,7 @@ public final class CompanionAbilities {
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get() || !ability.phrase().equals(PORTAL_ROAD_PHRASE))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))

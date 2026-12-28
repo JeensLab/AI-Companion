@@ -62,6 +62,7 @@
   "config.aicompanion.other_containers": "Контейнеры, кроме сундуков",
   "config.aicompanion.clock_answers": "Отвечать про время и погоду без модели",
   "config.aicompanion.carry_home": "Относить добычу домой",
+  "config.aicompanion.portal_road": "Дорога через портал",
   "config.aicompanion.boat_clutch": "Лодка при падении",
   "config.aicompanion.diamond_mine": "Шахта за алмазами",
   "config.aicompanion.dive_dig": "Нырять и копать под водой",

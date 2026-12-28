@@ -20,6 +20,9 @@ public final class CompanionAway {
 
     private CompanionAway() { }
 
+    /** Whether the order is taken from him while the player is in another dimension than he is. */
+    public static boolean runsAlone(String action) { return WORDS.contains(action) || WORK.contains(action); }
+
     /** What the answer depends on: whether he is in another dimension, there on the errand, and held there by chunk loading. */
     public record Reach(boolean apart, boolean errand, boolean held) {
         public static final Reach NEAR = new Reach(false, false, false);

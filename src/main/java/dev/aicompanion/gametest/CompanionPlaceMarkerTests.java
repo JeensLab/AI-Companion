@@ -156,9 +156,9 @@ public final class CompanionPlaceMarkerTests {
         List<String> markers = List.of("колодец", "железный рудник", "дача", "дом");
         h.assertTrue("companion place go колодец".equals(CompanionLocalCommands.route("иди к колодцу", "Олег", markers, true)),
                 "«иди к колодцу»: " + CompanionLocalCommands.route("иди к колодцу", "Олег", markers, true));
-        h.assertTrue("companion place go железный рудник".equals(CompanionLocalCommands.route("проведи меня до железного рудника", "Олег", markers, true)),
+        h.assertTrue("companion place lead железный рудник".equals(CompanionLocalCommands.route("проведи меня до железного рудника", "Олег", markers, true)),
                 "«проведи меня до железного рудника»: " + CompanionLocalCommands.route("проведи меня до железного рудника", "Олег", markers, true));
-        h.assertTrue("companion place go дача".equals(CompanionLocalCommands.route("отведи меня к даче", "Олег", markers, true)),
+        h.assertTrue("companion place lead дача".equals(CompanionLocalCommands.route("отведи меня к даче", "Олег", markers, true)),
                 "«отведи меня к даче»: " + CompanionLocalCommands.route("отведи меня к даче", "Олег", markers, true));
         h.assertTrue("companion place guard дача".equals(CompanionLocalCommands.route("охраняй дачу", "Олег", markers, true)),
                 "«охраняй дачу»: " + CompanionLocalCommands.route("охраняй дачу", "Олег", markers, true));
@@ -223,7 +223,7 @@ public final class CompanionPlaceMarkerTests {
                 "«запомни это место, дом и баня»: " + CompanionLocalCommands.route("запомни это место, дом и баня", "Олег", none, true));
         h.assertTrue("companion place go сад и огород".equals(CompanionLocalCommands.route("иди к саду и огороду", "Олег", List.of("сад и огород"), true)),
                 "«иди к саду и огороду»: " + CompanionLocalCommands.route("иди к саду и огороду", "Олег", List.of("сад и огород"), true));
-        h.assertTrue("companion place go дом и баня".equals(CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true)),
+        h.assertTrue("companion place lead дом и баня".equals(CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true)),
                 "«веди меня к дому и бане»: " + CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true));
         // A request with steps still stays the model's: only a name the place parse resolved wins over «и»/«потом».
         h.assertTrue(CompanionLocalCommands.route("иди к озеру, потом домой", "Олег", List.of("дача"), true) == null,
@@ -262,7 +262,7 @@ public final class CompanionPlaceMarkerTests {
         // The names that hold «и» themselves are one name: nothing is left after them, so they stay local.
         h.assertTrue("companion place go сад и огород".equals(CompanionLocalCommands.route("иди к саду и огороду", "Олег", List.of("сад и огород"), true)),
                 "«сад и огород»: " + CompanionLocalCommands.route("иди к саду и огороду", "Олег", List.of("сад и огород"), true));
-        h.assertTrue("companion place go дом и баня".equals(CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true)),
+        h.assertTrue("companion place lead дом и баня".equals(CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true)),
                 "«дом и баня»: " + CompanionLocalCommands.route("веди меня к дому и бане", "Олег", List.of("сад и огород", "дом и баня"), true));
         // One leg stays local, and so does one leg with only the words that soften it.
         h.assertTrue("companion place go дача".equals(CompanionLocalCommands.route("иди к даче", "Олег", markers, true)),
@@ -908,7 +908,7 @@ public final class CompanionPlaceMarkerTests {
                 "The other dimension is not said: " + result.message());
         h.assertTrue(c.workPhase().isEmpty(), "He walked off to the build here: " + c.workPhase());
         String said = CompanionDialogue.summarize(List.of(new PlannedAction("go_to_place", 0, 1, "дом")), "План остановлен: " + result.message());
-        h.assertTrue(said.equals("Дом в другом измерении — туда пешком не дойти."), "Not said as the home: " + said);
+        h.assertTrue(said.equals("Дом в другом измерении — туда пешком не дойти. Горящего портала туда я не знаю: проведи меня мимо него — запомню."), "Not said as the home: " + said);
         h.succeed();
     }
 

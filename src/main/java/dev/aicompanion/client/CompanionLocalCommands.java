@@ -280,7 +280,7 @@ public final class CompanionLocalCommands {
         if (place.kind() == CompanionPlaceSpeech.Kind.GO || place.kind() == CompanionPlaceSpeech.Kind.GUARD
                 || place.kind() == CompanionPlaceSpeech.Kind.CARRY) {
             if (!oneStep(place.leftover())) return null;
-            String verb = place.kind() == CompanionPlaceSpeech.Kind.GO ? "go"
+            String verb = place.kind() == CompanionPlaceSpeech.Kind.GO ? CompanionPlaceSpeech.leads(text) ? "lead" : "go"
                     : place.kind() == CompanionPlaceSpeech.Kind.GUARD ? "guard" : "carry";
             return "companion place " + verb + " " + place.name();
         }
