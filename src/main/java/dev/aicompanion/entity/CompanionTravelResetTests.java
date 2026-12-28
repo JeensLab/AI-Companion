@@ -282,6 +282,119 @@ public final class CompanionTravelResetTests {
         });
     }
 
+    /** Puts him in a chunk that is loaded and does not tick (a ticket of distance 0), far from every test. */
+    private static net.minecraft.world.level.ChunkPos carryOff(GameTestHelper h, CompanionEntity c) {
+        var away = new net.minecraft.world.level.ChunkPos(h.absolutePos(BlockPos.ZERO).offset(20000, 0, 20000));
+        h.getLevel().getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.FORCED, away, 0, away);
+        h.getLevel().getChunk(away.x, away.z);
+        c.setPos(away.getMiddleBlockX(), c.getY(), away.getMiddleBlockZ());
+        return away;
+    }
+
+    private static void bringBack(GameTestHelper h, CompanionEntity c, BlockPos home, net.minecraft.world.level.ChunkPos away, int ticked) {
+        h.assertTrue(!c.isRemoved() && c.tickCount - ticked < 5, "Unloaded or went on ticking: " + (c.tickCount - ticked));
+        c.setPos(home.getX() + .5, home.getY(), home.getZ() + .5);
+        h.getLevel().getChunkSource().removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, away, 0, away);
+    }
+
+    /** His chunk stands still longer than the walk's patience: the time he did not tick is not held against it, his own still is. */
+    @GameTest(template = "empty", batch = "travel_frozen", timeoutTicks = 1600)
+    public static void timeHeDidNotTickIsNotHeldAgainstTheWalk(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        BlockPos[] home = new BlockPos[1];
+        var away = new net.minecraft.world.level.ChunkPos[1];
+        int[] ticked = new int[1];
+        h.runAfterDelay(5, () -> {
+            // Held where he is: no step nearer, so only the patience decides.
+            c.setNoAi(true);
+            home[0] = c.blockPosition();
+            c.travel().toward(home[0].offset(12, 0, 0), 2);
+            ticked[0] = c.tickCount;
+            away[0] = carryOff(h, c);
+        });
+        h.runAfterDelay(705, () -> bringBack(h, c, home[0], away[0], ticked[0]));
+        // Walked every tick again, as an order does: not given up at once, and given up half a minute of his own ticks later.
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 710;
+            if (t < 0 || c.travel().toward(home[0].offset(12, 0, 0), 2) != CompanionTravel.Step.FAILED) {
+                h.assertTrue(t < 700, "The patience no longer runs out: he ticked " + (c.tickCount - ticked[0]));
+                return;
+            }
+            h.assertTrue(t > 500, "Given up for the time he did not tick: after " + t);
+            h.succeed();
+        });
+    }
+
+    /** The trip home or to a station has a time of its own, eight ticks a block: a chunk standing still does not spend it. */
+    @GameTest(template = "empty", batch = "travel_frozen", timeoutTicks = 1600)
+    public static void timeHeDidNotTickIsNotTakenFromTheTrip(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        BlockPos[] home = new BlockPos[1];
+        var away = new net.minecraft.world.level.ChunkPos[1];
+        int[] ticked = new int[1];
+        h.runAfterDelay(5, () -> {
+            c.setNoAi(true);
+            home[0] = c.blockPosition();
+            c.work.deadline = h.getLevel().getGameTime() + 100_000;
+            // Twenty blocks: 360 ticks for the walk.
+            c.work.trip.backTo(home[0].offset(20, 0, 0));
+            h.assertTrue(c.work.trip.walk(), "Did not set out");
+            ticked[0] = c.tickCount;
+            away[0] = carryOff(h, c);
+        });
+        h.runAfterDelay(705, () -> bringBack(h, c, home[0], away[0], ticked[0]));
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 710;
+            if (t < 0 || c.work.trip.walk()) {
+                h.assertTrue(t < 500, "The trip's time no longer runs out");
+                return;
+            }
+            h.assertTrue(t > 300, "Given up for the time he did not tick: after " + t + "," + c.work.trip.note());
+            h.succeed();
+        });
+    }
+
+    /**
+     * The approach to a block: eight seconds without progress, and for a way round (the stone is four blocks off behind bedrock, the way to
+     * it some eighty) walking counts for as long as that way is worth. Neither runs while his chunk stands still.
+     */
+    @GameTest(template = "tall_tree", batch = "travel_frozen", timeoutTicks = 2400)
+    public static void timeHeDidNotTickIsNotHeldAgainstTheApproach(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 23, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 7, 31, Blocks.BEDROCK);
+        box(h, 2, 2, 2, 29, 3, 2, Blocks.AIR);
+        box(h, 29, 2, 3, 29, 3, 16, Blocks.AIR);
+        box(h, 2, 2, 16, 28, 3, 16, Blocks.AIR);
+        box(h, 2, 2, 7, 2, 3, 15, Blocks.AIR);
+        h.setBlock(new BlockPos(2, 2, 6), Blocks.STONE);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 2, 2, 2);
+        // His own search does not see the whole way round: it is a far one, found by the wider search.
+        c.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE).setBaseValue(32);
+        BlockPos stone = h.absolutePos(new BlockPos(2, 2, 6));
+        BlockPos[] home = new BlockPos[1];
+        var away = new net.minecraft.world.level.ChunkPos[1];
+        int[] ticked = new int[1];
+        // Held still once he stands on the ground: in the air no way is searched.
+        h.runAfterDelay(5, () -> { c.setNoAi(true); home[0] = c.blockPosition(); c.work.resetApproach(); });
+        h.onEachTick(() -> {
+            int t = (int) h.getTick();
+            if (t > 5 && t < 60) h.assertTrue(c.work.route.approach(h.getLevel(), stone, false) == 0, "No way round at the start: " + t);
+            if (t == 60) {
+                h.assertTrue(c.work.path != null && c.work.path.canReach(), "No way round found");
+                ticked[0] = c.tickCount;
+                away[0] = carryOff(h, c);
+            }
+            // Longer than the way is worth (some 1050 ticks).
+            if (t == 1360) bringBack(h, c, home[0], away[0], ticked[0]);
+            int back = t - 1365;
+            if (back < 0) return;
+            // Walking to and fro, no nearer by the straight line: progress only as long as the way round is worth.
+            if (back % 10 == 0) c.setPos(home[0].getX() + .5 + back / 10 % 2, home[0].getY(), home[0].getZ() + .5);
+            h.assertTrue(c.work.route.approach(h.getLevel(), stone, false) == 0, "Given up for the time he did not tick: after " + back);
+            if (back == 400) h.succeed();
+        });
+    }
+
     /**
      * Ticket 151, the other side: he climbs a ladder six blocks while the player walks on above. The player is far from where he was
      * when Oleg left the ground, and has only walked: no leg is dropped for it.
@@ -364,6 +477,10 @@ public final class CompanionTravelResetTests {
             h.assertTrue(c.distanceTo(player) < 6, "Not by the player: " + c.distanceTo(player) + " blocks");
             h.succeed();
         });
+    }
+
+    private static void box(GameTestHelper h, int x1, int y1, int z1, int x2, int y2, int z2, net.minecraft.world.level.block.Block block) {
+        for (int x = x1; x <= x2; x++) for (int y = y1; y <= y2; y++) for (int z = z1; z <= z2; z++) h.setBlock(new BlockPos(x, y, z), block);
     }
 
     private static CompanionEntity floor(GameTestHelper h) {
