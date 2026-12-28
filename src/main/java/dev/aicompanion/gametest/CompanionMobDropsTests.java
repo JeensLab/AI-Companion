@@ -224,6 +224,97 @@ public final class CompanionMobDropsTests {
         });
     }
 
+    /** «Добудь 5 стержней» by a spawner between two lots of blazes: he waits by it for the next ones, more than one lot gives, and does not say there is nobody about. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800)
+    public static void bySpawnerHeWaitsForTheNextBlazes(GameTestHelper h) {
+        ground(h);
+        spawner(h, 300, 400);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:blaze_rod\",\"count\":5}]");
+        // The test is of his patience, not of their fire: each falls to one blow.
+        h.onEachTick(() -> h.getEntities(EntityType.BLAZE).forEach(blaze -> { if (blaze.getHealth() > 1) { blaze.removeFreeWill(); blaze.setHealth(1); } }));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.BLAZE_ROD) >= 5, "Not five rods: " + count(c, Items.BLAZE_ROD) + ", " + future.join().report());
+        });
+    }
+
+    /** A spawner far from the player rests (the game's rule): he does not wait by it for ever, and says why nobody comes out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1800)
+    public static void byASpawnerWithNoPlayerNearHeSaysWhyNobodyComes(GameTestHelper h) {
+        ground(h);
+        spawner(h, 100, 200);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        // Over the spawner by more than its sixteen blocks.
+        BlockPos high = h.absolutePos(new BlockPos(20, GROUND + 24, 16));
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(high.getX() + .5, high.getY(), high.getZ() + .5);
+        h.getEntities(EntityType.BLAZE).forEach(net.minecraft.world.entity.Entity::discard);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:blaze_rod\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(future.join().report().contains("только пока ты сам рядом") && !c.isWorking(), future.join().report());
+        });
+    }
+
+    /** Badly hurt in the middle of a hunt for string, with bread in his bag: he steps out, eats and goes back to it. Without bread he stops and says so. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void hurtInAHuntForADropHeEatsAndGoesOn(GameTestHelper h) { hurtInAHunt(h, true); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void hurtInAHuntForADropWithNothingToEatHeStops(GameTestHelper h) { hurtInAHunt(h, false); }
+
+    /** Asked while badly hurt, the spiders behind a wall with a gap: he eats out of their sight first, comes back to where he was asked and goes on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void askedForADropWhileHurtHeEatsAndComesBackForIt(GameTestHelper h) {
+        ground(h);
+        for (int z = 1; z < 31; z++) if (z < 15 || z > 17) for (int y = GROUND + 1; y < GROUND + 7; y++) h.setBlock(new BlockPos(15, y, z), Blocks.STONE);
+        for (int i = 0; i < 6; i++) weak(h, EntityType.SPIDER, 19 + i, 16);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        c.setItem(1, new ItemStack(Items.BREAD, 8));
+        c.setHealth(8);
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:string\",\"count\":1}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            // Six spiders without a string between them (one in some seven hundred) are the game's luck: he was back and struck them.
+            h.assertTrue((count(c, Items.STRING) >= 1 || report.contains("Убил 6")) && count(c, Items.BREAD) < 8, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
+        });
+    }
+
+    private static void hurtInAHunt(GameTestHelper h, boolean bread) {
+        ground(h);
+        for (int i = 0; i < 8; i++) weak(h, EntityType.SPIDER, 20 + i % 4 * 2, 12 + i / 4 * 8);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.IRON_SWORD));
+        if (bread) c.setItem(1, new ItemStack(Items.BREAD, 4));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:string\",\"count\":2}]");
+        boolean[] hurt = {false};
+        h.onEachTick(() -> { if (!hurt[0] && c.getTarget() != null) { hurt[0] = true; c.setHealth(6); } });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(hurt[0], "He was never hurt: " + report);
+            if (bread) h.assertTrue(count(c, Items.STRING) >= 2 && count(c, Items.BREAD) < 4, "String " + count(c, Items.STRING) + ", bread " + count(c, Items.BREAD) + ": " + report);
+            else h.assertTrue(count(c, Items.STRING) < 2 && report.contains("Меня сильно побили"), "String " + count(c, Items.STRING) + ": " + report);
+        });
+    }
+
+    /** A spawner of blazes in the middle of the ground, its rest between two lots so many ticks; a roof over all, as no monster comes out of it in the light of day. */
+    private static void spawner(GameTestHelper h, int least, int most) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, GROUND + 7, z), Blocks.BEDROCK);
+        BlockPos at = h.absolutePos(new BlockPos(20, GROUND + 1, 16));
+        h.setBlock(new BlockPos(20, GROUND + 1, 16), Blocks.SPAWNER);
+        var cage = (net.minecraft.world.level.block.entity.SpawnerBlockEntity) h.getLevel().getBlockEntity(at);
+        cage.setEntityId(EntityType.BLAZE, h.getLevel().getRandom());
+        var tag = cage.saveWithoutMetadata(h.getLevel().registryAccess());
+        tag.putShort("MinSpawnDelay", (short) least);
+        tag.putShort("MaxSpawnDelay", (short) most);
+        cage.loadWithComponents(tag, h.getLevel().registryAccess());
+    }
+
     /** A monster that stands where it is put (the test is of his skill, not of its temper) and falls to one blow. */
     private static <T extends Mob> T weak(GameTestHelper h, EntityType<T> type, int x, int z) {
         T mob = h.spawnWithNoFreeWill(type, x, GROUND + 1, z);

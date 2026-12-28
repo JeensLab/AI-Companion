@@ -20,6 +20,21 @@ final class CompanionGathering {
 
     CompanionGathering(CompanionEntity c) { this.c = c; }
 
+    private CompanionFarRange range;
+    /**
+     * A goal's search for wood that goes farther: for wood the step cannot do without (a shovel only speeds the digging up), and not from
+     * down in the mine, whose stairs lead up first.
+     */
+    CompanionFarRange range() {
+        if (range == null) range = new CompanionFarRange(c.work, () -> c.work.afterWood != CompanionWork.Phase.SHOVEL, () -> !CompanionFacts.of(c).belowMine(),
+                () -> String.valueOf(c.work.woodKind()), "Дерева рядом нет — поищу подальше.", () -> "Ищу дерево подальше.",
+                () -> c.requestedLogs > c.logsRemaining ? "Возвращаюсь с дровами." : "Возвращаюсь.");
+        return range;
+    }
+
+    /** What the report of a wood search that found nothing says of how far he looked. */
+    String farNote() { return c.level() instanceof ServerLevel level ? range().farNote(level) : ""; }
+
     void startGatheringLogs(int count) {
         c.work.cancel();
         startGatheringLogsForWork(count);
@@ -147,7 +162,7 @@ final class CompanionGathering {
         c.takeToolForBlock(state);
         ItemStack tool = c.getMainHandItem();
         var drops = CompanionTools.drops(state, serverLevel, pos, serverLevel.getBlockEntity(pos), c, tool);
-        if (requireBagSpace && !canStoreDrops(drops)) { c.putToolAway(); return false; }
+        if (requireBagSpace && !c.freeCell.forDrops(drops)) { c.putToolAway(); return false; }
         if (!serverLevel.destroyBlock(pos, false, c, 512)) { c.putToolAway(); return false; }
         CompanionTools.wearOnBreak(tool, serverLevel, state, pos, c);
         c.swing(InteractionHand.MAIN_HAND);
@@ -184,7 +199,7 @@ final class CompanionGathering {
     }
 
     private boolean hasRoomFor(Item item) {
-        return canStoreDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
+        return c.freeCell.forDrops(List.of(new ItemStack(item, 1 + c.loot.incoming(stack -> stack.is(item)))));
     }
 
     boolean canStoreDrops(List<ItemStack> drops) {

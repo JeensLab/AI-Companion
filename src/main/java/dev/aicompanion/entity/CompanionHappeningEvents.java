@@ -38,7 +38,7 @@ public final class CompanionHappeningEvents {
     private static final String CANONICAL_COMPANION = "aicompanion:canonical_companion";
     private static final float DANGER_BELOW = 6, SAFE_ABOVE = 12;
     private static final Set<String> BIG_ADVANCEMENTS = Set.of("minecraft:story/mine_diamond", "minecraft:story/enter_the_nether",
-            "minecraft:story/enter_the_end", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
+            "minecraft:story/enter_the_end", "minecraft:end/kill_dragon", "minecraft:adventure/totem_of_undying", "minecraft:nether/obtain_ancient_debris");
 
     private static final Map<UUID, String> DEATHS = new HashMap<>();
     /** Owners whose companion is still to come to them after a respawn, and the game time the order is forgotten at. */
@@ -55,6 +55,7 @@ public final class CompanionHappeningEvents {
         WAITING.clear();
         PRESENT.clear();
         ENDANGERED.clear();
+        CompanionRoad.clear();
     }
 
     public static void onServerStopped(ServerStoppedEvent event) {
@@ -79,7 +80,7 @@ public final class CompanionHappeningEvents {
         else if (event.getEntity() instanceof CompanionEntity companion) companionDied(companion, event.getSource());
         else {
             rescue(event);
-            CompanionAgenda.foeFell(event.getEntity(), event.getSource().getEntity());
+            CompanionAgendaFoes.fell(event.getEntity(), event.getSource().getEntity());
         }
     }
 
@@ -188,6 +189,7 @@ public final class CompanionHappeningEvents {
         if (lastSeen.isPresent() && nowMillis - lastSeen.getAsLong() > ABSENCE_MILLIS) {
             String text = "Товарищ вернулся в мир после отсутствия около " + absence(nowMillis - lastSeen.getAsLong()) + ".";
             tell(player, "return", text, text, Importance.HIGH);
+            CompanionRoad.returned(player);
         }
         bonds.markSeen(player.getUUID(), nowMillis);
     }
@@ -206,6 +208,7 @@ public final class CompanionHappeningEvents {
         for (ServerPlayer player : server.getPlayerList().getPlayers()) {
             rejoinRespawnedPlayer(player);
             checkDanger(player);
+            CompanionRoad.remind(player);
         }
     }
 

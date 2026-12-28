@@ -9,6 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 
 import java.util.ArrayList;
@@ -64,6 +65,16 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
         // A resize clears every widget and the read may find the same list, so the rows are rebuilt from it here;
         // otherwise the markers stay without their «Изменить»/«Удалить» buttons.
         rebuildRows();
+    }
+
+    /** A resize or a return to the page builds new empty fields: what stood in the old ones is put back, as the vanilla chat does. */
+    @Override protected void repositionElements() {
+        String named = name.getValue(), px = x.getValue(), py = y.getValue(), pz = z.getValue();
+        super.repositionElements();
+        name.setValue(named);
+        x.setValue(px);
+        y.setValue(py);
+        z.setValue(pz);
     }
 
     private EditBox coordinate(int x, int y, int height, String hint, String description) {
@@ -160,14 +171,15 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
         if (selected == null) { notice = "Сначала выбери метку кнопкой «Изменить»."; return; }
         var server = minecraft.getSingleplayerServer();
         if (server == null || minecraft.player == null) { notice = "Список меток доступен в одиночном мире."; return; }
+        BlockPos point = CompanionMarkerBoard.typed(x.getValue(), y.getValue(), z.getValue());
+        if (point == null) { notice = "Впиши все три координаты."; return; }
         var playerId = minecraft.player.getUUID();
         UUID id = selected;
         String wanted = name.getValue().trim();
-        int px = number(x.getValue()), py = number(y.getValue()), pz = number(z.getValue());
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             // The board answers with the cause: a vanished marker, a name that did not fit or a point not saved.
-            CompanionMarkerBoard.Saved saved = CompanionMarkerBoard.save(player, id, wanted, px, py, pz);
+            CompanionMarkerBoard.Saved saved = CompanionMarkerBoard.save(player, id, wanted, point.getX(), point.getY(), point.getZ());
             minecraft.execute(() -> {
                 notice = saved.message();
                 refresh();
@@ -194,10 +206,6 @@ public final class CompanionMarkersScreen extends CompanionMenuPage {
                 refresh();
             });
         });
-    }
-
-    private static int number(String text) {
-        try { return Integer.parseInt(text.trim()); } catch (NumberFormatException ignored) { return 0; }
     }
 
     private int capacity() { return Math.max(1, (listBottom - listTop) / ROW); }

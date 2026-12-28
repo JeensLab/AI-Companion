@@ -21,6 +21,8 @@ public final class CompanionExpeditionRecord {
     private static final int LONG_TUNNEL = 8, KEPT_AHEAD = 2, MAX_RESTARTS = 3, MAX_DROP = 3;
     /** The shore search: how many strokes and steps from where he stands it looks, and how many cells it visits at most. */
     private static final int SHORE_RADIUS = 24, SHORE_BUDGET = 6000;
+    /** A house stands no further than this below the mouth of his mine; deeper, a plank roof is a mineshaft's. */
+    private static final int HOUSE_BELOW = 16;
 
     /** Where the tunnels go on from: the way the new base is walked to, and the stairs' direction there. */
     public record Base(Direction direction, List<BlockPos> path) { }
@@ -34,6 +36,23 @@ public final class CompanionExpeditionRecord {
         BlockPos.MutableBlockPos above = pos.mutable();
         for (int y = pos.getY(); y < level.getMaxBuildHeight(); y++) if (shuts(level, above.setY(y))) return false;
         return true;
+    }
+
+    /**
+     * Under a roof someone built, not far below where his mine began: home, not down in the mine (a buried record says nothing of the height).
+     * Rock, earth and his own plugs are no such roof; a mineshaft's planks lie far deeper.
+     */
+    static boolean indoors(LevelReader level, BlockPos pos, CompanionMineSite mine) {
+        BlockPos top = mine.buried() && mine.origin() != null ? mine.origin() : mine.entrance();
+        if (pos.getY() < top.getY() - HOUSE_BELOW || !level.hasChunkAt(pos)) return false;
+        BlockPos.MutableBlockPos above = pos.mutable();
+        for (int y = pos.getY(); y < level.getMaxBuildHeight(); y++) {
+            if (!shuts(level, above.setY(y))) continue;
+            BlockState roof = level.getBlockState(above);
+            return roof.is(BlockTags.PLANKS) || roof.is(BlockTags.STAIRS) || roof.is(BlockTags.SLABS) || roof.is(BlockTags.WOOL)
+                    || roof.is(BlockTags.TRAPDOORS) || roof.getBlock() instanceof net.minecraft.world.level.block.TransparentBlock;
+        }
+        return false;
     }
 
     /**
@@ -206,17 +225,32 @@ public final class CompanionExpeditionRecord {
     /**
      * The side of the entrance on the surface that stairs were not begun to yet, for a mine with no side left under the ground: the
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
+     * Of equal sides the one pointing furthest from where his stairs got stuck, as the first step shows nothing of a cave far down;
+     * with no such place, or a tie, the compass order.
      * Null when the restarts are used up, the entrance is unknown or unloaded, or every side was tried or is shut.
      */
-    static Direction originSide(ServerLevel level, CompanionMineSite mine) {
+    public static Direction originSide(ServerLevel level, CompanionMineSite mine) {
         BlockPos origin = mine.origin();
         if (!mine.exists() || origin == null || mine.restarts() >= MAX_RESTARTS || !level.hasChunkAt(origin)) return null;
+        // Only the order of the dot products matters, so the sum of the offsets stands for their average.
+        int x = 0, z = 0;
+        for (BlockPos stuck : mine.deadEnds()) {
+            x += stuck.getX() - origin.getX();
+            z += stuck.getZ() - origin.getZ();
+        }
         Direction best = null;
+        boolean bestWhole = false;
+        int bestToward = 0;
         for (Direction d : Direction.Plane.HORIZONTAL) {
             if (mine.originTried(d) || mine.refused(origin, d)) continue;
             CompanionShaftPlan.Kind kind = CompanionShaftPlan.assessStep(level, origin, d, mine.seals(), mine.avoid()).kind();
-            if (kind == CompanionShaftPlan.Kind.OK) return d;
-            if (kind != CompanionShaftPlan.Kind.BLOCKED && best == null) best = d;
+            if (kind == CompanionShaftPlan.Kind.BLOCKED) continue;
+            boolean whole = kind == CompanionShaftPlan.Kind.OK;
+            int toward = d.getStepX() * x + d.getStepZ() * z;
+            if (best != null && (whole == bestWhole ? toward >= bestToward : bestWhole)) continue;
+            best = d;
+            bestWhole = whole;
+            bestToward = toward;
         }
         return best;
     }

@@ -85,8 +85,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private static final EntityDataAccessor<Integer> DATA_SAY_SERIAL = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Long> DATA_SAMPLE_CRAFT_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
     private static final EntityDataAccessor<Boolean> DATA_PET_LINE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
-    static final EntityDataAccessor<Optional<BlockPos>> DATA_SHOULDER_RECORD = SynchedEntityData.defineId(
-            CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    static final EntityDataAccessor<Optional<BlockPos>> DATA_SHOULDER_RECORD = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.OPTIONAL_BLOCK_POS);
+    static final EntityDataAccessor<Integer> DATA_WATER_QUESTION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> DATA_CAT_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_DOG_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     private static final EntityDataAccessor<Boolean> DATA_PARROT_PRESENT = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
@@ -144,7 +144,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCombat combat = new CompanionCombat(this);
     final CompanionArchery archery = new CompanionArchery(this);
     final CompanionEndCrystals endCrystals = new CompanionEndCrystals(this);
-    final CompanionPortals portals = new CompanionPortals(this);
+    final CompanionStuckArrows stuckArrows = new CompanionStuckArrows(this);
+    final CompanionPortals portals = new CompanionPortals(this); final CompanionFirstThrough firstThrough = new CompanionFirstThrough(this);
     /** The errand into the Nether: its record, and the crossing that keeps the work that walked in (CompanionErrand). */
     final CompanionErrand errand = new CompanionErrand(this);
     final CompanionEating meals = new CompanionEating(this);
@@ -170,7 +171,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean buildWayOn = true;
     boolean highGroundOn = true; // a crowd of zombies is met from a column of his blocks (CompanionHighGround; the player's setting, not saved)
     boolean creeperWallOn = true; // a lit creeper he cannot run from under rock is walled out (CompanionCreeperWall; the player's setting, not saved)
-    boolean lavaBridgeOn = true; // narrow lava on a route is bridged with his blocks (CompanionMoves.bridge; the player's setting, not saved)
+    boolean lavaBridgeOn = true; // lava on a route is bridged with his blocks (CompanionMoves.lay, CompanionCrossing; the player's setting, not saved)
     /** Whether «подбери» looks at the ground first, and how far around him (the player's setting, not saved). */
     boolean pickUpNearby = true;
     int pickUpRadius = 16;
@@ -235,6 +236,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionCampfire campfire = new CompanionCampfire(this);
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
+    final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
     public CompanionCampfire campfire() { return campfire; }
     /** Client and server: CompanionCampfire.STANDING, SITTING or PLAYING. */
@@ -457,7 +459,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
         this.goalSelector.addGoal(2, new CompanionEntityGoals.PickupLootGoal(this));
         this.goalSelector.addGoal(3, new CompanionEndCrystals.CrystalGoal(this));
-        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this));
+        this.goalSelector.addGoal(3, new CompanionStuckArrows.PickUpGoal(this));
+        this.goalSelector.addGoal(3, new CompanionPortals.FollowThroughPortalGoal(this)); this.goalSelector.addGoal(3, new CompanionFirstThrough.HoldGoal(this));
         this.goalSelector.addGoal(3, new CompanionGatherGoals.GatherLogsGoal(this));
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
@@ -474,12 +477,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             @Override public boolean canUse() { return following && !protecting && !autonomy.staysAtWork() && inventoryViewers == 0 && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canUse(); }
             @Override public boolean canContinueToUse() { return !autonomy.staysAtWork() && !CompanionAgenda.suppressesDeeds(CompanionEntity.this) && super.canContinueToUse(); }
             @Override protected net.minecraft.world.phys.Vec3 getPosition() {
-                var position = super.getPosition();
-                var owner = getOwnerPlayer();
+                var position = super.getPosition(); var owner = getOwnerPlayer();
                 // Not to a cell over the shaft of his closed stairs: the stroll walked over the retreat's plug and dropped into the mine (ticket 159, 1 run in 100).
                 return position != null && owner != null && position.distanceToSqr(owner.position()) <= 64
                         && !CompanionExpeditionRetreat.shutOut(CompanionEntity.this, net.minecraft.core.BlockPos.containing(position).below(2)) ? position : null;
             }
+            @Override public void start() { ((CompanionNavigation)getNavigation()).stroll(wantedX, wantedY, wantedZ, speedModifier); }
         });
         this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         this.targetSelector.addGoal(1, new CompanionCombat.HitBackGoal(this));
@@ -526,8 +529,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return isAlive() && player.getUUID().equals(getOwnerId()) && player.distanceToSqr(this) < 64.0D;
     }
     @Override public void clearContent() { companionInventory.clear(); setChanged(); }
-    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); } }
-    @Override public void stopOpen(Player player) { if (!level().isClientSide) inventoryViewers = Math.max(0, inventoryViewers - 1); }
+    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); freeCell.windowOpened(); } }
+    @Override public void stopOpen(Player player) { if (!level().isClientSide) { inventoryViewers = Math.max(0, inventoryViewers - 1); freeCell.windowClosed(); } }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -552,7 +555,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         builder.define(DATA_SOCIAL, ""); builder.define(DATA_SOCIAL_SERIAL, 0); builder.define(DATA_SOCIAL_TIME, 0L);
         builder.define(DATA_AUTONOMY, false); builder.define(DATA_SAY, ""); builder.define(DATA_SAY_SERIAL, 0); builder.define(DATA_SAY_TIME, 0L);
         builder.define(DATA_SAMPLE_CRAFT_QUESTION, 0L);
-        builder.define(DATA_PET_LINE, false);
+        builder.define(DATA_PET_LINE, false); builder.define(DATA_WATER_QUESTION, 0);
         builder.define(DATA_SHOULDER_RECORD, Optional.empty());
         builder.define(DATA_CAT_PRESENT, false); builder.define(DATA_CAT_QUESTION, 0L);
         builder.define(DATA_DOG_PRESENT, false); builder.define(DATA_DOG_QUESTION, 0L);
@@ -595,7 +598,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .add(Attributes.FOLLOW_RANGE, 128.0D)
                 .add(Attributes.ATTACK_DAMAGE, 1.0D)
                 .add(Attributes.ATTACK_KNOCKBACK, 0.0D)
-                .add(Attributes.SWEEPING_DAMAGE_RATIO)
+                .add(Attributes.SWEEPING_DAMAGE_RATIO).add(Attributes.SUBMERGED_MINING_SPEED)
                 .build());
     }
 
@@ -826,6 +829,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setMarkersEnabled(boolean on) { markersEnabled = on; }
     public void setCritJump(boolean on) { combat.crit.on = on; }
     public void setSwordSweep(boolean on) { combat.sweep = on; }
+    public void setBowDistance(boolean on) { archery.distance.on = on; }
     public boolean diamondMine() { return diamondMine; }
     public void setDiamondMine(boolean on) { diamondMine = on; }
     public int deathRecoveryAttempts() { return deathRecoveryAttempts; }
@@ -900,7 +904,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
-        String clean = CompanionMarkerNames.clean(name);
+        String clean = CompanionMarkerNames.nameIn(name);
         if (clean.isEmpty()) return CompanionActionResult.failed("Как назвать это место? Скажи «запомни это место, название».");
         if (!CompanionMarkerNames.valid(clean)) {
             if (clean.length() > CompanionMarkerNames.MAX)
@@ -911,7 +915,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         ServerPlayer owner = getOwnerPlayer();
         BlockPos at = owner != null ? owner.blockPosition() : blockPosition();
         CompanionMarkers.Added added = CompanionMarkers.get(level.getServer())
-                .add(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
+                .addSaid(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
         String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
@@ -997,6 +1001,21 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return bag.obtainPlan(item, count, newOnly); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds); }
+    /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
+    public void beginObtain(String item) { bag.beginObtain(item); }
+    public void beginObtain(String item, boolean newOnly) { bag.beginObtain(item, newOnly); }
+    public void beginObtain(String item, boolean newOnly, boolean keepBaseline) { bag.beginObtain(item, newOnly, keepBaseline); }
+    public void endObtain(String item) { bag.endObtain(item); }
+    /** Whether an obtain order for the item has a starting count recorded: an interrupted order resumes with it. */
+    public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
+    /** What the running obtain order itself brought, never what the bag held before it. */
+    public int obtainGathered(String item) { return bag.obtainGathered(item); }
+    /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
+    public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return bag.obtainPlan(item, count, barren); }
+    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id)) return null;
@@ -1015,6 +1034,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public int owed(String itemId) { return forPlayer.owed(itemId); }
     @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
+    /** How many of the item the bag really holds: a block that makes it counts for what it gives (a redstone block is nine). */
+    public int carriedOfDrop(String item) { return bag.carriedOfDropOf(this, item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }
     public String getStoredItemsForAi() { return bag.getStoredItemsForAi(); }
@@ -1132,11 +1153,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return !level().getFluidState(below).is(FluidTags.LAVA);
     }
 
-    /**
-     * In the water a mob's stroke is its walking speed (0.3), a player's the whole push of the key (0.98): in water to the knee,
-     * where no bobbing helps, he waded a block in two seconds and fell behind the player swimming to the island (marathon
-     * 23.10, «берег»). Like a player: the push of the key, as far as he means to go at a walk.
-     */
+    @Override public void updateFluidHeightAndDoFluidPushing() { swimming.pushedLikeAPlayer(() -> super.updateFluidHeightAndDoFluidPushing()); }
+
+    /** A mob's stroke in water is its walking speed (0.3), a player's the key's whole push (0.98): wading he fell behind (marathon 23.10, «берег»). */
     @Override public void travel(Vec3 input) {
         if (stuckInBlocks()) input = new Vec3(0.0D, input.y, 0.0D);
         if (isInWater() && !isInLava() && (input.x != 0 || input.z != 0)) {
@@ -1146,6 +1165,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         }
         super.travel(input);
     }
+
+    boolean thrown; // By a blow, till he stands again: no edge holds him (CompanionLava.heldAtEdge).
+    @Override protected Vec3 maybeBackOffFromEdge(Vec3 step, net.minecraft.world.entity.MoverType mover) { return level().isClientSide || mover != net.minecraft.world.entity.MoverType.SELF ? step : CompanionLava.heldAtEdge(this, step); }
 
     /** Sitting by the fire he faces it: the body keeps the direction he sat down in (CompanionCampfire sets it as his yaw, which the */
     @Override protected net.minecraft.world.entity.ai.control.BodyRotationControl createBodyControl() {
@@ -1206,8 +1228,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
-        work.course.watch();
+        work.course.eyes.watch();
         loot.tickNearby();
+        freeCell.tick();
         // A column held for the drop it was the way to climbs to it and comes back once it is in his bag (CompanionPillar.tickHeld).
         temporaryPillar.tickHeld();
         if (level() instanceof ServerLevel serverLevel) playersThings.tick(serverLevel);
@@ -1217,7 +1240,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         social.tick();
         lighting.tick();
         campfire.tick();
-        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); errand.tick(serverLevel); }
+        if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
         // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
@@ -1235,7 +1258,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // expedition is its own fight, wherever the player is: dropped here, it was his target again in the same tick, every tick.
         var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
-        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget())) setTarget(null);
+        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
@@ -1372,13 +1395,13 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         gateGoal.removed();
-        boolean marked = errand.crossing(transition.newLevel());
-        try { return super.changeDimension(transition); } finally { errand.crossed(marked); }
+        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing();
+        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); }
     }
 
     ServerPlayer getOwnerPlayer() {
@@ -1408,7 +1431,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
      * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target) && !work.escort.passes(target); }
 
     /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {

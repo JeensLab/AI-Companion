@@ -117,7 +117,12 @@ final class CompanionEquipment {
         ItemStack toStore = previous.copy();
         if (!toStore.isEmpty() && !c.storeInCompanionInventory(toStore)) {
             restoreBag(before);
-            return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            // No cell for what the slot held: the two trade places, as a player swaps them. The whole stack goes on him (eyes of
+            // ender, pearls) and the old item takes its cell. Armor slots take one item, so a stack of several is refused there.
+            incoming = before.get(source);
+            if (destination.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && incoming.getCount() > 1)
+                return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
+            c.companionInventory.set(source, previous);
         }
         c.setItemSlot(destination, incoming);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", destination.getName(),
@@ -260,8 +265,8 @@ final class CompanionEquipment {
     /**
      * The chosen stack itself goes into his hand, not a stack of the same item: the one the work picked (the fastest, the enchanted
      * one) is the one that wears. The hand item it replaces goes into the bag first; with no room for it the two trade places, as a
-     * player swaps them: the hand item takes the cell the tool leaves and no cell is needed. Only a tool of the other hand (no cell
-     * of its own) is refused then.
+     * player swaps them: the whole stack goes into the hand, the hand item takes its cell and no cell is needed. Only a tool of the
+     * other hand (no cell of its own) is refused then.
      */
     CompanionActionResult equipStackForWork(ItemStack chosen) {
         if (c.level().isClientSide) return CompanionActionResult.failed("Экипировка меняется на сервере мира.");
@@ -272,9 +277,9 @@ final class CompanionEquipment {
         ItemStack toStore = previous.copy();
         ItemStack incoming;
         if (!toStore.isEmpty() && !c.storeInCompanionInventory(toStore)) {
-            // The bag has no cell for what his hand held (a full bag, a stack that only half fits): the tool leaves its own cell
-            // for it. One tool at a time: a stack of several stays in the bag, its cell still taken.
-            if (slot < 0 || before.get(slot).getCount() != 1) {
+            // The bag has no cell for what his hand held (a full bag, a stack that only half fits): the chosen stack leaves its
+            // own cell for it.
+            if (slot < 0) {
                 restoreBag(before);
                 return CompanionActionResult.failed("В сумке нет места для прежнего предмета. Освободи ячейку.");
             }
@@ -329,6 +334,31 @@ final class CompanionEquipment {
     }
 
     /**
+     * A piece that was on him when he died goes back on as he takes it up, that very stack (ticket 294: it lay in his bag for seven
+     * minutes), unless something as good is on him. Anything else he picks up stays in the bag.
+     */
+    void putBackOn(net.minecraft.world.entity.item.ItemEntity fell) {
+        String was = fell.getPersistentData().getString(CompanionBag.WORN);
+        if (was.isEmpty() || c.inventoryViewers > 0 || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
+                || !fell.getPersistentData().getUUID(CompanionBag.BELONGINGS).equals(c.getOwnerId())) return;
+        EquipmentSlot slot = EquipmentSlot.byName(was);
+        ItemStack worn = c.getItemBySlot(slot);
+        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(fell.getItem(), slot)
+                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return;
+        for (int index = 0; index < c.companionInventory.size(); index++) {
+            ItemStack kept = c.companionInventory.get(index);
+            if (!ItemStack.matches(kept, fell.getItem())) continue;
+            c.companionInventory.set(index, worn.copy()); // one for one: what he wore takes its cell
+            c.setItemSlot(slot, kept);
+            dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", slot.getName(),
+                    "before", worn.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(worn.getItem()),
+                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", "worn_at_death");
+            c.refreshInventorySummary();
+            return;
+        }
+    }
+
+    /**
      * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
@@ -350,13 +380,69 @@ final class CompanionEquipment {
             if (matchesEquipment(c.getMainHandItem(), c.preferredWeapon)) return;
             if (equipItemInternal(c.preferredWeapon, "mainhand").success()) return;
         }
+        ItemStack choice = betterThanHand();
+        if (!choice.isEmpty()) equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+    }
+
+    /** The bag's weapon that beats what he holds, or empty. */
+    private ItemStack betterThanHand() {
         ItemStack choice = bestWeapon(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         // No sword or axe in the bag or the hand: the hardest-hitting pickaxe, as a player would; a stone pickaxe against a zombie
         // is an even trade he can lose by one blow while an iron one lies in the bag. The hand is not in the bag: a held sword stays.
         ItemStack hand = c.getMainHandItem();
         if (choice.isEmpty() && !hand.is(ItemTags.SWORDS) && !hand.is(ItemTags.AXES)) choice = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
-        if (!choice.isEmpty() && meleeScore(choice) > meleeScore(c.getMainHandItem()))
-            equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+        return !choice.isEmpty() && meleeScore(choice) > meleeScore(hand) ? choice : ItemStack.EMPTY;
+    }
+
+    /**
+     * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow) or a pickaxe over a bare hand, for a goal that must keep its tool: the two trade places for the blow alone and are
+     * back after it, the same stacks in the same cells. The game gives a new hand item its damage only on the next tick, so it is given and taken back here.
+     */
+    void blowWithWeapon(Runnable blow) {
+        ItemStack held = c.getMainHandItem(), weapon = ItemStack.EMPTY;
+        String chosen = c.preferredWeapon;
+        if (!chosen.isEmpty() && matchesEquipment(held, chosen)) weapon = held;
+        else if (!chosen.isEmpty()) weapon = bestWeapon(stack -> matchesEquipment(stack, chosen));
+        if (weapon.isEmpty()) weapon = betterThanHand();
+        // One blow, not a fight: a stone pickaxe loses to a fist by damage over time, yet its blow is three times the fist's.
+        if (weapon.isEmpty() && !isMelee(held) && !held.is(ItemTags.PICKAXES)) {
+            ItemStack pickaxe = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
+            if (!pickaxe.isEmpty() && equipmentScore(pickaxe, EquipmentSlot.MAINHAND) > equipmentScore(held, EquipmentSlot.MAINHAND)) weapon = pickaxe;
+        }
+        int slot = -1;
+        for (int i = 0; i < c.companionInventory.size(); i++) if (c.companionInventory.get(i) == weapon) slot = i;
+        if (weapon.isEmpty() || weapon == held || slot < 0) {
+            // The hand may have changed since the game last looked at it (a rescue takes its tool and the weapon comes back between ticks).
+            handAttributes(held, held);
+            boolean armed = !held.isEmpty();
+            blow.run();
+            if (armed && held.isEmpty()) c.refreshInventorySummary();
+            return;
+        }
+        ItemStack fresh = weapon.copy();
+        c.companionInventory.set(slot, held);
+        c.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        handAttributes(held, weapon);
+        blow.run();
+        // Dead of the blow (thorns): what he held has dropped where he fell.
+        if (!c.isAlive()) return;
+        ItemStack used = c.getMainHandItem();
+        c.setItemSlot(EquipmentSlot.MAINHAND, held);
+        c.companionInventory.set(slot, used);
+        handAttributes(fresh, held);
+        // Broken on the blow: gone from the bag he reads out.
+        if (used.isEmpty()) c.refreshInventorySummary();
+    }
+
+    private void handAttributes(ItemStack from, ItemStack to) {
+        from.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.removeModifier(modifier.id());
+        });
+        to.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.addOrUpdateTransientModifier(modifier);
+        });
     }
 
     /**

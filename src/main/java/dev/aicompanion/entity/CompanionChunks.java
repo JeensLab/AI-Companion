@@ -108,7 +108,7 @@ public final class CompanionChunks {
                 previous.level.getChunkSource().removeRegionTicket(TYPE, new ChunkPos(old), 2, companion.getUUID(), true);
             // A world with no player stops ticking entities and furnaces after 300 ticks, leased chunks or not: while there is
             // something to finish in it, it is kept awake. An idle companion and a waiting long goal let it sleep.
-            if (companion.busyForOrders() || companion.batches().cooking(level)) level.resetEmptyTime();
+            if (companion.busyForOrders() || companion.batches().cooking(level) || companion.firstThrough.calls()) level.resetEmptyTime();
         }
         for (UUID id : Set.copyOf(LEASES.keySet())) if (!live.contains(id)) release(id);
         // On world reopen the companion may be beyond player view distance. Reacquire its last
@@ -117,7 +117,8 @@ public final class CompanionChunks {
         for (var player : server.getPlayerList().getPlayers()) {
             var data = player.getPersistentData();
             if (!data.hasUUID("aicompanion:canonical_companion")) continue;
-            UUID id = data.getUUID("aicompanion:canonical_companion"); if (here.contains(id)) continue;
+            UUID id = data.getUUID("aicompanion:canonical_companion");
+            if (CompanionOtherAccount.settle(player, id, server.isSingleplayerOwner(player.getGameProfile())) || here.contains(id)) continue;
             Set<GlobalPos> places = new HashSet<>(CompanionLastChunks.get(server).of(id));
             ResourceLocation dimension = ResourceLocation.tryParse(data.getString("aicompanion:last_dimension"));
             if (dimension != null && data.contains("aicompanion:last_chunk"))

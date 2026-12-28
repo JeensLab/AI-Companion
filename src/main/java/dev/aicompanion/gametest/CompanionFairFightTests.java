@@ -325,6 +325,32 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** «Убей монстров» beside a zombie with a name tag, then beside a zombie villager in a boat: both are left alone, and he says so, not that nobody is there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aHuntBesideAMonsterSomebodyKeepsSaysItIsSpared(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
+        var named = h.spawn(EntityType.ZOMBIE, 19, 1, 16); named.setCustomName(net.minecraft.network.chat.Component.literal("Гоша"));
+        named.setNoAi(true); named.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        net.minecraft.world.entity.Mob[] spared = {named};
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            String said = companion.getLastTaskResult();
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + said);
+            if (!spared[0].isAlive() || spared[0].getHealth() < spared[0].getMaxHealth()) h.fail("He struck " + spared[0].getName().getString());
+            if (!said.contains("не трогаю") || said.contains("не нашёл")) h.fail("Beside " + spared[0].getName().getString() + " he says: " + said);
+            if (spared[0] == named) {
+                named.discard();
+                var held = h.spawn(EntityType.ZOMBIE_VILLAGER, 19, 1, 16);
+                held.setNoAi(true); held.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+                h.assertTrue(held.startRiding(h.spawn(EntityType.BOAT, 19, 1, 16), true), "Test setup: not in the boat");
+                spared[0] = held;
+                h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Second hunt refused");
+                h.fail("The second order has just begun");
+            }
+        });
+    }
+
     /** The game's classes make a hoglin an animal, not a monster; for the player beside it, it is one. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void hoglinBesideThePlayerIsMet(GameTestHelper h) {

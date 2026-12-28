@@ -18,8 +18,9 @@ import java.util.random.RandomGenerator;
 
 /**
  * Memory, bond and happenings per OWNER, kept with the world: the companion is unloaded or replaced (a new UUID after death)
- * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies and never create
- * data; every change goes through a method here, which marks the data dirty.
+ * while the player's events still happen, and the one who comes back sees the same memory. Reads return copies, all but
+ * storedMemory and storedHappenings, which are the data itself and are only read, and never create data; every change goes
+ * through a method here, which marks the data dirty.
  */
 public final class CompanionBonds extends SavedData {
     private static final Factory<CompanionBonds> FACTORY = new Factory<>(CompanionBonds::new, CompanionBonds::load, null);
@@ -69,6 +70,23 @@ public final class CompanionBonds extends SavedData {
         }
     }
 
+    /**
+     * The world's player has another account now (CompanionOtherAccount). Whom he already knows as a guest he knows as before, and that shows
+     * in the bond: only one's own companion moves it. What is remembered without it was said to a companion who was not his yet, in a world
+     * opened under the new account before he could go over: that is added to what the companion knew.
+     */
+    void handOver(UUID from, UUID to) {
+        Slot own = slots.get(to), kept = slots.get(from);
+        if (kept == null || own != null && (own.bond.ledgerKinds() > 0 || !own.bond.reasons().isEmpty())) return;
+        slots.remove(from);
+        slots.put(to, kept);
+        setDirty();
+        if (own == null) return;
+        kept.memory.append(own.memory);
+        own.happenings.all().forEach(event -> kept.happenings.add(event.key(), event.text(), event.gameTime(), event.importance()));
+        kept.lastSeen = Math.max(kept.lastSeen, own.lastSeen);
+    }
+
     public CompanionMemory memory(UUID owner) {
         Slot slot = slots.get(owner);
         return slot == null ? new CompanionMemory() : slot.memory.copy();
@@ -82,6 +100,21 @@ public final class CompanionBonds extends SavedData {
     public CompanionHappenings happenings(UUID owner) {
         Slot slot = slots.get(owner);
         return slot == null ? new CompanionHappenings() : slot.happenings.copy();
+    }
+
+    /**
+     * The stored memory itself, to read and never to change. A copy goes through a save, a load and every secret filter, too much for
+     * {@link CompanionMemoryDigest}, which is made every two seconds.
+     */
+    CompanionMemory storedMemory(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionMemory() : slot.memory;
+    }
+
+    /** The stored happenings themselves, like {@link #storedMemory}. */
+    CompanionHappenings storedHappenings(UUID owner) {
+        Slot slot = slots.get(owner);
+        return slot == null ? new CompanionHappenings() : slot.happenings;
     }
 
     /** Real-time millis of the last moment the player was seen in the world; empty when never recorded. */

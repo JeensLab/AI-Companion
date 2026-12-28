@@ -13,7 +13,6 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.Music;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.util.Mth;
 import net.minecraft.util.RandomSource;
 import net.neoforged.neoforge.client.event.SelectMusicEvent;
 import org.slf4j.Logger;
@@ -250,26 +249,28 @@ final class CompanionCampfireAudio {
     /** The evening is over, the tune changed or the world went: the sound stops here and the game's own music gets its countdown
      *  back, so a tune that ends does not leave the player without background music for the twenty-minute cap. */
     static void stop() {
-        if (playing != null) Minecraft.getInstance().getSoundManager().stop(playing);
+        boolean held = playing != null;
+        if (held) Minecraft.getInstance().getSoundManager().stop(playing);
         playing = null;
         tune = "";
         sounded = 0;
         length = -1;
-        resumeGameMusic();
+        resumeGameMusic(held);
     }
 
     /**
      * Gives the game's music manager a normal countdown again: stopPlaying() only adds a hundred ticks to the countdown it keeps,
      * and after a track it sits at the twenty-minute cap — left there, the player would lose background music for up to twenty
      * minutes after every evening and again on every tune change. The delay is the one the game itself uses after a track ends:
-     * a random wait within the situational music's own range.
+     * a random wait within the situational music's own range. With no tune held there is nothing to give back.
      */
-    private static void resumeGameMusic() {
+    private static void resumeGameMusic(boolean held) {
         Minecraft client = Minecraft.getInstance();
         if (client.level == null) return;
         Music music = client.getSituationalMusic();
         if (music == null) return;
-        client.getMusicManager().nextSongDelay = Mth.nextInt(RandomSource.create(), music.getMinDelay(), music.getMaxDelay());
+        var manager = client.getMusicManager();
+        manager.nextSongDelay = CompanionCampfirePlayback.musicWait(held, manager.nextSongDelay, music.getMinDelay(), music.getMaxDelay(), RandomSource.create());
     }
 
     /** Leaving the world: nothing of the old one is left sounding. */

@@ -29,6 +29,8 @@ final class CompanionChests {
     static final String HOME = "home";
     boolean homeOnly;
     BlockPos homePos;
+    /** What the goal under way and the one put aside keep in the bag on a store of what is left over. */
+    final CompanionHaulHome.GoalWants wants = new CompanionHaulHome.GoalWants(), wantsAside = new CompanionHaulHome.GoalWants();
     /** The cell of a furnace or a brewing stand the order named («fuel», «input», «result»), «any» for «забери всё», else «auto». */
     String cell = "auto";
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
@@ -42,7 +44,9 @@ final class CompanionChests {
     private static final int PLACED_HINT_TICKS = 20 * 60;
     static final CompanionActionResult COUNT_REFUSED = CompanionActionResult.failed("За раз можно добыть от 1 до 64 блоков.");
 
-    CompanionChests(CompanionWork w) { this.w = w; }
+    final CompanionRawStandIn raw;
+
+    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); }
 
     void resetTarget() {
         kind = null;
@@ -58,10 +62,10 @@ final class CompanionChests {
         if (!level.hasChunkAt(pos)) return false;
         Container chest = CompanionContainers.chestAt(level, pos);
         if (chest == null) return false;
-        int[] reserved = reserves("resources");
-        for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
+        int[] keeps = leftoverKeeps(w.owner, "resources");
+        for (int slot = 0; slot < keeps.length; slot++) {
             ItemStack stack = w.owner.getItem(slot);
-            if (!stack.isEmpty() && resource(stack) && stack.getCount() > kept(stack, reserved, false)
+            if (!stack.isEmpty() && resource(stack) && stack.getCount() > keeps[slot]
                     && hasRoomFor(chest, stack, "auto")) return true;
         }
         return false;
@@ -114,8 +118,10 @@ final class CompanionChests {
         if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
-        if (w.job == CompanionWork.Job.STORE && (eligibleCount() == 0 || storeQuota() <= 0)) {
-            w.finish(true, w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." : "Лишних вещей для " + name() + " сейчас нет.");
+        int toStore = w.job == CompanionWork.Job.STORE ? eligibleCount() : 0;
+        if (homeOnly && w.job == CompanionWork.Job.STORE && w.transferred == 0 && toStore > 0 && CompanionHaulHome.onTheWay(w)) return;
+        if (w.job == CompanionWork.Job.STORE && (toStore == 0 || storeQuota() <= 0)) {
+            w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." + goalNote() : "Лишних вещей для " + name() + " сейчас нет." + goalNote());
             return;
         }
         if (storeMarker != null && !readyAtMarker(level)) return;
@@ -134,7 +140,7 @@ final class CompanionChests {
                     return;
                 }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
-                if (homeOnly) { w.finish(w.transferred > 0, "В сундуках дома нет места для этих вещей."); return; }
+                if (homeOnly) { CompanionHaulHome.noRoom(w, level); return; }
                 if (w.newChests >= 1) { w.finish(false, "Сложил " + w.transferred + " предметов, но оставшиеся вещи не помещаются. Они остались в сумке."); return; }
                 if (w.trip.toStation("minecraft:chest")) return;
                 if (!hasChestItem()) {
@@ -166,7 +172,7 @@ final class CompanionChests {
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
         if (w.owner.distanceToSqr(w.target.getCenter()) > 3.2D * 3.2D || !w.items.visibleFrom(level, w.owner.getEyePosition(), w.target)) {
-            if (!w.approach(level, w.target, 2.8D)) { w.triedChests.add(w.target); w.resetTarget(); }
+            if (!w.approach(level, w.target, 2.8D)) { unreachable = w.target.immutable(); w.triedChests.add(w.target); w.resetTarget(); }
             return;
         }
         w.owner.getNavigation().stop();
@@ -257,14 +263,14 @@ final class CompanionChests {
         if (w.job == CompanionWork.Job.TAKE) {
             if (w.sample != null) w.phase = CompanionWork.Phase.STORE;
             else if (w.transferred >= w.requestedCount)
-                w.finish(true, "Забрал " + w.transferred + " предметов " + from() + ". В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Забрал " + w.transferred + " предметов " + from() + "." + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.phase = CompanionWork.Phase.STORE;
         }
         else if (homeChest != null && w.transferred > 0) {
             String remaining = eligibleCount() > 0 ? " Остальное осталось в сумке." : "";
             w.finish(true, "Сложил дома " + w.transferred + " предметов." + remaining);
         }
-        else if (eligibleCount() == 0) w.finish(true, "Сложил " + w.transferred + " предметов " + into() + ".");
+        else if (eligibleCount() == 0) w.finish(true, homeOnly ? CompanionHaulHome.done(w) : "Сложил " + w.transferred + " предметов " + into() + "." + goalNote());
         else w.phase = CompanionWork.Phase.STORE;
     }
 
@@ -273,6 +279,7 @@ final class CompanionChests {
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
         if (w.target == null) {
+            if (raw.looking()) raw.look(usableChests(level));
             w.target = w.sample == null ? findChest(level) : sampleChest(level);
             w.resetApproach();
         }
@@ -287,6 +294,7 @@ final class CompanionChests {
             // «Забери всё» that has found something ends there; a chest elsewhere is for what is still missing.
             boolean seekMore = kind == null && (w.transferred == 0 || !whatever);
             if (seekMore && (w.trip.toStation("minecraft:chest") || w.trip.toHome())) return;
+            if (raw.takeOver()) return;
             String nothingLeft = kind == null ? "В доступных сундуках больше нужных вещей нет." : "Больше нужных вещей там нет.";
             // What was asked and is there, but out of his hands, is named with its reason: «нужных вещей нет» would be untrue (task 90).
             // A lid shut when it was looked at may be free now (the block taken away, the cat gone, the chest opened since): asked again.
@@ -301,7 +309,7 @@ final class CompanionChests {
             String taken = "Забрал " + w.transferred + (whatever ? " предметов" : " из " + w.requestedCount);
             boolean done = w.transferred > 0 && (whatever || w.transferred >= w.requestedCount);
             int left = every && w.transferred > 0 ? leftBehind(level) : 0;
-            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
+            w.finish(done, taken + ". " + (left > 0 ? notFitting(left) : done && !every || rest == null ? nothingLeft : "Ещё есть в сундуке у " + at(rest) + ", но " + why + ".") + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + "."); return;
         }
         Container chest = containerAt(level, w.target);
         if (chest == null) { w.triedChests.add(w.target); w.resetTarget(); return; }
@@ -330,7 +338,7 @@ final class CompanionChests {
             w.closeChest();
             if (w.sample != null) w.sample.completeSearch(level);
             else if (w.requestedCount == CompanionWholeStock.EVERY && w.transferred > 0)
-                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
+                w.finish(true, "Забрал " + w.transferred + " предметов. " + (leftBehind(level) > 0 ? notFitting(leftBehind(level)) : "Больше нужных вещей там нет.") + raw.note() + " В сумке: " + w.owner.getStoredItemsSummary() + ".");
             else w.finish(false, "В сумке нет места для вещей " + from() + ". Предметы оставил на месте.");
             return;
         }
@@ -362,7 +370,7 @@ final class CompanionChests {
         BlockPos center = w.owner.blockPosition();
         boolean storing = w.job == CompanionWork.Job.STORE && w.owner.ownPlacesOnly() && w.owner.autonomy.storesInPlayersChests();
         List<ItemStack> movable = storing ? movableStacks() : List.of();
-        for (BlockPos pos : blockEntitiesNear(level)) {
+        for (BlockPos pos : homeOnly ? blockEntitiesNear(level, homePos, CompanionHomeTrip.HOME_RADIUS) : blockEntitiesNear(level)) {
             if (awayFromHome(pos)) continue;
             if (w.triedChests.contains(pos) || w.insideHouse && !w.house.inside(pos)) continue;
             if (w.owner.ownPlacesOnly() && !w.owner.leashAllows(pos)) continue;
@@ -497,7 +505,7 @@ final class CompanionChests {
     }
 
     /** A store order of the diamond goal leaves every chest that is not of the home alone, however near. */
-    private boolean awayFromHome(BlockPos pos) { return homeOnly && pos.distSqr(homePos) > CompanionHomeTrip.HOME_RADIUS * CompanionHomeTrip.HOME_RADIUS; }
+    private boolean awayFromHome(BlockPos pos) { return homeOnly && !CompanionHaulHome.ofTheHome(w, pos); }
 
     /** Whether a store order would put anything of his bag into this chest now (the reserves counted down). */
     private boolean takesSomething(Container chest) {
@@ -525,10 +533,10 @@ final class CompanionChests {
     /** Slots of his bag that a store order would put away now, the reserves counted down in slot order. */
     private List<Integer> movableSlots() {
         List<Integer> slots = new ArrayList<>();
-        int[] reserves = reserves(w.requestedItem);
+        int[] keeps = keeps();
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
             ItemStack stack = w.owner.getItem(slot);
-            if (eligible(stack) && stack.getCount() - kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem)) > 0) slots.add(slot);
+            if (eligible(stack) && stack.getCount() > keeps[slot]) slots.add(slot);
         }
         return slots;
     }
@@ -608,7 +616,7 @@ final class CompanionChests {
 
     private int transfer(Container destination, ServerLevel level, BlockPos at) {
         int moved = 0;
-        int[] reserves = reserves(w.requestedItem);
+        int[] keeps = keeps();
         // A store order takes to this chest only what belongs here: the homes are fixed before anything moves.
         // An explicit destination or a chest just placed for this order takes priority over item groups.
         boolean filling = w.job == CompanionWork.Job.STORE && (storeMarker != null || at.equals(homeChest) || at.equals(placedChest(level)));
@@ -618,7 +626,7 @@ final class CompanionChests {
         for (int source = 0; source < w.owner.getContainerSize(); source++) {
             ItemStack stack = w.owner.getItem(source);
             if (!eligible(stack)) continue;
-            int keep = kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem));
+            int keep = keeps[source];
             if (usable != null && !mine.contains(source)) continue;
             int available = Math.min(stack.getCount() - keep, storeQuota() - moved);
             for (int pass = 0; pass < 2 && available > 0; pass++) {
@@ -675,13 +683,30 @@ final class CompanionChests {
 
     private int eligibleCount() {
         int count = 0;
-        int[] reserves = reserves(w.requestedItem);
+        int[] keeps = keeps();
         for (int slot = 0; slot < w.owner.getContainerSize(); slot++) {
             ItemStack stack = w.owner.getItem(slot);
-            if (eligible(stack)) count += stack.getCount() - kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem));
+            if (eligible(stack)) count += stack.getCount() - keeps[slot];
         }
         return count;
     }
+
+    /** How much of each slot of the bag stays on this store order. */
+    private int[] keeps() {
+        int[] reserves = reserves(w.requestedItem), keeps = new int[w.owner.getContainerSize()];
+        for (int slot = 0; slot < keeps.length; slot++) {
+            ItemStack stack = w.owner.getItem(slot);
+            if (eligible(stack)) keeps[slot] = kept(stack, reserves, CompanionWork.SURPLUS.equals(w.requestedItem));
+        }
+        if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
+        else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
+        return keeps;
+    }
+    /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
+    private boolean leftovers() {
+        return w.sample == null && (w.requestedItem.isBlank() || w.requestedItem.equals("resources") || w.requestedItem.equals(CompanionWork.SURPLUS));
+    }
+    private String goalNote() { return leftovers() ? CompanionHaulHome.keepForGoal(w.owner, new int[w.owner.getContainerSize()]) : ""; }
     /** What stays in the bag on a store order: soil for supports (8) and, for SURPLUS, his stock of logs and stone. */
     private static int[] reserves(String requested) {
         boolean surplus = CompanionWork.SURPLUS.equals(requested);
@@ -703,13 +728,20 @@ final class CompanionChests {
         return stack.getMaxDamage() == 0 && !(stack.getItem() instanceof ArmorItem) && !stack.has(DataComponents.FOOD)
                 && !stack.is(Items.CRAFTING_TABLE) && !stack.is(Items.CHEST);
     }
+    /** What stays in each slot of the bag when what is left over is put away, before there is an order for it. */
+    private static int[] leftoverKeeps(CompanionEntity owner, String requested) {
+        int[] reserves = reserves(requested), keeps = new int[owner.getContainerSize()];
+        for (int slot = 0; slot < keeps.length; slot++) if (resource(owner.getItem(slot))) keeps[slot] = kept(owner.getItem(slot), reserves, CompanionWork.SURPLUS.equals(requested));
+        CompanionHaulHome.keepForGoal(owner, keeps);
+        return keeps;
+    }
     /** What a SURPLUS store order would put away from his bag now (CompanionAutonomy: is the order worth giving). */
     static int surplusCount(CompanionEntity owner) {
         int count = 0;
-        int[] reserves = reserves(CompanionWork.SURPLUS);
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
+        int[] keeps = leftoverKeeps(owner, CompanionWork.SURPLUS);
+        for (int slot = 0; slot < keeps.length; slot++) {
             ItemStack stack = owner.getItem(slot);
-            if (!stack.isEmpty() && resource(stack)) count += stack.getCount() - kept(stack, reserves, true);
+            if (!stack.isEmpty() && resource(stack)) count += stack.getCount() - keeps[slot];
         }
         return count;
     }
@@ -767,7 +799,7 @@ final class CompanionChests {
     private int storeQuota() {
         boolean counted = w.job == CompanionWork.Job.STORE && kind != null && w.requestedCount != CompanionWork.ALL_CARRIED;
         if (counted) return w.requestedCount - w.transferred;
-        if (w.job != CompanionWork.Job.STORE || w.requestedItem.isBlank() || List.of("all", "logs", "stone", "resources", CompanionWork.SURPLUS).contains(w.requestedItem)) return Integer.MAX_VALUE;
+        if (w.job != CompanionWork.Job.STORE || w.requestedItem.isBlank() || List.of("all", "logs", "stone", "iron", "resources", CompanionWork.SURPLUS).contains(w.requestedItem)) return Integer.MAX_VALUE;
         var id = ResourceLocation.tryParse(w.requestedItem);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxStackSize() != 1) return Integer.MAX_VALUE;
         return Math.max(1, w.requestedCount) - w.transferred;
@@ -790,9 +822,10 @@ final class CompanionChests {
         if (w.requestedItem.equals("all")) return true;
         if (w.requestedItem.equals("logs")) return stack.is(ItemTags.LOGS);
         if (w.requestedItem.equals("food")) return CompanionEating.safeFood(stack);
+        if (w.requestedItem.equals("iron")) return stack.is(Items.IRON_INGOT) || stack.is(Items.RAW_IRON);
         if (w.requestedItem.equals("stone")) return stack.is(ItemTags.STONE_TOOL_MATERIALS) || stack.is(Items.STONE);
         if (!w.requestedItem.isBlank() && !w.requestedItem.equals("resources") && !w.requestedItem.equals(CompanionWork.SURPLUS)) return w.requestedItem.equals(BuiltInRegistries.ITEM.getKey(stack.getItem()).toString());
-        return resource(stack);
+        return resource(stack) && !(homeOnly && CompanionHaulHome.gear(stack));
     }
 
     private boolean hasChestItem() { return w.items.carriedItems().stream().anyMatch(stack -> stack.is(Items.CHEST)) || w.items.gridBlockIs("minecraft:chest"); }

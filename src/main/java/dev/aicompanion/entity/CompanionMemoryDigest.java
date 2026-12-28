@@ -55,14 +55,14 @@ public final class CompanionMemoryDigest {
     public static Digest of(MinecraftServer server, UUID owner, boolean longTermMemory, long now) {
         if (!longTermMemory || server == null) return Digest.EMPTY;
         CompanionBonds bonds = CompanionBonds.get(server);
-        CompanionMemory memory = bonds.memory(owner);
+        CompanionMemory memory = bonds.storedMemory(owner);
         CompanionBond bond = bonds.bond(owner);
         bond.advanceTo(CompanionBond.dayOf(now));
 
         List<String> reasons = new ArrayList<>();
         for (CompanionBond.Reason reason : bond.reasons()) reasons.add(reason.label());
         List<String> happenings = new ArrayList<>();
-        for (CompanionHappenings.Happening happening : bonds.happenings(owner).recent(HAPPENINGS_SHOWN)) {
+        for (CompanionHappenings.Happening happening : bonds.storedHappenings(owner).recent(HAPPENINGS_SHOWN)) {
             happenings.add(CompanionDeeds.ago(now - happening.gameTime()) + ": " + happening.text());
         }
 

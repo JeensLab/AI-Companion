@@ -7,6 +7,7 @@ import dev.aicompanion.entity.CompanionBuildPlans;
 import dev.aicompanion.client.CompanionBuildingsScreen.Line;
 import dev.aicompanion.entity.CompanionBuildPlacement.Preview;
 import dev.aicompanion.entity.CompanionBuildPlacement.Site;
+import dev.aicompanion.entity.CompanionGhostWatch;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -47,9 +48,8 @@ final class CompanionBuildSites {
         final Site site;
         CompanionBuildGhost mesh;
         final Preview preview;
-        final Set<BlockPos> hidden = new HashSet<>();
+        final CompanionGhostWatch watch;
         Set<BlockPos> replacements = Set.of();
-        long checkedAt = Long.MIN_VALUE;
         final AABB bounds;
         final Set<BlockPos> cells = new HashSet<>();
         final CompanionBuildBoard board;
@@ -59,15 +59,10 @@ final class CompanionBuildSites {
         long confirmUntil, busyUntil;
 
         void draw(RenderLevelStageEvent event, int transparency) {
-            // Inspect only visible sites, at most once per world tick. Camera movement needs no new buffer.
-            if (checkedAt != world.getGameTime()) {
-                checkedAt = world.getGameTime();
-                boolean changed = preview.refreshHidden(world, site.corner(), replacements, hidden);
-                if (mesh == null || changed) {
-                    if (mesh == null) mesh = new CompanionBuildGhost();
-                    mesh.bake(preview.blocks().stream().filter(block -> !hidden.contains(block.rel())).toList());
-                }
-            }
+            // Inspect only visible sites. Camera movement needs no new buffer.
+            var blocks = watch.toBake(world, replacements, mesh == null);
+            if (mesh == null) mesh = new CompanionBuildGhost();
+            if (blocks != null) mesh.bake(blocks);
             mesh.draw(event, site.corner(), transparency);
         }
 
@@ -83,6 +78,7 @@ final class CompanionBuildSites {
             this.site = site;
             this.mesh = mesh;
             this.preview = preview;
+            watch = new CompanionGhostWatch(preview, site.corner());
             bounds = bounds(site.corner(), preview);
             board = CompanionBuildBoard.stand(preview, site, world);
             sheet = new CompanionBuildSheet(preview, board.facing());

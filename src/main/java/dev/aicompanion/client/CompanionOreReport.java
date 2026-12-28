@@ -77,7 +77,7 @@ final class CompanionOreReport {
                 : "больше " + what + " рядом не нашёл";
     }
 
-    /** The spoken end of a plan with an order for all the ore that went through: what was dug, why nothing more, what gave nothing. */
+    /** The spoken end of a plan with ore orders that went through: what was dug, why nothing more, what gave nothing. */
     static String ofAll(String report) {
         int blocks = 0;
         boolean noMore = false, full = false;

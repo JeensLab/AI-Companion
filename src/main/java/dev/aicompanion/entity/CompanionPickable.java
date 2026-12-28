@@ -268,6 +268,8 @@ final class CompanionPickable {
      */
     static boolean banned(BlockState state) {
         if (state.isAir() || state.hasBlockEntity() || state.getBlock().defaultDestroyTime() < 0) return true;
+        // A bench stands where it is used: «добудь верстак» is a recipe of planks (CompanionObtain), not the table of the base taken up.
+        if (state.is(Blocks.CRAFTING_TABLE)) return true;
         // Water is no source (it gives nothing), what grows in it is; lava and any other fluid are no place of his.
         if (!state.getFluidState().isEmpty() && !state.getFluidState().is(FluidTags.WATER)) return true;
         if (state.is(BlockTags.CROPS) || state.is(BlockTags.SAPLINGS)) return true;
@@ -299,9 +301,19 @@ final class CompanionPickable {
         return !all.isEmpty() && all.stream().allMatch(source -> stone(source.block()));
     }
 
-    /** Whether every block that gives the item wants a pickaxe (a coral block for the dead one). */
+    /** The blocks the gather for this item takes: its drops first, else the blocks that ARE the item (identity). */
+    static synchronized List<Source> gathered(ServerLevel level, Item item) {
+        ensure(level);
+        List<Source> all = sources.getOrDefault(item, List.of());
+        return all.isEmpty() ? identity(level, item) : all;
+    }
+
+    /**
+     * Whether the block the plan will gather wants a pickaxe — the dropped sources or the block that is the item itself
+     * (cobblestone comes as identity, so the old {@code sources()} alone planned no pickaxe for it).
+     */
     static boolean mined(ServerLevel level, Item item) {
-        List<Source> all = sources(level, item);
+        List<Source> all = gathered(level, item);
         return !all.isEmpty() && all.stream().allMatch(source -> source.block().defaultBlockState().is(BlockTags.MINEABLE_WITH_PICKAXE));
     }
 
