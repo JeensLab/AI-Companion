@@ -46,6 +46,7 @@ public final class CompanionRoute {
     private long began;
     private boolean far;
     private long farUntil;
+    private final CompanionTravel.Stood stood = new CompanionTravel.Stood();
     // The paths chosen as far ones (by identity): the kind goes with the path, whichever search it came from.
     private final Set<Path> farPaths = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     private long failedAt = Long.MIN_VALUE / 2;
@@ -274,6 +275,10 @@ public final class CompanionRoute {
     int approach(ServerLevel level, BlockPos block, Need need) {
         boolean forTheDrop = need.forTheDrop();
         if (!block.equals(goal)) begin(block);
+        // Not past now: the mark may have been set anew (another order) since the last look here.
+        long still = stood.since(w.owner);
+        w.lastProgressTick = Math.min(level.getGameTime(), w.lastProgressTick + still);
+        if (farUntil != 0) farUntil += still;
         if (w.path != null && farPaths.contains(w.path)) setFar(w.path);
         double distance = w.owner.distanceToSqr(block.getCenter());
         if (distance <= 3.8D * 3.8D && CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), block)

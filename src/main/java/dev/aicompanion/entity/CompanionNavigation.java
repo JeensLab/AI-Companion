@@ -347,6 +347,26 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      */
     public Path search(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false); }
 
+    /**
+     * Cells a tick for {@link #probe}, about a millisecond: at this pace a search that uses its whole budget ends in 48 ticks, inside
+     * {@link #STALE}.
+     */
+    private static final int PROBE_CELLS = 128;
+    private long probeTick = -1;
+    private int probeCap;
+
+    /**
+     * {@link #search} to a cell for a look nothing waits on (the way off to search farther, CompanionFarRange): a small share of its own
+     * each tick, on top of what the others have used, so it is neither starved by them nor as dear as a choice.
+     */
+    Path probe(Set<BlockPos> targets, int accuracy) {
+        long now = level.getGameTime();
+        roll(now);
+        // Several searches begun in one tick share the one portion.
+        if (probeTick != now) { probeTick = now; probeCap = (int)Math.min(CHOICE_CELLS, tickCells + PROBE_CELLS); }
+        return search(targets, accuracy, followRange(1), false, false, probeCap);
+    }
+
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
     Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, false); }
 
@@ -360,8 +380,12 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     Path searchBridging(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false, true); }
 
     private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges) {
+        return search(targets, accuracy, range, whole, bridges, CHOICE_CELLS);
+    }
+
+    private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges, int cap) {
         if (path instanceof CompanionSearch.Found && !path.isDone() && targets.contains(path.getTarget())) return path;
-        CompanionSearch search = advance(targets, accuracy, range, whole, CHOICE_CELLS, bridges);
+        CompanionSearch search = advance(targets, accuracy, range, whole, cap, bridges);
         if (search == null) return null;
         if (search.state() == CompanionSearch.State.RUNNING) return BUSY;
         ranOut = search.state() == CompanionSearch.State.EXHAUSTED && !search.complete();

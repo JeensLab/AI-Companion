@@ -380,13 +380,69 @@ final class CompanionEquipment {
             if (matchesEquipment(c.getMainHandItem(), c.preferredWeapon)) return;
             if (equipItemInternal(c.preferredWeapon, "mainhand").success()) return;
         }
+        ItemStack choice = betterThanHand();
+        if (!choice.isEmpty()) equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+    }
+
+    /** The bag's weapon that beats what he holds, or empty. */
+    private ItemStack betterThanHand() {
         ItemStack choice = bestWeapon(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         // No sword or axe in the bag or the hand: the hardest-hitting pickaxe, as a player would; a stone pickaxe against a zombie
         // is an even trade he can lose by one blow while an iron one lies in the bag. The hand is not in the bag: a held sword stays.
         ItemStack hand = c.getMainHandItem();
         if (choice.isEmpty() && !hand.is(ItemTags.SWORDS) && !hand.is(ItemTags.AXES)) choice = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
-        if (!choice.isEmpty() && meleeScore(choice) > meleeScore(c.getMainHandItem()))
-            equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+        return !choice.isEmpty() && meleeScore(choice) > meleeScore(hand) ? choice : ItemStack.EMPTY;
+    }
+
+    /**
+     * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow) or a pickaxe over a bare hand, for a goal that must keep its tool: the two trade places for the blow alone and are
+     * back after it, the same stacks in the same cells. The game gives a new hand item its damage only on the next tick, so it is given and taken back here.
+     */
+    void blowWithWeapon(Runnable blow) {
+        ItemStack held = c.getMainHandItem(), weapon = ItemStack.EMPTY;
+        String chosen = c.preferredWeapon;
+        if (!chosen.isEmpty() && matchesEquipment(held, chosen)) weapon = held;
+        else if (!chosen.isEmpty()) weapon = bestWeapon(stack -> matchesEquipment(stack, chosen));
+        if (weapon.isEmpty()) weapon = betterThanHand();
+        // One blow, not a fight: a stone pickaxe loses to a fist by damage over time, yet its blow is three times the fist's.
+        if (weapon.isEmpty() && !isMelee(held) && !held.is(ItemTags.PICKAXES)) {
+            ItemStack pickaxe = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
+            if (!pickaxe.isEmpty() && equipmentScore(pickaxe, EquipmentSlot.MAINHAND) > equipmentScore(held, EquipmentSlot.MAINHAND)) weapon = pickaxe;
+        }
+        int slot = -1;
+        for (int i = 0; i < c.companionInventory.size(); i++) if (c.companionInventory.get(i) == weapon) slot = i;
+        if (weapon.isEmpty() || weapon == held || slot < 0) {
+            // The hand may have changed since the game last looked at it (a rescue takes its tool and the weapon comes back between ticks).
+            handAttributes(held, held);
+            boolean armed = !held.isEmpty();
+            blow.run();
+            if (armed && held.isEmpty()) c.refreshInventorySummary();
+            return;
+        }
+        ItemStack fresh = weapon.copy();
+        c.companionInventory.set(slot, held);
+        c.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        handAttributes(held, weapon);
+        blow.run();
+        // Dead of the blow (thorns): what he held has dropped where he fell.
+        if (!c.isAlive()) return;
+        ItemStack used = c.getMainHandItem();
+        c.setItemSlot(EquipmentSlot.MAINHAND, held);
+        c.companionInventory.set(slot, used);
+        handAttributes(fresh, held);
+        // Broken on the blow: gone from the bag he reads out.
+        if (used.isEmpty()) c.refreshInventorySummary();
+    }
+
+    private void handAttributes(ItemStack from, ItemStack to) {
+        from.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.removeModifier(modifier.id());
+        });
+        to.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.addOrUpdateTransientModifier(modifier);
+        });
     }
 
     /**

@@ -31,7 +31,7 @@ public final class CompanionMineSite {
     public static final int RESTARTS_CARRIED = 20 * 120;
     /** The ways of getting on from a stop that came again: the stairs anew from the spot, then the way up. Past them the stop is final until he stands elsewhere. */
     public static final int STOP_WAYS = 2;
-    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
+    private static final int MAX_STANDS = 512, MAX_TUNNELS = 16, MAX_SEALS = 1024, MAX_TEMPORARY = 16, MAX_KIT_BENCHES = 4, MAX_REFUSED = 128, MAX_FORBIDDEN = 256, MAX_HELD = 64, MAX_CAVE_CELLS = 2048, MAX_ABOVE = 1024, MAX_DUG = 4096, CAVE_FORGOTTEN = 8, DEATH_STANDS = 8, MAX_DEAD_ENDS = 8, MAX_TUNNEL_LENGTH = CompanionShaftPlan.MAX_TUNNEL_CELLS;
 
     /** Squared distance within which he counts as standing at a stand; the expedition's own measure of "the same spot". */
     static final int NEAR_STAND = 12;
@@ -56,6 +56,8 @@ public final class CompanionMineSite {
      * them again. Cells, not one box per cave: the box of a big cave would hold the whole staircase and shut every step down.
      */
     private final Set<Long> caves = new LinkedHashSet<>();
+    /** Where his own stairs got stuck, the last few places: the mine begins again away from them. Only a hint, so not saved. */
+    private final Set<BlockPos> deadEnds = new LinkedHashSet<>();
     /** How often the stairs were backed up from a dead end, a cave sent him up, and the mine was started again where he stood: each is bounded. */
     private int backtracks, retreats, restarts;
     /**
@@ -154,7 +156,7 @@ public final class CompanionMineSite {
         List<Long> kept = caves.stream().filter(cell -> keepCaves || !near.contains(cell)).toList();
         int count = restarts + 1;
         // His plugs stay his: a block he laid must not read as a wall of the rock around the new mine.
-        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary);
+        List<BlockPos> laid = List.copyOf(seals), banned = List.copyOf(forbidden), standing = List.copyOf(temporary), stuck = List.copyOf(deadEnds);
         List<Move> moves = List.copyOf(refused);
         // Under the ground the entrance is no way to the surface: the surface one is kept. A restart on open ground makes that spot the surface entrance.
         BlockPos surface = buried || origin == null ? origin : entrance;
@@ -185,6 +187,7 @@ public final class CompanionMineSite {
         temporary.addAll(standing);
         forbidden.addAll(banned);
         refused.addAll(moves);
+        deadEnds.addAll(stuck);
         restarts = count;
     }
 
@@ -317,6 +320,7 @@ public final class CompanionMineSite {
         temporary.clear();
         refused.clear();
         forbidden.clear();
+        deadEnds.clear();
     }
 
     public BlockPos entrance() { return entrance; }
@@ -327,6 +331,10 @@ public final class CompanionMineSite {
     public BlockPos origin() { return origin; }
 
     public boolean originTried(Direction side) { return originSides.contains(side); }
+
+    public void deadEnd(BlockPos here) { remember(deadEnds, here.immutable(), MAX_DEAD_ENDS); }
+
+    Set<BlockPos> deadEnds() { return Collections.unmodifiableSet(deadEnds); }
 
     public List<BlockPos> stands() { return Collections.unmodifiableList(stands); }
 

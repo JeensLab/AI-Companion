@@ -182,14 +182,14 @@ public final class CompanionWorkCommands {
      * «Набери всю воду» is "companion work fill_bucket 0": as many as his empty buckets, counted by the server.
      */
     public static String water(String text, String name) {
-        String value = plain(text, name);
+        String value = plain(text, name).replaceAll("\\s+", " ");
         if (value.matches("^(?:набери|набирай)(?:-?ка)? (?:всю воду|воду всю)(?: в (?:ведро|ведра))?$")
                 || value.matches("^(?:наполни|заполни)(?:-?ка)? все(?: пустые)? (?:ведра|ведер)(?: (?:водой|воды))?$"))
             return "companion work fill_bucket " + PlannedAction.ALL_CARRIED + " minecraft:water_bucket";
         var said = CompanionNumbers.parse(value);
-        String rest = said.rest().replaceAll("\\s+", " ").trim();
-        // «Наполни вёдра» with no number (ё is е here) means all his buckets, as «во все вёдра»; «0 вёдер» is no order of one.
-        if (said.count() == 0 && rest.matches("(?U).*\\b(?:ведра|ведер)\\b.*")) return null;
+        String rest = said.rest();
+        // A missing amount can mean one bucket. A number parsed as zero or an uncounted plural cannot.
+        if (said.count() == 0 && (!rest.equals(value) || rest.matches("(?U).*\\b(?:ведра|ведер)\\b.*"))) return null;
         int count = said.count() == 0 ? 1 : said.count();
         var water = WATER.matcher(rest);
         if (!water.matches() || count < 1 || count > MAX_WATER) return null;

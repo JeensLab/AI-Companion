@@ -11,6 +11,9 @@ import java.util.List;
  */
 public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
+    /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
+    private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
+            "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
     /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
     private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
             "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
@@ -116,6 +119,9 @@ public final class CompanionLocalCommands {
         if (road != null) return road;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
+        // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
+        String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
+        if (clock != null) return clock;
         // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
         if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
                 .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
@@ -176,9 +182,10 @@ public final class CompanionLocalCommands {
         }
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        if (goOn.find()) return goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
+        boolean another = THROW_TOO.matcher(normalized).find();
+        if (goOn.find()) return another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return another ? null : "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -244,6 +251,9 @@ public final class CompanionLocalCommands {
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
         String made = CompanionCraftOrder.route(text, companionName, names);
         if (made != null) return made;
+        // «Выброси порох», «выкинь лишнее»: the whole phrase, or nothing.
+        String thrown = CompanionThrowOrder.route(text, companionName, names);
+        if (thrown != null) return thrown;
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
@@ -256,6 +266,9 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
+        if (CompanionPlaceSpeech.leadsHome(text, companionName)
+                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
@@ -528,7 +541,7 @@ public final class CompanionLocalCommands {
         String kind = cut < 0 ? rest : rest.substring(0, cut);
         String name = cut < 0 ? "" : rest.substring(cut + 1);
         return "remember".equals(kind) ? new PlannedAction("remember_place", 0, 1, name)
-                : new PlannedAction("go_to_place", 0, 1, name);
+                : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? PlannedAction.LEAD : "auto");
     }
 
     /** The message without the companion's name and a leading «а»/«ну»: what is left is the ask itself. */
@@ -603,6 +616,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion place forget")) return false;
         // «Куда идёшь?» is a question: whatever he is busy with goes on.
         if (command.startsWith("companion where_going")) return false;
+        if (command.startsWith("companion world_clock ")) return false;
         // «Построй новый портал» answers his offer to lead the player to one: it replaces that walk.
         return !command.startsWith("companion work ") && !command.startsWith("companion autonomy ") || command.startsWith("companion work hunt_mobs ")
                 // In the fight itself it comes before the work he is on; away from it the long goal waits its turn.
