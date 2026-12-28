@@ -247,6 +247,8 @@ public final class CompanionTravelResetTests {
                     // The game's fall: speed (speed + .08) * .98 each tick, about 40 ticks of it by here.
                     default -> new net.minecraft.world.phys.Vec3(0, -ticks * 3.92 * (1 - Math.pow(.98, 2 * step)), 0);
                 };
+                // A rider is put back to his boat every tick: the boat goes, and he with it.
+                if (manner == 3) boat[0].setPos(boat[0].position().add(move));
                 player.setPos(player.position().add(move));
             }
             // The glide is set at every look: the player's own tick may drop it.
