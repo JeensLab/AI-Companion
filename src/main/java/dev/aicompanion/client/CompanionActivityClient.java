@@ -5,6 +5,7 @@ import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionActivityOffers;
 import dev.aicompanion.entity.CompanionActivityOffers.Offer;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionHomeOffer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 
@@ -18,6 +19,9 @@ public final class CompanionActivityClient {
     private static ClientLevel offeredWorld;
     private static long generation;
     private static int revision;
+    /** Who was asked: after a death the player is another object, and the old question is theirs no more. */
+    private static Object asked;
+    private static long nextHomeLook;
 
     private CompanionActivityClient() { }
 
@@ -26,22 +30,33 @@ public final class CompanionActivityClient {
     public static void reset() {
         session.reset();
         last = null;
-        offered = null;
-        offeredWorld = null;
+        forgetQuestion();
+        nextHomeLook = 0;
         revision++;
     }
 
-    static void superseded() {
+    /** The player goes with the world: through the former one the whole former world would stay in memory. */
+    private static void forgetQuestion() {
         offered = null;
         offeredWorld = null;
+        asked = null;
+    }
+
+    static void superseded() {
+        forgetQuestion();
         session.cancel();
         revision++;
     }
 
     static long question() {
         var level = Minecraft.getInstance().level;
-        return level != null && level == offeredWorld && enabled()
+        return level != null && level == offeredWorld && samePlayer() && enabled()
                 && generation == CompanionActionExecutor.currentPlanGeneration() ? session.question(level.getGameTime()) : 0;
+    }
+
+    private static boolean samePlayer() {
+        var player = Minecraft.getInstance().player;
+        return player == asked && player != null && player.isAlive();
     }
 
     static boolean waiting(long now) { return enabled() && session.waiting(now); }
@@ -52,9 +67,12 @@ public final class CompanionActivityClient {
         var server = client.getSingleplayerServer();
         if (server == null || client.player == null || level == null || !enabled()) return false;
         long now = level.getGameTime();
-        if (now % 20 != 0 || !session.due(now, OpenRouterConfig.ACTIVITY_OFFER_MINUTES.get())
-                || !CompanionAmbientClient.activityAllowed(speaker, conversationRevision)) return false;
-        session.checked(now);
+        if (now % 20 != 0) return false;
+        boolean errand = session.due(now, OpenRouterConfig.ACTIVITY_OFFER_MINUTES.get());
+        boolean home = now >= nextHomeLook && CompanionHomeOffer.night(level);
+        if (!errand && !home || !CompanionAmbientClient.activityAllowed(speaker, conversationRevision)) return false;
+        if (errand) session.checked(now);
+        if (home) nextHomeLook = now + 100;
         var owner = client.player.getUUID();
         var speakerId = speaker.getUUID();
         var dimension = level.dimension();
@@ -64,7 +82,8 @@ public final class CompanionActivityClient {
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(owner);
             if (player == null || !player.level().dimension().equals(dimension)) return;
-            var offer = CompanionActivityOffers.choose(player, speakerId, previous, ThreadLocalRandom.current());
+            var led = home ? CompanionHomeOffer.choose(player, speakerId) : null;
+            var offer = led != null || !errand ? led : CompanionActivityOffers.choose(player, speakerId, previous, ThreadLocalRandom.current());
             if (offer == null) return;
             client.execute(() -> {
                 if (client.level != level || revision != request || !enabled()
@@ -74,7 +93,12 @@ public final class CompanionActivityClient {
                         || !CompanionAmbientClient.activityAllowed(current, conversationRevision)) return;
                 offered = offer;
                 offeredWorld = level;
-                last = offer.kind();
+                asked = client.player;
+                if (offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME) server.execute(() -> {
+                    var told = server.getPlayerList().getPlayer(owner);
+                    if (told != null) CompanionHomeOffer.asked(told);
+                });
+                if (offer.kind() != CompanionActivityOffers.Kind.LEAD_HOME) last = offer.kind(); // the errands take turns among themselves
                 generation = plan;
                 session.offered(level.getGameTime());
                 CompanionChatScreen.activityOffer(offer.question(), CompanionVoiceAudio.audible(current));
@@ -88,9 +112,10 @@ public final class CompanionActivityClient {
         if (client.level == null || !enabled()) return false;
         Offer offer = offered;
         ClientLevel level = offeredWorld;
-        offered = null;
-        offeredWorld = null;
-        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime());
+        if (offer != null && !samePlayer()) { superseded(); return false; }
+        forgetQuestion();
+        var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime(),
+                offer != null && offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME);
         if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;
         var speaker = CompanionVoiceAudio.speaker();
         if (client.level != level || speaker == null || !speaker.getUUID().equals(offer.companion())
