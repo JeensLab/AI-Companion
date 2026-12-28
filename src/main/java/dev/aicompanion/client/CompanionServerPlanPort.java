@@ -258,7 +258,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     private Runnable handOverWaits = () -> {};
     void onHandOverWaits(Runnable say) { handOverWaits = say; }
-    @Override public void handOverWaits() { handOverWaits.run(); }
+    private CompanionAcknowledgement acknowledgement;
+    void acknowledges(CompanionAcknowledgement words) { acknowledgement = words; }
+    @Override public void waitsBusy(String type) {
+        if ("give_items".equals(type)) handOverWaits.run();
+        else if (acknowledgement != null && !"sort_chests".equals(type)) acknowledgement.busy(); // a sorting says its own wait
+    }
+    @Override public void gaveUpPart() { if (acknowledgement != null) acknowledgement.gaveUp(); }
 
     @Override public String trace() { return trace; }
     @Override public boolean cancelled() { return cancelled.getAsBoolean(); }
@@ -337,6 +343,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             else if (parkable() && work > 0 && result.success() && work != previousWork && PARKABLE_WORK.contains(action.type())) markParkable(companion, work);
             return new Dispatch(result, result.success() && work != previousWork ? work : 0, player.level().getGameTime());
         }).thenCompose(dispatch -> {
+            if (wait == null && dispatch.guideWait() != null) waitsBusy(action.type());
             if (dispatch.guideWait() != null) return pause(1).thenCompose(unused -> dispatchStep(action, standBy, dispatch.guideWait()));
             CompanionActionResult result = dispatch.result();
             // The step his danger line refused, with its item and count, is what a «да» asks again (CompanionDangerAnswer); the tick is the line's, on the server clock the window runs on.
@@ -349,6 +356,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
             else if ("eat_food".equals(action.type()) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
             else verified = CompletableFuture.completedFuture(result);
+            if (acknowledgement != null && !cancelled()) acknowledgement.taken(action, result, verified.isDone());
             // The bag note of a sorting this order ended came with the acceptance; the player hears the outcome (review round 3, finding 1).
             boolean note = result.message().contains(CompanionDialogue.BAG_NOTE);
             // A «подбери» whose fallback work started is not a refusal: its work is waited for, and the honest answer about
