@@ -69,6 +69,9 @@ public final class CompanionFirstThroughTests {
             }
             if (stage[0] == 1) {
                 h.assertTrue(there.blockPosition().equals(post[0]), "Not back on his place " + post[0].toShortString() + ": " + there.blockPosition());
+                // With the player come he only follows, and an idle follower strolls: off the platform onto the End stone a block lower, unharmed, to stay
+                // there (3 copies of 64). No stroll here: the platform set anew is what is looked at.
+                there.goalSelector.removeAllGoals(goal -> goal instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal);
                 BlockPos portal = h.absolutePos(new BlockPos(16, GROUND + 1, 16));
                 s.owner.changeDimension(((EndPortalBlock) Blocks.END_PORTAL).getPortalDestination(h.getLevel(), s.owner, portal));
                 since[0] = h.getTick();

@@ -440,6 +440,7 @@ public final class CompanionBoatCrossing {
             } else work.finish(false, "Потерял лодку по пути к берегу.");
             return;
         }
+        if (ferry && work.course.water.walkingBack()) return;
         if (passengerRide && offered == null && launches == null && !findRideBoat(level)) return;
         if (offered != null) { approachBorrowed(level); return; }
         if (launches == null) launches = CompanionBoatRoute.launches(owner, level, direction);
