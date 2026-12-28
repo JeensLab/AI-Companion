@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Mob;
@@ -26,8 +27,12 @@ final class CompanionExpeditionRetreat {
     /** How far off his way a blow may have pulled him for the way up to still be his way. */
     static final double FLEE_REACH = 24;
     static final int REST_TICKS = 20 * 240, PLUG_TRIES = 60;
+    private static final int TRACE_TICKS = 10;
     /** Why a rest does not heal him, as the report says it: the goal reads it to wait for food rather than count the retreat against its stops. */
     static final String NO_FOOD = "нет еды, а без сытости рана сама не заживает";
+
+    /** He shut himself in, in the report's words: the goal does not send a man it kept from the mobs out to them for food. */
+    static final String SHELTERED = "укрылся в своей лестнице";
 
     private final CompanionWork w;
     private final CompanionEntity owner;
@@ -125,7 +130,18 @@ final class CompanionExpeditionRetreat {
         return closest;
     }
 
+    /** Twice a second on the way up: where he is, where he is heading and what else moves him. Tells a retreat that stands still from one that is fought or pushed back. */
+    private void trace() {
+        if (!leaving() || owner.tickCount % TRACE_TICKS != 0 || !CompanionDiagnostics.enabled()) return;
+        var move = owner.getMoveControl();
+        CompanionDiagnostics.event(owner.diagnostics.trace(), "retreat_step", "entity", owner.getUUID(), "phase", phase, "sheltering", sheltering, "cell", walk.heading(),
+                "feet", owner.position(), "ground", owner.onGround(), "against_wall", owner.horizontalCollision, "health", owner.getHealth(),
+                "wanted", move.hasWanted() ? new BlockPos((int) Math.floor(move.getWantedX()), (int) Math.floor(move.getWantedY()), (int) Math.floor(move.getWantedZ())).toShortString() : "none",
+                "target", owner.getTarget() == null ? "none" : owner.getTarget().getType().toShortString() + " " + owner.getTarget().blockPosition().toShortString());
+    }
+
     Result tick(ServerLevel level) {
+        trace();
         switch (phase) {
             case CLIMB -> climb();
             case PLUG -> plug(level);
@@ -138,6 +154,7 @@ final class CompanionExpeditionRetreat {
     private void climb() {
         // A look every half second, not every tick: a mob that came onto the way down ends the shelter before the plug is in reach.
         if (sheltering && owner.tickCount % CompanionExpeditionShelter.LOOK == 0 && !shelter.holds(shelterRoute, shelterHold)) { giveUpShelter(); return; }
+        walk.past(owner);
         CompanionExpeditionWalk.Result walked = walk.tick();
         switch (walked) {
             case WORKING -> { }
@@ -173,6 +190,7 @@ final class CompanionExpeditionRetreat {
     }
 
     private void up() {
+        walk.past(owner);
         CompanionExpeditionWalk.Result walked = walk.tick();
         switch (walked) {
             case WORKING -> { }
@@ -202,7 +220,7 @@ final class CompanionExpeditionRetreat {
 
     /** What he did and how it ended, for the report. */
     String text() {
-        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? "укрылся в своей лестнице" : "остановился отдохнуть").append(": ").append(reason).append('.');
+        StringBuilder text = new StringBuilder("Прервал вылазку и ").append(climbed ? "отступил наверх" : sheltering && plugged ? SHELTERED : "остановился отдохнуть").append(": ").append(reason).append('.');
         if (plugged) text.append(" Поставил пробку на лестнице.");
         if (plugFailed) text.append(" Пробку на лестнице поставить не вышло.");
         if (stuck) text.append(sheltering ? " Спуститься в укрытие по своей лестнице не вышло, остался где стою." : " Подняться по своей лестнице до конца не вышло, остался где стою.");

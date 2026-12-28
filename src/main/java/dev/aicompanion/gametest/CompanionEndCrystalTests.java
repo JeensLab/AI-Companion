@@ -56,6 +56,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_jokes") public static void afterJokes(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_empty") public static void afterEmpty(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_flight") public static void afterFlight(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_follow") public static void afterFollow(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_guard") public static void afterGuard(ServerLevel level) { clean(level); }
@@ -473,7 +474,7 @@ public final class CompanionEndCrystalTests {
         try {
             for (boolean fight : new boolean[] {true, false}) {
                 CompanionWorkCommands.dragonFight = () -> fight;
-                for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах", "убей дракона",
+                for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
                         "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
                     h.assertTrue(java.util.Objects.equals(routed, fight ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
@@ -482,11 +483,13 @@ public final class CompanionEndCrystalTests {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
                     h.assertTrue(routed == null, "«" + phrase + "» → " + routed);
                 }
+                // «Убей дракона» is the order he names himself (CompanionRoad): taken at once in the fight and away from it.
+                h.assertTrue("companion work pursue_goal 1 defeat_ender_dragon".equals(CompanionLocalCommands.route("убей дракона", "Олег")), "«убей дракона», fight " + fight);
+                h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon") == fight, "The plans in the queue, fight " + fight);
                 // Not after the wood he is on: the plans in the queue give way, to the model's order too.
                 h.assertTrue(CompanionLocalCommands.priorityOrder(java.util.List.of(new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon"))) == fight, "The model's order, fight " + fight);
             }
-            h.assertTrue(CompanionLocalCommands.cancelsPlans("companion work pursue_goal 1 defeat_ender_dragon") && !CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"),
-                    "The order waits for the plans in the queue, or the diamonds do not");
+            h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion work pursue_goal 3 find_diamonds"), "The diamonds drop the plans in the queue");
         } finally { CompanionWorkCommands.dragonFight = previous; }
         h.succeed();
     }
@@ -533,6 +536,50 @@ public final class CompanionEndCrystalTests {
         companion.setItem(0, ItemStack.EMPTY);
         h.runAtTickTime(160, () -> h.succeedIf(() -> h.assertTrue(said(companion, "Нечем сбивать кристаллы: нужны лук и стрелы.") == 1,
                 "Said " + CompanionEndCrystals.said(companion))));
+    }
+
+    /**
+     * The arrows run out in the middle of a crystal and the player walks off: he goes after her instead of standing under it with an empty
+     * bow. With new arrows he takes the same crystal up again, for it was never «стрелой не достать», and a second shortage is told too.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 1000, batch = "crystal_empty")
+    public static void outOfArrowsHeFollowsAndTakesTheCrystalUpAgainWithNewOnes(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        String none = "Нечем сбивать кристаллы: нужны лук и стрелы.";
+        int[] step = {0};
+        long[] since = {0};
+        h.onEachTick(() -> {
+            boolean at = CompanionEndCrystals.shooting(companion);
+            switch (step[0]) {
+                case 0, 2 -> {
+                    if (!at) { since[0] = h.getTick(); return; }
+                    // At it for half a second and more, a draw takes a whole one: no arrow has left yet.
+                    if (h.getTick() - since[0] < 12) return;
+                    companion.setItem(1, ItemStack.EMPTY);
+                    if (step[0] == 0) {
+                        Vec3 off = h.absoluteVec(new Vec3(2.5, GROUND + 1, 14.5));
+                        owner.teleportTo(off.x, off.y, off.z);
+                    }
+                }
+                case 1 -> {
+                    h.assertTrue(h.getTick() - since[0] < 200, "Out of arrows he stays " + companion.distanceTo(owner)
+                            + " blocks from the player: " + CompanionEndCrystals.state(companion));
+                    if (at || companion.distanceTo(owner) >= 5) return;
+                    companion.setItem(1, new ItemStack(Items.ARROW, 16));
+                }
+                default -> { return; }
+            }
+            step[0]++;
+            since[0] = h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 3 && said(companion, none) == 2, "Step " + step[0] + ", said " + CompanionEndCrystals.said(companion) + ", " + CompanionEndCrystals.state(companion));
+            h.assertTrue(crystal.isAlive() && CompanionEndCrystals.said(companion).stream().noneMatch(line -> line.contains("не достать")), "Said " + CompanionEndCrystals.said(companion));
+        });
     }
 
     /** No dragon: the crystals are no business of his. */

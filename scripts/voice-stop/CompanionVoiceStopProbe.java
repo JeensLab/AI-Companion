@@ -23,6 +23,8 @@ import java.util.concurrent.CompletableFuture;
 public final class CompanionVoiceStopProbe {
     private static boolean started;
     private static int ticks;
+    private static long beforeResume;
+    private static CompletableFuture<String> haltAfterResume;
 
     @SubscribeEvent
     public static void tick(ClientTickEvent.Post event) {
@@ -38,14 +40,32 @@ public final class CompanionVoiceStopProbe {
         }
         if (client.player == null || client.level == null || client.getConnection() == null || ++ticks < 40) return;
         try {
-            checkDelayedTranscript();
-            checkOverlappingTranscripts();
+            if (haltAfterResume == null) {
+                checkDelayedTranscript();
+                checkOverlappingTranscripts();
+                // The server checks for paused work before the local resume interrupts the queue.
+                beforeResume = CompanionActionExecutor.currentPlanGeneration();
+                var resume = new CompletableFuture<String>();
+                haltAfterResume = new CompletableFuture<>();
+                receive(resume, CompanionActionExecutor.beginRecording());
+                receive(haltAfterResume, CompanionActionExecutor.beginRecording());
+                resume.complete("продолжай работу");
+                return;
+            }
+            long resumed = CompanionActionExecutor.currentPlanGeneration();
+            if (resumed == beforeResume) {
+                if (ticks < 240) return;
+                throw new IllegalStateException("The voice resume never reached the plan queue");
+            }
+            haltAfterResume.complete("стоп");
+            if (CompanionActionExecutor.currentPlanGeneration() == resumed)
+                throw new IllegalStateException("Resuming dropped the next spoken stop");
+            AICompanionMod.LOGGER.info("VOICE_STOP_RESUME_PASSED");
             AICompanionMod.LOGGER.info("VOICE_STOP_PASSED");
         } catch (RuntimeException failure) {
             AICompanionMod.LOGGER.error("VOICE_STOP_FAILED: {}", failure.getMessage());
-        } finally {
-            client.stop();
         }
+        client.stop();
     }
 
     private static void checkDelayedTranscript() {

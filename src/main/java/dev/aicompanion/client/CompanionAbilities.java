@@ -61,7 +61,9 @@ public final class CompanionAbilities {
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
+    private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
+    private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
@@ -73,6 +75,7 @@ public final class CompanionAbilities {
             new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
+            new Ability(CARRY_HOME_PHRASE, List.of("store_items", "come"), List.of()),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
@@ -81,7 +84,7 @@ public final class CompanionAbilities {
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability(IRON_DOORS_PHRASE, List.of("follow", "come"), List.of()),
-            new Ability("подбираю то, что лежит рядом", List.of("pick_up"), List.of()),
+            new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
             new Ability("запоминаю места и твой дом, вожу тебя туда", List.of("remember_place", "go_to_place", "set_home"), List.of()),
             new Ability("строю портал, генератор булыжника, голема и снеговика", List.of("build_portal", "build_cobble_gen", "build_golem"), List.of()),
             // The Nether trip is no plan action of its own: obtain_item sends him through a lit portal nearby and back.
@@ -89,11 +92,13 @@ public final class CompanionAbilities {
             new Ability("иду в нужную сторону и захожу первым в портал Незера или Края", List.of("walk_heading", "enter_portal"), List.of()),
             new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
             new Ability(FORTRESS_PHRASE, List.of("walk_heading"), List.of()),
-            new Ability("веду к крепости Края по оку и вставляю очи в портал", List.of("walk_heading", "open_end_portal"), List.of()),
+            new Ability("у большой воды по слову «обходим» веду тебя берегом вокруг", List.of("walk_heading"), List.of()),
+            new Ability("помню портал, через который мы пришли, и веду к нему обратно", List.of("walk_heading"), List.of()),
+            new Ability("веду по оку к крепости Края, до самого портала, и вставляю очи", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
             new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),
-            new Ability("осматриваю местность и веду к замеченной пещере или руде", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
+            new Ability("осматриваю местность и веду к замеченной пещере, руде или лаве", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
             new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
@@ -103,6 +108,7 @@ public final class CompanionAbilities {
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
+            new Ability("выбрасываю на землю лишнее и то, что скажешь", List.of("drop_items"), List.of()),
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
             new Ability("ломаю стоящий рядом блок и отдаю тебе", List.of("break_block"), List.of()),
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
@@ -113,9 +119,11 @@ public final class CompanionAbilities {
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
             new Ability(ACTIVITY_OFFER_PHRASE, List.of("obtain_item", "store_items", "harvest_crops", "scout_traders"), List.of()),
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
+            new Ability("подсказываю, что дальше по дороге к дракону и чего не хватает", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
+            new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
@@ -226,6 +234,8 @@ public final class CompanionAbilities {
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
+                .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
                 .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
         List<Ability> shown = selection(available, count(command), random);
         // The five are a sample: the header says how many there are, so the player does not take it for the whole list.

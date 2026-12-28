@@ -2,10 +2,12 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -15,9 +17,11 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Predicate;
+import java.util.stream.Collectors;
 
 final class CompanionStoneMining {
     /** Where stone is worked from: within reach, in sight, not on the stone's own block, where its drop can be picked up. */
@@ -30,6 +34,18 @@ final class CompanionStoneMining {
     private Predicate<BlockPos> playersOwn = pos -> false;
     /** The search that found no other stone: for it his own goes too. */
     private CompanionStoneSearch nothingElse;
+
+    /**
+     * Stair cells that would have cut his way back: the next order plans the very same stairs, so they are never planned again
+     * (issue 266: the same refusal every five minutes). Kept for this place only and not saved: after a load or a move away
+     * each is refused once more. Read through {@link #cutsHere}.
+     */
+    private final Set<BlockPos> cutsWayBack = new HashSet<>();
+    private ResourceKey<Level> cutsIn;
+    private BlockPos cutsAround;
+    /** The stairs given up in order {@code swapsOrder}. */
+    private int swaps;
+    private long swapsOrder;
 
     CompanionStoneMining(CompanionWork w) { this.w = w; }
 
@@ -46,12 +62,13 @@ final class CompanionStoneMining {
         if (w.items.prepareMiningTool(level.getBlockState(w.target))) return;
         boolean soil = !w.quarrySoil.isEmpty() && w.target.equals(w.quarrySoil.peekFirst()); // a stair cell, soil or stone
         boolean stairStone = soil && isStone(level.getBlockState(w.target));
-        if (prepareToMine(level, soil, stairStone)) return;
-        if (alignWithTarget(level, soil)) return;
+        boolean dive = !soil && w.dive.under(level, w.target);
+        if (dive ? diveToTarget(level) : prepareToMine(level, soil, stairStone) || alignWithTarget(level, soil)) return;
         w.route.stop();
         BlockState state = level.getBlockState(w.target);
         ItemStack pickaxe = w.owner.getMainHandItem();
         if (verifyBeforeBreak(level, soil, stairStone, state, pickaxe)) return;
+        if (!soil && w.dive.outlasts(level, w.target)) { w.rejectTarget(); return; }
         breakAndCollect(level, soil, stairStone, state, pickaxe);
     }
 
@@ -193,7 +210,7 @@ final class CompanionStoneMining {
                 if (!w.quarryTried && !w.returnRouteBlocked && (w.exitCell == null || w.workOrigin.getY() - w.owner.getY() < CompanionWork.MAX_MINE_DEPTH)) {
                     w.quarryTried = true;
                     int busy = w.route.busyAnswers();
-                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, w.rejected);
+                    var quarry = CompanionQuarry.find(w.owner, w.wantedStone - w.gathered, union(w.rejected, cutsHere()));
                     // A start it could not search to for want of this tick's cells is not one without a way: the plan is made again next tick.
                     if (quarry == null && w.route.busyAnswers() != busy) { w.quarryTried = false; return true; }
                     if (quarry != null && quarry.cells().stream().allMatch(w.stoneMining::withinWorkDepth)) {
@@ -210,10 +227,23 @@ final class CompanionStoneMining {
                 if (startStoneTravel(level)) return true;
                 // The player put stone down and asks for stone: with no other about, his order takes what he laid.
                 if (nothingElse != w.stoneSearch && w.job == CompanionWork.Job.STONE && !w.owner.ownPlacesOnly() && w.stoneCandidates.stream().anyMatch(playersOwn)) { nothingElse = w.stoneSearch; return true; }
-                w.finish(false, "Добыл " + w.gathered + " из " + w.wantedStone + (madeUp() > 0 ? " (" + orderAndMadeUp() + ")" : "") + ". Проверил доступные выходы камня в пределах " + w.owner.getSearchRadius() + " блоков; безопасного подхода или неглубокого спуска не нашёл."); return true;
+                w.finish(false, "Добыл " + w.gathered + " из " + w.wantedStone + (madeUp() > 0 ? " (" + orderAndMadeUp() + ")" : "") + ". Проверил доступные выходы камня в пределах " + w.owner.getSearchRadius() + " блоков; безопасного подхода или неглубокого спуска не нашёл." + w.dive.refusal()); return true;
             }
         }
         return false;
+    }
+
+    /** A face under water: the pickaxe in hand, then down to it (CompanionDiveDig). True while there is no swing this tick. */
+    private boolean diveToTarget(ServerLevel level) {
+        if (!w.items.usablePickaxe(w.owner.getMainHandItem())) {
+            w.owner.selectToolForBlock(level.getBlockState(w.target));
+            if (!w.items.usablePickaxe(w.owner.getMainHandItem())) { w.resetTarget(); w.phase = CompanionWork.Phase.PICKAXE; return true; }
+        }
+        w.owner.movementIntent(w.target);
+        w.dryTicks = w.dryWalkTicks = 0; // the way down and up for air is no standing in vain
+        int reach = w.dive.reach(level, w.target);
+        if (reach < 0) w.rejectTarget();
+        return reach <= 0;
     }
 
     private boolean prepareToMine(ServerLevel level, boolean soil, boolean stairStone) {
@@ -291,13 +321,41 @@ final class CompanionStoneMining {
             BlockPos feet = w.owner.blockPosition();
             if (CompanionMiningNavigation.canWalkBackUp(w.owner, feet, w.workOrigin.getY())
                     && !CompanionMiningNavigation.canWalkBackUp(w.owner, feet, w.workOrigin.getY(), w.target)) {
-                if (w.owner.autonomy().running() && soil) w.finish(CompanionActionResult.blocked("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил."));
+                if (w.owner.autonomy().running() && soil) otherStairs("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил.");
                 else w.rejectTarget();
                 return true;
             }
         }
-        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил.")); else w.rejectTarget(); return true; }
+        if (!CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, w.target)) { if (soil) otherStairs("Безопасный обратный ход не подтверждён. Дальше не копаю, вещи сохранил."); else w.rejectTarget(); return true; }
         return false;
+    }
+
+    /** A stair cell he may not break: these stairs are left and others planned; after a few such, the order says why it ends. */
+    private void otherStairs(String refusal) {
+        cutsHere().add(w.target.immutable());
+        if (swapsOrder != w.taskId) { swapsOrder = w.taskId; swaps = 0; }
+        if (swaps++ >= STAIR_REPLANS) { w.finish(CompanionActionResult.blocked(refusal)); return; }
+        w.rejected.addAll(w.quarrySoil);
+        w.quarrySupports.clear(); // the floors of the stairs given up: the next ones may go through them
+        if (w.stairs > 0) w.stairs--; // stairs given up are not one of the few an order digs
+        w.clearCracks(); w.quarrySoil.clear(); w.quarryTried = false; w.stepChecked = null; w.resetTarget();
+        w.cooldown = 10; // a plan of stairs is a search: not one a tick
+    }
+    private static final int STAIR_REPLANS = 4;
+
+    /** {@link #cutsWayBack}, emptied in another dimension or farther off than any stairs planned there reach. */
+    private Set<BlockPos> cutsHere() {
+        BlockPos at = w.owner.blockPosition();
+        if (w.owner.level().dimension() != cutsIn || at.distSqr(cutsAround) > 32 * 32) {
+            cutsWayBack.clear(); cutsIn = w.owner.level().dimension(); cutsAround = at.immutable();
+        }
+        return cutsWayBack;
+    }
+
+    private static Set<BlockPos> union(Set<BlockPos> a, Set<BlockPos> b) {
+        Set<BlockPos> both = new HashSet<>(a);
+        both.addAll(b);
+        return both;
     }
 
     private void breakAndCollect(ServerLevel level, boolean soil, boolean stairStone, BlockState state, ItemStack pickaxe) {
@@ -305,9 +363,9 @@ final class CompanionStoneMining {
                 : soil ? "Убираю землю для спуска к камню." : "Добываю камень: " + w.gathered + " из " + w.wantedStone + ".");
         if (!w.breaking.tick(level, w.target)) return;
         var drops = CompanionTools.drops(state, level, w.target, level.getBlockEntity(w.target), w.owner, pickaxe);
-        if (drops.isEmpty() || !w.items.canStore(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return; }
+        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return; }
         w.lastHarvestStand = w.owner.blockPosition();
-        if (!autonomousReturnAllows(w.target)) { if (soil) w.finish(CompanionActionResult.blocked("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил.")); else w.rejectTarget(); return; }
+        if (!autonomousReturnAllows(w.target)) { if (soil) otherStairs("Дальнейшая добыча разрушит обратные ступеньки. Остановился, вещи сохранил."); else w.rejectTarget(); return; }
         if (!safeToMine(level, w.target) || !level.destroyBlock(w.target, false, w.owner, 512)) { w.rejectTarget(); return; }
         CompanionTools.wearOnBreak(pickaxe, level, state, w.target, w.owner);
         w.owner.dropHarvest(w.target, drops);
@@ -395,7 +453,7 @@ final class CompanionStoneMining {
         w.owner.workStatus("Копаю генератор булыжника: " + w.gathered + " из " + w.wantedStone + ".");
         if (!w.breaking.tick(level, generator)) return true;
         var drops = CompanionTools.drops(state, level, generator, null, w.owner, pickaxe);
-        if (drops.isEmpty() || !w.items.canStore(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return true; }
+        if (drops.isEmpty() || !w.owner.freeCell.forDrops(drops)) { w.finish(false, "В сумке нет места для добычи. Освободи место или попроси сложить ресурсы в сундук."); return true; }
         if (!level.destroyBlock(generator, false, w.owner, 512)) { w.resetTarget(); generator = null; return false; }
         CompanionTools.wearOnBreak(pickaxe, level, state, generator, w.owner);
         w.owner.dropHarvest(generator, drops);
@@ -458,7 +516,9 @@ final class CompanionStoneMining {
      * Only lower than his feet is it a pit: the lower half of a face whose upper half he took is the rest of a player's 1x2
      * (game log 22.10, b65ec97a: every such half was refused, the stone around his pit «ran out» and he walked off down the slope).
      */
-    private boolean deepensOwnHole(BlockPos pos) { return w.dug.contains(pos.above()) && pos.getY() < w.owner.getBlockY(); }
+    private boolean deepensOwnHole(BlockPos pos) {
+        return w.dug.contains(pos.above()) && pos.getY() < w.owner.getBlockY() && !(w.owner.level() instanceof ServerLevel level && w.dive.under(level, pos));
+    }
 
     private void afterMining() {
         if (w.job == CompanionWork.Job.CRAFT || w.job == CompanionWork.Job.PLACE_CHEST || w.job == CompanionWork.Job.SMELT || w.job == CompanionWork.Job.ORE || w.job == CompanionWork.Job.HOUSE || w.job == CompanionWork.Job.FOUNDATION) {
@@ -513,12 +573,15 @@ final class CompanionStoneMining {
         // The floor stays even below his own stairs: the stairs went out into the same ditch, he dug its floor, and the way back up
         // his stairs was gone (1 run of 10). The stairs themselves go deeper by their own steps (quarrySoil), not by this choice.
         boolean keepFloor = w.owner.ownPlacesOnly() && w.workOrigin != null && w.owner.getY() < w.workOrigin.getY() - 1.5;
-        List<BlockPos> sorted = w.stoneCandidates.stream().filter(pos -> !w.rejected.contains(pos) && !deepensOwnHole(pos) && level.hasChunkAt(pos) && w.owner.leashAllows(pos)
+        List<BlockPos> all = w.stoneCandidates.stream().filter(pos -> !w.rejected.contains(pos) && !deepensOwnHole(pos) && level.hasChunkAt(pos) && w.owner.leashAllows(pos)
                 && !(keepFloor && pos.getY() < w.owner.getBlockY()) && !(keepUp && pos.getY() < w.workOrigin.getY() - KEEP_UP)
                 && !(w.offFoot.containsKey(pos) && w.offFoot.get(pos).distSqr(here) < CompanionWork.OFF_FOOT_MOVE * CompanionWork.OFF_FOOT_MOVE)
                 && !CompanionBuildings.nearCrafted(level, pos)
                 && isStone(level.getBlockState(pos)) && safeToMine(level, pos, true))
                 .sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
+        // Dry stone first; what lies under water is dived for when no dry face is to be had.
+        var byWater = all.stream().collect(Collectors.partitioningBy(pos -> w.dive.under(level, pos)));
+        List<BlockPos> sorted = byWater.get(false);
         for (BlockPos pos : sorted) {
             if (w.owner.distanceToSqr(pos.getCenter()) > 3.8 * 3.8) break;
             if (safeToMine(level, pos) && CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), pos)
@@ -537,7 +600,11 @@ final class CompanionStoneMining {
                 group.add(pos);
                 if (group.size() >= CompanionWork.STONE_GROUP) break;
             }
-            if (group.isEmpty() || w.stoneChoice != null && w.stoneSearches >= CompanionWork.STONE_SEARCHES) return takeChoice();
+            if (group.isEmpty() || w.stoneChoice != null && w.stoneSearches >= CompanionWork.STONE_SEARCHES) {
+                BlockPos dry = takeChoice();
+                // Dived for only close by (stone and soil have the stairs); ore has no such limit.
+                return dry != null ? dry : w.dive.chooseNear(level, byWater.get(true));
+            }
             if (searches >= 5 || w.route.busy()) { w.selectingStone = true; return null; }
             if (single) w.stoneSingles.removeFirst();
             w.stoneCompared.addAll(group);
@@ -581,7 +648,7 @@ final class CompanionStoneMining {
                         // A trip that did not end at stone writes off that whole spot, not one face of it.
                         && w.travelFailed.stream().noneMatch(spot -> spot.distSqr(pos) <= CompanionWork.TRAVEL_SPOT * CompanionWork.TRAVEL_SPOT)
                         && Math.hypot(pos.getX() - here.getX(), pos.getZ() - here.getZ()) > CompanionWork.FAR_STONE && isStone(level.getBlockState(pos))
-                        && !CompanionBuildings.nearCrafted(level, pos) && safeToMine(level, pos, true))
+                        && !CompanionBuildings.nearCrafted(level, pos) && !w.dive.under(level, pos) && safeToMine(level, pos, true))
                 .min(Comparator.comparingDouble(pos -> pos.distSqr(here))).orElse(null);
         return w.stoneTravel != null && travelToStone(level);
     }
@@ -629,7 +696,7 @@ final class CompanionStoneMining {
         if (w.quarrySupports.contains(pos)) return false;
         if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || CompanionLava.at(level, pos)) return false;
         // A stone that holds a pond or a lake back is left, as for ore, unless he stands in water already: there is nothing dry to flood.
-        if (!w.owner.isInWater() && CompanionLava.floods(level, pos, List.of())) return false;
+        if (w.dive.drains(level, pos) || !w.owner.isInWater() && CompanionLava.floods(level, pos, List.of()) && !w.dive.under(level, pos)) return false;
         if (level.getBlockEntity(pos.above()) != null || level.getBlockState(pos.above()).is(Blocks.CRAFTING_TABLE)) return false;
         boolean exposed = false;
         for (Direction direction : Direction.values()) {
@@ -642,7 +709,8 @@ final class CompanionStoneMining {
         // Nobody standing on it, and no drop lying on it: mined from under a drop, the drop falls on into the hole below (marathon
         // 23.10, «долина»: a stone of his own fell two blocks down a crack of the ravine, where nobody could get it).
         return exposed && level.getEntities((net.minecraft.world.entity.Entity)null, new AABB(pos).move(0, 1, 0).inflate(0, 0.1D, 0),
-                e -> e.isAlive() && (e instanceof LivingEntity && (!ignoreOwner || e != w.owner) || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
+                // A fish over a block on the bed stands on nothing.
+                e -> e.isAlive() && !(e instanceof net.minecraft.world.entity.animal.WaterAnimal && w.dive.under(level, pos)) && (e instanceof LivingEntity && (!ignoreOwner || e != w.owner) || e instanceof net.minecraft.world.entity.item.ItemEntity)).isEmpty();
     }
 
     /** A failed return must not make a previous batch's pit floor the next batch's surface. */

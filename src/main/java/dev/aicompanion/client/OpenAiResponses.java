@@ -127,6 +127,8 @@ public final class OpenAiResponses {
         if (response.has("usage") && response.get("usage").isJsonObject()) {
             JsonObject usage = response.getAsJsonObject("usage").deepCopy();
             if (usage.has("output_tokens_details")) usage.add("completion_tokens_details", usage.get("output_tokens_details").deepCopy());
+            if (usage.has("input_tokens")) usage.add("prompt_tokens", usage.get("input_tokens"));
+            if (usage.has("input_tokens_details")) usage.add("prompt_tokens_details", usage.get("input_tokens_details").deepCopy());
             result.add("usage", usage);
         }
         return result;

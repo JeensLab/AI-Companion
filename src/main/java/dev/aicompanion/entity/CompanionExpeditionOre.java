@@ -146,7 +146,10 @@ final class CompanionExpeditionOre {
         dig.forget();
     }
 
-    private BlockPos find(ServerLevel level, Mode mode) {
+    /** Cells the looks for ore went through so far: counted for their GameTest, read by nothing else. */
+    static int looked;
+
+    BlockPos find(ServerLevel level, Mode mode) {
         BlockPos feet = owner.blockPosition();
         int radius = mode == Mode.NEAR ? SCAN_RADIUS : mode == Mode.WALK ? WALK_RADIUS : SIGHT_RADIUS;
         // Coal in the walls of the way down keeps the torch stock up without a climb: taken whenever the stock is short, in any mode (descent of seed 20261031: down with thirty-two torches, up for light at y -30, the coal on the way passed by).
@@ -154,10 +157,12 @@ final class CompanionExpeditionOre {
         Vec3 eye = owner.getEyePosition();
         List<BlockPos> candidates = new ArrayList<>();
         List<BlockPos> missed = new ArrayList<>();
-        for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
+        Predicate<BlockState> wanted = state -> state.is(BlockTags.DIAMOND_ORES) || coal && state.is(BlockTags.COAL_ORES);
+        for (BlockPos pos : mode == Mode.NEAR ? cube(feet, radius) : about(level, feet, radius, wanted)) {
+            looked++;
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
             BlockState state = level.getBlockState(pos);
-            if (!state.is(BlockTags.DIAMOND_ORES) && !(coal && state.is(BlockTags.COAL_ORES))) continue;
+            if (!wanted.test(state)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
             if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
             candidates.add(pos.immutable());
@@ -169,6 +174,22 @@ final class CompanionExpeditionOre {
         candidates.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter())));
         for (BlockPos pos : candidates) if (withinHands(level, eye, feet, pos, eye.distanceToSqr(pos.getCenter()))) return pos;
         return null;
+    }
+
+    private static Iterable<BlockPos> cube(BlockPos feet, int radius) { return BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius)); }
+
+    /**
+     * The ore of {@link #cube} in the same order (so of two equally near the same one is taken), read only from the sections that
+     * hold any: the wide looks are up to thirty-six thousand cells, four times a second about a cave.
+     */
+    private static List<BlockPos> about(ServerLevel level, BlockPos feet, int radius, Predicate<BlockState> ore) {
+        int corner = (int) Math.ceil(radius * Math.sqrt(2));
+        List<BlockPos> found = new ArrayList<>();
+        for (CompanionSectionScan.Section section : CompanionSectionScan.sections(level, feet, corner, radius, ore))
+            for (BlockPos pos : CompanionSectionScan.cells(level, section, feet, corner, radius, ore))
+                if (Math.abs(pos.getX() - feet.getX()) <= radius && Math.abs(pos.getZ() - feet.getZ()) <= radius) found.add(pos);
+        found.sort(Comparator.comparingInt((BlockPos pos) -> pos.getZ()).thenComparingInt(pos -> pos.getY()).thenComparingInt(pos -> pos.getX()));
+        return found;
     }
 
     /**

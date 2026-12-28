@@ -153,6 +153,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                                             Consumer<String> sortingNotice) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
+        // Throwing a thing out is done at once, beside whatever runs, like a meal (#271).
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "drop_items".equals(action.type())) && binding.server() != null && binding.playerId() != null)
+            return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
         // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
         var said = new java.util.concurrent.atomic.AtomicBoolean();
@@ -167,6 +170,10 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         if (!actions.isEmpty() && "give_items".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED)
             handOverWaits.run();
+        // A long goal in line says so at once: it is met with silence until its turn otherwise. Not behind a task only being cancelled.
+        if (!actions.isEmpty() && "pursue_goal".equals(actions.getFirst().type()) && task.status() == CompanionTaskQueue.Status.QUEUED
+                && queue.snapshot().stream().anyMatch(view -> view.status() == CompanionTaskQueue.Status.RUNNING || view.status() == CompanionTaskQueue.Status.WAITING))
+            sortingNotice.accept("Сначала закончу то, что делаю, потом возьмусь за это.");
         return task.completion();
     }
 
@@ -213,8 +220,8 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                         if (companion != null) companion.deferPlan(List.of(), port.deferToken());
                     }));
                 }
-                CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
-                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed());
+                CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+                return new CompanionTaskQueue.Result(outcome.report(), outcome.completed(), outcome.partial());
             }).whenComplete((report, error) -> {
                 if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);
                 CompanionDiagnostics.event(trace, "plan_finished", "elapsedMs", (System.nanoTime() - started) / 1_000_000,
@@ -246,7 +253,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         }
         long started = System.nanoTime();
         mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
-            CompanionDiagnostics.event(trace, "plan_outcome", "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
+            CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());
             return outcome.report();
         }).whenComplete((report, error) -> {
             if (error != null) CompanionDiagnostics.failure(trace, "plan_execution", error);

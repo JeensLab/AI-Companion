@@ -79,7 +79,7 @@ public final class CompanionAgendaTests {
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 4000)
     public static void diamondTierFallsBackToIronWhenNoDiamondsNear(GameTestHelper h) {
         var f = fixture(h);
-        f.c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); f.c.setItem(1, new ItemStack(Items.IRON_INGOT, 26)); f.c.setItem(2, new ItemStack(Items.STICK, 1));
+        f.c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); f.c.setItem(1, new ItemStack(Items.IRON_INGOT, 26)); f.c.setItem(2, new ItemStack(Items.STICK, 1)); f.c.setDiamondMine(false); // mine on: CompanionGearMineTests
         f.start("gear_up", 2);
         h.succeedWhen(() -> {
             f.completed();

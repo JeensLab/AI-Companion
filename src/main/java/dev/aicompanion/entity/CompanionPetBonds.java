@@ -8,6 +8,7 @@ import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.TamableAnimal;
@@ -115,7 +116,7 @@ public final class CompanionPetBonds extends SavedData {
         for (var kind : CompanionPet.values()) {
             String key = keeperKey(kind);
             if (kind.animal.isInstance(animal) && animal.getPersistentData().hasUUID(key))
-                get(level.getServer(), kind).install(level, animal, animal.getPersistentData().getUUID(key));
+                get(level.getServer(), kind).recognise(level, animal);
         }
     }
 
@@ -138,6 +139,20 @@ public final class CompanionPetBonds extends SavedData {
                 bonds.setDirty();
             }
         }
+    }
+
+    /** The keeper has another account (CompanionOtherAccount): a pet that is not loaded now is told when it joins. */
+    void handOver(MinecraftServer server, UUID from, UUID to) {
+        CompanionOtherAccount.move(pets, from, to);
+        setDirty();
+        Pet pet = pets.get(to);
+        if (pet != null) for (var level : server.getAllLevels()) if (level.getEntity(pet.id()) instanceof TamableAnimal animal) recognise(level, animal);
+    }
+
+    private void recognise(ServerLevel level, TamableAnimal animal) {
+        var data = animal.getPersistentData();
+        pets.forEach((keeper, pet) -> { if (pet.id().equals(animal.getUUID())) data.putUUID(keeperKey(kind), keeper); });
+        install(level, animal, data.getUUID(keeperKey(kind)));
     }
 
     private void install(ServerLevel level, TamableAnimal animal, UUID keeper) {
@@ -284,5 +299,33 @@ public final class CompanionPetBonds extends SavedData {
             bonds.pets.put(tag.getUUID("Keeper"), new Pet(tag.getUUID(animalKey), pos, tag.getLong("FedAt")));
         }
         return bonds;
+    }
+
+    /** «Где кот?»: where his pets were seen last. */
+    static CompanionActionResult where(ServerPlayer player, String item, int count) {
+        if (count != 1 || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)
+            return CompanionActionResult.failed("Не понял, о каком питомце ты спрашиваешь.");
+        var server = player.getServer();
+        var locations = new java.util.ArrayList<String>();
+        for (var kind : CompanionPet.values()) {
+            if (!item.equals("all") && !item.equals(kind.id)) continue;
+            var lastSeen = CompanionPetBonds.get(server, kind).lastSeen(server, player.getUUID());
+            if (lastSeen != null) {
+                locations.add("Последний раз я видел " + kind.whom + " у " + lastSeen.pos().toShortString()
+                        + ", измерение " + lastSeen.dimension().location() + ".");
+            }
+        }
+        if ("horse".equals(item) || "all".equals(item)) {
+            String horse = CompanionHorseBonds.get(server).location(server, player.getUUID());
+            if (!horse.isEmpty()) locations.add(horse);
+        }
+        if (!locations.isEmpty()) return CompanionActionResult.ok(String.join(" ", locations));
+        return CompanionActionResult.ok(switch (item) {
+            case "cat" -> "Своего кота у меня пока нет.";
+            case "dog" -> "Своей собаки у меня пока нет.";
+            case "parrot" -> "Своего попугая у меня пока нет.";
+            case "horse" -> "Своей лошади у меня пока нет.";
+            default -> "Своих питомцев у меня пока нет.";
+        });
     }
 }

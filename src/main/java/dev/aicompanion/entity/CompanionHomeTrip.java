@@ -53,6 +53,12 @@ final class CompanionHomeTrip {
     /** Why the order was done where it was and not at home; empty when nothing got in the way. */
     String note() { return note; }
 
+    /** The note, taken: an order that words the failed walk itself must not have it said twice. */
+    String takeNote() { String taken = note; note = ""; return taken; }
+
+    /** Whether this order has got home (or set out from there). */
+    boolean atHome() { return atHome; }
+
     /** One tick of the walk under way: true while it goes on, false once it is over or there is none. */
     boolean walk() {
         if (goal == null) return false;
@@ -89,6 +95,7 @@ final class CompanionHomeTrip {
     boolean toStation(String block) {
         if (!(w.owner.level() instanceof ServerLevel level) || goal != null || w.insideHouse || trips >= MAX_TRIPS) return false;
         boolean chest = block.equals("minecraft:chest");
+        if (chest && w.chests.homeOnly) return false; // the order named the chests of the house
         Set<BlockPos> tried = chest ? w.triedChests : w.triedFurnaces;
         int limit = limit();
         for (BlockPos pos : w.owner.places.stations(block)) {
@@ -101,6 +108,9 @@ final class CompanionHomeTrip {
         }
         return false;
     }
+
+    /** Back to a chest passed by on the way: what it holds is wanted after all (CompanionRawStandIn). */
+    void backTo(BlockPos chest) { if (distance(chest) > NEAR_STATION) setOut(chest, false, "Возвращаюсь к сундуку."); }
 
     /** With a new block in hand: home first, so it stands there and not under his feet. A deed of his own stays on its leash. */
     boolean toHome() {
