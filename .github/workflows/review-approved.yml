@@ -1,0 +1,16 @@
+name: Review approved
+
+# Only a signal for clear-changes-requested.yml: a review of a pull request from a fork gets a read-only token,
+# so nothing can be dismissed from here.
+on:
+  pull_request_review:
+    types: [submitted]
+
+permissions: {}
+
+jobs:
+  signal:
+    if: github.event.review.state == 'approved'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Approved"
