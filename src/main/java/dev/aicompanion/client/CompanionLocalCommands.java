@@ -41,7 +41,12 @@ public final class CompanionLocalCommands {
     private static final int WORK_LOCATION = 5;
     private static final int WORK_CELL = 6;
 
-    private static final java.util.regex.Pattern CONDITION = java.util.regex.Pattern.compile("(?iU)\\b(?:когда|если)\\b");
+    private static final java.util.regex.Pattern GOAL_CONDITION = java.util.regex.Pattern.compile("(?iU)\\b(?:когда|если|как\\s+только)\\b");
+    // «Если можешь» softens a request. «Что ты делал, когда я тебя позвал» identifies the old job.
+    private static final java.util.regex.Pattern GOAL_ASIDE = java.util.regex.Pattern.compile(
+            "(?iU)\\bесли\\s+(?:что|(?:ты\\s+)?с?можешь|(?:тебе\\s+)?не\\s*(?:трудно|сложно))\\b"
+            + "(?=\\s*(?:$|[,;:.!?…]|(?:зови|продолжай|продолжи|возобнови|вернись|отложи|отмени)\\b))"
+            + "|\\b(?:делал|начал)[\\s,]+когда\\s+(?:(?:я|ты|мы|меня|тебя|нас)\\s+){1,2}\\p{L}+л[аои]?(?:ся|сь)?\\b");
 
     private CompanionLocalCommands() { }
 
@@ -97,9 +102,10 @@ public final class CompanionLocalCommands {
     public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                java.util.List<String> markers, boolean markersEnabled) {
         String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled), text);
-        // A local pause or resume takes effect immediately. Leave its condition with the order for the planner.
-        if (("companion goal defer".equals(command) || "companion goal resume".equals(command) || "companion goal resume long".equals(command))
-                && CONDITION.matcher(text).find()) command = null;
+        // Goal changes can only run now. Neither the local command nor the model can schedule one for later.
+        if (("companion goal defer".equals(command) || "companion goal cancel".equals(command)
+                || "companion goal resume".equals(command) || "companion goal resume long".equals(command))
+                && GOAL_CONDITION.matcher(GOAL_ASIDE.matcher(text).replaceAll(" ")).find()) command = null;
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
@@ -295,7 +301,7 @@ public final class CompanionLocalCommands {
         // …and a condition («когда закончишь», «если сможешь») waits for something: the order would run now and the
         // condition be lost, so the model plans both.
         if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
-                || CONDITION.matcher(normalized).find()) return null;
+                || normalized.matches("(?sU).*\\b(когда|если)\\b.*")) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
         if (told.matches("(?sU).*(?<!\\bне\\s{1,3})\\b" + GO_IN + "(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*"
