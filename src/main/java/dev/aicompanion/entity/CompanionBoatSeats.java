@@ -12,11 +12,18 @@ import net.minecraft.world.item.BoatItem;
 /** Preserves the chosen seat order across the player's dismount and reboarding. */
 public final class CompanionBoatSeats {
     private static final String HELM = "aicompanion:crossing_helm";
+    static final String LAUNCHED = "aicompanion:launched_crossing_boat";
 
     private CompanionBoatSeats() { }
 
     static boolean assigned(CompanionEntity companion, Boat boat) {
         return CompanionBoatCrossing.owns(companion, boat) && boat.getPersistentData().hasUUID(HELM);
+    }
+
+    /** Put on the water from his own bag: the only boat he packs. Any other he rows stays where the ride ends. */
+    static boolean launched(CompanionEntity companion, Boat boat) {
+        var data = boat.getPersistentData();
+        return data.hasUUID(LAUNCHED) && data.getUUID(LAUNCHED).equals(companion.getUUID());
     }
 
     static boolean playerHasHelm(CompanionEntity companion, Boat boat) {
@@ -34,7 +41,10 @@ public final class CompanionBoatSeats {
     }
 
     public static void dismounted(Boat boat, Entity passenger) {
-        if (passenger instanceof CompanionEntity companion && assigned(companion, boat)) boat.getPersistentData().remove(HELM);
+        if (!(passenger instanceof CompanionEntity companion)) return;
+        if (assigned(companion, boat)) boat.getPersistentData().remove(HELM);
+        // Out of his own boat with no crossing left to pack it (the player walked off, a new order, called back): not left behind.
+        if (companion.work.rowing == null && launched(companion, boat)) companion.boatClutch.takeBack(boat);
     }
 
     static void assign(Boat boat, CompanionEntity companion, Entity pilot) {

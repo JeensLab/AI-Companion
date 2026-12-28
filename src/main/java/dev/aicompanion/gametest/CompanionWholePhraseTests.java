@@ -148,6 +148,9 @@ public final class CompanionWholePhraseTests {
                 {"Что такое команда «отмени задачу»?", null}, {"Как работает команда \"отмени цель\"?", null},
                 {"Олег, если я скажу стоп, что ты сделаешь?", null}, {"Олег, не отмени задачу", null},
                 {"Что будет, если сказать «отмена»?", null}, {"Что делает команда стоп?", null},
+                {"Не стоп", "companion stop"}, {"не не не стоп", "companion stop"}, {"нет не стоп", "companion stop"},
+                {"Не стоп там лава", "companion stop"}, {"не остановись там лава", "companion stop"},
+                {"Не хватит копать", "companion stop"}, {"не отмена", "companion stop"},
                 {"Стоп, ты что делаешь?", "companion stop"}, {"Я не говорил отмена. Стоп!", "companion stop"},
                 {"Стоп! Что значит «отмена»?", "companion stop"}, {"Олег, отмени задачу!", "companion stop"},
                 {"Отмена", "companion stop"}, {"Олег, отмени цель", "companion goal cancel"}});

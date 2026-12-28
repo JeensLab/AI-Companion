@@ -2,6 +2,7 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionPet;
 
+import java.util.List;
 import java.util.Locale;
 import java.util.regex.Pattern;
 
@@ -152,7 +153,7 @@ public final class CompanionWorkCommands {
      * The hand-over of what such a step brings: all that came into the bag by it, however little, not his own from before. Null for any other step.
      * «Stone» is the kind, so that cobbled deepslate and blackstone are handed over as cobblestone is.
      */
-    static PlannedAction gift(String step, String item) {
+    public static PlannedAction gift(String step, String item) {
         String brought = switch (step) {
             case "gather_wood" -> "logs";
             case "gather_stone" -> "stone";
@@ -217,7 +218,7 @@ public final class CompanionWorkCommands {
     private static final Pattern REPAIR = Pattern.compile("^(?:почини|почини-ка|подлатай)(?: свою| свои| твою| твои)? (.+)$");
     private static final Pattern DISENCHANT = Pattern.compile("^(?:сними|снимай|убери|счисти)(?: все)? чары (?:с|со) (всех )?(.+)$");
     private static final String[][] KINDS = {{"кирк", "pickaxe"}, {"топор", "axe"}, {"меч", "sword"}, {"лопат", "shovel"}, {"мотыг", "hoe"},
-            {"шлем", "helmet"}, {"нагрудник", "chestplate"}, {"понож", "leggings"}, {"ботин", "boots"}};
+            {"шлем", "helmet"}, {"нагрудник", "chestplate"}, {"понож", "leggings"}, {"ботин", "boots"}, {"тяпк", "hoe"}, {"тяпок", "hoe"}, {"штан", "leggings"}, {"кирок", "pickaxe"}};
     private static final String[][] THINGS = {{"лук", "minecraft:bow"}, {"арбалет", "minecraft:crossbow"}, {"удочк", "minecraft:fishing_rod"},
             {"ножниц", "minecraft:shears"}, {"огнив", "minecraft:flint_and_steel"}, {"трезуб", "minecraft:trident"}, {"щит", "minecraft:shield"},
             {"элитр", "minecraft:elytra"}, {"книг", "minecraft:enchanted_book"}};
@@ -236,6 +237,9 @@ public final class CompanionWorkCommands {
         boolean fold = repair.matches();
         if (!fold && !disenchant.matches()) return null;
         String words = fold ? repair.group(1) : disenchant.group(2);
+        // A thing named by its own words («с деревянной кирки», «с волчьей брони») is that thing.
+        String exact = dev.aicompanion.entity.CompanionGrinding.named(words, !fold);
+        if (exact != null) return fold ? "companion work repair_item 1 " + exact : "companion work disenchant_item " + (disenchant.group(1) != null ? 64 : 1) + " " + exact;
         if (!words.matches("(?U)\\p{L}+(?: \\p{L}+)?")) return null;
         String[] parts = words.split(" ");
         String kind = word(KINDS, parts[parts.length - 1]), thing = word(THINGS, parts[parts.length - 1]);
@@ -246,6 +250,46 @@ public final class CompanionWorkCommands {
         if (item == null || item.contains(":") && !net.minecraft.core.registries.BuiltInRegistries.ITEM.containsKey(net.minecraft.resources.ResourceLocation.parse(item))) return null;
         return fold ? "companion work repair_item 1 " + item : "companion work disenchant_item " + (disenchant.group(1) != null ? 64 : 1) + " " + item;
     }
+
+    /** The thing named right after the order («чары с моей алмазной…»): anything between («не с», «кроме») is not read. */
+    private static final String GRIND = "(?<!не )(?<!\\p{L})(?:сними|снимай|убери|счисти)(?: все)? чары (?:с|со) ";
+    private static final String SEVERAL = "(?:всех|обе|обеих|оба|обоих|кажд\\p{L}+|двух|трех|четырех|пяти|\\d+) ";
+    private static final String OWN = "(?:(?:мо|сво|тво)\\p{L}+ )?";
+    private static final String KIND_SAID = "(?<!\\p{L})(?:кирк|кирок|топор|меч|лопат|мотыг|тяпк|тяпок|шлем|нагрудник|понож|штан|ботин|лук|арбалет|удоч"
+            + "|ножниц|огнив|трезуб|щит|элитр|книг|панцир|булав|кист|кольчуг|койф)";
+    /** «Со всех кирок», and the order ends there: with a tail («…, кроме алмазной») it is not understood as «all». */
+    private static final Pattern EVERY_ONE = Pattern.compile(GRIND + SEVERAL + OWN + "(?:\\p{L}+(?:ых|их) )?" + KIND_SAID + "\\p{L}*$");
+    /** Adjectives only: «добудь железа» names no iron thing. */
+    private static final String[][] SAID_MATERIALS = {{"wooden", "деревянн"}, {"stone", "каменн"}, {"iron", "железн"},
+            {"golden", "золот(?:ой|ую|ых|ая|ые|ым)"}, {"diamond", "алмазн"}, {"netherite", "незер(?:ск|итов)"}, {"leather", "кожан"},
+            {"chainmail", "(?:кольчужн|кольчуг|койф)"}, {"turtle", "черепаш"}};
+
+    /**
+     * The model's «disenchant_item» keeps the very thing and is never widened. What the words did not say goes with the step
+     * (in its slot, free here), and at the order the bag decides whether to ask ({@code CompanionGrinding}).
+     */
+    static CompanionReply grindAsSaid(String request, CompanionReply decoded) {
+        String said = plain(request, "").replaceAll("(?U)[\\s,]+(?:пожалуйста|плиз)(?!\\p{L})", "").replace(",", "");
+        List<PlannedAction> steps = new java.util.ArrayList<>(decoded.actions());
+        steps.replaceAll(step -> {
+            if (!step.type().equals("disenchant_item")) return step;
+            String path = step.item().substring(step.item().indexOf(':') + 1), material = null;
+            boolean otherNamed = false;
+            for (String[] one : SAID_MATERIALS) if (path.startsWith(one[0] + "_")) material = one[1];
+            boolean named = material != null && found(GRIND + "(?:" + SEVERAL + ")?" + OWN + material, said);
+            // A material said anywhere else may be the one to keep («кроме алмазной»): the step's own, or any for a kind.
+            if (!named && material != null) otherNamed = found(material, said);
+            else if (!named) for (String[] one : SAID_MATERIALS) otherNamed |= found(one[1], said);
+            String unsaid = otherNamed ? dev.aicompanion.entity.CompanionGrinding.ASK
+                    : !found(KIND_SAID, said) ? dev.aicompanion.entity.CompanionGrinding.BARE
+                    : !named && !dev.aicompanion.entity.CompanionGrinding.KINDS.contains(step.item()) ? dev.aicompanion.entity.CompanionGrinding.UNNAMED : "auto";
+            int count = EVERY_ONE.matcher(said).find() ? step.count() : 1;
+            return new PlannedAction(step.type(), step.seconds(), count, step.item(), unsaid, step.location());
+        });
+        return steps.equals(decoded.actions()) ? decoded : new CompanionReply(decoded.text(), List.copyOf(steps), decoded.repeat());
+    }
+
+    private static boolean found(String pattern, String text) { return Pattern.compile(pattern).matcher(text).find(); }
 
     private static final Pattern COMPOST_MEAL = Pattern.compile("^(?:сделай|наделай|приготовь|добудь) (?:(\\d{1,2}) )?костн(?:ую|ой) мук[уи] (?:в|на|из) компостер[ае]$");
     private static final Pattern COMPOST_SCRAP = Pattern.compile("^(?:перегной|переработай|закинь|положи|кинь|засыпь) (?:весь )?(?:хлам|мусор|растительный хлам|растительный мусор) в компостер[е]?$");
@@ -562,10 +606,17 @@ public final class CompanionWorkCommands {
         if (value.matches("^(?:(?:давай|теперь)[ ,]+)?(?:(?:сбей|сбивай|разбей|разбивай|бей|убей|убивай|добей|добивай|атакуй|руби|собьем|убьем|бьем)(?: по)?|стреляй (?:по|в))(?: все| эти| остальные| остальным)? "
                 + "(?:кристалл(?:ы|ам?)?|дракон[ау])(?: (?:края|энда))?(?: (?:на|с) (?:колонн|столб|баш)\\p{L}+)?(?: из лука)?$") && dragonFight.getAsBoolean())
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
+        // The long goals he tells the player to ask for («Скажи «победи дракона», и займусь»): the bare order, with anything more it is the model's.
+        if (value.matches("^(?:давай[ ,]+)?(?:победи|убей|одолей) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
+            return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
+        if (value.matches("^(?:давай[ ,]+)?подготовься к (?:незеру|аду|нижнему миру|походу в (?:незер|ад|нижний мир))$"))
+            return new PlannedAction("pursue_goal", 0, 1, "prepare_nether");
         // A bare «активируй портал» by a frame of the End near the player is the same (stream 29.11: the model saw no frames and refused);
-        // with none near it stays the model's, for the Nether's frame.
+        // with none near it is the Nether's: the frame that stands here is lit, and none is begun for it.
         if (value.matches("^(?:открой|активируй|зажги|запусти|включи)(?: мне| нам)? портал$") && endFrameNear.getAsBoolean())
             return new PlannedAction("open_end_portal", 0, 1);
+        if (value.matches("^(?:открой|активируй|зажги|разожги|подожги|запусти|включи)(?: мне| нам)? (?:этот )?портал(?: в (?:незер|ад|нижний мир))?$"))
+            return new PlannedAction("build_portal", 0, 1, "light");
         // «Сделай генератор булыжника»: lava, stone and water set in a dug channel from his buckets; the buckets are not got by it.
         if (value.matches("^(?:построй|сделай|сооруди)(?: мне| нам| себе)? (?:(?:каменный|булыжниковый) генератор|генератор (?:булыжника|булыжников|булыжник|камня|камней))"
                 + "(?: рядом| здесь| тут)?$"))
@@ -576,15 +627,16 @@ public final class CompanionWorkCommands {
         // Numbers as people say them («пять», «двадцать», «сколько сможешь»), and the spoken «дабудь(-ка)» of the voice transcript.
         var said = CompanionNumbers.parse(value);
         if (said.count() == CompanionNumbers.UNCLEAR) return null;
-        String bare = said.rest().replace("-ка", "ка").replaceAll("\\s+", " ").trim();
-        // «Порыбачь», «налови рыбы»: until he is stopped; «налови 5 рыб» so many, «поймай рыбу» one (CompanionFishing). A fish by its name and «0 рыб» are the model's.
-        boolean zero = said.count() == 0 && !said.rest().equals(value);
-        if (said.count() == 0 && !zero && dev.aicompanion.CompanionFishingInvitation.proposesTrip(value))
+        // A missing amount gets a default, an explicit zero goes to the model. The parser also folds whitespace.
+        if (said.count() == 0 && !said.rest().equals(value.replaceAll("\\s+", " "))) return null;
+        String bare = said.rest().replace("-ка", "ка");
+        // «Порыбачь», «налови рыбы»: until he is stopped; «налови 5 рыб» so many, «поймай рыбу» one (CompanionFishing). A fish by its name is the model's.
+        if (said.count() == 0 && dev.aicompanion.CompanionFishingInvitation.proposesTrip(value))
             return new PlannedAction("fish", 0, 3, dev.aicompanion.entity.CompanionFishing.ANY);
         if (said.count() == 0 && bare.matches("^(?:порыбачь(?:ка)?|рыбачь|(?:иди|сходи|пойди) (?:порыбачь|на рыбалку)|полови(?:ка)? (?:рыбу|рыбы|рыбку))(?: рядом| тут| здесь)?$"))
             return new PlannedAction("fish", 0, PlannedAction.ALL_CARRIED, dev.aicompanion.entity.CompanionFishing.ANY);
         var fishing = Pattern.compile("^(налови|поймай|вылови)(?:ка)?(?: мне| нам| себе)? (?:рыбу|рыбы|рыб|рыбку|рыбки|рыбок|рыбину|рыбин)(?: удочкой| на удочку)?$").matcher(bare);
-        if (fishing.matches() && !zero && said.count() <= 64 && said.count() != CompanionNumbers.MORE)
+        if (fishing.matches() && said.count() <= 64 && said.count() != CompanionNumbers.MORE)
             return new PlannedAction("fish", 0, said.count() > 0 ? said.count() : said.count() == CompanionNumbers.AS_MANY || "налови".equals(fishing.group(1)) ? PlannedAction.ALL_CARRIED : 1,
                     dev.aicompanion.entity.CompanionFishing.ANY);
         String dig = "(?:(?:до|да)будь(?:ка)?|накопай|наковыряй|собери|найди|поищи|ищи)";
@@ -610,9 +662,9 @@ public final class CompanionWorkCommands {
         // Diamonds lie deep: unless the player says «рядом», the order is the long find_diamonds goal, not a search of the nearby ore.
         if (bare.matches("^(?:(?:(?:до|да)будь(?:ка)?|накопай|наковыряй|выкопай|наколи|найди|поищи|ищи)(?: мне| нам| себе)?\\s+алмаз(?:а|ов|ы)?(?:\\s+(?:руды|руда|руду))?"
                 + "|сходи(?: в шахту)? за алмазами|(?:копай|выкопай|накопай|прокопай) шахту до алмазов)$")) {
-            // «0 алмазов» is the model's, as «0 рыб» is; «алмаз» in the singular, with no number said, is one.
+            // «Алмаз» in the singular, with no number said, is one.
             boolean single = bare.matches(".*\\sалмаз(?:\\s+(?:руды|руда|руду))?");
-            int count = zero ? 0 : single && said.count() == 0 ? 1
+            int count = single && said.count() == 0 ? 1
                     : amount(said.count(), dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_DEFAULT, dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX, 8);
             return count >= 1 && count <= dev.aicompanion.entity.CompanionPlaybooks.DIAMONDS_MAX ? new PlannedAction("pursue_goal", 0, count, "find_diamonds") : null;
         }

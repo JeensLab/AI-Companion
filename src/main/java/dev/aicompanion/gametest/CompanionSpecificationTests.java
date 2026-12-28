@@ -1,5 +1,6 @@
 package dev.aicompanion.gametest;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.*;
@@ -19,6 +20,40 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionSpecificationTests {
+    @GameTest(template = "empty")
+    public static void aPlacementCannotBeAddedToAStandaloneOrder(GameTestHelper h) {
+        for (String step : List.of(
+                "{\"action\":\"guide_death\",\"count\":1}",
+                "{\"action\":\"row_boat\",\"item\":\"ride:passenger\"}")) {
+            var message = new JsonObject();
+            message.addProperty("content", "{\"steps\":[" + step + "]}");
+            var decoded = CompanionPlanCodec.decode(message);
+            h.assertTrue(decoded.actions().size() == 1, "Expected one valid model step: " + step);
+            String request = decoded.actions().getFirst().type().equals("row_boat") ? "поставь сундук и садись в лодку" : "поставь сундук и отведи меня к месту смерти";
+            assertRejected(h, request, decoded);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theFinalPlanCannotContinueAfterEnteringAPortal(GameTestHelper h) {
+        // Supply the prepared steps directly to exercise the final check independently of JSON parsing.
+        var plan = new CompanionReply("", List.of(new PlannedAction("enter_portal", 0, 1), new PlannedAction("wait", 5, 1)));
+        assertRejected(h, "зайди в портал и подожди", plan);
+        h.succeed();
+    }
+
+    private static void assertRejected(GameTestHelper h, String request, CompanionReply decoded) {
+        CompanionReply result;
+        try {
+            result = CompanionPlanRequirements.apply(request, decoded);
+        } catch (IllegalStateException expected) {
+            h.assertTrue(CompanionPlanCodec.rejected(expected), "Unexpected refusal: " + expected.getMessage());
+            return;
+        }
+        h.fail("Expected the whole plan to be rejected: " + result.actions());
+    }
+
     @GameTest(template = "empty")
     public static void preservesAllExplicitBaseRequests(GameTestHelper h) {
         var reply = CompanionPlanRequirements.apply("Можешь внутри нашего дома поставить сундук, печку и сложить все свои вещи в сундук?",
