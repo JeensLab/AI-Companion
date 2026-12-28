@@ -39,7 +39,8 @@ final class CompanionArchery {
     /** Inside this the sword comes out; back to the bow only from farther off, so the two do not change hands at one distance. */
     static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
-    private static final double FARTHEST = 32, WALK_UP_FROM = 20;
+    private static final double FARTHEST = 32;
+    static final double WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
     private static final float ARROW_SPEED = 3F, SPREAD = 1F;
     /** A stationary crystal gives him time to sight the bow. On a long lob the ordinary spread can carry the arrow three blocks wide. */
@@ -79,7 +80,8 @@ final class CompanionArchery {
     boolean wants(LivingEntity target) {
         boolean was = aiming;
         aiming = aiming(target);
-        if (was && !aiming && target != null && target.isAlive()) distance.gaveUp();
+        // Only for a foe come close: a blink of the line of sight, or one gone out of range, is no change to the blade.
+        if (was && !aiming && target != null && target.isAlive() && c.distanceTo(target) < BLADE_RANGE) distance.gaveUp();
         return aiming;
     }
 

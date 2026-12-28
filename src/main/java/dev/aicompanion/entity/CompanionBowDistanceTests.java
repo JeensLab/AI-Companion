@@ -421,6 +421,99 @@ public final class CompanionBowDistanceTests {
         h.succeedWhen(() -> h.assertTrue(!husk.isAlive() && steps[0] > 0, "Alive with " + husk.getHealth() + ", steps back " + steps[0]));
     }
 
+    /**
+     * He was asked about the foe up on a ledge two blocks high, then walked down to it: on the flat below he still backs away. The height
+     * that counts is where the foe comes near, not where the fight began.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void havingComeDownToTheFoeHeStillBacksOff(GameTestHelper h) {
+        var rig = rig(h);
+        for (int x = 1; x < 31; x++) for (int z = 1; z <= 5; z++) {
+            h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.BEDROCK);
+            if (z <= 3) h.setBlock(new BlockPos(x, GROUND + 2, z), Blocks.BEDROCK);
+        }
+        var top = h.absolutePos(new BlockPos(X, GROUND + 3, 2));
+        rig.c.teleportTo(top.getX() + .5, top.getY(), top.getZ() + .5);
+        var husk = husk(rig, 30, 100);
+        husk.setNoAi(true);
+        rig.c.archery.distance.holdsBow(husk, 4, false);
+        double[] from = {Double.NaN}, back = {0};
+        h.onEachTick(() -> {
+            if (Double.isNaN(from[0])) {
+                rig.c.setTarget(husk);
+                if (!rig.c.onGround() || rig.c.getY() > top.getY() - 1.9 || rig.c.distanceTo(husk) > 20.5) return;
+                from[0] = h.relativeVec(rig.c.position()).z;
+                var near = h.absoluteVec(new net.minecraft.world.phys.Vec3(X + .5, GROUND + 1, from[0] + 10));
+                husk.teleportTo(near.x, near.y, near.z);
+                husk.setNoAi(false);
+            } else if (rig.c.archery.distance.stepping && !rig.struckWithTheSword())
+                back[0] = Math.max(back[0], from[0] - h.relativeVec(rig.c.position()).z);
+        });
+        h.succeedWhen(() -> h.assertTrue(back[0] > 2 && !rig.struckWithTheSword(), "Came down at " + from[0] + ", went back " + back[0]));
+    }
+
+    /** A flight of steps down behind him: a block down and no more, however long the foe comes after him. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
+    public static void heDoesNotBackDownAHill(GameTestHelper h) {
+        var rig = rig(h);
+        for (int x = 1; x < 31; x++) for (int z = 1; z <= Z - 3; z++)
+            for (int y = GROUND - Math.min(3, (Z - z) / 3) + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        var husk = husk(rig, Z + 8, 40);
+        var start = rig.c.position();
+        double[] back = {0}, low = {start.y};
+        // His own steps only: a blow may knock him farther down.
+        h.onEachTick(() -> {
+            back[0] = Math.max(back[0], rig.backWithTheBow(start));
+            if (rig.c.archery.distance.stepping) low[0] = Math.min(low[0], rig.c.getY());
+        });
+        rig.hunt();
+        h.succeedWhen(() -> {
+            h.assertTrue(!husk.isAlive(), "Alive with " + husk.getHealth() + ", he went back " + back[0]);
+            h.assertTrue(back[0] > 1.5 && low[0] > start.y - 1.5, "He went back " + back[0] + ", down to " + low[0] + " from " + start.y);
+        });
+    }
+
+    /**
+     * A foe out of sight for a moment, or out of the bow's range, costs him nothing: back at five blocks it is the bow's as before. One that
+     * came right up to him does: the blade stays, though the foe is at five blocks again. All in one tick, the eyes looking anew each time.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 100, batch = "bow_distance")
+    public static void aBlinkDoesNotGiveTheBowUp(GameTestHelper h) {
+        var rig = rig(h);
+        var husk = husk(rig, Z + 5, 40);
+        husk.setNoAi(true);
+        h.runAtTickTime(10, () -> {
+            // Five blocks from wherever he stands by now.
+            var near = rig.c.position().add(0, 0, 5);
+            husk.setPos(near.x, near.y, near.z);
+            h.assertTrue(looks(rig, husk), "On open ground at five blocks the bow is not taken, so the rest proves nothing");
+            wall(rig, Blocks.BEDROCK);
+            h.assertTrue(!looks(rig, husk), "He sees through the wall");
+            wall(rig, Blocks.AIR);
+            h.assertTrue(looks(rig, husk), "After a blink of sight the bow is not taken");
+            husk.setPos(near.x, near.y, near.z + 40);
+            h.assertTrue(!looks(rig, husk), "He shoots beyond the bow's range");
+            husk.setPos(near.x, near.y, near.z);
+            h.assertTrue(looks(rig, husk), "Back from out of range the bow is not taken");
+            husk.setPos(near.x, near.y, near.z - 3);
+            h.assertTrue(!looks(rig, husk), "He shoots at two blocks");
+            husk.setPos(near.x, near.y, near.z);
+            h.assertTrue(!looks(rig, husk), "Having taken the blade he is back to the bow at once");
+            h.succeed();
+        });
+    }
+
+    private static boolean looks(Rig rig, Husk husk) {
+        rig.c.getSensing().tick();
+        return rig.c.archery.wants(husk);
+    }
+
+    /** A wall across the arena two blocks in front of him. */
+    private static void wall(Rig rig, Block block) {
+        BlockPos at = rig.c.blockPosition().offset(0, 0, 2);
+        for (int x = -12; x <= 12; x++) for (int y = 0; y < 4; y++) rig.h.getLevel().setBlockAndUpdate(at.offset(x, y, 0), block.defaultBlockState());
+    }
+
     private static Rig rig(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;

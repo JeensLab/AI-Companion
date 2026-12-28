@@ -54,7 +54,7 @@ final class CompanionBowDistance {
     private LivingEntity lookedAt;
     /** The heading back, null when there is none; the last one taken is tried first. */
     private Vec3 way, last;
-    /** Where the fight began: he does not back down a stairway or a slope from it, and with no player by, not far from it. */
+    /** Where the foe first came near: he does not back down a stairway or a slope from it, and with no player by, not far from it. */
     private Vec3 anchor;
 
     CompanionBowDistance(CompanionEntity c) { this.c = c; }
@@ -88,7 +88,9 @@ final class CompanionBowDistance {
     boolean step(LivingEntity foe) {
         // In the air of a step down or up he goes on as he went.
         boolean air = stepping && !c.onGround() && !c.isInWater();
-        Vec3 heading = air ? last : c.onGround() && keepsOff(foe) && c.distanceTo(foe) < START ? way(foe) : null;
+        // Walking up to a far foe (CompanionArchery) he leaves the old start behind. Not taken anew on the way: only for a foe come near.
+        if (c.distanceTo(foe) > CompanionArchery.WALK_UP_FROM) anchor = null;
+        Vec3 heading = air ? last : c.onGround() && c.distanceTo(foe) < START && keepsOff(foe) ? way(foe) : null;
         if (heading == null || !(c.getMoveControl() instanceof CompanionSwimming.SwimmingMoveControl control)) {
             rest();
             return false;
