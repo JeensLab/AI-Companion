@@ -4,7 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
-import dev.aicompanion.entity.CompanionHuntRange;
+import dev.aicompanion.entity.CompanionFarRange;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
@@ -71,13 +71,13 @@ public final class CompanionHuntFartherTests {
         h.succeedWhen(() -> h.assertTrue(state(h, p) == CompanionAgenda.State.COMPLETED && !cow.isAlive(), "Not fed: " + report(h, p, c)));
     }
 
-    /** «За едой уходит дальше» off: he does not leave. */
+    /** «За едой и деревом уходит дальше» off: he does not leave. */
     @GameTest(template = "large_search", batch = "hunt_farther", skyAccess = true, timeoutTicks = 2400)
     public static void switchedOffHeDoesNotLeave(GameTestHelper h) {
         CompanionEntity c = corridor(h, 15);
         cow(h, START + 90, 64);
         ServerPlayer p = goal(h, c);
-        CompanionHuntRange.setOn(c, false);
+        CompanionFarRange.setOn(c, false);
         stays(h, c, p);
     }
 

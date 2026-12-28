@@ -71,6 +71,17 @@ final class CompanionFootwork {
     /** True when he stepped back this tick from a foe within {@link #SAFE}: with no blade the foe is left behind, not fought. */
     boolean withdraw(ServerLevel level) { return stepBack(level, SAFE); }
 
+    /** Open ground away from the foe, three and a half blocks of it: more than a pit has from wall to wall. */
+    boolean roomFrom(ServerLevel level, LivingEntity foe) {
+        double awayX = owner.getX() - foe.getX(), awayZ = owner.getZ() - foe.getZ(), length = Math.hypot(awayX, awayZ);
+        if (length < 1.0E-3) return false;
+        for (double turn : TURNS) {
+            double dx = (awayX * Math.cos(turn) - awayZ * Math.sin(turn)) / length, dz = (awayX * Math.sin(turn) + awayZ * Math.cos(turn)) / length;
+            if (runTo(owner, level, dx, dz, 7, STEP_LENGTH) != null) return true;
+        }
+        return false;
+    }
+
     private boolean stepBack(ServerLevel level, double reach) {
         if (anchor == null || owner.isBlocking()) return false;
         List<Monster> foes = foes(level, LOOKOUT);
@@ -182,10 +193,14 @@ final class CompanionFootwork {
     }
 
     /** He can stand with his feet at this point: his body fits there, no fluid is in it and some part of his footprint rests on a solid floor. */
-    private static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
+    static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
         BlockPos feet = BlockPos.containing(x, y + SETTLED, z);
         if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
-        if (level.getBlockCollisions(owner, owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED)).iterator().hasNext()) return false;
+        var body = owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED);
+        if (level.getBlockCollisions(owner, body).iterator().hasNext()) return false;
+        // A portal is a wall, as to his own ways (CompanionNodeEvaluator), but for the cells he stands in already.
+        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ)))
+            if (level.getBlockState(cell).is(BlockTags.PORTALS) && !owner.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell))) return false;
         if (!harmless(level, feet)) return false;
         double half = owner.getBbWidth() / 2 - EDGE;
         for (int sx = -1; sx <= 1; sx += 2) {
