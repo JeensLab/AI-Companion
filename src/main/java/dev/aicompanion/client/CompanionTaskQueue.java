@@ -23,7 +23,7 @@ import java.util.stream.Stream;
  * The queue touches no world state; the batch rules arrive as injected hooks.
  */
 public final class CompanionTaskQueue {
-    public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, BLOCKED, CANCELLED, WAITING }
+    public enum Status { QUEUED, RUNNING, CANCELLING, COMPLETED, PARTIAL, BLOCKED, CANCELLED, WAITING }
     public record View(long id, int priority, Status status, List<PlannedAction> steps, int step, String report) {
         /** Still to be done: running, at its furnace or in line. */
         public boolean open() { return status == Status.RUNNING || status == Status.WAITING || status == Status.QUEUED; }
@@ -32,7 +32,10 @@ public final class CompanionTaskQueue {
             return steps.size() == 1 && "build_house".equals(steps.getFirst().type()) ? CompanionBuildPlacement.Site.parse(steps.getFirst().item()) : null;
         }
     }
-    public record Result(String report, boolean success) { }
+    /** partial: done, but with less than was asked (one cow of three, and it is roasted). */
+    public record Result(String report, boolean success, boolean partial) {
+        public Result(String report, boolean success) { this(report, success, false); }
+    }
     /**
      * What happens to a parked batch when its owning task ends. Called outside the queue lock. A batch is settled at most
      * once by the queue, but the implementation must still be idempotent and ignore unknown or already collected ids:
@@ -197,11 +200,12 @@ public final class CompanionTaskQueue {
     public synchronized boolean contains(List<PlannedAction> actions) { return contains(actions, task -> true); }
     /** {@code same}: the task also counts as the request (a sorting asked at another place does not). */
     public synchronized boolean contains(List<PlannedAction> actions, Predicate<Task> same) {
-        return active != null && !active.cancelled && active.original.equals(actions) && same.test(active)
-                || waiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
-                || awaiting.stream().anyMatch(task -> task.original.equals(actions) && same.test(task))
-                || yielded.stream().anyMatch(task -> task.original.equals(actions) && same.test(task));
+        var order = order(actions);
+        Predicate<Task> repeat = task -> order(task.original).equals(order) && same.test(task);
+        return active != null && !active.cancelled && repeat.test(active)
+                || Stream.of(waiting, awaiting, yielded).flatMap(List::stream).anyMatch(repeat);
     }
+    private static List<PlannedAction> order(List<PlannedAction> steps) { return steps.stream().map(PlannedAction::withoutPicture).toList(); }
     public Task submit(List<PlannedAction> steps, Function<Task, CompletableFuture<Result>> runner) {
         Task task;
         synchronized (this) { task = new Task(++sequence, steps, runner); waiting.add(task); }
@@ -279,7 +283,7 @@ public final class CompanionTaskQueue {
         synchronized (this) {
             if (task.finished) return;
             task.finished = true;
-            task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : Status.COMPLETED;
+            task.status = task.cancelled ? Status.CANCELLED : error != null || !result.success() ? Status.BLOCKED : result.partial() ? Status.PARTIAL : Status.COMPLETED;
             // A sorting cancelled from the tasks window leaves the player's things in his bag: its note stays (review round 4, finding 1).
             String note = task.cancelled && result != null && result.report().contains(CompanionDialogue.BAG_NOTE) ? " " + CompanionDialogue.BAG_NOTE : "";
             task.report = task.cancelled ? task.report + note : error != null ? "Не выполнено: " + error.getMessage() : result.report();

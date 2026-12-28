@@ -1,5 +1,4 @@
 package dev.aicompanion.entity;
-
 import static dev.aicompanion.entity.CompanionPickingSearch.*;
 
 import net.minecraft.core.BlockPos;
@@ -42,7 +41,7 @@ import java.util.function.Predicate;
  * the overworld, but for the Nether's own stone there (netherrack, basalt; never beside lava); the End is later work. Granite, tuff
  * and the other stone dug by name are taken where a face of them shows, not out of the ground. What grows on the bed of the water (kelp, seagrass, a sea pickle, a coral
  * block) he swims over and dives for, as for a foe under water (CompanionSwimming): under open water no deeper than his breath
- * takes him, never under a roof; what only lies under water (clay in a pond) is left for the dry kind. A crown above every
+ * takes him, never under a roof; clay on the bed is dug standing there (CompanionDiveDig). A crown above every
  * stand cell is no block out of reach: he builds up to it on his own soil (CompanionPillar) and cuts it from the top.
  * What a stand serves is cut from the stand first — the stair a player built is walked up, not built over — and a leaf no
  * stand he can walk to serves is climbed for, the soil dug first when the stair cannot be climbed (the owner, 18.11).
@@ -243,14 +242,15 @@ public final class CompanionPicking {
     }
 
     /**
-     * The block to take from these sources: a tree's own leaves from a stand he can walk to first (the stair the player built
-     * is walked up, not built over), then a tree's own up a column of his soil; {@code naturalOnly} false adds the leaves a
-     * player set down the same two ways, and they are asked for only after every natural leaf about (the owner, 18.11, 19.11).
+     * The block to take from these sources: a tree's own leaves from a stand he can walk to first (the stair the player built is walked up, not built over), then a
+     * tree's own up a column of his soil; {@code naturalOnly} false adds the leaves a player set down the same two ways, asked for only after every natural leaf about (the owner, 18.11, 19.11).
      */
     private BlockPos pick(ServerLevel level, Predicate<BlockPos> site, List<CompanionPickable.Source> from, boolean dug, boolean naturalOnly) {
         return CompanionMiningNavigation.oneLook(c, () -> {
-            BlockPos found = find(c, level, from, site, passed, lavaKept, false, naturalOnly, true);
-            return found != null ? found : find(c, level, from, site, passed, lavaKept, dug, naturalOnly, false);
+            Predicate<BlockPos> dry = site.or(pos -> w.dive.wetClay(level, pos));
+            BlockPos found = find(c, level, from, dry, passed, lavaKept, false, naturalOnly, true);
+            if (found == null) found = find(c, level, from, dry, passed, lavaKept, dug, naturalOnly, false);
+            return found != null || from.stream().noneMatch(s -> s.block() == Blocks.CLAY) ? found : find(c, level, from, site, passed, lavaKept, false, naturalOnly, true); // wet clay last
         });
     }
 
@@ -405,7 +405,7 @@ private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
                                  Set<BlockPos> passed, Set<BlockPos> lava, boolean dugSoil, boolean naturalOnly, boolean standOnly) {
         int depth = c.buildWay() && !sources.stream().allMatch(source -> CompanionPickable.stone(source.block())) ? Math.max(DEPTH, c.temporaryPillar.waySpan()) : DEPTH;
         return CompanionObsidian.nearest(c, level, depth, state -> gives(sources, state) > 0, pos -> {
-            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !atHand(c, level, pos, dugSoil, standOnly)
+            if (passed.contains(pos) || !c.errand.within(pos) || !takes(level, pos, site) || !c.work.dive.allows(level, pos) || !atHand(c, level, pos, dugSoil, standOnly)
                     || naturalOnly && setDown(level.getBlockState(pos)) || !grounded(c, level, pos)) return false;
             if (!lavaBeside(level, pos)) return true;
             lava.add(pos.immutable());
@@ -697,7 +697,7 @@ private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
             // What he broke and has not picked up yet is picked up before he says how far he got.
             if (due > got) { collect(level, got); return; }
             String rest = passed.isEmpty() ? "больше рядом нет" : "до остального (" + seenAt() + ") не добрался";
-            String lava = lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.";
+            String lava = (lavaKept.isEmpty() ? "" : " Рядом с лавой " + CompanionWorkItems.blocks(lavaKept.size()) + " — не трогал.") + w.dive.refusal();
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             // What counts as gathered is what this gather broke, never what the bag held before it.
             if (due > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
@@ -716,8 +716,7 @@ private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
             return;
         }
         BlockState state = level.getBlockState(target);
-        boolean shorn = shorn(sources, state);
-        boolean silked = silked(sources, state);
+        boolean shorn = shorn(sources, state), silked = silked(sources, state);
         if (shorn && w.items.countCarried(Items.SHEARS) == 0) {
             if (due > got) { collect(level, got); return; }
             // His shears wore out on the way: obtain_item plans the rest again, new shears first.
@@ -725,6 +724,7 @@ private static Set<BlockPos> anySoilCells(CompanionEntity c, BlockPos pos) {
             end(false, "Ножниц нет: срезать «" + name() + "» нечем.");
             return;
         }
+        if (state.is(Blocks.CLAY) && w.dive.under(level, target)) { int at = w.dive.reach(level, target); if (at <= 0) { if (at < 0) { passed.add(target); release(); } return; } stands = Set.of(c.blockPosition()); }
         if (stands.isEmpty()) {
             stands = standsFor(c, level, target);
             // A face of a hollow no way led to already: passed at once, without a search.

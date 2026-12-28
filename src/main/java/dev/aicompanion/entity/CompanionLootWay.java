@@ -366,7 +366,7 @@ final class CompanionLootWay {
 
     private static boolean waits(CompanionLoot loot, ServerLevel level, java.util.Collection<UUID> ids) {
         return ids.stream().anyMatch(id -> !(level.getEntity(id) instanceof ItemEntity item)
-                || loot.owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))
+                || loot.hasRoomFor(item)
                 && (loot.chaseable(level, id) || !loot.unreachable.contains(id) && !loot.letLie(level, id) && loot.settling(level, id, item)));
     }
 

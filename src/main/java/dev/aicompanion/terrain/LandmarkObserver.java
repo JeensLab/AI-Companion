@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionOre;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.util.Mth;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.BlockHitResult;
@@ -54,8 +55,8 @@ public final class LandmarkObserver {
             if (!block(hit)) continue;
             BlockPos pos = hit.getBlockPos();
             BlockState state = c.level().getBlockState(pos);
-            String ore = ore(state);
-            if (ore != null) seen.accept(ore, pos.immutable());
+            String kind = kind(c, pos);
+            if (kind != null) seen.accept(kind, pos.immutable());
             if (roof == null && hit.getDirection() == Direction.DOWN && TerrainSight.naturalRock(state)) roof = pos;
         }
         if (roof != null) {
@@ -75,10 +76,10 @@ public final class LandmarkObserver {
         Frame frame = new Frame(c, null);
         if (!kind.equals("cave")) {
             for (Direction face : Direction.values()) {
-                Vec3 sample = Vec3.atCenterOf(pos).relative(face, .48);
+                Vec3 sample = kind.equals("lava") ? surface(pos) : Vec3.atCenterOf(pos).relative(face, .48);
                 BlockHitResult hit = frame.trace(sample);
                 if (block(hit) && hit.getBlockPos().equals(pos))
-                    return kind.equals(ore(c.level().getBlockState(pos)));
+                    return kind.equals(kind(c, pos));
             }
             return false;
         }
@@ -97,13 +98,13 @@ public final class LandmarkObserver {
         Frame frame = new Frame(c, null);
         boolean cave = kind.equals("cave");
         BlockPos cell = cave ? pos.above() : pos;
-        var hit = frame.trace(Vec3.atCenterOf(cell));
+        var hit = frame.trace(kind.equals("lava") ? surface(cell) : Vec3.atCenterOf(cell));
         if (hit == null) return false;
         if (!block(hit)) return !cave && (frame.eye.distanceToSqr(hit.getLocation()) <= 9
                 || c.level().getMaxLocalRawBrightness(cell) >= 4);
         if (!cell.equals(hit.getBlockPos())) return false;
         BlockState visible = c.level().getBlockState(cell);
-        if (!cave) return !kind.equals(ore(visible));
+        if (!cave) return !kind.equals(kind(c, cell));
         if (!visible.isCollisionShapeFullBlock(c.level(), cell)) return false;
         // A single step on the old floor need not close the opening. Look at its headroom as well.
         BlockPos head = cell.above();
@@ -114,6 +115,26 @@ public final class LandmarkObserver {
     private static boolean block(BlockHitResult hit) {
         return hit != null && hit.getType() == HitResult.Type.BLOCK;
     }
+
+    private static String kind(CompanionEntity c, BlockPos pos) {
+        String ore = ore(c.level().getBlockState(pos));
+        return ore != null || !lavaPool(c.level(), pos) ? ore : "lava";
+    }
+
+    /** A pool worth coming back to with a bucket of water: still lava open to the air, and not a lone cell of it. Water does not stay in the Nether. */
+    private static boolean lavaPool(Level level, BlockPos pos) {
+        if (level.dimensionType().ultraWarm() || !openLava(level, pos)) return false;
+        int cells = 0;
+        for (BlockPos cell : BlockPos.betweenClosed(pos.offset(-1, 0, -1), pos.offset(1, 0, 1))) if (openLava(level, cell)) cells++;
+        return cells >= 4;
+    }
+
+    private static boolean openLava(Level level, BlockPos pos) {
+        return level.hasChunkAt(pos) && level.getBlockState(pos).is(Blocks.LAVA) && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir();
+    }
+
+    /** Just under the face of a pool: a look at the middle of its cell from the shore ends in the cell before it. */
+    private static Vec3 surface(BlockPos pos) { return Vec3.atBottomCenterOf(pos).add(0, .86, 0); }
 
     static String ore(BlockState state) {
         if (state.is(Blocks.NETHER_QUARTZ_ORE)) return "quartz";

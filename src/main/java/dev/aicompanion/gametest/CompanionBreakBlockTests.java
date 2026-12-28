@@ -12,6 +12,8 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionMarkerBoard;
+import dev.aicompanion.entity.CompanionOrderSight;
 import net.minecraft.commands.arguments.EntityAnchorArgument;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -24,6 +26,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.world.phys.EntityHitResult;
 import net.minecraft.world.phys.HitResult;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -71,6 +74,42 @@ public final class CompanionBreakBlockTests {
             h.assertTrue(h.getLevel().getBlockState(behind).is(Blocks.STONE), "The adjacent stone was mined");
             h.assertTrue(stored(companion, Items.COBBLESTONE) == 1 && onTheGround(h) == 0, "Oleg did not collect exactly one drop");
             h.assertTrue(companion.didLastTaskSucceed(), plan.join().report());
+        });
+    }
+
+    /** «Мир глазами Олега»: the player sees through his eyes, his own body looks elsewhere. What an order by sight takes is in the picture. */
+    @GameTest(template = "large_search", timeoutTicks = 300)
+    public static void throughHisEyesAnOrderTakesWhatIsInHisView(GameTestHelper h) {
+        arena(h);
+        CompanionEntity companion = spawn(h);
+        ServerPlayer player = player(h, companion);
+        BlockPos start = h.absolutePos(new BlockPos(15, 1, 8));
+        companion.teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
+        companion.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        companion.setMarkersEnabled(true);
+        BlockPos own = h.absolutePos(new BlockPos(9, 1, 8)), his = h.absolutePos(new BlockPos(18, 1, 8));
+        for (BlockPos pos : List.of(own, his)) h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
+        player.lookAt(EntityAnchorArgument.Anchor.EYES, own.getCenter());
+        companion.lookAt(EntityAnchorArgument.Anchor.EYES, his.getCenter());
+        var view = CompanionOrderSight.of(companion);
+        var seen = CompanionMarkerBoard.addPointed(player, "у камня", view.slot());
+        h.assertTrue(seen.place() != null && seen.place().x() == his.getX() && seen.place().z() == his.getZ(), "The marker is not in his view: " + seen.message());
+        var plain = CompanionMarkerBoard.addPointed(player, "у камня", "auto");
+        h.assertTrue(plain.place() != null && plain.place().x() == own.getX(), "Without his view the marker is not at the player's aim: " + plain.message());
+        var far = CompanionMarkerBoard.addPointed(player, "далеко", new CompanionOrderSight(view.eye().add(100, 0, 0), view.yaw(), view.pitch()).slot());
+        h.assertTrue(far.place() == null && !far.message().contains("прицел"), "A view from far off him was taken, or the player is told to aim where he cannot: " + far.message());
+        h.assertTrue(!rejected("[{\"action\":\"row_boat\",\"item\":\"ride:landmark\"}]")
+                && rejected("[{\"action\":\"row_boat\",\"item\":\"ride:landmark\",\"slot\":\"" + view.slot() + "\"}]"), "A model plan can name a view");
+        h.assertTrue(CompanionBlockOrder.aimed(companion, new EntityHitResult(player)) == null, "A creature in the middle was looked through");
+        h.assertTrue(CompanionBlockOrder.noTarget("auto").contains("Наведи прицел") && !CompanionBlockOrder.noTarget(view.slot()).contains("прицел"),
+                "The mouse does not turn his view, and the player is told to aim: " + CompanionBlockOrder.noTarget(view.slot()));
+        PlannedAction order = CompanionBlockOrder.aimed(companion, null);
+        h.assertTrue(order != null && BlockPos.of(Long.parseLong(order.slot())).equals(his), "Not the block in his view: " + order);
+        var plan = runAimed(h, companion, order);
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone() && !plan.isCompletedExceptionally(), companion.getLastTaskResult());
+            h.assertTrue(h.getLevel().getBlockState(his).isAir() && stored(companion, Items.COBBLESTONE) == 1, plan.join().report());
+            h.assertTrue(h.getLevel().getBlockState(own).is(Blocks.STONE), "The block the player's body looks at was mined");
         });
     }
 

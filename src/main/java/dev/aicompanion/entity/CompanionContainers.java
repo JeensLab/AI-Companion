@@ -176,7 +176,8 @@ public final class CompanionContainers {
 
     /** Whether a step may name this cell of this block: a named cell only for a block with cells, «any» only for a take. */
     public static boolean cellOk(String kind, String cell, boolean take) {
-        if (cell == null || "auto".equals(cell)) return true;
+        // A grindstone order carries there what the player left unsaid: no cell of a container.
+        if (cell == null || "auto".equals(cell) || cell.startsWith("grind:")) return true;
         if (kind == null || !CELL_KINDS.contains(kind)) return false;
         // A furnace's result takes nothing put in; the brewing stand's «result» is its bottles, which do.
         if (!take && "result".equals(cell)) return "minecraft:brewing_stand".equals(kind);
