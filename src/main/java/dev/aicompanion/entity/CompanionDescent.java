@@ -329,6 +329,7 @@ final class CompanionDescent {
         }
         if (cleanupTicks % 20 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_cleanup", "entity", owner.getUUID(),
                 "at", owner.blockPosition(), "home", home.toShortString(), "left", placed.size(), "recovering", recovering, "ground", owner.onGround());
+        if (owner.tickCount % 100 == 0) System.out.println("DESC top tick=" + cleanupTicks + " ot=" + owner.tickCount + " feet=" + owner.blockPosition() + " home=" + home + " ground=" + owner.onGround() + " nav=" + owner.getNavigation().isDone() + " placed=" + placed.size() + " stepping=" + stepping + " walking=" + walking);
         BlockPos feet = owner.blockPosition();
         BlockPos support = feet.below();
         // Up the way he came down: the stair is a walk of one-block steps, so the game's own path takes him home while he takes
@@ -361,6 +362,7 @@ final class CompanionDescent {
                     bestUp = distance;
                     upStand = candidate;
                 }
+                if (owner.tickCount % 100 == 0) System.out.println("DESC branch tick=" + cleanupTicks + " ot=" + owner.tickCount + " feet=" + feet + " up=" + upStand + " placed=" + placed.size() + " plan=" + plan.size());
                 if (upStand != null) {
                     walkUp(upStand);
                 } else {

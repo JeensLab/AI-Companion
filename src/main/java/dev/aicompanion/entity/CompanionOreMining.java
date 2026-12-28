@@ -375,7 +375,7 @@ final class CompanionOreMining {
                 // An ore closed in stone keeps the mine's own answer: a column would stand beside stone that hides it.
                 CompanionReach.How way = CompanionReach.how(w.owner, level, candidate, CompanionReach.WORK_REACH, true, true, w.owner.temporaryPillar.waySpan());
                 CompanionReach.decision(w.owner, candidate, way);
-                if (way.up() || way.bridge()) return chosenOre(candidate, null);
+                if (way.up() || way.bridge() || offFoot && way.yes() && !w.oreNoReturn.contains(candidate)) return chosenOre(candidate, null);
                 // A search still running is no answer yet: keep the order going, or use a walk already found for another ore.
                 if (way.way() == CompanionReach.Way.WAIT) {
                     w.oreNoTunnel.remove(candidate);
@@ -383,8 +383,7 @@ final class CompanionOreMining {
                     w.oreChoosing = true;
                     return null;
                 }
-                // Only a walk from which he cannot return is refused; a ceiling ore he can reach from where he stands is taken.
-                if (way.yes() && !w.oreNoReturn.contains(candidate)) return chosenOre(candidate, null);
+                // Off his feet a plain walk is taken when he can return (a ceiling ore included); one he cannot return from is refused.
                 if (!way.yes() || w.oreNoReturn.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
             }
         }
