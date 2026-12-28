@@ -130,7 +130,7 @@ public final class CompanionEndCrystals {
         ServerLevel level = (ServerLevel) c.level();
         // The crystals are looked over with the flight, not every tick: the box is some four hundred chunks wide, and a flight that
         // fails flies all its pitches. So also with no crystal at hand (guarding a walking player, none to be hit from here).
-        if (c.tickCount - scannedAt < FLIGHT_EVERY) return crystal != null && crystal.isAlive() && (c.following || flight != null);
+        if (c.tickCount - scannedAt < FLIGHT_EVERY) return crystal != null && crystal.isAlive() && (c.following || flight != null) && c.archery.armed();
         scannedAt = c.tickCount;
         if (crystal != null && !crystal.isAlive()) { if (spent > 0) broke++; crystal = null; }
         if (c.following || !c.blockPosition().equals(tried)) { notFromHere.clear(); tried = c.blockPosition(); }
@@ -156,6 +156,7 @@ public final class CompanionEndCrystals {
             if (!toldNoBow) { toldNoBow = true; say("Нечем сбивать кристаллы: нужны лук и стрелы."); }
             return false;
         }
+        toldNoBow = false;
         if (next != crystal) {
             crystal = next; standIndex = 0; stand = null; flight = null; flightAt = c.tickCount - FLIGHT_EVERY; spent = landsAt = 0;
             CutOff before = cutOff.get(crystal.getUUID());

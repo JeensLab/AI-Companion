@@ -8,6 +8,8 @@ import dev.aicompanion.terrain.LandmarkObserver;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -125,6 +127,39 @@ public final class CompanionLandmarkSightTests {
         h.assertTrue(!LandmarkObserver.stillVisible(c, "cave", cave), "A blocked mouth remained confirmed");
         h.assertTrue(LandmarkObserver.visiblyGone(c, "cave", cave),
                 "Could not see the block that filled the opening at " + h.relativePos(cave));
+        h.succeed();
+    }
+
+    /**
+     * A pool of lava he walked by is remembered, and asked for obsidian far from any he names it: the order was refused with
+     * «отведи меня туда, где они есть» over the lake he had just passed. A lone cell of lava is no pool, and a pool gone cold is forgotten.
+     */
+    @GameTest(template = "tall_tree")
+    public static void aPoolOfLavaHeSawIsNamedWhenObsidianIsAsked(GameTestHelper h) {
+        var c = walker(h);
+        c.setSearchRadius(16);
+        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        String dimension = c.level().dimension().location().toString();
+        for (int x = -4; x <= 4; x++) for (int z = 3; z <= 9; z++) put(h, x, -1, z, Blocks.STONE);
+        put(h, 0, 0, 5, Blocks.LAVA);
+        h.assertTrue(!sweep(h, new LandmarkObserver(), c).containsKey("lava"), "A lone cell of lava became a pool");
+        for (int x = -3; x <= 3; x++) for (int z = 4; z <= 8; z++) put(h, x, 0, z, Blocks.LAVA);
+        var seen = sweep(h, new LandmarkObserver(), c);
+        BlockPos pool = seen.get("lava");
+        h.assertTrue(pool != null, "Did not notice the pool: " + seen);
+        h.assertTrue(LandmarkObserver.stillVisible(c, "lava", pool) && !LandmarkObserver.visiblyGone(c, "lava", pool), "The pool could not be seen again");
+        c.landmarks().observe(dimension, "lava", pool, c.blockPosition(), 1);
+        h.assertTrue(c.landmarks().recall(dimension, "ore") == null, "Lava passed for ore");
+        c.teleportTo(c.getX(), c.getY() + 40, c.getZ());
+        String refusal = c.obtainPlan("minecraft:obsidian", 10).refusal();
+        h.assertTrue(refusal != null && refusal.contains("Я видел лаву") && refusal.contains("ниже по высоте") && refusal.contains("веди туда"), "The pool is not named: " + refusal);
+        var ask = CompanionLocalCommands.action(CompanionLocalCommands.route("Веди туда", "Олег"));
+        var there = c.landmarks().recall(dimension, "last");
+        h.assertTrue(ask.type().equals("guide_landmark") && ask.item().equals("last") && there != null && there.pos().equals(pool), "«Веди туда» is not to the pool: " + ask);
+        for (int x = -3; x <= 3; x++) for (int z = 4; z <= 8; z++) put(h, x, 0, z, Blocks.WATER);
+        refusal = c.obtainPlan("minecraft:obsidian", 10).refusal();
+        h.assertTrue(refusal != null && refusal.contains("нечего копать") && c.landmarks().recall(dimension, "lava") == null, "A pool that is gone is still named: " + refusal);
         h.succeed();
     }
 

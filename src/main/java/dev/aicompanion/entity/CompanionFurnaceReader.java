@@ -73,13 +73,16 @@ final class CompanionFurnaceReader {
     /** Our product: what the output slot gained since loading. */
     static int product(CompanionSmelting.Recipe recipe, CompanionWork.Lot lot, AbstractFurnaceBlockEntity oven) {
         ItemStack out = oven.getItem(2);
-        return ItemStack.isSameItemSameComponents(out, recipe.result()) ? Math.max(0, out.getCount() - lot.outputBefore) : 0;
+        int gained = ItemStack.isSameItemSameComponents(out, recipe.result()) ? Math.max(0, out.getCount() - lot.outputBefore) : 0;
+        // Of a leftover only what was left is his: what was put on top since is somebody else's.
+        return lot.productOnly ? Math.max(0, Math.min(gained, lot.count * recipe.result().getCount() - lot.tookOut)) : gained;
     }
 
     /** Where the raw material and fuel of the lots still stand, for a result that leaves them in the furnaces. */
     static String note(List<CompanionWork.Lot> lots) {
         List<String> open = lots.stream().filter(lot -> lot.loaded && !lot.emptied).map(lot -> lot.pos.toShortString()).toList();
-        return open.isEmpty() ? "" : " Сырьё и топливо остались в " + (open.size() == 1 ? "печи на " + open.getFirst() : "печах на " + String.join("; ", open))
+        String what = lots.stream().allMatch(lot -> lot.productOnly) ? " Готовое осталось в " : " Сырьё и топливо остались в ";
+        return open.isEmpty() ? "" : what + (open.size() == 1 ? "печи на " + open.getFirst() : "печах на " + String.join("; ", open))
                 + " — переплавленное можно забрать оттуда.";
     }
 }

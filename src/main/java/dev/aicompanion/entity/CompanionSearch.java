@@ -26,6 +26,8 @@ final class CompanionSearch {
     static final int BUDGET = 2048 * 3;
     /** The estimate is this much dearer than the straight way: a hilly route (climbs cost more than the estimate knows) is found in fewer cells. */
     static final float WEIGHT = 1.5F;
+    /** A way over a sea lays a block at every step, five times as dear as the walk the estimate counts: with the plain weight it looked over all the land about first. */
+    private static final float SEA_WEIGHT = 3;
     /** A goal farther than the range is not seen by the search: it stops once a cell this share of the range nearer to it is found (the next leg searches on from there). */
     static final float FAR_LEG = .5F;
     /** This search's own cell budget: BUDGET, lowered by a GameTest only. */
@@ -33,14 +35,36 @@ final class CompanionSearch {
 
     enum State { RUNNING, FOUND, EXHAUSTED }
 
+    /** The box of the cells searches expanded: a block changed farther from it than a move looks was read by none of them, and opens and shuts no way of theirs. */
+    static final class Seen {
+        /** A jump over two cells, the landing and the ring round it; a fall of twenty into water that catches him; the ten of water he swims up through. */
+        private static final int SIDE = 6, DOWN = 24, UP = 13;
+        private int minX = Integer.MAX_VALUE, minY = minX, minZ = minX, maxX = Integer.MIN_VALUE, maxY = maxX, maxZ = maxX;
+
+        private void add(int x0, int y0, int z0, int x1, int y1, int z1) {
+            minX = Math.min(minX, x0); minY = Math.min(minY, y0); minZ = Math.min(minZ, z0);
+            maxX = Math.max(maxX, x1); maxY = Math.max(maxY, y1); maxZ = Math.max(maxZ, z1);
+        }
+
+        void add(Seen other) { add(other.minX, other.minY, other.minZ, other.maxX, other.maxY, other.maxZ); }
+
+        boolean near(BlockPos pos) {
+            return pos.getX() >= minX - (long)SIDE && pos.getX() <= maxX + (long)SIDE && pos.getZ() >= minZ - (long)SIDE && pos.getZ() <= maxZ + (long)SIDE
+                    && pos.getY() >= minY - (long)DOWN && pos.getY() <= maxY + (long)UP;
+        }
+    }
+    final Seen seen;
+
     /** A path of this search, told from the game's own (CompanionNavigation leaves it to be walked as it is). */
     static final class Found extends Path {
         /** How near its target the search had to come and how far it saw: a search of the same path again asks the same. */
         final int accuracy; final float range;
-        /** It is a route's way (it may lay a bridge over lava, CompanionMoves.bridge, or dig, CompanionMoves.dig): its search again may too. */
+        /** It is a route's way (it may lay a bridge over lava, CompanionMoves.lay, or dig, CompanionMoves.dig): its search again may too. */
         final boolean bridges;
-        Found(List<Node> nodes, BlockPos target, boolean reached, int accuracy, float range, boolean bridges) {
-            super(nodes, target, reached); this.accuracy = accuracy; this.range = range; this.bridges = bridges;
+        /** It goes over a sea (CompanionCrossing), which alone searches it again. */
+        final boolean sea;
+        Found(List<Node> nodes, BlockPos target, boolean reached, int accuracy, float range, boolean bridges, boolean sea) {
+            super(nodes, target, reached); this.accuracy = accuracy; this.range = range; this.bridges = bridges; this.sea = sea;
         }
     }
 
@@ -87,11 +111,13 @@ final class CompanionSearch {
     private boolean limited;
     final long born;
     long ended;
+    /** The block changes near him counted when it was begun (CompanionNavigation): with more by now its answer may be of the world before. */
+    long changes;
 
     private CompanionSearch(CompanionNodeEvaluator eval, Mob mob, Node start, Set<BlockPos> targets, int accuracy, float range, long now, int plugs, CompanionDigging digging) {
         this.eval = eval; this.start = start; this.targets = targets; this.accuracy = accuracy; this.range = range; this.born = now;
         this.moves = new CompanionMoves(eval, mob, plugs, digging); this.digs = digging != null;
-        this.origin = mob.position(); this.originBlock = mob.blockPosition();
+        this.origin = mob.position(); this.originBlock = mob.blockPosition(); this.seen = new Seen();
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
         for (BlockPos t : targets) { x0 = Math.min(x0, t.getX()); x1 = Math.max(x1, t.getX()); z0 = Math.min(z0, t.getZ()); z1 = Math.max(z1, t.getZ()); }
         minX = x0; maxX = x1; minZ = z0; maxZ = z1;
@@ -107,7 +133,7 @@ final class CompanionSearch {
     private CompanionSearch(CompanionSearch from, Set<BlockPos> targets, int accuracy, long now) {
         this.eval = from.eval; this.moves = from.moves; this.start = from.start; this.origin = from.origin; this.originBlock = from.originBlock;
         this.range = from.range; this.targets = targets; this.accuracy = accuracy; this.born = now; this.stopAt = -1; this.complete = true; this.limited = from.limited;
-        this.digs = from.digs; this.least = Float.MAX_VALUE;
+        this.digs = from.digs; this.least = Float.MAX_VALUE; this.seen = from.seen;
         closed.addAll(from.closed);
         tunnelled.addAll(from.tunnelled);
         int x0 = Integer.MAX_VALUE, x1 = Integer.MIN_VALUE, z0 = Integer.MAX_VALUE, z1 = Integer.MIN_VALUE;
@@ -151,6 +177,7 @@ final class CompanionSearch {
             if (node.closed) continue;
             node.closed = true; expanded++;
             closed.add(node);
+            seen.add(node.x, node.y, node.z, node.x, node.y, node.z);
             BlockPos hit = reached(node);
             if (hit != null) return finish(State.FOUND, build(node, hit, true), now);
             if (stopAt >= 0 && walkedTo(node)) {
@@ -172,8 +199,9 @@ final class CompanionSearch {
         if (walked >= range) limited = true;
         if (to.closed || walked >= range || (to.f > 0 && g >= to.g)) return;
         to.cameFrom = node; to.g = g; to.walkedDistance = walked;
+        if (to instanceof CompanionNodeEvaluator.Laid laid) laid.run = node instanceof CompanionNodeEvaluator.Laid before ? before.run + 1 : 1;
         if (digs) { if (node instanceof CompanionNodeEvaluator.Dug || tunnelled.contains(node)) tunnelled.add(to); else tunnelled.remove(to); }
-        float f = g + WEIGHT * estimate(to);
+        float f = g + (moves.sea() ? SEA_WEIGHT : WEIGHT) * estimate(to);
         if (to.inOpenSet()) open.changeCost(to, f); else { to.f = f; open.insert(to); }
     }
 
@@ -202,6 +230,13 @@ final class CompanionSearch {
         return trimmed(partial, at, false);
     }
 
+    /** What is left of a way he was called off, from where he is now; null if he is not by it. */
+    static Path rest(Path way, Vec3 at) {
+        Path rest = way instanceof Found found ? trimmed(found, at, false) : null;
+        if (rest != null) rest.setNextNodeIndex(0);
+        return rest;
+    }
+
     /** The path from the cell of it nearest to {@code at} (within three blocks; of a cell the path has twice, the later one); the whole path if there is none and {@code keep}, else null. */
     private static Path trimmed(Found path, Vec3 at, boolean keep) {
         int best = -1; double least = 9;
@@ -213,18 +248,20 @@ final class CompanionSearch {
         if (best <= 0) return best == 0 || keep ? path : null;
         List<Node> nodes = new ArrayList<>(path.getNodeCount() - best);
         for (int i = best; i < path.getNodeCount(); i++) nodes.add(path.getNode(i));
-        return new Found(nodes, path.getTarget(), path.canReach(), path.accuracy, path.range, path.bridges);
+        return new Found(nodes, path.getTarget(), path.canReach(), path.accuracy, path.range, path.bridges, path.sea);
     }
 
     /**
      * A cell hanging on a ladder or vine (nothing under his feet): no route ends there, whole or the part nearest a target. There he
      * slides down it (game 28.10: up and down by the player at the top), or off the end of one that stops in mid-air. Nor in a cell
-     * of a tunnel he has yet to dig: a route ends where he can stand.
+     * of a tunnel he has yet to dig, nor on a bridge he has yet to lay, but for a leg over a sea or through a rock wider than one leg: a route ends where he can stand.
      */
-    private static boolean hangs(Node node) { return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || node instanceof CompanionNodeEvaluator.Dug; }
+    private boolean hangs(Node node) {
+        return node.type == net.minecraft.world.level.pathfinder.PathType.OPEN || (node instanceof CompanionNodeEvaluator.Dug || node instanceof CompanionNodeEvaluator.Laid) && !moves.sea();
+    }
 
-    /** A cell a way that does not arrive may end in: he can stand there, and he got there without digging. */
-    private boolean walkedTo(Node node) { return !hangs(node) && !tunnelled.contains(node); }
+    /** A cell a way that does not arrive may end in: he can stand there, and he got there without digging (a leg of a crossing may dig: the next one goes on from there). */
+    private boolean walkedTo(Node node) { return !hangs(node) && (moves.sea() || !tunnelled.contains(node)); }
 
     /** Whether it arrived. */
     boolean reached() { return state == State.FOUND; }
@@ -259,6 +296,6 @@ final class CompanionSearch {
     private Found build(Node end, BlockPos target, boolean reached) {
         List<Node> nodes = new ArrayList<>();
         for (Node node = end; node != null; node = node.cameFrom) nodes.add(0, node);
-        return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0 || digs);
+        return new Found(nodes, target, reached, accuracy, range, moves.plugs > 0 || digs, moves.sea());
     }
 }
