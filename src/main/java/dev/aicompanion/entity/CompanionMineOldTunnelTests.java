@@ -12,6 +12,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -46,6 +47,34 @@ public final class CompanionMineOldTunnelTests {
         tunnel(h, mine, foot, Direction.WEST, LONG);
         h.assertTrue(mine.rebase(MOVED, Direction.WEST), "The base did not move");
         retreatsTo(h, mine, foot.east(EARLIER), mine.entrance());
+    }
+
+    /** A tunnel left at the old base is still his: no cave there, he is known to be in it, and a restart from it keeps the whole way up. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void aTunnelLeftAtTheOldBaseIsStillHisOwn(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos foot = stairs(h, mine);
+        BlockPos surface = mine.entrance(), end = foot.east(EARLIER);
+        tunnel(h, mine, foot, Direction.EAST, EARLIER);
+        tunnel(h, mine, foot, Direction.WEST, LONG);
+        h.assertTrue(mine.rebase(MOVED, Direction.WEST), "The base did not move");
+        List<BlockPos> air = new ArrayList<>();
+        for (int k = 0; k < EARLIER; k++) air.addAll(CompanionShaftPlan.tunnelCells(foot.east(k), Direction.EAST));
+        h.assertTrue(CompanionMineSite.mineCells(mine).containsAll(air), "The left tunnel reads as a cave");
+        h.assertTrue(mine.inTunnel(end) && mine.nearTunnel(end, 1), "The left tunnel is not known as a tunnel");
+
+        List<BlockPos> route = new ArrayList<>(List.of(surface));
+        route.addAll(mine.stands());
+        int index = CompanionExpeditionRecord.atTunnel(mine, h.getLevel(), end, route);
+        h.assertTrue(index == 0 && route.get(0).equals(end) && route.get(EARLIER).equals(foot) && route.get(route.size() - 1).equals(mine.foot()),
+                "No way on from the left tunnel: index " + index + ", route " + route);
+
+        mine.restart(end, Direction.EAST, false);
+        h.assertTrue(mine.dug().containsAll(air), "After a restart the left tunnel reads as a cave");
+        List<BlockPos> up = mine.above();
+        h.assertTrue(up.size() == EARLIER + STEPS + 1 && up.get(0).equals(end) && up.get(EARLIER).equals(foot) && up.get(up.size() - 1).equals(surface),
+                "The way up is not whole: " + up);
+        h.succeed();
     }
 
     /** Gravel in the lane he walks back by: the retreat cannot take it out, so he rests where he is and does not push at it half way. */

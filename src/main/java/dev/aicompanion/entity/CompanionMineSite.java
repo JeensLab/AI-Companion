@@ -206,8 +206,9 @@ public final class CompanionMineSite {
             }
             before = stand;
         }
-        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) {
-            for (int k = 1; k <= tunnel.length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(mine.foot().relative(tunnel.direction(), k - 1), tunnel.direction()));
+        for (CompanionMineWay.Left one : CompanionMineWay.all(mine)) {
+            Direction d = one.tunnel().direction();
+            for (int k = 1; k <= one.tunnel().length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(one.base().relative(d, k - 1), d));
         }
         return cells;
     }
@@ -341,12 +342,11 @@ public final class CompanionMineSite {
 
     public List<Tunnel> tunnels() { return Collections.unmodifiableList(tunnels); }
 
-    /** The foot or the head of a cell of a tunnel off the stairs' foot. */
+    /** The foot or the head of a cell of a tunnel of his, off the stairs' foot or left at an older base. */
     boolean inTunnel(BlockPos pos) {
-        BlockPos foot = foot();
-        for (Tunnel tunnel : tunnels) {
-            for (int k = 0; k <= tunnel.length(); k++) {
-                BlockPos cell = foot.relative(tunnel.direction(), k);
+        for (CompanionMineWay.Left one : CompanionMineWay.all(this)) {
+            for (int k = 0; k <= one.tunnel().length(); k++) {
+                BlockPos cell = one.base().relative(one.tunnel().direction(), k);
                 if (pos.equals(cell) || pos.equals(cell.above())) return true;
             }
         }
@@ -354,12 +354,12 @@ public final class CompanionMineSite {
     }
 
     /**
-     * Within {@code distSqr} of a cell of a tunnel off the stairs' foot, the reach the facts give the stands: a tunnel step enters its cell before
+     * Within {@code distSqr} of a cell of a tunnel of his (as {@link #inTunnel}), the reach the facts give the stands: a tunnel step enters its cell before
      * the record grows, so one stopped mid-way leaves him a cell past it.
      */
     boolean nearTunnel(BlockPos pos, int distSqr) {
-        BlockPos foot = foot();
-        for (Tunnel tunnel : tunnels) for (int k = 0; k <= tunnel.length(); k++) if (foot.relative(tunnel.direction(), k).distSqr(pos) <= distSqr) return true;
+        for (CompanionMineWay.Left one : CompanionMineWay.all(this))
+            for (int k = 0; k <= one.tunnel().length(); k++) if (one.base().relative(one.tunnel().direction(), k).distSqr(pos) <= distSqr) return true;
         return false;
     }
 
@@ -562,7 +562,7 @@ public final class CompanionMineSite {
 
     /**
      * The retreat's plug stands (it stays in the record until the next trip takes it out) and {@code pos} is below it in the mine's own column: within
-     * six blocks of a stand of his stairs or of a tunnel off their foot, the reach of a cave that opens onto them. The stairs run a block on for a block
+     * six blocks of a stand of his stairs or of a tunnel of his, the reach of a cave that opens onto them. The stairs run a block on for a block
      * down, so a radius round the plug would cover only the first steps; anything farther off the mine, on lower ground say, is not shut out by the plug.
      * The caller has seen that he is above the plug himself, in the Overworld, where the mine is.
      */

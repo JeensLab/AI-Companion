@@ -38,9 +38,7 @@ final class CompanionMineWay {
         for (BlockPos cell : usual) best = Math.min(best, cell.distSqr(here));
         Left in = null;
         int at = 0;
-        List<CompanionMineSite.Tunnel> tunnels = mine.tunnels();
-        for (int i = 0; i < tunnels.size() + mine.left.size(); i++) {
-            Left one = i < tunnels.size() ? new Left(mine.foot(), tunnels.get(i)) : mine.left.get(i - tunnels.size());
+        for (Left one : all(mine)) {
             if (!one.base().equals(mine.entrance()) && !mine.stands().contains(one.base())) continue;
             Direction d = one.tunnel().direction();
             int along = (here.getX() - one.base().getX()) * d.getStepX() + (here.getZ() - one.base().getZ()) * d.getStepZ();
@@ -65,6 +63,14 @@ final class CompanionMineWay {
         for (int i = stands.indexOf(in.base()); i >= 0; i--) cells.add(stands.get(i));
         cells.add(mine.entrance());
         return cells;
+    }
+
+    /** Every tunnel of his with the stand it goes off: those of the foot, then those left at older bases. All of them are his own air. */
+    static List<Left> all(CompanionMineSite mine) {
+        List<Left> all = new ArrayList<>();
+        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) all.add(new Left(mine.foot(), tunnel));
+        all.addAll(mine.left);
+        return all;
     }
 
     /** The climb's way to the surface: {@link #up}, gravel let through, and for a mine started again under the ground the ways above its pit. */
@@ -97,7 +103,7 @@ final class CompanionMineWay {
     }
 
     /** A floor to step on, and room for his body or a block he can take out: no water or lava in the cell, no plug of his that holds it back. */
-    private static boolean sound(ServerLevel level, CompanionMineSite mine, BlockPos cell, boolean unplugs) {
+    static boolean sound(ServerLevel level, CompanionMineSite mine, BlockPos cell, boolean unplugs) {
         BlockPos floor = cell.below();
         if (!level.hasChunkAt(cell) || !level.getBlockState(floor).isFaceSturdy(level, floor, Direction.UP)) return false;
         for (BlockPos body : new BlockPos[] {cell, cell.above()}) {
