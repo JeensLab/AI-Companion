@@ -88,6 +88,11 @@ final class CompanionConfigLog extends AbstractFilter {
                 Files.move(aside, file);
             } catch (IOException grabbed) {
                 Files.copy(aside, file); // opened by another program in between: the content does not stay under the other name only
+                try {
+                    Files.delete(aside);
+                } catch (IOException stillOpen) {
+                    AICompanionMod.LOGGER.warn("A copy of the settings with the keys is left in {}: another program holds it open. It can be deleted.", aside.getFileName());
+                }
             }
         } catch (IOException held) {
             // The only exception log4j lets through to the one who writes the line.

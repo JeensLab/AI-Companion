@@ -37,7 +37,12 @@ final class ProviderKey {
         if (address != null && address.getRawQuery() != null) {
             for (String part : address.getRawQuery().replace("/chat/completions", "").split("&")) {
                 String value = part.substring(part.indexOf('=') + 1);
-                if (value.length() >= 8) parts.add(value);
+                if (value.length() < 8) continue;
+                parts.add(value);
+                try {
+                    parts.add(java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8)); // a server may repeat it decoded
+                    parts.add(java.net.URLDecoder.decode(value.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8));
+                } catch (IllegalArgumentException notEncoded) { }
             }
         }
         parts.sort(java.util.Comparator.comparingInt(String::length).reversed());

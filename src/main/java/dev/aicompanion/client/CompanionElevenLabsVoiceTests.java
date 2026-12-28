@@ -181,6 +181,8 @@ public final class CompanionElevenLabsVoiceTests {
         h.assertTrue(address.contains("Invalid URL (POST /v1/chat/completions?v=1&token=[скрыто])"), "The key of the address is in the message: " + address);
         // A value of the address that is the beginning of the key, or of a longer value: the tail stayed.
         String begins = told(401, error("Unknown key lanuser0-secret"), "lanuser0-secret", "?user=lanuser0");
+        String decoded = told(401, error("Unknown token lan+secret/word"), "", "?token=lan+secret%2Fword");
+        h.assertFalse(decoded.contains("secret"), "The decoded key of the address is in the message: " + decoded);
         String longer = told(401, error("Unknown token lan-secret-word"), "", "?a=lan-secret&token=lan-secret-word");
         String around = told(401, error("Unknown token lan-secret-word"), "lan-secret", "?token=lan-secret-word");
         h.assertTrue(begins.endsWith("Unknown key [скрыто]") && longer.endsWith("Unknown token [скрыто]") && around.endsWith("Unknown token [скрыто]"),
