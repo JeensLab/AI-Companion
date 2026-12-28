@@ -353,11 +353,11 @@ public final class CompanionFerryTests {
     }
 
     /** A stone floor two thick, a strip of water two deep across the whole arena, he and the player on the west bank. */
-    private static final class Scene {
+    static final class Scene {
         final GameTestHelper test;
         final CompanionEntity oleg;
         final ServerPlayer player;
-        boolean asked, rowed, stays;
+        boolean asked, rowed, stays, follows;
         private final int west, east, start, blocks;
         float look = -90;
         /** What he has said aloud. */
@@ -385,7 +385,11 @@ public final class CompanionFerryTests {
             CompanionEvents.getOwnedCompanion(player);
             oleg.setSearchRadius(60);
             boolean stronghold = "stronghold".equals(item);
-            if (stronghold) oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+            if (stronghold) {
+                oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+                // The arena is too short for 192: after the crossing he would head past its wall (as CompanionEyeCourseTests set it).
+                CompanionCourse.secondThrow = 40;
+            }
             h.onEachTick(this::play);
             // The eyes are given before the walk begins.
             if (stronghold) oleg.setItem(1, new ItemStack(Items.ENDER_EYE, 8));
@@ -445,7 +449,7 @@ public final class CompanionFerryTests {
                 return;
             } else if (oleg.getVehicle() instanceof Boat seat) {
                 if (status.startsWith("Жду тебя на втором месте")) player.startRiding(seat);
-            } else if (x() < west - 1 || x() > east + 2) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
+            } else if (x() < west - 1 || x() > east + 2 || follows && oleg.onGround() && !oleg.isInWater()) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
         }
     }
 }
