@@ -70,6 +70,62 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** No stand anywhere: he crafts his own from the cobblestone and the rod in the bag, brews and takes it back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void ownStandIsCraftedFromTheBag(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        h.setBlock(new BlockPos(17, 1, 14), Blocks.CRAFTING_TABLE);
+        c.setItem(6, new ItemStack(Items.COBBLESTONE, 3)); c.setItem(7, new ItemStack(Items.BLAZE_ROD));
+        c.setItem(8, new ItemStack(Items.IRON_PICKAXE));
+        order(h, c, "healing", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.BREWING_STAND) == 1 && standBlock(h) == null, "Own stand not taken back: " + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.COBBLESTONE) == 0 && count(c, Items.BLAZE_ROD) == 0, "Not made of real materials: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** The same from the chest of the home, out of stacks larger than the need: only what the stand and the brew take comes out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void ownStandIsCraftedFromTheHomeChest(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        h.setBlock(new BlockPos(17, 1, 14), Blocks.CRAFTING_TABLE);
+        h.setBlock(CHEST, Blocks.CHEST);
+        ChestBlockEntity chest = (ChestBlockEntity) h.getBlockEntity(CHEST);
+        Item[] kept = {Items.COBBLESTONE, Items.BLAZE_ROD, Items.NETHER_WART, Items.GLISTERING_MELON_SLICE, Items.BLAZE_POWDER};
+        for (int slot = 0; slot < kept.length; slot++) chest.setItem(slot, new ItemStack(kept[slot], 10));
+        for (int slot = 3; slot < 6; slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItem(3, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "set_home", "", 1).success(), "Home not taken");
+        order(h, c, "healing", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.BREWING_STAND) == 1 && standBlock(h) == null, "Own stand not taken back: " + c.getStoredItemsSummary());
+            h.assertTrue(chest.countItem(Items.COBBLESTONE) == 7 && chest.countItem(Items.BLAZE_ROD) == 9, "Not made of the chest's materials");
+        });
+    }
+
+    /** The stand the order counted on is gone from the bag and there is nothing to make one of: said, the rest kept. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aStandGoneFromTheBagIsSaid(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        c.setItem(6, new ItemStack(Items.BREWING_STAND));
+        order(h, c, "healing", 3);
+        c.setItem(6, ItemStack.EMPTY);
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("Зельеварки у меня нет"), c.getLastTaskResult());
+            h.assertTrue(count(c, Items.POTION) == 3 && count(c, Items.NETHER_WART) == 1 && standBlock(h) == null, c.getStoredItemsSummary());
+        });
+    }
+
     /** A standing stand is used and left standing; the two other kinds, one after the other. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void fireResistanceThenStrengthInAStandingStand(GameTestHelper h) {

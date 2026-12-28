@@ -138,6 +138,8 @@ public final class CompanionBrewing {
         }
         List<ItemStack> left = new ArrayList<>(all.stream().map(ItemStack::copy).toList());
         List<String> missing = new ArrayList<>();
+        // Cells for what the planning itself makes: stacks larger than the need free none.
+        left.addAll(java.util.Collections.nCopies(9, ItemStack.EMPTY));
         boolean bench = c.hasCraftingTableNearby() || c.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP);
         for (var entry : need(level).entrySet()) for (int one = 0; one < entry.getValue(); one++) {
             if (take(left, entry.getKey())) continue;
@@ -348,11 +350,11 @@ public final class CompanionBrewing {
 
     private void craft(ServerLevel level, Item item, int count) {
         String id = BuiltInRegistries.ITEM.getKey(item).toString();
-        if (item == Items.BREWING_STAND) { end(false, "Зельеварки у меня больше нет."); return; }
         if (w.crafting.needsWorkbench(id) && w.crafting.approachCraftingTable()) return;
         w.owner.freeCell.forCraft(id, count, w.owner.hasCraftingTableNearby());
         var made = w.owner.craftFromBag(id, count);
-        if (!made.success()) end(false, "Не хватает материалов: " + name(item) + ".");
+        if (!made.success()) end(false, item == Items.BREWING_STAND ? "Зельеварки у меня нет, а на новую не хватает материалов."
+                : "Не хватает материалов: " + name(item) + ".");
     }
 
     private void setDown(ServerLevel level) {
