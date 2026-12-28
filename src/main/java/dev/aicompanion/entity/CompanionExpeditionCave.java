@@ -146,11 +146,25 @@ final class CompanionExpeditionCave {
     /** The word of what he leaves open in this expedition: empty when nothing is. */
     String leftOpen() {
         Set<BlockPos> open = left();
-        if (owner.level() instanceof ServerLevel level) for (BlockPos hole : given) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) open.add(hole);
+        if (owner.level() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
+            for (BlockPos hole : given) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) open.add(hole);
+        }
         if (open.isEmpty()) return "";
-        // Cells side by side are one breach.
-        boolean one = open.stream().filter(a -> open.stream().noneMatch(b -> b.compareTo(a) < 0 && a.distManhattan(b) == 1)).count() == 1;
-        return one ? " Пролом в пещеру остался открытым." : " Проломы в пещеру остались открытыми.";
+        return connected(open) ? " Пролом в пещеру остался открытым." : " Проломы в пещеру остались открытыми.";
+    }
+
+    /** Cells joined by their sides, whatever the shape, are one breach. */
+    private static boolean connected(Set<BlockPos> cells) {
+        Set<BlockPos> rest = new HashSet<>(cells);
+        List<BlockPos> reached = new ArrayList<>(List.of(cells.iterator().next()));
+        rest.remove(reached.get(0));
+        for (int i = 0; i < reached.size(); i++) {
+            for (Direction side : Direction.values()) {
+                BlockPos next = reached.get(i).relative(side);
+                if (rest.remove(next)) reached.add(next);
+            }
+        }
+        return rest.isEmpty();
     }
 
     /** The cells a plug stands in: a tunnel through one of them would open the cave again. */

@@ -1,16 +1,26 @@
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionSeal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.lang.reflect.Field;
+import java.lang.reflect.Method;
+import java.util.List;
+import java.util.Set;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
@@ -25,7 +35,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
  * A breach the order ends on stays open, and the report and the answer to «стоп» say so (ticket 289). The two caves of
  * {@link CompanionMineTwoCavesTests}: step 8 of the stairs opens one on each side.
  */
-@GameTestHolder(dev.aicompanion.AICompanionMod.MOD_ID)
+@GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionMineBreachTests {
     private static final int STEP = 8;
@@ -135,6 +145,113 @@ public final class CompanionMineBreachTests {
             }
             h.assertTrue(said[0].contains("Пролом") == told, "The stop said: " + said[0]);
         });
+    }
+
+    /** A wound with the breach not plugged yet (the step is still being dug): he goes up, and the «стоп» on the way says it is open. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void goingUpFromDangerAmidACaveKeepsTheBreachToTell(GameTestHelper h) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{FIRST, FIRST.west()}) h.setBlock(cell, Blocks.AIR);
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        boolean[] hurt = {false};
+        h.succeedWhen(() -> {
+            if (!hurt[0] && c.expeditionCavePhase().equals("WAIT")) {
+                // No food: a meal would let him stay.
+                for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+                c.setHealth(4);
+                hurt[0] = true;
+            }
+            h.assertTrue(hurt[0] && c.expeditionCavePhase().equals("IDLE"), "Not yet: " + report(c));
+            h.assertTrue(h.getBlockState(FIRST).isAir(), "SETUP: the breach was plugged");
+            c.stopGatheringForPlayer();
+            String said = c.workResult(id).message();
+            h.assertTrue(said.contains(LEFT), "Nothing of the breach left behind: " + said);
+        });
+    }
+
+    /** The order ends for want of progress in the middle of a cave: the watchdog's ticks are run off at once. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void standingWithoutProgressAmidACaveTellsOfTheOpenBreach(GameTestHelper h) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
+        Mob chicken = h.spawn(EntityType.CHICKEN, HOLE);
+        chicken.setNoAi(true);
+        chicken.setPersistenceRequired();
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.expeditionCavePhase().equals("SEAL"), "Not yet: " + report(c));
+            Object work = field(c, "work");
+            for (int i = 0; i < 2000 && c.isWorking(); i++) call(work, "stalled");
+            String said = c.workResult(id).message();
+            h.assertTrue(said.contains("Полторы минуты"), "SETUP: " + said);
+            h.assertTrue(said.contains(LEFT), "Nothing of the open breach: " + said);
+        });
+    }
+
+    /** One breach of any connected shape is told in the singular, two apart in the plural. */
+    @GameTest(batch = "mine_core", template = "tall_tree")
+    public static void aBreachOfAnyShapeIsOne(GameTestHelper h) {
+        CompanionEntity c = rig(h, 16, 6, 16);
+        c.setNoAi(true);
+        BlockPos base = c.blockPosition().atY(200);
+        String bent = told(c, base.above(), base.above(2), base.offset(1, 2, 0), base.offset(1, 1, 0), base.east());
+        h.assertTrue(bent.equals(" Пролом в пещеру остался открытым."), "One bent breach told as: " + bent);
+        String apart = told(c, base, base.east(2));
+        h.assertTrue(apart.equals(" Проломы в пещеру остались открытыми."), "Two breaches told as: " + apart);
+        h.succeed();
+    }
+
+    /** The same coordinates in another dimension are no breach of his. */
+    @GameTest(batch = "mine_core", template = "tall_tree")
+    public static void aBreachIsNotToldInAnotherDimension(GameTestHelper h) {
+        CompanionEntity here = rig(h, 16, 6, 16);
+        here.setNoAi(true);
+        // Above the floor of both dimensions, unlike the arena itself.
+        BlockPos hole = here.blockPosition().atY(100);
+        ServerLevel nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        CompanionEntity there = AICompanionMod.COMPANION.get().create(nether);
+        BlockState was = nether.getBlockState(hole);
+        nether.setBlockAndUpdate(hole, Blocks.AIR.defaultBlockState());
+        try {
+            h.assertTrue(nether.isLoaded(hole) && !told(here, hole).isEmpty(), "SETUP: no breach to speak of");
+            String said = told(there, hole);
+            h.assertTrue(said.isEmpty(), "Told in the Nether: " + said);
+        } finally {
+            nether.setBlockAndUpdate(hole, was);
+        }
+        h.succeed();
+    }
+
+    /** What his expedition says is left open when it has these cells to remember. */
+    @SuppressWarnings("unchecked")
+    private static String told(CompanionEntity c, BlockPos... cells) {
+        Object expedition = field(field(c, "work"), "expedition");
+        Set<BlockPos> given = (Set<BlockPos>) field(field(expedition, "cave"), "given");
+        given.clear();
+        given.addAll(List.of(cells));
+        return (String) call(expedition, "leftOpen");
+    }
+
+    private static Object field(Object of, String name) {
+        try {
+            Field field = of.getClass().getDeclaredField(name);
+            field.setAccessible(true);
+            return field.get(of);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static Object call(Object of, String name) {
+        try {
+            Method method = of.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return method.invoke(of);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Two caves open beside the step when he is stopped: the answer speaks of breaches, not of one. */
