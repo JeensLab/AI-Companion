@@ -492,7 +492,7 @@ public final class OpenRouterClient {
         if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
         if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        return !CompanionDoneClaim.takenBack(userText, name) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
@@ -1196,7 +1196,7 @@ public final class OpenRouterClient {
         },
                 HttpResponse::statusCode, response -> response.headers().firstValue("Retry-After").orElse("")).thenApply(response -> {
             if (response.statusCode() < 200 || response.statusCode() >= 300) {
-                String error = readError(service, response.body(), response.statusCode(), key);
+                String error = readError(endpoint, response.body(), response.statusCode(), key);
                 // The server's own words decide, not its name (tools.lan, function-gw…).
                 String lower = error.toLowerCase(java.util.Locale.ROOT).replace(service.toLowerCase(java.util.Locale.ROOT), "");
                 boolean rejected = response.statusCode() == 400 || response.statusCode() == 404 || response.statusCode() == 422;
@@ -1222,7 +1222,7 @@ public final class OpenRouterClient {
             if (!(JsonParser.parseString(response.body()) instanceof JsonObject parsed)) throw new IllegalStateException(service + " вернул ответ без сообщения модели."); // Gson would quote the whole body
             if (responses) return OpenAiResponses.completion(parsed);
             if (!parsed.has("choices") || !parsed.get("choices").isJsonArray() || parsed.getAsJsonArray("choices").isEmpty()) {
-                throw new IllegalStateException(service + " вернул ответ без сообщения модели. " + readError(service, response.body(), response.statusCode(), key));
+                throw new IllegalStateException(service + " вернул ответ без сообщения модели. " + readError(endpoint, response.body(), response.statusCode(), key));
             }
             return parsed;
         }).exceptionallyCompose(error -> {
@@ -1368,12 +1368,13 @@ public final class OpenRouterClient {
         HISTORY.remove(1);
     }
 
-    private static String readError(String service, String body, int statusCode, String key) {
+    private static String readError(URI endpoint, String body, int statusCode, String key) {
+        String service = service(endpoint);
         if (statusCode == 429) return service + " временно ограничил запросы (429). Два автоповтора не помогли. Подожди немного или выбери другую модель в настройках мода.";
         if (statusCode == 402) return "На " + service + " недостаточно средств для запроса. Проверь баланс API.";
         try {
             JsonObject error = JsonParser.parseString(body).getAsJsonObject().getAsJsonObject("error");
-            if (error != null && error.has("message")) return service + " (" + statusCode + "): " + ProviderKey.hidden(error.get("message").getAsString(), key);
+            if (error != null && error.has("message")) return service + " (" + statusCode + "): " + ProviderKey.hidden(error.get("message").getAsString(), key, endpoint);
         } catch (RuntimeException ignored) {
             // Fall back to a concise status message if the service returns non-JSON data.
         }
