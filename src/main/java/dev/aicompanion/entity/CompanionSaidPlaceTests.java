@@ -30,7 +30,7 @@ public final class CompanionSaidPlaceTests {
         CompanionEntity c = floor(h);
         ServerPlayer player = owner(h, c);
         CompanionParkLink link = link(h, c);
-        for (int x = 20; x < 28; x++) for (int z = 12; z < 20; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
+        for (int x = 20; x < 28; x++) for (int z = 12; z < 20; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.DIRT);
         c.setItem(0, new ItemStack(Items.WOODEN_SHOVEL));
         link.submit(List.of(new PlannedAction("gather_dirt", 0, 48)), "gametest-said-work", () -> false);
         BlockPos said = player.blockPosition();
@@ -87,6 +87,70 @@ public final class CompanionSaidPlaceTests {
             h.assertTrue(reports.size() == 2 && reports.stream().allMatch(CompletableFuture::isDone), "Not done yet");
             assertMarker(h, c, "дача", h.getLevel().dimension(), said);
             assertMarker(h, c, "у колодца", h.getLevel().dimension(), said.offset(6, 0, 0));
+            link.close();
+        });
+    }
+
+    /** The player follows him on a walk: «this place» is where the walk ends. */
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void aPlaceAfterALedWalkIsWhereTheWalkEnds(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        ServerPlayer player = owner(h, c);
+        CompanionParkLink link = link(h, c);
+        BlockPos said = player.blockPosition();
+        CompanionAskedPoint asked = CompanionAskedPoint.of(h.getLevel().dimension(), player.position());
+        CompletableFuture<String> report = link.submit(List.of(new PlannedAction("walk_heading", 0, 6, "east"), remember("лагерь")), "gametest-said-led", () -> false, asked);
+        h.succeedWhen(() -> {
+            if (!report.isDone()) player.teleportTo(c.getX() - 2, c.getY(), c.getZ());
+            h.assertTrue(report.isDone(), "Still walking: " + c.getLastTaskResult());
+            h.assertTrue(!player.blockPosition().equals(said), "SETUP: the player did not move");
+            assertMarker(h, c, "лагерь", h.getLevel().dimension(), player.blockPosition());
+            link.close();
+        });
+    }
+
+    /** The walk is over when «стой» cuts the plan: the rest, resumed, still means the place where the player is, not where he asked. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void aPlaceAfterAFinishedWalkIsNotStampedByStopAndResume(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        ServerPlayer player = owner(h, c);
+        CompanionParkLink link = link(h, c);
+        Vec3 at = player.position();
+        BlockPos said = player.blockPosition();
+        CompanionMarkers.get(h.getLevel().getServer()).addSaid(c.getOwnerId(), "колодец", h.getLevel().dimension(), c.blockPosition(), h.getLevel().getGameTime());
+        link.submit(List.of(new PlannedAction("go_to_place", 0, 1, "колодец"), new PlannedAction("wait", 6, 1), remember("после")), "gametest-said-cut", () -> false,
+                CompanionAskedPoint.of(h.getLevel().dimension(), at));
+        h.runAfterDelay(60, () -> {
+            link.markUrgent();
+            link.cancelAll(false, false, true);
+            link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-said-cut-urgent", () -> false);
+            player.teleportTo(at.x + 6, at.y, at.z);
+        });
+        List<CompletableFuture<String>> reports = new java.util.ArrayList<>();
+        h.runAfterDelay(120, () -> reports.add(link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "gametest-said-cut-go-on", () -> false)));
+        h.succeedWhen(() -> {
+            h.assertTrue(!reports.isEmpty() && reports.getFirst().isDone(), "«Продолжай» has not run yet");
+            assertMarker(h, c, "после", h.getLevel().dimension(), said.offset(6, 0, 0));
+            link.close();
+        });
+    }
+
+    /** The player has gone through a portal while the model thought: both words are kept where they were said, and the home's answer says where. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void anOwnerInAnotherDimensionNamesTheSpotHeAskedAt(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        ServerPlayer player = owner(h, c);
+        CompanionParkLink link = link(h, c);
+        BlockPos said = player.blockPosition();
+        CompanionAskedPoint asked = CompanionAskedPoint.of(h.getLevel().dimension(), player.position());
+        player.teleportTo(h.getLevel().getServer().getLevel(Level.NETHER), 1000.5, 70, 1000.5, 0, 0);
+        CompletableFuture<String> report = link.submit(List.of(remember("дача"), new PlannedAction("set_home", 0, 1)), "gametest-said-away", () -> false, asked);
+        h.succeedWhen(() -> {
+            h.assertTrue(report.isDone(), "Not answered");
+            assertMarker(h, c, "дача", h.getLevel().dimension(), said);
+            var home = c.places.home();
+            h.assertTrue(home != null && home.pos().equals(said), "Home: " + home + ", said at " + said);
+            h.assertTrue(report.join().contains("наш дом — " + said.toShortString()), "The home's answer: " + report.join());
             link.close();
         });
     }
