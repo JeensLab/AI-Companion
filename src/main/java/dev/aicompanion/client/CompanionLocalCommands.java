@@ -266,6 +266,9 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
+        if (CompanionPlaceSpeech.leadsHome(text, companionName)
+                && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
         // A ride for the player or a side of the world the heading did not take: the model's, and not «стой» below.
         if (place.kind() == CompanionPlaceSpeech.Kind.MODEL) return null;
         // «Отнеси вещи в сундук» is «сложи вещи в сундук»: read once more in the words the rules above know.
@@ -543,7 +546,7 @@ public final class CompanionLocalCommands {
         String kind = cut < 0 ? rest : rest.substring(0, cut);
         String name = cut < 0 ? "" : rest.substring(cut + 1);
         return "remember".equals(kind) ? new PlannedAction("remember_place", 0, 1, name)
-                : new PlannedAction("go_to_place", 0, 1, name);
+                : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? PlannedAction.LEAD : "auto");
     }
 
     /** The message without the companion's name and a leading «а»/«ну»: what is left is the ask itself. */
