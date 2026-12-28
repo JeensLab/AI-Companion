@@ -41,6 +41,8 @@ public final class CompanionLocalCommands {
     private static final int WORK_LOCATION = 5;
     private static final int WORK_CELL = 6;
 
+    private static final java.util.regex.Pattern CONDITION = java.util.regex.Pattern.compile("(?iU)\\b(?:когда|если)\\b");
+
     private CompanionLocalCommands() { }
 
     /** The local command for the phrase ("companion stop", "companion work gather_stone 8 resources"…), or null for the model. */
@@ -95,6 +97,9 @@ public final class CompanionLocalCommands {
     public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                java.util.List<String> markers, boolean markersEnabled) {
         String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled), text);
+        // A local pause or resume takes effect immediately. Leave its condition with the order for the planner.
+        if (("companion goal defer".equals(command) || "companion goal resume".equals(command) || "companion goal resume long".equals(command))
+                && CONDITION.matcher(text).find()) command = null;
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
@@ -143,9 +148,8 @@ public final class CompanionLocalCommands {
             if (!normalized.matches("(?sU).*\\b(но|сначала|потом|затем)\\b.*")) return "companion autonomy on";
         }
         // The long goal is named before «стоп» and «отмени»: «отмени цель» ends the goal, while «отмени задачу» stays a stop of the work.
-        boolean conditional = normalized.matches("(?sU).*\\b(когда|если)\\b.*");
-        if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return conditional ? null : "companion goal defer";
-        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return conditional ? null : "companion goal resume long";
+        if (normalized.matches("(?sU).*\\bотложи\\b(\\s+\\p{L}+){0,3}?\\s+цель\\b.*")) return "companion goal defer";
+        if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
@@ -181,9 +185,9 @@ public final class CompanionLocalCommands {
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
         boolean another = THROW_TOO.matcher(normalized).find();
-        if (goOn.find()) return conditional || another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
+        if (goOn.find()) return another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return conditional || another ? null : "companion goal resume";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return another ? null : "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -287,7 +291,8 @@ public final class CompanionLocalCommands {
         // leave the places.
         // …and a condition («когда закончишь», «если сможешь») waits for something: the order would run now and the
         // condition be lost, so the model plans both.
-        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем") || conditional) return null;
+        if (normalized.contains(" и ") || normalized.contains("потом") || normalized.contains("затем")
+                || CONDITION.matcher(normalized).find()) return null;
         // Before «стой»: «зайди в портал, жди там» is an order to go in.
         String told = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
         if (told.matches("(?sU).*(?<!\\bне\\s{1,3})\\b" + GO_IN + "(\\s+первым)?\\s+(в|через)\\s+((\\p{L}+\\s+)?(портал|незер)\\b.*"

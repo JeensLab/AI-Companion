@@ -91,6 +91,7 @@ public final class CompanionWholePhraseTests {
                 {"Продолжай цель, если успеешь", null}, {"Когда вернёшься, возобнови работу", null},
                 {"Продолжай то, что ты делал, когда взойдёт солнце", null},
                 {"Олег, отложи пока нашу цель", "companion goal defer"}, {"Вернись к цели", "companion goal resume long"},
+                {"Стоп! Продолжай работу, когда взойдёт солнце", "companion stop"},
                 {"Отмени и вернись к цели", "companion goal resume long"}});
         h.succeed();
     }
