@@ -70,6 +70,62 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** No stand anywhere: he crafts his own from the cobblestone and the rod in the bag, brews and takes it back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void ownStandIsCraftedFromTheBag(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        h.setBlock(new BlockPos(17, 1, 14), Blocks.CRAFTING_TABLE);
+        c.setItem(6, new ItemStack(Items.COBBLESTONE, 3)); c.setItem(7, new ItemStack(Items.BLAZE_ROD));
+        c.setItem(8, new ItemStack(Items.IRON_PICKAXE));
+        order(h, c, "healing", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.BREWING_STAND) == 1 && standBlock(h) == null, "Own stand not taken back: " + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.COBBLESTONE) == 0 && count(c, Items.BLAZE_ROD) == 0, "Not made of real materials: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** The same from the chest of the home, out of stacks larger than the need: only what the stand and the brew take comes out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void ownStandIsCraftedFromTheHomeChest(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        h.setBlock(new BlockPos(17, 1, 14), Blocks.CRAFTING_TABLE);
+        h.setBlock(CHEST, Blocks.CHEST);
+        ChestBlockEntity chest = (ChestBlockEntity) h.getBlockEntity(CHEST);
+        Item[] kept = {Items.COBBLESTONE, Items.BLAZE_ROD, Items.NETHER_WART, Items.GLISTERING_MELON_SLICE, Items.BLAZE_POWDER};
+        for (int slot = 0; slot < kept.length; slot++) chest.setItem(slot, new ItemStack(kept[slot], 10));
+        for (int slot = 3; slot < 6; slot++) c.setItem(slot, ItemStack.EMPTY);
+        c.setItem(3, new ItemStack(Items.IRON_PICKAXE));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "set_home", "", 1).success(), "Home not taken");
+        order(h, c, "healing", 3);
+        h.onEachTick(() -> hurry(h, standBlock(h)));
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(c.didLastTaskSucceed() && potions(c, Potions.HEALING) == 3, c.getLastTaskResult() + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.BREWING_STAND) == 1 && standBlock(h) == null, "Own stand not taken back: " + c.getStoredItemsSummary());
+            h.assertTrue(chest.countItem(Items.COBBLESTONE) == 7 && chest.countItem(Items.BLAZE_ROD) == 9, "Not made of the chest's materials");
+        });
+    }
+
+    /** The stand the order counted on is gone from the bag and there is nothing to make one of: said, the rest kept. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aStandGoneFromTheBagIsSaid(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        h.setBlock(STAND, Blocks.AIR);
+        c.setItem(6, new ItemStack(Items.BREWING_STAND));
+        order(h, c, "healing", 3);
+        c.setItem(6, ItemStack.EMPTY);
+        h.succeedWhen(() -> {
+            done(h, c);
+            h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("Зельеварки у меня нет"), c.getLastTaskResult());
+            h.assertTrue(count(c, Items.POTION) == 3 && count(c, Items.NETHER_WART) == 1 && standBlock(h) == null, c.getStoredItemsSummary());
+        });
+    }
+
     /** A standing stand is used and left standing; the two other kinds, one after the other. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void fireResistanceThenStrengthInAStandingStand(GameTestHelper h) {
@@ -203,6 +259,171 @@ public final class CompanionBrewingTests {
             done(h, c);
             h.assertTrue(!c.didLastTaskSucceed() && c.getLastTaskResult().contains("Сварил 0 из 2"), c.getLastTaskResult());
             h.assertTrue(count(c, Items.POTION) == 1 && standBlock(h).isEmpty(), "Refilled or left: " + c.getStoredItemsSummary());
+        });
+    }
+
+    /** Water swapped for a potion of strength, which no healing brew could have made of it, then «стоп»: it stays the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aSwappedPotionIsNotTakenOnStop(GameTestHelper h) { swappedThenStopped(h, Potions.STRENGTH); }
+
+    /** A ready healing potion before the wart has brewed is not his either. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aReadyPotionTooSoonIsNotTakenOnStop(GameTestHelper h) { swappedThenStopped(h, Potions.HEALING); }
+
+    private static void swappedThenStopped(GameTestHelper h, Holder<Potion> swapped) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (done[0] || stand.getItem(0).isEmpty()) return;
+            done[0] = true;
+            stand.setItem(0, PotionContents.createItemStack(Items.POTION, swapped));
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            h.assertTrue(holds(stand.getItem(0), swapped), "The player's potion is gone: " + stand.getItem(0));
+            h.assertTrue(potions(c, swapped) == 0 && potions(c, Potions.WATER) == 2, "His bag: " + c.getStoredItemsSummary());
+            h.assertTrue(record(c.saveWithoutId(new CompoundTag())).getInt("Lost") == 1, "The swapped bottle is not written off");
+        });
+        h.succeedWhen(() -> h.assertTrue(done[0], "No bottle in yet"));
+    }
+
+    /** Swapped while the wart brews: the brew goes on with the two left, the player's potion stays and is not counted. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aSwappedPotionIsLeftAndNotCountedAsMade(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] swapped = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (swapped[0]) { hurry(h, stand); return; }
+            if (stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
+            stand.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.STRENGTH));
+            swapped[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(swapped[0], "Not swapped yet");
+            done(h, c);
+            var told = c.workResult(id);
+            h.assertTrue(told != null && !told.success() && told.message().contains("Сварил 2 из 3"), String.valueOf(told));
+            h.assertTrue(potions(c, Potions.HEALING) == 2 && potions(c, Potions.STRENGTH) == 0, c.getStoredItemsSummary());
+            h.assertTrue(holds(standBlock(h).getItem(0), Potions.STRENGTH), "The player's potion is gone: " + standBlock(h).getItem(0));
+        });
+    }
+
+    /** The player adds a wart to his: the stand has no room for the next ingredient, but the bottles in it are still his and come back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anIngredientAddedByThePlayerDoesNotMakeHisBottlesForeign(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] added = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            // Hurried a while after, so that he has seen the second one lie there.
+            if (added[0]) { if (h.getTick() % 40 == 0) hurry(h, stand); return; }
+            if (stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
+            stand.setItem(3, new ItemStack(Items.NETHER_WART, 2));
+            added[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(added[0], "Not added yet");
+            done(h, c);
+            h.assertTrue(potions(c, Potions.AWKWARD) == 3, "He left his bottles: " + c.getStoredItemsSummary() + " | " + c.workResult(id));
+        });
+    }
+
+    /** His wart has just brewed, and before he looks again the player puts another in: the bottles are his still, the new wart is not. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aFreshWartRightAfterTheBrewLeavesHisBottlesHis(GameTestHelper h) { addedAsTheBrewEnds(h, Items.NETHER_WART); }
+
+    /** The same with the next ingredient, which starts the next brew at once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void theNextIngredientRightAfterTheBrewLeavesHisBottlesHis(GameTestHelper h) { addedAsTheBrewEnds(h, Items.GLISTERING_MELON_SLICE); }
+
+    private static void addedAsTheBrewEnds(GameTestHelper h, Item added) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long[] at = {0};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (stopped[0] || stand == null) return;
+            if (at[0] == 0) {
+                hurry(h, stand);
+                if (!holds(stand.getItem(0), Potions.AWKWARD)) return;
+                h.assertTrue(stand.getItem(3).isEmpty(), "He was there first: " + stand.getItem(3));
+                stand.setItem(3, new ItemStack(added));
+                at[0] = h.getTick();
+            }
+            // Longer than between two of his looks.
+            if (h.getTick() - at[0] < 10) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            h.assertTrue(potions(c, Potions.AWKWARD) == 3, "He left his bottles: " + c.getStoredItemsSummary());
+            h.assertTrue(record(c.saveWithoutId(new CompoundTag())).getInt("Lost") == 0, "His own bottles are written off");
+            h.assertTrue(stand.getItem(3).is(added), "The player's ingredient is gone: " + stand.getItem(3));
+        });
+        h.succeedWhen(() -> h.assertTrue(stopped[0], "Nothing brewed yet"));
+    }
+
+    /** The one bottle is taken as the brew ends and a fresh wart put in, then «стоп» at once: the wart is the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aWartPutInForATakenBottleStaysOnStop(GameTestHelper h) { bottleTaken(h, true, true); }
+
+    /** The same, and he ends the order himself. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aWartPutInForATakenBottleStaysWhenHeEnds(GameTestHelper h) { bottleTaken(h, true, false); }
+
+    /** The bottle is taken before the wart has brewed: the wart lies there unspent and goes back into his bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void hisUnspentWartComesBackWithTheBottleTaken(GameTestHelper h) { bottleTaken(h, false, false); }
+
+    private static void bottleTaken(GameTestHelper h, boolean brewed, boolean stop) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 1);
+        boolean[] taken = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (taken[0] || stand == null) return;
+            hurry(h, stand);
+            // Two ticks before the end is as late as a brew is broken off.
+            int time = stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime");
+            if (brewed ? !holds(stand.getItem(0), Potions.AWKWARD) : time == 0 || time > 2) return;
+            taken[0] = true;
+            stand.setItem(0, ItemStack.EMPTY);
+            if (!brewed) return;
+            h.assertTrue(stand.getItem(3).isEmpty(), "He was there first: " + stand.getItem(3));
+            stand.setItem(3, new ItemStack(Items.NETHER_WART));
+            if (stop) CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0], "No bottle taken yet");
+            done(h, c);
+            int lying = standBlock(h).getItem(3).getCount();
+            h.assertTrue(count(c, Items.NETHER_WART) == (brewed ? 0 : 1) && lying == (brewed ? 1 : 0),
+                    "Warts in his bag " + count(c, Items.NETHER_WART) + ", in the stand " + lying);
+        });
+    }
+
+    /** Switched off, the server refuses the order, said in the chat or planned by the model, and nothing is touched. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void switchedOffTheOrderIsRefused(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        owner(h, c);
+        dev.aicompanion.entity.CompanionBrewing.setOn(c, false);
+        var said = CompanionLocalCommands.actions(CompanionLocalCommands.route("свари 3 зелья лечения", "Олег"));
+        var planned = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"healing\",\"count\":3}]"));
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-brew-off", () -> false);
+        var chat = CompanionPlanRunner.run(said, port);
+        var model = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.succeedWhen(() -> {
+            h.assertTrue(chat.isDone(), "The chat order is still running");
+            if (model.get() == null) model.set(CompanionPlanRunner.run(planned, port));
+            h.assertTrue(model.get().isDone(), "The planned order is still running");
+            for (var run : java.util.List.of(chat, model.get()))
+                h.assertTrue(run.join().failed() && run.join().report().contains("выключена"), run.join().report());
+            h.assertTrue(!c.isWorking() && count(c, Items.POTION) == 3 && count(c, Items.NETHER_WART) == 1 && standBlock(h).isEmpty(), "Something was touched");
         });
     }
 
@@ -499,6 +720,10 @@ public final class CompanionBrewingTests {
             done(h, c);
             h.assertTrue(potions(c, Potions.HEALING) == 3 && standBlock(h).isEmpty(), c.getLastTaskResult() + c.getStoredItemsSummary());
         });
+    }
+
+    private static boolean holds(ItemStack stack, Holder<Potion> potion) {
+        return stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion);
     }
 
     /** The potions of this kind he has tossed to the player: lying as his gift or picked up already. */
