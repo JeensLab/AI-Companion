@@ -374,9 +374,6 @@ public final class CompanionLocalCommands {
                 + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
     }
 
-    /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
-    private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
-
     /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
     private static String resumeOrder(java.util.regex.Matcher resume, String phrase, String name,
                                       java.util.function.Function<net.minecraft.world.item.Item, String> names,
@@ -407,6 +404,9 @@ public final class CompanionLocalCommands {
             return command + (first ? " then " : " after ") + step;
         return ANOTHER_ORDER.matcher(other).find() ? null : command;
     }
+
+    /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
+    private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
 
     /** Words that only soften the order: «и всё», «пожалуйста» after the place ask no second step of him, and «и обратно» is the same one place walked to and back. */
     private static final java.util.Set<String> SOFTENERS = java.util.Set.of("и", "все", "всё", "пожалуйста", "пожалуста",
