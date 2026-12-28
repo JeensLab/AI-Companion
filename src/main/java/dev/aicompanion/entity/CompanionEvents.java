@@ -183,7 +183,7 @@ public final class CompanionEvents {
             CompanionAgenda.playerOrder(player, companion, following ? "follow" : "wait");
             if (!following) companion.parkWork();
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
-            companion.setFollowing(following);
+            companion.archery.distance.halt(); companion.setFollowing(following);
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : following ? "Компаньон следует за тобой." : "Компаньон ждёт здесь."));
@@ -196,7 +196,7 @@ public final class CompanionEvents {
             CompanionAgenda.playerOrder(player, companion, protecting ? "protect" : "stop_protect");
             if (protecting) companion.parkWork();
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
-            companion.setProtecting(protecting);
+            companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting);
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : protecting ? "Компаньон будет защищать тебя от монстров."
@@ -355,7 +355,7 @@ public final class CompanionEvents {
         CompanionActionResult away = CompanionAway.refusal(companion, player, action, trace);
         if (away != null) return away;
         // An order to attack in a danger he weighs too great is held once with his line (CompanionDanger). A plan's first step was weighed before it took the place of the long goal (CompanionServerPlanPort.begin). The client has already cancelled or parked his queue for it (priorityOrder, cancelsPlans): only the order's effects on the server stop here.
-        if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action, item, count); if (held != null) return held; }
+        if (!autonomousDispatch && !goalDispatch) { CompanionActionResult held = companion.combat.danger.holds(action, item, count); if (held != null) return held; companion.archery.distance.ordered(action); }
         if (CompanionSleep.ACTION.equals(action) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location)))
             return CompanionActionResult.failed("Не понял, как выполнить просьбу о сне.");
         if (CompanionSleep.ACTION.equals(action) && companion.isSleeping()) return CompanionActionResult.ok("Уже сплю.");
@@ -506,7 +506,7 @@ public final class CompanionEvents {
             // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
             case "remember_place" -> companion.rememberPlace(item);
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
-            case "go_to_place" -> CompanionSites.goToPlace(companion, item);
+            case "go_to_place" -> CompanionSites.goToPlace(companion, item, dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
             case "guide_death" -> companion.work.guideDeath(deathPlace);
