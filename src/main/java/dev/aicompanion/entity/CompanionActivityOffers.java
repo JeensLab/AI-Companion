@@ -33,15 +33,19 @@ public final class CompanionActivityOffers {
         WATER("Хочешь, схожу к колодцу и принесу воды?", new PlannedAction("fill_bucket", 0, 1, "minecraft:water_bucket")),
         HOME("Хочешь, отнесу накопанное в сундук дома?", new PlannedAction("store_items", 0, 1, "resources")),
         HARVEST("Хочешь, соберу спелый урожай?", new PlannedAction("harvest_crops", 0, CompanionCrops.MAX_HARVEST, "any")),
-        TRADERS("Хочешь, схожу узнаю, что есть у торговцев?", new PlannedAction("scout_traders", 0, 1, ""));
+        TRADERS("Хочешь, схожу узнаю, что есть у торговцев?", new PlannedAction("scout_traders", 0, 1, "")),
+        /** Offered after dark by CompanionHomeOffer alone, never picked among the errands; its question names the way. */
+        LEAD_HOME("Проводить тебя домой?", CompanionHomeOffer.WALK);
 
         final String question;
         final PlannedAction action;
         Kind(String question, PlannedAction action) { this.question = question; this.action = action; }
     }
 
-    public record Offer(Kind kind, UUID companion, ResourceKey<Level> dimension, BlockPos target, long sampledAt) {
-        public String question() { return kind.question; }
+    public record Offer(Kind kind, UUID companion, ResourceKey<Level> dimension, BlockPos target, long sampledAt, String question) {
+        public Offer(Kind kind, UUID companion, ResourceKey<Level> dimension, BlockPos target, long sampledAt) {
+            this(kind, companion, dimension, target, sampledAt, kind.question);
+        }
 
         public List<PlannedAction> steps() {
             return kind == Kind.WATER
@@ -52,7 +56,7 @@ public final class CompanionActivityOffers {
         public CompanionActionResult start(ServerPlayer player, String trace) {
             ServerLevel level = player.serverLevel();
             long age = level.getGameTime() - sampledAt;
-            CompanionEntity owner = eligibleCompanion(player, companion);
+            CompanionEntity owner = kind == Kind.LEAD_HOME ? CompanionHomeOffer.leader(player, companion) : eligibleCompanion(player, companion);
             if (owner == null || !dimension.equals(level.dimension()) || age < 0 || age >= CompanionActivityOfferSession.ANSWER_TICKS
                     || !available(kind, target, player, owner)) return CompanionActionResult.blocked(UNAVAILABLE);
             PlannedAction action = kind.action;
@@ -80,11 +84,11 @@ public final class CompanionActivityOffers {
         List<Offer> offers = new ArrayList<>(Kind.values().length);
         for (Kind kind : Kind.values()) {
             // The queue would hold such an errand until his smelt is collected, and by then the offer is out of date.
-            if (kind == last || CompanionParkHold.held(List.of(kind.action), parked)) continue;
+            if (kind == Kind.LEAD_HOME || kind == last || CompanionParkHold.held(List.of(kind.action), parked)) continue;
             BlockPos target = switch (kind) {
                 case WATER -> marker(player, "колодец");
                 case HOME -> homeChest(player, owner);
-                case HARVEST, TRADERS -> null;
+                case HARVEST, TRADERS, LEAD_HOME -> null;
             };
             if (available(kind, target, player, owner))
                 offers.add(new Offer(kind, companion, level.dimension(), target, level.getGameTime()));
@@ -92,8 +96,10 @@ public final class CompanionActivityOffers {
         return offers.isEmpty() ? null : offers.get(random.nextInt(offers.size()));
     }
 
-    private static CompanionEntity eligibleCompanion(ServerPlayer player, UUID companion) {
-        if (player.getPersistentData().getBoolean(DISABLED)) return null;
+    static boolean enabled(ServerPlayer player) { return !player.getPersistentData().getBoolean(DISABLED); }
+
+    static CompanionEntity eligibleCompanion(ServerPlayer player, UUID companion) {
+        if (!enabled(player)) return null;
         CompanionEntity owner = CompanionEvents.getOwnedCompanion(player);
         return owner != null && owner.getUUID().equals(companion) && free(player, owner, PLAYER_RANGE) ? owner : null;
     }
@@ -116,6 +122,7 @@ public final class CompanionActivityOffers {
     private static boolean available(Kind kind, BlockPos target, ServerPlayer player, CompanionEntity owner) {
         ServerLevel level = player.serverLevel();
         return switch (kind) {
+            case LEAD_HOME -> target.equals(CompanionHomeOffer.home(owner));
             case WATER -> withinWorkRange(owner, target) && target.equals(marker(player, "колодец"))
                     && owner.waterFill.canOffer(level, target);
             case HOME -> withinWorkRange(owner, target) && nearHome(player, owner, target)

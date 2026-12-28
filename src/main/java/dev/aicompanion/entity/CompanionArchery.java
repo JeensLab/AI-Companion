@@ -30,7 +30,8 @@ import java.util.List;
 /**
  * The bow in a fight, as a player has it: a bow and arrows from his bag, a full draw, a real arrow that is gone from the bag and lies
  * where it fell, wear on the bow. An enemy at range gets arrows, one that comes close the sword. A fight reflex like the melee, no step
- * of a plan, and never a shot with someone who is no enemy on the line. Things he carries for the player stay untouched.
+ * of a plan, and never a shot with someone who is no enemy on the line. Things he carries for the player stay untouched. A slow foe of
+ * hand to hand he backs away from with the bow ({@link CompanionBowDistance}).
  */
 final class CompanionArchery {
     /** A full draw of a player's bow. */
@@ -38,7 +39,8 @@ final class CompanionArchery {
     /** Inside this the sword comes out; back to the bow only from farther off, so the two do not change hands at one distance. */
     static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
-    private static final double FARTHEST = 32, WALK_UP_FROM = 20;
+    private static final double FARTHEST = 32;
+    static final double WALK_UP_FROM = 20;
     /** A full draw's arrow, as BowItem shoots it; the game's gravity on arrows. */
     private static final float ARROW_SPEED = 3F, SPREAD = 1F;
     /** A stationary crystal gives him time to sight the bow. On a long lob the ordinary spread can carry the arrow three blocks wide. */
@@ -52,10 +54,11 @@ final class CompanionArchery {
     private static final int HOLD_FIRE_TICKS = 30, BLADE_AFTER_HOLD_TICKS = 60;
 
     final CompanionEntity c;
+    final CompanionBowDistance distance;
     private boolean aiming;
     private int pause, held, bladeUntil;
 
-    CompanionArchery(CompanionEntity c) { this.c = c; }
+    CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); }
 
     private boolean ownBow(ItemStack stack) { return stack.getItem() instanceof BowItem && !c.carriedForPlayer(stack); }
 
@@ -75,7 +78,10 @@ final class CompanionArchery {
 
     /** This target is for the bow now. Only enemies: the hunt's animals are taken by hand, their drops counted where they fall. */
     boolean wants(LivingEntity target) {
+        boolean was = aiming;
         aiming = aiming(target);
+        // Only for a foe come close: a blink of the line of sight, or one gone out of range, is no change to the blade.
+        if (was && !aiming && target != null && target.isAlive() && c.distanceTo(target) < BLADE_RANGE) distance.gaveUp();
         return aiming;
     }
 
@@ -86,13 +92,13 @@ final class CompanionArchery {
         if (target == null || c.meals.drinking.active() || !target.isAlive() || !(target instanceof Enemy) || c.tickCount < bladeUntil || !armed() || CompanionCombat.wakesLava(target)) return false;
         // An enderman teleports away from every arrow and takes none of it (EnderMan.hurt): the sword, however far off it is.
         if (target instanceof net.minecraft.world.entity.monster.EnderMan) return false;
-        double distance = c.distanceTo(target);
-        if (distance > FARTHEST || !c.getSensing().hasLineOfSight(target)) return false;
+        double range = c.distanceTo(target);
+        if (range > FARTHEST || !c.getSensing().hasLineOfSight(target)) return false;
         // In water an arrow loses two fifths of its speed a tick and is spent after four blocks or so: a foe deeper than that is left
         // alone (he does not dive with a bow either, CompanionSwimming.WadingFloatGoal); one under him within it is shot at any distance.
         if (target.isInWater() && CompanionSwimming.waterOverhead(target) > ARROW_WATER_REACH) return false;
         if (target.isInWater() && c.isInWater() && target.getY() < c.getY() - .5) return true;
-        return target instanceof FlyingMob || distance >= (aiming ? BLADE_RANGE : BOW_RANGE);
+        return target instanceof FlyingMob || range >= (aiming ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
     }
 
     /** Whether the bow would take this foe, without touching the hand-over between bow and blade (CompanionCover asks of another foe). */
@@ -102,6 +108,7 @@ final class CompanionArchery {
     boolean aiming() { return aiming; }
 
     void lowerBow() {
+        distance.rest();
         if (c.isUsingItem() && c.getUsedItemHand() == InteractionHand.MAIN_HAND && c.getMainHandItem().getItem() instanceof BowItem) c.stopUsingItem();
         held = 0;
     }
@@ -111,6 +118,7 @@ final class CompanionArchery {
         c.lookAt(target, 30F, 30F);
         if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone()) c.getNavigation().moveTo(target, 1D); }
         else c.getNavigation().stop();
+        distance.step(target);
         ItemStack bow = c.getMainHandItem();
         if (!(bow.getItem() instanceof BowItem)) { c.selectWeaponForCombat(); return; }
         // Someone dear is behind it before the bow is drawn: in with the blade at once, not after a draw and a wait. What flies the blade does not reach.

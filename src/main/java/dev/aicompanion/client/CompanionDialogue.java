@@ -123,7 +123,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "Осмотрюсь.";
             case "recall_death" -> "";
             case "sleep" -> "Поищу кровать.";
-            case "eat_food", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
+            case "eat_food", "drop_items", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
@@ -133,7 +133,8 @@ public final class CompanionDialogue {
             // «сыграю другую» over the same recording.
             case "campfire_song" -> "";
             case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
-            case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";
+            case "go_to_place" -> PlannedAction.LEAD.equals(actions.getFirst().slot()) ? "Пошли, провожу. Не отставай."
+                    : "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";
             case "come" -> "Попробую подойти.";
             case "enter_room" -> "Попробую зайти к тебе.";
@@ -153,7 +154,7 @@ public final class CompanionDialogue {
             case "harvest_crops" -> "Ага, пойду соберу урожай.";
             case "use_bone_meal" -> "sapling".equals(actions.getFirst().item()) ? "Ага, посыплю саженец костной мукой." : "Ага, посыплю грядки костной мукой.";
             case "obtain_item" -> dev.aicompanion.entity.CompanionLeaves.isFamily(actions.getFirst().item())
-                    ? "Ага, добуду " + actions.getFirst().count() + " " + leavesWord(actions.getFirst().count()) + "."
+                    ? "Ага, добуду " + actions.getFirst().count() + " " + CompanionStepReport.leavesWord(actions.getFirst().count()) + "."
                     : "Ага, добуду.";
             case "pick_up" -> "Ага, подберу, что лежит рядом.";
             case "repair_item" -> "Сейчас сложу две в одну.";
@@ -281,6 +282,7 @@ public final class CompanionDialogue {
             case "build_golem" -> "snow".equals(action.item()) ? "слепить снеговика" : "сделать железного голема";
             case "hunt_mobs" -> "разобраться с монстрами";
             case "give_wood" -> "отдать тебе дерево";
+            case "drop_items" -> "выбросить вещи";
             case CompanionSampleOrder.ACTION -> "принести «" + itemName(action.item()) + "» ×" + action.count();
             case "give_items" -> "all".equals(action.item()) ? "отдать тебе все вещи из сумки"
                     : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
@@ -402,7 +404,7 @@ public final class CompanionDialogue {
         }
         if (actions.size() == 1 && "drink_potion".equals(actions.getFirst().type()) && report != null && !report.isBlank()) return report.replace("План остановлен: ", "").strip();
         if (report == null || report.isBlank()) return "";
-        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food").contains(actions.getFirst().type()))
+        if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food", "drop_items").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
@@ -476,7 +478,7 @@ public final class CompanionDialogue {
         }
         if (got > 0) {
             int total = Math.max(got, inBag);
-            if (requested <= 0 || total >= requested) return "Собрал " + total + " " + leavesWord(total) + ".";
+            if (requested <= 0 || total >= requested) return "Собрал " + total + " " + CompanionStepReport.leavesWord(total) + ".";
             return "Собрал " + total + " из " + requested + (tail.isEmpty() ? "" : " — " + tail) + ".";
         }
         if (bagLine != null) return bagLine;
@@ -503,13 +505,6 @@ public final class CompanionDialogue {
     private static int requestedLeaves(List<PlannedAction> actions) {
         return actions.stream().filter(action -> "obtain_item".equals(action.type()) && dev.aicompanion.entity.CompanionLeaves.isFamily(action.item()))
                 .mapToInt(PlannedAction::count).max().orElse(0);
-    }
-
-    /** «лист», «листа», «листьев»: how a Russian player counts leaves. */
-    private static String leavesWord(int count) {
-        int lastTwo = count % 100, last = count % 10;
-        if (lastTwo >= 11 && lastTwo <= 14) return "листьев";
-        return last == 1 ? "лист" : last >= 2 && last <= 4 ? "листа" : "листьев";
     }
 
     /** The success lines of an equip step: «Уже экипирован», «Взял в правую руку», «Надел», «Убрал в сумку». */

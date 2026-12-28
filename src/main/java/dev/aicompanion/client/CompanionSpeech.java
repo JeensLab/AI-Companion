@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -24,10 +25,20 @@ public final class CompanionSpeech {
     private static final CompanionFillerLines FILLERS = new CompanionFillerLines(System::currentTimeMillis,
             (reason, error) -> CompanionDiagnostics.event("", "filler_unavailable", "reason", reason, "error", error));
 
+    /** A request's own timeout ends at the response headers: a body that stalls would hold the voice queue and the recognition for ever. */
+    private static final Duration RECOGNITION_LIMIT = Duration.ofSeconds(60);
+    /** Longer: a slow line that is still arriving is worth hearing. */
+    private static final Duration VOICE_LIMIT = Duration.ofSeconds(120);
+
     private CompanionSpeech() {
     }
     static synchronized boolean isSpeaking() { return !playbackQueue.isDone(); }
     public static synchronized void resetPlaybackQueue() { playbackQueue = CompletableFuture.completedFuture(null); }
+
+    /** A cloud voice call with a limit on the whole answer; past it the call is dropped and a late answer is ignored. */
+    static <T> CompletableFuture<T> limited(CompletableFuture<T> call, Duration limit) {
+        return OpenRouterRetry.bounded(call, limit, "Голосовой сервис не ответил вовремя.");
+    }
 
     static CompletableFuture<String> transcribe(byte[] audio, SpeechListener listener, String key) {
         if (listener == SpeechListener.NONE || key.isBlank()) {
@@ -40,12 +51,12 @@ public final class CompanionSpeech {
             return CompletableFuture.failedFuture(new IllegalStateException(
                     "Запись слишком короткая. Удерживай клавишу микрофона, пока говоришь."));
         }
-        return switch (listener) {
+        return limited(switch (listener) {
             case INWORLD -> InworldSttClient.transcribe(audio, key);
             case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
             case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
             case NONE -> throw new IllegalStateException("No listener");
-        };
+        }, RECOGNITION_LIMIT);
     }
 
     /** How loud the recording was, in the journal: a silent microphone and a misheard phrase look alike in chat. */
@@ -240,8 +251,8 @@ public final class CompanionSpeech {
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
             case MACOS -> MacOsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case INWORLD -> InworldTtsClient.synthesize(line, key, voiceId, trace);
-            case ELEVENLABS -> ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace);
+            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
+            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
             case NONE -> throw new IllegalStateException("Speech is disabled");
         };
     }

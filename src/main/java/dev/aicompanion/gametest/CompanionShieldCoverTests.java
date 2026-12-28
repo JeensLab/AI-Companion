@@ -269,11 +269,15 @@ public final class CompanionShieldCoverTests {
         });
     }
 
-    /** A pit on the side of the shooter, right before the player: he does not step into it. */
+    /**
+     * A pit on the side of the shooter, right before the player: he does not step into it. The skeleton is kept straight across it: one that
+     * goes round to the side leaves him no safe place on the line, and after a second he rightly fights it as on guard (behindAFenceHeFightsAsOnGuard).
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
     public static void heDoesNotStepOverADrop(GameTestHelper h) {
         Scene s = scene(h, true);
         for (int x = 13; x < 20; x++) for (int z = 14; z < 16; z++) for (int y = -3; y <= 0; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 15; x <= 17; x++) for (int z = 5; z <= 7; z++) if (x != 16 || z != 6) h.setBlock(new BlockPos(x, 1, z), Blocks.OAK_FENCE);
         Mob skeleton = s.skeleton(16, 6);
         s.order(ORDER);
         s.watch(() -> {
@@ -421,17 +425,35 @@ public final class CompanionShieldCoverTests {
         h.succeed();
     }
 
-    /** The shield breaks: a spare goes up, the «свой щит» setting off too; with none he says that he guards without. */
+    /** The shield breaks: a spare goes up, the «свой щит» setting off too, and nothing is said of it. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
-    public static void aBrokenShieldIsReplacedOrSaid(GameTestHelper h) {
+    public static void aBrokenShieldIsReplacedBySpare(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.c.setOwnShield(false);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        ItemStack first = s.c.getOffhandItem();
+        s.c.setItem(3, new ItemStack(Items.SHIELD));
+        int[] up = {0};
+        s.watch(() -> {
+            ItemStack held = s.c.getOffhandItem();
+            // Only the first one is worn down to its last point.
+            if (h.getTick() % 5 == 0 && held == first && held.is(Items.SHIELD)) held.setDamageValue(held.getMaxDamage() - 1);
+            h.assertTrue(!s.c.autonomyLine().contains("Щит сломался"), "Said with a spare in the bag, in the hand " + held);
+            if (held != first && held.is(Items.SHIELD) && ++up[0] == 40) h.succeed();
+            if (h.getTick() == 450) h.fail("No new shield in the hand: " + held);
+        });
+    }
+
+    /** The shield breaks with no spare: he says that he guards without. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void aBrokenShieldWithNoSpareIsSaid(GameTestHelper h) {
         Scene s = scene(h, true);
         s.skeleton(16, 6);
         s.order(ORDER);
-        s.c.setItem(3, new ItemStack(Items.SHIELD));
-        int[] broken = {0};
         s.watch(() -> {
             ItemStack held = s.c.getOffhandItem();
-            if (h.getTick() % 5 == 0 && held.is(Items.SHIELD) && held.getDamageValue() < held.getMaxDamage() - 1) held.setDamageValue(held.getMaxDamage() - 1);
+            if (h.getTick() % 5 == 0 && held.is(Items.SHIELD)) held.setDamageValue(held.getMaxDamage() - 1);
             if (s.c.autonomyLine().contains("Щит сломался")) h.succeed();
             if (h.getTick() == 450) h.fail("Said: " + s.c.autonomyLine() + ", in the hand " + held);
         });
@@ -674,7 +696,7 @@ public final class CompanionShieldCoverTests {
         }
     }
 
-    private static Scene scene(GameTestHelper h, boolean shield) {
+    static Scene scene(GameTestHelper h, boolean shield) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 17, 1, 18);
         ServerPlayer player = h.makeMockServerPlayerInLevel();
@@ -694,7 +716,7 @@ public final class CompanionShieldCoverTests {
         return s;
     }
 
-    private static final class Scene {
+    static final class Scene {
         final GameTestHelper h;
         final CompanionEntity c;
         final ServerPlayer player;
@@ -739,7 +761,7 @@ public final class CompanionShieldCoverTests {
         }
 
         void noArrows() { h.getLevel().getEntitiesOfClass(AbstractArrow.class, c.getBoundingBox().inflate(16)).forEach(AbstractArrow::discard); }
-        void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player)); }
+        void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player) + " at " + h.getTick() + ", he " + c.position().subtract(origin) + ", player " + player.position().subtract(origin) + ", target " + c.getTarget()); }
 
         /** How far he stands from the straight line between the player and the mob. */
         double fromLine(Mob mob) {
