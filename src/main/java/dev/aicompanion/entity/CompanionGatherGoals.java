@@ -69,9 +69,11 @@ final class CompanionGatherGoals {
         private boolean noRoom;
         /** Logs of a tree asked about at once: the trunk's foot and what rises from it, not a crown of five hundred. */
         private static final int TREE_SAMPLE = 32;
+        /** What a log of a tree walked and judged costs of {@link CompanionLogCandidates#BUDGET}. */
+        private static final int TREE_LOG_WORK = 120;
         /** Trunks no walk reached from where he stood: not compared on foot again during this request. */
         private final Set<BlockPos> walkTried = new HashSet<>();
-        private List<BlockPos> searchCandidates;
+        private CompanionLogCandidates searchCandidates;
         private BlockPos searchOrigin;
         /** The trees round the player were looked at too (once per request). */
         private boolean searchedByPlayer;
@@ -134,6 +136,7 @@ final class CompanionGatherGoals {
         public void tick() {
             if (!c.gatheringLogs) return;
             elapsedTicks++;
+            if (searchCandidates != null) { searchCandidates.newTick(); searchCandidates.advance(); }
             if (c.actionAnimation() != 0 && !c.temporaryPillar.isActive() && !c.temporaryPillar.isRecovering()) return;
             if (elapsedTicks > 20 * 180) {
                 c.gathering.treesHeld = drivenOff;
@@ -375,12 +378,30 @@ final class CompanionGatherGoals {
         private void leaveToFoes() {
             boolean fromHere = c.combat.danger.backedOffAt() == stoppedAt;
             lookedForBackOff = c.tickCount;
+            boolean wasDrivenOff = drivenOff;
             c.replant.leave(stump -> fromHere || c.combat.danger.guards(stump));
             if (fromHere || currentTreeLogs.stream().anyMatch(c.combat.danger::guards)) for (BlockPos log : currentTreeLogs) if (unreachableLogs.add(log)) heldByFoes.add(log);
-            if (searchCandidates != null) for (BlockPos log : searchCandidates) if (c.combat.danger.guards(log) && c.level().getBlockState(log).is(logBlocks()) && unreachableLogs.add(log)) heldByFoes.add(log);
+            if (searchCandidates != null) searchCandidates.forEach(log -> {
+                if (c.combat.danger.guards(log) && c.level().getBlockState(log).is(logBlocks()) && unreachableLogs.add(log)) heldByFoes.add(log);
+            });
             if (!heldByFoes.isEmpty() || c.loot.leftToFoes(logItems())) drivenOff = true;
             heldUntil = c.tickCount + HELD_TICKS;
+            drivenOff &= forgetUnfellable() || wasDrivenOff || c.loot.leftToFoes(logItems());
             if (target != null && unreachableLogs.contains(target)) target = null;
+        }
+
+        /** Held by the foes is only what he would fell: not a cell with no log left, the player's building or beyond the leash (the tree he is at he fells whole). Whether anything is. */
+        private boolean forgetUnfellable() {
+            // A building by the foes he never walked up to is not sorted out yet: seen here, or he waits half a minute for a wall.
+            Set<BlockPos> seen = new HashSet<>(currentTreeLogs);
+            for (BlockPos log : heldByFoes) {
+                if (builtLogs.contains(log) || !seen.add(log) || !c.level().getBlockState(log).is(logBlocks())) continue;
+                var group = CompanionLogSearch.connected((ServerLevel) c.level(), log, logBlocks());
+                seen.addAll(group);
+                if (building(group)) builtLogs.addAll(group);
+            }
+            heldByFoes.removeIf(log -> (!c.level().getBlockState(log).is(logBlocks()) || builtLogs.contains(log) || !c.leashAllows(log) && !currentTreeLogs.contains(log)) && unreachableLogs.remove(log));
+            return !heldByFoes.isEmpty();
         }
 
         /** The half minute is over, or those foes are no match for him any more: the trees and stumps he left to them are his again. */
@@ -395,19 +416,21 @@ final class CompanionGatherGoals {
         private BlockPos findNearestLog() {
             if (!(c.level() instanceof ServerLevel serverLevel)) return null;
             letGoOfHeld();
-            if (searchCandidates == null) searchCandidates = CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
-            List<BlockPos> nearest = searchCandidates.stream().filter(candidate -> !unreachableLogs.contains(candidate) && !builtLogs.contains(candidate)
-                    && !c.autonomy.chopHelp.players(candidate) && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()) && fits(candidate))
-                    .sorted(Comparator.comparingDouble(candidate -> candidate.distSqr(c.blockPosition()) + Math.max(0, candidate.getY() - c.getY()) * 4))
-                    .limit(64).toList();
+            if (searchCandidates == null) {
+                searchCandidates = new CompanionLogCandidates();
+                searchCandidates.search(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
+            }
+            // The 64 nearest from where he stands; found over several ticks in a wide wood of logs.
+            List<BlockPos> nearest = searchCandidates.nearest(c.blockPosition(), c.getY(), refusalReasons(), builtLogs::contains, candidate -> !unreachableLogs.contains(candidate)
+                    && !c.autonomy.chopHelp.players(candidate) && c.leashAllows(candidate) && c.level().hasChunkAt(candidate) && c.level().getBlockState(candidate).is(logBlocks()) && fits(candidate),
+                    log -> c.getEyePosition().distanceToSqr(log.getCenter()) <= CompanionEntity.LOG_INTERACTION_RANGE_SQR && CompanionMiningNavigation.visible(c, c.getEyePosition(), log), 64);
+            if (nearest == null) { treeSearching = true; return null; }
             // Marathon 23.10, «берег»: the trees were looked for once, from the mainland; on the island the two farther ones were beyond
             // that radius and «рядом больше нет доступных брёвен» with them in sight. Walked far from where he looked: look again here.
             if (nearest.isEmpty() && searchOrigin != null && searchOrigin.distSqr(c.blockPosition()) > 4 * 4) {
                 // What was seen from the first place stays on the list; what is seen from here is added.
                 searchOrigin = c.blockPosition();
-                Set<BlockPos> merged = new java.util.LinkedHashSet<>(searchCandidates);
-                merged.addAll(CompanionLogSearch.find(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks()));
-                searchCandidates = new java.util.ArrayList<>(merged);
+                searchCandidates.search(serverLevel, searchOrigin, CompanionLogSearch.radius(c), logBlocks());
                 return findNearestLog();
             }
             // The order was «near the player»: the trees round him count too (marathon 23.10, night in «долина»: driving monsters off
@@ -415,9 +438,7 @@ final class CompanionGatherGoals {
             var player = c.getOwnerPlayer();
             if (nearest.isEmpty() && !searchedByPlayer && !c.autonomy.running() && player != null && player.level() == c.level() && player.blockPosition().distSqr(c.blockPosition()) > 4 * 4) {
                 searchedByPlayer = true;
-                Set<BlockPos> merged = new java.util.LinkedHashSet<>(searchCandidates);
-                merged.addAll(CompanionLogSearch.find(serverLevel, player.blockPosition(), CompanionLogSearch.radius(c), logBlocks()));
-                searchCandidates = new java.util.ArrayList<>(merged);
+                searchCandidates.search(serverLevel, player.blockPosition(), CompanionLogSearch.radius(c), logBlocks());
                 return findNearestLog();
             }
             if (nearest.isEmpty()) return null;
@@ -431,6 +452,13 @@ final class CompanionGatherGoals {
             if (walk == null || !walk.found()) { walkTried.addAll(group); return nearest.get(0); }
             return walk.block();
         }
+        /** What a refusal of a log may have rested on: the room in his bag, the logs out of reach or left to foes, the player's tree. */
+        private long refusalReasons() {
+            long reasons = unreachableLogs.size() * 2L + (c.autonomy.chopHelp.helping() ? 1 : 0);
+            for (var stack : c.companionInventory) reasons = reasons * 31 + (stack.isEmpty() ? 0 : net.minecraft.core.registries.BuiltInRegistries.ITEM.getId(stack.getItem()) * 128L + stack.getCount());
+            return reasons;
+        }
+
         /** Whether the bag has room for this log: without it the log would be chopped to the last crack and left standing. */
         private boolean fits(BlockPos log) {
             boolean fits = c.gathering.hasRoomFor(c.level().getBlockState(log)) || c.freeCell.canFree();
@@ -457,21 +485,35 @@ final class CompanionGatherGoals {
                 if (c.replant.pending()) return null;
                 // Do not start another tree and its climbing prerequisites while the last
                 // already harvested log is still waiting for its ground pickup delay.
-                if (c.logsRemaining > 0 && c.loot.incomingLogs() >= c.logsRemaining) return null;
-                if (logs() >= inventoryTarget) return null;
-                // Review 22.10, К2: a log cabin is not a tree. A few groups a tick, nearest first.
-                for (int tries = 0; tries < 8 && currentTreeLogs.isEmpty(); tries++) {
-                    BlockPos seed = findNearestLog();
-                    if (seed == null) return null;
-                    collectConnectedLogs(seed);
-                    if (!CompanionBuildings.builtLogs((ServerLevel) c.level(), c, currentTreeLogs)
-                            && !(c.ownPlacesOnly() && CompanionBuildings.decorated((ServerLevel) c.level(), currentTreeLogs))) break;
-                    dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "building_logs_skipped", "entity", c.getUUID(), "seed", seed, "logs", currentTreeLogs.size());
-                    builtLogs.addAll(currentTreeLogs); currentTreeLogs.clear();
+                if (c.logsRemaining > 0 && c.loot.incomingLogs() >= c.logsRemaining && c.loot.hasPending()) return null;
+                // The order is filled: no new tree. The stumps left to foes that are gone or no match for him still get their saplings, and a
+                // tree left half felled over such a stump (a dark oak) is felled to the end first, or nothing could be planted there.
+                if (logs() >= inventoryTarget) {
+                    if (!c.combat.danger.overcome()) return null;
+                    BlockPos rest = c.replant.halfFelled(logBlocks());
+                    letGoOfHeld();
+                    if (rest != null) collectConnectedLogs(rest);
+                    // The player may have built on to it meanwhile.
+                    if (building(currentTreeLogs)) currentTreeLogs.clear();
+                    currentTreeLogs.removeIf(pos -> unreachableLogs.contains(pos) || c.autonomy.chopHelp.players(pos) || !fits(pos));
+                    if (currentTreeLogs.isEmpty()) return null;
+                } else {
+                    // Review 22.10, К2: a log cabin is not a tree. A few groups a tick, nearest first.
+                    for (int tries = 0; tries < 8 && currentTreeLogs.isEmpty(); tries++) {
+                        BlockPos seed = findNearestLog();
+                        if (seed == null) return null;
+                        collectConnectedLogs(seed);
+                        if (!building(currentTreeLogs)) break;
+                        dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "building_logs_skipped", "entity", c.getUUID(), "seed", seed, "logs", currentTreeLogs.size());
+                        builtLogs.addAll(currentTreeLogs);
+                        // A wall of hundreds of logs takes the tick's work: the next group on the next tick.
+                        searchCandidates.spend(currentTreeLogs.size() * TREE_LOG_WORK); currentTreeLogs.clear();
+                        if (searchCandidates.spent()) { treeSearching = true; return null; }
+                    }
+                    if (currentTreeLogs.isEmpty()) return null;
+                    c.replant.felling(currentTreeLogs);
+                    c.autonomy.chopHelp.treeTaken();
                 }
-                if (currentTreeLogs.isEmpty()) return null;
-                c.replant.felling(currentTreeLogs);
-                c.autonomy.chopHelp.treeTaken();
             }
             BlockPos best = null;
             double bestScore = Double.MAX_VALUE;
@@ -482,6 +524,12 @@ final class CompanionGatherGoals {
                 if (score < bestScore) { bestScore = score; best = log; }
             }
             return best;
+        }
+
+        /** Logs of a player's building, or of his planting when only his own places are looked after: not a tree to fell. */
+        private boolean building(Set<BlockPos> logs) {
+            return CompanionBuildings.builtLogs((ServerLevel) c.level(), c, logs)
+                    || c.ownPlacesOnly() && CompanionBuildings.decorated((ServerLevel) c.level(), logs);
         }
 
         private void collectConnectedLogs(BlockPos seed) {
