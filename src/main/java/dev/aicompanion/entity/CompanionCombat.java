@@ -33,7 +33,7 @@ final class CompanionCombat {
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
-    private LivingEntity defended;
+    LivingEntity defended;
 
     CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
 
@@ -259,6 +259,34 @@ final class CompanionCombat {
         if (!crit.strike(target)) return;
         if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
         if (sweep) CompanionSweep.after(c, target);
+    }
+
+    /** A blow of a foe's this recent means it is on him: a skeleton beside him shoots every two seconds, the game keeps the damage source as long. */
+    private static final int STRUCK_TICKS = 40;
+
+    /**
+     * Asked each tick by a goal that holds his legs to save him and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire,
+     * the way out of falling water): a foe that struck him lately and stands in his reach and sight is struck, a plain blow at the pace of his weapon, the choice of foes
+     * that of the hit-back and melee goals. The rescue goes on: no step to the foe, and what was in his hand is back after the blow. With «Оценивать опасность» on as well,
+     * in a danger too, but not at a crowd twice his gear (CompanionDanger.tooManyToStrike). {@link #unarmedOnTask} is not asked: it keeps him from going into a fight,
+     * and this blow takes him nowhere, so with no sword or axe his pickaxe strikes on a mine trip and the diamond goal too.
+     */
+    void strikeWhileHeld() {
+        LivingEntity foe = c.getLastHurtByMob();
+        if (c.inventoryViewers != 0 || foe == null || c.tickCount - c.getLastHurtByMobTimestamp() >= STRUCK_TICKS || !swingReady() || c.work.hunting.retreats()
+                || foe instanceof net.minecraft.world.entity.monster.Creeper || !(foe instanceof net.minecraft.world.entity.monster.Enemy || provokes(foe))
+                || !fairTarget(foe, true) || c.waterBucket.shooters.keptFrom(foe) || c.work.expedition.shuns(foe)
+                || !c.isWithinMeleeAttackRange(foe) || !c.getSensing().hasLineOfSight(foe) || danger.tooManyToStrike(foe)) return;
+        c.getLookControl().setLookAt(foe);
+        c.equipment.blowWithWeapon(() -> {
+            swung();
+            c.swing(InteractionHand.MAIN_HAND);
+            // The game throws the foe the way the striker faces: towards it for the blow, then back to the way of the rescue.
+            float yaw = c.getYRot();
+            c.setYRot((float) (net.minecraft.util.Mth.atan2(foe.getZ() - c.getZ(), foe.getX() - c.getX()) * 180 / Math.PI) - 90);
+            c.doHurtTarget(foe);
+            c.setYRot(yaw);
+        });
     }
 
     /**

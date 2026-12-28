@@ -30,7 +30,7 @@ final class CompanionGuardWatch extends Goal {
     private static final int STRAY_SELF = 16, STRAY_ENEMY = 14;
 
     /** A mob he could not get any closer to (or hurt) for CompanionWork.CHASE_TICKS is not taken again for this long, like an animal of a hunt. */
-    private static final int GIVE_UP_TICKS = 20 * 30;
+    static final int GIVE_UP_TICKS = 20 * 30;
 
     private final CompanionEntity c;
     private Mob chosen;
