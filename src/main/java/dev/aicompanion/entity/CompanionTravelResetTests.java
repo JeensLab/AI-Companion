@@ -175,9 +175,110 @@ public final class CompanionTravelResetTests {
     @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
     public static void thePlayerTeleportedAsideIsNotFollowedOffTheLedge(GameTestHelper h) { teleportedBack(h, 13, 17); }
 
-    /** The shortest teleport meant to be seen on foot, about eight blocks. */
+    /** A few blocks off, up onto the ledge from the ground below: six across and three up. */
     @GameTest(template = "marathon_far", batch = "tp_ledge", timeoutTicks = 300)
-    public static void aTeleportOfEightBlocksIsSeen(GameTestHelper h) { teleportedBack(h, 27, 23); }
+    public static void aShortTeleportOntoTheLedgeIsSeen(GameTestHelper h) { teleportedBack(h, 24, 22); }
+
+    /** On foot, a teleport of three to six blocks is seen: along, aside, up and down. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void teleportsOfAFewBlocksAreSeen(GameTestHelper h) {
+        var moves = new net.minecraft.world.phys.Vec3[]{
+                new net.minecraft.world.phys.Vec3(3, 0, 0), new net.minecraft.world.phys.Vec3(0, 0, 4),
+                new net.minecraft.world.phys.Vec3(-5, 0, 0), new net.minecraft.world.phys.Vec3(0, 0, -6),
+                new net.minecraft.world.phys.Vec3(2, 3, 2), new net.minecraft.world.phys.Vec3(1, 3, 0),
+                new net.minecraft.world.phys.Vec3(0, -3, 3)};
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 16, 1, 16);
+        h.runAfterDelay(5, () -> {
+            c.setNoAi(true);
+            c.travel().follow(player.blockPosition(), 2, false);
+        });
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0 || t % 2 != 0) return;
+            // A look standing, a look after the jump.
+            int look = t / 2, i = look / 2;
+            if (i >= moves.length) return;
+            boolean jump = look % 2 == 1;
+            if (jump) player.setPos(player.position().add(moves[i]));
+            c.travel().jumped = false;
+            c.travel().watch(player);
+            if (look > 0) h.assertTrue(c.travel().jumped == jump, (jump ? "Not seen: " : "Seen while standing before ") + moves[i]);
+            if (jump && i == moves.length - 1) h.succeed();
+        });
+    }
+
+    /** The fastest a player moves: sprinting, flying, gliding, a boat on ice, a long fall, each with its packets bunched once. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void theFastestMovementIsNotTakenForTeleport(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 16, 1, 16);
+        h.runAfterDelay(5, () -> {
+            c.setNoAi(true);
+            c.travel().follow(player.blockPosition(), 2, false);
+        });
+        var boat = new net.minecraft.world.entity.vehicle.Boat[1];
+        var start = new net.minecraft.world.phys.Vec3[1];
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0 || t % 2 != 0) return;
+            // Twenty looks a manner; the first of each only takes him up where he stands.
+            int look = t / 2, manner = look / 20, step = look % 20;
+            if (manner > 4) { h.succeed(); return; }
+            if (start[0] == null) start[0] = player.position();
+            if (step == 0) {
+                player.stopRiding();
+                player.setSprinting(manner == 0);
+                player.getAbilities().flying = manner == 1;
+                player.setPos(manner == 4 ? start[0].add(0, 150, 0) : start[0]);
+                if (manner == 3) {
+                    boat[0] = h.spawn(net.minecraft.world.entity.EntityType.BOAT, 16, 1, 16);
+                    player.startRiding(boat[0], true);
+                }
+            } else {
+                // Ticks of movement in this look: four at once on the tenth.
+                int ticks = step == 10 ? 4 : 2;
+                double way = step % 2 == 0 ? -1 : 1;
+                var move = switch (manner) {
+                    case 0 -> new net.minecraft.world.phys.Vec3(.36 * ticks * way, 0, 0);
+                    case 1 -> new net.minecraft.world.phys.Vec3(1.09 * ticks * way, 0, 0);
+                    case 2 -> new net.minecraft.world.phys.Vec3(1.7 * ticks * way, -.5 * ticks, 0);
+                    case 3 -> new net.minecraft.world.phys.Vec3(3.64 * ticks * way, 0, 0);
+                    // The game's fall: speed (speed + .08) * .98 each tick, about 40 ticks of it by here.
+                    default -> new net.minecraft.world.phys.Vec3(0, -ticks * 3.92 * (1 - Math.pow(.98, 2 * step)), 0);
+                };
+                player.setPos(player.position().add(move));
+            }
+            // The glide is set at every look: the player's own tick may drop it.
+            if (manner == 2) player.startFallFlying();
+            c.travel().jumped = false;
+            c.travel().watch(player);
+            if (step > 0) h.assertFalse(c.travel().jumped, "Taken for teleported: manner " + manner + " look " + step);
+        });
+    }
+
+    /** A teleport late in a walk that got nowhere: the new place is walked to with the whole of its patience. */
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void aTeleportStartsThePatienceAnew(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        var player = owned(h, c, 20, 1, 16);
+        h.runAfterDelay(5, () -> {
+            // Held where he is: no step nearer for the whole half minute.
+            c.setNoAi(true);
+            c.travel().follow(player.blockPosition(), 2, false);
+        });
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 10;
+            if (t < 0 || t % 2 != 0) return;
+            if (t == 620) player.setPos(player.position().add(0, 0, 5));
+            c.travel().watch(player);
+            if (t < 620) return;
+            var step = c.travel().follow(player.blockPosition(), 2, false);
+            h.assertTrue(c.travel().teleports == 1, "The teleport was not seen");
+            h.assertTrue(step != CompanionTravel.Step.FAILED, "The old walk's patience ran on after the teleport");
+            h.succeed();
+        });
+    }
 
     /**
      * Ticket 151, the other side: he climbs a ladder six blocks while the player walks on above. The player is far from where he was
@@ -208,7 +309,7 @@ public final class CompanionTravelResetTests {
         });
     }
 
-    /** A player moving steadily at a block and a half a tick, far off: he keeps coming nearer, and no leg is dropped for it. */
+    /** A player in sprint-flight, far off: he keeps coming nearer, and no leg is dropped for it. */
     @GameTest(template = "marathon_far", batch = "tp_fast", timeoutTicks = 400)
     public static void thePlayerMovingFastAndSteadilyIsNotTakenForTeleported(GameTestHelper h) {
         for (int x = 0; x <= 60; x++) for (int z = 0; z <= 120; z++) for (int y = 0; y <= 6; y++)
@@ -217,7 +318,8 @@ public final class CompanionTravelResetTests {
         var player = owned(h, c, 30, 1, 100);
         c.setFollowing(false);
         c.setSearchRadius(64);
-        double[] x = {30.5, 1.5}, apart = {0};
+        player.getAbilities().flying = true;
+        double[] x = {30.5, 1.09}, apart = {0};
         CompanionNavigation.Meter[] from = {null};
         h.onEachTick(() -> {
             int t = (int) h.getTick() - 10;
