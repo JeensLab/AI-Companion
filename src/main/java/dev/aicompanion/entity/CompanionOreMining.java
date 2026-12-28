@@ -410,9 +410,9 @@ final class CompanionOreMining {
     }
 
     /** Breaks a block like a player: real drops for the tool in hand, wear, the drops fall into the world to be picked up. */
-    private boolean harvestOreCell(ServerLevel level, BlockPos pos) {
+    boolean harvestOreCell(ServerLevel level, BlockPos pos) {
         // Leave the step used to get back up, as in stone mining. A vein can contain that very step.
-        if (!safeOreSwing(level, pos)) return false;
+        if (!safeOreSwing(level, pos, true)) return false;
         BlockState state = level.getBlockState(pos);
         // The tool of the ore in his hand, not whatever the tunnel left there: its drop and its wear are the pickaxe's.
         w.owner.takeToolForBlock(state);
@@ -516,7 +516,9 @@ final class CompanionOreMining {
     }
 
     /** No cracks until a block is safe. A shared stair must not be swung at again for every ore behind it. */
-    private boolean safeOreSwing(ServerLevel level, BlockPos pos) {
+    private boolean safeOreSwing(ServerLevel level, BlockPos pos) { return safeOreSwing(level, pos, false); }
+    /** {@code blow}: the block breaks now, so the way back is looked for anew; between blows one look holds (keepsReturnWhileSwinging). */
+    private boolean safeOreSwing(ServerLevel level, BlockPos pos, boolean blow) {
         if (blockedOreCell(level, pos)) { unreachable(w.target); rejectOre(); return false; }
         if (CompanionLighting.supportsLight(level, pos)) { blockOreCell(level, pos, "path_light"); return false; }
         // A tunnel he came down by is his way up whoever gave the order: its steps are left in a player's or a goal's order too.
@@ -532,8 +534,9 @@ final class CompanionOreMining {
             if (w.path == null || !safeOreApproach(w.path)) { blockOreCell(level, pos, "occupied_support"); return false; }
             w.owner.movementIntent(pos); w.route.walk(w.path); return false;
         }
-        if (!CompanionMiningNavigation.preservesAutonomousReturn(w.owner, pos) || w.oreExit != null && w.owner.getY() < w.oreExit.getY() - .5
-                && !CompanionMiningNavigation.canWalkBackUp(w.owner, w.owner.blockPosition(), w.oreExit.getY(), pos)) {
+        if (blow ? !CompanionMiningNavigation.preservesAutonomousReturn(w.owner, pos) || w.oreExit != null && w.owner.getY() < w.oreExit.getY() - .5
+                && !CompanionMiningNavigation.canWalkBackUp(w.owner, w.owner.blockPosition(), w.oreExit.getY(), pos)
+                : !CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, pos, w.oreExit)) {
             blockOreCell(level, pos, "return_stair"); return false;
         }
         return true;
