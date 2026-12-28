@@ -180,6 +180,7 @@ public final class CompanionReach {
      */
     private static BlockPos walked(CompanionEntity c, Set<BlockPos> cells, boolean[] searching) {
         if (cells.isEmpty()) return null;
+        if (cells.contains(c.blockPosition())) return c.blockPosition();
         // The one route's own answer: the short search, then the wide one, which tells «busy» and «not searched» from «no route» —
         // a detour of fifty blocks at a radius of sixteen is the wide one's business, and the picking asks it the same way
         // (the review, 409).
@@ -187,6 +188,25 @@ public final class CompanionReach {
         if (reach.busy() || CompanionRoute.NOT_SEARCHED.equals(reach.reason())) { searching[0] = true; return null; }
         if (!reach.found() || reach.path() == null || reach.path().getEndNode() == null) return null;
         return reach.path().getEndNode().asBlockPos();
+    }
+
+    /**
+     * Whether the block's drop rests at or above the foot the column returns to and within one cell of it: he passes that
+     * cell on the way down the column (or stands at it on the ground), so a pumpkin high over his own ground is no loss —
+     * and a drop below the foot (the bottom of a shaft of four) still is no walk.
+     */
+    private static boolean dropAtFoot(ServerLevel level, BlockPos block, BlockPos foot) {
+        // The drop may fall many blocks over his own ground: dropRest's six-block walk limit is no limit for a column.
+        BlockPos cell = block;
+        for (int fall = 0; fall < 130; fall++) {
+            BlockPos under = cell.below();
+            if (!level.hasChunkAt(under) || CompanionLava.at(level, under) || CompanionLava.at(level, cell) && fall > 0) return false;
+            if (!level.getBlockState(under).getCollisionShape(level, under).isEmpty())
+                return cell.getY() >= foot.getY()
+                        && Math.abs(cell.getX() - foot.getX()) <= 1 && Math.abs(cell.getZ() - foot.getZ()) <= 1;
+            cell = under;
+        }
+        return false;
     }
 
     /**
@@ -221,9 +241,15 @@ public final class CompanionReach {
             int steps = feet.getOrDefault(foot, 0);
             BlockPos top = foot.above(steps);
             // The block is worked from the top of the column and seen from there: a column beside a wall reaches nothing through it.
+            // Its drop is taken from the top where it rests near, from the foot he comes back down to, or at a cell on the way
+            // down that very column: a pumpkin high over his own ground is no drop into a shaft (the review, 408), and a
+            // pumpkin over a shaft of four is still refused.
+            boolean footDrop = CompanionMiningNavigation.dropCollectable(level, block, foot)
+                    || CompanionMiningNavigation.dropWalkable(c, block, foot) || dropAtFoot(level, block, foot);
             if (steps > 0 && CompanionMiningNavigation.visible(c, Vec3.atBottomCenterOf(top).add(0, c.getEyeHeight(), 0), block)
                     && (!forTheDrop || CompanionMiningNavigation.dropCollectable(level, block, top)
-                        || CompanionMiningNavigation.dropWalkable(c, block, top)))
+                        || CompanionMiningNavigation.dropWalkable(c, block, top)
+                        || footDrop))
                 return new How(Way.UP, steps);
             candidates.remove(foot);
         }
