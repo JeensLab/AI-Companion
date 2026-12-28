@@ -4,22 +4,17 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.SectionPos;
-import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
-import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -28,40 +23,16 @@ import java.util.List;
 
 /**
  * Issue #105, «охраняй меня»: on the guard order Oleg watches fifty blocks around the PLAYER and goes for the monster nearest to
- * the player, not the one nearest to himself. The arena is a long road along x with the player at its middle (x = 0), in chunks
- * that are force-loaded, since the road is far longer than the template.
+ * the player, not the one nearest to himself. The arena is a long road along x with the player at its middle (x = 0), inside a
+ * template that holds all of it: GameTest starts a scene once its chunks tick entities, and keeps copies of a scene apart.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionGuardReachTests {
-    private static final int HALF_ROAD = 60, HALF_WIDTH = 4, MIDDLE_X = 2, MIDDLE_Z = 2;
-    private static final List<ChunkPos> FORCED_CHUNKS = new ArrayList<>();
-
-    @AfterBatch(batch = "guard_reach_order")
-    public static void releaseOrder(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_behind")
-    public static void releaseBehind(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_nearest")
-    public static void releaseNearest(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_pet")
-    public static void releasePet(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_wall")
-    public static void releaseWall(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_leave")
-    public static void releaseLeave(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_creeper")
-    public static void releaseCreeper(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_switch")
-    public static void releaseSwitch(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_fenced")
-    public static void releaseFenced(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_fenced_first")
-    public static void releaseFencedFirst(ServerLevel level) { release(level); }
-    @AfterBatch(batch = "guard_reach_beside")
-    public static void releaseBeside(ServerLevel level) { release(level); }
+    private static final int HALF_ROAD = 60, HALF_WIDTH = 4, MIDDLE_X = 64, MIDDLE_Z = 64;
 
     /** The issue's scene: zombies 30 and 10 blocks from the player, the one at 10 dies first, then he goes for the one at 30. */
-    @GameTest(template = "empty", timeoutTicks = 900, batch = "guard_reach_order")
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "guard_reach_order")
     public static void theZombieNearestToThePlayerFallsFirstThenTheFarOne(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -82,7 +53,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** A zombie forty blocks behind the player: he sets out for it, and the player is not touched. */
-    @GameTest(template = "empty", timeoutTicks = 260, batch = "guard_reach_behind")
+    @GameTest(template = "large_search", timeoutTicks = 260, batch = "guard_reach_behind")
     public static void aZombieFortyBlocksBehindThePlayerIsGoneForAndThePlayerIsNotHurt(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -102,7 +73,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** One zombie is nearer to Oleg (10 blocks), the other nearer to the player (12 blocks): the player's side counts. */
-    @GameTest(template = "empty", timeoutTicks = 300, batch = "guard_reach_nearest")
+    @GameTest(template = "large_search", timeoutTicks = 300, batch = "guard_reach_nearest")
     public static void theTargetIsTheMonsterNearestToThePlayerNotToHim(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 35);
@@ -121,7 +92,7 @@ public final class CompanionGuardReachTests {
      * A zombie on him does not take the guard order's target over (#129): the one nearest to the player stays it. The fight's own rule
      * (strike what is on him first, CompanionFootwork.nearer) is for the fights of his own, not for the guard.
      */
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "guard_reach_beside")
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "guard_reach_beside")
     public static void aZombieOnHimDoesNotTakeTheGuardTargetOverFromTheOneByThePlayer(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 20);
@@ -139,7 +110,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** The player's tamed wolf and the player himself are never targets. */
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "guard_reach_pet")
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "guard_reach_pet")
     public static void thePlayersWolfAndThePlayerAreNeverTargets(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -152,7 +123,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** A creeper far from the player stays out of the watch: the creeper rules are the creeper guard's, as before. */
-    @GameTest(template = "empty", timeoutTicks = 200, batch = "guard_reach_creeper")
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "guard_reach_creeper")
     public static void aCreeperFarFromThePlayerIsNotGoneFor(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -164,7 +135,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** The nearest zombie is walled in after he chose it: neither he nor the player sees it, so he lets it go for the one in the open. */
-    @GameTest(template = "empty", timeoutTicks = 400, batch = "guard_reach_wall")
+    @GameTest(template = "large_search", timeoutTicks = 400, batch = "guard_reach_wall")
     public static void aMonsterNobodySeesAnyMoreIsLetGoForOneInTheOpen(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -179,7 +150,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** A creeper that was by the player and walks off to thirty blocks is let go: a blow out there may end in its blast. */
-    @GameTest(template = "empty", timeoutTicks = 300, batch = "guard_reach_leave")
+    @GameTest(template = "large_search", timeoutTicks = 300, batch = "guard_reach_leave")
     public static void aCreeperThatLeavesThePlayerIsLetGo(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -198,7 +169,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** The only monster around stands behind a fence he cannot cross: he goes to it, gives it up and comes back to the player. */
-    @GameTest(template = "empty", timeoutTicks = 900, batch = "guard_reach_fenced")
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "guard_reach_fenced")
     public static void aMonsterHeCannotReachIsGivenUpAndHeStaysByThePlayer(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -215,7 +186,7 @@ public final class CompanionGuardReachTests {
     }
 
     /** The monster nearer to the player is unreachable, the one farther is in the open: after giving up the first he kills the second. */
-    @GameTest(template = "empty", timeoutTicks = 1500, batch = "guard_reach_fenced_first")
+    @GameTest(template = "large_search", timeoutTicks = 1500, batch = "guard_reach_fenced_first")
     public static void anUnreachableMonsterNearerToThePlayerDoesNotHideAReachableOne(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 1);
@@ -237,7 +208,7 @@ public final class CompanionGuardReachTests {
      * not the one nearest to the player (6 blocks). Both stay within ten blocks of the player, so that the old rule keeps taking them
      * while he walks back towards the player; the first target he takes and the order of the two are what counts, not the kill time.
      */
-    @GameTest(template = "empty", timeoutTicks = 300, batch = "guard_reach_switch")
+    @GameTest(template = "large_search", timeoutTicks = 300, batch = "guard_reach_switch")
     public static void withTheSwitchOffTheTargetIsTheMonsterNearestToHim(GameTestHelper h) {
         h.startSequence().thenExecute(() -> arena(h)).thenIdle(20).thenExecute(() -> {
             CompanionEntity companion = guard(h, 8);
@@ -289,34 +260,14 @@ public final class CompanionGuardReachTests {
         }
     }
 
-    /** Stone road with air above it, in chunks held loaded for the test. */
+    /** Stone road with air above it. */
     private static void arena(GameTestHelper h) {
         ServerLevel level = h.getLevel();
         BlockPos middle = h.absolutePos(new BlockPos(MIDDLE_X, 0, MIDDLE_Z));
-        for (int cx = SectionPos.blockToSectionCoord(middle.getX() - HALF_ROAD); cx <= SectionPos.blockToSectionCoord(middle.getX() + HALF_ROAD); cx++)
-            for (int cz = SectionPos.blockToSectionCoord(middle.getZ() - HALF_WIDTH); cz <= SectionPos.blockToSectionCoord(middle.getZ() + HALF_WIDTH); cz++) {
-                level.setChunkForced(cx, cz, true);
-                FORCED_CHUNKS.add(new ChunkPos(cx, cz));
-                level.getChunk(cx, cz);
-            }
-        clearMobs(level);
         for (int x = -HALF_ROAD; x <= HALF_ROAD; x++) for (int z = -HALF_WIDTH; z <= HALF_WIDTH; z++) {
             level.setBlockAndUpdate(middle.offset(x, 0, z), Blocks.STONE.defaultBlockState());
             for (int y = 1; y <= 4; y++) level.setBlockAndUpdate(middle.offset(x, y, z), Blocks.AIR.defaultBlockState());
         }
-    }
-
-    /** The road is outside the template, so the game does not sweep it: what an earlier test left there would join this fight. */
-    private static void clearMobs(ServerLevel level) {
-        for (ChunkPos chunk : FORCED_CHUNKS)
-            for (var mob : level.getEntitiesOfClass(Mob.class, new AABB(chunk.getMinBlockX(), level.getMinBuildHeight(), chunk.getMinBlockZ(),
-                    chunk.getMaxBlockX() + 1, level.getMaxBuildHeight(), chunk.getMaxBlockZ() + 1))) mob.discard();
-    }
-
-    private static void release(ServerLevel level) {
-        clearMobs(level);
-        for (ChunkPos chunk : FORCED_CHUNKS) level.setChunkForced(chunk.x, chunk.z, false);
-        FORCED_CHUNKS.clear();
     }
 
     /** A point of the road on the ground, x counted from the player (x = 0). */
