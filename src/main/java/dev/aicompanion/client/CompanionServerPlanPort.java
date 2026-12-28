@@ -176,7 +176,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if (goal) return CompletableFuture.completedFuture(List.of());
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            List<PlannedAction> rest = companion == null ? List.<PlannedAction>of() : companion.takeDeferredPlan();
+            List<PlannedAction> rest = companion == null ? List.<PlannedAction>of() : companion.takeDeferredPlan(plan.size() > 1);
             resumedRest |= !rest.isEmpty();
             return rest;
         });

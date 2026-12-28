@@ -231,15 +231,17 @@ public final class CompanionPlanRunner {
             return CompletableFuture.completedFuture(index);
         }
         if (run.replan) return replan(run, index);
-        // «Продолжай»: the rest of the plan an urgent order put aside takes the place of the step, as an obtain_item's chain does.
-        // The words that name the goal are not about that plan: it stays aside.
-        if ("goal_resume".equals(action.type()) && !run.resumed && !"long".equals(action.item())) return port.resume().thenCompose(rest -> {
+        // Resolve even a trailing «продолжай» before the first order can replace the parked work.
+        // The rest still runs where it was requested, not at the front. A named long goal stays a server action.
+        int resumeAt = index == 0 && "goal_resume".equals(run.plan.getLast().type()) ? run.plan.size() - 1 : index;
+        PlannedAction resume = run.plan.get(resumeAt);
+        if ("goal_resume".equals(resume.type()) && !run.resumed && !"long".equals(resume.item())) return port.resume().thenCompose(rest -> {
             run.resumed = true;
             if (rest.isEmpty()) return step(run, index, action, retried);
             run.fromRest = true;
-            CompanionDiagnostics.event(port.trace(), "plan_resumed", "step", number, "steps", rest);
-            run.plan.remove(index);
-            run.plan.addAll(index, rest);
+            CompanionDiagnostics.event(port.trace(), "plan_resumed", "step", resumeAt + 1, "steps", rest);
+            run.plan.remove(resumeAt);
+            run.plan.addAll(resumeAt, rest);
             return step(run, index, run.plan.get(index), false);
         });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).

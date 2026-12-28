@@ -328,14 +328,80 @@ public final class CompanionStopResumeTests {
 
     @GameTest(template = "empty")
     public static void resumingWorkPreservesASecondOrder(GameTestHelper h) {
-        for (String phrase : List.of("Олег, продолжай работу и добудь угля", "Сначала принеси камень, потом продолжи заказ",
-                "Возобнови цель и построй дом", "Сруби дерево и продолжай то, что ты делал")) {
-            String route = CompanionLocalCommands.route(phrase, "Олег");
-            h.assertTrue(route == null, phrase + " -> " + route);
+        for (String[] pair : List.of(
+                new String[]{"Олег, продолжай работу и добудь угля", "goal_resume", "mine_ore"},
+                new String[]{"Сначала принеси камень, потом продолжи заказ", "gather_stone", "give_items", "goal_resume"},
+                new String[]{"Возобнови цель и построй дом", "goal_resume", "build_house"},
+                new String[]{"Сруби дерево и продолжай то, что ты делал", "gather_wood", "goal_resume"},
+                new String[]{"Дай мне хлеба и продолжай работу", "give_items", "goal_resume"},
+                new String[]{"Продолжай работу и подбери алмазы", "goal_resume", "pick_up"},
+                new String[]{"Продолжай работу и иди домой", "goal_resume", "go_to_place"})) {
+            String route = CompanionLocalCommands.route(pair[0], "Олег", item -> item == Items.BREAD ? "Хлеб" : item == Items.DIAMOND ? "Алмаз" : "?");
+            h.assertTrue(route != null, "Left the resume to the model: " + pair[0]);
+            var steps = CompanionLocalCommands.actions(route);
+            h.assertTrue(steps.stream().map(PlannedAction::type).toList().equals(List.of(pair).subList(1, pair.length)), pair[0] + " -> " + steps);
+            h.assertTrue(steps.stream().anyMatch(step -> "goal_resume".equals(step.type()) && step.item().equals(pair[0].contains("цель") ? "long" : "")),
+                    "Wrong work to resume: " + steps);
         }
-        for (String phrase : List.of("Продолжай работу", "Не копай больше, продолжай дело", "Возобнови заказ, а цель потом"))
+        for (String phrase : List.of("Продолжай работу", "Не копай больше, продолжай дело", "Возобнови заказ, а цель потом",
+                "Продолжай работу, копай дальше", "Олег, продолжай работу, руби дальше", "Продолжай заказ, сделай уже эти кирки"))
             h.assertTrue("companion goal resume".equals(CompanionLocalCommands.route(phrase, "Олег")), "Lost the resume: " + phrase);
+        for (String phrase : List.of("Продолжай работу и подбери 0 камня", "Подбери ноль камня и продолжай работу")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", item -> item == Items.STONE ? "Камень" : "?");
+            h.assertTrue("companion goal resume".equals(route), phrase + " -> " + route);
+        }
         h.assertTrue("companion goal resume long".equals(CompanionLocalCommands.route("Продолжай цель", "Олег")), "Lost the long goal");
+        h.assertTrue(CompanionLocalCommands.route("Если стемнеет, продолжай работу и добудь угля", "Олег") == null, "Ignored a condition");
+        h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Продолжай работу и добудь угля. Стоп!", "Олег")), "Ignored a stop");
         h.succeed();
+    }
+
+    @GameTest(template = "tall_tree", batch = "resume_then_coal", timeoutTicks = 2400)
+    public static void aStoppedDigFinishesBeforeTheNewOrder(GameTestHelper h) { resumeWithCoal(h, false); }
+
+    @GameTest(template = "tall_tree", batch = "coal_then_resume", timeoutTicks = 2400)
+    public static void aNewOrderBeforeResumeKeepsTheStoppedPlan(GameTestHelper h) { resumeWithCoal(h, true); }
+
+    /** The chat's real queue, a «стой» in the dig, then both orders in one line. Each deposit is mined exactly once. */
+    private static void resumeWithCoal(GameTestHelper h, boolean coalFirst) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        for (int z = 16; z < 20; z++) h.setBlock(new BlockPos(15, 1, z), Blocks.COAL_ORE);
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), companion.getOwnerId());
+        var stone = new PlannedAction("gather_stone", 0, STONE_WANTED);
+        link.submit(coalFirst ? List.of(stone, new PlannedAction("verify_item", 0, STONE_WANTED, "minecraft:cobblestone")) : List.of(stone),
+                "gametest-resume-dig", () -> false);
+        long[] stopped = {-1};
+        int[] stoneAtStop = {-1};
+        boolean[] outOfOrder = {false};
+        java.util.concurrent.CompletableFuture<?>[] both = {null};
+        h.succeedWhen(() -> {
+            if (stopped[0] < 0) {
+                h.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet");
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-resume-wait", () -> false);
+                stopped[0] = h.getTick();
+            }
+            if (both[0] == null) {
+                h.assertTrue(h.getTick() - stopped[0] >= 60, "Not stopped yet");
+                String phrase = coalFirst ? "Добудь угля, потом продолжай работу" : "Олег, продолжай работу и добудь угля";
+                String route = CompanionLocalCommands.route(phrase, "Олег");
+                h.assertTrue(route != null, "No local plan for " + phrase);
+                stoneAtStop[0] = stoneLeft(h);
+                List<PlannedAction> actions = CompanionLocalCommands.actions(route);
+                String refused = link.interrupt(actions, () -> link.cancelAll(false));
+                h.assertTrue(refused == null, "Combined order refused: " + refused);
+                both[0] = link.submit(actions, "gametest-resume-both", () -> false);
+            }
+            outOfOrder[0] |= coalFirst ? count(companion, Items.COAL) < 4 && stoneLeft(h) != stoneAtStop[0]
+                    : count(companion, Items.COAL) > 0 && stoneLeft(h) != STONE_EXTRA;
+            h.assertTrue(both[0].isDone(), "Still working: " + companion.getLastTaskResult());
+            h.assertTrue(!outOfOrder[0], "The orders ran in the wrong order: " + both[0].join());
+            h.assertTrue(count(companion, Items.COAL) == 4 && count(companion, Items.COBBLESTONE) == STONE_WANTED && stoneLeft(h) == STONE_EXTRA,
+                    companion.getStoredItemsSummary() + " " + both[0].join());
+            link.close();
+        });
     }
 }

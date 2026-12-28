@@ -388,11 +388,12 @@ final class CompanionParkedOrder {
      * the bag holds is smelt, also on a second cut, when the step already names the product; with an empty bag a smelt that leads the
      * rest collects what is left of it in a furnace, or is done.
      */
-    List<PlannedAction> takePlan() {
-        if (plan == null) return List.of();
+    List<PlannedAction> takePlan(boolean withOrder) {
+        // An isolated dig normally resumes on its own. In a combined order the queue must wait for its real outcome.
+        if (plan == null && (!withOrder || parked == null)) return List.of();
         // His «стой» ends with the word itself: the first step of the rest may be one that lifts no halt (a smelt to collect).
         owner.autonomy().playerOrder("goal_resume");
-        List<PlannedAction> steps = new ArrayList<>(plan);
+        List<PlannedAction> steps = new ArrayList<>(plan == null ? List.of() : plan);
         plan = null;
         digFirst(steps);
         if (parked != null && forPlan) {
