@@ -617,6 +617,9 @@ public final class CompanionDangerWorkTests {
             h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(tree)).inflate(6),
                     item -> item.getItem().is(net.minecraft.tags.ItemTags.LOGS)).forEach(ItemEntity::discard);
             row(h, c, new BlockPos(14, 1, 14));
+            // The player steps back too: by his first place the spot behind him is still in the back-off's reach, and he never gets to the next tree.
+            BlockPos back = h.absolutePos(new BlockPos(24, 1, 15));
+            rig.player().teleportTo(back.getX() + .5, back.getY(), back.getZ() + .5);
             // Looked at now, not up to half a second later: he backs off before he looks for the next tree.
             CompanionDanger.dangerous(c);
         });
