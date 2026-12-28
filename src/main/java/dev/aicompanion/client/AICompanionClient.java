@@ -106,6 +106,10 @@ public final class AICompanionClient {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
         };
+        CompanionWorkCommands.guardingNear = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
+        };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null
@@ -132,6 +136,10 @@ public final class AICompanionClient {
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        // The seed too: a deleted world and a new one of the same name share the folder.
+        CompanionChatScreen.enterWorld(server == null ? null : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                + "|" + server.getWorldData().worldGenOptions().seed());
         if (!CompanionMusicPack.folderChanged()) return;
         Minecraft.getInstance().reloadResourcePacks();
     }
