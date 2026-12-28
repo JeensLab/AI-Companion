@@ -1,0 +1,61 @@
+name: Clear changes requested
+
+# An approval by one member of the team lifts the "Changes requested" that others left before it. Changes requested after
+# the approval still block. Runs from main with a write token, so it never checks out or runs code of the pull request.
+on:
+  workflow_run:
+    workflows: [Review approved]
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pull:
+        description: Pull request number
+        required: true
+
+permissions:
+  pull-requests: write
+
+jobs:
+  clear:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const repo = context.repo;
+            const run = context.payload.workflow_run;
+            const numbers = run
+              ? (await github.rest.pulls.list({ ...repo, state: 'open',
+                  head: `${run.head_repository.owner.login}:${run.head_branch}` })).data.map(pull => pull.number)
+              : [Number(context.payload.inputs.pull)];
+            if (!numbers.length) core.warning('No open pull request for this review');
+            const headOf = async pull_number => (await github.rest.pulls.get({ ...repo, pull_number })).data.head.sha;
+            for (const pull_number of numbers) {
+              const head = await headOf(pull_number);
+              const reviews = await github.paginate(github.rest.pulls.listReviews, { ...repo, pull_number, per_page: 100 });
+              // The last verdict of each reviewer, in the order they were submitted. Anyone may approve a public
+              // pull request, so only the team's approvals count, and only those of the current commit: an approval sent
+              // for an older one says nothing about changes requested on the newer.
+              const last = new Map();
+              for (const review of reviews) {
+                if (review.user && ['APPROVED', 'CHANGES_REQUESTED'].includes(review.state)) last.set(review.user.login, review);
+              }
+              const approvals = [...last.values()].filter(review => review.state === 'APPROVED' && review.commit_id === head
+                && ['OWNER', 'MEMBER', 'COLLABORATOR'].includes(review.author_association));
+              for (const [login, block] of last) {
+                if (block.state !== 'CHANGES_REQUESTED') continue;
+                const approval = approvals.find(review => Date.parse(review.submitted_at) > Date.parse(block.submitted_at));
+                if (!approval) continue;
+                if (await headOf(pull_number) !== head) {
+                  core.warning(`#${pull_number}: new commits arrived, nothing more is dismissed`);
+                  break;
+                }
+                for (const review of reviews) {
+                  if (review.user?.login !== login || review.state !== 'CHANGES_REQUESTED') continue;
+                  await github.rest.pulls.dismissReview({ ...repo, pull_number, review_id: review.id,
+                    message: `Снято автоматически: ${approval.user.login} одобряет PR после этого ревью.` });
+                  core.info(`#${pull_number}: dismissed review ${review.id} by ${login}`);
+                }
+              }
+            }

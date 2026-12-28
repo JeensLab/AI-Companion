@@ -520,6 +520,160 @@ public final class CompanionDangerWorkTests {
         });
     }
 
+    /**
+     * He is driven off with the order unfilled and nothing left but a log wall of the player's by the crowd: no tree is held, he does not wait out half a minute
+     * for «the trees by the foes» and ends the order with no more logs here.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 800)
+    public static void aLogWallByACrowdIsNotWaitedFor(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16), wall = new BlockPos(10, 1, 16);
+        var rig = order(h, new BlockPos(19, 1, 16), 2 * TRUNK, tree);
+        var c = rig.companion();
+        for (int y = 0; y < TRUNK; y++) { h.setBlock(wall.above(y), Blocks.OAK_LOG); h.setBlock(wall.above(y).south(), Blocks.OAK_PLANKS); }
+        long id = c.activeWorkId();
+        long[] filled = {-1}, came = {-1};
+        h.onEachTick(() -> {
+            if (filled[0] < 0 && standing(h, tree) == 0 && logs(c) == TRUNK) filled[0] = h.getTick();
+            if (came[0] < 0 && filled[0] >= 0 && h.getTick() == filled[0] + 30) { came[0] = h.getTick(); row(h, c, new BlockPos(11, 1, 14)); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(came[0] >= 0, "The crowd never came: " + c.getLastTaskResult());
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(h.getTick() - came[0] < 400 && standing(h, wall) == TRUNK, "He waited for the wall: " + (h.getTick() - came[0]) + " ticks, " + result);
+        });
+    }
+
+    /** The order is filled and the crowd comes to the tree before it is down; the crowd gone, the stump left to it still gets its sapling. */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 700)
+    public static void theStumpOfAFilledOrderIsPlantedWhenTheCrowdIsGone(GameTestHelper h) {
+        BlockPos tree = new BlockPos(16, 1, 16);
+        h.setBlock(tree.above(TRUNK), Blocks.OAK_LOG);
+        var rig = order(h, new BlockPos(19, 1, 16), 2, tree);
+        var c = rig.companion();
+        h.setBlock(tree.below(), Blocks.DIRT);
+        c.setItem(5, new ItemStack(Items.OAK_SAPLING, 4));
+        long id = c.activeWorkId();
+        var crowd = new java.util.ArrayList<Zombie>();
+        long[] came = {-1};
+        boolean[] drivenOff = {false};
+        h.onEachTick(() -> {
+            if (came[0] < 0 && logs(c) >= 2) { came[0] = h.getTick(); crowd.addAll(row(h, c, new BlockPos(13, 1, 15))); }
+            if (came[0] < 0 || drivenOff[0]) return;
+            if (crowd.stream().mapToDouble(c::distanceTo).min().orElse(0) > 8) { drivenOff[0] = true; crowd.forEach(Zombie::discard); }
+        });
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(drivenOff[0] && result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(h.getBlockState(tree).is(Blocks.OAK_SAPLING), "No sapling on the stump: " + result.message());
+        });
+    }
+
+    /** A dark oak left to a crowd half felled: its square of stumps is not given up while logs stand on it, and gets its four saplings once the tree is down. */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 1500)
+    public static void aDarkOakLeftHalfFelledIsStillReplanted(GameTestHelper h) {
+        BlockPos dark = new BlockPos(10, 1, 16), near = new BlockPos(28, 1, 16), next = new BlockPos(28, 1, 21);
+        var square = java.util.List.of(dark, dark.east(), dark.south(), dark.south().east());
+        var rig = order(h, new BlockPos(14, 1, 16), 8 + 2 * TRUNK, near, next);
+        var c = rig.companion();
+        for (BlockPos cell : square) {
+            h.setBlock(cell.below(), Blocks.DIRT);
+            for (int y = 0; y < 2; y++) h.setBlock(cell.above(y), Blocks.DARK_OAK_LOG);
+        }
+        c.setItem(5, new ItemStack(Items.DARK_OAK_SAPLING, 4));
+        rig.player().teleportTo(c.getX() + 3, c.getY(), c.getZ() - 1.5);
+        long id = c.activeWorkId();
+        var crowd = new java.util.ArrayList<Zombie>();
+        boolean[] came = {false}, gone = {false};
+        h.onEachTick(() -> {
+            if (!came[0] && square.stream().filter(cell -> h.getBlockState(cell).is(Blocks.DARK_OAK_LOG)).count() <= 2) {
+                came[0] = true;
+                crowd.addAll(row(h, c, new BlockPos(7, 1, 15)));
+            }
+            if (came[0] && !gone[0] && standing(h, near) < TRUNK) { gone[0] = true; crowd.forEach(Zombie::discard); }
+        });
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(gone[0] && result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(square.stream().allMatch(cell -> h.getBlockState(cell).is(Blocks.DARK_OAK_SAPLING)), "No four saplings on the square: " + result.message());
+        });
+    }
+
+    /**
+     * The crowd comes by a log wall he never looked at, on the tick the only tree is down (its drops taken away, so that nothing else is waited for):
+     * the wall is no tree held by the foes, the order ends at once.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 800)
+    public static void aLogWallHeNeverLookedAtIsNotWaitedFor(GameTestHelper h) {
+        BlockPos tree = new BlockPos(18, 1, 16), wall = new BlockPos(8, 1, 16);
+        var rig = order(h, new BlockPos(20, 1, 16), 2 * TRUNK, tree);
+        var c = rig.companion();
+        for (int y = 0; y < TRUNK; y++) { h.setBlock(wall.above(y), Blocks.OAK_LOG); h.setBlock(wall.above(y).south(), Blocks.OAK_PLANKS); }
+        long id = c.activeWorkId();
+        long[] came = {-1};
+        h.onEachTick(() -> {
+            if (came[0] >= 0 || standing(h, tree) != 0) return;
+            came[0] = h.getTick();
+            h.getLevel().getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(h.absolutePos(tree)).inflate(6),
+                    item -> item.getItem().is(net.minecraft.tags.ItemTags.LOGS)).forEach(ItemEntity::discard);
+            row(h, c, new BlockPos(14, 1, 14));
+            // The player steps back too: by his first place the spot behind him is still in the back-off's reach, and he never gets to the next tree.
+            BlockPos back = h.absolutePos(new BlockPos(24, 1, 15));
+            rig.player().teleportTo(back.getX() + .5, back.getY(), back.getZ() + .5);
+            // Looked at now, not up to half a second later: he backs off before he looks for the next tree.
+            CompanionDanger.dangerous(c);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(came[0] >= 0, "The crowd never came: " + c.getLastTaskResult());
+            var result = c.workResult(id);
+            h.assertTrue(result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(h.getTick() - came[0] < 400 && standing(h, wall) == TRUNK, "He waited for the wall: " + (h.getTick() - came[0]) + " ticks, " + result);
+        });
+    }
+
+    /**
+     * The order is filled with the upper logs of a dark oak still standing and the crowd comes; the crowd gone, he fells the rest of that tree and
+     * plants its four saplings, and leaves the other tree alone.
+     */
+    @GameTest(template = "empty", batch = "danger_work", timeoutTicks = 900)
+    public static void theDarkOakOfAFilledOrderIsFelledAndReplantedWhenTheCrowdIsGone(GameTestHelper h) {
+        BlockPos dark = new BlockPos(10, 1, 16), other = new BlockPos(28, 1, 16);
+        var square = java.util.List.of(dark, dark.east(), dark.south(), dark.south().east());
+        var rig = order(h, new BlockPos(14, 1, 16), 2, other);
+        var c = rig.companion();
+        for (BlockPos cell : square) {
+            h.setBlock(cell.below(), Blocks.DIRT);
+            for (int y = 0; y < 2; y++) h.setBlock(cell.above(y), Blocks.DARK_OAK_LOG);
+        }
+        c.setItem(5, new ItemStack(Items.DARK_OAK_SAPLING, 4));
+        long id = c.activeWorkId();
+        var crowd = new java.util.ArrayList<Zombie>();
+        long[] came = {-1};
+        boolean[] drivenOff = {false}, stood = {false};
+        h.onEachTick(() -> {
+            if (came[0] < 0 && logs(c) >= 2) {
+                came[0] = h.getTick();
+                stood[0] = square.stream().anyMatch(cell -> h.getBlockState(cell.above()).is(Blocks.DARK_OAK_LOG));
+                crowd.addAll(row(h, c, new BlockPos(7, 1, 15)));
+            }
+            if (came[0] < 0 || drivenOff[0]) return;
+            if (crowd.stream().mapToDouble(c::distanceTo).min().orElse(0) > 8) { drivenOff[0] = true; crowd.forEach(Zombie::discard); }
+        });
+        h.succeedWhen(() -> {
+            var result = c.workResult(id);
+            h.assertTrue(drivenOff[0] && result != null && !c.isWorking(), "The order goes on: " + c.getLastTaskResult() + ", he at " + h.relativePos(c.blockPosition()));
+            h.assertTrue(stood[0], "No upper log stood when the crowd came: the scene proves nothing");
+            h.assertTrue(square.stream().allMatch(cell -> h.getBlockState(cell).is(Blocks.DARK_OAK_SAPLING)), "No four saplings on the square: " + result.message());
+            h.assertTrue(standing(h, other) == TRUNK, "He felled another tree for a filled order");
+        });
+    }
+
+    private static int logs(CompanionEntity c) {
+        int logs = 0;
+        for (int i = 0; i < c.getContainerSize(); i++) if (c.getItem(i).is(net.minecraft.tags.ItemTags.LOGS)) logs += c.getItem(i).getCount();
+        return logs;
+    }
+
     private static int standing(GameTestHelper h, BlockPos foot) {
         int logs = 0;
         for (int y = 0; y < TRUNK; y++) if (h.getBlockState(foot.above(y)).is(Blocks.OAK_LOG)) logs++;
