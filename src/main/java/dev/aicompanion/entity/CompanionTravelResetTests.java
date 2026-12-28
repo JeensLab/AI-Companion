@@ -282,6 +282,41 @@ public final class CompanionTravelResetTests {
         });
     }
 
+    /** His chunk stands still longer than the walk's patience: the time he did not tick is not held against it, his own still is. */
+    @GameTest(template = "empty", batch = "travel_frozen", timeoutTicks = 1600)
+    public static void timeHeDidNotTickIsNotHeldAgainstTheWalk(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        BlockPos[] home = new BlockPos[1];
+        int[] ticked = new int[1];
+        // Loaded but not ticking: a ticket of distance 0, far from every test.
+        var away = new net.minecraft.world.level.ChunkPos(h.absolutePos(BlockPos.ZERO).offset(20000, 0, 20000));
+        h.runAfterDelay(5, () -> {
+            // Held where he is: no step nearer, so only the patience decides.
+            c.setNoAi(true);
+            home[0] = c.blockPosition();
+            c.travel().toward(home[0].offset(12, 0, 0), 2);
+            h.getLevel().getChunkSource().addRegionTicket(net.minecraft.server.level.TicketType.FORCED, away, 0, away);
+            h.getLevel().getChunk(away.x, away.z);
+            c.setPos(away.getMiddleBlockX(), home[0].getY(), away.getMiddleBlockZ());
+            ticked[0] = c.tickCount;
+        });
+        h.runAfterDelay(705, () -> {
+            h.assertTrue(!c.isRemoved() && c.tickCount - ticked[0] < 5, "Unloaded or went on ticking: " + (c.tickCount - ticked[0]));
+            c.setPos(home[0].getX() + .5, home[0].getY(), home[0].getZ() + .5);
+        });
+        // Walked every tick again, as an order does: not given up at once, and given up half a minute of his own ticks later.
+        h.onEachTick(() -> {
+            int t = (int) h.getTick() - 710;
+            if (t < 0 || c.travel().toward(home[0].offset(12, 0, 0), 2) != CompanionTravel.Step.FAILED) {
+                h.assertTrue(t < 700, "The patience no longer runs out: he ticked " + (c.tickCount - ticked[0]) + ", goal " + c.travel().goal());
+                return;
+            }
+            h.assertTrue(t > 500, "Given up for the time he did not tick: after " + t);
+            h.getLevel().getChunkSource().removeRegionTicket(net.minecraft.server.level.TicketType.FORCED, away, 0, away);
+            h.succeed();
+        });
+    }
+
     /**
      * Ticket 151, the other side: he climbs a ladder six blocks while the player walks on above. The player is far from where he was
      * when Oleg left the ground, and has only walked: no leg is dropped for it.

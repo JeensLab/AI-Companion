@@ -52,6 +52,9 @@ final class CompanionTravel {
     private long lastProgress;
     // Walking counts as progress for three times the time the straight way takes (a way round is longer, not endless).
     private long walkUntil;
+    // The last step, by the game's clock and by his own ticks: the two part while his chunk stands still.
+    private long steppedAt;
+    private int steppedTick;
     private int turn;
     private boolean sideStep;
     // The player followed is sprinting: run as he does, however near.
@@ -179,6 +182,10 @@ final class CompanionTravel {
         this.near = near;
         if (!(owner.level() instanceof ServerLevel level)) return Step.FAILED;
         long now = level.getGameTime();
+        // Time he did not tick is not held against the walk: back from a chunk that stood still, he has not tried yet.
+        long stood = Math.max(0, now - steppedAt - (owner.tickCount - steppedTick));
+        lastProgress += stood; walkUntil += stood;
+        steppedAt = now; steppedTick = owner.tickCount;
         // A teleport starts the walk anew, its patience too. Only once he stands: stopped in a jump or on a ladder he would fall.
         boolean again = jumped && (owner.onGround() || owner.isInWater());
         if (again) { jumped = false; teleports++; owner.getNavigation().stop(); }
