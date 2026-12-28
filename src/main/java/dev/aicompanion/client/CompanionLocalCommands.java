@@ -11,6 +11,9 @@ import java.util.List;
  */
 public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
+    /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
+    private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
+            "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
     /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
     private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
             "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
@@ -179,9 +182,10 @@ public final class CompanionLocalCommands {
         }
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        if (goOn.find()) return goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
+        boolean another = THROW_TOO.matcher(normalized).find();
+        if (goOn.find()) return another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return "companion goal resume";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return another ? null : "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -247,6 +251,9 @@ public final class CompanionLocalCommands {
         // «Создай ведро», «скрафти 3 факела»: after every other «сделай» of the grammars above.
         String made = CompanionCraftOrder.route(text, companionName, names);
         if (made != null) return made;
+        // «Выброси порох», «выкинь лишнее»: the whole phrase, or nothing.
+        String thrown = CompanionThrowOrder.route(text, companionName, names);
+        if (thrown != null) return thrown;
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
