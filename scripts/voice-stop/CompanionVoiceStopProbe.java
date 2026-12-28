@@ -40,9 +40,17 @@ public final class CompanionVoiceStopProbe {
         }
         if (client.player == null || client.level == null || client.getConnection() == null || ++ticks < 40) return;
         try {
-            if (haltAfterResume == null) {
+            if (ticks == 40) {
                 checkDelayedTranscript();
                 checkOverlappingTranscripts();
+                return;
+            }
+            if (haltAfterResume == null) {
+                // Let the server finish the preceding stop before asking whether anything is paused.
+                if (CompanionActionExecutor.tasks().stream().anyMatch(CompanionTaskQueue.View::open)) {
+                    if (ticks < 140) return;
+                    throw new IllegalStateException("The earlier orders did not finish");
+                }
                 // The server checks for paused work before the local resume interrupts the queue.
                 beforeResume = CompanionActionExecutor.currentPlanGeneration();
                 var resume = new CompletableFuture<String>();
