@@ -132,7 +132,7 @@ public final class CompanionChatScreen extends Screen {
                     dropThinkingLine();
                     return;
                 }
-                String replyText = modelText(reply);
+                String replyText = CompanionAcknowledgement.saidAtOnce(reply, modelText(reply));
                 CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
@@ -141,7 +141,8 @@ public final class CompanionChatScreen extends Screen {
                 CompanionAmbientClient.replyDelivered(replyText);
                 if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
                     long executionGeneration = CompanionActionExecutor.currentPlanGeneration(); // since the message was sent its own priority order (refusedAway) or an earlier message's may have replaced the plans
-                    CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((actionReport, actionError) ->
+                    CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt,
+                            acknowledgement(reply, trace, executionGeneration)).whenComplete((actionReport, actionError) ->
                             Minecraft.getInstance().execute(() -> {
                                 if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), actionReport, actionError, false, trace);
                             }));
@@ -711,12 +712,13 @@ public final class CompanionChatScreen extends Screen {
             }
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, picture, pauseGeneration)) return;
-            String replyText = modelText(reply);
+            String replyText = CompanionAcknowledgement.saidAtOnce(reply, modelText(reply));
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
                 long executionGeneration = CompanionActionExecutor.currentPlanGeneration();
-                CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt).whenComplete((report, actionError) -> minecraft.execute(() -> {
+                CompanionActionExecutor.executeByModel(reply.actions(), reply.repeat(), executionGeneration, trace, askedAt,
+                            acknowledgement(reply, trace, executionGeneration)).whenComplete((report, actionError) -> minecraft.execute(() -> {
                     if (executionGeneration == CompanionActionExecutor.currentPlanGeneration()) finishActions(reply.actions(), report, actionError, false, trace);
                 }));
             }
@@ -892,6 +894,15 @@ public final class CompanionChatScreen extends Screen {
         if (reply.actions().stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 && CompanionMusicLibrary.namesUnknownRecording(reply.text())) return "";
         return reply.text();
+    }
+
+    /** The canned words of a model plan, said when the server takes it; not after a «стоп» or another world. */
+    private static CompanionAcknowledgement acknowledgement(CompanionReply reply, String trace, long generation) {
+        String text = modelText(reply);
+        String held = CompanionAcknowledgement.saidAtOnce(reply, text).isEmpty() ? text : "";
+        return new CompanionAcknowledgement(held, words -> Minecraft.getInstance().execute(() -> {
+            if (generation == CompanionActionExecutor.currentPlanGeneration()) addVoiceReply(words, trace, "model");
+        }));
     }
 
     private static void finishActions(List<PlannedAction> actions, String report, Throwable error, boolean local, String trace) {
