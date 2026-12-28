@@ -62,9 +62,9 @@ public final class CompanionAbilities {
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
+    private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
-    private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
