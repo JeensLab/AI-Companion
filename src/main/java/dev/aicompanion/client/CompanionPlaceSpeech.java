@@ -55,6 +55,10 @@ public final class CompanionPlaceSpeech {
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
             + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
+    /** «Проводишь до дома?», «отведи домой», «пошли домой»: the walk home with the player, not his own («иди домой»). */
+    private static final Pattern HOME_LEAD = Pattern.compile("(?U)^(?:(?:ну|а|давай|слушай)\\b[\\s,]+)*(?:(?:можешь|сможешь)\\s+(?:(?:меня|нас)\\s+)?(?:проводить|отвести|довести|провести)"
+            + "|проводи(?:шь|ть|те)?|проведи(?:те)?|проведешь|отведи(?:те)?|отведешь|доведи(?:те)?|доведешь|веди(?:те)?|пошли|пойдем|идем)"
+            + "(?:\\s+(?:меня|нас))?\\s+(?:домой|(?:до|к)\\s+(?:дома|дому|дом))[\\s?.!]*$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -73,6 +77,8 @@ public final class CompanionPlaceSpeech {
     private static final Pattern GENITIVE = Pattern.compile("(?U)\\b(?:до|у)\\b");
     /** «Север», «сторону юга», «самый север», «юго-запад»: a side of the world, not a marker's name. */
     private static final Pattern SIDE = Pattern.compile("(?U)^(?:(?:сторону|самый|крайний)\\s+)?(?:(?:северо|юго)\\s*-?\\s*)?(?:север|юг|восток|запад)[ауе]?\\b");
+    /** «Пошли в ад», «идём к дракону», «пойдём в пещеру»: with no marker named so it is the place the game has, never a name to ask about. */
+    private static final Pattern GAME_PLACE = Pattern.compile("(?U)(?:ада?|аду|кра[йяю]|энда?|энду|(?:нижн|верхн|адск)\\p{L}* мир\\p{L}*|эндер мир\\p{L}*|(?:эндер )?дракон\\p{L}*|шахт(?:[аеуы]|ой|ою|ам|ами|ах)?|пещер(?:[аеуы]|ой|ою|ам|ами|ах)?)(?: \\p{L}+)?");
     /** «Пойдём со мной в шахту», «иди за мной в лес»: he goes with the player, not to a marker. */
     private static final Pattern WITH_ME = Pattern.compile("(?U)\\b(?:со|за)\\s+мной\\b");
     /** «Отнеси вещи в сундук», «отнеси железо в печь»: a block that takes things, not an unknown marker. */
@@ -136,6 +142,11 @@ public final class CompanionPlaceSpeech {
         var went = GO.matcher(said);
         if (went.matches()) return place(Kind.GO, went.group(1), knownNames, said);
         return Result.none();
+    }
+
+    /** True when the whole phrase asks him to see the player home. A marker with a like name («до дома у реки») is no match. */
+    static boolean leadsHome(String text, String companionName) {
+        return text != null && HOME_LEAD.matcher(plain(text, companionName)).matches();
     }
 
     /** Only the remembering part of the phrase: used before the work grammar, so «запомни это дом2» keeps its digits. */
@@ -241,8 +252,17 @@ public final class CompanionPlaceSpeech {
         if (String.join(" ", words).matches("(?:(?:адск|незерск)\\p{L}* )?крепост.*") && knownNames.stream().noneMatch(CompanionPlaceSpeech::fortress)) return Result.none();
         if (kind == Kind.GO && WITH_ME.matcher(said).find()) return Result.none();
         if (kind == Kind.GO && WORK_WORDS.contains(words.getLast())) return new Result(Kind.REWORDED, "продолжай работу", null);
+        // The model's: it tells «пошли в ад» of the road from the word of a cross player.
+        if (kind == Kind.GO && GAME_PLACE.matcher(String.join(" ", words)).matches()
+                && knownNames.stream().noneMatch(name -> samePlace(name, words.getFirst()))) return Result.model();
         if (kind == Kind.CARRY && CONTAINER.matcher(target).find()) return new Result(Kind.REWORDED, said.replaceFirst("\\S+", "сложи"), null);
         return words.size() > NAME_WORDS ? Result.model() : new Result(Kind.UNKNOWN, target, unknown(target, knownNames));
+    }
+
+    /** A marker with the place in its name, «шахта 2» for «в шахту»: then the question is which marker to go to. */
+    private static boolean samePlace(String marker, String said) {
+        String stem = said.substring(0, Math.max(2, said.length() - 1));
+        return CompanionMarkerNames.tokens(marker).stream().anyMatch(word -> word.startsWith(stem) && GAME_PLACE.matcher(word).matches());
     }
 
     /** A marker with «крепость» in its name: «веди к крепости» is about the markers then, not the eye of ender's walk. */

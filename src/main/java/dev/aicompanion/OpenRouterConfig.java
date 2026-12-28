@@ -43,6 +43,10 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.build_chest_radius")
             .defineInRange("buildChestRadius", CompanionBuildPlans.DEFAULT_CHEST_RADIUS,
                     CompanionBuildPlans.MIN_CHEST_RADIUS, CompanionBuildPlans.MAX_CHEST_RADIUS);
+    public static final ModConfigSpec.BooleanValue BUILD_MAKE_GLASS = BUILDER
+            .comment("Glaze windows: dig sand, smelt it and craft panes when a building needs glass and none is carried.")
+            .translation("config.aicompanion.build_make_glass")
+            .define("buildMakeGlass", true);
     public static final ModConfigSpec.BooleanValue BUILD_PLAYER_BLOCKS = BUILDER
             .comment("Accept the owner's blocks in confirmed blueprints even when the material differs.")
             .translation("config.aicompanion.build_player_blocks")
@@ -332,6 +336,11 @@ public final class OpenRouterConfig {
             .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: no jump for it (a blow that happens to fall is still a crit, as a player's).")
             .translation("config.aicompanion.crit_jump")
             .define("critJump", true);
+    /** Whether with a bow he backs away from a slow foe of hand to hand and goes on shooting. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BOW_DISTANCE = BUILDER
+            .comment("With a bow and arrows he keeps a slow melee foe (a zombie) off: steps back facing it and goes on shooting, while the cells behind are safe, the player is near and he is not surrounded. Not in a mine. Off: the bow from farther off, the blade up close.")
+            .translation("config.aicompanion.bow_distance")
+            .define("bowDistance", true);
     /** Whether his sword blow from the ground also takes the foes beside the target, a player's sweep. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SWORD_SWEEP = BUILDER
             .comment("A sword blow from the ground also strikes the foes beside the target, as a player's sweep: 1 + the sweeping ratio x the weapon's damage, with knockback. Only foes he fights anyway, never the player, villagers, pets, animals, neutral mobs or creepers. Off: his sword strikes the target alone.")
@@ -370,7 +379,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
-            .comment("A long goal that finds no game near walks by day up to 128 blocks to look for it and comes back. Off: it hunts only as far as the search distance reaches.")
+            .comment("A long goal that finds no game or no tree near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")

@@ -183,17 +183,23 @@ public final class CompanionMilestones {
                 case STOCK -> least.accept(item, count);
                 case EXPEDITION -> { least.accept(item, count); least.accept(Items.TORCH, TORCHES_MIN); least.accept(Items.STICK, STICKS_MIN); }
                 case BOW -> {
+                    least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
                     least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
                 }
-                case PORTAL -> least.accept(Items.OBSIDIAN, 10);
+                case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
                     for (Item part : List.of(Items.ENDER_EYE, Items.ENDER_PEARL, Items.BLAZE_POWDER)) least.accept(part, count);
                     least.accept(Items.BLAZE_ROD, count / 2);
+                    // Every eye he has: the throws on the way to the stronghold break some.
+                    least.accept(Items.ENDER_EYE, Integer.MAX_VALUE);
                 }
                 case MATERIALS, FOOD, TRIP, PREY, DRAGON -> { }
             }
         }
+
+        /** The plugs of a mine kept beside {@link #counts}: any stone of theirs does, short of them the expedition digs for more. */
+        int plugs() { return kind == Kind.EXPEDITION ? SEALS_MIN : 0; }
 
         /** Whether a batch of his own that cooks {@code output} is what this milestone waits for: it is not made again meanwhile. */
         public boolean dependsOn(Item output, CompanionFacts facts, boolean fallback) {
@@ -206,6 +212,12 @@ public final class CompanionMilestones {
                 case PORTAL -> false;
                 case BOW, TRIP, PREY, EYES, DRAGON -> false;
             };
+        }
+
+        /** The torches of the kit wait for {@code output}: charcoal of his own in a furnace, and what he carries does not make the least of them. */
+        boolean torchesFrom(Item output, CompanionFacts facts) {
+            return kind == Kind.EXPEDITION && (output == Items.CHARCOAL || output == Items.COAL)
+                    && facts.carried(Items.TORCH) + 4L * (facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL)) < TORCHES_MIN;
         }
 
         private static int materialCount(CompanionFacts facts, Tier tier) {
@@ -478,11 +490,16 @@ public final class CompanionMilestones {
     }
 
     /** {@link #lacking} for {@code wanted} eyes: those not wanted count as had already. */
-    static int toGet(CompanionFacts facts, Item item, int wanted) {
-        return lacking(have -> facts.ours(have) + (have == Items.ENDER_EYE ? EYES - wanted : 0), item);
+    static int toGet(CompanionFacts facts, Item item, int wanted) { return toGet(facts::ours, item, wanted); }
+
+    /** The same by the caller's own count of what they have. */
+    static int toGet(ToIntFunction<Item> ours, Item item, int wanted) {
+        return lacking(have -> ours.applyAsInt(have) + (have == Items.ENDER_EYE ? EYES - wanted : 0), item);
     }
 
-    private static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) {
+    private static boolean rodsForFrames(CompanionFacts facts, List<Milestone> all) { return rodsForFrames(facts::ours, all); }
+
+    static boolean rodsForFrames(ToIntFunction<Item> facts, List<Milestone> all) {
         int wanted = all.stream().filter(milestone -> milestone.kind() == Kind.EYES).mapToInt(Milestone::count).findFirst().orElse(FRAMES);
         return toGet(facts, Items.BLAZE_ROD, Math.min(wanted, FRAMES)) == 0;
     }

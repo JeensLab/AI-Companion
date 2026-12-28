@@ -239,7 +239,7 @@ public final class CompanionChatScreen extends Screen {
             }
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
-        if (again != null) return again;
+        if (again != null || (again = CompanionHeadingCommands.roundAnswer(text, companionName(), speaker)) != null) return again;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
@@ -676,6 +676,12 @@ public final class CompanionChatScreen extends Screen {
         })) return;
         long deathTurn = deathConversationTurn;
 
+        askModel(text, trace, askedAt, deathTurn);
+    }
+
+    /** The spoken way to the model; also for a question the server has no data to answer itself ({@link CompanionWhereGoingClient}). */
+    static void askModel(String text, String trace, dev.aicompanion.entity.CompanionAskedPoint askedAt, long deathTurn) {
+        Minecraft minecraft = Minecraft.getInstance();
         long sent = CompanionActionExecutor.messageSent();
         float viewYaw = viewYaw();
         String picture = voiceSight;
@@ -719,6 +725,8 @@ public final class CompanionChatScreen extends Screen {
         }));
     }
 
+    static long deathTurn() { return deathConversationTurn; }
+
     private static boolean answersDeathOffer(String text, DiscussedDeaths context) {
         return context != null && CompanionLocalCommands.deathGuideAnswer(text, companionName(), context.offeredRoute()) != null;
     }
@@ -750,7 +758,7 @@ public final class CompanionChatScreen extends Screen {
 
     /** A local order that replaces the plans drops them here, unless he refuses it from another dimension: then that is said. */
     static boolean refusedAway(String text, String command, String trace) {
-        if (!CompanionLocalCommands.cancelsPlans(command)) return false;
+        if (!CompanionLocalCommands.cancelsPlans(command) && !CompanionHeadingCommands.leavesTheRound(command, CompanionVoiceAudio.speaker())) return false;
         return said(CompanionActionExecutor.interrupt(CompanionLocalCommands.actions(command), trace, CompanionLocalCommands.cancelReason(text, command)), trace);
     }
 
