@@ -47,8 +47,6 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай» («дай кирку» said again after a «стой» would give two). */
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
-    private static final Set<String> HERE = Set.of("set_home", "remember_place");
-
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
     private volatile Binding binding = new Binding(null, null);
     /** Queued requests he has already said to wait with. */
@@ -122,9 +120,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     }
 
     public boolean contains(List<PlannedAction> actions) { return queue.contains(CompanionServerPlanPort.unplaced(actions)); }
-    /** A sorting asked at another place than the queued one is not a repeat of it. */
+    /** A sorting or a place named at another spot than the queued one is not a repeat of it. */
     public boolean contains(List<PlannedAction> actions, CompanionAskedPoint asked) {
-        boolean sorts = asked != null && actions.stream().anyMatch(action -> "sort_chests".equals(action.type()));
+        boolean sorts = asked != null && actions.stream().anyMatch(action -> "sort_chests".equals(action.type()) || CompanionServerPlanPort.HERE.contains(action.type()));
         return queue.contains(CompanionServerPlanPort.unplaced(actions), task -> !sorts || task.asked() == null || !asked.elsewhere(task.asked()));
     }
     boolean busy() { return queue.busy(); }
@@ -139,14 +137,13 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public void cancelAll(boolean clearHistory, boolean byPlayer) { queue.cancelAll(clearHistory, byPlayer); }
     /**
      * {@code urgent}: the order that follows cannot wait, so the dig that is running is put aside for later, not ended, and the orders in line
-     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does. A sorting keeps the place it was asked at; «тут наш дом»
-     * means where the player stood then, so it does not wait.
+     * behind it wait for «продолжай» on the companion, as the rest of a cut plan does. A sorting and a named place keep the spot they were
+     * asked at.
      */
     public void cancelAll(boolean clearHistory, boolean byPlayer, boolean urgent) {
         var line = queue.cancelAll(clearHistory, byPlayer, urgent);
         if (!urgent) return;
-        List<PlannedAction> orders = line.stream().filter(steps -> steps.size() != 1 || !FOR_NOW.contains(steps.getFirst().type())).flatMap(List::stream)
-                .filter(step -> !HERE.contains(step.type())).toList();
+        List<PlannedAction> orders = line.stream().filter(steps -> steps.size() != 1 || !FOR_NOW.contains(steps.getFirst().type())).flatMap(List::stream).toList();
         if (!orders.isEmpty()) onServer(companion -> CompanionGoOn.keepLine(companion, orders));
     }
     /** Before the plans go stale for an urgent order: the running plan reads urgent and its token is taken on the server. */
@@ -174,6 +171,10 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                                             Consumer<String> sortingNotice, CompanionAcknowledgement words) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
+        // Naming the home or a place is a word, not an order: saved at once, while the player still stands there, whatever runs.
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> CompanionServerPlanPort.HERE.contains(action.type())) && binding.server() != null && binding.playerId() != null)
+            return CompanionPlanRunner.run(CompanionServerPlanPort.askedAt(actions, asked), new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale))
+                    .thenApply(CompanionPlanRunner.Outcome::report);
         // Throwing a thing out is done at once, beside whatever runs, like a meal (#271).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "drop_items".equals(action.type())) && binding.server() != null && binding.playerId() != null)
             return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
@@ -233,18 +234,19 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             port.acknowledges(words);
             task.onCancel(port::cancelWork);
             task.onUrgent(port::markDeferToken);
-            return CompanionPlanRunner.run(actions, port).thenApply(outcome -> {
+            return CompanionPlanRunner.run(CompanionServerPlanPort.askedAt(actions, asked), port).thenApply(outcome -> {
                 // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
                 // The token is read on the server, behind the urgent mark's and the cancel's own reads there.
                 boolean whole = task.keptWhole() && outcome.cancelled() && actions.size() == 1 && CompanionPlanRunner.keptAlone(actions.getFirst().type());
-                List<PlannedAction> rest = outcome.rest().isEmpty() && whole ? actions : outcome.rest();
+                // The rest comes from the steps as run, already marked with the spot; a whole order kept alone is marked here.
+                List<PlannedAction> rest = outcome.rest().isEmpty() && whole ? CompanionServerPlanPort.askedAt(actions, asked) : outcome.rest();
                 if (offer == null && task.urgent() && !rest.isEmpty()) {
                     MinecraftServer server = bound.server();
                     // Queued, never run in place: a plan cut between two steps ends on the server thread, where execute() would run
                     // this before the cancel's own server check and the token would turn the rest away.
                     if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
                         CompanionEntity companion = companion(server, bound.playerId());
-                        if (companion != null) companion.deferPlan(CompanionServerPlanPort.askedAt(rest, asked), port.deferToken());
+                        if (companion != null) companion.deferPlan(rest, port.deferToken());
                     }));
                 }
                 // A resumed plan that ends for good takes with it what its ore step never picked up again; one cut anew keeps it.
