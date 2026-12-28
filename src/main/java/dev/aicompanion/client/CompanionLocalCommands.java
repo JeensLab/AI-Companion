@@ -128,6 +128,8 @@ public final class CompanionLocalCommands {
                 && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
+        String shield = shieldCommand(normalized, companionName);
+        if (shield != null) return shield;
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
                 || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -360,6 +362,23 @@ public final class CompanionLocalCommands {
                 .matches("(?sU)(?:где\\s+(?:же\\s+)?ты|ты\\s+(?:сейчас\\s+)?где)(?:\\s+(?:сейчас|есть|там))?\\W*");
     }
 
+    /**
+     * «Прикрой меня», «прикрой щитом», «закрой меня щитом»: the guard with the shield (CompanionBodyguard), and the words that end it.
+     * The whole phrase only: «прикрой дверь», «не прикрывай», a question or a longer request («прикрой, пока я копаю») are not it.
+     */
+    private static String shieldCommand(String text, String companionName) {
+        String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
+        String lead = "(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*", tail = "(?:[\\s,]+пожалуйста)?[\\s.!]*";
+        String from = "(?:\\s+от\\s+(?:него|них|стрел|скелет\\p{L}*|лучник\\p{L}*))?";
+        String cover = "(?:прикрой|прикрывай)\\s+(?:меня(?:\\s+щитом)?|щитом(?:\\s+меня)?)";
+        String close = "(?:закрой|закрывай|защити|защищай)\\s+(?:меня\\s+щитом|щитом\\s+меня)";
+        if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
+        if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
+                || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
+        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion follow";
+        return null;
+    }
+
     private static boolean roomEntryCommand(String text, String companionName) {
         String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
         String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
@@ -406,7 +425,7 @@ public final class CompanionLocalCommands {
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);
             case "collect" -> new PlannedAction("collect_smelt", 0, 1, parts.length > 2 ? parts[2] : "");
-            case "guard" -> new PlannedAction("protect", 0, 1);
+            case "guard" -> new PlannedAction("protect", 0, 1, parts.length > 2 ? parts[2] : "");
             case "unguard" -> new PlannedAction("stop_protect", 0, 1);
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
@@ -638,7 +657,7 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion enter_room");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion guard shield", "companion enter_room");
     private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "enter_room");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */

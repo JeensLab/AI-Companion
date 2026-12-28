@@ -60,6 +60,7 @@ public final class CompanionAbilities {
     private static final String SITE_CHEST_PHRASE = "беру материалы из сундуков на стройке и рядом с ней";
     private static final String PLAYER_BLOCKS_PHRASE = "достраиваю дом с учётом твоих замен в чертеже";
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
+    private static final String SHIELD_COVER_PHRASE = "прикрываю тебя щитом от стрел";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
@@ -83,6 +84,7 @@ public final class CompanionAbilities {
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
+            new Ability(SHIELD_COVER_PHRASE, List.of("protect"), List.of()),
             new Ability(DRAGON_BLADE_PHRASE, List.of("hunt_mobs"), List.of()),
             new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
@@ -242,6 +244,7 @@ public final class CompanionAbilities {
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
+                .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
                 .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();
         List<Ability> shown = selection(available, count(command), random);

@@ -535,7 +535,7 @@ public final class CompanionEvents {
             case "protect", "stop_protect" -> {
                 companion.setProtecting("protect".equals(action));
                 if ("protect".equals(action)) companion.selectWeaponForCombat();
-                yield CompanionActionResult.ok("protect".equals(action) ? "Защищаю тебя." : "Закончил охрану.");
+                yield CompanionBodyguard.SHIELD.equals(item) && "protect".equals(action) ? companion.bodyguard.order() : CompanionActionResult.ok("protect".equals(action) ? "Защищаю тебя." : "Закончил охрану.");
             }
             case "gather_wood" -> {
                 yield companion.startWork("gather_wood", item, count);

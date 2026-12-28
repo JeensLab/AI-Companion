@@ -321,6 +321,11 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
+            .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
+            .translation("config.aicompanion.shield_cover")
+            .define("shieldCover", true);
     /** Whether a shield of his own goes into his left hand by itself and he makes himself one. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OWN_SHIELD = BUILDER
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")

@@ -102,6 +102,10 @@ public final class AICompanionClient {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.level.dimension() != net.minecraft.world.level.Level.NETHER;
         };
+        CompanionWorkCommands.guardingNear = () -> {
+            Minecraft client = Minecraft.getInstance();
+            return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
+        };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null

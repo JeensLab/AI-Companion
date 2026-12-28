@@ -493,6 +493,7 @@ final class CompanionEquipment {
         if (broken) {
             c.setItemSlot(LivingEntity.getSlotForHand(hand), ItemStack.EMPTY);
             c.playSound(SoundEvents.SHIELD_BREAK, 0.8F, 0.8F + c.getRandom().nextFloat() * 0.4F);
+            if (hand == InteractionHand.OFF_HAND) c.bodyguard.broke();
         }
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), broken ? "shield_broken" : "shield_wear", "entity", c.getUUID(), "damage", damage, "wear", wear,
                 "left", broken ? 0 : shield.getMaxDamage() - shield.getDamageValue());
