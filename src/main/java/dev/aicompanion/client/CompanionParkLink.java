@@ -203,14 +203,15 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                 // An urgent order («стой», «иди сюда», «защищай») cut a plan of several steps: the rest waits on the companion for «продолжай».
                 // The token is read on the server, behind the urgent mark's and the cancel's own reads there.
                 boolean whole = task.keptWhole() && outcome.cancelled() && actions.size() == 1 && CompanionPlanRunner.keptAlone(actions.getFirst().type());
-                List<PlannedAction> rest = outcome.rest().isEmpty() && whole ? actions : outcome.rest();
+                // The rest comes from the steps as run, already marked with the spot; a whole order kept alone is marked here.
+                List<PlannedAction> rest = outcome.rest().isEmpty() && whole ? CompanionServerPlanPort.askedAt(actions, asked) : outcome.rest();
                 if (offer == null && task.urgent() && !rest.isEmpty()) {
                     MinecraftServer server = bound.server();
                     // Queued, never run in place: a plan cut between two steps ends on the server thread, where execute() would run
                     // this before the cancel's own server check and the token would turn the rest away.
                     if (server != null && server.isRunning()) server.tell(new TickTask(server.getTickCount(), () -> {
                         CompanionEntity companion = companion(server, bound.playerId());
-                        if (companion != null) companion.deferPlan(CompanionServerPlanPort.askedAt(rest, asked), port.deferToken());
+                        if (companion != null) companion.deferPlan(rest, port.deferToken());
                     }));
                 }
                 // A resumed plan that ends for good takes with it what its ore step never picked up again; one cut anew keeps it.

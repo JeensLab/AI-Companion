@@ -123,15 +123,19 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private String sortItem(PlannedAction action) { return CompanionAskedPoint.parse(action.item()) != null || asked == null ? action.item() : asked.encode(); }
     /** The words that name the spot the player stands on. */
     static final java.util.Set<String> HERE = java.util.Set.of("set_home", "remember_place");
+    /** The steps after which the player is elsewhere than where he asked: he is led, or walks along. */
+    private static final java.util.Set<String> LEADS = java.util.Set.of("go_to_place", "walk_heading", "guide_landmark", "guide_death",
+            "find_cave_exit", "row_boat", "enter_portal");
     /**
-     * The steps as they are run or put aside, with the spot they were asked at: the turn of a step comes later and «продолжай» is said
-     * elsewhere. A sorting carries it in the item, a named place in the slot (its item is the name). After a walk to a place «this
-     * place» is where the walk ends, so there the live position is meant.
+     * The steps of a request with the spot they were asked at, marked once, before they run or wait: the turn of a step comes later and
+     * «продолжай» is said elsewhere. A sorting carries it in the item, a named place in the slot (its item is the name). After a step
+     * of {@link #LEADS} «this place» is where the walk ends, so there the live position is meant. A rest put aside is not marked again:
+     * the walk may be done and gone from it.
      */
     static java.util.List<PlannedAction> askedAt(java.util.List<PlannedAction> steps, CompanionAskedPoint asked) {
         if (asked == null) return steps;
         var result = new java.util.ArrayList<>(placed(steps, step -> step.item().isEmpty() ? asked.encode() : step.item()));
-        for (int i = 0; i < result.size() && !"go_to_place".equals(result.get(i).type()); i++) {
+        for (int i = 0; i < result.size() && !LEADS.contains(result.get(i).type()); i++) {
             PlannedAction step = result.get(i);
             if (HERE.contains(step.type()) && CompanionAskedPoint.parse(step.slot()) == null)
                 result.set(i, new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), asked.encode(), step.location()));

@@ -431,8 +431,9 @@ public final class CompanionEvents {
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
-        // A meal is no task of its own: the work he is on keeps its journal trace.
-        if (!meal) companion.diagnosticBind(trace);
+        // A meal or a named place is no task of its own: the work he is on keeps its journal trace and its note of the sorting.
+        boolean aside = meal || action.equals("set_home") || action.equals("remember_place");
+        if (!aside) companion.diagnosticBind(trace);
         companion.diagnosticSnapshot("action_before");
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
@@ -500,9 +501,13 @@ public final class CompanionEvents {
             }
             case "set_home" -> {
                 var said = CompanionAskedPoint.parse(slot); // the spot he stood on when he said it (CompanionServerPlanPort.askedAt)
-                companion.places.nameHome(said != null ? said.place() : net.minecraft.core.GlobalPos.of(player.level().dimension(), player.blockPosition()));
+                var feet = net.minecraft.core.GlobalPos.of(player.level().dimension(), player.blockPosition());
+                var home = said != null ? said.place() : feet;
+                companion.places.nameHome(home);
                 companion.refreshPlaces();
-                yield CompanionActionResult.ok("Запомнил: наш дом здесь.");
+                // «Здесь» only while he stands there: else where it is, as a marker's answer says.
+                yield CompanionActionResult.ok(home.equals(feet) ? "Запомнил: наш дом здесь."
+                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionMarkers.worldName(home.dimension()) + ".");
             }
             // «Запомни это место, дача»: a named marker of this player, at the spot he stood on when he said it.
             case "remember_place" -> companion.rememberPlace(item, CompanionAskedPoint.parse(slot));
@@ -566,7 +571,7 @@ public final class CompanionEvents {
         };
         if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
-        String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
+        String carriedNote = autonomousDispatch || goalDispatch || aside ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_acknowledgement", "action", action,
                 "success", dispatchResult.success(), "status", dispatchResult.status(), "message", dispatchResult.message(), "workStillActive", companion.isGatheringTask(),
