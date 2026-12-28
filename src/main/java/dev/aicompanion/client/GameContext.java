@@ -138,7 +138,6 @@ public final class GameContext {
     }
 
     public static String timeOfDay(long dayTime) {
-        long tick = Math.floorMod(dayTime, 24000L);
-        return tick < 12000 ? "день" : tick < 13000 ? "закат" : tick < 23000 ? "ночь" : "рассвет";
+        return dev.aicompanion.entity.CompanionWorldClock.timeOfDay(dayTime);
     }
 }
