@@ -628,7 +628,7 @@ public final class CompanionAgenda {
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return;
         // Hunted, cooked and down to the dig in one plan: the hungry spell is over, though no look on the surface saw him fed.
-        if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null
+        if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null && !CompanionAgendaWaits.digRefused(outcome)
                 && outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type()))) goal.foodClimbs = 0;
         // A top-up that stopped the plan before the mine is no failure of the mine: the next step goes down with what he has,
         // but only once the food and sticks are in the bag; otherwise the failed top-up counts like any failed step.

@@ -147,10 +147,14 @@ public final class CompanionMineFoodTests {
         start(h, r, 1);
         // One trip short of the cap: a dig refused for the food is no trip into the mine.
         goal(h, r).counter("mine:steps")[0] = TRIP_CAP - 1;
+        climbs(goal(h, r), 1);
         long[] wait = {0, 0};
         h.onEachTick(() -> {
             keepRaw(r.c(), READY);
+            boolean refused = wait[0] > 0;
             waitsAMinute(h, r, wait);
+            // Nor is it a way down: forgotten here, hunts and climbs for food would go round without end.
+            if (!refused && wait[0] > 0) h.assertTrue(climbs(goal(h, r), -1) == 1, "The climbs for food were forgotten | " + report(h, r));
             h.assertTrue(!r.c().mineSite().exists() || count(r.c(), Items.COOKED_PORKCHOP) >= FOOD - 1, "Went down short of food | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
         });
@@ -518,6 +522,16 @@ public final class CompanionMineFoodTests {
             if (!cut[0] && CompanionAgenda.running(r.p().getUUID())) { keepRaw(r.c(), READY); cut[0] = true; }
         });
         return r;
+    }
+
+    /** The climbs made for food, set first when {@code to} is not below 0. */
+    private static int climbs(CompanionAgendaData.Goal goal, int to) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField("foodClimbs");
+            field.setAccessible(true);
+            if (to >= 0) field.setInt(goal, to);
+            return field.getInt(goal);
+        } catch (ReflectiveOperationException error) { throw new IllegalStateException(error); }
     }
 
     /** From the first refusal of the dig a minute passes with no animal hunted; {@code wait}: its end and the pigs then alive. */
