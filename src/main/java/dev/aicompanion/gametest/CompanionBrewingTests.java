@@ -311,6 +311,28 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** The player adds a wart to his: the stand has no room for the next ingredient, but the bottles in it are still his and come back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anIngredientAddedByThePlayerDoesNotMakeHisBottlesForeign(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] added = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            // Hurried a while after, so that he has seen the second one lie there.
+            if (added[0]) { if (h.getTick() % 40 == 0) hurry(h, stand); return; }
+            if (stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
+            stand.setItem(3, new ItemStack(Items.NETHER_WART, 2));
+            added[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(added[0], "Not added yet");
+            done(h, c);
+            h.assertTrue(potions(c, Potions.AWKWARD) == 3, "He left his bottles: " + c.getStoredItemsSummary() + " | " + c.workResult(id));
+        });
+    }
+
     /** Switched off, the server refuses the order, said in the chat or planned by the model, and nothing is touched. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void switchedOffTheOrderIsRefused(GameTestHelper h) {

@@ -55,6 +55,8 @@ public final class CompanionBrewing {
     /** What he last saw in each of those slots, and the ingredient the stand had under them: see {@link #look}. */
     private final String[] seen = new String[3];
     private Item under;
+    /** How much of it lay on top at the last look: the player may have added some. */
+    private int lay;
     /** Loaded from a save in the middle of the work: taken up again by itself. */
     private boolean reloaded, resuming;
 
@@ -353,7 +355,7 @@ public final class CompanionBrewing {
         if (w.crafting.needsWorkbench(id) && w.crafting.approachCraftingTable()) return;
         w.owner.freeCell.forCraft(id, count, w.owner.hasCraftingTableNearby());
         var made = w.owner.craftFromBag(id, count);
-        if (!made.success()) end(false, item == Items.BREWING_STAND ? "Зельеварки у меня нет, а на новую не хватает материалов."
+        if (!made.success()) end(false, !w.owner.canStoreDrops(List.of(new ItemStack(item, count))) ? "В сумке нет места, чтобы сделать: " + name(item) + "." : item == Items.BREWING_STAND ? "Зельеварки у меня нет, а на новую не хватает материалов."
                 : "Не хватает материалов: " + name(item) + ".");
     }
 
@@ -401,9 +403,10 @@ public final class CompanionBrewing {
         BrewingStandBlockEntity brewer = standAt(level);
         if (brewer == null) return;
         ItemStack top = brewer.getItem(3);
-        if (!top.isEmpty() && CompanionBrewPlaces.brewTime(brewer) > 0) under = top.getItem();
-        // The one ingredient still lying there whole: nothing has been brewed of it.
-        boolean brewed = under != null && !(top.is(under) && top.getCount() == 1);
+        if (!top.isEmpty() && CompanionBrewPlaces.brewTime(brewer) > 0 && !top.is(under)) { under = top.getItem(); lay = top.getCount(); }
+        // The ingredient still lying there whole: nothing has been brewed of it.
+        boolean brewed = under != null && !(top.is(under) && top.getCount() >= lay);
+        if (under != null && top.is(under)) lay = top.getCount();
         boolean swapped = false;
         for (int slot = 0; slot < 3; slot++) {
             if ((mine & 1 << slot) == 0) continue;
@@ -486,8 +489,8 @@ public final class CompanionBrewing {
             else if (level.getGameTime() - stuckSince > STUCK) end(false, "Стойка не варит: проверь топливо и ингредиент.");
             return;
         }
-        if (water) { put = under = Items.NETHER_WART; insert(level, brewer, 3, w.items.takeCarried(put, 1)); return; }
-        if (awkward) { put = under = potion.ingredient; insert(level, brewer, 3, w.items.takeCarried(put, 1)); return; }
+        if (water) { put = under = Items.NETHER_WART; lay = 1; insert(level, brewer, 3, w.items.takeCarried(put, 1)); return; }
+        if (awkward) { put = under = potion.ingredient; lay = 1; insert(level, brewer, 3, w.items.takeCarried(put, 1)); return; }
         put = null;
         for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0) {
             ItemStack out = brewer.getItem(slot);
@@ -663,7 +666,7 @@ public final class CompanionBrewing {
         if (stand != null) saved.putLong("Stand", stand.asLong());
         saved.putBoolean("Own", ownStand);
         for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0 && seen[slot] != null) saved.putString("Seen" + slot, seen[slot]);
-        if (under != null) saved.putString("Under", BuiltInRegistries.ITEM.getKey(under).toString());
+        if (under != null) { saved.putString("Under", BuiltInRegistries.ITEM.getKey(under).toString()); saved.putInt("Lay", lay); }
         if (put != null) saved.putString("Put", BuiltInRegistries.ITEM.getKey(put).toString());
         boolean active = w.job == CompanionWork.Job.BREW || reloaded;
         saved.putBoolean("Active", active);
@@ -685,6 +688,7 @@ public final class CompanionBrewing {
         put = saved.contains("Put") ? BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(saved.getString("Put"))) : null;
         for (int slot = 0; slot < 3; slot++) seen[slot] = saved.contains("Seen" + slot) ? saved.getString("Seen" + slot) : null;
         under = saved.contains("Under") ? BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(saved.getString("Under"))) : put;
+        lay = saved.contains("Lay") ? saved.getInt("Lay") : 1;
         reloaded = saved.getBoolean("Active");
         at = saved.getLong("At");
         refused = saved.getBoolean("Refused");
