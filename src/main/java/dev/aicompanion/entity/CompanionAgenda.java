@@ -122,6 +122,8 @@ public final class CompanionAgenda {
             return CompanionActionResult.ok("Дракон этого мира уже побеждён. Призовёшь нового — скажи ещё раз.");
         // The same goal put aside earlier is that goal: a second copy would be offered and done twice (191, 36).
         Goal twin = data.deferred(owner) instanceof Goal put && put.playbook.equals(book.id()) && put.tier == book.tier() ? put : null;
+        // The player has its diamonds already, all or some: asked again, it is a new errand for the whole count.
+        if (twin != null && (twin.handed > 0 || twin.handedOver())) { data.setDeferred(owner, null); twin = null; }
         String note = "";
         if (current != null && current.state.outstanding()) {
             cancelRun(owner, c);

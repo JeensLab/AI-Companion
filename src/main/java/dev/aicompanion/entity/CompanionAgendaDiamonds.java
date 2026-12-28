@@ -207,11 +207,11 @@ public final class CompanionAgendaDiamonds {
     }
 
     /**
-     * The bag holds what the next diamond craft needs (the pickaxe's lot first, then all the rest at once): the gear settled for in iron is made
-     * of diamonds again, with no «продолжай» (191, 34). No loop: an empty search fails only with that need unmet.
+     * The bag holds the diamonds for every missing piece at once: the gear settled for in iron is made of diamonds again, with no «продолжай»
+     * (191, 34). Fewer are left alone: the iron almost made would be dropped for another search. No loop: nothing is left to search for.
      */
     static void regain(CompanionAgendaData data, Goal goal, List<Milestone> all, CompanionFacts facts) {
-        if (!goal.fallback || !all.stream().filter(milestone -> milestone.concernsDiamonds(false)).allMatch(milestone -> milestone.satisfied(facts, false, all))) return;
+        if (!goal.fallback || !all.stream().filter(milestone -> milestone.concernsDiamonds(false)).allMatch(milestone -> milestone.coversAll(facts, all))) return;
         goal.fallback = false;
         data.setDirty();
     }
