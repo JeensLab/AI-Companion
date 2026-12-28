@@ -240,7 +240,7 @@ public final class CompanionPortalLegTests {
         stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
         BlockPos end = passage(s);
         CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
-        h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
+        goOnceAlive(h, s, end);
         long[] over = {-1}, back = {-1};
         boolean[] waited = {false};
         h.succeedWhen(() -> {
@@ -282,7 +282,7 @@ public final class CompanionPortalLegTests {
         stand(h, s.owner, new BlockPos(13, GROUND + 1, 13));
         BlockPos end = passage(s);
         CompanionMarkers.get(s.nether.getServer()).add(s.owner.getUUID(), "поляна", Level.NETHER, end, 0);
-        h.runAfterDelay(2, () -> h.assertTrue(s.go("поляна", "lead").success(), "Not sent"));
+        goOnceAlive(h, s, end);
         boolean[] after = {false};
         h.succeedWhen(() -> {
             s.keep.run();
@@ -296,6 +296,16 @@ public final class CompanionPortalLegTests {
         });
     }
 
+    /** Sent once the whole passage ticks: on a loaded host its chunks came to life seconds after the ticks ran on, and he stood frozen on the edge of one. */
+    private static void goOnceAlive(GameTestHelper h, Scene s, BlockPos end) {
+        boolean[] sent = {false};
+        h.onEachTick(() -> {
+            if (sent[0] || h.getTick() < 2 || !s.nether.isPositionEntityTicking(end) || !s.nether.isPositionEntityTicking(end.offset(0, 0, -16))) return;
+            sent[0] = true;
+            h.assertTrue(s.go("поляна", "lead").success(), "Not sent");
+        });
+    }
+
     private static void besidePortal(Scene s) { s.owner.teleportTo(s.nether, s.room.getX() + 4.5, s.room.getY() + 1, s.room.getZ() - 4.5, 0, 0); }
 
     /** A closed passage out of the room, longer than he lets the player fall behind, its chunks held till the batch is over; its far end. */
@@ -304,6 +314,8 @@ public final class CompanionPortalLegTests {
         for (BlockPos pos : BlockPos.betweenClosed(from.offset(-1, -1, 1), end.offset(1, 2, 1))) s.nether.setBlock(pos, Blocks.BEDROCK.defaultBlockState(), 18);
         for (BlockPos pos : BlockPos.betweenClosed(from, end.above())) s.nether.setBlock(pos, Blocks.AIR.defaultBlockState(), 18);
         for (int dz = 0; dz <= 32; dz += 16) s.nether.setChunkForced(from.getX() >> 4, from.getZ() + dz >> 4, true);
+        // A chunk ticks what is in it only with those two about it made: made here, not while the ticks run.
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 4; z++) s.nether.getChunk((from.getX() >> 4) + x, (from.getZ() >> 4) + z);
         return end;
     }
 
