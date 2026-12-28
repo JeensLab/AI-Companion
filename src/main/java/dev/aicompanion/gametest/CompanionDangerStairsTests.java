@@ -15,6 +15,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -30,23 +31,23 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 
 /**
  * Fight or not (ticket 44, CompanionDanger): a foe on him strikes while he cuts steps up out of a pit (run y44on, seed 20261031, void-4: fifteen blows of three in 290 ticks, twelve loaves eaten, no stroke back). The back-off, where a blow corners him, never runs there:
- * the goal that cuts the steps outranks it and the melee goal, and nobody asked whether he was struck.
+ * the goal that cuts the steps outranks it and the melee goal, and nobody asked whether he was struck. Now he strikes from the steps and they go on.
  * And a mine trip, where the weighing is silent: a crowd twice his gear is met by the trip's own rules.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerStairsTests {
     private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, WATCH = 5 * 20, CROWD = 12, MOST_LOOKS = 15, BLOWS = 5, GIVE_WAY = 10,
-            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8;
+            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8, NARROW = 1, WIDE = 5;
     private static final float WOUNDED = 4, WEAK_BLOW = 1, FEEBLE_BLOW = .2F, ZOMBIE_HEALTH = 8;
-    private static final double SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
+    private static final double SLOW_ZOMBIE = .2, UNKILLABLE = 1024, BESIDE = 1.2, BACKED_OFF = 3.5;
 
     private CompanionDangerStairsTests() { }
 
     /**
      * Wounded (4 of 20: a reserve of 4.3 against a zombie's 6, and no loaf to mend it) in a pit three wide and nine deep, a player waiting on the turf ten blocks off:
-     * he cuts steps up the wall. A zombie then comes to him there and strikes with its hand; he is in danger, so the steps give way to the back-off, where a blow corners him:
-     * he strikes back within three seconds of the first blow instead of cutting steps under it.
+     * he cuts steps up the wall. A zombie then comes to him there and strikes with its hand; he is in danger, but no crowd twice his gear is about:
+     * he strikes back within three seconds of the first blow and goes on cutting steps.
      */
     @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aZombieThatStrikesAWoundedManCuttingStepsOutOfAPitIsStruckBack(GameTestHelper h) {
@@ -59,6 +60,46 @@ public final class CompanionDangerStairsTests {
     @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aZombieThatStrikesAHealthyManCuttingStepsOutOfAPitIsStruckBack(GameTestHelper h) {
         struckBack(h, pit(h), 0);
+    }
+
+    /**
+     * The other half: the same wounded man in a pit eleven wide, where there is room on the floor to back off. A zombie that stands still strikes him as he begins the steps:
+     * they let go of him, and he gets three and a half blocks away from it.
+     */
+    @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aBlowWithRoomToBackOffMakesAWoundedManLeaveTheSteps(GameTestHelper h) {
+        CompanionEntity c = pit(h, WIDE);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        // A blow that moved him would be the scene's doing, not his.
+        c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        Zombie[] zombie = {null};
+        long[] blow = {-1};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "He died in the pit: health " + c.getHealth());
+            if (zombie[0] == null) {
+                if (!c.isSelfRescuing()) return;
+                zombie[0] = h.spawn(EntityType.ZOMBIE, CENTER, GROUND - PIT_DEPTH + 1, CENTER);
+                // On the side of the middle of the pit: he may be at the wall by now, and a zombie in the stone strikes nobody.
+                var middle = h.absoluteVec(new Vec3(CENTER + .5, 0, CENTER + .5)).subtract(c.position()).multiply(1, 0, 1);
+                var beside = c.position().add((middle.lengthSqr() < .01 ? new Vec3(1, 0, 0) : middle.normalize()).scale(BESIDE));
+                zombie[0].moveTo(beside.x, beside.y, beside.z);
+                zombie[0].setNoAi(true);
+                zombie[0].setPersistenceRequired();
+                zombie[0].addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+                zombie[0].getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
+                zombie[0].setHealth((float) UNKILLABLE);
+                c.setHealth(WOUNDED);
+                if (c.hurt(c.damageSources().mobAttack(zombie[0]), FEEBLE_BLOW)) blow[0] = h.getTick();
+                h.assertTrue(blow[0] >= 0, "The blow did not land: the scene proves nothing");
+                return;
+            }
+            c.setHealth(WOUNDED);
+            if (h.getTick() - blow[0] == GIVE_WAY) h.assertTrue(!c.isSelfRescuing(), "He cuts steps under its blow with room to back off " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(blow[0] >= 0 && h.getTick() - blow[0] > GIVE_WAY, "Not struck yet, rescuing " + c.isSelfRescuing());
+            h.assertTrue(c.distanceTo(zombie[0]) >= BACKED_OFF, "He did not back off, " + c.distanceTo(zombie[0]) + " from it");
+        });
     }
 
     /** The man is brought down to {@code health} (when above 0) as the zombie comes: what he mends before it is not the scene's. */
@@ -74,6 +115,7 @@ public final class CompanionDangerStairsTests {
             if (zombies.isEmpty()) return;
             // The first blow is the zombie's: a loaf he eats between two blows may keep his health up, so the health says nothing.
             if (firstBlow[0] < 0 && c.getLastHurtByMob() instanceof Zombie) { firstBlow[0] = h.getTick(); rescuedAtBlow[0] = was; }
+            if (firstBlow[0] >= 0 && h.getTick() - firstBlow[0] <= GIVE_WAY) h.assertTrue(c.isSelfRescuing(), "He stopped cutting steps at its blow: " + c.getLastTaskResult());
             if (firstBlow[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - firstBlow[0] <= ANSWER_WITHIN,
                     "He took blows for " + (h.getTick() - firstBlow[0]) + " ticks without a stroke back, cutting steps: " + c.isSelfRescuing() + " " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
@@ -271,10 +313,12 @@ public final class CompanionDangerStairsTests {
         return zombies;
     }
 
-    /** A pit three wide and nine deep in the stone of the mountain, he on its floor with a stone sword and danger sense on, following a player on the turf ten blocks off its edge: no way leads out, so he cuts steps up the wall. */
-    private static CompanionEntity pit(GameTestHelper h) {
+    private static CompanionEntity pit(GameTestHelper h) { return pit(h, NARROW); }
+
+    /** A pit three wide (or {@code half} cells to each side of its middle) and nine deep in the stone of the mountain, he on its floor with a stone sword and danger sense on, following a player on the turf ten blocks off its edge: no way leads out, so he cuts steps up the wall. */
+    private static CompanionEntity pit(GameTestHelper h, int half) {
         mountain(h, false);
-        for (int x = CENTER - 1; x <= CENTER + 1; x++) for (int z = CENTER - 1; z <= CENTER + 1; z++) for (int y = GROUND - PIT_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = CENTER - half; x <= CENTER + half; x++) for (int z = CENTER - half; z <= CENTER + half; z++) for (int y = GROUND - PIT_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         c.setFollowing(true);
