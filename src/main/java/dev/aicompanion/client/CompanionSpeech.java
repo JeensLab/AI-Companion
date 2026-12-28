@@ -26,7 +26,9 @@ public final class CompanionSpeech {
             (reason, error) -> CompanionDiagnostics.event("", "filler_unavailable", "reason", reason, "error", error));
 
     /** A request's own timeout ends at the response headers: a body that stalls would hold the voice queue and the recognition for ever. */
-    private static final Duration CLOUD_LIMIT = Duration.ofSeconds(60);
+    private static final Duration RECOGNITION_LIMIT = Duration.ofSeconds(60);
+    /** Longer: a slow line that is still arriving is worth hearing. */
+    private static final Duration VOICE_LIMIT = Duration.ofSeconds(120);
 
     private CompanionSpeech() {
     }
@@ -54,7 +56,7 @@ public final class CompanionSpeech {
             case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
             case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
             case NONE -> throw new IllegalStateException("No listener");
-        }, CLOUD_LIMIT);
+        }, RECOGNITION_LIMIT);
     }
 
     /** How loud the recording was, in the journal: a silent microphone and a misheard phrase look alike in chat. */
@@ -249,8 +251,8 @@ public final class CompanionSpeech {
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
             case MACOS -> MacOsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), CLOUD_LIMIT);
-            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), CLOUD_LIMIT);
+            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
+            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
             case NONE -> throw new IllegalStateException("Speech is disabled");
         };
     }

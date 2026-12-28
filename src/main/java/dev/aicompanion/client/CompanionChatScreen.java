@@ -942,14 +942,14 @@ public final class CompanionChatScreen extends Screen {
         Minecraft.getInstance().gui.getChat().addMessage(replacement);
     }
 
-    /**
-     * The oldest «...» belongs to this reply: requests are answered in order. Only the last line was checked before, so a
-     * message typed while waiting («забудь всё», a second request) left a grey «...» for good (review of PR #19).
-     */
     static synchronized void enterWorld(String world) {
         shownWorld.enter(world, conversation);
     }
 
+    /**
+     * The oldest «...» belongs to this reply: requests are answered in order. Only the last line was checked before, so a
+     * message typed while waiting («забудь всё», a second request) left a grey «...» for good (review of PR #19).
+     */
     private static synchronized void dropThinkingLine() {
         for (var it = conversation.iterator(); it.hasNext(); ) {
             if (it.next().getString().equals("...")) { it.remove(); return; }
