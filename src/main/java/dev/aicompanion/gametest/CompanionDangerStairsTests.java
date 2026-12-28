@@ -30,7 +30,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 
 /**
  * Fight or not (ticket 44, CompanionDanger): a foe on him strikes while he cuts steps up out of a pit (run y44on, seed 20261031, void-4: fifteen blows of three in 290 ticks, twelve loaves eaten, no stroke back). The back-off, where a blow corners him, never runs there:
- * the goal that cuts the steps outranks it and the melee goal, and nobody asked whether he was struck.
+ * the goal that cuts the steps outranks it and the melee goal, and nobody asked whether he was struck. Now he strikes from the steps and they go on.
  * And a mine trip, where the weighing is silent: a crowd twice his gear is met by the trip's own rules.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -45,8 +45,8 @@ public final class CompanionDangerStairsTests {
 
     /**
      * Wounded (4 of 20: a reserve of 4.3 against a zombie's 6, and no loaf to mend it) in a pit three wide and nine deep, a player waiting on the turf ten blocks off:
-     * he cuts steps up the wall. A zombie then comes to him there and strikes with its hand; he is in danger, so the steps give way to the back-off, where a blow corners him:
-     * he strikes back within three seconds of the first blow instead of cutting steps under it.
+     * he cuts steps up the wall. A zombie then comes to him there and strikes with its hand; he is in danger, but no crowd twice his gear is about:
+     * he strikes back within three seconds of the first blow and goes on cutting steps.
      */
     @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aZombieThatStrikesAWoundedManCuttingStepsOutOfAPitIsStruckBack(GameTestHelper h) {
@@ -74,6 +74,7 @@ public final class CompanionDangerStairsTests {
             if (zombies.isEmpty()) return;
             // The first blow is the zombie's: a loaf he eats between two blows may keep his health up, so the health says nothing.
             if (firstBlow[0] < 0 && c.getLastHurtByMob() instanceof Zombie) { firstBlow[0] = h.getTick(); rescuedAtBlow[0] = was; }
+            if (firstBlow[0] >= 0 && h.getTick() - firstBlow[0] <= GIVE_WAY) h.assertTrue(c.isSelfRescuing(), "He stopped cutting steps at its blow: " + c.getLastTaskResult());
             if (firstBlow[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - firstBlow[0] <= ANSWER_WITHIN,
                     "He took blows for " + (h.getTick() - firstBlow[0]) + " ticks without a stroke back, cutting steps: " + c.isSelfRescuing() + " " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });

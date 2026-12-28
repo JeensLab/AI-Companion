@@ -198,12 +198,11 @@ public final class CompanionDanger {
 
     /**
      * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
-     * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of
-     * a pit (CompanionEntityGoals.RecoverRouteGoal), which lets go of him while this is true; neither of the two would get a turn, and nobody would ask whether he was struck
-     * (run y44on, seed 20261031: fifteen blows in 290 ticks, no stroke back). With the setting off or on a mine trip, never; unarmed on a task, not either: the steps go on there
-     * as before, since the melee goal would not fight it.
-     * Asked every other tick while the steps go: the cheap tests come first (a hand's blow within reach, the game's own record of it), a search for foes only when the blow
-     * is new and its giver was not seen at the last look, one such search for each blow, and the ordinary pace of looks otherwise.
+     * ends the danger). Asked before the steps cut up out of a pit begin (CompanionEntityGoals.RecoverRouteGoal): a fight already on goes first. Steps once begun are
+     * not dropped for a blow, he strikes from them (CompanionCombat.strikeWhileHeld). With the setting off or on a mine trip, never; unarmed on a task, not either,
+     * since the melee goal would not fight it.
+     * The cheap tests come first (a hand's blow within reach, the game's own record of it), a search for foes only when the blow is new and its giver was not seen at
+     * the last look, one such search for each blow, and the ordinary pace of looks otherwise.
      */
     boolean fights() {
         if (!on || c.work.expedition.active()) return false;

@@ -206,14 +206,14 @@ final class CompanionCombat {
      * Asked each tick by a goal that holds his legs to save him and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire,
      * the way out of falling water): a foe that struck him lately and stands in his reach and sight is struck, a plain blow at the pace of his weapon, the choice of foes
      * that of the hit-back and melee goals. The rescue goes on: no step to the foe, and what was in his hand is back after the blow. With «Оценивать опасность» on as well,
-     * in a danger too, but not at a crowd twice his gear (CompanionDanger.tooManyToStrike). There the steps out of a pit also let go of him (CompanionDanger.fights),
-     * save on a mine trip.
+     * in a danger too, but not at a crowd twice his gear (CompanionDanger.tooManyToStrike). {@link #unarmedOnTask} is not asked: it keeps him from going into a fight,
+     * and this blow takes him nowhere, so with no sword or axe his pickaxe strikes on a mine trip and the diamond goal too.
      */
     void strikeWhileHeld() {
         LivingEntity foe = c.getLastHurtByMob();
         if (c.inventoryViewers != 0 || foe == null || c.tickCount - c.getLastHurtByMobTimestamp() >= STRUCK_TICKS || !swingReady() || c.work.hunting.retreats()
                 || foe instanceof net.minecraft.world.entity.monster.Creeper || !(foe instanceof net.minecraft.world.entity.monster.Enemy || provokes(foe))
-                || !fairTarget(foe, true) || unarmedOnTask() || c.waterBucket.shooters.keptFrom(foe) || c.work.expedition.shuns(foe)
+                || !fairTarget(foe, true) || c.waterBucket.shooters.keptFrom(foe) || c.work.expedition.shuns(foe)
                 || !c.isWithinMeleeAttackRange(foe) || !c.getSensing().hasLineOfSight(foe) || danger.tooManyToStrike(foe)) return;
         c.getLookControl().setLookAt(foe);
         c.equipment.blowWithWeapon(() -> {

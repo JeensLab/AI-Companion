@@ -1,6 +1,8 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionDanger;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -43,8 +45,8 @@ import static dev.aicompanion.gametest.CompanionMineArena.rig;
 
 /**
  * A rescue holds his legs and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire, the way out of falling water):
- * a foe that hits him from arm's length is struck all the same, an ordinary blow, and the rescue goes on. With «Оценивать опасность» on (the default) and off;
- * the pit off a mine trip with it on is CompanionDangerStairsTests', whose steps let go of him.
+ * a foe that hits him from arm's length is struck all the same, an ordinary blow, and the rescue goes on. With «Оценивать опасность» on (the default) and off.
+ * With no sword or axe his pickaxe strikes, on a mine trip and on the diamond goal too.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -56,23 +58,27 @@ public final class CompanionRescueBlowTests {
 
     /** Cutting steps with his pickaxe, an iron sword in the bag: a zombie that reaches him there is struck with the sword's own force, the pickaxe is back, and he gets out. */
     @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
-    public static void aZombieOnHimWhileHeCutsStepsIsStruckAndTheStepsGoOn(GameTestHelper h) { pitFight(h, 1, false, false); }
+    public static void aZombieOnHimWhileHeCutsStepsIsStruckAndTheStepsGoOn(GameTestHelper h) { pitFight(h, 1, false, false, false); }
 
     /** Two zombies on him: one blow at the sword's pace, never one for each. */
     @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
-    public static void twoZombiesOnHimWhileHeCutsStepsGetOneBlowAtTheSwordsPace(GameTestHelper h) { pitFight(h, 2, false, false); }
+    public static void twoZombiesOnHimWhileHeCutsStepsGetOneBlowAtTheSwordsPace(GameTestHelper h) { pitFight(h, 2, false, false, false); }
 
     /** «Стоп» right after his first blow: the rescue ends, and the sword and the pickaxe are both still his. */
     @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
-    public static void stopAfterABlowFromTheStepsLosesNeitherSwordNorPickaxe(GameTestHelper h) { pitFight(h, 1, true, false); }
+    public static void stopAfterABlowFromTheStepsLosesNeitherSwordNorPickaxe(GameTestHelper h) { pitFight(h, 1, true, false, false); }
 
-    /** The setting on, on a mine trip: the steps do not let go of him there, and he strikes from them all the same. The trip is its flag alone. */
+    /** The setting on (the default), no mine trip: the blow does not call off the rescue for an ordinary fight, he strikes from the steps. */
     @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
-    public static void aZombieOnHimWhileHeCutsStepsOnAMineTripIsStruckWithDangerSenseOn(GameTestHelper h) { pitFight(h, 1, false, true); }
+    public static void withDangerSenseOnAZombieOnHimDoesNotCallOffTheStepsAndIsStruck(GameTestHelper h) { pitFight(h, 1, false, false, true); }
 
-    private static void pitFight(GameTestHelper h, int foes, boolean stop, boolean trip) {
+    /** The setting on, on a mine trip: he strikes from the steps there too. The trip is its flag alone. */
+    @GameTest(template = "marathon_cave", batch = "rescue_blow_pit", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aZombieOnHimWhileHeCutsStepsOnAMineTripIsStruckWithDangerSenseOn(GameTestHelper h) { pitFight(h, 1, false, true, true); }
+
+    private static void pitFight(GameTestHelper h, int foes, boolean stop, boolean trip, boolean dangerSense) {
         CompanionEntity c = pit(h);
-        if (trip) CompanionDanger.configure(c, true);
+        CompanionDanger.configure(c, dangerSense);
         var zombies = new ArrayList<Zombie>();
         float[] health = {0, 0};
         long[] firstBlow = {-1}, struck = {-1}, stopped = {-1};
@@ -105,6 +111,7 @@ public final class CompanionRescueBlowTests {
                 struck[0] = h.getTick();
                 if (c.getMainHandItem().is(pickaxe[0])) handsDamage(h, c);
             }
+            if (firstBlow[0] >= 0 && struck[0] < 0) h.assertTrue(rescuing[0], "The rescue was dropped at the zombie's blow: " + c.getLastTaskResult());
             if (firstBlow[0] >= 0 && struck[0] < 0) h.assertTrue(h.getTick() - firstBlow[0] <= ANSWER_WITHIN,
                     "He took blows for " + ANSWER_WITHIN + " ticks without a stroke back: cutting steps " + rescuing[0] + ", hand " + c.getMainHandItem());
             if (struck[0] < 0) return;
@@ -172,6 +179,36 @@ public final class CompanionRescueBlowTests {
             checked[0] = true;
         };
         h.succeedWhen(() -> h.assertTrue(checked[0], "No blow yet, hits " + foe.hits));
+    }
+
+    /** A mine trip with only a pickaxe in the bag, no sword or axe: the zombie on his run out of a fire is struck with it. The trip is its flag alone. */
+    @GameTest(template = "empty", batch = "rescue_blow", timeoutTicks = 200, skyAccess = true)
+    public static void onAMineTripWithOnlyAPickaxeAZombieOnHimIsStruckWithIt(GameTestHelper h) { pickaxeOnly(h, true); }
+
+    /** The same on the diamond goal. */
+    @GameTest(template = "empty", batch = "rescue_blow", timeoutTicks = 200, skyAccess = true)
+    public static void onTheDiamondGoalWithOnlyAPickaxeAZombieOnHimIsStruckWithIt(GameTestHelper h) { pickaxeOnly(h, false); }
+
+    private static void pickaxeOnly(GameTestHelper h, boolean trip) {
+        CompanionEntity c = fireScene(h);
+        c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
+        var owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        if (trip) onAMineTrip(c);
+        else {
+            var accepted = CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
+            h.assertTrue(accepted.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + accepted.message());
+        }
+        Follower foe = follower(h, c, EntityType.ZOMBIE, "CompanionExtinguish", new Vec3(0, 0, .9));
+        foe.atBlow = () -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), owner.getUUID());
+            h.assertTrue(trip || goal != null && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER),
+                    "The goal is not his work at the blow: " + (goal == null ? null : goal.state()));
+            int worn = 0;
+            if (c.getMainHandItem().is(Items.STONE_PICKAXE)) worn = c.getMainHandItem().getDamageValue();
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.STONE_PICKAXE)) worn = c.getItem(slot).getDamageValue();
+            h.assertTrue(count(c, Items.STONE_PICKAXE) == 1 && worn > 0, "Not the pickaxe's blow: wear " + worn + ", hand " + c.getMainHandItem());
+        };
+        h.succeedWhen(() -> h.assertTrue(foe.blows > 0, "He did not strike the zombie with his pickaxe, hits " + foe.hits));
     }
 
     private static ItemStack sword(CompanionEntity c) {
