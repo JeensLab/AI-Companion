@@ -31,6 +31,7 @@ import java.util.List;
 public final class CompanionChatScreen extends Screen {
     private static final int MAX_HISTORY_LINES = 200;
     private static final List<Component> conversation = new ArrayList<>();
+    private static final CompanionShownWorld shownWorld = new CompanionShownWorld();
     private static final CompanionChatInputHistory INPUT_HISTORY = new CompanionChatInputHistory();
     private record DiscussedDeaths(WeakReference<LocalPlayer> player, WeakReference<ClientLevel> world, List<GlobalPos> places,
                                    GlobalPos offeredRoute) { }
@@ -961,6 +962,10 @@ public final class CompanionChatScreen extends Screen {
         dropThinkingLine();
         addLine(replacement);
         Minecraft.getInstance().gui.getChat().addMessage(replacement);
+    }
+
+    static synchronized void enterWorld(String world) {
+        shownWorld.enter(world, conversation);
     }
 
     /**
