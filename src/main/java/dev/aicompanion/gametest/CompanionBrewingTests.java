@@ -206,6 +206,76 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** Water swapped for a potion of strength, which no healing brew could have made of it, then «стоп»: it stays the player's. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aSwappedPotionIsNotTakenOnStop(GameTestHelper h) { swappedThenStopped(h, Potions.STRENGTH); }
+
+    /** A ready healing potion before the wart has brewed is not his either. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aReadyPotionTooSoonIsNotTakenOnStop(GameTestHelper h) { swappedThenStopped(h, Potions.HEALING); }
+
+    private static void swappedThenStopped(GameTestHelper h, Holder<Potion> swapped) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        boolean[] done = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (done[0] || stand.getItem(0).isEmpty()) return;
+            done[0] = true;
+            stand.setItem(0, PotionContents.createItemStack(Items.POTION, swapped));
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            h.assertTrue(holds(stand.getItem(0), swapped), "The player's potion is gone: " + stand.getItem(0));
+            h.assertTrue(potions(c, swapped) == 0 && potions(c, Potions.WATER) == 2, "His bag: " + c.getStoredItemsSummary());
+            h.assertTrue(record(c.saveWithoutId(new CompoundTag())).getInt("Lost") == 1, "The swapped bottle is not written off");
+        });
+        h.succeedWhen(() -> h.assertTrue(done[0], "No bottle in yet"));
+    }
+
+    /** Swapped while the wart brews: the brew goes on with the two left, the player's potion stays and is not counted. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aSwappedPotionIsLeftAndNotCountedAsMade(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long id = c.activeWorkId();
+        boolean[] swapped = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (swapped[0]) { hurry(h, stand); return; }
+            if (stand.saveWithoutMetadata(h.getLevel().registryAccess()).getShort("BrewTime") == 0) return;
+            stand.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.STRENGTH));
+            swapped[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(swapped[0], "Not swapped yet");
+            done(h, c);
+            var told = c.workResult(id);
+            h.assertTrue(told != null && !told.success() && told.message().contains("Сварил 2 из 3"), String.valueOf(told));
+            h.assertTrue(potions(c, Potions.HEALING) == 2 && potions(c, Potions.STRENGTH) == 0, c.getStoredItemsSummary());
+            h.assertTrue(holds(standBlock(h).getItem(0), Potions.STRENGTH), "The player's potion is gone: " + standBlock(h).getItem(0));
+        });
+    }
+
+    /** Switched off, the server refuses the order, said in the chat or planned by the model, and nothing is touched. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void switchedOffTheOrderIsRefused(GameTestHelper h) {
+        CompanionEntity c = supplied(h);
+        owner(h, c);
+        dev.aicompanion.entity.CompanionBrewing.setOn(c, false);
+        var said = CompanionLocalCommands.actions(CompanionLocalCommands.route("свари 3 зелья лечения", "Олег"));
+        var planned = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"brew_potions\",\"item\":\"healing\",\"count\":3}]"));
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-brew-off", () -> false);
+        var chat = CompanionPlanRunner.run(said, port);
+        var model = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        h.succeedWhen(() -> {
+            h.assertTrue(chat.isDone(), "The chat order is still running");
+            if (model.get() == null) model.set(CompanionPlanRunner.run(planned, port));
+            h.assertTrue(model.get().isDone(), "The planned order is still running");
+            for (var run : java.util.List.of(chat, model.get()))
+                h.assertTrue(run.join().failed() && run.join().report().contains("выключена"), run.join().report());
+            h.assertTrue(!c.isWorking() && count(c, Items.POTION) == 3 && count(c, Items.NETHER_WART) == 1 && standBlock(h).isEmpty(), "Something was touched");
+        });
+    }
+
     /** The fire of the stand counts for the brews still to start, the one under way not among them. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void twoChargesInTheStandAreEnough(GameTestHelper h) { onTheStandsFire(h, "healing", Potions.HEALING, 2, 0); }
@@ -499,6 +569,10 @@ public final class CompanionBrewingTests {
             done(h, c);
             h.assertTrue(potions(c, Potions.HEALING) == 3 && standBlock(h).isEmpty(), c.getLastTaskResult() + c.getStoredItemsSummary());
         });
+    }
+
+    private static boolean holds(ItemStack stack, Holder<Potion> potion) {
+        return stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion);
     }
 
     /** The potions of this kind he has tossed to the player: lying as his gift or picked up already. */

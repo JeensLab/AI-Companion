@@ -53,6 +53,19 @@ public enum CompanionPotion {
         return stack.is(Items.POTION) && stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion);
     }
 
+    /** The potion in a bottle by its id, «» for anything else. */
+    static String inside(ItemStack stack) {
+        return stack.is(Items.POTION) ? stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).potion().map(Holder::getRegisteredName).orElse("") : "";
+    }
+
+    /** What a stand makes of this potion with this ingredient, as far as he brews; null when nothing of his comes of the two. */
+    static String brewedFrom(String potion, Item ingredient) {
+        if (potion.equals(Potions.WATER.getRegisteredName())) return ingredient == Items.NETHER_WART ? Potions.AWKWARD.getRegisteredName() : null;
+        if (potion.equals(Potions.AWKWARD.getRegisteredName()))
+            for (CompanionPotion kind : values()) if (kind.ingredient == ingredient) return kind.brewed.getRegisteredName();
+        return null;
+    }
+
     static boolean water(ItemStack stack) { return holds(stack, Potions.WATER); }
     static boolean awkward(ItemStack stack) { return holds(stack, Potions.AWKWARD); }
 
