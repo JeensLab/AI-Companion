@@ -101,7 +101,7 @@ final class CompanionHandOver {
      * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
      * enchantment or things inside last (CompanionForPlayer.another). The hands are after the bag, but not for a tool he has just made: the
      * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for. Asked for by its kind («дай кирку»), the weaker tool of
-     * the bag goes first and his best one stays (ticket 77); of two alike the more worn one goes, unless one was made for the player.
+     * the bag goes first and his best one stays (ticket 77); of two alike the more worn one goes, unless he has just made one: that is the one asked for.
      */
     private int[] giftOrder() {
         int size = w.owner.getContainerSize(), slots = giftSlots();
@@ -120,7 +120,7 @@ final class CompanionHandOver {
                 long after = 0, wear = stack.getDamageValue();
                 if (byKind && w.owner.forPlayer.kept(id(stack)) <= 0) {
                     after = 1;
-                    wear = stack.getMaxDamage() - stack.getDamageValue();
+                    if (!madeLately(stack)) wear = stack.getMaxDamage() - stack.getDamageValue();
                     for (long other : power) if (other < power[index]) after++;
                 }
                 key = (w.owner.forPlayer.another(stack) ? 1L << 40 : 0) + (after << 32) + wear;
@@ -134,8 +134,12 @@ final class CompanionHandOver {
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
     private boolean justMade(ItemStack stack) {
         // By the thing's own id: the order may name only its kind («дай кирку»).
+        return w.owner.madeAt.containsKey(id(stack)) && (!stack.isDamaged() || madeLately(stack));
+    }
+
+    private boolean madeLately(ItemStack stack) {
         Long at = w.owner.madeAt.get(id(stack));
-        return at != null && (!stack.isDamaged() || w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW);
+        return at != null && w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW;
     }
 
     private static String id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
