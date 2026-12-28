@@ -372,10 +372,14 @@ final class CompanionOreMining {
                 // An ore closed in stone keeps the mine's own answer: a column would stand beside stone that hides it.
                 CompanionReach.How way = CompanionReach.how(w.owner, level, candidate, CompanionReach.WORK_REACH, true, true, w.owner.temporaryPillar.waySpan());
                 CompanionReach.decision(w.owner, candidate, way);
-                if (way.up() || way.bridge() || offFoot && way.yes()) return chosenOre(candidate, null);
+                if (way.up() || way.bridge()) return chosenOre(candidate, null);
                 // A plain walk is the mine's own answer, asked again once the ores nearer him are gone: the candidate stays. A
-                // search that was still running is no answer either — the ore is asked again next tick, never refused for it.
-                if (way.way() == CompanionReach.Way.WAIT) { w.oreNoTunnel.remove(candidate); continue; }
+                // search that was still running is no answer yet: keep the order going and ask again next tick, never end it.
+                if (way.way() == CompanionReach.Way.WAIT) {
+                    w.oreNoTunnel.remove(candidate);
+                    w.oreChoosing = true;
+                    return null;
+                }
                 if (!way.yes()) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
             }
         }

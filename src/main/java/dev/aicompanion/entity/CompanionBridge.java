@@ -46,10 +46,8 @@ final class CompanionBridge {
     private static final int LAY_INTERVAL = 4, BREAK_INTERVAL = 5;
     /** Ticks the bridge may stand without the block coming in reach. */
     private static final int PATIENCE = 400;
-    /** Ticks the way back may spend before his own floor is left standing (another player may need it). */
-    private static final int CLEANUP_TICKS = 600;
-    /** How close a village or a remembered place of the player's is to his own floor being taken back (blocks). */
-    private static final int PLACE = 300;
+    /** Ticks the way back may spend before his own floor is left standing (another player may need it), and the least per cell. */
+    private static final int CLEANUP_TICKS = 600, CLEANUP_PER_CELL = 50;
     /** Ticks the pickup is given for the drop of a cell just taken back before the next cell goes. */
     private static final int DROP_WAIT = 40;
 
@@ -72,7 +70,7 @@ final class CompanionBridge {
     private Path path;
     /** The cell the current walk is to: a new cell of the floor is a new walk, with its own budget. */
     private BlockPos walking;
-    private int legs, waited, cooldown, ticks, cleanupTicks, stalledTicks;
+    private int legs, waited, cooldown, ticks, cleanupTicks, cleanupBudget, stalledTicks;
     private double best;
     private boolean recovering;
     /** A cleanup asked while the drops the floor was the walk to are still not in his bag: it goes once they are. */
@@ -97,12 +95,6 @@ final class CompanionBridge {
 
     /** One tick toward a block no walk reaches: to the bank, the floor laid, across, and the block in reach. */
     Outcome tickToward(BlockPos block) { return tickToward(block, false); }
-
-    /**
-     * One tick toward a cell a drop lies in, no walk reaching it (PATH7, #105: a drop beyond a gap is the same way): to the
-     * bank, the floor laid, across, and the drop in touch.
-     */
-    Outcome tickTowardCell(BlockPos cell) { return tickToward(cell, true); }
 
     private Outcome tickToward(BlockPos block, boolean forTheDrop) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
@@ -205,16 +197,7 @@ final class CompanionBridge {
         path = null;
         owner.getNavigation().stop();
         cleanupTicks = 0;
-    }
-
-    /** A village or a remembered point of the player's within 300 blocks of where the bridge stands. */
-    private boolean nearSomeoneElsesPlace(ServerLevel level) {
-        BlockPos here = owner.blockPosition();
-        if (level.structureManager().getStructureWithPieceAt(here, net.minecraft.tags.StructureTags.VILLAGE).isValid()) return true;
-        if (owner.getOwnerId() == null) return false;
-        for (CompanionMarkers.Marker marker : CompanionMarkers.get(level.getServer()).all(owner.getOwnerId()))
-            if (marker.dimension().equals(level.dimension()) && marker.pos().distSqr(here) <= PLACE * PLACE) return true;
-        return false;
+        cleanupBudget = Math.max(CLEANUP_TICKS, CLEANUP_PER_CELL * Math.max(1, laid.size()));
     }
 
     /** Called every tick: a floor held for the drops it was the walk to comes back as soon as the pickup has them. */
@@ -227,8 +210,10 @@ final class CompanionBridge {
         if (!(owner.level() instanceof ServerLevel level)) return true;
         if (!recovering) return true;
         owner.getNavigation().stop();
-        if (++cleanupTicks > CLEANUP_TICKS && owner.onGround()) {
+        if (++cleanupTicks > Math.max(CLEANUP_TICKS, cleanupBudget) && owner.onGround()) {
             failureReason = "Мост оставил на месте: не успел разобрать";
+            owner.work.warnPillar(failureReason);
+            owner.workStatus(failureReason);
             clear();
             return true;
         }
@@ -395,7 +380,7 @@ final class CompanionBridge {
         refusedBanks.clear();
         path = null;
         walking = null;
-        legs = waited = cooldown = ticks = cleanupTicks = stalledTicks = 0;
+        legs = waited = cooldown = ticks = cleanupTicks = cleanupBudget = stalledTicks = 0;
         best = 0;
         recovering = false;
         held = false;

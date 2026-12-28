@@ -386,15 +386,15 @@ public final class CompanionReach {
         return fallback;
     }
 
-    /** How many cells of floor he carries: any full block item in the bag or hands is a cell of a bridge. */
+    /** How many cells of floor he carries: a full block he can also break again (one needing a pickaxe he lacks is no floor). */
     public static int bridgeBlocks(CompanionEntity c) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (placeable(stack)) count += stack.getCount();
+            if (placeable(c, stack)) count += stack.getCount();
         }
-        if (placeable(c.getMainHandItem())) count += c.getMainHandItem().getCount();
-        if (placeable(c.getOffhandItem())) count += c.getOffhandItem().getCount();
+        if (placeable(c, c.getMainHandItem())) count += c.getMainHandItem().getCount();
+        if (placeable(c, c.getOffhandItem())) count += c.getOffhandItem().getCount();
         return count;
     }
 
@@ -409,11 +409,21 @@ public final class CompanionReach {
                 && item.getBlock().defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
     }
 
-    /** The material for a bridge in his hand: the first full block of the hands or the bag. */
+    /** The same and he can break that block again with a tool he carries: cobblestone needs his pickaxe to come back. */
+    public static boolean placeable(CompanionEntity c, ItemStack stack) {
+        if (!placeable(stack)) return false;
+        net.minecraft.world.level.block.state.BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
+        if (!state.requiresCorrectToolForDrops()) return true;
+        if (c.getMainHandItem().isCorrectToolForDrops(state) || c.getOffhandItem().isCorrectToolForDrops(state)) return true;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isCorrectToolForDrops(state)) return true;
+        return false;
+    }
+
+    /** The material for a bridge in his hand: the first full block of the hands or the bag that he can also break later. */
     public static ItemStack bridgeMaterial(CompanionEntity c) {
-        if (placeable(c.getMainHandItem())) return c.getMainHandItem();
-        if (placeable(c.getOffhandItem())) return c.getOffhandItem();
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (placeable(c.getItem(slot))) return c.getItem(slot);
+        if (placeable(c, c.getMainHandItem())) return c.getMainHandItem();
+        if (placeable(c, c.getOffhandItem())) return c.getOffhandItem();
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (placeable(c, c.getItem(slot))) return c.getItem(slot);
         return ItemStack.EMPTY;
     }
 

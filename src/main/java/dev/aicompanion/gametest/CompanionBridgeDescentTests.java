@@ -238,6 +238,13 @@ public final class CompanionBridgeDescentTests {
                 "A shulker box or gravel before dirt was taken for the bridge: " + dev.aicompanion.entity.CompanionReach.bridgeMaterial(c));
         h.assertTrue(!dev.aicompanion.entity.CompanionReach.placeable(new ItemStack(Items.SHULKER_BOX)), "A shulker box was bridge material");
         h.assertTrue(!dev.aicompanion.entity.CompanionReach.placeable(new ItemStack(Items.GRAVEL)), "Gravel was bridge material");
+        CompanionEntity bare = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 1);
+        bare.setItem(0, new ItemStack(Items.COBBLESTONE));
+        h.assertTrue(dev.aicompanion.entity.CompanionReach.bridgeMaterial(bare).isEmpty(),
+                "Cobblestone without a pickaxe was taken for a bridge he cannot take back");
+        bare.setItem(1, new ItemStack(Items.DIRT, 2));
+        h.assertTrue(dev.aicompanion.entity.CompanionReach.bridgeMaterial(bare).is(Items.DIRT),
+                "Dirt after unbreakable cobblestone was not chosen for the bridge");
         h.succeed();
     }
 
@@ -308,16 +315,17 @@ public final class CompanionBridgeDescentTests {
         c.saveWithoutId(tag);
         tag.remove("BridgeLaid");
         tag.remove("BridgeDealt");
-        BlockPos start = new BlockPos(SPAN_FROM - 1, FLOOR, LANE_Z);
-        BlockPos end = new BlockPos(SPAN_TO + 1, FLOOR, LANE_Z);
+        // The save stores world coordinates: the plan starts and ends on the banks at his own feet height.
+        BlockPos start = h.absolutePos(new BlockPos(SPAN_FROM - 1, FEET, LANE_Z));
+        BlockPos end = h.absolutePos(new BlockPos(SPAN_TO + 1, FEET, LANE_Z));
         tag.putLong("BridgeStart", start.asLong());
         tag.putLong("BridgeEnd", end.asLong());
         var cells = new net.minecraft.nbt.ListTag();
-        for (int x = SPAN_FROM; x <= SPAN_TO; x++) cells.add(net.minecraft.nbt.LongTag.valueOf(new BlockPos(x, FLOOR, LANE_Z).asLong()));
+        for (int x = SPAN_FROM; x <= SPAN_TO; x++) cells.add(net.minecraft.nbt.LongTag.valueOf(h.absolutePos(new BlockPos(x, FLOOR, LANE_Z)).asLong()));
         tag.put("BridgeCells", cells);
         var placed = new net.minecraft.nbt.ListTag();
-        placed.add(net.minecraft.nbt.LongTag.valueOf(new BlockPos(SPAN_FROM, FLOOR, LANE_Z).asLong()));
-        placed.add(net.minecraft.nbt.LongTag.valueOf(wool.asLong()));
+        placed.add(net.minecraft.nbt.LongTag.valueOf(h.absolutePos(new BlockPos(SPAN_FROM, FLOOR, LANE_Z)).asLong()));
+        placed.add(net.minecraft.nbt.LongTag.valueOf(h.absolutePos(wool).asLong()));
         tag.put("BridgePlaced", placed);
         double x = c.getX(), y = c.getY(), z = c.getZ();
         c.discard();
@@ -331,6 +339,38 @@ public final class CompanionBridgeDescentTests {
                     "The old bridge is still working: " + report(replacement));
             h.assertTrue(h.getBlockState(wool).is(Blocks.RED_WOOL),
                     "The old BridgePlaced took the player's wool: " + h.getBlockState(wool));
+        });
+    }
+
+    /**
+     * A stair saved by an older build knew only `DescentCells`, with no block type. On load those cells cannot prove they are still
+     * his: they are left standing, so a player's wool put in a stair cell is not taken.
+     */
+    @GameTest(template = "way_high", timeoutTicks = 1200)
+    public static void anOldDescentCellsSaveLeavesAPlayersBlockStanding(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        BlockPos wool = new BlockPos(22, 5, 15);
+        h.setBlock(wool, Blocks.RED_WOOL);
+        CompoundTag tag = new CompoundTag();
+        c.saveWithoutId(tag);
+        tag.remove("DescentBlocks");
+        tag.remove("DescentHome");
+        tag.remove("DescentDimension");
+        var cells = new net.minecraft.nbt.ListTag();
+        cells.add(net.minecraft.nbt.LongTag.valueOf(h.absolutePos(wool).asLong()));
+        tag.put("DescentCells", cells);
+        double x = c.getX(), y = c.getY(), z = c.getZ();
+        c.discard();
+        CompanionEntity replacement = AICompanionMod.COMPANION.get().create(h.getLevel());
+        h.assertTrue(replacement != null, "Could not restore the companion");
+        replacement.setPos(x, y, z);
+        replacement.load(tag);
+        h.assertTrue(h.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+        h.succeedWhen(() -> {
+            h.assertTrue(!replacement.isRecoveringDescent() && replacement.getTemporaryDescentCount() == 0,
+                    "The old stair is still working: " + report(replacement));
+            h.assertTrue(h.getBlockState(wool).is(Blocks.RED_WOOL),
+                    "An old DescentCells entry took the player's wool: " + h.getBlockState(wool));
         });
     }
 
@@ -362,6 +402,51 @@ public final class CompanionBridgeDescentTests {
             for (int x = SPAN_FROM; x <= SPAN_TO; x++)
                 h.assertTrue(h.getBlockState(new BlockPos(x, FLOOR, LANE_Z)).isAir(), "A cell of the floor is still standing at x=" + x);
             h.assertTrue(count(active[0], Items.DIRT) == 32, "The reloaded floor did not return the soil: " + report(active[0]));
+        });
+    }
+
+    /**
+     * A big plain with a ten-wide gap: the ore across it is far enough that the search for a stand outlasts one tick. The order
+     * must keep choosing while the way is WAIT — never end itself because this tick returned no ore.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void anOreOrderDoesNotEndWhileItsWayIsStillBeingSearched(GameTestHelper h) {
+        int gapFrom = 60, gapTo = 69, oreX = 70, line = 64;
+        for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {
+            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+            if (x < gapFrom || x > gapTo) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        }
+        h.setBlock(new BlockPos(oreX, 2, line), Blocks.LAPIS_ORE);
+        CompanionEntity c = bind(h, h.spawn(AICompanionMod.COMPANION.get(), gapFrom - 4, 2, line), 32);
+        c.setBuildWay(true);
+        h.assertTrue(c.startWork("mine_ore", "minecraft:lapis_ore", 1).success(), "Ore order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder(), "The ore order is still going: " + report(c));
+            h.assertTrue(h.getBlockState(new BlockPos(oreX, 2, line)).isAir(), "The ore across the gap was not mined: " + report(c));
+            h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "No lapis in the bag: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "The bridge soil did not come back: " + report(c));
+        });
+    }
+
+    /** «Охраняй» mid-stair: the stair comes back at once and climbs him home, not left standing until another order. */
+    @GameTest(template = "way_high", timeoutTicks = 1600)
+    public static void protectingCleansTheStairAndReturnsTheSoil(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] protecting = {false};
+        h.onEachTick(() -> {
+            if (!protecting[0] && c.getTemporaryDescentCount() >= 2 && !c.isRecoveringDescent()) {
+                protecting[0] = true;
+                c.setProtecting(true);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(protecting[0], "No stair was laid before protecting: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0,
+                    "The stair still stands while he protects: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "The stair soil did not come back: " + report(c));
+            h.assertTrue(c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 35, 0)).getY(),
+                    "He did not climb home while protecting: " + c.position());
         });
     }
 

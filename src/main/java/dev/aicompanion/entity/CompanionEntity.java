@@ -663,7 +663,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         temporaryPillar.requestCleanup();
         temporaryBridge.requestCleanup();
         temporaryDescent.requestCleanup();
-        temporaryDescent.requestCleanup();
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.following = following;
@@ -690,6 +689,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         work.cancel();
         temporaryPillar.requestCleanup();
         temporaryBridge.requestCleanup();
+        temporaryDescent.requestCleanup();
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.protecting = protecting;

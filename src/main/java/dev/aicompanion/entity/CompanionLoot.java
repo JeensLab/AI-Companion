@@ -185,9 +185,9 @@ final class CompanionLoot {
         }
         if (owner.work.sample == null) collectLoose(level);
         if (owner.tickCount % 20 == 0) giveUpIfBarren(level);
-        // The drop a stair was built for is in the bag (or gone): the stair comes back now, even when no other drop keeps
-        // the pickup goal running (the review, 411).
-        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && pending.isEmpty())
+        // The drop a stair was built for is in the bag (or gone): the stair comes back now, even when another drop still lies in the list and the pickup does not chase it (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()
+                && (pending.isEmpty() || target == null || !pending.contains(target.getUUID())))
             owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
