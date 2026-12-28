@@ -37,9 +37,9 @@ import static dev.aicompanion.gametest.CompanionMineArena.start;
 @PrefixGameTestTemplate(false)
 public final class CompanionDangerStairsTests {
     private static final int PIT_DEPTH = 9, PLAYER_EAST = 11, ANSWER_WITHIN = 3 * 20, WATCH = 5 * 20, CROWD = 12, MOST_LOOKS = 15, BLOWS = 5, GIVE_WAY = 10,
-            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8;
+            OVERWHELMING = 6, NEAR_FOOT = 2, HIGH_UP = 8, NARROW = 1, WIDE = 5;
     private static final float WOUNDED = 4, WEAK_BLOW = 1, FEEBLE_BLOW = .2F, ZOMBIE_HEALTH = 8;
-    private static final double SLOW_ZOMBIE = .2, UNKILLABLE = 1024;
+    private static final double SLOW_ZOMBIE = .2, UNKILLABLE = 1024, BESIDE = 1.2, BACKED_OFF = 3.5;
 
     private CompanionDangerStairsTests() { }
 
@@ -59,6 +59,43 @@ public final class CompanionDangerStairsTests {
     @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
     public static void aZombieThatStrikesAHealthyManCuttingStepsOutOfAPitIsStruckBack(GameTestHelper h) {
         struckBack(h, pit(h), 0);
+    }
+
+    /**
+     * The other half: the same wounded man in a pit eleven wide, where there is room on the floor to back off. A zombie that stands still strikes him as he begins the steps:
+     * they let go of him, and he gets three and a half blocks away from it.
+     */
+    @GameTest(template = "marathon_cave", batch = "danger_stairs", timeoutTicks = TIMEOUT, skyAccess = true)
+    public static void aBlowWithRoomToBackOffMakesAWoundedManLeaveTheSteps(GameTestHelper h) {
+        CompanionEntity c = pit(h, WIDE);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.BREAD)) c.setItem(slot, ItemStack.EMPTY);
+        // A blow that moved him would be the scene's doing, not his.
+        c.getAttribute(Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        Zombie[] zombie = {null};
+        long[] blow = {-1};
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "He died in the pit: health " + c.getHealth());
+            if (zombie[0] == null) {
+                if (!c.isSelfRescuing()) return;
+                zombie[0] = h.spawn(EntityType.ZOMBIE, CENTER, GROUND - PIT_DEPTH + 1, CENTER);
+                zombie[0].moveTo(c.getX() + BESIDE, c.getY(), c.getZ());
+                zombie[0].setNoAi(true);
+                zombie[0].setPersistenceRequired();
+                zombie[0].addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
+                zombie[0].getAttribute(Attributes.MAX_HEALTH).setBaseValue(UNKILLABLE);
+                zombie[0].setHealth((float) UNKILLABLE);
+                c.setHealth(WOUNDED);
+                if (c.hurt(c.damageSources().mobAttack(zombie[0]), FEEBLE_BLOW)) blow[0] = h.getTick();
+                h.assertTrue(blow[0] >= 0, "The blow did not land: the scene proves nothing");
+                return;
+            }
+            c.setHealth(WOUNDED);
+            if (h.getTick() - blow[0] == GIVE_WAY) h.assertTrue(!c.isSelfRescuing(), "He cuts steps under its blow with room to back off " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(blow[0] >= 0 && h.getTick() - blow[0] > GIVE_WAY, "Not struck yet, rescuing " + c.isSelfRescuing());
+            h.assertTrue(c.distanceTo(zombie[0]) >= BACKED_OFF, "He did not back off, " + c.distanceTo(zombie[0]) + " from it");
+        });
     }
 
     /** The man is brought down to {@code health} (when above 0) as the zombie comes: what he mends before it is not the scene's. */
@@ -272,10 +309,12 @@ public final class CompanionDangerStairsTests {
         return zombies;
     }
 
-    /** A pit three wide and nine deep in the stone of the mountain, he on its floor with a stone sword and danger sense on, following a player on the turf ten blocks off its edge: no way leads out, so he cuts steps up the wall. */
-    private static CompanionEntity pit(GameTestHelper h) {
+    private static CompanionEntity pit(GameTestHelper h) { return pit(h, NARROW); }
+
+    /** A pit three wide (or {@code half} cells to each side of its middle) and nine deep in the stone of the mountain, he on its floor with a stone sword and danger sense on, following a player on the turf ten blocks off its edge: no way leads out, so he cuts steps up the wall. */
+    private static CompanionEntity pit(GameTestHelper h, int half) {
         mountain(h, false);
-        for (int x = CENTER - 1; x <= CENTER + 1; x++) for (int z = CENTER - 1; z <= CENTER + 1; z++) for (int y = GROUND - PIT_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = CENTER - half; x <= CENTER + half; x++) for (int z = CENTER - half; z <= CENTER + half; z++) for (int y = GROUND - PIT_DEPTH + 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         CompanionEntity c = rig(h);
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
         c.setFollowing(true);
