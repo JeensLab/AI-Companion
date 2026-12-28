@@ -503,6 +503,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.diamond_mine")
             .define("diamondMine", true);
 
+    /** Whether a walk to a place in the other dimension takes a portal (CompanionPortalLeg). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_ROAD = BUILDER
+            .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
+            .translation("config.aicompanion.portal_road")
+            .define("portalRoad", true);
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")

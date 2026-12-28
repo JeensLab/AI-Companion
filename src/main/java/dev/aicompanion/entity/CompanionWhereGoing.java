@@ -65,6 +65,8 @@ public final class CompanionWhereGoing {
     /** Walking at a task: the place only where the work holds that very place, the task by its name otherwise. */
     private static String working(CompanionEntity c, CompanionWork work) {
         var job = work.job;
+        // The place is in the other dimension: a distance to it from here would mean nothing.
+        if (job == CompanionWork.Job.PLACE && c.portals.leg.walking()) return with("К порталу", c, c.portals.leg.gate());
         if (job == CompanionWork.Job.PLACE && work.placeGoal != null) return with(work.placeHome ? "Домой" : "К метке «" + work.placeName + "»", c, work.placeGoal);
         // The player is the goal of a call and of a hand-over.
         if (job == CompanionWork.Job.COME || job == CompanionWork.Job.GIVE || work.phase == CompanionWork.Phase.HAND) return "К тебе.";
