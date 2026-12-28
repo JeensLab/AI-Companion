@@ -325,4 +325,17 @@ public final class CompanionStopResumeTests {
         h.assertTrue(!none.success() && none.message().contains("нет моей плавки"), "No smelt, yet: " + none.message());
         h.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void resumingWorkPreservesASecondOrder(GameTestHelper h) {
+        for (String phrase : List.of("Олег, продолжай работу и добудь угля", "Сначала принеси камень, потом продолжи заказ",
+                "Возобнови цель и построй дом", "Сруби дерево и продолжай то, что ты делал")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(route == null, phrase + " -> " + route);
+        }
+        for (String phrase : List.of("Продолжай работу", "Не копай больше, продолжай дело", "Возобнови заказ, а цель потом"))
+            h.assertTrue("companion goal resume".equals(CompanionLocalCommands.route(phrase, "Олег")), "Lost the resume: " + phrase);
+        h.assertTrue("companion goal resume long".equals(CompanionLocalCommands.route("Продолжай цель", "Олег")), "Lost the long goal");
+        h.succeed();
+    }
 }

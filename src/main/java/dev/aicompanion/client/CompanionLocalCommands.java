@@ -179,10 +179,9 @@ public final class CompanionLocalCommands {
         }
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        boolean another = THROW_TOO.matcher(normalized).find();
-        if (goOn.find()) return another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
+        if (goOn.find()) return anotherOrder(normalized) ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
         // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return another ? null : "companion goal resume";
+        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return anotherOrder(normalized) ? null : "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -374,6 +373,10 @@ public final class CompanionLocalCommands {
 
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
     private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
+
+    private static boolean anotherOrder(String phrase) {
+        return THROW_TOO.matcher(phrase).find() || ANOTHER_ORDER.matcher(phrase).find();
+    }
 
     /** Words that only soften the order: «и всё», «пожалуйста» after the place ask no second step of him, and «и обратно» is the same one place walked to and back. */
     private static final java.util.Set<String> SOFTENERS = java.util.Set.of("и", "все", "всё", "пожалуйста", "пожалуста",
