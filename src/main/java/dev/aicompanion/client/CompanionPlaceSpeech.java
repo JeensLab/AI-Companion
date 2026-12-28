@@ -55,6 +55,10 @@ public final class CompanionPlaceSpeech {
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
             + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
+    /** «Проводишь до дома?», «отведи домой», «пошли домой»: the walk home with the player, not his own («иди домой»). */
+    private static final Pattern HOME_LEAD = Pattern.compile("(?U)^(?:(?:ну|а|давай|слушай)\\b[\\s,]+)*(?:(?:можешь|сможешь)\\s+(?:(?:меня|нас)\\s+)?(?:проводить|отвести|довести|провести)"
+            + "|проводи(?:шь|ть|те)?|проведи(?:те)?|проведешь|отведи(?:те)?|отведешь|доведи(?:те)?|доведешь|веди(?:те)?|пошли|пойдем|идем)"
+            + "(?:\\s+(?:меня|нас))?\\s+(?:домой|(?:до|к)\\s+(?:дома|дому|дом))[\\s?.!]*$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -138,6 +142,11 @@ public final class CompanionPlaceSpeech {
         var went = GO.matcher(said);
         if (went.matches()) return place(Kind.GO, went.group(1), knownNames, said);
         return Result.none();
+    }
+
+    /** True when the whole phrase asks him to see the player home. A marker with a like name («до дома у реки») is no match. */
+    static boolean leadsHome(String text, String companionName) {
+        return text != null && HOME_LEAD.matcher(plain(text, companionName)).matches();
     }
 
     /** Only the remembering part of the phrase: used before the work grammar, so «запомни это дом2» keeps its digits. */

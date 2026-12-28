@@ -75,9 +75,11 @@ final class CompanionDoneClaim {
     private static final Pattern CORRECTION = Pattern.compile("^\\s*(?:не|нет|неа)\\s*[,.!…—-]+"
             + "|(?<![а-я])(?:(?:хватит|хорош|кончай) (?:болтать|врать|тупить|тормозить|трындеть|шутить|стоять)|не (?:ври|тупи|тормози|болтай|молчи|гони|стой)"
             + "|(?:(?:ты|мне|нам|ничего|так|же|и) )*не (?:дал|отдал|принес|сделал|создал|поставил|построил)[аи]?)(?![а-я])");
+    /** The words of {@link #NO_ORDER} that take an order back; «стой», «подожди» or «я сказал» may be the order itself. */
+    private static final String TAKEN_BACK = "(?:не|нет|неа|стоп|отставить|отбой)(?![а-я])|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*";
     /** Anywhere in the phrase: it is taken back, forbidden, a choice, somebody's words retold; «Кость,» set off is Костя, no bone. */
-    private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?:^|,)\\s*кость\\s*(?:[,!.]|$)|(?<![а-я])(?:(?:не|нет|неа|ни|или|либо|стоп|стой|погоди|подожди|хватит|отставить|отбой|хотя(?! бы))(?![а-я])"
-            + "|(?:мне|нам|ему|ей|им) надо(?![а-я])|(?:отмен|забуд|забей|передума|расхоте|перехоте|пошути)[а-я]*"
+    private static final Pattern NO_ORDER = Pattern.compile("[«»„“”‟\"'‘’‚‛‹›]|(?:^|,)\\s*кость\\s*(?:[,!.]|$)|(?<![а-я])(?:" + TAKEN_BACK + "|(?:ни|или|либо|стой|погоди|подожди|хватит|хотя(?! бы))(?![а-я])"
+            + "|(?:мне|нам|ему|ей|им) надо(?![а-я])"
             // Put off by a word that looks like an adjective: «позднее», «на будущее», «на выходных».
             + "|(?:(?:по)?позднее|будущ|выходн)[а-я]*"
             + "|(?:по|на|от|пере|за)?(?:проси|спрос|спраши|сказа|скаж|говори[лт]|говорят|писа|веле|приказа|крича)[а-я]*)");
@@ -120,8 +122,7 @@ final class CompanionDoneClaim {
 
     static boolean without(String order, String reply, String name) {
         if (order.length() > LONGEST || reply.length() > LONGEST) return false;
-        // «Дай хлеба, Олег»: set off by a comma it is the address, «дай хлеба Олегу» is not.
-        String asked = CompanionChatAddress.withoutLeadingName(order, name).replaceFirst("(?iu)\\s*,\\s*" + Pattern.quote(name.trim()) + "\\s*[.!]*\\s*$", "");
+        String asked = unnamed(order, name);
         if (calledOff(asked)) return false;
         List<Deed> done = new ArrayList<>();
         Set<Integer> wanted = ordered(asked, done);
@@ -135,6 +136,32 @@ final class CompanionDoneClaim {
                 String clause = words(part);
                 if (!NOT_NOW.matcher(clause).find() && claims(clause, wanted, done)) return true;
             }
+        }
+        return false;
+    }
+
+    private static String unnamed(String order, String name) {
+        // «Дай хлеба, Олег»: set off by a comma it is the address, «дай хлеба Олегу» is not.
+        return CompanionChatAddress.withoutLeadingName(order, name).replaceFirst("(?iu)\\s*,\\s*" + Pattern.quote(name.trim()) + "\\s*[.!]*\\s*$", "");
+    }
+
+    /**
+     * The phrase ends by taking the order back («принеси угля… а, не надо»): after the word that does it come only words that
+     * order nothing. {@link #calledOff} will not do for a promise: it also turns down every order with a word it does not know.
+     */
+    static boolean takenBack(String order, String name) {
+        String[] words = words(CORRECTION.matcher(plain(unnamed(order, name))).replaceAll(" ")).split(" ");
+        // Speech comes without commas: «принеси угля не надо олег».
+        if (words[words.length - 1].equals(plain(name).trim())) words[words.length - 1] = "";
+        for (int i = words.length - 1; i >= 0; i--) {
+            String word = words[i];
+            if (word.isEmpty()) continue;
+            String before = i == 0 ? "" : words[i - 1], after = i == words.length - 1 ? "" : words[i + 1];
+            // The order stands: «только не все», «у меня нет», «и не забудь», «не отменяй».
+            if (word.equals("не")) return after.matches("|надо|нужн[а-я]*");
+            if (word.equals("нет")) return before.matches("|а|хотя|ой|да|ну");
+            if (word.matches(TAKEN_BACK)) return !before.equals("не");
+            if (!ORDERLY.matcher(word).matches() || word.matches(THING) || DEEDS.stream().anyMatch(deed -> word.matches(deed.verbs))) return false;
         }
         return false;
     }
