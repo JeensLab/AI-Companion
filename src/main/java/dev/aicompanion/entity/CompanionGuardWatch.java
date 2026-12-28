@@ -131,7 +131,7 @@ final class CompanionGuardWatch extends Goal {
     /** Who may be the target, at the start and all through the fight; a creeper only while the guard-order threat rule takes it. */
     private boolean eligible(ServerPlayer owner, Mob mob) {
         if (!CompanionCombat.hostile(mob) || mob.distanceToSqr(owner) > GUARD_WATCH * GUARD_WATCH || !c.canAttack(mob) || c.combat.shutOutBelow(mob)
-                || c.waterBucket.shooters.keptFrom(mob)) return false;
+                || c.waterBucket.shooters.keptFrom(mob) || c.combat.givenUp(mob)) return false;
         return mob instanceof Creeper ? c.combat.isThreateningOwner(mob) : c.combat.fairTarget(mob, c.combat.provokes(mob));
     }
 

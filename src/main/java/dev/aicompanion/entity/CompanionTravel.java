@@ -52,6 +52,7 @@ final class CompanionTravel {
     private long lastProgress;
     // Walking counts as progress for three times the time the straight way takes (a way round is longer, not endless).
     private long walkUntil;
+    private final Stood stood = new Stood();
     private int turn;
     private boolean sideStep;
     // The player followed is sprinting: run as he does, however near.
@@ -109,6 +110,22 @@ final class CompanionTravel {
     private long lastNearAt;
 
     CompanionTravel(CompanionEntity owner) { this.owner = owner; }
+
+    /**
+     * A walk's patience runs by the game's clock, and time he did not tick (his chunk stood still) is not held against it: back from there,
+     * he has not tried yet. Each patience looks here every time it is judged, and moves its marks by the answer.
+     */
+    static final class Stood {
+        private long at = -1;
+        private int ticked;
+        /** Game ticks since the last look in which he did not tick; none at the first. */
+        long since(CompanionEntity c) {
+            long now = c.level().getGameTime();
+            long still = at < 0 ? 0 : Math.max(0, now - at - (c.tickCount - ticked));
+            at = now; ticked = c.tickCount;
+            return still;
+        }
+    }
 
     private void drop() { if (waiting != null && owner.getNavigation() instanceof CompanionNavigation nav) nav.forget(waiting); waiting = null; }
 
@@ -179,6 +196,8 @@ final class CompanionTravel {
         this.near = near;
         if (!(owner.level() instanceof ServerLevel level)) return Step.FAILED;
         long now = level.getGameTime();
+        long still = stood.since(owner);
+        lastProgress += still; walkUntil += still;
         // A teleport starts the walk anew, its patience too. Only once he stands: stopped in a jump or on a ladder he would fall.
         boolean again = jumped && (owner.onGround() || owner.isInWater());
         if (again) { jumped = false; teleports++; owner.getNavigation().stop(); }
