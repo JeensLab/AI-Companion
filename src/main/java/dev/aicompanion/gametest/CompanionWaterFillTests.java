@@ -107,6 +107,19 @@ public final class CompanionWaterFillTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void zeroWaterIsNotOneBucket(GameTestHelper h) {
+        for (String phrase : List.of("Принеси 0 воды", "Олег, набери 0 воды", "Дай мне 0 ведро воды", "Наполни 0 вёдер водой")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(route == null, phrase + " -> " + route);
+        }
+        h.assertTrue("companion work obtain_item 1 minecraft:water_bucket give".equals(CompanionLocalCommands.route("Принеси  воды", "Олег")),
+                "An uncounted bucket was lost");
+        h.assertTrue("companion work obtain_item 2 minecraft:water_bucket".equals(CompanionLocalCommands.route("Набери два ведра воды", "Олег")),
+                "Lost the explicit amount");
+        h.succeed();
+    }
+
     /** «Олег, принеси воды» without the model: his empty bucket filled at the lake and tossed to the player's feet, the lake whole. */
     @GameTest(template = "tall_tree", timeoutTicks = 1600)
     public static void bringWaterFillsHisBucketAndTossesItToThePlayer(GameTestHelper h) {

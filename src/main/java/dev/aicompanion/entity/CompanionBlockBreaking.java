@@ -20,6 +20,8 @@ final class CompanionBlockBreaking {
     private BlockState state;
     private ItemStack tool = ItemStack.EMPTY;
     private int ticks;
+    /** The block has had its swings: a tool worn since is its own wear, and the same place broken again (a cobble generator) starts over. */
+    private boolean done;
     private long lastTick = Long.MIN_VALUE;
     private int abandoned;
     CompanionBlockBreaking(CompanionEntity owner) { this.owner = owner; }
@@ -39,6 +41,8 @@ final class CompanionBlockBreaking {
     boolean tick(ServerLevel level, BlockPos pos) {
         BlockState current = level.getBlockState(pos);
         ItemStack hand = owner.getMainHandItem();
+        // Wear taken in the middle of a swing is not another tool: a blow struck with the pickaxe he digs with (CompanionCombat.strikeWhileHeld) would start the block again each time.
+        if (pos.equals(target) && current == state && !done && wornOnly(tool, hand)) tool = hand.copy();
         if (!pos.equals(target) || current != state || !ItemStack.isSameItemSameComponents(tool, hand)) {
             reset(target == null ? "begin" : !pos.equals(target) ? "target_changed" : current != state ? "block_changed" : "tool_changed");
             target = pos.immutable(); state = current; tool = hand.copy();
@@ -67,7 +71,15 @@ final class CompanionBlockBreaking {
                     pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5, 2, .25, .25, .25, .01);
         }
         level.destroyBlockProgress(owner.getId(), pos, Math.min(9, ticks * 10 / duration));
-        return ticks >= duration;
+        done = ticks >= duration;
+        return done;
+    }
+
+    private static boolean wornOnly(ItemStack before, ItemStack now) {
+        if (!now.isDamageableItem() || before.getDamageValue() == now.getDamageValue()) return false;
+        ItemStack same = before.copy();
+        same.setDamageValue(now.getDamageValue());
+        return ItemStack.isSameItemSameComponents(same, now);
     }
 
     /** A swing that already left cracks on a still-unchanged block and was continued on the last tick or two. */
@@ -94,6 +106,6 @@ final class CompanionBlockBreaking {
                 "entity", owner.getUUID(), "target", target, "ticks", ticks, "reason", reason);
         owner.miningAnimation(false);
         if (target != null && owner.level() instanceof ServerLevel level) level.destroyBlockProgress(owner.getId(), target, -1);
-        target = null; state = null; tool = ItemStack.EMPTY; ticks = 0; lastTick = Long.MIN_VALUE;
+        target = null; state = null; tool = ItemStack.EMPTY; ticks = 0; done = false; lastTick = Long.MIN_VALUE;
     }
 }
