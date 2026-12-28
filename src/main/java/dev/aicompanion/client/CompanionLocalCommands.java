@@ -16,10 +16,11 @@ public final class CompanionLocalCommands {
             "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
     /** «Пока не скажу стоп», «что значит отмена?» and «я не говорил отмена» mention a stop without asking for one. */
     private static final java.util.regex.Pattern MENTIONED_STOP = java.util.regex.Pattern.compile(
-            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|если\\s+(?:я\\s+)?(?:скажу|сказать)"
-            + "|(?:что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда))?"
-            + "|не\\s+(?:говорил|сказал|просил)[аи]?|не(?=\\s+отмени\\b))"
-            + "[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
+            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|(?<condition>если)\\s+(?:я\\s+)?(?:тебе\\s+)?(?:скажу|сказать)"
+            + "|(?:что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда|кнопка))?"
+            + "|(?<!\\bэтого\\s)не\\s+(?:говорил|сказал|просил)[аи]?|не(?=\\s+отмени\\b))"
+            + "[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b"
+            + "(?:[»\"'“”]\\s+и\\s+[«\"'“„](?:стоп|стой|хватит|остановись|отмена|отмени)\\b)?");
     /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
     private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
             + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
@@ -150,7 +151,8 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
-        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll(" ");
+        // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
+        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
         if (stopWords.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
         // Before «стоп»: «веди на север, пока не скажу стоп» is the walk, not a stop.
