@@ -71,6 +71,26 @@ public final class CompanionAgendaContinueTests {
         });
     }
 
+    /** Asked for again, the goal put aside is that goal and not a second one, with another goal under way or without. */
+    @GameTest(template = "tall_tree", batch = "agenda_continue", timeoutTicks = 100)
+    public static void askingForTheDeferredGoalTakesItUp(GameTestHelper h) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        bench(h, player);
+        var server = h.getLevel().getServer();
+        CompanionAgendaDeathTests.start(h, player);
+        var parked = goal(h, player);
+        order(h, player, "goal_defer");
+        CompanionAgendaDeathTests.start(h, player);
+        h.assertTrue(goal(h, player) == parked && CompanionAgendaData.get(server).deferred(player.getUUID()) == null, "A second copy of the deferred goal");
+        order(h, player, "goal_defer");
+        start(h, player, "defeat_ender_dragon", 1);
+        var taken = CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
+        var deferred = CompanionAgendaData.get(server).deferred(player.getUUID());
+        h.assertTrue(goal(h, player) == parked && parked.state() == CompanionAgenda.State.ACTIVE, "The deferred goal was not taken up: " + taken.message());
+        h.assertTrue(deferred != null && deferred.playbook().equals("defeat_ender_dragon") && !taken.message().contains("больше не помню"), "The other goal was not put aside: " + taken.message());
+        h.succeed();
+    }
+
     private static CompanionEntity bench(GameTestHelper h, ServerPlayer player) {
         var c = CompanionAgendaDeathTests.body(h, player);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);

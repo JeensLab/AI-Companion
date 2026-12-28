@@ -120,14 +120,17 @@ public final class CompanionAgenda {
             return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(statusText(data, owner, c));
         if (book.milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.of(c).dragonDead())
             return CompanionActionResult.ok("Дракон этого мира уже побеждён. Призовёшь нового — скажи ещё раз.");
+        // The same goal put aside earlier is that goal: a second copy would be offered and done twice (191, 36).
+        Goal twin = data.deferred(owner) instanceof Goal put && put.playbook.equals(book.id()) && put.tier == book.tier() ? put : null;
         String note = "";
         if (current != null && current.state.outstanding()) {
             cancelRun(owner, c);
             current.state = State.HELD; current.reason = "Отложена ради новой цели.";
-            Goal dropped = data.deferred(owner);
+            Goal dropped = twin != null ? null : data.deferred(owner);
             data.setDeferred(owner, current);
             note = " Цель «" + current.book().title() + "» отложил" + (dropped == null ? "" : ", а про «" + dropped.book().title() + "» больше не помню") + ".";
-        }
+        } else if (twin != null) data.setDeferred(owner, null);
+        if (twin != null) { data.setActive(owner, twin); return CompanionActionResult.accepted(resume(player, c, true).message() + note); }
         Goal goal = new Goal(UUID.randomUUID(), book.id(), book.tier());
         goal.companion = c.getUUID(); c.work.obsidian.seen.retry();
         data.setActive(owner, goal);
