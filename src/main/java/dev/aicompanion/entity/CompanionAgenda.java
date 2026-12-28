@@ -452,6 +452,7 @@ public final class CompanionAgenda {
         var book = goal.book();
         List<Milestone> all = book.milestones();
         CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        CompanionAgendaDiamonds.regain(data, goal, all, facts);
         int done = (int) all.stream().filter(milestone -> milestone.satisfied(facts, goal.fallback, all)).count();
         if (done != goal.done) {
             if (done > goal.done) { goal.workTicks = 0; goal.idleTicks = 0; goal.idleSaid = false; }

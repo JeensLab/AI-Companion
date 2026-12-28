@@ -53,6 +53,24 @@ public final class CompanionAgendaContinueTests {
         });
     }
 
+    /** Settled for iron, then given the diamonds: the gear is made of them with no word said. */
+    @GameTest(template = "tall_tree", batch = "agenda_continue", timeoutTicks = 3000)
+    public static void diamondsGivenAfterTheFallbackAreUsed(GameTestHelper h) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        var c = bench(h, player);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE)); c.setItem(1, new ItemStack(Items.DIAMOND, 29)); c.setItem(2, new ItemStack(Items.STICK, 3));
+        start(h, player, "gear_up", 2);
+        goal(h, player).settleForIron();
+        h.succeedWhen(() -> {
+            var goal = goal(h, player);
+            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Goal incomplete: " + goal.state() + " " + goal.reason());
+            Item[] armor = {Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.DIAMOND_LEGGINGS, Items.DIAMOND_BOOTS};
+            EquipmentSlot[] slots = {EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET};
+            for (int i = 0; i < slots.length; i++) h.assertTrue(c.getItemBySlot(slots[i]).is(armor[i]), "Not worn: " + armor[i]);
+            h.assertTrue(!goal.fallback(), "Still called iron");
+        });
+    }
+
     private static CompanionEntity bench(GameTestHelper h, ServerPlayer player) {
         var c = CompanionAgendaDeathTests.body(h, player);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
