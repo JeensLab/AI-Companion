@@ -342,7 +342,7 @@ final class CompanionGatherGoals {
                     && !builtLogs.contains(pos) && !c.autonomy.chopHelp.players(pos) && c.leashAllows(pos) && c.gathering.hasRoomFor(c.level().getBlockState(pos)));
             if (log == null) return false;
             // The one seen is among those he chooses from, though he has not come far since he last looked round.
-            if (searchCandidates != null) searchCandidates.add(log);
+            if (searchCandidates != null) searchCandidates.search((ServerLevel) c.level(), log, 16, logBlocks());
             return true;
         }
 
