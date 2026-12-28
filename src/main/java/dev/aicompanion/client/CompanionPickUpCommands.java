@@ -179,13 +179,14 @@ public final class CompanionPickUpCommands {
         // Several things in one breath («подбери курицу и брёвна») are a plan, and plans are the model's.
         if (value.contains(" и ") || value.contains("потом") || value.contains("затем")) return null;
         var said = CompanionNumbers.parse(value);
-        if (said.count() == CompanionNumbers.UNCLEAR) return null;
+        // An absent amount means a stack. A spoken or typed zero must not become that default.
+        if (said.count() == CompanionNumbers.UNCLEAR || said.count() == 0 && !said.rest().equals(value)) return null;
         String bare = said.rest().replaceAll("\\s+", " ").trim();
         // The verb last is the same order: «жареная свининка в воде кусок подбери».
         String rest = after(bare, VERB, VERB_TAIL);
         boolean gather = rest == null;
         if (gather) rest = after(bare, GATHER, GATHER_TAIL);
-        if (rest == null || gather && rest.isEmpty()) return null;
+        if (rest == null || gather && rest.isEmpty() || rest.matches("(?sU).*\\b(?:ноль|нуль)\\b.*")) return null;
         // A bare «подбери» takes whatever lies around; «подбери из сундука камень» is a take order, not this one.
         if (rest.isEmpty()) return new Said("", said.count(), true);
         if (CONTAINER.matcher(rest).matches()) return null;

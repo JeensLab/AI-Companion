@@ -245,6 +245,19 @@ public final class CompanionPickUpTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void zeroPickupIsNotAStack(GameTestHelper h) {
+        for (String phrase : List.of("Олег, подбери 0 камня", "Подбери 0", "Подбери ноль алмазов", "Подбери нуль брёвен",
+                "Подбери 0 гравия", "Подбери 0 фигнюшек")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", RU);
+            h.assertTrue(route == null, phrase + " -> " + route);
+            h.assertTrue(CompanionPickUpCommands.ask(phrase, "Олег", RU) == null, "Zero became a pickup question: " + phrase);
+        }
+        h.assertTrue("companion work pick_up 64 minecraft:diamond".equals(CompanionLocalCommands.route("Подбери алмазы", "Олег", RU)), "Lost the default");
+        h.assertTrue("companion work pick_up 3 minecraft:stone".equals(CompanionLocalCommands.route("Подбери 3 камня", "Олег", RU)), "Lost the count");
+        h.succeed();
+    }
+
     /**
      * A drop five blocks away in deep water is found by the scan and swum to: water is no hole in the scan, and no cell of
      * a deep pool has dry ground under it, so a stand on the floor alone would give the drop up as out of reach.
