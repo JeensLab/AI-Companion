@@ -83,6 +83,18 @@ public final class CompanionWholePhraseTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void conditionalGoalsDoNotRunImmediately(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Если стемнеет, отложи цель", null}, {"Отложи пока нашу цель, когда начнётся дождь", null},
+                {"Когда рассветёт, вернись к цели", null}, {"Вернись к нашей цели, если останется еда", null},
+                {"Продолжай цель, если успеешь", null}, {"Когда вернёшься, возобнови работу", null},
+                {"Продолжай то, что ты делал, когда взойдёт солнце", null},
+                {"Олег, отложи пока нашу цель", "companion goal defer"}, {"Вернись к цели", "companion goal resume long"},
+                {"Отмени и вернись к цели", "companion goal resume long"}});
+        h.succeed();
+    }
+
     /** An order with a condition waits for it: the order would run now and the condition be lost, so the model plans both. */
     @GameTest(template = "empty")
     public static void anOrderWithAConditionGoesToTheModel(GameTestHelper h) {
