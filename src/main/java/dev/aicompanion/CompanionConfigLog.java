@@ -15,7 +15,6 @@ import org.apache.logging.log4j.core.filter.AbstractFilter;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
 import java.util.Arrays;
 
 /**
@@ -80,9 +79,11 @@ final class CompanionConfigLog extends AbstractFilter {
     private static void makeReplaceable(Path settings, Path file) {
         if (!Files.exists(file)) return;
         file.toFile().setWritable(true); // Windows does not delete a read-only file, and a backup keeps the mark of the file it was copied from
+        // A former check that failed may have left the only copy of the settings under such a name: it is never written over.
         Path aside = file.resolveSibling(file.getFileName() + ".tmp");
+        for (int i = 2; Files.exists(aside); i++) aside = file.resolveSibling(file.getFileName() + "-" + i + ".tmp");
         try {
-            Files.move(file, aside, StandardCopyOption.REPLACE_EXISTING);
+            Files.move(file, aside);
             try {
                 Files.move(aside, file);
             } catch (IOException grabbed) {

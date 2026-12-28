@@ -291,6 +291,31 @@ public final class CompanionElevenLabsVoiceTests {
         h.succeed();
     }
 
+    /** The check moves each file aside and back. What a former check left under that name may be the only copy of the settings. */
+    @GameTest(template = "empty")
+    public static void aCopyLeftByAFormerCheckIsNotWrittenOver(GameTestHelper h) throws Exception {
+        Path folder = Files.createTempDirectory("aicompanion-settings-");
+        var loader = new ConfigTracker();
+        settings(loader, folder, folder.resolve("aicompanion-client.toml").toString(), "sk-or-v1-secret");
+        byte[] typed = Files.readAllBytes(folder.resolve("aicompanion-client.toml"));
+        Files.writeString(folder.resolve("aicompanion-client-1.toml.bak"), "former backup");
+        String[] left = {"aicompanion-client.toml.tmp", "aicompanion-client.toml-2.tmp", "aicompanion-client-1.toml.bak.tmp"};
+        for (String name : left) Files.writeString(folder.resolve(name), "copy in " + name);
+        try {
+            String crash = load(loader, folder);
+            h.assertTrue(crash.isEmpty(), "The game stopped: " + crash);
+            for (String name : left) {
+                h.assertTrue(Files.exists(folder.resolve(name)) && Files.readString(folder.resolve(name)).equals("copy in " + name), "The former copy is lost: " + name);
+            }
+            h.assertTrue(java.util.Arrays.equals(typed, Files.readAllBytes(folder.resolve("aicompanion-client-1.toml.bak"))), "The settings are not in the backup as they were");
+            h.assertTrue(Files.readString(folder.resolve("aicompanion-client-2.toml.bak")).equals("former backup"), "The former backup is lost");
+            try (var files = Files.list(folder)) {
+                h.assertTrue(files.filter(file -> file.toString().endsWith(".tmp")).count() == left.length, "The check left a file of its own");
+            }
+        } finally { forget(loader, folder); }
+        h.succeed();
+    }
+
     /** A program that opens the file in the middle of the check, as an antivirus may: the settings stay where the loader and the player look. */
     @GameTest(template = "empty")
     public static void aFileGrabbedInTheMiddleOfTheCheckKeepsTheSettings(GameTestHelper h) throws Exception {
