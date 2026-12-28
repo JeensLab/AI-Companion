@@ -509,11 +509,12 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (put[0] || c.isRecoveringDescent() || c.getTemporaryDescentCount() < 1) return;
             var laid = new java.util.HashSet<>(c.temporaryDescentCells());
-            int future = 0;
-            for (BlockPos cell : c.temporaryDescentPlanCells()) {
+            var plan = c.temporaryDescentPlanCells();
+            int start = plan.size() / 2;
+            for (int k = 0; k < plan.size(); k++) {
+                BlockPos cell = plan.get((start + k) % plan.size());
                 BlockPos rel = h.relativePos(cell);
                 if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
-                if (++future < 3) continue;
                 if (h.getBlockState(rel.below()).isAir()) h.setBlock(rel.below(), Blocks.STONE);
                 h.setBlock(rel, Blocks.TORCH);
                 torch[0] = rel;
@@ -538,11 +539,12 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (put[0] || c.isRecoveringDescent() || c.getTemporaryDescentCount() < 1) return;
             var laid = new java.util.HashSet<>(c.temporaryDescentCells());
-            int future = 0;
-            for (BlockPos cell : c.temporaryDescentPlanCells()) {
+            var plan = c.temporaryDescentPlanCells();
+            int start = plan.size() / 2;
+            for (int k = 0; k < plan.size(); k++) {
+                BlockPos cell = plan.get((start + k) % plan.size());
                 BlockPos rel = h.relativePos(cell);
                 if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
-                if (++future < 3) continue;
                 h.setBlock(rel, Blocks.STONE);
                 put[0] = true;
                 break;
