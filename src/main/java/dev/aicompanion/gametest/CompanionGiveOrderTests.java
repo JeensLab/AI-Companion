@@ -13,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BiConsumer;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -582,6 +583,81 @@ public final class CompanionGiveOrderTests {
                 h.assertTrue(pickaxesGiven(h, c) == 1 && carried(c, Items.STONE_PICKAXE) + carried(c, Items.IRON_PICKAXE) == 1 && carried(c, Items.COBBLESTONE) == 36,
                         "Not handed over after the dig: " + gave.getFirst().join());
             }
+        });
+    }
+
+    private static final String ASK_AGAIN = "Иду. Не успел отдать тебе кирку — попроси ещё раз.";
+    /** «Иди ко мне» while the promised hand-over waits for a resumed dig: it is dropped, and he says so once (203). */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aCallSaysThePromisedHandOverIsToBeAskedAgain(GameTestHelper h) {
+        calledOverAPromise(h, false, false, false);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aCallSaysTheHandOverInLineIsToBeAskedAgain(GameTestHelper h) {
+        calledOverAPromise(h, true, false, false);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aCallAfterAStopSaysNothingOfTheHandOver(GameTestHelper h) {
+        calledOverAPromise(h, false, true, false);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void anUrgentCallPutsTheHandOverAsideUnrepeated(GameTestHelper h) {
+        calledOverAPromise(h, false, false, true);
+    }
+
+    private static void calledOverAPromise(GameTestHelper h, boolean inLine, boolean stopped, boolean urgentCall) {
+        CompanionEntity c = digger(h);
+        for (int x = 21; x < 24; x++) for (int z = 16; z < 26; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        CompanionParkLink link = link(h, c);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 36)), "give-called", () -> false);
+        var give = CompanionLocalCommands.actions(route("дай мне кирку"));
+        var come = CompanionLocalCommands.actions("companion summon");
+        List<String> said = new ArrayList<>(), spoken = CompanionStopResumeTests.spoken(h, c);
+        long[] stoppedAt = {inLine ? 0 : -1}, askedAt = {-1}, droppedAt = {-1}, calledAt = {-1};
+        int[] dug = {0}, generation = {0};
+        boolean[] resumed = {inLine}, wentOn = {false};
+        // As the game takes an order that drops the plans (CompanionActionExecutor).
+        BiConsumer<List<PlannedAction>, Boolean> order = (plan, urgent) -> link.interrupt(plan, () -> {
+            if (urgent) link.markUrgent(urgentCall);
+            generation[0]++; link.cancelAll(false, false, urgent);
+        });
+        h.onEachTick(() -> {
+            if (stoppedAt[0] < 0) {
+                if (carried(c, Items.COBBLESTONE) < 2) return;
+                stoppedAt[0] = h.getTick();
+                link.cancelAll(false, false, true);
+                command(h, c, "companion stay");
+            } else if (!resumed[0]) {
+                if (h.getTick() - stoppedAt[0] < 40) return;
+                resumed[0] = true; dug[0] = carried(c, Items.COBBLESTONE);
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "give-called-on", () -> false);
+            } else if (askedAt[0] < 0) {
+                if (!c.isWorking() || carried(c, Items.COBBLESTONE) <= dug[0] + 1) return;
+                askedAt[0] = h.getTick();
+                link.submit(give, "give-called-ask", () -> generation[0] != 0, null, said::add);
+            } else if (droppedAt[0] < 0) {
+                if (h.getTick() - askedAt[0] < 30) return;
+                h.assertTrue(said.equals(List.of(WAITS)) && pickaxesGiven(h, c) == 0, "Not waiting: " + said);
+                droppedAt[0] = h.getTick(); if (stopped) order.accept(List.of(new PlannedAction("stop", 0, 1)), false);
+            } else if (calledAt[0] < 0) {
+                if (stopped && h.getTick() - droppedAt[0] < 3) return;
+                calledAt[0] = h.getTick(); order.accept(come, true);
+                int now = generation[0]; link.submit(come, "give-called-come", () -> generation[0] != now, null, said::add);
+            } else if (urgentCall && !wentOn[0] && h.getTick() - calledAt[0] >= 200) {
+                h.assertTrue(pickaxesGiven(h, c) == 0, "Given before «продолжай»"); wentOn[0] = true;
+                link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "give-called-go-on", () -> false);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(calledAt[0] >= 0 && h.getTick() - calledAt[0] >= 600, "Not watched long enough: " + c.getLastTaskResult());
+            int thrown = urgentCall ? 1 : 0;
+            h.assertTrue(pickaxesGiven(h, c) == thrown && carried(c, Items.STONE_PICKAXE) + carried(c, Items.IRON_PICKAXE) == 2 - thrown,
+                    "Pickaxes thrown " + pickaxesGiven(h, c) + ", " + c.getStoredItemsSummary() + ", said " + said + " " + spoken);
+            h.assertTrue(said.equals(inLine || !stopped && !urgentCall ? List.of(WAITS, ASK_AGAIN) : List.of(WAITS)), "Said: " + said);
+            h.assertTrue(!urgentCall || spoken.stream().anyMatch(line -> line.startsWith("Отложил")), "Nothing said of putting aside: " + spoken);
         });
     }
 

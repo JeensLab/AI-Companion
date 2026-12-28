@@ -1,0 +1,8 @@
+gradle.projectsEvaluated {
+    def mod = rootProject
+    mod.sourceSets.main.java.srcDir(mod.file('scripts/voice-stop'))
+    mod.neoForge.runs.client {
+        gameDirectory = mod.file("build/voice-stop-${mod.property('voiceStopRun')}")
+        systemProperty 'aicompanion.voiceStopProbe', 'true'
+    }
+}
