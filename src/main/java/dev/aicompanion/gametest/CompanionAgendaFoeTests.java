@@ -41,6 +41,8 @@ public final class CompanionAgendaFoeTests {
     @AfterBatch(batch = "agenda_foe_far") public static void afterFar(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_shun") public static void after_shun(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_shun_open") public static void after_shun_open(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_foe_slime") public static void afterSlime(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_foe_slime_contrast") public static void afterSlimeContrast(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_cave") public static void afterCave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_rule") public static void afterRule(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_foe_many") public static void afterMany(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -120,6 +122,42 @@ public final class CompanionAgendaFoeTests {
             var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
             h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
             h.assertTrue(c.mineSite().shunned(stand) != sealed, sealed ? "The mine's end was shunned for a mob shut in rock" : "The mine's end was not shunned");
+        });
+    }
+
+    /** A slime and a magma cube in the open beside the things hurt only players and golems: bare-handed he still goes for them. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_slime", timeoutTicks = 600)
+    public static void slimesBesideTheThingsDoNotKeepHimFromThem(GameTestHelper h) { besideTheThings(h, true, EntityType.SLIME, EntityType.MAGMA_CUBE); }
+
+    /** The same scene with a zombie where they sat: it gets at the things, so he does not go. */
+    @GameTest(template = "tall_tree", batch = "agenda_foe_slime_contrast", timeoutTicks = 600)
+    public static void aZombieWhereTheSlimesSatKeepsHimFromHisThings(GameTestHelper h) { besideTheThings(h, false, EntityType.ZOMBIE); }
+
+    /** The real path of a death: the things lie in the open with these mobs three blocks off them, far enough from him to be no danger to him. */
+    @SafeVarargs
+    private static void besideTheThings(GameTestHelper h, boolean goes, EntityType<? extends Mob>... types) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        var c = CompanionAgendaDeathTests.body(h, player);
+        c.setHealth(c.getMaxHealth());
+        BlockPos place = h.absolutePos(new BlockPos(16, 1, 4));
+        ItemEntity item = new ItemEntity(h.getLevel(), place.getX() + .5, place.getY(), place.getZ() + .5, new ItemStack(Items.IRON_INGOT, 3));
+        item.getPersistentData().putUUID("aicompanion:belongings", player.getUUID());
+        h.getLevel().addFreshEntity(item);
+        for (int i = 0; i < types.length; i++) {
+            // No goals, so it stays put; its AI is on, or it would be no foe to anyone.
+            var foe = mob(h, types[i], 13 + i * 6, 1, 4);
+            foe.goalSelector.removeAllGoals(goal -> true);
+            foe.targetSelector.removeAllGoals(goal -> true);
+        }
+        CompanionAgendaDeathTests.start(h, player);
+        CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
+        h.succeedWhen(() -> {
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+            h.assertTrue(goal != null && goal.deathPlace() == null, "The try for the things was not made");
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("Иду за своими вещами")) == goes,
+                    (goes ? "He did not set out: " : "He set out bare-handed: ") + c.autonomy().said());
+            h.assertTrue(c.autonomy().said().stream().anyMatch(line -> line.contains("мобы")) != goes,
+                    (goes ? "Slimes kept him from his things: " : "The reason was not said: ") + c.autonomy().said());
         });
     }
 
