@@ -58,6 +58,22 @@ final class CompanionTravel {
     private boolean runs;
     // The walk is a follow (the goal is the player and moves on), not a walk to a place.
     private boolean following;
+    /**
+     * The player followed was teleported (/tp, a pearl): since the last look he has moved farther than his own movement covers in
+     * those ticks and {@link #LAG} more (their packets come in bunches). The leg in hand led to where he was, maybe off a ledge with
+     * no way back up (ticket 151). Blocks a tick, the most: on foot {@link #ON_FOOT} or more with a higher speed (a sprinting jump),
+     * in creative flight by his flying speed (sprint-flight is 1.09), riding {@link #RIDING} (a horse .73), with elytra, riptide or
+     * in a boat {@link #FAST} (blue ice 3.64). What he did a look ago counts too, so a fall (up to 3.92) and a throw carry on.
+     * Seen on foot from 3 blocks. A real move taken for a teleport costs one new search of the way.
+     */
+    private static final double ON_FOOT = .6, RIDING = 1.5, FAST = 4, SLACK = .3, GRAVITY_GAIN = .16;
+    private static final int LAG = 2;
+    private net.minecraft.world.phys.Vec3 seen;
+    private long seenAt;
+    private double acrossWas, downWas;
+    boolean jumped;
+    /** How many walks were begun anew for a teleport (GameTest). */
+    int teleports;
     // He runs (sprints) up to this tick: set by every step that wants it, so it lapses by itself when the walk ends.
     private int runUntil;
     /** A walk this far from its goal is run, like a player holding Ctrl on a long way; nearer, at a walk. */
@@ -117,9 +133,30 @@ final class CompanionTravel {
             else told("ABANDONED", "reset");
         }
         clear();
+        jumped = false;
     }
     /** The same without telling: a goal that moves on (a hunted mob) starts a new walk at every step, a line per block would be spam. */
     private void clear() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
+
+    /** The follow goal's look at the player, each time it runs, also while Oleg is in the air and cannot walk on (see {@link #jumped}). */
+    void watch(net.minecraft.server.level.ServerPlayer player) {
+        long now = player.level().getGameTime();
+        if (seen != null) {
+            var moved = player.position().subtract(seen);
+            double ticks = Math.max(1, now - seenAt), span = ticks + LAG, top = topSpeed(player), across = moved.horizontalDistance();
+            if (goal != null && (across > SLACK + span * Math.max(top, acrossWas) || moved.y > SLACK + span * top
+                    || -moved.y > SLACK + span * Math.max(top, downWas + GRAVITY_GAIN))) jumped = true;
+            acrossWas = Math.min(FAST, across / ticks); downWas = Math.min(FAST, Math.max(0, -moved.y) / ticks);
+        }
+        seen = player.position(); seenAt = now;
+    }
+
+    private static double topSpeed(net.minecraft.server.level.ServerPlayer player) {
+        if (player.isFallFlying() || player.isAutoSpinAttack() || player.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat) return FAST;
+        if (player.isPassenger()) return RIDING;
+        if (player.getAbilities().flying) return Math.max(ON_FOOT, 24 * player.getAbilities().getFlyingSpeed());
+        return Math.max(ON_FOOT, 4.5 * player.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED));
+    }
 
     /**
      * Towards a goal that moves on (the player walking): the walk keeps its legs and its measure of progress while the goal
@@ -142,7 +179,10 @@ final class CompanionTravel {
         this.near = near;
         if (!(owner.level() instanceof ServerLevel level)) return Step.FAILED;
         long now = level.getGameTime();
-        if (!target.equals(goal)) { clear(); goal = target.immutable(); best = distance(); lastProgress = now; walkUntil = now + (long)(3 * distance() / .19) + 200; from = owner.blockPosition(); began = now; meter = CompanionNavigation.meterOf(owner); }
+        // A teleport starts the walk anew, its patience too. Only once he stands: stopped in a jump or on a ladder he would fall.
+        boolean again = jumped && (owner.onGround() || owner.isInWater());
+        if (again) { jumped = false; teleports++; owner.getNavigation().stop(); }
+        if (again || !target.equals(goal)) { clear(); goal = target.immutable(); best = distance(); lastProgress = now; walkUntil = now + (long)(3 * distance() / .19) + 200; from = owner.blockPosition(); began = now; meter = CompanionNavigation.meterOf(owner); }
         owner.movementIntent(goal);
         double distance = distance();
         // Not while on a ladder or vine: stopped there he slides down it (game 28.10: «Я рядом.» by the top, then down and up again).
