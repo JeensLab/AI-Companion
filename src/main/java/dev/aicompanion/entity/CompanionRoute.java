@@ -19,7 +19,6 @@ import java.util.Set;
  * The search behind it is the companion's own (CompanionSearch); every walk it leads ends in one {@code route_outcome} event of the journal.
  */
 public final class CompanionRoute {
-    /**
     /** What is wanted of the cells a block is worked from (see CompanionMiningNavigation.standCells). */
     record Need(double reach, boolean chopLogs, boolean avoidStandingOnTarget, boolean forTheDrop) { }
 
@@ -314,17 +313,13 @@ public final class CompanionRoute {
         if (far && level.getGameTime() < farUntil && (w.approachMoved == null || w.owner.position().distanceToSqr(w.approachMoved) > .7 * .7)) { w.approachMoved = w.owner.position(); w.lastProgressTick = level.getGameTime(); }
         if (level.getGameTime() - w.lastProgressTick > PATIENCE) { told("FAILED", "no progress"); return -1; }
         if (w.path == null || legOver()) {
-            // The mine's own cells first: the plans' stand and step-down drop, the walk every ore of the order is walked by.
-            // Only a block no such cell reaches — a portal's corner three above the ground, whose drop rests on the obsidian
-            // under it — is asked by the swing's own rule (the hand's reach and the drop taken from there, 30.11).
+            // The mine's own cells: the plans' stand and step-down drop, the walk every ore of the order is walked by.
             Reach reach = to(block, need);
             // This tick's cells went to another choice: keep walking the leg he has, ask again next tick.
             if (reach.busy()) return 0;
             // Nothing was searched at all (he is in the air, the first tick of the order): that is no evidence of no way.
             if (NOT_SEARCHED.equals(reach.reason())) return 0;
-            // No cell the plans' rule reaches at all: the swing's own rule is asked (a portal's corner three above the
-            // ground). A cell that exists but no walk reaches keeps the way's own answer — a bridge or a column, as every
-            // ore of the order is come at.
+            // No cell the plans' rule reaches at all: a column or a floor is built for it (buildUp).
             w.path = reach.path();
             if (reach.kind() == Kind.FAR) setFar(w.path);
             // A failed search was told by nearest() already.

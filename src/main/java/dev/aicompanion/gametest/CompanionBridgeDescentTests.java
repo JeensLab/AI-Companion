@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionMarkers;
@@ -9,7 +10,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
@@ -349,7 +352,7 @@ public final class CompanionBridgeDescentTests {
     @GameTest(template = "way_high", timeoutTicks = 1200)
     public static void anOldDescentCellsSaveLeavesAPlayersBlockStanding(GameTestHelper h) {
         CompanionEntity c = platform(h, true);
-        BlockPos wool = new BlockPos(22, 5, 15);
+        BlockPos wool = new BlockPos(22, 32, 15);
         h.setBlock(wool, Blocks.RED_WOOL);
         CompoundTag tag = new CompoundTag();
         c.saveWithoutId(tag);
@@ -413,18 +416,59 @@ public final class CompanionBridgeDescentTests {
     public static void anOreOrderDoesNotEndWhileItsWayIsStillBeingSearched(GameTestHelper h) {
         int gapFrom = 60, gapTo = 69, oreX = 70, line = 64;
         for (int x = 0; x < 128; x++) for (int z = 0; z < 128; z++) {
-            h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-            if (x < gapFrom || x > gapTo) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            boolean gap = x >= gapFrom && x <= gapTo;
+            if (gap) {
+                // The world under the template is not empty: clear the gap below the walking level too, so it is no 2-deep step.
+                for (int y = -3; y <= 1; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+            } else {
+                h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+                h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+            }
         }
         h.setBlock(new BlockPos(oreX, 2, line), Blocks.LAPIS_ORE);
         CompanionEntity c = bind(h, h.spawn(AICompanionMod.COMPANION.get(), gapFrom - 4, 2, line), 32);
         c.setBuildWay(true);
+        boolean[] bridged = {false};
+        long[] started = {h.getLevel().getGameTime()}, firstBridge = {0};
+        h.onEachTick(() -> {
+            if (c.getTemporaryBridgeCount() > 0) {
+                bridged[0] = true;
+                if (firstBridge[0] == 0) firstBridge[0] = h.getLevel().getGameTime();
+            }
+        });
         h.assertTrue(c.startWork("mine_ore", "minecraft:lapis_ore", 1).success(), "Ore order not accepted: " + c.getLastTaskResult());
         h.succeedWhen(() -> {
             h.assertTrue(!c.hasActiveWorkOrder(), "The ore order is still going: " + report(c));
+            h.assertTrue(bridged[0], "No bridge was built across the void gap: " + report(c));
+            h.assertTrue(firstBridge[0] > started[0] + 1, "The way came before a search could outlast a tick");
             h.assertTrue(h.getBlockState(new BlockPos(oreX, 2, line)).isAir(), "The ore across the gap was not mined: " + report(c));
             h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "No lapis in the bag: " + report(c));
             h.assertTrue(count(c, Items.DIRT) == 32, "The bridge soil did not come back: " + report(c));
+        });
+    }
+
+    /** A bridge cleanup warning waits for its own order result and is attached to it, never to a later order. */
+    @GameTest(template = "way_wide", timeoutTicks = 3000)
+    public static void aBridgeCleanupWarningWaitsForItsOrderResult(GameTestHelper h) {
+        CompanionEntity c = islands(h, true);
+        h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
+        long id = c.activeWorkId();
+        boolean[] sent = {false};
+        h.onEachTick(() -> {
+            if (sent[0] || c.isWorking() || !c.isRecoveringBridge()) return;
+            sent[0] = true;
+            // A lone pillar far from the floor: its cleanup cannot reach the bridge and times out with the warning.
+            h.setBlock(new BlockPos(2, 20, 12), Blocks.STONE);
+            BlockPos pad = h.absolutePos(new BlockPos(2, 20, 12));
+            c.teleportTo(pad.getX() + .5, pad.getY() + 1.0, pad.getZ() + .5);
+            c.setDeltaMovement(0, 0, 0);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(sent[0], "No bridge cleanup to wait for: " + report(c));
+            h.assertTrue(!c.isRecoveringBridge() && c.getTemporaryBridgeCount() == 0, "The bridge is still recovering: " + report(c));
+            CompanionActionResult result = c.workResult(id);
+            h.assertTrue(result != null, "The order result is missing: " + c.getLastTaskResult());
+            h.assertTrue(result.message().contains("Мост оставил на месте"), "The warning is not in the order result: " + result.message());
         });
     }
 
@@ -433,20 +477,134 @@ public final class CompanionBridgeDescentTests {
     public static void protectingCleansTheStairAndReturnsTheSoil(GameTestHelper h) {
         CompanionEntity c = platform(h, true);
         c.claimDrops(java.util.List.of(leafBelow(h)));
-        boolean[] protecting = {false};
+        boolean[] protecting = {false}, direct = {false};
         h.onEachTick(() -> {
             if (!protecting[0] && c.getTemporaryDescentCount() >= 2 && !c.isRecoveringDescent()) {
                 protecting[0] = true;
                 c.setProtecting(true);
+                direct[0] = c.isRecoveringDescent();
             }
         });
         h.succeedWhen(() -> {
             h.assertTrue(protecting[0], "No stair was laid before protecting: " + report(c));
+            h.assertTrue(direct[0], "setProtecting did not start the stair cleanup at once: " + report(c));
             h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0,
                     "The stair still stands while he protects: " + report(c));
             h.assertTrue(count(c, Items.DIRT) == 32, "The stair soil did not come back: " + report(c));
             h.assertTrue(c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 35, 0)).getY(),
                     "He did not climb home while protecting: " + c.position());
+        });
+    }
+
+    /**
+     * The torch a player puts on a future step of the stair is left standing: the cell is checked again before the soil is laid,
+     * and that step keeps its block in the bag (the owner, review 411).
+     */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aTorchOnAFutureStepIsLeftStandingAndCostsNoSoil(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] put = {false};
+        BlockPos[] torch = new BlockPos[1];
+        h.onEachTick(() -> {
+            if (put[0] || c.isRecoveringDescent() || c.getTemporaryDescentCount() < 1) return;
+            var laid = new java.util.HashSet<>(c.temporaryDescentCells());
+            int future = 0;
+            for (BlockPos cell : c.temporaryDescentPlanCells()) {
+                BlockPos rel = h.relativePos(cell);
+                if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
+                if (++future < 3) continue;
+                if (h.getBlockState(rel.below()).isAir()) h.setBlock(rel.below(), Blocks.STONE);
+                h.setBlock(rel, Blocks.TORCH);
+                torch[0] = rel;
+                put[0] = true;
+                break;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(put[0], "No future step was found for the torch: " + report(c));
+            h.assertTrue(h.getBlockState(torch[0]).is(Blocks.TORCH), "The torch on a future step was replaced: " + h.getBlockState(torch[0]));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is still working: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "The soil of the torch cell was spent: " + report(c));
+        });
+    }
+
+    /** A ready stone step in the middle of the stair is followed on the way home as well, never jumped over (the review, 411). */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aReadyStoneStepInTheStairIsWalkedBackHome(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] put = {false};
+        h.onEachTick(() -> {
+            if (put[0] || c.isRecoveringDescent() || c.getTemporaryDescentCount() < 1) return;
+            var laid = new java.util.HashSet<>(c.temporaryDescentCells());
+            int future = 0;
+            for (BlockPos cell : c.temporaryDescentPlanCells()) {
+                BlockPos rel = h.relativePos(cell);
+                if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
+                if (++future < 3) continue;
+                h.setBlock(rel, Blocks.STONE);
+                put[0] = true;
+                break;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(put[0], "No ready stone step was put in the stair: " + report(c));
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop was not taken: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is still working: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back: " + report(c));
+            h.assertTrue(c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 35, 0)).getY(), "He did not come home: " + c.position());
+        });
+    }
+
+    /** A foe on him midway down does not call the stair back: the wanted drop still lies below and the fight comes first. */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aFoeMidDescentDoesNotCallTheStairBack(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] spawned = {false}, paused = {false};
+        Zombie[] foe = new Zombie[1];
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (!spawned[0]) {
+                if (c.getTemporaryDescentCount() < 2 || c.isRecoveringDescent()) return;
+                Zombie z = h.spawn(EntityType.ZOMBIE, 20, 35, 16);
+                z.setTarget(c);
+                c.setTarget(z);
+                foe[0] = z;
+                spawned[0] = true;
+                return;
+            }
+            if (foe[0] != null && foe[0].isAlive()) {
+                c.setTarget(foe[0]);
+                ticks[0]++;
+                if (c.getTemporaryDescentCount() > 0 && !c.isRecoveringDescent()) paused[0] = true;
+                if (ticks[0] > 30) { foe[0].discard(); c.setTarget(null); }
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(spawned[0], "No stair was begun before the foe: " + report(c));
+            h.assertTrue(paused[0], "The stair was already coming back while the foe was on him: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is still working: " + report(c));
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop was not taken after the fight: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back: " + report(c));
+        });
+    }
+
+    /** An ore in a cave ceiling four blocks above the floor is still taken with a plain walk (the review, 411). */
+    @GameTest(template = "way_high", timeoutTicks = 1200)
+    public static void anOreFourBlocksAboveTheFloorIsStillTaken(GameTestHelper h) {
+        box(h, 0, 0, 0, 20, 0, 20, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 20, 1, 20, Blocks.STONE);
+        BlockPos ore = new BlockPos(10, 6, 10);
+        h.setBlock(ore, Blocks.LAPIS_ORE);
+        CompanionEntity c = bind(h, h.spawn(AICompanionMod.COMPANION.get(), 10, 2, 10), 32);
+        c.setBuildWay(false);
+        h.assertTrue(c.startWork("mine_ore", "minecraft:lapis_ore", 1).success(), "Ore order not accepted: " + c.getLastTaskResult());
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.hasActiveWorkOrder(), "The order did not end: " + report(c));
+            h.assertTrue(h.getBlockState(ore).isAir(), "The ore four above the floor was not mined: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "No lapis in the bag: " + report(c));
         });
     }
 

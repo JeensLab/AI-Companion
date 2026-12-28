@@ -94,22 +94,19 @@ final class CompanionBridge {
     String failureReason() { return failureReason; }
 
     /** One tick toward a block no walk reaches: to the bank, the floor laid, across, and the block in reach. */
-    Outcome tickToward(BlockPos block) { return tickToward(block, false); }
-
-    private Outcome tickToward(BlockPos block, boolean forTheDrop) {
+    Outcome tickToward(BlockPos block) {
         if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
-        if (!level.hasChunkAt(block) || !forTheDrop && level.getBlockState(block).isAir()) return Outcome.FAILED;
+        if (!level.hasChunkAt(block) || level.getBlockState(block).isAir()) return Outcome.FAILED;
         // Another target needs the floor that is already laid: it comes back first, never forgotten in the air with nothing
         // to take it back (the review, 411).
         if (target != null && !block.equals(target) && !laid.isEmpty()) { requestCleanup(); return Outcome.WORKING; }
         // The floor is laid to the cell he works the block from before he works it: a floor stopped short leaves the drop on the
         // far bank with no way walked to it (the owner, 2.12: the lapis of his pumpkin left lying across the gap).
-        if (inReach(level, block, forTheDrop) && (plan == null || dealt.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
+        if (inReach(level, block) && (plan == null || dealt.size() >= plan.cells().size())) { stalledTicks = 0; return Outcome.READY; }
         if (plan == null || !block.equals(target)) {
             if (!block.equals(target)) refusedBanks.clear();
-            CompanionReach.BridgePlan found = forTheDrop ? CompanionReach.bridgeToCell(owner, level, block, bank -> !refusedBanks.contains(bank))
-                    : CompanionReach.bridge(owner, level, block, CompanionReach.WORK_REACH, true, owner.temporaryPillar.waySpan(), false,
-                            bank -> !refusedBanks.contains(bank));
+            CompanionReach.BridgePlan found = CompanionReach.bridge(owner, level, block, CompanionReach.WORK_REACH, true,
+                    owner.temporaryPillar.waySpan(), false, bank -> !refusedBanks.contains(bank));
             if (found == null) return fail(refusedBanks.isEmpty() ? "негде класть мост" : "не дошёл до берега");
             plan = found;
             target = block.immutable();
@@ -153,6 +150,8 @@ final class CompanionBridge {
             // A cell of floor already standing is walked over, not his: it may be the world's ledge or a player's own block, and
             // the way back takes up only what he set down (the owner, 12.12: the red wool a player put in place of his dirt).
             if (!floor.getCollisionShape(level, cell).isEmpty()) { dealt.add(cell); return Outcome.WORKING; }
+            // A torch, a sign or another replaceable-free block has no collision; do not lay over the player's block.
+            if (!floor.canBeReplaced()) return fail("клетка пола занята: " + floor.getBlock().getName().getString());
             // A player lays the cell of floor in front of himself and steps onto it: the cell he stands on is the bank, or the
             // cell he laid before this one — never a cell across the gap (the owner, 2.12: the floor went down on the far island,
             // as if he built from a distance).
@@ -174,7 +173,7 @@ final class CompanionBridge {
             return Outcome.WORKING;
         }
         owner.getNavigation().stop();
-        if (inReach(level, block, forTheDrop)) return Outcome.READY;
+        if (inReach(level, block)) return Outcome.READY;
         // He stands where the geometry said the block is in reach: the world changed (a block was set there since).
         if (owner.distanceToSqr(block.getCenter()) < best - .04D) { best = owner.distanceToSqr(block.getCenter()); stalledTicks = 0; }
         else if (++stalledTicks > 60) return fail("мост проложен, а блок не в руках");
@@ -267,8 +266,7 @@ final class CompanionBridge {
         return cell.block() != null && state.getBlock() == cell.block();
     }
 
-    private boolean inReach(ServerLevel level, BlockPos block, boolean forTheDrop) {
-        if (forTheDrop) return CompanionMiningNavigation.touchesCell(owner, owner.position(), block);
+    private boolean inReach(ServerLevel level, BlockPos block) {
         return owner.distanceToSqr(block.getCenter()) <= 16.0D
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), block);
     }
@@ -307,6 +305,9 @@ final class CompanionBridge {
      * not take the block, or the world that refused it.
      */
     private String lay(ServerLevel level, BlockPos cell, int stillAsks) {
+        BlockState now = level.getBlockState(cell);
+        if (!now.getCollisionShape(level, cell).isEmpty()) { dealt.add(cell.immutable()); return ""; }
+        if (!now.canBeReplaced()) return "клетка пола занята: " + now.getBlock().getName().getString();
         ItemStack material = CompanionReach.bridgeMaterial(owner);
         if (material.isEmpty()) return "нечем мостить: у меня " + CompanionWorkItems.blocks(CompanionReach.bridgeBlocks(owner))
                 + ", а надо ещё " + CompanionWorkItems.blocks(stillAsks);

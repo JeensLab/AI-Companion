@@ -728,6 +728,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); }
     public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); }
     public java.util.List<BlockPos> temporaryDescentCells() { return temporaryDescent.cells(); }
+    public java.util.List<BlockPos> temporaryDescentPlanCells() { return temporaryDescent.planCells(); }
 
     public boolean isWorking() { return work.isActive(); }
     /** Read only, for the GameTest observer: a self-rescue running, the work's job/phase, and a visible action in hand. */

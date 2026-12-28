@@ -35,7 +35,9 @@ final class CompanionWorkResults {
     /** A null result tells the plan to keep waiting for this exact order. */
     CompanionActionResult lookup(long id, CompanionEntity owner, boolean current) {
         if (id == lastId) {
-            if (last == null || owner.temporaryPillar.isRecovering()) return null;
+            if (last == null || owner.temporaryPillar.isRecovering()
+                    || owner.temporaryBridge.isActive() || owner.temporaryBridge.isRecovering()
+                    || owner.temporaryDescent.isActive() || owner.temporaryDescent.isRecovering()) return null;
             String message = withWarning(id, last.message());
             if (message.equals(last.message())) return last;
             owner.workStatus(message);

@@ -203,7 +203,7 @@ final class CompanionOreMining {
             w.goalOre = w.ore; w.goalOreWanted = w.oreWanted; w.goalOreMined = w.oreMined; w.goalOreDropsBefore = w.oreDropsBefore; w.goalOreExit = w.oreExit;
         }
         w.ore = CompanionOre.Kind.IRON; w.oreWanted = missing; w.oreMined = w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0;
-        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreTunnel.clear(); w.oreExit = null;
+        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = null;
         w.oreDropsBefore = w.items.countCarried(Items.RAW_IRON);
         w.ironPrep = true; w.phase = CompanionWork.Phase.ORE_PICK; w.resetTarget();
         w.owner.workStatus("Для " + tool + " нужно " + w.ironNeeded + " железных слитков. Иду за железной рудой.");
@@ -215,7 +215,7 @@ final class CompanionOreMining {
         if (w.goalOre != null) {
             w.ore = w.goalOre; w.oreWanted = w.goalOreWanted; w.oreMined = w.goalOreMined; w.oreDropsBefore = w.goalOreDropsBefore;
             w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0; w.oreDone = w.oreChoosing = w.oreLootRetried = false;
-            w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreTunnel.clear(); w.oreExit = w.goalOreExit; w.goalOre = null;
+            w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = w.goalOreExit; w.goalOre = null;
         }
         w.phase = CompanionWork.Phase.IRON; w.resetTarget();
     }
@@ -317,7 +317,7 @@ final class CompanionOreMining {
         CompanionRoute.Reach walk = group.isEmpty() ? null : w.route.nearest(group, APPROACH);
         if (walk != null && walk.busy()) { w.oreChoosing = true; return null; }
         if (walk != null && !walk.found()) walk = null;
-        if (walk != null && !safeOreApproach(walk.path())) { w.oreOffFoot.add(walk.block()); walk = null; }
+        if (walk != null && !safeOreApproach(walk.path())) { w.oreOffFoot.add(walk.block()); w.oreNoReturn.add(walk.block()); walk = null; }
         int budget = 2;
         for (BlockPos candidate : sorted) {
             if (walk != null && Math.sqrt(w.owner.distanceToSqr(candidate.getCenter())) >= walk.length()) break;
@@ -330,7 +330,10 @@ final class CompanionOreMining {
                 if (own.busy()) { if (walk != null) break; w.oreChoosing = true; return null; }
                 boolean safe = safeOreApproach(own.path());
                 if (safe && (walk == null || own.length() < walk.length())) return chosenOre(candidate, own.path());
-                if (!safe) w.oreOffFoot.add(candidate);
+                if (!safe) {
+                    w.oreOffFoot.add(candidate);
+                    if (own.path() != null) w.oreNoReturn.add(candidate);
+                }
             }
             int tries = 0;
             boolean lacked = false, fall = false;
@@ -373,14 +376,16 @@ final class CompanionOreMining {
                 CompanionReach.How way = CompanionReach.how(w.owner, level, candidate, CompanionReach.WORK_REACH, true, true, w.owner.temporaryPillar.waySpan());
                 CompanionReach.decision(w.owner, candidate, way);
                 if (way.up() || way.bridge()) return chosenOre(candidate, null);
-                // A plain walk is the mine's own answer, asked again once the ores nearer him are gone: the candidate stays. A
-                // search that was still running is no answer yet: keep the order going and ask again next tick, never end it.
+                // A search still running is no answer yet: keep the order going, or use a walk already found for another ore.
                 if (way.way() == CompanionReach.Way.WAIT) {
                     w.oreNoTunnel.remove(candidate);
+                    if (walk != null) break;
                     w.oreChoosing = true;
                     return null;
                 }
-                if (!way.yes()) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+                // Only a walk from which he cannot return is refused; a ceiling ore he can reach from where he stands is taken.
+                if (way.yes() && !w.oreNoReturn.contains(candidate)) return chosenOre(candidate, null);
+                if (!way.yes() || w.oreNoReturn.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
             }
         }
         if (walk != null) return chosenOre(walk.block(), walk.path());
@@ -400,7 +405,7 @@ final class CompanionOreMining {
         return false;
     }
     private BlockPos chosenOre(BlockPos candidate, Path route) {
-        w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear();
+        w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear();
         w.resetApproach(); w.path = route;
         return candidate;
     }

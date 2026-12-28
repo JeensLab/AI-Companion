@@ -291,25 +291,6 @@ public final class CompanionReach {
         }, maxGap, allowDugSoil, bankOk);
     }
 
-    /**
-     * A floor across the gap to a cell a drop is taken from (PATH7, #105: the same way, for a drop beyond a gap): the cells
-     * whose body touches the drop, the bank he walks to, and the cells of floor to lay between them. Null when no line is there.
-     */
-    public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell) {
-        return bridgeToCell(c, level, cell, bank -> true);
-    }
-
-    /** The same, with a say over which bank is taken: a bank no walk comes to is no bank for a drop's floor either. */
-    public static BridgePlan bridgeToCell(CompanionEntity c, ServerLevel level, BlockPos cell, java.util.function.Predicate<BlockPos> bankOk) {
-        BridgePlan plan = bridge(c, level, cell, WORK_REACH, end -> airForBody(c, level, end)
-                && CompanionMiningNavigation.pickupStand(c, end)
-                && CompanionMiningNavigation.touchesCell(c, Vec3.atBottomCenterOf(end), cell), c.temporaryPillar.waySpan(), false, bankOk);
-        // A floor with no cell to lay is no floor for a drop: the floor under the walk already stands, so the walk should have
-        // come to it — and the walk did not, which is why the drop is being floored to at all. Null, not an empty plan: the
-        // pickup must give the drop up at once, never walk at a bank across the gap for a floor it has nothing to lay.
-        return plan != null && plan.length() > 0 ? plan : null;
-    }
-
     private static BridgePlan bridge(CompanionEntity c, ServerLevel level, BlockPos block, double reach, java.util.function.Predicate<BlockPos> endOk,
                                      int maxGap, boolean allowDugSoil, java.util.function.Predicate<BlockPos> bankOk) {
         if (!c.buildWay()) return null;
@@ -357,7 +338,7 @@ public final class CompanionReach {
                         BlockPos floor = cell.below();
                         BlockState floorState = level.getBlockState(floor);
                         if (!floorState.getCollisionShape(level, floor).isEmpty()) continue;   // a ledge or his own floor: nothing to lay
-                        if (!level.getFluidState(floor).isEmpty()) { free = false; break; }
+                        if (!floorState.canBeReplaced() || !level.getFluidState(floor).isEmpty()) { free = false; break; }
                         cells.add(floor.immutable());
                     }
                     if (!free) continue;

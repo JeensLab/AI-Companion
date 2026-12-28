@@ -117,8 +117,11 @@ final class CompanionDescent {
         }
         stalledTicks = 0;
         BlockPos stand = step.stand();
-        // The floor might have been removed since the stair was planned: lay it now, with the same soil he carries.
-        if (level.getBlockState(step.block()).getCollisionShape(level, step.block()).isEmpty()) {
+        // The world may have changed since planning: a torch or a sign in the floor cell has no collision, but is not ours to
+        // replace (the review, 411). Check it before taking soil in hand.
+        BlockState floorNow = level.getBlockState(step.block());
+        if (floorNow.getCollisionShape(level, step.block()).isEmpty()) {
+            if (!floorNow.canBeReplaced()) return fail("место опоры занято: " + floorNow.getBlock().getName().getString());
             owner.getNavigation().stop();
             if (!prepareSoil()) return fail("Не могу взять землю в руку, проверь место в моей сумке");
             ItemStack hand = owner.getMainHandItem();
@@ -283,6 +286,9 @@ final class CompanionDescent {
     /** The cells of the stair still standing, top to bottom: for the GameTest observer. */
     java.util.List<BlockPos> cells() { return List.copyOf(placed); }
 
+    /** Every floor cell of the plan, including the ready stone ones: for the GameTest observer. */
+    java.util.List<BlockPos> planCells() { return plan.stream().map(Step::block).toList(); }
+
     /** His feet are on this cell of his own stair (its middle, or near enough: a body on a cell's edge is on it). */
     private boolean at(BlockPos cell) {
         return owner.onGround() && Math.abs(owner.getY() - cell.getY()) < .5D
@@ -336,21 +342,40 @@ final class CompanionDescent {
                 // cave ledge two blocks above that he cannot jump onto (the mine series' stuck stair, 16.12).
                 BlockPos upStand = null;
                 double bestUp = Double.MAX_VALUE;
-                for (BlockPos floor : placed) {
-                    BlockPos candidate = floor.above();
-                    if (candidate.getY() <= feet.getY() || candidate.getY() > feet.getY() + 1) continue;
+                // Follow the whole plan, including steps laid on a ready cave floor; own placed cells remain for a reloaded stair.
+                for (Step step : plan) {
+                    BlockPos candidate = step.stand();
+                    if (candidate.getY() != feet.getY() + 1) continue;
                     if (!CompanionMiningNavigation.standable(owner, candidate)) continue;
                     double distance = candidate.distSqr(feet);
                     if (distance > 9.0D || distance >= bestUp) continue;
                     bestUp = distance;
                     upStand = candidate;
                 }
-                if (upStand != null) walkUp(upStand);
-                else {
-                    // Nothing of his stair above him: home is the only cell left, or the route is walked as any cell.
+                if (upStand == null) for (BlockPos floor : placed) {
+                    BlockPos candidate = floor.above();
+                    if (candidate.getY() != feet.getY() + 1) continue;
+                    if (!CompanionMiningNavigation.standable(owner, candidate)) continue;
+                    double distance = candidate.distSqr(feet);
+                    if (distance > 9.0D || distance >= bestUp) continue;
+                    bestUp = distance;
+                    upStand = candidate;
+                }
+                if (upStand != null) {
+                    walkUp(upStand);
+                } else {
+                    int busy = owner.work.route.busyAnswers(), notSearched = owner.work.route.notSearchedAnswers();
                     Path wayHome = owner.work.route.toCells(java.util.Set.of(home));
                     if (wayHome != null && wayHome.canReach()) CompanionMiningNavigation.walk(owner, wayHome);
-                    else walkUp(home);
+                    else if (owner.work.route.busyAnswers() != busy || owner.work.route.notSearchedAnswers() != notSearched) {
+                        // The search is running or did not run this tick: no jump yet, home may still be found.
+                    } else if (!owner.blockPosition().equals(home)) {
+                        failureReason = "Спуск оставил на месте: не нашёл пути домой";
+                        owner.work.warnPillar(failureReason);
+                        owner.workStatus(failureReason);
+                        clear();
+                        return true;
+                    }
                 }
             }
         } else if (!owner.getNavigation().isDone()) {
