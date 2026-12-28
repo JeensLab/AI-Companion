@@ -421,17 +421,35 @@ public final class CompanionShieldCoverTests {
         h.succeed();
     }
 
-    /** The shield breaks: a spare goes up, the «свой щит» setting off too; with none he says that he guards without. */
+    /** The shield breaks: a spare goes up, the «свой щит» setting off too, and nothing is said of it. */
     @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
-    public static void aBrokenShieldIsReplacedOrSaid(GameTestHelper h) {
+    public static void aBrokenShieldIsReplacedBySpare(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.c.setOwnShield(false);
+        s.skeleton(16, 6);
+        s.order(ORDER);
+        ItemStack first = s.c.getOffhandItem();
+        s.c.setItem(3, new ItemStack(Items.SHIELD));
+        int[] up = {0};
+        s.watch(() -> {
+            ItemStack held = s.c.getOffhandItem();
+            // Only the first one is worn down to its last point.
+            if (h.getTick() % 5 == 0 && held == first && held.is(Items.SHIELD)) held.setDamageValue(held.getMaxDamage() - 1);
+            h.assertTrue(!s.c.autonomyLine().contains("Щит сломался"), "Said with a spare in the bag, in the hand " + held);
+            if (held != first && held.is(Items.SHIELD) && ++up[0] == 40) h.succeed();
+            if (h.getTick() == 450) h.fail("No new shield in the hand: " + held);
+        });
+    }
+
+    /** The shield breaks with no spare: he says that he guards without. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500, batch = "shield_cover")
+    public static void aBrokenShieldWithNoSpareIsSaid(GameTestHelper h) {
         Scene s = scene(h, true);
         s.skeleton(16, 6);
         s.order(ORDER);
-        s.c.setItem(3, new ItemStack(Items.SHIELD));
-        int[] broken = {0};
         s.watch(() -> {
             ItemStack held = s.c.getOffhandItem();
-            if (h.getTick() % 5 == 0 && held.is(Items.SHIELD) && held.getDamageValue() < held.getMaxDamage() - 1) held.setDamageValue(held.getMaxDamage() - 1);
+            if (h.getTick() % 5 == 0 && held.is(Items.SHIELD)) held.setDamageValue(held.getMaxDamage() - 1);
             if (s.c.autonomyLine().contains("Щит сломался")) h.succeed();
             if (h.getTick() == 450) h.fail("Said: " + s.c.autonomyLine() + ", in the hand " + held);
         });
