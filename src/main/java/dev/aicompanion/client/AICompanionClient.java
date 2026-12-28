@@ -74,6 +74,7 @@ public final class AICompanionClient {
     private boolean wasPushToTalkDown;
     private SpeechListener recordingListener;
     private long recordedActivityQuestion;
+    private long recordedAt;
     private String recordingKey = "";
     private int preferenceSyncTicks;
     private Object previousWorld, previousServer;
@@ -127,6 +128,10 @@ public final class AICompanionClient {
      * unchanged folder costs nothing.
      */
     private void onLoggingIn(ClientPlayerNetworkEvent.LoggingIn event) {
+        var server = Minecraft.getInstance().getSingleplayerServer();
+        // The seed too: a deleted world and a new one of the same name share the folder.
+        CompanionChatScreen.enterWorld(server == null ? null : server.getWorldPath(net.minecraft.world.level.storage.LevelResource.ROOT)
+                + "|" + server.getWorldData().worldGenOptions().seed());
         if (!CompanionMusicPack.folderChanged()) return;
         Minecraft.getInstance().reloadResourcePacks();
     }
@@ -230,6 +235,7 @@ public final class AICompanionClient {
                 recordingListener = listener;
                 recordingKey = listener == SpeechListener.OPENROUTER ? openRouterKey : speechKey;
                 recordedActivityQuestion = CompanionActivityClient.question();
+                recordedAt = CompanionActionExecutor.beginRecording();
                 MicrophoneRecorder.start();
             }
         } else if (!pushToTalkDown && recordingListener != null) {
@@ -242,7 +248,7 @@ public final class AICompanionClient {
                 CompanionChatScreen.processVoiceInBackground(recording.thenCompose(audio -> {
                     CompanionSpeech.logLevel(audio, listener);
                     return CompanionSpeech.transcribe(audio, listener, key);
-                }), recordedActivityQuestion);
+                }), recordedActivityQuestion, recordedAt);
             }
         }
         // The game drops a line over the hotbar in three seconds; this one stays while the microphone listens.

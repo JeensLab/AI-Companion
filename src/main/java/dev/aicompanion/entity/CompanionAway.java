@@ -14,8 +14,9 @@ public final class CompanionAway {
     /** Work done with his own hands: it needs his world to go on ticking with no player in it. */
     private static final Set<String> WORK = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone", "gather_block", "mine_ore",
             "dig_for_diamonds", "craft_item", "smelt_items", "collect_smelt", "goal_resume", "pick_up");
-    /** Words and looks into the bag: answered even where nothing ticks. */
-    private static final Set<String> WORDS = Set.of("verify_item", "stop", "wait", "goal_status", "goal_cancel", "goal_defer");
+    /** Words and looks into the bag: answered even where nothing ticks. A named place is the player's own spot, he needs nobody there. */
+    private static final Set<String> WORDS = Set.of("verify_item", "stop", "wait", "goal_status", "goal_cancel", "goal_defer",
+            "set_home", "remember_place");
 
     private CompanionAway() { }
 

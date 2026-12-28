@@ -899,8 +899,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return startWork(action, item, count, "near_player");
     }
 
-    /** «Запомни это место, дача»: saves the point he stands on as a named marker of the player. The same name again */
-    public CompanionActionResult rememberPlace(String name) {
+    public CompanionActionResult rememberPlace(String name) { return rememberPlace(name, null); }
+    CompanionActionResult rememberPlace(String name, CompanionAskedPoint said) {
         if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
@@ -911,17 +911,17 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 return CompanionActionResult.failed("Название метки — до " + CompanionMarkerNames.MAX + " символов.");
             return CompanionActionResult.failed("«" + clean + "» — это координаты, а не название. Скажи «запомни это место, название».");
         }
-        // The phrase promises the place the player stands on: his feet while he is here, mine only when he is away.
+        // The phrase promises the spot the player stood on when he said it; unknown, his feet while he is here, else mine.
         ServerPlayer owner = getOwnerPlayer();
-        BlockPos at = owner != null ? owner.blockPosition() : blockPosition();
+        var at = said != null ? said.place() : net.minecraft.core.GlobalPos.of(level.dimension(), owner != null ? owner.blockPosition() : blockPosition());
         CompanionMarkers.Added added = CompanionMarkers.get(level.getServer())
-                .addSaid(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
+                .addSaid(getOwnerId(), clean, at.dimension(), at.pos(), level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
         String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
         String line = added.moved() ? "Метка «" + added.marker().name() + "» теперь здесь: " + where + "."
                 : "Запомнил место «" + added.marker().name() + "»: " + where + ".";
-        if (owner == null) line += " Тебя нет рядом, поэтому это место, где стою я.";
+        if (owner == null && said == null) line += " Тебя нет рядом, поэтому это место, где стою я.";
         if (added.evicted() != null)
             line += " Меток было " + CompanionMarkers.MOST + ", самую старую «" + added.evicted().name() + "» забыл.";
         return CompanionActionResult.ok(line);

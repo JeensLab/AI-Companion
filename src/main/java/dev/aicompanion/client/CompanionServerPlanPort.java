@@ -106,6 +106,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         this.progress = progress; this.task = task; this.link = link; this.goal = goal; this.offer = offer;
     }
 
+    /** Whether he is fed enough for the dig that ends a goal's plan with a hunt or a cooking; null for any other plan. */
+    private java.util.function.Predicate<CompanionEntity> fedForDig;
+
+    /** The refusal of that dig: the goal knows by it that no trip into the mine was made. */
+    public static final String SHORT_FOR_DIG = "Еды мало, вниз пока не пойду.";
+
+    public void holdDigUntil(java.util.function.Predicate<CompanionEntity> fed) { fedForDig = fed; }
+
     /** The port of a long goal's run: called on the server thread by CompanionAgenda, which owns the cancel. */
     public static CompanionServerPlanPort forGoal(MinecraftServer server, UUID playerId, String trace, BooleanSupplier cancelled) {
         return new CompanionServerPlanPort(server, playerId, trace, cancelled, (plan, index) -> { }, null, null, true, null);
@@ -122,9 +130,26 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
 
     /** What a sort_chests step carries as its item: the point it was asked at (the sorting checks it). One that was put aside has its own. */
     private String sortItem(PlannedAction action) { return CompanionAskedPoint.parse(action.item()) != null || asked == null ? action.item() : asked.encode(); }
-    /** The steps to be put aside, with the place of a sorting: «продолжай» is said elsewhere. */
+    /** The words that name the spot the player stands on. */
+    static final java.util.Set<String> HERE = java.util.Set.of("set_home", "remember_place");
+    /** The steps after which the player is elsewhere than where he asked: he is led, or walks along. */
+    private static final java.util.Set<String> LEADS = java.util.Set.of("go_to_place", "walk_heading", "guide_landmark", "guide_death",
+            "find_cave_exit", "row_boat", "enter_portal");
+    /**
+     * The steps of a request with the spot they were asked at, marked once, before they run or wait: the turn of a step comes later and
+     * «продолжай» is said elsewhere. A sorting carries it in the item, a named place in the slot (its item is the name). After a step
+     * of {@link #LEADS} «this place» is where the walk ends, so there the live position is meant. A rest put aside is not marked again:
+     * the walk may be done and gone from it.
+     */
     static java.util.List<PlannedAction> askedAt(java.util.List<PlannedAction> steps, CompanionAskedPoint asked) {
-        return asked == null ? steps : placed(steps, step -> step.item().isEmpty() ? asked.encode() : step.item());
+        if (asked == null) return steps;
+        var result = new java.util.ArrayList<>(placed(steps, step -> step.item().isEmpty() ? asked.encode() : step.item()));
+        for (int i = 0; i < result.size() && !LEADS.contains(result.get(i).type()); i++) {
+            PlannedAction step = result.get(i);
+            if (HERE.contains(step.type()) && CompanionAskedPoint.parse(step.slot()) == null)
+                result.set(i, new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), asked.encode(), step.location()));
+        }
+        return result;
     }
     /** The steps of a new request: what the model wrote as the place of a sorting is none. */
     static java.util.List<PlannedAction> unplaced(java.util.List<PlannedAction> steps) { return placed(steps, step -> ""); }
@@ -326,6 +351,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                     return new Dispatch(null, 0, 0, wait == null ? new GuideWait(player, player.serverLevel(), now) : wait, false);
                 }
             }
+            if (fedForDig != null && before != null && "dig_for_diamonds".equals(action.type()) && !fedForDig.test(before))
+                return new Dispatch(CompanionActionResult.blocked(SHORT_FOR_DIG), 0, player.level().getGameTime());
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
