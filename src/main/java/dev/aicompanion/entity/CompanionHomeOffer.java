@@ -21,7 +21,7 @@ import java.util.UUID;
 public final class CompanionHomeOffer {
     static final PlannedAction WALK = new PlannedAction("go_to_place", 0, 1, "дом", PlannedAction.LEAD);
     /**
-     * Nearer than FAR home is in sight. Past TOO_FAR one walk does not promise to get there: its time is ten minutes, and at .19 blocks a
+     * Up to FAR home is in sight. Past TOO_FAR one walk does not promise to get there: its time is ten minutes, and at .19 blocks a
      * tick (CompanionTravel's own measure of walking) 1200 blocks in a straight line take five of them, the rest left for the way round.
      */
     private static final int FAR = 64, TOO_FAR = 1200;
@@ -48,7 +48,7 @@ public final class CompanionHomeOffer {
         BlockPos home = home(owner);
         if (home == null) return null;
         double dx = home.getX() + .5 - player.getX(), dz = home.getZ() + .5 - player.getZ(), far = Math.hypot(dx, dz);
-        if (far < FAR || far > TOO_FAR || bedAtHand(level, player)) return null;
+        if (far <= FAR || far > TOO_FAR || bedAtHand(level, player)) return null;
         int step = far < 200 ? 10 : 50, blocks = (int) Math.round(far / step) * step;
         String side = SIDES[Math.floorMod((int) Math.round(Math.atan2(dz, dx) / (Math.PI / 4)), 8)];
         String line = "Уже темно. Проводить тебя домой? Идти на " + side + ", примерно " + blocks + " " + CompanionCourse.blocksWord(blocks) + ".";
