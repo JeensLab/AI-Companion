@@ -1,14 +1,19 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Where the player stood when he asked for an order that works around him («разложи сундуки»), and in which dimension. An order can wait in
+ * Where the player stood when he asked for an order about that spot («разложи сундуки», «запомни это место»), and in which dimension. An order can wait in
  * the queue for minutes behind a long job, and by then the player is elsewhere: the order is done where it was asked. It travels to the server in
- * the item field of the step as text, set by the plan port only; a point of another dimension than the companion's is ignored.
+ * a field of the step as text (the item of a sorting, the slot of a named place), set by the plan port only. A sorting ignores a point of another
+ * dimension than the companion's; a named place is saved in the dimension it was said in.
  * {@code tick}: the game time the request was made at, or -1 when not taken (a held attack order counts its five seconds from it, CompanionDanger.holds).
  */
 public record CompanionAskedPoint(String dimension, double x, double y, double z, long tick) {
@@ -43,6 +48,11 @@ public record CompanionAskedPoint(String dimension, double x, double y, double z
     /** Whether the two points are at different places: another dimension, or farther apart than {@link #SAME_PLACE}. */
     public boolean elsewhere(CompanionAskedPoint other) {
         return !dimension.equals(other.dimension) || new Vec3(x, y, z).distanceToSqr(other.x, other.y, other.z) > SAME_PLACE * SAME_PLACE;
+    }
+
+    /** The block the player stood in and its dimension, as {@code player.blockPosition()} was then. */
+    GlobalPos place() {
+        return GlobalPos.of(ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(dimension)), BlockPos.containing(x, y, z));
     }
 
     /** The point as a position in this level, or null when it was asked in another dimension. */

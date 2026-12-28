@@ -499,12 +499,13 @@ public final class CompanionEvents {
                 yield companion.unequipItem(slot);
             }
             case "set_home" -> {
-                companion.places.nameHome(player.blockPosition());
+                var said = CompanionAskedPoint.parse(slot); // the spot he stood on when he said it (CompanionServerPlanPort.askedAt)
+                companion.places.nameHome(said != null ? said.place() : net.minecraft.core.GlobalPos.of(player.level().dimension(), player.blockPosition()));
                 companion.refreshPlaces();
                 yield CompanionActionResult.ok("Запомнил: наш дом здесь.");
             }
-            // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
-            case "remember_place" -> companion.rememberPlace(item);
+            // «Запомни это место, дача»: a named marker of this player, at the spot he stood on when he said it.
+            case "remember_place" -> companion.rememberPlace(item, CompanionAskedPoint.parse(slot));
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
             case "go_to_place" -> CompanionSites.goToPlace(companion, item, dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
