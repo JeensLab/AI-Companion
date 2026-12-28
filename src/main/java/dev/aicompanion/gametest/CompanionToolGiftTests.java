@@ -1,12 +1,16 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionToolGift;
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.component.DataComponents;
@@ -24,6 +28,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -613,6 +619,38 @@ public final class CompanionToolGiftTests {
             h.assertTrue(command == null || !command.contains("give_items"), said + " → " + command);
         }
         h.succeed();
+    }
+
+    /**
+     * «Возвращать лишний инструмент» off: only the promise to return leaves the list of abilities, he still takes a gift. The client's
+     * settings are loaded for this one synchronous call, in a batch of its own.
+     */
+    @GameTest(template = "empty", batch = "gift_settings")
+    public static void switchedOffOnlyTheReturnLeavesTheAbilities(GameTestHelper h) {
+        boolean loaded = OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        boolean before = OpenRouterConfig.RETURN_SPARE_TOOLS.get();
+        try {
+            OpenRouterConfig.RETURN_SPARE_TOOLS.set(true);
+            Set<String> on = listed();
+            OpenRouterConfig.RETURN_SPARE_TOOLS.set(false);
+            Set<String> off = listed();
+            Set<String> gone = new java.util.HashSet<>(on);
+            gone.removeAll(off);
+            h.assertTrue(on.containsAll(off) && gone.equals(Set.of("лишний подаренный инструмент бросаю тебе обратно")), "The switch takes out: " + gone);
+            h.assertTrue(off.contains("беру подаренный инструмент в дело или в запас"), "Off, the taking of a gift is not named: " + off);
+        } finally {
+            OpenRouterConfig.RETURN_SPARE_TOOLS.set(before);
+            if (!loaded) OpenRouterConfig.SPEC.acceptConfig(null);
+        }
+        h.succeed();
+    }
+
+    /** The phrases «расскажи все умения» names now. */
+    private static Set<String> listed() {
+        String answer = CompanionAbilities.answer(route("расскажи все умения"));
+        return CompanionAbilities.phrases().stream().filter(phrase -> answer.contains(") " + phrase + ";") || answer.endsWith(") " + phrase + "."))
+                .collect(Collectors.toSet());
     }
 
     private static String route(String said) { return CompanionLocalCommands.route(said, "Олег", List.of(), false); }
