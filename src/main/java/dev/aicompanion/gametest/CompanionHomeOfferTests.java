@@ -307,7 +307,8 @@ public final class CompanionHomeOfferTests {
             along(scene);
             if (!down[0] && h.getTick() > 6 && !c.canAttack(zombie)) {
                 down[0] = true;
-                zombie.teleportTo(player.getX(), player.getY(), player.getZ() + 1);
+                // On the side away from the pillar: inside it he would see no foe, and it would choke.
+                zombie.teleportTo(player.getX(), player.getY(), player.getZ() + (player.getZ() < h.absolutePos(new BlockPos(12, FLOOR, 20)).getZ() + .5 ? -1 : 1));
                 player.setLastHurtByMob(zombie);
             }
             onTheWay[0] |= down[0] && !zombie.isAlive() && c.hasActiveWorkOrder();
