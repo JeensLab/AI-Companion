@@ -15,6 +15,7 @@ import net.minecraft.world.entity.monster.Zombie;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -78,7 +79,10 @@ public final class CompanionDangerStairsTests {
             if (zombie[0] == null) {
                 if (!c.isSelfRescuing()) return;
                 zombie[0] = h.spawn(EntityType.ZOMBIE, CENTER, GROUND - PIT_DEPTH + 1, CENTER);
-                zombie[0].moveTo(c.getX() + BESIDE, c.getY(), c.getZ());
+                // On the side of the middle of the pit: he may be at the wall by now, and a zombie in the stone strikes nobody.
+                var middle = h.absoluteVec(new Vec3(CENTER + .5, 0, CENTER + .5)).subtract(c.position()).multiply(1, 0, 1);
+                var beside = c.position().add((middle.lengthSqr() < .01 ? new Vec3(1, 0, 0) : middle.normalize()).scale(BESIDE));
+                zombie[0].moveTo(beside.x, beside.y, beside.z);
                 zombie[0].setNoAi(true);
                 zombie[0].setPersistenceRequired();
                 zombie[0].addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
