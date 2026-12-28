@@ -5,6 +5,7 @@ import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.TimeoutException;
 
 /** Why the voice of a cloud service is not heard, for the chat: once for each reason and settings, so a key pasted wrong twice is told twice. */
 final class CloudVoiceHint {
@@ -14,7 +15,7 @@ final class CloudVoiceHint {
     synchronized String take(Throwable error, String settings) {
         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
         String reason;
-        if (cause instanceof IOException) reason = "Эту фразу озвучить не вышло: сервис не отвечает, проверь интернет.";
+        if (cause instanceof IOException || cause instanceof TimeoutException) reason = "Эту фразу озвучить не вышло: сервис не отвечает, проверь интернет.";
         // The clients of the services refuse with it, in words for the player; a cancellation only extends it.
         else if (cause instanceof IllegalStateException && !(cause instanceof CancellationException)) reason = "Олег молчит. " + cause.getMessage();
         else return null;
