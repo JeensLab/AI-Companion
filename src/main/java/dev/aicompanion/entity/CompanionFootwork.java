@@ -71,6 +71,17 @@ final class CompanionFootwork {
     /** True when he stepped back this tick from a foe within {@link #SAFE}: with no blade the foe is left behind, not fought. */
     boolean withdraw(ServerLevel level) { return stepBack(level, SAFE); }
 
+    /** Open ground away from the foe, three and a half blocks of it: more than a pit has from wall to wall. */
+    boolean roomFrom(ServerLevel level, LivingEntity foe) {
+        double awayX = owner.getX() - foe.getX(), awayZ = owner.getZ() - foe.getZ(), length = Math.hypot(awayX, awayZ);
+        if (length < 1.0E-3) return false;
+        for (double turn : TURNS) {
+            double dx = (awayX * Math.cos(turn) - awayZ * Math.sin(turn)) / length, dz = (awayX * Math.sin(turn) + awayZ * Math.cos(turn)) / length;
+            if (runTo(owner, level, dx, dz, 7, STEP_LENGTH) != null) return true;
+        }
+        return false;
+    }
+
     private boolean stepBack(ServerLevel level, double reach) {
         if (anchor == null || owner.isBlocking()) return false;
         List<Monster> foes = foes(level, LOOKOUT);
