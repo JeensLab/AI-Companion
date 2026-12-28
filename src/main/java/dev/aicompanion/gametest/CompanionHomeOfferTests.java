@@ -337,8 +337,8 @@ public final class CompanionHomeOfferTests {
 
     /** A zombie on a pillar no blade reaches strikes (to him) on the way home. */
     private static net.minecraft.world.entity.monster.Zombie outOfReach(GameTestHelper h, Scene scene) {
-        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
-        var zombie = still(h, 12, FLOOR + 4, 20);
+        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
+        var zombie = still(h, 12, FLOOR + 6, 20);
         lead(h, scene);
         h.runAfterDelay(6, () -> {
             zombie.setTarget(scene.companion());
