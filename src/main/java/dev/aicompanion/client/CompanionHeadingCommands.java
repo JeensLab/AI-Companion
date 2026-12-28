@@ -1,5 +1,7 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.entity.CompanionMarkerNames;
+
 import java.util.regex.Pattern;
 
 /**
@@ -9,7 +11,7 @@ import java.util.regex.Pattern;
 public final class CompanionHeadingCommands {
     private static final String COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String DISTANCE = "(\\d{1,4})\\s*(?:блок\\p{L}*|шаг\\p{L}*|метр\\p{L}*)?";
-    private static final String UNTIL_STOP = "(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+стоп[»\"'”’“]?";
+    private static final String UNTIL_STOP = "(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+стоп[.!]*[»\"'”’“]?";
     private static final String ROW_UNTIL_STOP = "(?:[\\s,]+" + UNTIL_STOP + ")?";
     private static final Pattern ORDER = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|двигай|двигаем|шагай|пройди|пройдем)(?:\\s+(?:нас|меня))?"
@@ -140,15 +142,33 @@ public final class CompanionHeadingCommands {
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.nameIn(point.group(1));
+        if (point.matches()) return "companion place point " + CompanionMarkerNames.nameIn(point.group(1));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
-        String name = dev.aicompanion.entity.CompanionMarkerNames.clean(course.group(2).replaceFirst("[.!?]+$", ""));
-        boolean pointed = POINTED.matcher(name).matches();
-        if (!dev.aicompanion.entity.CompanionMarkerNames.valid(name)
-                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name)
-                && (!pointed || dev.aicompanion.entity.CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0])))) return null;
+        String raw = course.group(2).replaceFirst("[.!?]+$", "");
+        // Strip the address before the name length check, but keep a marker literally called «порт Олег».
+        String target = markers.stream().anyMatch(raw::equalsIgnoreCase) ? raw
+                : withoutTrailingName(raw, companionName).replaceFirst("(?U)[\\s,]+пожалуйста$", "");
+        String name = CompanionMarkerNames.clean(target);
+        if (!CompanionMarkerNames.valid(name)) return null;
+        var matches = CompanionMarkerNames.named(markers, name);
+        if (matches.isEmpty()) {
+            // The server may already know an explicit marker missing from the client snapshot.
+            if (course.group(1) == null) return null;
+            boolean quoted = target.matches("[«\"'„“][^«»\"'„“”]+[»\"'”“]");
+            if (!quoted && (CompanionPlaceSpeech.hasSteps(name)
+                    || name.matches("(?sU).*(?:[.!?;…]|\\s+(?:стоп|остановись|отмена|отмени)\\b).*"))) return null;
+        } else {
+            if (course.group(1) == null && POINTED.matcher(name).matches()
+                    && matches.stream().noneMatch(marker -> CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0]))) return null;
+            // «К саду и огороду» can be one marker. «К саду и причаль» gives a second order after its name.
+            if (matches.stream().noneMatch(marker -> CompanionLocalCommands.oneStep(CompanionMarkerNames.without(marker, name)))) return null;
+        }
         return "companion work row_boat 1 ride:marker:" + name;
+    }
+
+    static boolean rowsToPlace(String said) {
+        return ROW_MARKER.matcher(said).matches();
     }
 
     static String boardingAnswer(String text, String companionName) {
@@ -183,7 +203,7 @@ public final class CompanionHeadingCommands {
 
     /** "companion work walk_heading <blocks, 0 until «стоп»> <heading[:target]>", or null. {@code normalized}: lower case, ё as е. */
     static String parse(String normalized, String companionName) {
-        String rest = withoutName(normalized, companionName);
+        String rest = withoutTrailingName(withoutName(normalized, companionName), companionName);
         var passenger = ROW_PASSENGER.matcher(rest);
         if (passenger.matches()) {
             String target = passenger.group(1);
@@ -267,14 +287,19 @@ public final class CompanionHeadingCommands {
     public static String roundAnswer(String text, String companionName, dev.aicompanion.entity.CompanionEntity speaker) {
         if (speaker == null || !dev.aicompanion.entity.CompanionBoatSeats.asksAboutWater(speaker)) return null;
         String normalized = text.strip().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
-        if (!name.isEmpty()) normalized = normalized.replaceFirst("(?sU)[\\s,]+" + Pattern.quote(name) + "(?=[\\s.!]*$)", "");
-        return ROUND.matcher(withoutName(normalized, companionName)).matches() ? "companion work walk_heading 0 round" : null;
+        String rest = withoutTrailingName(withoutName(normalized, companionName), companionName);
+        return ROUND.matcher(rest).matches() ? "companion work walk_heading 0 round" : null;
     }
 
     /** «Плывём» while he walks round the water: it takes that walk's place in the queue, not the turn after it. */
     public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
         return speaker != null && "companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker);
+    }
+
+    private static String withoutTrailingName(String text, String companionName) {
+        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
+        if (name.isEmpty() || !text.contains(name)) return text;
+        return text.replaceFirst("(?sU)[\\s,]+" + Pattern.quote(name) + "(?=[\\s.!]*$)", "");
     }
 
     private static String withoutName(String text, String companionName) {
