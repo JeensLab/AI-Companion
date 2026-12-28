@@ -7,6 +7,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
@@ -22,13 +24,15 @@ import java.util.concurrent.CompletableFuture;
 public final class CompanionSaidPlaceTests {
     private static PlannedAction remember(String name) { return new PlannedAction("remember_place", 0, 1, name); }
 
-    /** Said alone while he chops: saved at once at the asked point and in its dimension, and the chopping goes on. */
-    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    /** Said alone while he digs: saved at once at the asked point and in its dimension, and the digging goes on. */
+    @GameTest(template = "empty", timeoutTicks = 400)
     public static void aPlaceSaidDuringWorkIsSavedAtOnceWhereSaid(GameTestHelper h) {
         CompanionEntity c = floor(h);
         ServerPlayer player = owner(h, c);
         CompanionParkLink link = link(h, c);
-        link.submit(List.of(new PlannedAction("gather_wood", 0, 8)), "gametest-said-work", () -> false);
+        for (int x = 20; x < 28; x++) for (int z = 12; z < 20; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.DIRT);
+        c.setItem(0, new ItemStack(Items.WOODEN_SHOVEL));
+        link.submit(List.of(new PlannedAction("gather_dirt", 0, 48)), "gametest-said-work", () -> false);
         BlockPos said = player.blockPosition();
         CompanionAskedPoint here = CompanionAskedPoint.of(h.getLevel().dimension(), player.position());
         CompanionAskedPoint nether = CompanionAskedPoint.of(Level.NETHER, player.position());
@@ -57,7 +61,7 @@ public final class CompanionSaidPlaceTests {
      * A later step of a longer plan keeps the asked point through the line, an urgent order and «продолжай». After a walk to a
      * marker «this place» is where the player is when the walk is over.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    @GameTest(template = "empty", timeoutTicks = 800)
     public static void aPlaceInALongerPlanKeepsTheAskedPoint(GameTestHelper h) {
         CompanionEntity c = floor(h);
         ServerPlayer player = owner(h, c);
@@ -65,7 +69,7 @@ public final class CompanionSaidPlaceTests {
         BlockPos said = player.blockPosition();
         Vec3 at = player.position();
         CompanionAskedPoint asked = CompanionAskedPoint.of(h.getLevel().dimension(), at);
-        h.assertTrue(c.rememberPlace("тут").success(), "SETUP: no marker to walk to");
+        h.assertTrue(c.rememberPlace("колодец").success(), "SETUP: no marker to walk to");
         link.submit(List.of(new PlannedAction("wait", 4, 1)), "gametest-said-first", () -> false);
         link.submit(List.of(new PlannedAction("wait", 1, 1), remember("дача")), "gametest-said-later", () -> false, asked);
         h.runAfterDelay(8, () -> {
@@ -77,12 +81,12 @@ public final class CompanionSaidPlaceTests {
         List<CompletableFuture<String>> reports = new java.util.ArrayList<>();
         h.runAfterDelay(70, () -> {
             reports.add(link.submit(List.of(new PlannedAction("goal_resume", 0, 1, "")), "gametest-said-go-on", () -> false));
-            reports.add(link.submit(List.of(new PlannedAction("go_to_place", 0, 1, "тут"), remember("у метки")), "gametest-said-walk", () -> false, asked));
+            reports.add(link.submit(List.of(new PlannedAction("go_to_place", 0, 1, "колодец"), remember("у колодца")), "gametest-said-walk", () -> false, asked));
         });
         h.succeedWhen(() -> {
             h.assertTrue(reports.size() == 2 && reports.stream().allMatch(CompletableFuture::isDone), "Not done yet");
             assertMarker(h, c, "дача", h.getLevel().dimension(), said);
-            assertMarker(h, c, "у метки", h.getLevel().dimension(), said.offset(6, 0, 0));
+            assertMarker(h, c, "у колодца", h.getLevel().dimension(), said.offset(6, 0, 0));
             link.close();
         });
     }
