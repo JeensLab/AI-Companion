@@ -307,6 +307,7 @@ public final class CompanionHomeOfferTests {
             along(scene);
             if (!down[0] && h.getTick() > 6 && !c.canAttack(zombie)) {
                 down[0] = true;
+                zombie.removeAllEffects();
                 // On the side away from the pillar: inside it he would see no foe, and it would choke.
                 zombie.teleportTo(player.getX(), player.getY(), player.getZ() + (player.getZ() < h.absolutePos(new BlockPos(12, FLOOR, 20)).getZ() + .5 ? -1 : 1));
                 player.setLastHurtByMob(zombie);
@@ -338,8 +339,10 @@ public final class CompanionHomeOfferTests {
 
     /** A zombie on a pillar no blade reaches strikes (to him) on the way home. */
     private static net.minecraft.world.entity.monster.Zombie outOfReach(GameTestHelper h, Scene scene) {
-        for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
-        var zombie = still(h, 12, FLOOR + 6, 20);
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
+        var zombie = still(h, 12, FLOOR + 4, 20);
+        // Three high: he sees it from right below. A jump may still get a blow in, and that one must do nothing.
+        zombie.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
         lead(h, scene);
         h.runAfterDelay(6, () -> {
             zombie.setTarget(scene.companion());
