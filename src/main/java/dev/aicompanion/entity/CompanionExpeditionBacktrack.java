@@ -44,6 +44,8 @@ final class CompanionExpeditionBacktrack {
     boolean begin(ServerLevel level) {
         reset();
         CompanionMineSite mine = w.mine;
+        // His stairs are stuck here, or a cave turns him back: stairs begun at the entrance again go away from this place.
+        if (mine.exists()) mine.deadEnd(CompanionExpeditionRecord.standingCell(level, owner));
         List<BlockPos> stands = mine.stands();
         if (!mine.exists() || stands.isEmpty() || mine.backtracks() >= MAX_BACKTRACKS) return false;
         int jump = 1 << mine.backtracks();
