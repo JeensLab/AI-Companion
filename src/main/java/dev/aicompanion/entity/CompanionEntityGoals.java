@@ -231,6 +231,7 @@ final class CompanionEntityGoals {
         @Override
         public void tick() {
             if (owner == null) return;
+            companion.travel().watch(owner);
             // The eyes follow the bond (CompanionGaze, owner 29.10): on the player while it is warm, past his shoulder while he is
             // only wary, and left to themselves once it is bad.
             switch (CompanionGaze.eyesFor(companion.gazeBondScore())) {
