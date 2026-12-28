@@ -1,6 +1,8 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
@@ -19,10 +21,14 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * With the bow a slow foe is kept off (ticket 73, CompanionBowDistance), and only where that is safe. The foes are husks: zombies that
@@ -150,6 +156,36 @@ public final class CompanionBowDistanceTests {
         var rig = rig(h);
         rig.c.setBowDistance(false);
         fightsWithTheBlade(rig, husk(rig, Z + 8, 60));
+    }
+
+    /**
+     * «Держать врага на расстоянии лука» off: only its line leaves the list of abilities. The client's settings are loaded for this one
+     * synchronous call, in a batch of its own.
+     */
+    @GameTest(template = "empty", batch = "bow_settings")
+    public static void switchedOffOnlyItsAbilityLeavesTheList(GameTestHelper h) {
+        boolean loaded = OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        boolean before = OpenRouterConfig.BOW_DISTANCE.get();
+        try {
+            OpenRouterConfig.BOW_DISTANCE.set(true);
+            Set<String> on = listed();
+            OpenRouterConfig.BOW_DISTANCE.set(false);
+            Set<String> off = listed();
+            Set<String> gone = new java.util.HashSet<>(on);
+            gone.removeAll(off);
+            h.assertTrue(on.containsAll(off) && gone.size() == 1 && gone.iterator().next().startsWith("с луком"), "The switch takes out: " + gone);
+        } finally {
+            OpenRouterConfig.BOW_DISTANCE.set(before);
+            if (!loaded) OpenRouterConfig.SPEC.acceptConfig(null);
+        }
+        h.succeed();
+    }
+
+    /** The phrases «расскажи все умения» names now. */
+    private static Set<String> listed() {
+        String answer = CompanionAbilities.answer(CompanionLocalCommands.route("расскажи все умения", "Олег"));
+        return CompanionAbilities.phrases().stream().filter(answer::contains).collect(Collectors.toSet());
     }
 
     private static void fightsWithTheBlade(Rig rig, net.minecraft.world.entity.LivingEntity husk) {
