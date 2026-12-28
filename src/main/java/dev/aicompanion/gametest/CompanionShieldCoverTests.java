@@ -269,11 +269,15 @@ public final class CompanionShieldCoverTests {
         });
     }
 
-    /** A pit on the side of the shooter, right before the player: he does not step into it. */
+    /**
+     * A pit on the side of the shooter, right before the player: he does not step into it. The skeleton is kept straight across it: one that
+     * goes round to the side leaves him no safe place on the line, and after a second he rightly fights it as on guard (behindAFenceHeFightsAsOnGuard).
+     */
     @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
     public static void heDoesNotStepOverADrop(GameTestHelper h) {
         Scene s = scene(h, true);
         for (int x = 13; x < 20; x++) for (int z = 14; z < 16; z++) for (int y = -3; y <= 0; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        for (int x = 15; x <= 17; x++) for (int z = 5; z <= 7; z++) if (x != 16 || z != 6) h.setBlock(new BlockPos(x, 1, z), Blocks.OAK_FENCE);
         Mob skeleton = s.skeleton(16, 6);
         s.order(ORDER);
         s.watch(() -> {
@@ -719,7 +723,7 @@ public final class CompanionShieldCoverTests {
         }
 
         void noArrows() { h.getLevel().getEntitiesOfClass(AbstractArrow.class, c.getBoundingBox().inflate(16)).forEach(AbstractArrow::discard); }
-        void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player)); }
+        void near(double most) { h.assertTrue(c.distanceTo(player) <= most, "Away from the player: " + c.distanceTo(player) + " at " + h.getTick() + ", he " + c.position().subtract(origin) + ", player " + player.position().subtract(origin) + ", target " + c.getTarget()); }
 
         /** How far he stands from the straight line between the player and the mob. */
         double fromLine(Mob mob) {
