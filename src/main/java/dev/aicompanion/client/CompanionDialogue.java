@@ -665,8 +665,9 @@ public final class CompanionDialogue {
                 return cleanReply(failure);
             // The End portal's eyes: how many he put in and how many are missing is the answer, not «не хватает материалов».
             if (actions.stream().anyMatch(action -> "open_end_portal".equals(action.type()))) return speakable(failure);
-            // The hunt's lines are written for the player (kills, targets gone, a retreat): its longer one was heard as «не справился» (game 03.12).
-            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type()))) return speakable(failure);
+            // The hunt's and the grindstone's lines are written for the player and said whole: a longer one was heard as «не справился» (game 03.12).
+            if (actions.stream().anyMatch(action -> "hunt_mobs".equals(action.type())) || actions.stream().anyMatch(action -> action.type().equals("repair_item") || action.type().equals("disenchant_item"))
+                    && (failure.contains("чар") || actions.stream().allMatch(action -> action.type().equals("repair_item") || action.type().equals("disenchant_item")))) return speakable(failure);
             if (actions.size() == 1 && dev.aicompanion.entity.CompanionPet.forTamingAction(actions.getFirst().type()) != null)
                 return speakable(failure);
             // A pen or a breeding order says its own facts (what stands, who is inside, what is missing), not a general excuse.
@@ -755,7 +756,9 @@ public final class CompanionDialogue {
                     + (report.contains("наверх пока не выбрался") ? " Я пока внизу, на своей лестнице." : "");
         }
         if (actions.stream().anyMatch(action -> "sort_chests".equals(action.type()))) return last.strip();
-        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report : last);
+        if (actions.stream().anyMatch(action -> "store_items".equals(action.type()))) return storedReply(actions, actions.stream().anyMatch(step -> "home".equals(step.location())) ? report
+                // The store's own line: a step after it («…и иди ко мне») has the last one.
+                : report.lines().filter(line -> line.startsWith("Сложил ") || line.contains("Лишних вещей")).reduce((first, then) -> then).orElse(last));
         // «Всё» of one thing is told with its number and what stayed, several things each by name.
         String several = CompanionWholeStockOrder.told(actions, report, CompanionDialogue::itemName);
         if (!several.isEmpty()) return speakable(several);
@@ -776,8 +779,8 @@ public final class CompanionDialogue {
     private static String storedReply(List<PlannedAction> actions, String last) {
         if (last.startsWith("Сложил дома ") || actions.stream().anyMatch(step -> "home".equals(step.location()))) return speakable(last);
         String place = actions.stream().filter(action -> "store_items".equals(action.type())).findFirst().orElseThrow().location();
-        return last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет."
-                : "Сложил вещи " + CompanionContainers.into(place) + ".";
+        String kept = last.contains(" Нужное для цели") ? last.substring(last.indexOf(" Нужное для цели")) : "";
+        return (last.contains("Лишних вещей") ? "Лишних вещей для " + CompanionContainers.nameOf(place) + " сейчас нет." : "Сложил вещи " + CompanionContainers.into(place) + ".") + kept;
     }
 
     private static String partialGather(List<PlannedAction> actions, String report, String failure) {

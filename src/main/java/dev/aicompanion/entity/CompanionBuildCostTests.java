@@ -44,6 +44,8 @@ public final class CompanionBuildCostTests {
         var plans = s.companion.work.buildPlans;
         var site = new CompanionBuildPlacement.Site("компактный дом", h.absolutePos(CORNER), 0);
         plans.confirm(site);
+        // With the switch on he would bring the panes of sand himself: here the glass in his bag is what changes the answer.
+        CompanionBuildPlans.makeGlass(s.companion, false);
         int[] tick = {0};
         h.onEachTick(() -> {
             int now = tick[0]++;
