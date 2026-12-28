@@ -72,7 +72,12 @@ public final class CompanionActionExecutor {
     }
 
     /** {@code asked}: see {@link #askedNow()}. */
-    public static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
+    public static CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
+        return execute(actions, repeat, generation, trace, asked, null);
+    }
+
+    private static synchronized CompletableFuture<String> execute(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked,
+                                                                  CompanionAcknowledgement words) {
         actions = CompanionPlanCodec.repeated(actions, repeat);
         if (actions.isEmpty()) return CompletableFuture.completedFuture("");
         Minecraft client = Minecraft.getInstance();
@@ -86,11 +91,12 @@ public final class CompanionActionExecutor {
         CompletableFuture<Void> ready = planned.stream().anyMatch(action -> "campfire_song".equals(action.type()))
                 ? CompanionMusicPack.refreshForRequest() : CompletableFuture.completedFuture(null);
         // The report is what the player hears: a step this plan had refused with his line (CompanionServerPlanPort) can be answered with a «да» from now (CompanionDangerAnswer).
-        return CompanionDangerAnswer.whenHeard(trace, ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked)));
+        return CompanionDangerAnswer.whenHeard(trace, ready.thenCompose(unused -> submitWhenCurrent(planned, generation, trace, asked, words)));
     }
 
     /** Queues the plan unless it was invalidated meanwhile or the same plan is already queued. */
-    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace, CompanionAskedPoint asked) {
+    private static CompletableFuture<String> submitWhenCurrent(List<PlannedAction> actions, long generation, String trace, CompanionAskedPoint asked,
+                                                               CompanionAcknowledgement words) {
         if (generation != planGeneration.get()) return CompletableFuture.completedFuture("План отменён игроком.");
         if (link.contains(actions, asked)) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "generation", generation);
@@ -98,12 +104,17 @@ public final class CompanionActionExecutor {
         }
         return link.submit(actions, trace, () -> generation != planGeneration.get(), asked, notice -> Minecraft.getInstance().execute(() -> {
             if (generation == planGeneration.get()) CompanionChatScreen.sortingNotice(notice, trace);
-        }));
+        }), words);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
     /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal goes beside the queue, so nothing waits for it. */
     static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
-        var plan = execute(actions, repeat, generation, trace, asked);
+        return executeByModel(actions, repeat, generation, trace, asked, null);
+    }
+
+    static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked,
+                                                    CompanionAcknowledgement words) {
+        var plan = execute(actions, repeat, generation, trace, asked, words);
         if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()))) planGeneration.taken(plan);
         return plan;
     }
