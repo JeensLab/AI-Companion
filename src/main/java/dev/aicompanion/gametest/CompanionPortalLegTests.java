@@ -694,6 +694,11 @@ public final class CompanionPortalLegTests {
         h.assertTrue(nether != null, "No Nether to test with");
         Runnable keep = prepareLanding(h, nether, GATE);
         BlockPos gate = h.absolutePos(GATE), room = new BlockPos(gate.getX() / 8, 70, gate.getZ() / 8);
+        // Another scene's portal below this room is nearer to the height he comes from: the game would let him out there, not here.
+        var pois = nether.getPoiManager();
+        pois.ensureLoadedAndValid(nether, room, 16);
+        for (BlockPos old : pois.getInSquare(type -> type.is(net.minecraft.world.entity.ai.village.poi.PoiTypes.NETHER_PORTAL), room, 24,
+                net.minecraft.world.entity.ai.village.poi.PoiManager.Occupancy.ANY).map(poi -> poi.getPos()).toList()) nether.setBlock(old, Blocks.AIR.defaultBlockState(), 18);
         for (BlockPos pos : BlockPos.betweenClosed(room.offset(-7, 0, -7), room.offset(7, 6, 7)))
             nether.setBlock(pos, Math.abs(pos.getX() - room.getX()) == 7 || Math.abs(pos.getZ() - room.getZ()) == 7 || pos.getY() == room.getY()
                     || pos.getY() == room.getY() + 6 ? Blocks.BEDROCK.defaultBlockState() : Blocks.AIR.defaultBlockState(), 18);
@@ -701,6 +706,13 @@ public final class CompanionPortalLegTests {
         for (int dx = -1; dx <= 2; dx++) for (int dy = 1; dy <= 5; dy++)
             nether.setBlock(room.offset(dx, dy, 0), dx == -1 || dx == 2 || dy == 1 || dy == 5 ? Blocks.OBSIDIAN.defaultBlockState() : lit, 18);
         BlockPos mark = room.offset(5, 1, 5);
+        // The test server's ticks outrun the threads that bring the room's chunks to life: he stood frozen on the edge of one for 900 of them,
+        // and the walk had «no way». Till the whole room ticks, a tick there takes some time.
+        h.onEachTick(() -> {
+            if (nether.getEntity(companion.getUUID()) == null || java.util.stream.Stream.of(room.offset(-6, 1, -6), room.offset(-6, 1, 6), room.offset(6, 1, -6), room.offset(6, 1, 6)).allMatch(nether::isPositionEntityTicking)) return;
+            keep.run();
+            java.util.concurrent.locks.LockSupport.parkNanos(5_000_000);
+        });
         var owner = heard.owner();
         var markers = CompanionMarkers.get(nether.getServer());
         markers.add(owner.getUUID(), "дача", Level.NETHER, mark, 0);
