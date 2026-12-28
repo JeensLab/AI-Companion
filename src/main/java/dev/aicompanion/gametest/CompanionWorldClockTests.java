@@ -1,6 +1,8 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -15,11 +17,16 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
+import net.neoforged.fml.config.ConfigTracker;
+import net.neoforged.fml.config.ModConfigs;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /** «Сколько до рассвета?», луна, погода, сон: answered at once from the world's clock and the player's own count, changing nothing. */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -27,9 +34,7 @@ import java.util.Map;
 public final class CompanionWorldClockTests {
     private static final String COMMAND = "companion world_clock ";
 
-    @GameTest(template = "empty")
-    public static void wholeQuestionsAreLocal(GameTestHelper h) {
-        Map<String, List<String>> asked = Map.of(
+    private static final Map<String, List<String>> ASKED = Map.of(
                 "dawn", List.of("сколько до рассвета?", "Сколько ещё до рассвета", "Олег, сколько до рассвета", "сколько до рассвета, Олег?",
                         "скажи пожалуйста, сколько там до рассвета осталось?", "когда рассвет", "скоро рассвет?", "а когда уже рассветёт?",
                         "сколько минут до рассвета", "долго ли до рассвета?", "через сколько рассвет", "когда солнце взойдёт?",
@@ -41,7 +46,10 @@ public final class CompanionWorldClockTests {
                 "moon", List.of("какая сегодня луна?", "какая луна", "когда полнолуние", "сколько до полнолуния"),
                 "rain", List.of("сколько до дождя?", "когда кончится дождь", "когда уже дождь закончится?", "скоро дождь?", "скоро кончится дождь?"),
                 "sleep", List.of("сколько я не спал?", "сколько дней я уже не спал", "будут ли фантомы?", "Олег, скоро фантомы?", "будут ли фантомы сегодня?"));
-        asked.forEach((topic, phrases) -> {
+
+    @GameTest(template = "empty")
+    public static void wholeQuestionsAreLocal(GameTestHelper h) {
+        ASKED.forEach((topic, phrases) -> {
             for (String phrase : phrases) {
                 String command = route(phrase, List.of());
                 h.assertTrue((COMMAND + topic).equals(command), "«" + phrase + "» went to " + command);
@@ -193,6 +201,42 @@ public final class CompanionWorldClockTests {
             h.assertTrue(before.equals(after), "The question changed the walk: " + before + " -> " + after);
             h.succeed();
         });
+    }
+
+    /**
+     * «Отвечать про время и погоду без модели»: off, a question is left to the model as before the feature and only its line leaves the list
+     * of abilities. The client's settings are loaded for this one synchronous call, in a batch of its own.
+     */
+    @GameTest(template = "empty", batch = "clock_settings")
+    public static void switchedOffTheQuestionsGoToTheModel(GameTestHelper h) {
+        h.assertTrue(OpenRouterConfig.CLOCK_ANSWERS.getDefault(), "The switch does not open on");
+        boolean loaded = OpenRouterConfig.SPEC.isLoaded();
+        if (!loaded) ConfigTracker.acceptSyncedConfig(ModConfigs.getModConfigs(AICompanionMod.MOD_ID).getFirst(), new byte[0]);
+        try {
+            OpenRouterConfig.CLOCK_ANSWERS.set(true);
+            Set<String> on = listed();
+            h.assertTrue((COMMAND + "dawn").equals(route("сколько до рассвета?", List.of())), "On: " + route("сколько до рассвета?", List.of()));
+            OpenRouterConfig.CLOCK_ANSWERS.set(false);
+            Set<String> off = listed();
+            // No local command at all is what such a question got before the feature: the model's.
+            ASKED.values().forEach(phrases -> phrases.forEach(phrase -> {
+                String command = CompanionLocalCommands.route(phrase, "Олег", List.of(), true);
+                h.assertTrue(command == null, "Off, «" + phrase + "» went to " + command);
+            }));
+            Set<String> gone = new HashSet<>(on);
+            gone.removeAll(off);
+            h.assertTrue(on.containsAll(off) && gone.size() == 1 && gone.iterator().next().contains("до рассвета"), "The switch takes out: " + gone);
+        } finally {
+            OpenRouterConfig.CLOCK_ANSWERS.set(true);
+            if (!loaded) OpenRouterConfig.SPEC.acceptConfig(null);
+        }
+        h.succeed();
+    }
+
+    /** The phrases «расскажи все умения» names now. */
+    private static Set<String> listed() {
+        String answer = CompanionAbilities.answer(route("расскажи все умения", List.of()));
+        return CompanionAbilities.phrases().stream().filter(answer::contains).collect(Collectors.toSet());
     }
 
     private static String route(String phrase, List<String> markers) {

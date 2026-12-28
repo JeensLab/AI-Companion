@@ -499,6 +499,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.markers")
             .define("markers", true);
 
+    /** Whether «сколько до рассвета?», the moon, the weather and sleep are answered from the game's data. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CLOCK_ANSWERS = BUILDER
+            .comment("Answer questions about the time of day, the moon, the weather and sleep from the game's data, without the model. Off: they go to the model.")
+            .translation("config.aicompanion.clock_answers")
+            .define("clockAnswers", true);
+
     public static final ModConfigSpec SPEC = BUILDER.build();
 
     private OpenRouterConfig() {

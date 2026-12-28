@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionWorldClock;
 import dev.aicompanion.entity.CompanionWorldClock.Topic;
 
@@ -41,8 +42,12 @@ final class CompanionClockCommands {
 
     private CompanionClockCommands() { }
 
-    /** «companion world_clock <topic>», or null. {@code normalized} is in lower case with «ё» read as «е». */
+    /** Whether the local answer is on in the settings; on where the client's settings are not loaded (a test server). */
+    static boolean on() { return !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.CLOCK_ANSWERS.get(); }
+
+    /** «companion world_clock <topic>», or null, also when switched off. {@code normalized} is in lower case with «ё» read as «е». */
     static String route(String normalized, String companionName, List<String> markers) {
+        if (!on()) return null;
         String name = companionName == null || companionName.isBlank() ? ""
                 : "|" + Pattern.quote(companionName.toLowerCase(Locale.ROOT).replace('ё', 'е').strip());
         String asked = normalized.strip()
