@@ -333,6 +333,40 @@ public final class CompanionBrewingTests {
         });
     }
 
+    /** His wart has just brewed, and before he looks again the player puts another in: the bottles are his still, the new wart is not. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void aFreshWartRightAfterTheBrewLeavesHisBottlesHis(GameTestHelper h) { addedAsTheBrewEnds(h, Items.NETHER_WART); }
+
+    /** The same with the next ingredient, which starts the next brew at once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void theNextIngredientRightAfterTheBrewLeavesHisBottlesHis(GameTestHelper h) { addedAsTheBrewEnds(h, Items.GLISTERING_MELON_SLICE); }
+
+    private static void addedAsTheBrewEnds(GameTestHelper h, Item added) {
+        CompanionEntity c = supplied(h);
+        order(h, c, "healing", 3);
+        long[] at = {0};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            var stand = standBlock(h);
+            if (stopped[0] || stand == null) return;
+            if (at[0] == 0) {
+                hurry(h, stand);
+                if (!holds(stand.getItem(0), Potions.AWKWARD)) return;
+                h.assertTrue(stand.getItem(3).isEmpty(), "He was there first: " + stand.getItem(3));
+                stand.setItem(3, new ItemStack(added));
+                at[0] = h.getTick();
+            }
+            // Longer than between two of his looks.
+            if (h.getTick() - at[0] < 10) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+            h.assertTrue(potions(c, Potions.AWKWARD) == 3, "He left his bottles: " + c.getStoredItemsSummary());
+            h.assertTrue(record(c.saveWithoutId(new CompoundTag())).getInt("Lost") == 0, "His own bottles are written off");
+            h.assertTrue(stand.getItem(3).is(added), "The player's ingredient is gone: " + stand.getItem(3));
+        });
+        h.succeedWhen(() -> h.assertTrue(stopped[0], "Nothing brewed yet"));
+    }
+
     /** Switched off, the server refuses the order, said in the chat or planned by the model, and nothing is touched. */
     @GameTest(template = "tall_tree", timeoutTicks = 200)
     public static void switchedOffTheOrderIsRefused(GameTestHelper h) {

@@ -57,6 +57,8 @@ public final class CompanionBrewing {
     private Item under;
     /** How much of it lay on top at the last look: the player may have added some. */
     private int lay;
+    /** The game time by which the brew seen in the stand at the last look is over; 0: none was under way. */
+    private long ends;
     /** Loaded from a save in the middle of the work: taken up again by itself. */
     private boolean reloaded, resuming;
 
@@ -125,7 +127,7 @@ public final class CompanionBrewing {
     }
 
     // ponytail: one order is remembered. A different one forgets what was left in the old stand; a list of stands if players lose brews so.
-    private void forgetStand() { stand = null; ownStand = false; mine = 0; put = null; }
+    private void forgetStand() { stand = null; ownStand = false; mine = 0; put = null; ends = 0; }
 
     /** What is wanted and what there is of it, chests counted; fills the list of what to take from chests. Null when all is there. */
     private String prepare(ServerLevel level) {
@@ -403,17 +405,17 @@ public final class CompanionBrewing {
         BrewingStandBlockEntity brewer = standAt(level);
         if (brewer == null) return;
         ItemStack top = brewer.getItem(3);
-        if (!top.isEmpty() && CompanionBrewPlaces.brewTime(brewer) > 0 && !top.is(under)) { under = top.getItem(); lay = top.getCount(); }
-        // The ingredient still lying there whole: nothing has been brewed of it.
-        boolean brewed = under != null && !(top.is(under) && top.getCount() >= lay);
-        if (under != null && top.is(under)) lay = top.getCount();
-        boolean swapped = false;
+        int time = CompanionBrewPlaces.brewTime(brewer);
+        // The brew he saw has had its time, whatever lies on top by now; or its ingredient no longer lies there whole.
+        boolean brewed = under != null && (ends > 0 && level.getGameTime() >= ends || !(top.is(under) && top.getCount() >= lay));
+        boolean swapped = false, turned = false;
         for (int slot = 0; slot < 3; slot++) {
             if ((mine & 1 << slot) == 0) continue;
             ItemStack stack = brewer.getItem(slot);
             String now = CompanionPotion.inside(stack);
             // Null: a save from before the slots were remembered, any bottle of a brew passes once.
             if (seen[slot] == null ? bottle(stack) : now.equals(seen[slot]) || brewed && now.equals(CompanionPotion.brewedFrom(seen[slot], under))) {
+                turned |= seen[slot] != null && !now.equals(seen[slot]);
                 seen[slot] = now;
                 continue;
             }
@@ -422,6 +424,11 @@ public final class CompanionBrewing {
             if (seen[slot] == null || ofThisOrder(seen[slot])) lost++;
             swapped |= !stack.isEmpty();
         }
+        // His own ingredient went into that brew: one lying there now is the player's.
+        if (turned && put == under) put = null;
+        // What brews now, for the next look.
+        if (!top.isEmpty() && (time > 0 || top.is(under))) { under = top.getItem(); lay = top.getCount(); }
+        ends = time > 0 ? level.getGameTime() + time : 0;
         if (swapped) w.owner.autonomySay("Мою склянку в стойке подменили — чужое не трогаю.", false);
     }
 
@@ -666,7 +673,7 @@ public final class CompanionBrewing {
         if (stand != null) saved.putLong("Stand", stand.asLong());
         saved.putBoolean("Own", ownStand);
         for (int slot = 0; slot < 3; slot++) if ((mine & 1 << slot) != 0 && seen[slot] != null) saved.putString("Seen" + slot, seen[slot]);
-        if (under != null) { saved.putString("Under", BuiltInRegistries.ITEM.getKey(under).toString()); saved.putInt("Lay", lay); }
+        if (under != null) { saved.putString("Under", BuiltInRegistries.ITEM.getKey(under).toString()); saved.putInt("Lay", lay); saved.putLong("Ends", ends); }
         if (put != null) saved.putString("Put", BuiltInRegistries.ITEM.getKey(put).toString());
         boolean active = w.job == CompanionWork.Job.BREW || reloaded;
         saved.putBoolean("Active", active);
@@ -689,6 +696,7 @@ public final class CompanionBrewing {
         for (int slot = 0; slot < 3; slot++) seen[slot] = saved.contains("Seen" + slot) ? saved.getString("Seen" + slot) : null;
         under = saved.contains("Under") ? BuiltInRegistries.ITEM.get(net.minecraft.resources.ResourceLocation.parse(saved.getString("Under"))) : put;
         lay = saved.contains("Lay") ? saved.getInt("Lay") : 1;
+        ends = saved.getLong("Ends");
         reloaded = saved.getBoolean("Active");
         at = saved.getLong("At");
         refused = saved.getBoolean("Refused");
