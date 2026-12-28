@@ -113,7 +113,12 @@ public final class CompanionPlaceSpeech {
         if (said.isEmpty()) return Result.none();
         // «Забудь дачу» is a word about the list, not about walking: it works with the feature switched off.
         Result forgotten = forget(said, knownNames);
-        if (forgotten != null) return forgotten;
+        if (forgotten != null) {
+            // «Забудь дачу?» questions the removal. In «забудь дачу, ладно?» only the polite ending is a question.
+            if ((forgotten.kind() == Kind.FORGET || forgotten.kind() == Kind.FORGET_ALL) && said.contains("?")
+                    && !said.matches("(?sU)[^?]*[\\s,]+(?:ладно|хорошо|ок|ok)\\s*\\?+")) return Result.model();
+            return forgotten;
+        }
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);

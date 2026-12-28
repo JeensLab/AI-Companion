@@ -401,6 +401,21 @@ public final class CompanionMemoryTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void forgetQuestionsDoNotEraseMemoryOrMarkers(GameTestHelper h) {
+        for (boolean enabled : new boolean[]{true, false}) {
+            for (String phrase : List.of("Олег, забудь всё?", "Сотри свою память?", "Очисти память?!", "Забудь дачу?", "Забудь метку дача?", "Удали все метки?")) {
+                String route = CompanionLocalCommands.route(phrase, "Олег", List.of("дача"), enabled);
+                h.assertTrue(route == null, phrase + " -> " + route);
+            }
+            h.assertTrue("companion place forget дача".equals(CompanionLocalCommands.route("Забудь дачу!", "Олег", List.of("дача"), enabled)),
+                    "Lost a direct marker removal");
+        }
+        h.assertTrue("companion memory forget".equals(CompanionLocalCommands.route("Олег, забудь всё!", "Олег")), "Lost the forget order");
+        h.assertTrue("companion memory show".equals(CompanionLocalCommands.route("Что ты обо мне помнишь?", "Олег")), "Lost the memory question");
+        h.succeed();
+    }
+
     @GameTest(template="empty", batch="memory_off", timeoutTicks=200)
     public static void disabledLongTermMemoryWritesAndCompressesNothing(GameTestHelper h) {
         var server = h.getLevel().getServer();
