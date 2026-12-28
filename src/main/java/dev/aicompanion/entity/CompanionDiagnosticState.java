@@ -11,17 +11,20 @@ import net.minecraft.world.phys.Vec3;
 /** Server-thread snapshots. Stationary is an observation, not proof of a navigation failure. */
 final class CompanionDiagnosticState {
     private final CompanionEntity owner;
+    final CompanionLastMoments moments;
     private String trace = "";
     private Vec3 previous;
     private int stationarySamples;
     private String previousState = "";
 
-    CompanionDiagnosticState(CompanionEntity owner) { this.owner = owner; }
+    CompanionDiagnosticState(CompanionEntity owner) { this.owner = owner; moments = new CompanionLastMoments(owner); }
     void bind(String next) { trace = next; stationarySamples = 0; previous = owner.position(); }
     String trace() { return trace; }
 
     void tick() {
-        if (!CompanionDiagnostics.enabled() || owner.tickCount % 100 != 0) return;
+        if (!CompanionDiagnostics.enabled()) return;
+        moments.tick();
+        if (owner.tickCount % 100 != 0) return;
         String state = owner.diagnosticState();
         if (previous != null && owner.position().distanceToSqr(previous) < .09) stationarySamples++;
         else stationarySamples = 0;
@@ -66,6 +69,7 @@ final class CompanionDiagnosticState {
         CompanionDiagnostics.event(trace, "death", "entity", owner.getUUID(), "tick", owner.level().getGameTime(),
                 "source", source.getMsgId(), "attacker", attacker == null ? "none" : attacker.getType().getDescriptionId(), "position", owner.blockPosition(),
                 "stage", owner.work.expedition.stageName(), "air", owner.getAirSupply());
+        moments.died();
     }
 
     private String inventory() {
