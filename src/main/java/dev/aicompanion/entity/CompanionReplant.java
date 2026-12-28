@@ -67,6 +67,16 @@ final class CompanionReplant {
 
     void recall() { plots.addAll(left); left.clear(); }
 
+    /** A log still standing on or over a stump left to foes that he has already bared in part: a tree left half felled. Null: none. */
+    BlockPos halfFelled(net.minecraft.tags.TagKey<Block> logs) {
+        for (Plot plot : left) {
+            if (plot.cells().stream().allMatch(cell -> c.level().getBlockState(cell).is(logs))) continue;
+            for (BlockPos cell : plot.cells())
+                for (BlockPos log : List.of(cell, cell.above())) if (c.level().getBlockState(log).is(logs)) return log;
+        }
+        return null;
+    }
+
     /** A stump cell waiting for its sapling: nothing of his goes there in the meantime. */
     boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)) || left.stream().anyMatch(plot -> plot.cells().contains(pos)); }
 
