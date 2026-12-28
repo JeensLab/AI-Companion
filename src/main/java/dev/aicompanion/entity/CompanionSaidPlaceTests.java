@@ -37,11 +37,13 @@ public final class CompanionSaidPlaceTests {
         CompanionAskedPoint here = CompanionAskedPoint.of(h.getLevel().dimension(), player.position());
         CompanionAskedPoint nether = CompanionAskedPoint.of(Level.NETHER, player.position());
         long[] work = {0};
+        String[] trace = {null};
         List<CompletableFuture<String>> reports = new java.util.ArrayList<>();
         h.succeedWhen(() -> {
             if (reports.isEmpty()) {
                 h.assertTrue(c.hasActiveWorkOrder(), "The work has not started");
                 work[0] = c.activeWorkId();
+                trace[0] = c.diagnosticTrace();
                 player.teleportTo(player.getX() + 6, player.getY(), player.getZ());
                 reports.add(link.submit(List.of(remember("дача")), "gametest-said-place", () -> false, here));
                 reports.add(link.submit(List.of(remember("крепость")), "gametest-said-nether", () -> false, nether));
@@ -49,6 +51,7 @@ public final class CompanionSaidPlaceTests {
             }
             h.assertTrue(reports.stream().allMatch(CompletableFuture::isDone), "Waits behind the work");
             h.assertTrue(c.hasActiveWorkOrder() && c.activeWorkId() == work[0], "The work was stopped: " + c.getLastTaskResult());
+            h.assertTrue(java.util.Objects.equals(trace[0], c.diagnosticTrace()), "The work lost its journal trace: " + trace[0] + " -> " + c.diagnosticTrace());
             assertMarker(h, c, "дача", h.getLevel().dimension(), said);
             assertMarker(h, c, "крепость", Level.NETHER, said);
             var home = c.places.home();

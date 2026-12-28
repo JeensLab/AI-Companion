@@ -431,9 +431,8 @@ public final class CompanionEvents {
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
         String previousTrace = companion.diagnosticTrace();
         boolean wasWorking = companion.isGatheringTask();
-        // A meal or a named place is no task of its own: the work he is on keeps its journal trace and its note of the sorting.
-        boolean aside = meal || action.equals("set_home") || action.equals("remember_place");
-        if (!aside) companion.diagnosticBind(trace);
+        // A meal is no task of its own: the work he is on keeps its journal trace.
+        if (!meal) companion.diagnosticBind(trace);
         companion.diagnosticSnapshot("action_before");
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
@@ -571,14 +570,16 @@ public final class CompanionEvents {
         };
         if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
-        String carriedNote = autonomousDispatch || goalDispatch || aside ? "" : companion.takeSortNote();
+        // A named place is no task either: it takes no note of a sorting, and the trace goes back to the work below.
+        boolean word = action.equals("set_home") || action.equals("remember_place");
+        String carriedNote = autonomousDispatch || goalDispatch || meal || word ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_acknowledgement", "action", action,
                 "success", dispatchResult.success(), "status", dispatchResult.status(), "message", dispatchResult.message(), "workStillActive", companion.isGatheringTask(),
                 "workId", companion.activeWorkId());
         companion.diagnosticSnapshot("action_after");
         // Equipment queries and rejected requests do not take ownership of an older running job.
-        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
+        if (word || wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
     }
