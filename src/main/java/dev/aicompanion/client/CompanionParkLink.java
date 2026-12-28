@@ -18,6 +18,7 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.crafting.Ingredient;
 import net.minecraft.world.item.crafting.RecipeType;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -27,8 +28,10 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.stream.Collectors;
 
 /**
  * Joins the request queue to the companion's furnace batches on the server. The queue lives on whichever thread asks, so
@@ -60,6 +63,12 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     public CompanionParkLink() { LINKS.add(this); }
 
+    /** A hand-over asked for alone, and whether he has promised it aloud. */
+    private record Promise(CompanionTaskQueue.Task task, PlannedAction give, AtomicBoolean said) { }
+    private final List<Promise> promises = new ArrayList<>();
+    /** The promised hand-overs a call has just dropped: the call's own submit says so, on its generation. */
+    private String dropped = "";
+
     int haltedCapTicks() { return haltedCapTicks; }
     /** For GameTests: the cap of a halt on a collection, much shorter than the game's. */
     public void setHaltedCapTicks(int ticks) { haltedCapTicks = ticks; }
@@ -82,8 +91,14 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
      */
     public String interrupt(List<PlannedAction> actions, Runnable cancel) {
         String refusal = actions.isEmpty() ? null : CompanionAway.refusalFor(reach, actions.getFirst().type());
-        if (refusal == null) cancel.run();
-        return refusal;
+        if (refusal != null) return refusal;
+        // «Стоп», «отмена» and other orders drop a hand-over as asked; «иди ко мне» alone does not mean to, so he says it.
+        boolean call = !actions.isEmpty() && actions.stream().allMatch(action -> "come".equals(action.type()));
+        var open = promises.stream().filter(one -> call && one.said().get() && !one.task().cancelled() && !one.task().completion().isDone()).toList();
+        cancel.run();
+        // One kept whole is put aside for «продолжай», and «Отложил…» says so.
+        dropped = open.stream().filter(one -> !one.task().keptWhole()).map(one -> CompanionDialogue.describe(one.give())).collect(Collectors.joining(" и "));
+        return null;
     }
 
     /** Every server tick: a portal must not leave the gate deciding by the world of a second ago. */
@@ -165,12 +180,20 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
         // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
-        var said = new java.util.concurrent.atomic.AtomicBoolean();
+        var said = new AtomicBoolean();
         Runnable handOverWaits = () -> {
             if (said.compareAndSet(false, true)) sortingNotice.accept("Закончу дело — посмотрю, смогу ли отдать. Нужно сразу — скажи «стой» и повтори.");
         };
         if (words != null) words.notices(sortingNotice);
         var task = enqueue(actions, trace, stale, null, asked, handOverWaits, words);
+        if (actions.size() == 1 && "give_items".equals(actions.getFirst().type())) {
+            promises.removeIf(one -> one.task().completion().isDone());
+            promises.add(new Promise(task, actions.getFirst(), said));
+        }
+        if (!dropped.isEmpty() && "come".equals(actions.getFirst().type())) {
+            sortingNotice.accept("Иду. Не успел " + dropped + " — попроси ещё раз.");
+            dropped = "";
+        }
         if (!actions.isEmpty() && "sort_chests".equals(actions.getFirst().type())) {
             var status = task.status();
             if (status == CompanionTaskQueue.Status.QUEUED) sortingNotice.accept("Сортировка в очереди. Сначала закончу текущее дело.");
