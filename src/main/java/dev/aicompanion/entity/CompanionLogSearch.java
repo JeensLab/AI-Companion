@@ -13,6 +13,11 @@ public final class CompanionLogSearch {
     /** A long goal's wood (the sticks and bench of a pickaxe) is looked for at least this far, whatever the player's own search range. */
     static final int GOAL_RADIUS = 64;
 
+    /** Cells of log sections read so far, by any search: the measure of its work for the tests. */
+    static long cellsRead;
+    /** Known logs asked about so far by a wood order, the other half of its work. */
+    static long logsTested;
+
     private CompanionLogSearch() { }
 
     /** The range of the log search: the player's, and for a step of a goal at least {@link #GOAL_RADIUS}; his own orders keep their setting. */
@@ -112,6 +117,7 @@ public final class CompanionLogSearch {
                     var section = chunk.getSection(sectionIndex);
                     if (section.hasOnlyAir() || !section.maybeHas(state -> state.is(tag))) continue;
                     int bottom = level.getSectionYFromSectionIndex(sectionIndex) << 4;
+                    cellsRead += (Math.min(bottom + 15, maxY) - Math.max(bottom, minY) + 1) * 256;
                     for (int y = Math.max(bottom, minY); y <= Math.min(bottom + 15, maxY); y++) {
                         for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) {
                             int worldX = (cx << 4) + x, worldZ = (cz << 4) + z;
