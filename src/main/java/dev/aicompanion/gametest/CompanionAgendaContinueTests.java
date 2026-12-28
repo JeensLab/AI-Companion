@@ -1,0 +1,75 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** A long goal taken up again: what it remembers of a death, of the diamonds given up, and of itself once put aside. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionAgendaContinueTests {
+    private CompanionAgendaContinueTests() { }
+
+    @AfterBatch(batch = "agenda_continue") public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** He fetched his things while the goal was held: the goal taken up again does not say they are still lying there. */
+    @GameTest(template = "tall_tree", batch = "agenda_continue", timeoutTicks = 3000)
+    public static void thingsFetchedWhileHeldAreNotReportedLost(GameTestHelper h) {
+        var player = CompanionAgendaDeathTests.survivalPlayer(h);
+        var first = bench(h, player);
+        first.setItem(0, new ItemStack(Items.IRON_INGOT, 29)); first.setItem(1, new ItemStack(Items.STICK, 3));
+        CompanionAgendaDeathTests.start(h, player);
+        order(h, player, "follow");
+        first.kill();
+        boolean[] resumed = {false};
+        h.onEachTick(() -> {
+            var c = CompanionEvents.getOwnedCompanion(player);
+            if (resumed[0] || c == null || c == first || !"Забрал свои вещи.".equals(c.deathTrip.lastLine())) return;
+            order(h, player, "goal_resume");
+            resumed[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(resumed[0], "He never fetched his things");
+            var goal = goal(h, player);
+            h.assertTrue(goal.state() == CompanionAgenda.State.COMPLETED, "Goal incomplete: " + goal.state() + " " + goal.reason());
+            var said = CompanionEvents.getOwnedCompanion(player).autonomy().said();
+            h.assertTrue(said.stream().noneMatch(line -> line.contains("Мои вещи остались там")), "Said lost after he had them: " + said);
+        });
+    }
+
+    private static CompanionEntity bench(GameTestHelper h, ServerPlayer player) {
+        var c = CompanionAgendaDeathTests.body(h, player);
+        h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
+        return c;
+    }
+
+    private static CompanionAgendaData.Goal goal(GameTestHelper h, ServerPlayer player) {
+        return CompanionAgenda.goal(h.getLevel().getServer(), player.getUUID());
+    }
+
+    private static void start(GameTestHelper h, ServerPlayer player, String id, int tier) {
+        var result = CompanionEvents.executeAction(player, "pursue_goal", id, tier);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+    }
+
+    private static void order(GameTestHelper h, ServerPlayer player, String action) {
+        var result = CompanionEvents.executeAction(player, action, "", 1);
+        h.assertTrue(result.success(), action + " refused: " + result.message());
+    }
+}

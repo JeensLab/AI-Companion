@@ -607,6 +607,7 @@ public final class CompanionDeathTrip {
                 case PENDING -> anythingLeft = true;
             }
         }
+        if (taken > 0 && !anythingLeft) CompanionAgendaBelongings.fetched(c.level().getServer(), c.getOwnerId(), spot.dimension(), spot.pos());
         if (!original.isEmpty() && taken == original.size()) {
             forget(level);
             say("Забрал свои вещи.");
