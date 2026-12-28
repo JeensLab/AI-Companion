@@ -489,7 +489,7 @@ public final class CompanionWork {
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
         if ("store_items".equals(action) && location.startsWith(CompanionContainers.MARKER)) {
-            var refusal = chests.selectStoreMarker(level, location.substring(CompanionContainers.MARKER.length()));
+            var refusal = chests.marker.select(this, level, location.substring(CompanionContainers.MARKER.length()));
             if (refusal != null) return refusal;
         }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);

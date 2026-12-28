@@ -107,7 +107,7 @@ public final class CompanionLocalCommands {
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
             String order = CompanionWorkCommands.plain(text, companionName);
-            if (order.matches("(?sU)^(стоп|отмена|отмени|остановись)\\b.*")) return "companion stop";
+            if (order.matches("(?sU)^(?:нет[\\s,]+)?(стоп|отмена|отмени|остановись)\\b.*")) return "companion stop";
             var deposit = CompanionContainerCommands.parse(order, markers);
             return deposit == null ? null : workCommand(deposit);
         }

@@ -17,6 +17,7 @@ public final class CompanionPlanRequirements {
     private static final Pattern PARROT_WORD = Pattern.compile("(?U)\\b(?:попуга[йяюе]\\p{L}*|птичк[ауи]|птиц[ау])\\b");
     private static final Pattern LOOK_FOR_PET = Pattern.compile("(?U)\\b(?:искать|поискать|поищем|ищем|найдем|найти|найди|завести|приручить|приручи)\\b");
     private static final Pattern JOINT_SEARCH = Pattern.compile("(?U)\\b(?:пойдем|пошли|идем|погнали|сходим|поищем|давай(?:те)?(?:-ка)? (?:искать|поискать))\\b");
+    static final String UNCERTAIN = "(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*";
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
@@ -48,7 +49,7 @@ public final class CompanionPlanRequirements {
         return steps.stream().filter(step -> step.type().equals("craft_item") && step.item().equals(item)).mapToInt(PlannedAction::count).sum();
     }
 
-    private static boolean single(String item) {
+    static boolean single(String item) {
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(thing -> thing.getDefaultMaxStackSize() == 1).isPresent();
     }
@@ -81,10 +82,10 @@ public final class CompanionPlanRequirements {
         decoded = unbanned;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
-        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")) return decoded;
         var marked = CompanionContainerCommands.storeAtMarker(text, decoded);
         if (marked != decoded && marked.actions().isEmpty()) return marked;
         decoded = marked;
+        if (text.matches(UNCERTAIN)) return decoded;
         if (!text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
                 && !(text.matches("(?sU).*\\b(можешь|пожалуйста|прошу|нужно|надо|давай)\\b.*")
                 && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*")))

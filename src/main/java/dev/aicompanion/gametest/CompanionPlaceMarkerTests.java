@@ -785,6 +785,8 @@ public final class CompanionPlaceMarkerTests {
                 && "resources".equals(simple.item()) && CompanionDialogue.acknowledge(List.of(simple)).isEmpty(), "Bad destination: " + simple);
         var suffix = markedStore(h, "Убери всё в сундук рядом с меткой Base give");
         h.assertTrue("marker:base give".equals(suffix.location()) && "all".equals(suffix.item()), "A name became a hand-over");
+        var carried = markedStore(h, "Отнеси вещи в сундук около метки склад");
+        h.assertTrue(carried.location().equals("marker:склад"), "A delivery went to an ordinary chest: " + carried);
         var plain = markedStore(h, "Сложи камень в сундук");
         h.assertTrue("near_player".equals(plain.location()) && plain.count() == 1, "Changed the ordinary chest order");
         h.assertTrue(CompanionLocalCommands.route("Не сложи вещи в сундук у метки склад", "Олег", List.of("склад"), true) == null,
@@ -952,6 +954,105 @@ public final class CompanionPlaceMarkerTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void markedChestUsesAmountsBeforeAndAfterItsName(GameTestHelper h) {
+        var before = CompanionMarkerView.snapshot();
+        try {
+            CompanionMarkerView.deliver(List.of("склад"), true);
+            var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                    [{"action":"store_items","item":"stone","count":3},{"action":"store_items","item":"logs","count":4},
+                     {"action":"store_items","item":"minecraft:iron_ingot"}]
+                    """)));
+            var pair = new CompanionReply("", plan.actions().subList(0, 2));
+            for (String words : List.of("3 камня, и 4 бревна", "3 камня, 4 бревна", "3 камня и четыре бревна", "камень, и 4 бревна")) {
+                var steps = CompanionPlanRequirements.apply("Сложи в сундук у метки склад " + words, pair).actions();
+                h.assertTrue(steps.size() == 2 && steps.getFirst().count() == (words.startsWith("3") ? 3 : PlannedAction.ALL_CARRIED)
+                        && steps.getLast().count() == 4 && steps.stream().allMatch(s -> s.location().equals("marker:склад")),
+                        "Lost a list quantity after the name: " + words + " -> " + steps);
+            }
+            var three = CompanionPlanRequirements.apply("Сложи в сундук у метки склад 3 камня, и 4 бревна, и 2 железа", plan).actions();
+            h.assertTrue(three.stream().map(PlannedAction::count).toList().equals(List.of(3, 4, 2))
+                    && three.stream().allMatch(s -> s.location().equals("marker:склад")), "Lost a third quantity: " + three);
+            var split = CompanionPlanRequirements.apply("Сложи камень в сундук у метки склад и 5 железа",
+                    new CompanionReply("", List.of(plan.actions().getLast(), plan.actions().getFirst()))).actions();
+            h.assertTrue(split.size() == 2 && split.getFirst().count() == 5 && split.getLast().count() == PlannedAction.ALL_CARRIED,
+                    "The item before the chest hid the next quantity: " + split);
+            var units = CompanionPlanRequirements.apply("Сложи камень в сундук у метки склад, 10 штук",
+                    new CompanionReply("", List.of(plan.actions().getFirst()))).actions();
+            h.assertTrue(units.size() == 1 && units.getFirst().count() == 10, "Lost the trailing quota: " + units);
+        } finally {
+            CompanionMarkerView.deliver(before.names(), before.enabled());
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void markedChestRestoresAMissingCountAndKeepsTheNextOrder(GameTestHelper h) {
+        var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"stone"},{"action":"give_items","item":"minecraft:bread","count":1}]
+                """)));
+        for (String words : List.of("Сложи три камня в сундук у метки склад и отдай мне хлеб",
+                "В сундук у метки склад сложи 3 камня и отдай мне хлеб")) {
+            var steps = CompanionPlanRequirements.apply(words, plan).actions();
+            h.assertTrue(steps.size() == 2 && steps.getFirst().count() == 3 && steps.getFirst().location().equals("marker:склад")
+                    && steps.getLast().equals(plan.actions().getLast()), "Lost the player's quota: " + words + " -> " + steps);
+        }
+        var stone = new CompanionReply("", List.of(plan.actions().getFirst()));
+        var group = CompanionPlanRequirements.apply("Сложи 3 булыжника в сундук у метки склад", stone).actions();
+        h.assertTrue(group.size() == 1 && group.getFirst().count() == 3, "The stone group lost a specific amount: " + group);
+        var diamond = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:diamond"}]
+                """)));
+        for (String words : List.of("Сложи 3 алмаза в сундук у метки склад", "Отнеси 3 алмаза в сундук около метки склад",
+                "Не мог бы ты сложить три алмаза в сундук у метки склад?")) {
+            var steps = CompanionPlanRequirements.apply(words, diamond).actions();
+            h.assertTrue(steps.size() == 1 && steps.getFirst().count() == 3 && steps.getFirst().location().equals("marker:склад"),
+                    "The marker or number was lost: " + words + " -> " + steps);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void markedChestNeverRedirectsAnotherChestOrGuessesAReserve(GameTestHelper h) {
+        var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"stone"},{"action":"store_items","item":"logs","count":3}]
+                """)));
+        for (String words : List.of("Сложи 3 бревна в сундук рядом, а камень сложи в сундук у метки склад",
+                "Сложи камень в сундук у метки склад, а дерево в сундук", "Сложи вещи в сундук у метки склад, но инструменты не трогай",
+                "Сложи камень в сундук у метки склад, оставь себе 5", "Сложи 0 камня в сундук у метки склад",
+                "Сложи 65 камня в сундук у метки склад")) {
+            var answer = CompanionPlanRequirements.apply(words, plan);
+            h.assertTrue(answer.actions().isEmpty() && !answer.text().isBlank() && !OpenRouterClient.wordsRefused(words, true, answer),
+                    "Guessing a destination or quantity: " + words + " -> " + answer);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_all_picks")
+    public static void aMarkedChestTakesAllToolsOnlyWhenAsked(GameTestHelper h) {
+        arena(h);
+        CompanionEntity c = spawn(h);
+        BlockPos target = new BlockPos(12, 1, 8);
+        placedByPlayer(h, player(h, c), target, Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+        c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "Склад", h.getLevel().dimension(), h.absolutePos(target.west()), 1);
+        var decoded = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"store_items","item":"minecraft:iron_pickaxe"}]
+                """)));
+        var single = CompanionPlanRequirements.apply("Сложи железную кирку в сундук у метки склад", decoded);
+        h.assertTrue(single.actions().getFirst().count() == 1, "A single tool became the entire stock");
+        var plan = CompanionPlanRequirements.apply("Сложи все железные кирки в сундук у метки склад", decoded);
+        var port = new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-store-all-tools", () -> false);
+        var result = CompanionPlanRunner.run(plan.actions(), port);
+        h.succeedWhen(() -> {
+            h.assertTrue(result.isDone(), "Waiting for the tool deposit");
+            Container chest = (Container) h.getBlockEntity(target);
+            h.assertTrue(count(chest, Items.IRON_PICKAXE) == 2 && count(c, Items.IRON_PICKAXE) == 0,
+                    "The marked chest did not take both tools: " + result.join().report());
+        });
+    }
+
     @GameTest(template = "large_search", timeoutTicks = 900, batch = "store_marker_all_iron")
     public static void allIronAtAMarkerMovesEveryIngot(GameTestHelper h) {
         arena(h);
@@ -978,6 +1079,8 @@ public final class CompanionPlaceMarkerTests {
     public static void aStopBeforeAMarkedChestStillStops(GameTestHelper h) {
         h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Стоп, не складывай вещи в сундук у метки склад", "Олег", List.of("склад"), true)),
                 "A deposit hid the stop");
+        h.assertTrue("companion stop".equals(CompanionLocalCommands.route("Нет, стоп, не складывай в сундук у метки склад", "Олег", List.of("склад"), true)),
+                "A correction before stop hid the stop");
         h.succeed();
     }
 
@@ -1166,7 +1269,10 @@ public final class CompanionPlaceMarkerTests {
         var far = c.startWork(step.type(), step.item(), step.count(), step.location());
         h.assertTrue(!far.success() && far.message().contains("другом измерении"), "Other world: " + far.message());
         markers.add(c.getOwnerId(), "склады", h.getLevel().dimension(), c.blockPosition(), 2);
-        var both = c.startWork(step.type(), step.item(), step.count(), step.location());
+        var exact = c.startWork(step.type(), step.item(), step.count(), step.location());
+        h.assertTrue(!exact.success() && exact.message().contains("другом измерении"), "Lost the exact name: " + exact.message());
+        var ambiguous = markedStore(h, "Положи камень в сундук у метки склада");
+        var both = c.startWork(ambiguous.type(), ambiguous.item(), ambiguous.count(), ambiguous.location());
         h.assertTrue(!both.success() && both.message().contains("Какую"), "Ambiguous name: " + both.message());
         c.setMarkersEnabled(false);
         var off = c.startWork(step.type(), step.item(), step.count(), step.location());

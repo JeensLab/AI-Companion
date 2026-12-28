@@ -5,10 +5,8 @@ import dev.aicompanion.entity.CompanionMarkerNames;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -28,7 +26,7 @@ final class CompanionContainerCommands {
     private static final String STORE_VERB = "(?:сложи|положи|выгрузи|убери)";
     private static final Pattern STORE = Pattern.compile("^" + STORE_VERB + COUNT + "\\s+" + ITEMS + "\\s+в\\s+" + PLACES + "$");
 
-    private static final Pattern MARKED_CHEST = Pattern.compile("(?U)\\bв\\s+сундук\\s+(?:(?:у|возле)\\s+метки|на\\s+метке|рядом\\s+с\\s+меткой)\\b");
+    private static final Pattern MARKED_CHEST = Pattern.compile("(?U)\\bв\\s+сундук\\s+(?:(?:у|возле|около)\\s+метки|на\\s+метке|рядом\\s+с\\s+меткой)\\b");
     private static final Pattern QUOTED = Pattern.compile("^[«„\"'“]([^»“”\"']+)[»“”\"']");
     private static final Pattern CONTINUATION = Pattern.compile("(?U)[,;.!?]|\\s+(?:и|а|потом|затем|когда|если|спасибо|пожалуйста|плиз)\\b");
 
@@ -59,7 +57,7 @@ final class CompanionContainerCommands {
         Matcher marked = MARKED_CHEST.matcher(value);
         String marker = null;
         if (marked.find()) {
-            String order = value.substring(0, marked.start()).strip();
+            String order = value.substring(0, marked.start()).strip().replaceFirst("(?U)^отнеси\\b", "сложи");
             boolean itemAfter = order.matches(STORE_VERB);
             Destination target = destination(value.substring(marked.end()).strip(), markers, itemAfter);
             if (!target.single()) return null;
@@ -111,57 +109,56 @@ final class CompanionContainerCommands {
         return new Destination(tail, last < 0);
     }
 
-    private static final Pattern DEPOSIT = Pattern.compile("(?U)\\b(?:" + STORE_VERB + "|сложить|положить|выгрузить|убрать)\\b");
+    private static final Pattern DEPOSIT = Pattern.compile("(?U)\\b(?:" + STORE_VERB + "|сложить|положить|выгрузить|убрать|отнеси|отнести)\\b");
     static final String WHICH_CHEST = "Скажи, пожалуйста, по отдельности, что в какой сундук сложить.";
 
+    static final String HOW_MANY = "Скажи, пожалуйста, сколько именно и каких вещей сложить в сундук у метки.";
+
     private static boolean chestOrder(PlannedAction step) {
-        return "store_items".equals(step.type()) && ("near_player".equals(step.location()) || "minecraft:chest".equals(step.location()));
+        return "store_items".equals(step.type()) && ("near_player".equals(step.location()) || "inside_house".equals(step.location()) || "minecraft:chest".equals(step.location()));
     }
 
-    /** After the name, «и» or a comma can join two items or start another order. */
-    private static String itemsAfterName(String rest, int remaining) {
+    /** A comma and an «и» may both join the same pair of things. Stop at a new instruction, not a separator count. */
+    private static String itemsAfterName(String rest) {
         Matcher joint = CONTINUATION.matcher(rest);
         while (joint.find()) {
             String separator = joint.group().strip();
-            if (--remaining <= 0 || !(separator.equals("и") || separator.equals(","))) return rest.substring(0, joint.start()).strip();
             String next = rest.substring(joint.end()).stripLeading();
-            if (DEPOSIT.matcher(next).lookingAt() || CompanionWholeStockOrder.order(next.split("\\s+", 2)[0]))
+            if (!(separator.equals("и") || separator.equals(",")) || DEPOSIT.matcher(next).lookingAt()
+                    || CompanionWholeStockOrder.order(next.split("\\s+", 2)[0]))
                 return rest.substring(0, joint.start()).strip();
         }
         return rest.strip();
     }
 
-    /** Match amounts to things, not step positions: the model may put «3 бревна» before «камень». */
-    private static Set<String> countedItems(List<String> items, List<PlannedAction> deposits) {
-        var counted = new HashSet<String>();
-        var unmentioned = new HashSet<String>();
-        for (var step : deposits) unmentioned.add(step.item());
-        boolean unmatchedCount = false;
-        for (String words : items) {
-            var said = CompanionNumbers.parse(words);
-            boolean limited = said.count() > 0 || said.count() == CompanionNumbers.UNCLEAR
-                    || words.matches(CompanionPlanRequirements.NUMBER);
-            var mentions = CompanionThingAmounts.mentions(said.rest(), false);
-            boolean matched = false;
-            for (var step : deposits) {
-                if (CompanionThingAmounts.said(mentions, step.item()).isEmpty()) continue;
-                matched = true;
-                unmentioned.remove(step.item());
-                if (limited) counted.add(step.item());
-            }
-            if (limited && !matched) unmatchedCount = true;
+    /** Match numbers to things rather than step positions. The codec's default one is not a quantity the player said. */
+    private static int quantity(PlannedAction step, List<CompanionThingAmounts.Mention> mentions, List<PlannedAction> deposits) {
+        var amounts = CompanionThingAmounts.said(mentions, step.item());
+        if (amounts.isEmpty()) {
+            // «Камень и один фонарь»: the only unmatched number goes with the only unfamiliar item.
+            amounts = mentions.stream().filter(m -> m.amount() != CompanionThingAmounts.NONE
+                            && deposits.stream().noneMatch(s -> m.fits(s.item()) > 0))
+                    .map(CompanionThingAmounts.Mention::amount).distinct().toList();
+            if (!amounts.isEmpty() && deposits.stream().filter(s -> CompanionThingAmounts.said(mentions, s.item()).isEmpty()).count() > 1)
+                return CompanionNumbers.UNCLEAR;
         }
-        // For unfamiliar names, keep the validated limits rather than emptying the bag on a guess.
-        if (unmatchedCount) counted.addAll(unmentioned);
-        return counted;
+        if (amounts.size() > 1) return CompanionNumbers.UNCLEAR;
+        if (!amounts.isEmpty() && amounts.getFirst() != CompanionThingAmounts.NONE) return amounts.getFirst();
+        // A singular tool is one tool. Resources go as a whole unless the player gave a number.
+        return CompanionPlanRequirements.single(step.item()) ? 1 : PlannedAction.ALL_CARRIED;
     }
 
-    /** Only the player's words can narrow a validated chest order. Preserve the other steps in their original order. */
+    /** Only the player's words can name the marker. Preserve every other validated action in its original order. */
     static CompanionReply storeAtMarker(String text, CompanionReply decoded) {
         Matcher marked = MARKED_CHEST.matcher(text);
         if (!marked.find()) return decoded;
         var deposits = decoded.actions().stream().filter(CompanionContainerCommands::chestOrder).toList();
         if (deposits.isEmpty()) return decoded;
+        if (text.replaceFirst("(?U)\\bне\\s+мог(?:ла)?\\s+бы\\b", "").matches(CompanionPlanRequirements.UNCERTAIN)
+                || MARKED_CHEST.matcher(text).replaceAll(" ").matches("(?sU).*\\bв\\s+сундук\\b.*"))
+            return new CompanionReply(WHICH_CHEST, List.of());
+        if (text.matches("(?sU).*\\b(оставь|оставляй|оставить|кроме|без|за вычетом)\\b.*"))
+            return new CompanionReply(HOW_MANY, List.of());
         List<String> names = CompanionMarkerView.names();
         String name = null;
         List<String> items = new ArrayList<>();
@@ -170,35 +167,45 @@ final class CompanionContainerCommands {
             Matcher verb = DEPOSIT.matcher(text).region(start, marked.start());
             int from = -1;
             while (verb.find()) from = verb.end();
-            if (from < 0 && name == null) return decoded;
             String what = from < 0 ? "" : text.substring(from, marked.start()).strip();
             String tail = text.substring(marked.end()).strip();
-            Destination target = destination(tail, names, what.isEmpty());
-            if (name != null && !name.equals(target.name())) return new CompanionReply(WHICH_CHEST, List.of());
-            name = target.name();
-            // Count only the items of this order, never a number in the name or the next instruction.
-            if (what.isEmpty()) {
+            String rest;
+            Destination target;
+            if (from < 0 && name == null) {
+                // «В сундук у метки склад сложи камень».
+                Matcher after = DEPOSIT.matcher(tail);
+                if (!after.find()) return new CompanionReply(WHICH_CHEST, List.of());
+                target = destination(tail.substring(0, after.start()).strip(), names, false);
+                rest = tail.substring(after.end());
+            } else {
+                target = destination(tail, names, what.isEmpty());
                 Matcher quoted = QUOTED.matcher(tail);
-                String rest = tail.substring(quoted.find() ? quoted.end() : name.length());
-                what = itemsAfterName(rest, deposits.size() - items.size());
+                rest = tail.substring(quoted.find() ? quoted.end() : target.name().length());
             }
-            items.addAll(List.of(what.split("(?U)\\s+и\\s+|,\\s*")));
+            if (target.name().isBlank() || name != null && !name.equals(target.name())) return new CompanionReply(WHICH_CHEST, List.of());
+            name = target.name();
+            // «Камень в сундук у метки склад и 5 железа», «…склад, 10 штук». The marker's own number is out.
+            items.add(what + " " + itemsAfterName(rest));
             start = marked.end();
         } while (marked.find());
 
+        String words = CompanionWholeStockOrder.amounts(String.join(", ", items));
+        if (words.matches("(?sU).*\\b(?:0+|ноль|нуль|несколько|половину|часть)\\b.*")) return new CompanionReply(HOW_MANY, List.of());
+        var mentions = CompanionThingAmounts.mentions(words, false);
         var actions = new ArrayList<>(decoded.actions());
-        var counted = countedItems(items, deposits);
         for (int i = 0; i < actions.size(); i++) {
             PlannedAction step = actions.get(i);
             if (!chestOrder(step)) continue;
-            actions.set(i, atMarker(step, name, counted.contains(step.item()) ? step.count() : PlannedAction.ALL_CARRIED));
+            int count = quantity(step, mentions, deposits);
+            if (count < 0 || count > MAX_COUNT) return new CompanionReply(HOW_MANY, List.of());
+            actions.set(i, atMarker(step, name, count));
         }
         return new CompanionReply("", List.copyOf(actions), decoded.repeat());
     }
 
     private static PlannedAction atMarker(PlannedAction step, String name, int count) {
         String marker = CompanionMarkerNames.clean(name.strip().replaceFirst("[.,;:!?]+$", ""));
-        return new PlannedAction(step.type(), step.seconds(), count, step.item(), step.slot(), CompanionContainers.MARKER + marker);
+        return new PlannedAction(step.type(), step.seconds(), count, step.item(), step.slot(), CompanionContainers.MARKER + marker, step.interrupted(), step.continuation());
     }
 
     private static PlannedAction order(String type, int count, Matcher words) {

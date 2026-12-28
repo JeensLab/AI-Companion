@@ -36,7 +36,7 @@ final class CompanionChests {
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
     BlockPos unreachable;
     private BlockPos homeChest;
-    private CompanionMarkers.Marker storeMarker;
+    final CompanionMarkedChest marker = new CompanionMarkedChest();
     /** A chest with what was asked that has a block over its lid, null while there is none: named in the outcome too (task 90). */
     BlockPos lidShut;
     private static final int ORDER_MAX = 64;
@@ -52,7 +52,7 @@ final class CompanionChests {
         kind = null;
         cell = "auto";
         homeChest = null;
-        storeMarker = null;
+        marker.reset();
         homeOnly = false;
     }
 
@@ -95,23 +95,6 @@ final class CompanionChests {
         return count == CompanionWork.ALL_CARRIED && (everything || CompanionWholeStock.takesAction(action)) || count >= 1 && count <= max;
     }
 
-    /** An explicitly named marker never falls back to the house, even when the name is «дом». */
-    CompanionActionResult selectStoreMarker(ServerLevel level, String name) {
-        if (!w.owner.markersEnabled()) return CompanionActionResult.failed("Метки на карте выключены.");
-        String refusal = CompanionMarkerNames.refusal(name);
-        if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
-        var markers = CompanionMarkers.get(level.getServer());
-        var owner = w.owner.getOwnerId();
-        // Here the entire name was supplied: «склад» alone must not stand for a missing «северный склад».
-        var found = markers.matching(owner, name).stream().filter(m -> CompanionMarkerNames.matches(name, m.name())).toList();
-        if (found.isEmpty()) return CompanionActionResult.failed(CompanionMarkers.unknown(name, markers.all(owner)));
-        if (found.size() > 1) return CompanionActionResult.failed(CompanionMarkers.questionFor(found));
-        var marker = found.getFirst();
-        if (!marker.dimension().equals(level.dimension())) return CompanionActionResult.failed("Метка «" + marker.name() + "» в другом измерении.");
-        storeMarker = marker;
-        return null;
-    }
-
     void store(ServerLevel level) {
         if (w.job == CompanionWork.Job.TAKE) { retrieve(level); return; }
         if (w.job == CompanionWork.Job.PLACE_CHEST) { placeRequestedChests(); return; }
@@ -124,7 +107,7 @@ final class CompanionChests {
             w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." + goalNote() : "Лишних вещей для " + name() + " сейчас нет." + goalNote());
             return;
         }
-        if (storeMarker != null && !readyAtMarker(level)) return;
+        if (marker.active() && !marker.ready(w, level)) return;
         if (w.target == null) {
             w.target = homeChest == null ? findChest(level) : !w.triedChests.contains(homeChest)
                     && canStoreResourcesAt(level, homeChest) ? homeChest : null;
@@ -134,8 +117,8 @@ final class CompanionChests {
                     w.finish(false, "Не смог сложить ресурсы в сундук дома. Они остались в сумке.");
                     return;
                 }
-                if (storeMarker != null) {
-                    String why = "У метки «" + storeMarker.name() + "» нет доступного сундука с местом.";
+                if (marker.active()) {
+                    String why = "У метки «" + marker.name() + "» нет доступного сундука с местом.";
                     w.finish(false, w.transferred == 0 ? why + " Вещи остались в сумке." : why);
                     return;
                 }
@@ -415,33 +398,8 @@ final class CompanionChests {
                 }).findFirst().orElse(null);
     }
 
-    private boolean readyAtMarker(ServerLevel level) {
-        if (!w.owner.markersEnabled() || !storeMarker.dimension().equals(level.dimension())
-                || !storeMarker.equals(CompanionMarkers.get(level.getServer()).byId(w.owner.getOwnerId(), storeMarker.id()))) {
-            w.finish(false, "Метка изменилась или недоступна. Оставшиеся вещи у меня.");
-            return false;
-        }
-        if (w.target != null) return true;
-        w.owner.workStatus("Иду к метке «" + storeMarker.name() + "».");
-        var step = w.owner.travel().toward(storeMarker.pos(), CompanionAskedPoint.SAME_PLACE);
-        if (step == CompanionTravel.Step.WALKING) return false;
-        w.owner.travel().reset();
-        if (step == CompanionTravel.Step.NEAR) return true;
-        w.finish(false, "До метки «" + storeMarker.name() + "» не смог дойти.");
-        return false;
-    }
-
     private BlockPos findChest(ServerLevel level) {
-        if (storeMarker != null) {
-            // A named destination takes precedence over the remembered chest, the last placement and item groups.
-            BlockPos point = storeMarker.pos();
-            return blockEntitiesNear(level, point, (int) CompanionAskedPoint.SAME_PLACE).stream()
-                    .filter(pos -> !w.triedChests.contains(pos) && (!w.owner.ownPlacesOnly() || w.owner.placedByMe(pos) && w.owner.leashAllows(pos)))
-                    .filter(pos -> {
-                        Container chest = containerAt(level, pos);
-                        return chest != null && takesSomething(chest);
-                    }).min(Comparator.comparingDouble(point::distSqr)).orElse(null);
-        }
+        if (marker.active()) return marker.find(w, level);
         LinkedHashMap<BlockPos, Container> usable = usableChests(level);
         if (w.job == CompanionWork.Job.STORE) return storeTarget(level, usable);
         for (var entry : usable.entrySet())
@@ -508,7 +466,7 @@ final class CompanionChests {
     private boolean awayFromHome(BlockPos pos) { return homeOnly && !CompanionHaulHome.ofTheHome(w, pos); }
 
     /** Whether a store order would put anything of his bag into this chest now (the reserves counted down). */
-    private boolean takesSomething(Container chest) {
+    boolean takesSomething(Container chest) {
         for (int slot : movableSlots()) if (hasRoomFor(chest, w.owner.getItem(slot))) return true;
         return false;
     }
@@ -596,14 +554,14 @@ final class CompanionChests {
 
     /** What this order may use at pos: a chest for an order that names no container, else the block of the kind it names, unless a smelting batch awaits it. */
     private Container containerAt(ServerLevel level, BlockPos pos) {
-        if (kind == null || storeMarker != null) return CompanionContainers.chestAt(level, pos);
+        if (kind == null || marker.active()) return CompanionContainers.chestAt(level, pos);
         Container named = CompanionContainers.containerAt(level, pos, kind);
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;
     }
 
     private static String at(BlockPos pos) { return "(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")"; }
 
-    private String into() { return CompanionContainers.into(storeMarker == null ? kind : CompanionContainers.MARKER + storeMarker.name()); }
+    private String into() { return CompanionContainers.into(!marker.active() ? kind : CompanionContainers.MARKER + marker.name()); }
 
     private String from() { return CompanionContainers.from(kind); }
 
@@ -619,7 +577,7 @@ final class CompanionChests {
         int[] keeps = keeps();
         // A store order takes to this chest only what belongs here: the homes are fixed before anything moves.
         // An explicit destination or a chest just placed for this order takes priority over item groups.
-        boolean filling = w.job == CompanionWork.Job.STORE && (storeMarker != null || at.equals(homeChest) || at.equals(placedChest(level)));
+        boolean filling = w.job == CompanionWork.Job.STORE && (marker.active() || at.equals(homeChest) || at.equals(placedChest(level)));
         LinkedHashMap<BlockPos, Container> usable = w.job == CompanionWork.Job.STORE && !filling ? usableChests(level) : null;
         Set<Integer> mine = new HashSet<>();
         if (usable != null) for (int slot : movableSlots()) if (at.equals(homeOf(w.owner.getItem(slot), usable, new boolean[1]))) mine.add(slot);
@@ -797,8 +755,10 @@ final class CompanionChests {
      * An order that names a container takes the count the player said, of anything.
      */
     private int storeQuota() {
-        boolean counted = w.job == CompanionWork.Job.STORE && kind != null && w.requestedCount != CompanionWork.ALL_CARRIED;
-        if (counted) return w.requestedCount - w.transferred;
+        if (w.job == CompanionWork.Job.STORE && kind != null) {
+            if (w.requestedCount != CompanionWork.ALL_CARRIED) return w.requestedCount - w.transferred;
+            if (marker.active()) return Integer.MAX_VALUE;
+        }
         if (w.job != CompanionWork.Job.STORE || w.requestedItem.isBlank() || List.of("all", "logs", "stone", "iron", "resources", CompanionWork.SURPLUS).contains(w.requestedItem)) return Integer.MAX_VALUE;
         var id = ResourceLocation.tryParse(w.requestedItem);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxStackSize() != 1) return Integer.MAX_VALUE;
