@@ -493,6 +493,8 @@ final class CompanionGatherGoals {
                     BlockPos rest = c.replant.halfFelled(logBlocks());
                     letGoOfHeld();
                     if (rest != null) collectConnectedLogs(rest);
+                    // The player may have built on to it meanwhile.
+                    if (building(currentTreeLogs)) currentTreeLogs.clear();
                     currentTreeLogs.removeIf(pos -> unreachableLogs.contains(pos) || c.autonomy.chopHelp.players(pos) || !fits(pos));
                     if (currentTreeLogs.isEmpty()) return null;
                 } else {
