@@ -829,6 +829,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setMarkersEnabled(boolean on) { markersEnabled = on; }
     public void setCritJump(boolean on) { combat.crit.on = on; }
     public void setSwordSweep(boolean on) { combat.sweep = on; }
+    public void setBowDistance(boolean on) { archery.distance.on = on; }
     public boolean diamondMine() { return diamondMine; }
     public void setDiamondMine(boolean on) { diamondMine = on; }
     public int deathRecoveryAttempts() { return deathRecoveryAttempts; }
@@ -1257,7 +1258,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         // expedition is its own fight, wherever the player is: dropped here, it was his target again in the same tick, every tick.
         var guardedOwner = (protecting || !work.fightsByOrder() && CompanionCombat.hostile(getTarget())) && !work.expedition.underground() && !work.expedition.fight.engages(getTarget()) ? getOwnerPlayer() : null;
         if (guardedOwner != null && getTarget() != null && CompanionGuardWatch.strayed(this, guardedOwner, getTarget())) setTarget(null);
-        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget())) setTarget(null);
+        if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
         shieldDefense.tick();
@@ -1394,7 +1395,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
@@ -1430,7 +1431,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
      * A silverfish come by lava (CompanionCombat.wakesLava) and a foe of a crowd he lets go of (CompanionDanger.letsGo) are let go by every goal of the game
      * that holds a target: they ask this every tick they keep one (TargetGoal.canContinueToUse), and the hit-back goal would else hand it back each tick and keep all others off.
      */
-    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target); }
+    @Override public boolean canAttack(LivingEntity target) { return super.canAttack(target) && !CompanionCombat.wakesLava(target) && !combat.danger.letsGo(target) && !work.escort.passes(target); }
 
     /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
