@@ -492,7 +492,7 @@ public final class OpenRouterClient {
         if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
         if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        return !CompanionDoneClaim.takenBack(userText, name) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
     }
 
     private static String scalar(JsonObject object, String key) {
