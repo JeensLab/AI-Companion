@@ -100,12 +100,13 @@ public final class CompanionPreferences {
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
-                dev.aicompanion.entity.CompanionHuntRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
+                dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
+                companion.setBowDistance(OpenRouterConfig.BOW_DISTANCE.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
                 dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());
