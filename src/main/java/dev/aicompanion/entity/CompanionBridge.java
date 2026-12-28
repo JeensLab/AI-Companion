@@ -279,7 +279,7 @@ final class CompanionBridge {
         BlockState state = level.getBlockState(cell.pos());
         if (state.isAir()) return false;
         if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(cell.pos())) return false;
-        return cell.block() == null || state.getBlock() == cell.block();
+        return cell.block() != null && state.getBlock() == cell.block();
     }
 
     private boolean inReach(ServerLevel level, BlockPos block, boolean forTheDrop) {
@@ -447,13 +447,12 @@ final class CompanionBridge {
                     ? BuiltInRegistries.BLOCK.get(net.minecraft.resources.ResourceLocation.parse(one.getString("Block"))) : null;
             laid.add(new Support(pos, block));
         }
-        // A save of an earlier build kept one list for both his floor and the cells already solid: those cells are his as the
-        // old way back took them, with no block of their own to check.
+        // A save of an earlier build kept one list for both his floor and the cells already solid. With no block of their own
+        // in the old record, those cells cannot prove they are still his: they count only as walked over and are left standing.
         if (dealt.isEmpty() && laid.isEmpty()) {
             var old = tag.getList("BridgePlaced", net.minecraft.nbt.Tag.TAG_LONG);
             for (int index = 0; index < old.size(); index++) {
                 BlockPos pos = BlockPos.of(((net.minecraft.nbt.LongTag) old.get(index)).getAsLong());
-                laid.add(new Support(pos, null));
                 dealt.add(pos);
             }
         }

@@ -295,6 +295,77 @@ public final class CompanionBridgeDescentTests {
     }
 
     /**
+     * A bridge saved by an older build kept one list for his own floor and every solid cell he merely walked over. With no block
+     * type in that old record those cells cannot prove they are his: after load they count only as walked, and the player's wool is
+     * left standing.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 600)
+    public static void anOldBridgePlacedSaveLeavesAPlayersBlockStanding(GameTestHelper h) {
+        CompanionEntity c = islands(h, true);
+        BlockPos wool = new BlockPos(SPAN_FROM + 1, FLOOR, LANE_Z);
+        h.setBlock(wool, Blocks.RED_WOOL);
+        CompoundTag tag = new CompoundTag();
+        c.saveWithoutId(tag);
+        tag.remove("BridgeLaid");
+        tag.remove("BridgeDealt");
+        BlockPos start = new BlockPos(SPAN_FROM - 1, FLOOR, LANE_Z);
+        BlockPos end = new BlockPos(SPAN_TO + 1, FLOOR, LANE_Z);
+        tag.putLong("BridgeStart", start.asLong());
+        tag.putLong("BridgeEnd", end.asLong());
+        var cells = new net.minecraft.nbt.ListTag();
+        for (int x = SPAN_FROM; x <= SPAN_TO; x++) cells.add(net.minecraft.nbt.LongTag.valueOf(new BlockPos(x, FLOOR, LANE_Z).asLong()));
+        tag.put("BridgeCells", cells);
+        var placed = new net.minecraft.nbt.ListTag();
+        placed.add(net.minecraft.nbt.LongTag.valueOf(new BlockPos(SPAN_FROM, FLOOR, LANE_Z).asLong()));
+        placed.add(net.minecraft.nbt.LongTag.valueOf(wool.asLong()));
+        tag.put("BridgePlaced", placed);
+        double x = c.getX(), y = c.getY(), z = c.getZ();
+        c.discard();
+        CompanionEntity replacement = AICompanionMod.COMPANION.get().create(h.getLevel());
+        h.assertTrue(replacement != null, "Could not restore the companion");
+        replacement.load(tag);
+        replacement.setPos(x, y, z);
+        h.assertTrue(h.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+        h.succeedWhen(() -> {
+            h.assertTrue(!replacement.isRecoveringBridge() && replacement.getTemporaryBridgeCount() == 0,
+                    "The old bridge is still working: " + report(replacement));
+            h.assertTrue(h.getBlockState(wool).is(Blocks.RED_WOOL),
+                    "The old BridgePlaced took the player's wool: " + h.getBlockState(wool));
+        });
+    }
+
+    /** A bridge saved in its new record keeps its own block type: after load the floor is taken back and the soil returns to the bag. */
+    @GameTest(template = "way_wide", timeoutTicks = 2400)
+    public static void aBridgeReloadedMidwayStillReturnsItsSoilToTheBag(GameTestHelper h) {
+        CompanionEntity c = islands(h, true);
+        h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
+        CompanionEntity[] active = {c};
+        boolean[] reloaded = {false};
+        h.onEachTick(() -> {
+            if (reloaded[0] || active[0].isRecoveringBridge() || active[0].getTemporaryBridgeCount() < 2) return;
+            reloaded[0] = true;
+            CompoundTag saved = new CompoundTag();
+            active[0].saveWithoutId(saved);
+            double x = active[0].getX(), y = active[0].getY(), z = active[0].getZ();
+            active[0].discard();
+            CompanionEntity replacement = AICompanionMod.COMPANION.get().create(h.getLevel());
+            h.assertTrue(replacement != null, "Could not restore the companion");
+            replacement.load(saved);
+            replacement.setPos(x, y, z);
+            h.assertTrue(h.getLevel().addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+            active[0] = replacement;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(reloaded[0], "The bridge never reached a reload: " + report(active[0]));
+            h.assertTrue(!active[0].isRecoveringBridge() && active[0].getTemporaryBridgeCount() == 0,
+                    "The reloaded bridge is still working: " + report(active[0]));
+            for (int x = SPAN_FROM; x <= SPAN_TO; x++)
+                h.assertTrue(h.getBlockState(new BlockPos(x, FLOOR, LANE_Z)).isAir(), "A cell of the floor is still standing at x=" + x);
+            h.assertTrue(count(active[0], Items.DIRT) == 32, "The reloaded floor did not return the soil: " + report(active[0]));
+        });
+    }
+
+    /**
      * A stone platform thirty above the stone floor, Oleg on it one block from the edge, the same thirty-two blocks of soil, and a
      * leaf lying on the floor just under the edge, claimed as his own drop.
      */

@@ -422,7 +422,7 @@ final class CompanionDescent {
         if (state.isAir()) return false;
         if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(pos)) return false;
         net.minecraft.world.level.block.Block expected = placedBlocks.get(pos);
-        return expected == null || state.getBlock() == expected;
+        return expected != null && state.getBlock() == expected;
     }
 
     /** A walk to the cell of his stair above him: a step up the way he came down, taken as the column's own jump is. */
