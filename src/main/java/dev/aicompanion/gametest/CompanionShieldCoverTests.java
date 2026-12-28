@@ -636,7 +636,7 @@ public final class CompanionShieldCoverTests {
         }
     }
 
-    private static Scene scene(GameTestHelper h, boolean shield) {
+    static Scene scene(GameTestHelper h, boolean shield) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 17, 1, 18);
         ServerPlayer player = h.makeMockServerPlayerInLevel();
@@ -656,7 +656,7 @@ public final class CompanionShieldCoverTests {
         return s;
     }
 
-    private static final class Scene {
+    static final class Scene {
         final GameTestHelper h;
         final CompanionEntity c;
         final ServerPlayer player;

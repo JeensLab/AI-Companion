@@ -20,6 +20,9 @@ public final class CompanionWorkCommands {
         return !level.getEntitiesOfClass(dev.aicompanion.entity.CompanionEntity.class, net.minecraft.world.phys.AABB.ofSize(player, 128, 128, 128),
                 dev.aicompanion.entity.CompanionEntity::isProtecting).isEmpty();
     }
+    /** The switch «Прикрывать щитом по просьбе», on where the client's settings are not loaded; tests set their own. */
+    public static volatile java.util.function.BooleanSupplier shieldCoverOn =
+            () -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.SHIELD_COVER.get();
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
     /** Whether the player is somewhere else than the Nether, set the same way. */

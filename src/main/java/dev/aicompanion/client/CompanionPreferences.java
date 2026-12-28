@@ -103,6 +103,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionHuntRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
+                dev.aicompanion.entity.CompanionBodyguard.setOn(companion, OpenRouterConfig.SHIELD_COVER.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());

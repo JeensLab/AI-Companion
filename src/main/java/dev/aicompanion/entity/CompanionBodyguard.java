@@ -62,6 +62,8 @@ public final class CompanionBodyguard extends Goal {
     private static final int STUCK = 20, CLEAR = 40, OPEN = 100;
 
     private final CompanionEntity c;
+    /** The switch «Прикрывать щитом по просьбе» (the player's setting, CompanionPreferences). */
+    private boolean on = true;
     private boolean ordered, covering, apart, uneven;
     private Mob shooter;
     private List<Mob> shooting = List.of();
@@ -73,8 +75,15 @@ public final class CompanionBodyguard extends Goal {
 
     CompanionBodyguard(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
+    /** Switched off, a cover under way ends and the guard goes on. */
+    public static void setOn(CompanionEntity companion, boolean value) {
+        companion.bodyguard.on = value;
+        if (!value) companion.bodyguard.clear();
+    }
+
     /** The order, after the guard is on: the shield from the hand or the bag, or one made of what he carries; says why when there is none. */
     CompanionActionResult order() {
+        if (!on) return CompanionActionResult.ok("Прикрытие щитом выключено в настройках. Охраняю так.");
         ordered = true;
         c.ownShieldOff = false;
         String why = shielded() || takeUp() ? null : make();
@@ -113,6 +122,7 @@ public final class CompanionBodyguard extends Goal {
 
     /** Whether the order would find him a shield: without one it is the full guard and is weighed like it (CompanionDanger). */
     boolean canShield() {
+        if (!on) return false;
         if (shielded() || c.companionInventory.stream().anyMatch(stack -> isShield(stack) && !c.carriedForPlayer(stack))) return true;
         // The same bag and hands as make() asks for: a cell for the thing, or a hand to hold it.
         CompanionCrafting.Plan plan = plan(true), asIs = plan(false);
@@ -130,8 +140,14 @@ public final class CompanionBodyguard extends Goal {
     void madeRoom() { givenUpTill = c.tickCount + 40; }
 
     void clear() { ordered = apart = uneven = hopping = false; openTill = givenUpTill = 0; unevenSince = 0; shooter = null; shooting = List.of(); }
-    void save(CompoundTag tag) { tag.putBoolean("ShieldCover", ordered); }
-    void load(CompoundTag tag) { ordered = tag.getBoolean("ShieldCover") && c.protecting; }
+    void save(CompoundTag tag) {
+        tag.putBoolean("ShieldCover", ordered);
+        tag.putBoolean("ShieldCoverOn", on);
+    }
+    void load(CompoundTag tag) {
+        on = !tag.contains("ShieldCoverOn") || tag.getBoolean("ShieldCoverOn");
+        ordered = on && tag.getBoolean("ShieldCover") && c.protecting;
+    }
 
     private static boolean isShield(ItemStack stack) { return stack.canPerformAction(ItemAbilities.SHIELD_BLOCK); }
     private boolean shielded() { return isShield(c.getOffhandItem()); }
