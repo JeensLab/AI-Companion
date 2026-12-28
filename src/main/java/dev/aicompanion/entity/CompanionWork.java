@@ -52,6 +52,7 @@ public final class CompanionWork {
     final CompanionHandOver handOver = new CompanionHandOver(this);
     final CompanionExpedition expedition;
     final CompanionHomeTrip trip = new CompanionHomeTrip(this);
+    final CompanionHomeEscort escort = new CompanionHomeEscort(this);
     final CompanionPen pen = new CompanionPen(this); final CompanionBreeding breeding = new CompanionBreeding(this); final CompanionScouting scouting = new CompanionScouting(this); final CompanionTrading trading = new CompanionTrading(this);
     final CompanionCourse course = new CompanionCourse(this);
     final CompanionHouse house; final CompanionBuildPlans buildPlans; final CompanionFoundation foundation;
@@ -648,6 +649,7 @@ public final class CompanionWork {
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
                 placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
                 job = Job.PLACE; phase = Phase.PLACE;
+                escort.reset();
             }
             default -> { return CompanionActionResult.failed("Неизвестная работа."); }
         }
@@ -767,6 +769,7 @@ public final class CompanionWork {
         if (activeHouse != null && activeHouse.pauseIfDismantled(level)) return;
         if (roomEntry != null) { roomEntry.tick(level); return; }
         if (job == Job.ROW && owner.isPassenger()) return;
+        escort.keepTime(level);
         if (job != Job.ROW && level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
                 "Не успел довести тебя до знакомого места. Остановился." : "Не успел закончить работу. Остановился, вещи у меня.")); return; }
         if (phase != Phase.SURVEY && phase != Phase.GUIDE && phase != Phase.CAVE_EXIT && phase != Phase.SAMPLE_CONFIRM && phase != Phase.ROW && stalled()) return;
@@ -795,7 +798,7 @@ public final class CompanionWork {
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
-                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : ""))); return;
+                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : "") + owner.gathering.farNote())); return;
             }
             phase = afterWood; resetTarget();
         }
@@ -884,6 +887,7 @@ public final class CompanionWork {
      */
     void walkToPlace(ServerLevel level) {
         if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
+        if (escort.holds(level, placeGoal)) return;
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
             finish(true, arrived);
