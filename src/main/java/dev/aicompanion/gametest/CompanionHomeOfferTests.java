@@ -68,6 +68,17 @@ public final class CompanionHomeOfferTests {
             no(h, scene, "home close");
             home(h, scene, 1308, 16);
             no(h, scene, "home farther than one walk promises");
+            // The player stands at x=8 in the middle of a block, as the marker is measured: the distance is a whole number.
+            home(h, scene, 8 + 63, 16);
+            no(h, scene, "63 blocks from home");
+            home(h, scene, 8 + 64, 16);
+            no(h, scene, "64 blocks from home, not farther");
+            home(h, scene, 8 + 65, 16);
+            yes(h, scene, "65 blocks from home");
+            home(h, scene, 8 + 1200, 16);
+            yes(h, scene, "1200 blocks from home");
+            home(h, scene, 8 + 1201, 16);
+            no(h, scene, "1201 blocks from home");
             home(h, scene, 108, 16);
             yes(h, scene, "plain night");
 
@@ -278,15 +289,66 @@ public final class CompanionHomeOfferTests {
     public static void anAttackerOutOfReachDoesNotHoldTheWalk(GameTestHelper h) {
         var scene = armed(h, 6, 5, 28);
         var c = scene.companion();
-        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
-        var zombie = still(h, 12, FLOOR + 4, 20);
-        lead(h, scene);
-        h.runAfterDelay(6, () -> {
-            zombie.setTarget(c);
-            c.setLastHurtByMob(zombie);
-        });
+        outOfReach(h, scene);
         h.onEachTick(() -> along(scene));
         h.succeedWhen(() -> arrived(h, c));
+    }
+
+    /** The one he left on its pillar comes down and strikes the player: he fights it, still on the way. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aFoeLeftAloneThatStrikesThePlayerIsFought(GameTestHelper h) {
+        var scene = armed(h, 6, 5, 28);
+        var c = scene.companion();
+        var player = scene.player();
+        var zombie = outOfReach(h, scene);
+        var down = new boolean[1];
+        var onTheWay = new boolean[1];
+        h.onEachTick(() -> {
+            along(scene);
+            if (!down[0] && h.getTick() > 6 && !c.canAttack(zombie)) {
+                down[0] = true;
+                zombie.removeAllEffects();
+                // On the side away from the pillar: inside it he would see no foe, and it would choke.
+                zombie.teleportTo(player.getX(), player.getY(), player.getZ() + (player.getZ() < h.absolutePos(new BlockPos(12, FLOOR, 20)).getZ() + .5 ? -1 : 1));
+                player.setLastHurtByMob(zombie);
+            }
+            onTheWay[0] |= down[0] && !zombie.isAlive() && c.hasActiveWorkOrder();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(down[0], "He never left the one out of reach");
+            h.assertTrue(onTheWay[0] && zombie.getLastHurtByMob() == c, "He did not fight the one who came down on the way");
+            arrived(h, c);
+        });
+    }
+
+    /** Left for half a minute, not for the whole walk: the player stays behind, so that the walk is still on when the time is out. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1400)
+    public static void aFoeLeftAloneIsAFoeAgainAfterAWhile(GameTestHelper h) {
+        var scene = armed(h, 6, 5, 28);
+        var c = scene.companion();
+        var zombie = outOfReach(h, scene);
+        var leftAt = new long[]{-1};
+        h.onEachTick(() -> {
+            if (leftAt[0] < 0 && h.getTick() > 6 && !c.canAttack(zombie)) leftAt[0] = h.getTick();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(leftAt[0] >= 0 && h.getTick() > leftAt[0] + 20 * 30, "The half minute is not out");
+            h.assertTrue(c.hasActiveWorkOrder() && c.canAttack(zombie), "Still left alone: " + c.workPhase() + " " + c.getLastTaskResult());
+        });
+    }
+
+    /** A zombie on a pillar no blade reaches strikes (to him) on the way home. */
+    private static net.minecraft.world.entity.monster.Zombie outOfReach(GameTestHelper h, Scene scene) {
+        for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(12, FLOOR + y, 20), Blocks.STONE);
+        var zombie = still(h, 12, FLOOR + 4, 20);
+        // Three high: he sees it from right below. A jump may still get a blow in, and that one must do nothing.
+        zombie.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.DAMAGE_RESISTANCE, -1, 4));
+        lead(h, scene);
+        h.runAfterDelay(6, () -> {
+            zombie.setTarget(scene.companion());
+            scene.companion().setLastHurtByMob(zombie);
+        });
+        return zombie;
     }
 
     /** The player is struck by one ten blocks off the way: he goes for it, then on home. */

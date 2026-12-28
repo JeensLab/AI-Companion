@@ -30,15 +30,20 @@ public final class CompanionActivityClient {
     public static void reset() {
         session.reset();
         last = null;
-        offered = null;
-        offeredWorld = null;
+        forgetQuestion();
         nextHomeLook = 0;
         revision++;
     }
 
-    static void superseded() {
+    /** The player goes with the world: through the former one the whole former world would stay in memory. */
+    private static void forgetQuestion() {
         offered = null;
         offeredWorld = null;
+        asked = null;
+    }
+
+    static void superseded() {
+        forgetQuestion();
         session.cancel();
         revision++;
     }
@@ -108,8 +113,7 @@ public final class CompanionActivityClient {
         Offer offer = offered;
         ClientLevel level = offeredWorld;
         if (offer != null && !samePlayer()) { superseded(); return false; }
-        offered = null;
-        offeredWorld = null;
+        forgetQuestion();
         var answer = session.answer(CompanionActivityOfferSession.withoutName(text, CompanionChatScreen.companionName()), client.level.getGameTime(),
                 offer != null && offer.kind() == CompanionActivityOffers.Kind.LEAD_HOME);
         if (offer == null || answer == CompanionActivityOfferSession.Answer.UNRELATED) return false;

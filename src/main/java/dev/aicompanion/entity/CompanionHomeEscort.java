@@ -4,7 +4,9 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
@@ -19,7 +21,13 @@ final class CompanionHomeEscort {
     private final CompanionWork work;
     private boolean leading, fetching;
     private long waitingSince = -1, seen;
-    private final Set<UUID> leftAlone = new HashSet<>();
+    /** A blow from nearer than this is one from a foe in reach. */
+    private static final int CLOSE = 3;
+    /** A foe left where it is: till when, and its last blow on each of the two by then. */
+    private record Left(long until, int onPlayer, int onHim) { }
+    private final Map<UUID, Left> leftAlone = new HashMap<>();
+    /** Taken up again after a blow from afar: once, or a shooter out of reach would hold the walk for ever. */
+    private final Set<UUID> takenBack = new HashSet<>();
     private UUID chased;
     private double nearest;
     private float health;
@@ -27,7 +35,7 @@ final class CompanionHomeEscort {
 
     CompanionHomeEscort(CompanionWork work) { this.work = work; }
 
-    void reset() { leading = false; fetching = false; waitingSince = -1; chased = null; leftAlone.clear(); }
+    void reset() { leading = false; fetching = false; waitingSince = -1; chased = null; leftAlone.clear(); takenBack.clear(); }
 
     void begin() {
         var player = work.owner.getOwnerPlayer();
@@ -52,13 +60,23 @@ final class CompanionHomeEscort {
         if (away > 20) work.owner.travel().reset();
     }
 
-    /** A foe of this walk he got no nearer to, nor hurt, for CompanionWork.CHASE_TICKS: out of reach, left where it is. */
+    /**
+     * A foe of this walk he got no nearer to, nor hurt, for CompanionWork.CHASE_TICKS: out of reach, left where it is, for as long as
+     * the guard order leaves one (CompanionGuardWatch.GIVE_UP_TICKS) or till it strikes the player or him again.
+     */
     boolean passes(LivingEntity foe) {
         if (foe == null || !active()) return false;
-        if (leftAlone.contains(foe.getUUID())) return true;
         var c = work.owner;
-        if (foe != c.getTarget()) return false;
+        var player = c.getOwnerPlayer();
         long now = c.level().getGameTime();
+        Left left = leftAlone.get(foe.getUUID());
+        if (left != null) {
+            if (now < left.until() && !struckAgain(foe, player, left.onPlayer()) && !struckAgain(foe, c, left.onHim())) return true;
+            leftAlone.remove(foe.getUUID());
+            // Measured anew: the old count of seconds without coming closer would leave it again at once.
+            if (foe.getUUID().equals(chased)) chased = null;
+        }
+        if (foe != c.getTarget()) return false;
         double distance = c.distanceToSqr(foe);
         if (!foe.getUUID().equals(chased) || distance + .5 < nearest || foe.getHealth() < health) {
             chased = foe.getUUID();
@@ -68,8 +86,18 @@ final class CompanionHomeEscort {
             return false;
         }
         if (now - since <= CompanionWork.CHASE_TICKS) return false;
-        leftAlone.add(chased);
+        leftAlone.put(chased, new Left(now + CompanionGuardWatch.GIVE_UP_TICKS, blow(player, foe), blow(c, foe)));
         return true;
+    }
+
+    /** When the foe last struck this one, by the struck one's own clock. */
+    private static int blow(LivingEntity struck, LivingEntity foe) {
+        return struck != null && struck.getLastHurtByMob() == foe ? struck.getLastHurtByMobTimestamp() : Integer.MIN_VALUE;
+    }
+
+    private boolean struckAgain(LivingEntity foe, LivingEntity struck, int before) {
+        int at = blow(struck, foe);
+        return at != Integer.MIN_VALUE && at != before && (foe.distanceToSqr(struck) <= CLOSE * CLOSE || takenBack.add(foe.getUUID()));
     }
 
     /** True while this tick of the walk is not to be walked: the player to fetch or to wait for, or the walk just ended. */
