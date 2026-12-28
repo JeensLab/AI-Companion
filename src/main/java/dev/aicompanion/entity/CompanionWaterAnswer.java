@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
@@ -59,6 +60,9 @@ final class CompanionWaterAnswer {
     private String order;
     /** A row_boat order being given is the ferry (CompanionBoatCrossing). */
     boolean starting;
+    /** The height of the shore he asked on, and whether the crossing begins with the walk back there. */
+    private double y;
+    private boolean back;
 
     CompanionWaterAnswer(CompanionWork w) { this.w = w; }
 
@@ -67,6 +71,7 @@ final class CompanionWaterAnswer {
         stage = Stage.ASKED; paused = false; mark = w.taskId; this.side = side;
         this.item = item; this.left = left; this.dirX = dirX; this.dirZ = dirZ;
         x = w.owner.getX(); z = w.owner.getZ(); world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
+        y = w.owner.getY();
     }
 
     void drop() { stage = Stage.NONE; paused = false; }
@@ -251,10 +256,33 @@ final class CompanionWaterAnswer {
 
     private CompanionActionResult row() {
         float yaw = (float) Math.toDegrees(Math.atan2(-dirX, dirZ));
+        back = farFromShore();
         starting = true;
         CompanionActionResult result = w.owner.startWork(CompanionBoatCrossing.ACTION, "ride:sight:" + yaw, 1);
         starting = false;
         return begun(Stage.ROW, result);
+    }
+
+    /**
+     * near() lets «плывём» be said from 48 blocks, a bank is looked for 24 (ticket 306): no bank in sight from here and no boat by
+     * him, on this side of the water.
+     */
+    private boolean farFromShore() {
+        var owner = w.owner;
+        var level = (ServerLevel) owner.level();
+        return owner.getOwnerPlayer() != null && !owner.isPassenger() && !owner.isInWater() && (owner.getX() - x) * dirX + (owner.getZ() - z) * dirZ <= OFFSHORE
+                && CompanionBoatRoute.launches(owner, level, new Vec3(dirX, 0, dirZ)).isEmpty()
+                && CompanionBoatRoute.nearbyBoats(owner, level, owner.getOwnerPlayer(), boat -> CompanionBoatSeats.canBoard(owner, boat, false)).isEmpty();
+    }
+
+    /** A tick of the crossing before it looks for its bank: true while he walks back. No way there, it looks from where he is. */
+    boolean walkingBack() {
+        if (!back) return false;
+        var step = w.route.legs(BlockPos.containing(x, y, z), 4);
+        if (step == CompanionTravel.Step.WALKING) return true;
+        back = false;
+        w.route.legsEnd(step == CompanionTravel.Step.NEAR);
+        return false;
     }
 
     /** The road again from where he stands; a count of blocks less what the water took of it. Refused, the road is kept. */
@@ -301,6 +329,7 @@ final class CompanionWaterAnswer {
         tag.putString("Stage", stage.name()); tag.putString("Item", item); tag.putInt("Left", left); tag.putInt("Side", side);
         tag.putDouble("DirX", dirX); tag.putDouble("DirZ", dirZ); tag.putDouble("X", x); tag.putDouble("Z", z);
         tag.putString("World", world.location().toString()); tag.putLong("At", at);
+        tag.putDouble("Y", y);
         kept.put(KEY, tag);
     }
 
@@ -313,5 +342,6 @@ final class CompanionWaterAnswer {
         item = tag.getString("Item"); left = tag.getInt("Left"); side = tag.getInt("Side");
         dirX = tag.getDouble("DirX"); dirZ = tag.getDouble("DirZ"); x = tag.getDouble("X"); z = tag.getDouble("Z");
         world = ResourceKey.create(Registries.DIMENSION, ResourceLocation.parse(tag.getString("World"))); at = tag.getLong("At");
+        y = tag.contains("Y") ? tag.getDouble("Y") : w.owner.getY();
     }
 }
