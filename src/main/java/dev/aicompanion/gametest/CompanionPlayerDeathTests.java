@@ -156,6 +156,40 @@ public final class CompanionPlayerDeathTests {
                 .thenSucceed();
     }
 
+    /** A house, a hunt or a craft cannot be put aside, so a respawn does not call him off it: «come» would end it for good. */
+    @GameTest(template = "tall_tree")
+    public static void aRespawnDoesNotEndABuilding(GameTestHelper h) { respawnDuring(h, "build_house", true); }
+
+    @GameTest(template = "tall_tree")
+    public static void aRespawnDoesNotEndAHunt(GameTestHelper h) { respawnDuring(h, "hunt_animals", true); }
+
+    /** The dig is put aside and the walk to the respawned player starts, as before. */
+    @GameTest(template = "tall_tree")
+    public static void aRespawnPutsADigAsideAndHeComes(GameTestHelper h) { respawnDuring(h, "gather_stone", false); }
+
+    private static void respawnDuring(GameTestHelper h, String order, boolean goesOn) {
+        for (int x = 12; x <= 24; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        var companion = h.spawn(AICompanionMod.COMPANION.get(), 13, 6, 12);
+        var player = h.makeMockServerPlayerInLevel();
+        var at = h.absoluteVec(new Vec3(23.5, 6, 12.5));
+        player.teleportTo(at.x, at.y, at.z);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        companion.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
+        var result = CompanionEvents.executeAction(player, order, "", order.equals("gather_stone") ? 8 : 1);
+        long work = companion.activeWorkId();
+        h.assertTrue(companion.hasActiveWorkOrder() && work > 0, "The order did not start: " + result.message());
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(player, false));
+        if (goesOn) h.assertTrue(companion.hasActiveWorkOrder() && companion.activeWorkId() == work,
+                order + " was ended by the respawn: " + companion.workResult(work));
+        else {
+            h.assertTrue(companion.activeWorkId() != work, "He did not come to the respawned player");
+            h.assertTrue(companion.getDeedsForAi().contains("Отложил"), "The dig was not put aside: " + companion.getDeedsForAi());
+        }
+        companion.discard();
+        h.succeed();
+    }
+
     /**
      * The switch «Места смерти игрока» off: «где я умирал» and «веди к месту смерти» are refused and no guide starts; on again, the
      * kept places are there. Without the check of the switch he answers and leads as if it were on.

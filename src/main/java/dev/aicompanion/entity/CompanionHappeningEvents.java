@@ -143,7 +143,22 @@ public final class CompanionHappeningEvents {
         // The player asked for nothing: a long goal or the pickaxe order he is on goes on. As an order the walk would hold it until «продолжай».
         CompanionGoals.State picks = companion.goals().state();
         if (CompanionAgenda.working(player) || picks == CompanionGoals.State.ACTIVE || picks == CompanionGoals.State.PAUSED_COMBAT) return;
+        // Nor does an order that cannot be put aside: «come» would end the building, the hunt or the craft for good.
+        if (companion.busyForOrders() && !walksWithPlayer(companion.work) && !companion.parked.canPark()) {
+            companion.autonomySay("Доделаю начатое. Если нужен сейчас — скажи «иди ко мне».");
+            return;
+        }
         CompanionEvents.executeAction(player, "come", "", 1);
+    }
+
+    /** A job that is a walk with the player or to a place for him: it ends with his death as before. */
+    private static boolean walksWithPlayer(CompanionWork work) {
+        if (!work.isActive()) return false;
+        return switch (work.job) {
+            case COME, COURSE, GUIDE, ROW, CAVE_EXIT -> true;
+            case STONE, ORE, WOOD, DIRT, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM,
+                    EXPEDITION, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, BREAK, SLEEP -> false;
+        };
     }
 
     public static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
