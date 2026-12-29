@@ -161,6 +161,10 @@ public final class CompanionLocalCommands {
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
         if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
+        // «Пойдём в деревню», «где ближайшая деревня?», «в другую», «больше не идём».
+        String building = CompanionBuildingCommands.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName),
+                markersEnabled ? markers : List.of());
+        if (building != null) return building;
         // Before «стоп»: «веди на север, пока не скажу стоп» is the walk, not a stop.
         String marked = CompanionHeadingCommands.markedPlace(normalized, companionName, markers);
         if (marked != null) return marked;
