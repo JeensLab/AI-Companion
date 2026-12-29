@@ -35,9 +35,9 @@ public final class CompanionPenComfortTests {
             CompanionActionResult result = result(h, companion, id);
             h.assertTrue(result.success() && closedRing(h), result.message());
             h.assertTrue(water(h) == 1 && blocks(h, Blocks.WATER) == 0, "Water in the floor " + water(h) + ", over it " + blocks(h, Blocks.WATER) + ": " + result.message());
-            h.assertTrue(blocks(h, Blocks.TORCH) == 1 && count(companion, Items.TORCH) == 1, "Torches " + blocks(h, Blocks.TORCH) + ": " + result.message());
+            h.assertTrue(blocks(h, Blocks.LANTERN) == 1 && count(companion, Items.LANTERN) == 1, "Lanterns " + blocks(h, Blocks.LANTERN) + ": " + result.message());
             h.assertTrue(count(companion, Items.WATER_BUCKET) == 0 && count(companion, Items.BUCKET) == 1, "The bucket is gone");
-            h.assertTrue(result.message().contains("воды для питья") && result.message().contains("факел"), result.message());
+            h.assertTrue(result.message().contains("воды для питья") && result.message().contains("фонарь"), result.message());
         });
     }
 
@@ -50,7 +50,7 @@ public final class CompanionPenComfortTests {
         h.succeedWhen(() -> {
             CompanionActionResult result = result(h, companion, id);
             h.assertTrue(result.success() && closedRing(h), result.message());
-            h.assertTrue(water(h) == 0 && blocks(h, Blocks.TORCH) == 0 && count(companion, Items.TORCH) == 2 && count(companion, Items.WATER_BUCKET) == 1, result.message());
+            h.assertTrue(water(h) == 0 && blocks(h, Blocks.LANTERN) == 0 && count(companion, Items.LANTERN) == 2 && count(companion, Items.WATER_BUCKET) == 1, result.message());
         });
     }
 
@@ -64,7 +64,7 @@ public final class CompanionPenComfortTests {
                 .thenExecuteAfter(20, () -> id[0] = order(h, companion, "build_pen", "minecraft:cow", 2)).thenWaitUntil(() -> {
                     CompanionActionResult result = result(h, companion, id[0]);
                     h.assertTrue(result.success() && closedRing(h), result.message());
-                    h.assertTrue(water(h) == 1 && floor(h, Blocks.AIR) == 0 && blocks(h, Blocks.TORCH) == 1, "Water " + water(h) + ": " + result.message());
+                    h.assertTrue(water(h) == 1 && floor(h, Blocks.AIR) == 0 && blocks(h, Blocks.LANTERN) == 1, "Water " + water(h) + ": " + result.message());
                 }).thenSucceed();
     }
 
@@ -73,8 +73,10 @@ public final class CompanionPenComfortTests {
     public static void inAMeadowOfFlowersTheRingIsCleared(GameTestHelper h) {
         ground(h);
         for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.POPPY);
+        // With the fences made: a meadow full of flowers has no room for a bench.
         CompanionEntity companion = spawn(h, 16, 24);
-        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 64));
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 19));
+        companion.setItem(1, new ItemStack(Items.OAK_FENCE_GATE));
         long id = order(h, companion, "build_pen", "minecraft:cow", 2);
         h.succeedWhen(() -> {
             CompanionActionResult result = result(h, companion, id);
@@ -110,7 +112,7 @@ public final class CompanionPenComfortTests {
         herd(h, EntityType.COW, true, 15, 15, 16, 16);
         CompanionEntity companion = spawn(h, 16, 24);
         companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 64));
-        companion.setItem(1, new ItemStack(Items.TORCH, 2));
+        companion.setItem(1, new ItemStack(Items.LANTERN, 2));
         companion.setItem(2, new ItemStack(Items.WATER_BUCKET));
         return companion;
     }
