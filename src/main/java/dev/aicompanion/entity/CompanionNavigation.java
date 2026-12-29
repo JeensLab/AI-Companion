@@ -20,6 +20,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private int budget = CompanionSearch.BUDGET;
     private boolean ranOut;
     private final CompanionJumps jumps = new CompanionJumps(mob);
+    private final CompanionStepWatch watch = new CompanionStepWatch(mob);
     private final CompanionDigging.Walker digger = new CompanionDigging.Walker();
 
     CompanionNavigation(Mob mob, Level level) { super(mob, level); }
@@ -44,6 +45,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path) || bridge.tick(this, c, server, path)) return;
         }
         super.tick();
+        // The step does not go through: the way is searched anew from where he stands (CompanionStepWatch).
+        if (watch.tick(path, speedModifier, level.getGameTime())) { stop(); stuck = true; forget(); }
         jumps.tick(path);
         jumps.climb(path);
         if (bridge.crouches()) bridge.slow(mob);
@@ -65,6 +68,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * the walk does not end while he is still above it.
      */
     @Override protected void followThePath() {
+        if (watch.holds(path)) {
+            if (watch.centred(path)) path.advance();
+            doStuckDetection(getTempMobPos());
+            return;
+        }
         int next = path.getNextNodeIndex();
         if (next > 0 && next + 1 < path.getNodeCount()) {
             var node = path.getNodePos(next);
