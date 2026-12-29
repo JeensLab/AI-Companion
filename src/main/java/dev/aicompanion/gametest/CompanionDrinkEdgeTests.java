@@ -223,6 +223,12 @@ public final class CompanionDrinkEdgeTests {
         zombie.setInvulnerable(true);
         zombie.addEffect(new MobEffectInstance(MobEffects.FIRE_RESISTANCE, MobEffectInstance.INFINITE_DURATION));
         CompanionMineArena.start(h, c, 1);
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            if (!stopped[0] || count(c, Items.GLASS_BOTTLE) > 0) return;
+            c.setHealth(6);
+            zombie.moveTo(c.getX(), c.getY(), c.getZ() + 1, 0, 0);
+        });
         h.runAfterDelay(5, () -> {
             c.setHealth(6);
             zombie.setTarget(c);
@@ -231,8 +237,10 @@ public final class CompanionDrinkEdgeTests {
             h.assertTrue(c.hasActiveWorkOrder(), "The trip is over: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.POTION) == 1, "Drunk on a trip into the mine");
             h.assertTrue(CompanionEvents.executeAction(owner(h, c), "stop", "", 1).success(), "No stop");
-            c.setHealth(6);
-            h.succeedWhen(() -> h.assertTrue(count(c, Items.GLASS_BOTTLE) == 1, "Not drunk after the trip"));
+            // The dig has taken him down a step or two: the zombie comes to him.
+            stopped[0] = true;
+            h.succeedWhen(() -> h.assertTrue(count(c, Items.GLASS_BOTTLE) == 1,
+                    "Not drunk after the trip: " + c.getHealth() + " hp, work " + c.hasActiveWorkOrder() + ", " + c.distanceTo(zombie) + " from the zombie"));
         });
     }
 
