@@ -619,8 +619,8 @@ public final class CompanionAgenda {
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
                     && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
-            // A top-up for iron with no tree for it: next he goes as he is (with the food short still, hunt and dig).
-            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE);
+            // A top-up for iron with no tree for it: fed, next he goes as he is. Short of food still, he waits and hunts as for any trip.
+            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && !milestone.foodShort(left) && outcome.report().contains(CompanionPlanRunner.NO_TREE);
             if (minimum || woodless || treeless) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());
                 data.setDirty();
