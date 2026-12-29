@@ -16,7 +16,7 @@ final class CompanionMountCommands {
             return order("ride_horse", "");
         if (text.matches("(?:слезь|слезай|спешься)(?: с (?:лошади|коня|осла|мула|верблюда))?|отпусти ламу(?: с поводка)?"))
             return order("dismount_horse", "");
-        if (text.matches("где (?:(?:твоя|наша|ваша) )?(?:лошадь|лошадка|лама)|где (?:(?:твой|наш) )?(?:конь|осел|мул|верблюд)"
+        if (text.matches("где (?:(?:твоя|моя|наша|ваша) )?(?:лошадь|лошадка|лама)|где (?:(?:твой|мой|наш) )?(?:конь|осел|мул|верблюд)"
                 + "|у тебя есть (?:своя )?лошадь"))
             return new PlannedAction("pet_location", 0, 1, "horse");
         if (question) return null;
