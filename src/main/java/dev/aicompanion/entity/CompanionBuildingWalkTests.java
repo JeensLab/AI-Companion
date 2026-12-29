@@ -346,6 +346,54 @@ public final class CompanionBuildingWalkTests {
                 .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
     }
 
+    /**
+     * With a long goal standing, «продолжай» takes up the walk just broken off, through a boat ride in between too; the goal after other
+     * work, after arrival (a save on the way) and when named.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 900)
+    public static void continueTakesUpTheWalkBeforeTheGoal(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var sites = c.work.course.sites;
+        sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 34));
+        var goals = CompanionAgendaData.get(h.getLevel().getServer());
+        java.util.function.Consumer<String> order = said -> {
+            var result = CompanionEvents.executeAction(player, said.split(" ")[0], said.contains(" ") ? said.split(" ")[1] : "", 0);
+            h.assertTrue(result.success(), said + ": " + result.message());
+        };
+        java.util.function.Consumer<Boolean> goal = held -> h.assertTrue((goals.active(player.getUUID()).state == CompanionAgenda.State.HELD) == held,
+                "Goal " + goals.active(player.getUUID()).state + ", " + c.getLastTaskResult());
+        order.accept("pursue_goal defeat_ender_dragon");
+        order.accept("walk_heading to_village");
+        h.startSequence().thenIdle(10).thenExecute(() -> {
+                    order.accept("stop");
+                    order.accept("goal_resume");
+                    h.assertTrue(c.isWorking() && sites.active(), "Not the walk: " + c.getLastTaskResult());
+                    goal.accept(true);
+                    order.accept("stop");
+                    order.accept("goal_resume long");
+                    goal.accept(false);
+                    order.accept("walk_heading to_village");
+                    goal.accept(true);
+                    order.accept("stop");
+                    h.assertTrue(CompanionEvents.executeAction(player, "gather_stone", "", 8).success(), "Not gathering: " + c.getLastTaskResult());
+                }).thenIdle(5).thenExecute(() -> {
+                    order.accept("stop");
+                    order.accept("goal_resume");
+                    goal.accept(false);
+                    h.assertTrue(!sites.active(), "An old walk over the goal");
+                    order.accept("walk_heading to_village");
+                    c.addAdditionalSaveData(new net.minecraft.nbt.CompoundTag()); // the world is saved on the way
+                    h.onEachTick(() -> { if (sites.active()) player.teleportTo(c.getX() - 3, c.getY(), c.getZ()); });
+                }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && !sites.active(), "Still walking: " + c.getLastTaskResult()))
+                .thenExecute(() -> {
+                    goal.accept(true);
+                    order.accept("goal_resume");
+                    goal.accept(false);
+                    order.accept("stop");
+                }).thenSucceed();
+    }
+
     /** CompanionChatScreen: what drops the plans before the order is queued. */
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
         String command = CompanionLocalCommands.route(text, "Олег");
