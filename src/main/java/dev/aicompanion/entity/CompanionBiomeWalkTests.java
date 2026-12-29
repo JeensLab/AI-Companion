@@ -245,7 +245,7 @@ public final class CompanionBiomeWalkTests {
     }
 
     /**
-     * «Веди в другую» as the first order, a patch underfoot and one a narrow gap off: he does not say he is there in the one he stands
+     * «Веди в другую» as the first order, a patch underfoot and one a gap wider than the grid's step off: he does not say he is there in the one he stands
      * in, and «стоп» and «продолжай» keep to the other.
      */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1600)
@@ -253,15 +253,15 @@ public final class CompanionBiomeWalkTests {
         CompanionEntity c = CompanionFortressTests.arena(h);
         ServerPlayer player = CompanionFortressTests.owner(h, c);
         var sites = c.work.course.sites;
-        fill(h, 30, 58, biome(h, Biomes.DESERT));
-        fill(h, 76, 132, biome(h, Biomes.DESERT));
+        fill(h, 30, 48, biome(h, Biomes.DESERT));
+        fill(h, 82, 132, biome(h, Biomes.DESERT));
         sites.biomes = sampler(h);
-        BlockPos start = h.absolutePos(new BlockPos(48, 2, LINE));
+        BlockPos start = h.absolutePos(new BlockPos(40, 2, LINE));
         c.teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
         player.teleportTo(start.getX() - 2.5, start.getY(), start.getZ() + .5);
         var link = new CompanionParkLink();
         link.bind(h.getLevel().getServer(), player.getUUID());
-        int past = h.absolutePos(new BlockPos(76, 2, LINE)).getX();
+        int past = h.absolutePos(new BlockPos(82, 2, LINE)).getX();
         boolean[] follows = {false};
         h.onEachTick(() -> { if (follows[0]) player.teleportTo(c.getX() - 3, c.getY(), c.getZ()); });
         say(link, c, "веди в другую пустыню");
@@ -275,7 +275,7 @@ public final class CompanionBiomeWalkTests {
                 .thenExecute(() -> follows[0] = true)
                 .thenWaitUntil(() -> h.assertTrue(!c.isWorking() && c.getLastTaskResult().startsWith("Пришли: вот пустыня") && c.getX() > past,
                         c.getLastTaskResult() + " at " + (c.getX() - h.absolutePos(BlockPos.ZERO).getX())))
-                .thenExecute(() -> { fill(h, 30, 58, biome(h, Biomes.PLAINS)); fill(h, 76, 132, biome(h, Biomes.PLAINS)); }).thenSucceed();
+                .thenExecute(() -> { fill(h, 30, 48, biome(h, Biomes.PLAINS)); fill(h, 82, 132, biome(h, Biomes.PLAINS)); }).thenSucceed();
     }
 
     /** Stopped on the way well inside the patch led to, far short of the place itself: he is there all the same. */
@@ -284,10 +284,10 @@ public final class CompanionBiomeWalkTests {
         CompanionEntity c = CompanionFortressTests.arena(h);
         ServerPlayer player = CompanionFortressTests.owner(h, c);
         var sites = c.work.course.sites;
-        fill(h, 30, 58, biome(h, Biomes.DESERT));
-        fill(h, 76, 132, biome(h, Biomes.DESERT));
+        fill(h, 30, 48, biome(h, Biomes.DESERT));
+        fill(h, 82, 132, biome(h, Biomes.DESERT));
         sites.biomes = sampler(h);
-        BlockPos start = h.absolutePos(new BlockPos(48, 2, LINE));
+        BlockPos start = h.absolutePos(new BlockPos(40, 2, LINE));
         c.teleportTo(start.getX() + .5, start.getY(), start.getZ() + .5);
         player.teleportTo(start.getX() - 2.5, start.getY(), start.getZ() + .5);
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_desert_other", 0).success(), "Not accepted: " + c.getLastTaskResult());
@@ -296,8 +296,8 @@ public final class CompanionBiomeWalkTests {
         sites.pieces = List.of(new BoundingBox(in.getX() + 25, in.getY(), in.getZ(), in.getX() + 25, in.getY(), in.getZ()));
         sites.closed(h.getLevel());
         h.assertTrue(c.getLastTaskResult().startsWith("Пришли: вот пустыня"), c.getLastTaskResult());
-        fill(h, 30, 58, biome(h, Biomes.PLAINS));
-        fill(h, 76, 132, biome(h, Biomes.PLAINS));
+        fill(h, 30, 48, biome(h, Biomes.PLAINS));
+        fill(h, 82, 132, biome(h, Biomes.PLAINS));
         h.succeed();
     }
 
@@ -307,7 +307,7 @@ public final class CompanionBiomeWalkTests {
         CompanionEntity c = CompanionFortressTests.arena(h);
         ServerPlayer player = CompanionFortressTests.owner(h, c);
         for (int x = 60; x <= 126; x++) for (int z = 1; z <= 126; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
-        fill(h, 76, 126, biome(h, Biomes.OCEAN));
+        fill(h, 76, 132, biome(h, Biomes.OCEAN));
         c.work.course.sites.biomes = sampler(h);
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_ocean", 0).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
@@ -316,7 +316,7 @@ public final class CompanionBiomeWalkTests {
             CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
             double x = c.getX() - h.absolutePos(BlockPos.ZERO).getX();
             h.assertTrue(result.success() && result.message().startsWith("Пришли: вот океан.") && x > 48 && x < 60 && !c.isInWater(), x + " " + result.message());
-        }).thenExecute(() -> fill(h, 76, 126, biome(h, Biomes.PLAINS))).thenSucceed();
+        }).thenExecute(() -> fill(h, 76, 132, biome(h, Biomes.PLAINS))).thenSucceed();
     }
 
     /** The ocean: he stops on its shore, dry. */
@@ -325,7 +325,7 @@ public final class CompanionBiomeWalkTests {
         CompanionEntity c = CompanionFortressTests.arena(h);
         ServerPlayer player = CompanionFortressTests.owner(h, c);
         for (int x = 76; x <= 126; x++) for (int z = 1; z <= 126; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
-        fill(h, 76, 126, biome(h, Biomes.OCEAN));
+        fill(h, 76, 132, biome(h, Biomes.OCEAN));
         c.work.course.sites.biomes = sampler(h);
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_ocean", 0).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
@@ -334,7 +334,7 @@ public final class CompanionBiomeWalkTests {
             CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
             double x = c.getX() - h.absolutePos(BlockPos.ZERO).getX();
             h.assertTrue(result.success() && result.message().startsWith("Пришли: вот океан.") && x > 56 && x < 76 && !c.isInWater(), x + " " + result.message());
-        }).thenExecute(() -> fill(h, 76, 126, biome(h, Biomes.PLAINS))).thenSucceed();
+        }).thenExecute(() -> fill(h, 76, 132, biome(h, Biomes.PLAINS))).thenSucceed();
     }
 
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
