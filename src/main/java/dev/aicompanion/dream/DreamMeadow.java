@@ -85,14 +85,15 @@ final class DreamMeadow {
 
     private static List<Animal> nearbyPair(ServerLevel level, BlockPos center) {
         var byKind = new java.util.HashMap<EntityType<?>, Animal>();
-        var nearby = level.getEntitiesOfClass(Animal.class, new AABB(center).inflate(16, 3, 16), Animal::isAlive);
+        var nearby = level.getEntitiesOfClass(Animal.class, new AABB(center).inflate(24, 4, 24), Animal::isAlive);
         nearby.sort(java.util.Comparator.comparingDouble(a -> a.distanceToSqr(center.getCenter())));
         for (var a : nearby) {
             if (!(a.getType() == EntityType.COW || a.getType() == EntityType.SHEEP || a.getType() == EntityType.CHICKEN
                     || a.getType() == EntityType.PIG) || a.isBaby() || a.isLeashed() || a.isPassenger() || a.hasCustomName()
                     || a.isOnFire() || a.getHealth() < a.getMaxHealth() || a.getTarget() != null) continue;
             var other = byKind.put(a.getType(), a);
-            if (other != null) return List.of(other, a);
+            // Use separate lanes through the opening instead of swapping targets as their distances change.
+            if (other != null) return other.getX() <= a.getX() ? List.of(other, a) : List.of(a, other);
         }
         return List.of();
     }
@@ -103,12 +104,21 @@ final class DreamMeadow {
         for (var animal : nearbyPair(level, center)) {
             var dest = center.offset(side, 0, 1);
             side = 1;
-            if (new AABB(center).inflate(3, 2, 3).contains(animal.position()) || walk(animal, dest)) continue;
-            // The entire detour around the fence may exceed the animal's pathfinding range.
-            int edge = animal.getX() < center.getX() + .5 ? -RADIUS - 2 : RADIUS + 2;
+            if (new AABB(center).inflate(3, 2, 3).contains(animal.position())) continue;
+            // Close the distance in legs when the pasture is beyond the animal's pathfinding range.
+            if (animal.distanceToSqr(dest.getCenter()) > 14 * 14) {
+                var middle = BlockPos.containing(animal.position().lerp(dest.getCenter(), .5));
+                if (level.hasChunkAt(middle)) {
+                    var ground = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, middle);
+                    if (Math.abs(ground.getY() - center.getY()) <= 4 && walk(animal, ground)) continue;
+                }
+            }
             int z = animal.getBlockZ() - center.getZ();
-            if (z > -RADIUS && !walk(animal, center.north(RADIUS + 2)) && z > 0
-                    && !walk(animal, center.offset(edge, 0, -2)) && z > RADIUS)
+            // A halfway point can land on the fence. Approach the opening before aiming through it.
+            if (z < -RADIUS - 2 && walk(animal, dest.north(RADIUS + 3))) continue;
+            if (walk(animal, dest) || walk(animal, center.north(RADIUS + 2)) || z <= 0) continue;
+            int edge = animal.getX() < center.getX() + .5 ? -RADIUS - 2 : RADIUS + 2;
+            if (!walk(animal, center.offset(edge, 0, -2)) && z > RADIUS)
                 walk(animal, center.offset(edge, 0, RADIUS + 2));
         }
     }

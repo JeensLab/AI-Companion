@@ -9,6 +9,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
@@ -32,7 +34,7 @@ public final class CompanionDreamSurvivalTests {
     @GameTest(template = "tall_tree", batch = "dream_herd", timeoutTicks = 400)
     public static void freeCowsWalkThroughTheUnfinishedEntrance(GameTestHelper h) {
         var center = new BlockPos(16, 4, 16);
-        for (var pos : BlockPos.betweenClosed(3, 3, 3, 28, 8, 28))
+        for (var pos : BlockPos.betweenClosed(1, 3, 1, 30, 8, 30))
             h.setBlock(pos, pos.getY() == 3 ? Blocks.GRASS_BLOCK : Blocks.AIR);
         var pieces = DreamWorkshop.plan(DreamProject.RESERVE).pieces();
         for (var piece : pieces.subList(0, pieces.size() - 3)) h.setBlock(center.offset(piece.offset()), piece.state());
@@ -42,10 +44,37 @@ public final class CompanionDreamSurvivalTests {
         h.assertTrue(!DreamWorkshop.herdInside(h.getLevel(), site), "Animals outside the fence counted as sheltered");
         h.onEachTick(() -> {
             if (h.getTick() % 20 == 0) DreamWorkshop.invitePair(h.getLevel(), site);
-            if (!DreamWorkshop.herdInside(h.getLevel(), site)) return;
+            if (!DreamWorkshop.herdInside(h.getLevel(), site)) {
+                if (h.getTick() >= 398) h.fail("Cows relative to centre: " + left.blockPosition().subtract(site)
+                        + ", " + right.blockPosition().subtract(site) + "; " + DreamWorkshop.needs(h.getLevel(), DreamProject.RESERVE, site));
+                return;
+            }
             h.assertTrue(left.isAlive() && right.isAlive() && !left.isLeashed() && !right.isLeashed(), "Herd was not free");
             h.succeed();
         });
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void leftoverTimberFinishesTheMeadowWithoutAnotherTree(GameTestHelper h) {
+        var oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 4, 16);
+        var base = h.absolutePos(new BlockPos(8, 4, 8));
+        for (var p : BlockPos.betweenClosed(1, 3, 1, 20, 8, 20))
+            h.setBlock(p, p.getY() == 3 ? Blocks.GRASS_BLOCK : Blocks.AIR);
+        oleg.clearContent();
+        // 48 fence sections, one gate, 21 roof and post blocks, one log and one board for the gift.
+        oleg.setItem(0, new ItemStack(Items.ACACIA_LOG, 12));
+        oleg.setItem(1, new ItemStack(Items.ACACIA_PLANKS, 44));
+        oleg.setItem(2, new ItemStack(Items.STICK, 36));
+        oleg.setItem(3, new ItemStack(Items.CRAFTING_TABLE));
+        for (int i = 0; i < 16; i++) {
+            var order = CompanionDreamSupplies.prepare(oleg, h.getLevel(), DreamProject.RESERVE, base, false);
+            if (order == null) break;
+            h.assertTrue(order.action().equals("craft"), "Had enough supplies but got " + order);
+        }
+        h.assertTrue(oleg.countItem(Items.ACACIA_FENCE) == 48 && oleg.countItem(Items.ACACIA_FENCE_GATE) == 1
+                && oleg.countItem(Items.ACACIA_PLANKS) == 22 && oleg.countItem(Items.ACACIA_LOG) == 1,
+                "Did not preserve building and gift supplies");
+        h.succeed();
     }
 
     @GameTest(template = "empty")
@@ -75,12 +104,17 @@ public final class CompanionDreamSurvivalTests {
         for (var pos : BlockPos.betweenClosed(1, 0, 1, 30, 12, 30)) {
             h.setBlock(pos, pos.getY() < 3 ? Blocks.DIRT : pos.getY() == 3 ? Blocks.GRASS_BLOCK : Blocks.AIR);
         }
-        for (int x : new int[]{23, 28}) for (int z = 3; z <= 28; z += 5) {
+        // The second wood order has to find the trees across the work area from the first grove.
+        int[] rows = project == DreamProject.RESERVE ? new int[]{2, 30} : new int[]{23, 28};
+        for (int x : rows) for (int z = 3; z <= 28; z += project == DreamProject.RESERVE ? 7 : 5) {
             for (int y = 4; y < 9; y++) h.setBlock(x, y, z, Blocks.OAK_LOG);
             for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
                 h.setBlock(x + i, 9, z + j, Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
         }
         if (project == DreamProject.RESERVE) {
+            // The only 11 x 11 grassy interior is centred five blocks west and three north of Oleg.
+            for (var cell : BlockPos.betweenClosed(1, 3, 1, 30, 3, 30))
+                if (Math.abs(cell.getX() - 11) > 5 || Math.abs(cell.getZ() - 13) > 5) h.setBlock(cell, Blocks.STONE);
             h.setBlock(10, 3, 10, Blocks.WATER);
             h.setBlock(11, 3, 10, Blocks.WATER);
             h.spawn(EntityType.COW, 10, 4, 13).setNoAi(true);

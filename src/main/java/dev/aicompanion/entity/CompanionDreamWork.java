@@ -110,8 +110,11 @@ final class CompanionDreamWork {
     private BlockPos survey(ServerLevel level, DreamProject next, BlockPos anchor) {
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
         if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
-        for (int step : new int[]{4, 2}) {
-            for (int r = 4; r <= 16; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
+        // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
+        boolean meadow = next == DreamProject.RESERVE;
+        int limit = meadow ? CompanionAutonomy.LEASH : 16;
+        for (int step : meadow ? new int[]{1} : new int[]{4, 2}) {
+            for (int r = meadow ? 1 : 4; r <= limit; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
                 if (Math.max(Math.abs(x), Math.abs(z)) != r || step == 2 && x % 4 == 0 && z % 4 == 0) continue;
                 var column = anchor.offset(x, 0, z);
                 if (!near(level, column)) continue;
@@ -294,6 +297,18 @@ final class CompanionDreamWork {
 
     private boolean vantage(ServerLevel level, BlockPos target) {
         if (!owner.getNavigation().isDone() && owner.tickCount % 20 != 0) return true;
+        // Approach the shelter along the edge. Cutting across the herd can pin him against a resting cow.
+        if (project == DreamProject.RESERVE && cursor == 0 && owner.getBlockZ() < base.getZ() + 2) {
+            int side = owner.getBlockX() < base.getX() ? -5 : 5;
+            var corner = base.offset(side, 0, 5);
+            if (CompanionMiningNavigation.standsAtCellBottom(owner, corner)) {
+                var path = owner.work.route.toCells(java.util.Set.of(corner));
+                if (path != null) {
+                    owner.getNavigation().moveTo(path, .95);
+                    return true;
+                }
+            }
+        }
         var feet = new java.util.HashSet<BlockPos>();
         int slope = project == DreamProject.KINGDOM || project == DreamProject.RESERVE ? 1 : 0;
         for (int y = -slope; y <= slope; y++) for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
