@@ -569,8 +569,8 @@ public final class CompanionLift {
     private final class HoldGoal extends Goal {
         HoldGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
         @Override public boolean canUse() {
-            // What he dug for the steps is picked up by the goal of pickups, which this one lets through.
-            return running() && c.getTarget() == null && !(quarry != null && c.loot.chaseTarget() != null);
+            // What he dug for the steps is picked up by the goal of pickups. It takes its target only once it runs, so it is let through before that.
+            return running() && c.getTarget() == null && !(quarry != null && c.loot.chases());
         }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); c.travel().reset(); }
