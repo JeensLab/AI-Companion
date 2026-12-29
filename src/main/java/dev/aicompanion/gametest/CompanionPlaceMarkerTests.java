@@ -35,6 +35,7 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -1024,6 +1025,58 @@ public final class CompanionPlaceMarkerTests {
             var answer = CompanionPlanRequirements.apply(words, plan);
             h.assertTrue(answer.actions().isEmpty() && !answer.text().isBlank() && !OpenRouterClient.wordsRefused(words, true, answer),
                     "Guessing a destination or quantity: " + words + " -> " + answer);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void markedChestTakesNoForeignNumber(GameTestHelper h) {
+        var before = CompanionMarkerView.snapshot();
+        try {
+            CompanionMarkerView.deliver(List.of("склад"), true);
+            String chest = "в сундук у метки склад";
+            // {phrase, the model's plan as item:count pairs (no count = the codec's one), expected counts of the chest steps}
+            for (String[] example : List.of(
+                    new String[]{"Сложи вещи " + chest + " и добудь 5 железа", "resources", "0"},
+                    new String[]{"Сложи вещи " + chest + " и подожди 5 минут", "resources", "0"},
+                    new String[]{"Сложи вещи " + chest + " и накопай 10 земли", "resources", "0"},
+                    new String[]{"Сложи вещи " + chest + " и убей 3 зомби", "resources", "0"},
+                    new String[]{"Сложи вещи " + chest + ", 5 минут подожди", "resources", "0"},
+                    new String[]{"Сложи всё " + chest + " и добудь 5 железа", "all", "0"},
+                    new String[]{"5 железа сложи " + chest, "minecraft:iron_ingot:5", "5"},
+                    new String[]{"5 железа сложи " + chest, "minecraft:iron_ingot", "5"},
+                    new String[]{"Возьми 3 алмаза из печи и положи " + chest, "minecraft:diamond:3", "3"},
+                    new String[]{"Скрафти 4 факела и положи их " + chest, "minecraft:torch", "4"},
+                    new String[]{"Сложи 5 еды " + chest, "minecraft:bread:3,minecraft:apple:2", "3,2"},
+                    new String[]{"Сложи 20 брёвен " + chest, "minecraft:oak_log:12,minecraft:birch_log:8", "12,8"},
+                    new String[]{"Сложи " + chest + " камень и 2 фонаря", "stone,minecraft:lantern:2", "0,2"},
+                    new String[]{"Сложи 5 фонарей " + chest, "minecraft:lantern:5", "5"})) {
+                List<String> json = new ArrayList<>();
+                for (String step : example[1].split(",")) {
+                    int colon = step.lastIndexOf(':');
+                    boolean counted = colon >= 0 && Character.isDigit(step.charAt(colon + 1));
+                    json.add("{\"action\":\"store_items\",\"item\":\"" + (counted ? step.substring(0, colon) + "\",\"count\":"
+                            + step.substring(colon + 1) : step + "\"") + "}");
+                }
+                var plan = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("[" + String.join(",", json) + "]")));
+                var answer = CompanionPlanRequirements.apply(example[0], plan);
+                var counts = answer.actions().stream().filter(s -> s.location().equals("marker:склад")).map(s -> String.valueOf(s.count())).toList();
+                h.assertTrue(String.join(",", counts).equals(example[2]), "Wrong amounts: " + example[0] + " -> " + answer);
+            }
+            var two = new CompanionReply("", CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                    [{"action":"store_items","item":"minecraft:bread"},{"action":"store_items","item":"minecraft:apple"}]
+                    """)));
+            var asked = CompanionPlanRequirements.apply("Сложи 5 еды " + chest, two);
+            h.assertTrue(asked.actions().isEmpty() && !asked.text().isBlank(), "One number became two quotas: " + asked);
+            var iron = new CompanionReply("", List.of(new PlannedAction("store_items", 0, 1, "minecraft:iron_ingot")));
+            var half = CompanionPlanRequirements.apply("Половину железа сложи " + chest, iron);
+            h.assertTrue(half.actions().isEmpty() && !half.text().isBlank(), "A fraction moved everything: " + half);
+            var lanterns = new CompanionReply("", List.of(new PlannedAction("store_items", 0, 1, "stone"),
+                    new PlannedAction("store_items", 0, 1, "minecraft:lantern")));
+            var missing = CompanionPlanRequirements.apply("Сложи " + chest + " камень и 2 фонаря", lanterns);
+            h.assertTrue(missing.actions().isEmpty() && !missing.text().isBlank(), "An unknown count moved everything: " + missing);
+        } finally {
+            CompanionMarkerView.deliver(before.names(), before.enabled());
         }
         h.succeed();
     }
