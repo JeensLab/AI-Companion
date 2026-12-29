@@ -47,6 +47,28 @@ public final class CompanionIronLevelTests {
         h.succeedWhen(() -> got(h, s.c));
     }
 
+    /** In a tunnel left at an older base down there: back along it, then up the stairs. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void fromAnOldTunnelBelowHeGoesUpToIronsLevel(GameTestHelper h) {
+        Scene s = deepMine(h);
+        iron(h, s.stairs);
+        var site = s.c.mineSite();
+        BlockPos foot = site.foot();
+        for (int k = 1; k <= 6; k++) for (BlockPos cell : new BlockPos[]{foot.east(k), foot.west(k)}) {
+            h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+            h.getLevel().setBlock(cell.above(), Blocks.AIR.defaultBlockState(), 2 | 16);
+        }
+        for (var side : new net.minecraft.core.Direction[]{net.minecraft.core.Direction.EAST, net.minecraft.core.Direction.WEST}) {
+            site.openTunnel(side);
+            for (int k = 0; k < 6; k++) site.extendTunnel();
+        }
+        h.assertTrue(site.rebase(6, net.minecraft.core.Direction.WEST), "Base not moved");
+        BlockPos end = foot.east(6);
+        s.c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
+        start(h, s.c);
+        h.succeedWhen(() -> got(h, s.c));
+    }
+
     /** The stairs below are only put aside: saved with the world, and the next trip after diamonds has them again. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void theNextDiamondTripHasTheDeepStairsAgain(GameTestHelper h) {

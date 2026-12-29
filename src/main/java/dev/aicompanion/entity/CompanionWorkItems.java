@@ -274,6 +274,22 @@ final class CompanionWorkItems {
         if (!rest.isEmpty() && w.owner.level() instanceof ServerLevel level) Block.popResource(level, w.owner.blockPosition(), rest);
     }
 
+    /** The hand holds equipment again, not a stack put aside for a craft (CompanionBodyguard puts a shield there). */
+    void handTaken(EquipmentSlot hand) { heldHands.remove(hand); }
+
+    /** The thing made in the grid goes straight into the left hand: it is a shield there was no cell for. An item there moves to the other. */
+    void gridIntoLeftHand() {
+        ItemStack held = w.owner.getOffhandItem();
+        if (!held.isEmpty()) {
+            if (!w.owner.getMainHandItem().isEmpty()) return;
+            w.owner.setItemSlot(EquipmentSlot.MAINHAND, held);
+            heldHands.add(EquipmentSlot.MAINHAND);
+        }
+        heldHands.remove(EquipmentSlot.OFFHAND);
+        w.owner.setItemSlot(EquipmentSlot.OFFHAND, gridBlock.copy());
+        gridBlock = ItemStack.EMPTY;
+    }
+
     /** The hands holding a stack, in a fixed order, for the GameTest observer. */
     List<String> heldHands() {
         List<String> names = new ArrayList<>();

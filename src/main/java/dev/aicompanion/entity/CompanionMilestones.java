@@ -86,7 +86,7 @@ public final class CompanionMilestones {
          * from the mine of find_diamonds: once this one refuses for good the gear is made of iron ({@link CompanionAgendaMine}).
          */
         Milestone mined(CompanionFacts facts, boolean fallback, List<Milestone> all) {
-            return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all), label(fallback), true);
+            return new Milestone(key, Kind.EXPEDITION, null, Tier.DIAMOND, Items.DIAMOND, need(facts, fallback, all, true), label(fallback), true);
         }
 
         /** The iron ingots this unmet milestone is still to be made of; zero for one that takes none or is made already. */
@@ -120,7 +120,7 @@ public final class CompanionMilestones {
             return done || switch (kind) {
                 case PIECE -> piece.slot == null ? carriedAtLeast(facts, piece, effective(tier, fallback)) > 0
                         : atLeast(piece, effective(tier, fallback)).contains(facts.worn(piece.slot));
-                case MATERIALS -> facts.carried(effective(tier, fallback).material) >= need(facts, fallback, all);
+                case MATERIALS -> facts.carried(effective(tier, fallback).material) >= need(facts, fallback, all, true);
                 case FOOD -> facts.carried(READY_FOOD::contains) >= count;
                 case EXPEDITION -> facts.carried(item) >= count;
                 // The obsidian of a portal that stands near went into it: it is not got again for a second one.
@@ -246,7 +246,7 @@ public final class CompanionMilestones {
                     Item carried = bestCarried(facts, piece, tier);
                     yield carried != null ? List.of(equip(carried)) : List.of(obtain(wanted, 1), equip(wanted));
                 }
-                case MATERIALS -> List.of(obtain(tier.material, need(facts, fallback, all)));
+                case MATERIALS -> List.of(obtain(tier.material, need(facts, fallback, all, true)));
                 case FOOD -> foodSteps(facts, count - facts.carried(READY_FOOD::contains));
                 case EXPEDITION -> {
                     // Below the entrance only the sword is made up (after a death he comes back to his things down there and must not
@@ -256,7 +256,10 @@ public final class CompanionMilestones {
                     steps.add(digStep(facts));
                     yield steps;
                 }
-                case STOCK -> supported ? List.of(obtain(item, count)) : List.of();
+                // Obsidian wants a diamond pickaxe: with the diamonds for one in the bag it is made for this, whatever the rest is made of (191, 34).
+                case STOCK -> !supported ? List.of() : item == Items.OBSIDIAN && facts.carried(Items.DIAMOND) >= Piece.PICKAXE.cost
+                        && facts.carried(Items.DIAMOND_PICKAXE) + facts.carried(Items.NETHERITE_PICKAXE) == 0
+                        ? List.of(obtain(Items.DIAMOND_PICKAXE, 1), obtain(item, count)) : List.of(obtain(item, count));
                 // Short of obsidian or of a flint and steel, the step gets them first (CompanionPlanRunner).
                 case PORTAL -> List.of(new Step("build_portal", "", 1, "auto"));
                 case BOW -> bowSteps(facts);
@@ -266,6 +269,9 @@ public final class CompanionMilestones {
                 case TRIP, DRAGON -> List.of();
             };
         }
+
+        /** For the materials milestone: the bag holds the material of every piece still missing at once, the pickaxe's lot and the rest. */
+        boolean coversAll(CompanionFacts facts, List<Milestone> all) { return facts.carried(tier.material) >= need(facts, false, all, false); }
 
         private List<Step> bowSteps(CompanionFacts facts) {
             List<Step> steps = new ArrayList<>();
@@ -431,15 +437,15 @@ public final class CompanionMilestones {
 
         /**
          * Material for the pieces of this tier that are neither met nor carried: a carried helmet only needs putting on. Diamonds come in two
-         * lots, the pickaxe's first: it is made as soon as they are there, whatever becomes of the rest (and the obsidian needs it).
+         * lots ({@code pickaxeFirst}), the pickaxe's first: it is made as soon as they are there, whatever becomes of the rest (and the obsidian needs it).
          */
-        private int need(CompanionFacts facts, boolean fallback, List<Milestone> all) {
+        private int need(CompanionFacts facts, boolean fallback, List<Milestone> all, boolean pickaxeFirst) {
             Tier tier = effective(this.tier, fallback);
             int need = 0;
             for (Milestone other : all)
                 if (other.kind == Kind.PIECE && other.tier == this.tier && !other.satisfied(facts, fallback, all)
                         && carriedAtLeast(facts, other.piece, tier) == 0) {
-                    if (tier == Tier.DIAMOND && other.piece == Piece.PICKAXE) return other.piece.cost;
+                    if (pickaxeFirst && tier == Tier.DIAMOND && other.piece == Piece.PICKAXE) return other.piece.cost;
                     need += other.piece.cost;
                 }
             return need;

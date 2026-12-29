@@ -130,6 +130,7 @@ public final class CompanionSites {
                 && !(companion.markersEnabled() && companion.getOwnerId() != null && CompanionMarkers.get(level.getServer())
                         .matching(companion.getOwnerId(), name).stream().anyMatch(mark -> mark.dimension().equals(level.dimension()))))
             return companion.startWork("walk_heading", Site.PORTAL.item, 0);
+        if (home) companion.portals.leg.leadHome();
         return companion.goToPlace(name);
     }
 
