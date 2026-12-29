@@ -226,6 +226,27 @@ public final class CompanionBreathBetTests {
         });
     }
 
+    /** Any consent forgets an offer left without a reply; two such in a row end them; the interval is the setting's. */
+    @GameTest(template = "empty")
+    public static void anyConsentCountsAlikeAndTheIntervalIsKept(GameTestHelper h) {
+        for (int minutes : List.of(5, 30)) for (var reply : List.of("давай", "погнали", "спорим")) {
+            var offer = new CompanionActivityOfferSession();
+            long step = minutes * 1200L;
+            offer.due(0, minutes);
+            h.assertTrue(!offer.due(step - 1, minutes) && offer.due(step, minutes), "Not every " + minutes + " minutes");
+            offer.offered(step); // left without a reply
+            h.assertTrue(offer.due(2 * step, minutes), "Silent after one offer left without a reply");
+            offer.offered(2 * step);
+            h.assertTrue(CompanionBreathBet.answer(offer, reply, 2 * step + 1) == Answer.AGREED, "Missed consent: " + reply);
+            h.assertTrue(offer.due(3 * step, minutes), "No offer after «" + reply + "»");
+            offer.offered(3 * step); // left without a reply
+            h.assertTrue(offer.due(4 * step, minutes), "«" + reply + "» did not forget the offer before it");
+            offer.offered(4 * step); // the second in a row
+            h.assertTrue(!offer.due(5 * step, minutes) && !offer.due(50 * step, minutes), "Offers go on after two without a reply");
+        }
+        h.succeed();
+    }
+
     /** The phrases, and «давай» only for an offer that is open: it takes no other question's answer. */
     @GameTest(template = "empty")
     public static void thePhrasesAndOneShotConsent(GameTestHelper h) {

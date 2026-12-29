@@ -96,11 +96,8 @@ public final class CompanionBreathBet {
             offer.cancel();
             return CompanionActivityOfferSession.Answer.UNRELATED;
         }
-        if (TAKEN.matcher(words).matches()) {
-            offer.cancel();
-            return CompanionActivityOfferSession.Answer.AGREED;
-        }
-        return offer.answer(said, now);
+        // Any consent counts alike: it closes the question and forgets the offers left without a reply.
+        return offer.answer(TAKEN.matcher(words).matches() ? "давай" : said, now);
     }
 
     public boolean active() { return rival != null; }

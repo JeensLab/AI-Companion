@@ -16,7 +16,6 @@ import java.util.function.BooleanSupplier;
 public final class CompanionBreathBetClient {
     public static final String COMMAND = "companion underwater_bet";
     public static final String DECLINE = "companion underwater_bet_decline";
-    private static final int OFFER_MINUTES = 30;
     private static final List<String> OFFERS = List.of("Спорим, кто дольше под водой? Ты ныряешь, я засекаю.",
             "Водичка что надо. Давай на спор: кто дольше просидит под водой?",
             "Слабо продержаться под водой? Давай спор, я за секундомер.");
@@ -26,7 +25,7 @@ public final class CompanionBreathBetClient {
 
     private CompanionBreathBetClient() { }
 
-    static void reset() { session.reset(); asker = null; }
+    public static void reset() { session.reset(); asker = null; }
 
     /** Another line of his took the place of the offer: «давай» after it is not about the bet. */
     static void cancel() { session.cancel(); }
@@ -36,7 +35,7 @@ public final class CompanionBreathBetClient {
         var player = client.player;
         if (player == null || client.level == null || !OpenRouterConfig.UNDERWATER_BET.get()) return false;
         long now = client.level.getGameTime();
-        if (now % 20 != 0 || !session.due(now, OFFER_MINUTES) || !quiet.getAsBoolean() || player.isInWater() || speaker.isInWater()
+        if (now % 20 != 0 || !session.due(now, OpenRouterConfig.UNDERWATER_BET_MINUTES.get()) || !quiet.getAsBoolean() || player.isInWater() || speaker.isInWater()
                 || speaker.distanceToSqr(player) > 12 * 12 || speaker.isVisiblyBusy() || speaker.isGatheringTask() || speaker.fighting()
                 || speaker.campfirePose() != dev.aicompanion.entity.CompanionCampfire.STANDING
                 || CompanionActionExecutor.hasPendingRequests()) return false;

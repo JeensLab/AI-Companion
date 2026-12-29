@@ -85,6 +85,9 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue UNDERWATER_BET = BUILDER
             .comment("Oleg may bet the player who stays under water longer: he times the dive from the bank.")
             .define("underwaterBet", true);
+    public static final ModConfigSpec.IntValue UNDERWATER_BET_MINUTES = BUILDER
+            .comment("Minimum active minutes between his own offers of the underwater bet.")
+            .defineInRange("underwaterBetMinutes", 30, 5, 120);
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
