@@ -1,0 +1,43 @@
+package dev.aicompanion.client;
+
+import dev.aicompanion.CompanionFacts;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.entity.CompanionCampfire;
+import dev.aicompanion.entity.CompanionEntity;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
+import net.minecraft.client.Minecraft;
+
+/** A fact of his own in a quiet moment: rarer than murmurs, under «Олег заговаривает сам» and the facts switch, within earshot only. */
+final class CompanionFactClient {
+    private static Object world;
+    private static long next;
+
+    static void reset() { world = null; }
+
+    /** {@code quiet}: the conversation's own conditions for a remark of his. */
+    static boolean tell(CompanionEntity speaker, BooleanSupplier quiet) {
+        var client = Minecraft.getInstance();
+        long now = client.level.getGameTime();
+        if (client.level != world) {
+            world = client.level; next = now + gap();
+            return false;
+        }
+        if (now % 20 != 0 || now < next || !OpenRouterConfig.FACTS.get() || !CompanionVoiceAudio.audible(speaker)
+                || speaker.isGatheringTask() || speaker.isVisiblyBusy() || speaker.fighting()
+                || speaker.campfirePose() == CompanionCampfire.PLAYING
+                || !client.level.getEntitiesOfClass(net.minecraft.world.entity.boss.enderdragon.EnderDragon.class,
+                        client.player.getBoundingBox().inflate(160)).isEmpty()
+                || !quiet.getAsBoolean()) return false;
+        next = now + gap();
+        String fact = CompanionFactCommands.TOLD.poll(System.currentTimeMillis(), CompanionFactCommands.around(client.player),
+                OpenRouterConfig.SHORT_MURMURS.get(), ThreadLocalRandom.current());
+        if (fact == null) return false;
+        CompanionChatScreen.instantLine(fact, dev.aicompanion.CompanionDiagnostics.newTrace(), true);
+        return true;
+    }
+
+    private static long gap() { return CompanionFacts.gap(OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get(), ThreadLocalRandom.current().nextInt()); }
+
+    private CompanionFactClient() { }
+}

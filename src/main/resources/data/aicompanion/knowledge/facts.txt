@@ -1,0 +1,122 @@
+# Short facts for «расскажи факт» (idea 26DKY), drawn from the articles beside this file and checked against Minecraft 1.21.1.
+# tags|sentence. A tag is what stands around the player: nether, end, night, cave, mountain, badlands, biome:<id>, mob:<id>, item:<id>.
+# A sentence of at most 15 words without digits may also be said on his own while short remarks are on.
+
+# brewing
+item:brewing_stand item:blaze_powder|Зелье в варочной стойке варится двадцать секунд. Как раз успеешь моргнуть и заскучать.
+item:blaze_powder mob:blaze|Одной щепотки огненного порошка хватает варочной стойке на двадцать варок.
+item:nether_wart item:glass_bottle|Почти любое зелье начинается одинаково: вода плюс адская бородавка дают неловкое зелье.
+item:fermented_spider_eye|Слабости основа не нужна: ферментированный паучий глаз кидают прямо в воду.
+item:breeze_rod mob:breeze|Из стержня бриза варится зелье ветряного заряда. Новинка двадцать первой версии!
+item:cobweb mob:spider mob:cave_spider|Обычная паутина годится в зелье: получается оплетение.
+item:slime_block item:slime_ball mob:slime|Блок слизи в варочной стойке даёт зелье ослизнения.
+item:gunpowder mob:creeper|Щепотка пороха делает зелье взрывным. Спасибо криперам за ингредиент.
+item:phantom_membrane mob:phantom night|Из мембраны фантома варят медленное падение. Хоть какая-то от него польза.
+item:pufferfish mob:pufferfish biome:ocean biome:warm_ocean|Иглобрюх в зелье даёт дыхание под водой. Есть его при этом не надо.
+item:golden_carrot night cave|Ночное зрение варят из золотой морковки. Бабушки были правы насчёт моркови.
+item:rabbit_foot mob:rabbit|Кроличья лапка в зелье прибавляет прыгучести. Кролик против, конечно.
+item:ghast_tear mob:ghast|Слеза гаста идёт на зелье регенерации. Грустный он не зря.
+
+# furnaces and crafting
+item:furnace item:blast_furnace item:smoker|Печь плавит предмет десять секунд, а плавильная печь и коптильня вдвое быстрее.
+item:lava_bucket cave|Одно ведро лавы переплавит сотню предметов. Вот это топливо!
+item:coal_block item:coal|Блок угля переплавит восемьдесят предметов, а девять углей по отдельности только семьдесят два.
+item:coal item:charcoal cave|Один уголь переплавляет восемь предметов, и древесный ничуть не хуже.
+item:stick|Даже палка горит в печи, только хватает её на полпредмета.
+item:dried_kelp_block biome:ocean biome:deep_ocean|Блок сушёных водорослей тоже топливо: двадцать предметов за штуку.
+item:ancient_debris item:netherite_scrap nether|За переплавку древнего обломка дают два очка опыта, больше, чем за золото.
+item:oak_boat item:spruce_boat item:birch_boat biome:river|Старую лодку можно отправить в печь: хватит на шесть предметов.
+item:wheat|Хлеб это просто три пшеницы в ряд. Никакого теста и дрожжей!
+item:bucket item:iron_ingot|На ведро уходит три железных слитка. Самая полезная посуда на свете.
+
+# enchanting and anvil
+item:enchanting_table item:bookshelf|Столу зачарований хватает пятнадцати книжных шкафов, шестнадцатый уже просто мебель.
+item:anvil|Наковальня отказывается работать, если операция стоит дороже тридцати девяти уровней.
+item:anvil|С каждым использованием наковальня может потрескаться: шанс двенадцать процентов.
+item:grindstone item:enchanted_book|Точило снимает чары, но имя вещи остаётся. Меч всё ещё помнит, кто он.
+item:diamond_sword item:iron_sword item:netherite_sword|Острота, небесная кара и бич членистоногих вместе на мече не уживаются.
+item:diamond_pickaxe item:iron_pickaxe|Удача и шёлковое касание на одной кирке не дружат, придётся выбирать.
+item:bow|Бесконечность и починку на один лук законно не поставить. Мечтать можно.
+
+# end and dragon
+end mob:ender_dragon|У дракона Края двести здоровья, это сотня сердец!
+end mob:ender_dragon|За первого дракона дают двенадцать тысяч опыта, а за следующих всего пятьсот.
+end mob:end_crystal|Разбей кристалл, пока он лечит дракона, и дракону самому прилетит.
+end mob:ender_dragon|Пока дракон сидит на портале, стрелы его не берут. Время доставать меч!
+item:ender_eye|Брошенное око Эндера разбивается в одном случае из пяти. Бери запас!
+item:ender_eye|В каждой рамке портала Края глаз стоит заранее с шансом десять процентов.
+item:ender_pearl item:blaze_powder mob:enderman|Око Эндера это жемчуг Края плюс огненный порошок. Эндермен плюс блейз.
+item:glass_bottle end|Дыхание дракона можно поймать в стеклянную бутылку. Пахнет, наверное, так себе.
+end item:red_bed item:white_bed|Кровать в Крае взрывается. Выспаться там не выйдет.
+
+# farming and animals
+item:wooden_hoe item:stone_hoe item:iron_hoe item:wheat_seeds|Грядке хватает воды за четыре блока. Поливать каждую не надо!
+item:wheat_seeds|Прыжок по грядке может её затоптать, а спокойный шаг нет.
+item:wheat_seeds item:carrot item:potato cave night|Пшенице для роста нужен свет не ниже девяти. В темноте она дуется.
+item:bone_meal mob:skeleton|Костная мука двигает пшеницу сразу на две, а то и пять стадий.
+item:sugar_cane biome:river|Сахарный тростник растёт только у самой воды.
+item:nether_wart nether|Адская бородавка растёт только на песке душ. Привереда!
+item:cocoa_beans biome:jungle|Какао растёт прямо на стволе тропического дерева.
+mob:cow mob:sheep mob:goat|Коровы, овцы и козы влюбляются от обычной пшеницы. Романтика!
+mob:pig|Свинья согласна на морковь, картошку и свёклу. Неприхотливая дама.
+mob:chicken item:wheat_seeds|Курицу разводят семенами. Дёшево и сердито.
+mob:cat item:cod item:salmon|Кошке для потомства нужна сырая рыба. Жареную она не оценит.
+mob:wolf|Ручного волка для разведения кормят мясом, сгодится даже гнилое.
+mob:fox biome:taiga|Лисы разводятся от сладких ягод и светящихся ягод.
+mob:bee item:poppy item:dandelion|Пчёлам для любви нужен всего один цветочек каждой.
+mob:turtle biome:beach|Черепах разводят морской травой. Да, той самой, из-под воды.
+mob:camel biome:desert|Верблюд разводится от кактуса. Колется, но любит.
+mob:armadillo biome:savanna|Броненосца кормят паучьим глазом. На вкус и цвет товарищей нет.
+mob:strider nether|Страйдер обожает искажённый гриб.
+mob:axolotl|Аксолотля для разведения угощают тропической рыбкой прямо из ведра.
+mob:frog biome:swamp biome:mangrove_swamp|Лягушки разводятся от комочков слизи.
+mob:panda biome:bamboo_jungle item:bamboo|Панде для романтики подавай бамбук.
+mob:cow mob:sheep mob:pig mob:chicken|Детёныш растёт двадцать минут, а кормёжка каждый раз подгоняет его на десятую часть.
+mob:cow mob:sheep mob:pig|После потомства родителям нужно отдохнуть пять минут.
+
+# spawning and night
+night cave item:torch|В обычном мире монстр не появится там, где от факелов есть хоть капля света.
+night mob:zombie mob:skeleton mob:creeper|Монстры не появляются ближе двадцати четырёх блоков от тебя.
+night mob:phantom|Фантомы прилетают к тем, кто не спал три игровых дня. Ложись вовремя!
+night cave|Монстр дальше ста двадцати восьми блоков от игроков просто исчезает.
+item:torch night|Из угля и палки выходит сразу четыре факела.
+night item:white_bed item:red_bed|Кровать это три шерсти одного цвета и три любые доски.
+
+# nether
+nether item:obsidian item:flint_and_steel|Порталу в ад хватит десяти обсидианов: углы можно не ставить.
+nether item:obsidian|Один шаг в Незере равен восьми блокам обычного мира. Лучшее метро!
+nether item:water_bucket|В Незере вода из ведра тут же испаряется. Даже лужицы не оставит.
+nether item:compass|Обычный компас в Незере крутится как попало.
+nether item:red_bed item:white_bed|Кровать в Незере взрывается сильнее динамита. Спокойной ночи!
+nether mob:blaze|Блейзы водятся только в крепостях Незера.
+nether mob:piglin|Надень хоть одну золотую вещь, и пиглины перестанут кидаться первыми.
+nether|Лавовое море в Незере начинается с высоты тридцать один и уходит вниз.
+nether item:diamond_pickaxe|Древние обломки чаще всего прячутся около высоты шестнадцать.
+
+# ores
+cave item:iron_pickaxe|Алмазы не встречаются выше высоты шестнадцать, и чем глубже, тем их больше.
+cave item:diamond|Удача три даёт в среднем чуть больше двух алмазов из одной руды.
+mountain item:iron_ingot item:raw_iron|Железа полно высоко в горах, особенно около высоты двести тридцать два.
+mountain item:emerald mob:villager|Изумрудную руду найдёшь только в горах.
+badlands item:gold_ingot item:raw_gold|В бесплодных землях золото лежит даже высоко, вплоть до высоты двести пятьдесят шесть.
+cave item:copper_ingot item:raw_copper|Медь гуще всего около высоты сорок восемь.
+cave item:redstone|Красную пыль не найти выше высоты пятнадцать.
+cave item:lapis_lazuli|Лазурит любит высоту около нуля.
+
+# redstone
+item:redstone|Сигнал красной пыли проходит пятнадцать блоков и выдыхается.
+item:piston item:sticky_piston|Поршень толкает до двенадцати блоков разом. Тринадцатый уже перебор.
+item:piston item:obsidian|Обсидиан поршнем не сдвинуть, как ни старайся.
+item:stone_button item:oak_button|Деревянная кнопка держит сигнал в полтора раза дольше каменной.
+item:repeater|Повторитель умеет задерживать сигнал на четыре разных срока, до четырёх десятых секунды.
+
+# trial chambers and villagers
+cave item:trial_key mob:breeze mob:bogged|Хранилище в камере испытаний открывается каждому игроку только один раз.
+cave item:trial_key|Испытательный спавнер после боя отдыхает тридцать минут.
+item:ominous_bottle|Зловещая бутылка дарит дурное знамение на целых сто минут.
+item:heavy_core item:mace item:breeze_rod|Булава собирается всего из двух вещей: тяжёлое ядро и стержень бриза.
+mob:villager|Житель у своего рабочего блока пополняет товары до двух раз в день.
+mob:villager|Безработного жителя можно переучить: поставь рядом кафедру, и вот он библиотекарь.
+mob:villager mob:zombie_villager item:golden_apple|Вылечи зомби-жителя слабостью и золотым яблоком, и он сделает тебе скидку.
+mob:villager item:bread|Жителям для потомства нужны свободные кровати и запас еды.
+mob:villager|У жителей пять уровней торговли, от новичка до мастера.

@@ -141,6 +141,8 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        // «Расскажи факт», «а ты знал?»: a fact of the knowledge base, without the model.
+        if (CompanionFactCommands.route(text, companionName) != null) return CompanionFactCommands.COMMAND;
         // «Давай в снежки»: before the guitar's «поиграй» and the work grammar.
         String festive = CompanionNewYearCommands.route(text, companionName);
         if (festive != null) return festive;
