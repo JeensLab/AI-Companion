@@ -21,6 +21,8 @@ public record PlannedAction(String type, int seconds, int count, String item, St
      * things already made for them and not given yet are a repeat (CompanionForPlayer.owed), never his own.
      */
     public static final String FOR_PLAYER = "for_player";
+    /** The slot of the go_to_place of «веди к даче», «проводи домой»: the player walks along and is waited for (CompanionHomeEscort; at a portal CompanionPortalLeg). */
+    public static final String LEAD = "lead";
     /** The same craft as a step of its obtain_item chain: the order is under way, so what the step before made is no repeat. */
     public static final String FOR_PLAYER_MORE = "for_player_more";
     /** The slot of a take_items of an ingot whose metal was said bare («железо»): the raw one may stand in (CompanionRawStandIn). */

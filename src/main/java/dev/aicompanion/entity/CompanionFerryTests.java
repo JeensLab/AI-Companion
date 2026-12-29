@@ -51,6 +51,45 @@ public final class CompanionFerryTests {
         });
     }
 
+    /**
+     * «Плывём» said well back from the water (ticket 306): near enough to answer his question, too far to see a bank from. He goes
+     * back to the shore and crosses.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAnsweredWellBackFromTheWaterHeReturnsToTheShore(GameTestHelper h) { wellBack(h, false); }
+
+    /** «Стоп» on that way back, a loaded save and «продолжай»: still back to the shore and across. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void stopOnTheWayBackToTheShoreAndGoOn(GameTestHelper h) { wellBack(h, true); }
+
+    private static void wellBack(GameTestHelper h, boolean stop) {
+        Scene s = new Scene(h, 40, 70, 109, "east", 80);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        double[] back = {0};
+        boolean[] stopped = {!stop};
+        h.succeedWhen(() -> {
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                back[0] = s.x() - 34;
+                var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(back[0], 3, LINE + .5));
+                s.oleg.teleportTo(at.x, at.y, at.z);
+                s.put(back[0] - 3, LINE);
+                s.answer();
+            }
+            if (!stopped[0]) {
+                h.assertTrue(s.x() > back[0] + 6, "Not on the way back: " + s.state());
+                h.assertTrue(s.oleg.getVehicle() == null && s.x() < back[0] + 25, "Too late to stop: " + s.state());
+                h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
+                s.oleg.readAdditionalSaveData(s.oleg.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+                CompanionActionResult on = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
+                stopped[0] = true;
+                h.fail("going on");
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
     /** «Стоп» in the middle of the water stops the boat; a loaded save and «продолжай» take it over to the end of the road. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
     public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) {

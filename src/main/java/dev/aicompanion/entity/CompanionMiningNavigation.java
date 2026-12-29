@@ -303,19 +303,24 @@ final class CompanionMiningNavigation {
     }
 
     /** A block he swings at whose going leaves him his way back: from where he stood, in the world as it was. */
-    record ReturnKept(BlockPos removed, BlockPos feet, BlockPos center, boolean running, long changes) { }
+    record ReturnKept(BlockPos removed, BlockPos feet, BlockPos center, boolean running, long changes, int exit) { }
 
     /**
      * {@link #preservesAutonomousReturn} at every tick of the swings at one block: found kept, it holds while he stands where he stood and no
      * block has changed, for a second at most (water flows without a word to the navigation). The blow that breaks the block asks anew.
      */
-    static boolean keepsReturnWhileSwinging(CompanionEntity owner, BlockPos removed) {
+    static boolean keepsReturnWhileSwinging(CompanionEntity owner, BlockPos removed) { return keepsReturnWhileSwinging(owner, removed, null); }
+
+    /** The same, and while he stands below {@code exit} (the step he went down to an ore from, or null) the climb back to it. */
+    static boolean keepsReturnWhileSwinging(CompanionEntity owner, BlockPos removed, BlockPos exit) {
         var autonomy = owner.autonomy();
-        if (!autonomy.protectsReturn()) return true;
-        var asked = new ReturnKept(removed.immutable(), owner.blockPosition(), autonomy.center(), autonomy.running(), owner.work.route.changes());
+        int climb = exit != null && owner.getY() < exit.getY() - .5 ? exit.getY() : Integer.MIN_VALUE;
+        if (!autonomy.protectsReturn() && climb == Integer.MIN_VALUE) return true;
+        var asked = new ReturnKept(removed.immutable(), owner.blockPosition(), autonomy.center(), autonomy.running(), owner.work.route.changes(), climb);
         long now = owner.level().getGameTime();
         if (asked.equals(autonomy.returnKept) && now - autonomy.returnKeptAt < 20) return true;
-        if (!preservesAutonomousReturn(owner, removed)) return false;
+        if (!preservesAutonomousReturn(owner, removed)
+                || climb != Integer.MIN_VALUE && !canWalkBackUp(owner, owner.blockPosition(), climb, removed)) return false;
         autonomy.returnKept = asked; autonomy.returnKeptAt = now;
         return true;
     }

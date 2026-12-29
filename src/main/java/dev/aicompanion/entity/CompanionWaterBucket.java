@@ -496,7 +496,7 @@ final class CompanionWaterBucket {
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.waterBucket.fetchBegin(); }
-        @Override public void tick() { c.waterBucket.fetchTick(); }
+        @Override public void tick() { c.waterBucket.fetchTick(); c.combat.strikeWhileHeld(); }
         @Override public void stop() { c.getNavigation().stop(); }
     }
 

@@ -315,6 +315,39 @@ public final class CompanionSearchCostTests {
         });
     }
 
+    /** A player's order for an ore, his own deeds off, he below the step he came down from: that climb is looked for once while he swings, too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theClimbBackFromAnOreIsLookedForOnceWhileHeSwings(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 0, 1, 0, 31, 6, 31, Blocks.STONE);
+        box(h, 14, 4, 16, 18, 6, 16, Blocks.AIR);
+        h.setBlock(new BlockPos(15, 4, 16), Blocks.STONE);
+        box(h, 14, 4, 16, 14, 5, 16, Blocks.STONE);
+        CompanionEntity c = spawn(h, 10, 7, 16);
+        BlockPos swung = h.absolutePos(new BlockPos(19, 5, 16)), exit = h.absolutePos(new BlockPos(13, 7, 16));
+        h.runAtTickTime(20, () -> { BlockPos at = h.absolutePos(new BlockPos(17, 4, 16)); c.setPos(at.getX() + .5, at.getY(), at.getZ() + .5); });
+        h.runAtTickTime(30, () -> {
+            h.assertTrue(!c.autonomy().protectsReturn() && CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The block may not go with the stair whole");
+            var kept = c.autonomy().returnKept;
+            h.assertTrue(kept != null && CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit) && c.autonomy().returnKept == kept, "The climb is looked for again at the next swing");
+        });
+        // The stair goes without a word to the navigation, as water would take it: the answer still stands, and the blow itself looks anew.
+        // Asked for in this very tick: a block that a scene beside this one changes between two ticks takes the answer away too.
+        h.runAtTickTime(35, () -> {
+            h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The way back is lost with the stair whole");
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(15, 4, 16)), Blocks.AIR.defaultBlockState(), 0);
+            h.assertTrue(CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The scene is wrong: the answer is not held");
+            c.work.oreExit = exit;
+            h.assertTrue(!c.work.oreMining.harvestOreCell(h.getLevel(), swung) && h.getLevel().getBlockState(swung).is(Blocks.STONE), "The blow took the block by the old answer");
+            c.work.oreExit = null;
+        });
+        // Past the second the old answer is gone too.
+        h.runAtTickTime(60, () -> {
+            h.assertTrue(!CompanionMiningNavigation.keepsReturnWhileSwinging(c, swung, exit), "The stair is gone and the old answer stands");
+            h.succeed();
+        });
+    }
+
     /**
      * Twice the same goal in a sealed room, asked for every second. A block that comes and goes far from where he can walk costs no search;
      * the room opened, the next answer is a way into it.

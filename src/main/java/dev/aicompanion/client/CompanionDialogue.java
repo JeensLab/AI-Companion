@@ -132,7 +132,8 @@ public final class CompanionDialogue {
             // «сыграю другую» over the same recording.
             case "campfire_song" -> "";
             case "remember_place" -> "Запомнил это место как «" + actions.getFirst().item() + "».";
-            case "go_to_place" -> "Ага, иду к метке «" + actions.getFirst().item() + "».";
+            case "go_to_place" -> PlannedAction.LEAD.equals(actions.getFirst().slot()) ? "Пошли, провожу. Не отставай."
+                    : "Ага, иду к метке «" + actions.getFirst().item() + "».";
             case "follow" -> "Буду держаться рядом.";
             case "come" -> "Попробую подойти.";
             case "enter_room" -> "Попробую зайти к тебе.";
