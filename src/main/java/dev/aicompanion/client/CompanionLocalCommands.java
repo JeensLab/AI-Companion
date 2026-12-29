@@ -126,6 +126,8 @@ public final class CompanionLocalCommands {
         if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
                 .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
                 && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        String drink = CompanionDrinkCommands.route(normalized, companionName);
+        if (drink != null) return drink;
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         String shield = shieldCommand(normalized, companionName);
@@ -440,6 +442,7 @@ public final class CompanionLocalCommands {
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "eat" -> new PlannedAction("eat_food", 0, 1);
+            case "drink" -> new PlannedAction("drink_potion", 0, 1, parts[2]);
             case "enter_portal" -> new PlannedAction("enter_portal", 0, 1, parts.length > 2 ? parts[2] : "");
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
@@ -639,7 +642,7 @@ public final class CompanionLocalCommands {
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
-        if (command.equals("companion eat")) return false;
+        if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.

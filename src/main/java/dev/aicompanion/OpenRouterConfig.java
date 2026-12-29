@@ -321,6 +321,11 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether he drinks a potion of his own when badly hurt in a fight or on fire. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRINK_POTIONS = BUILDER
+            .comment("Badly hurt with a foe about he drinks his healing potion, on fire with no water at hand his fire resistance; not on a mine trip. Off: only when asked.")
+            .translation("config.aicompanion.drink_potions")
+            .define("drinkPotions", true);
     /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
             .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
