@@ -6,15 +6,18 @@ import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
-import net.minecraft.tags.FluidTags;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.alchemy.PotionContents;
@@ -136,19 +139,30 @@ public final class CompanionDrinking {
 
     private boolean fireWorthIt(ServerLevel level) {
         if (c.isInLava()) return true;
-        if (c.getRemainingFireTicks() <= SHORT_FIRE || c.waterBucket.extinguishOn && c.waterBucket.canDouseHere(level)) return false;
-        // Water a step or two away puts him out sooner than the bottle.
-        BlockPos at = c.blockPosition();
-        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 1, 2)))
-            if (level.getFluidState(cell).is(FluidTags.WATER)) return false;
-        return true;
+        // In the air no way to water is found: he looks again on the ground.
+        if (!c.onGround() || c.getRemainingFireTicks() <= SHORT_FIRE || c.waterBucket.extinguishOn && c.waterBucket.canDouseHere(level)) return false;
+        // Water he would run to puts him out: none with «Тушиться при возгорании» off, or with no way to it.
+        return !new CompanionExtinguish(c).wouldRun(level);
     }
 
+    /**
+     * A foe within {@link #FOE}: any enemy of the game that is after him or the player, a flying one too (a phantom, a ghast, the
+     * dragon are no Monster), and the strikers about that his step back minds. A calm neutral and another's foe are none.
+     */
     private boolean foeAbout(ServerLevel level) {
-        LivingEntity target = c.getTarget(), by = c.getLastHurtByMob();
-        return target != null && target.isAlive() && CompanionCombat.hostile(target) && c.distanceToSqr(target) <= FOE * FOE
-                || by != null && by.isAlive() && CompanionCombat.hostile(by) && c.tickCount - c.getLastHurtByMobTimestamp() < 60
-                || c.combat.footwork.near(level, FOE);
+        var owner = c.getOwnerPlayer();
+        for (Mob foe : level.getEntitiesOfClass(Mob.class, c.getBoundingBox().inflate(FOE), mob -> mob.isAlive() && mob instanceof Enemy
+                // The smallest green slime is one too, and harms nobody.
+                && (!(mob instanceof Slime) || CompanionCombat.hostile(mob)))) {
+            // To its body, not to its middle: the dragon is eight blocks to a side.
+            if (foe.getBoundingBox().distanceToSqr(c.position()) > FOE * FOE) continue;
+            LivingEntity after = foe.getTarget();
+            if (foe == c.getTarget() || foe instanceof EnderDragon
+                    || foe == c.getLastHurtByMob() && c.tickCount - c.getLastHurtByMobTimestamp() < 60
+                    || owner != null && foe == owner.getLastHurtByMob() && owner.tickCount - owner.getLastHurtByMobTimestamp() < 60
+                    || after != null && (after == c || after == owner) && c.hasLineOfSight(foe)) return true;
+        }
+        return c.combat.footwork.near(level, FOE);
     }
 
     /** «Выпей зелье …»: from his own bag; what is the player's or meant for them stays. */
@@ -180,7 +194,7 @@ public final class CompanionDrinking {
         ItemStack best = ItemStack.EMPTY;
         float missing = c.getMaxHealth() - c.getHealth(), bestScore = -Float.MAX_VALUE;
         for (ItemStack stack : c.companionInventory) {
-            if (!kind.matches(stack) || c.carriedForPlayer(stack) || c.forPlayer.playersFood(stack)) continue;
+            if (!kind.matches(stack) || c.carriedForPlayer(stack) || c.forPlayer.playersFood(stack) || c.work.handOver.givingAll()) continue;
             int amplifier = 0;
             for (MobEffectInstance inside : stack.getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).getAllEffects())
                 if (inside.getEffect().equals(kind.effect)) amplifier = inside.getAmplifier();

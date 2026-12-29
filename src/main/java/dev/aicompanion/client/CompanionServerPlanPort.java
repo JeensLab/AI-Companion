@@ -390,7 +390,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             else if ("gather_wood".equals(action.type())) verified = waitForGathering(dispatch.workId(), dispatch.tick());
             else if ("wait".equals(action.type())) verified = waitSeconds(action.seconds(), result);
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
-            else if (("eat_food".equals(action.type()) || "drink_potion".equals(action.type())) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
+            else if (("eat_food".equals(action.type()) || "drink_potion".equals(action.type())) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick(), "drink_potion".equals(action.type()) ? "Не успел допить зелье." : "Не успел доесть.");
             else verified = CompletableFuture.completedFuture(result);
             if (acknowledgement != null && !cancelled()) acknowledgement.taken(action, result, verified.isDone());
             // The bag note of a sorting this order ended came with the acceptance; the player hears the outcome (review round 3, finding 1).
@@ -679,15 +679,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** A meal is 32 ticks; five seconds never cut a normal one, and a meal that never ends (he died, left the world) is no success. */
     private static final int MEAL_LIMIT_TICKS = 100;
 
-    private CompletableFuture<CompanionActionResult> waitForMeal(long startTick) {
+    private CompletableFuture<CompanionActionResult> waitForMeal(long startTick, String late) {
         if (cancelled()) return CompletableFuture.completedFuture(CompanionActionResult.cancelled("План отменён."));
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return CompanionActionResult.failed("Компаньон выгружен из мира.");
             CompanionActionResult outcome = companion.mealOutcome();
             if (outcome != null) return outcome;
-            return player.level().getGameTime() - startTick >= MEAL_LIMIT_TICKS ? CompanionActionResult.timeout("Не успел доесть.") : (CompanionActionResult) null;
-        }).thenCompose(result -> result == null ? pause(1).thenCompose(unused -> waitForMeal(startTick)) : CompletableFuture.completedFuture(result));
+            return player.level().getGameTime() - startTick >= MEAL_LIMIT_TICKS ? CompanionActionResult.timeout(late) : (CompanionActionResult) null;
+        }).thenCompose(result -> result == null ? pause(1).thenCompose(unused -> waitForMeal(startTick, late)) : CompletableFuture.completedFuture(result));
     }
 
     /** Server thread: the queue owns the parked batch at once, even if this poll's answer never arrives, and its note is in the snapshot before any cancel releases it. */

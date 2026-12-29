@@ -1,6 +1,9 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -28,6 +31,27 @@ public final class CompanionDrinkSwingTests {
         h.runAfterDelay(50, () -> {
             h.assertTrue(c.combat.swingReady(), "No swing after the drink");
             h.succeed();
+        });
+    }
+
+    /** A drink that never ends (the plan's wait runs out) is told as a drink, not as a meal. */
+    @GameTest(template = "empty", timeoutTicks = 300, batch = "drink_late")
+    public static void aDrinkThatNeverEndsIsNotCalledAMeal(GameTestHelper h) {
+        for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 8, 1, 8);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setItem(0, PotionContents.createItemStack(Items.POTION, Potions.STRENGTH));
+        var plan = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion drink potion:strength"),
+                new CompanionServerPlanPort(h.getLevel().getServer(), owner.getUUID(), "gametest-drink-late", () -> false));
+        h.onEachTick(() -> { if (c.meals.drinking.active()) c.eatTicks = 30; });
+        h.succeedWhen(() -> {
+            h.assertTrue(plan.isDone(), "The plan is still waiting");
+            String said = plan.join().report();
+            h.assertTrue(said.contains("Не успел допить зелье") && !said.contains("доесть"), "Said: " + said);
         });
     }
 }

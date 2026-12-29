@@ -794,74 +794,7 @@ public final class CompanionBrewingTests {
     }
 
     /** A standing stand, water bottles, one wart, melon and powder in the bag. */
-    /**
-     * What he brewed for the player he does not drink by himself (issue 312), a reload between too; a potion of his own above that he does.
-     * On a word he drinks a brewed one and says so; handed over, they stop counting.
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 2000)
-    public static void hisBrewForThePlayerIsNotDrunkByHimself(GameTestHelper h) {
-        CompanionEntity[] c = {supplied(h)};
-        order(h, c[0], "healing", 3);
-        var zombie = new net.minecraft.world.entity.monster.Zombie[1];
-        java.util.concurrent.CompletableFuture<?>[] plan = new java.util.concurrent.CompletableFuture<?>[1];
-        int[] stage = {0};
-        long[] since = {0};
-        h.onEachTick(() -> {
-            hurry(h, standBlock(h));
-            CompanionEntity him = c[0];
-            boolean waited = h.getTick() - since[0] >= 80;
-            if (stage[0] == 1 || stage[0] == 2 || stage[0] == 5) { him.setHealth(6); zombie[0].setHealth(20); zombie[0].setTarget(him); }
-            int held = potions(him, Potions.HEALING), before = stage[0];
-            if (stage[0] == 0 && !him.isWorking() && !him.isGatheringTask() && held == 3) {
-                CompoundTag saved = him.saveWithoutId(new CompoundTag());
-                him.discard(); c[0] = him = AICompanionMod.COMPANION.get().create(h.getLevel()); him.load(saved);
-                h.assertTrue(h.getLevel().addFreshEntity(him), "Not loaded");
-                CompanionEvents.getOwnedCompanion(owner(h, him));
-                zombie[0] = foe(h, him);
-                stage[0] = 1;
-            } else if (stage[0] == 1 && waited) {
-                h.assertTrue(held == 3, "He drank the player's potion: " + held + " left");
-                give(him, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
-                stage[0] = 2;
-            } else if (stage[0] == 2 && waited) {
-                h.assertTrue(held == 3, "Of four, one of them his own, left: " + held);
-                zombie[0].discard();
-                him.setHealth(6);
-                plan[0] = CompanionPlanRunner.run(CompanionLocalCommands.actions("companion drink potion:healing"),
-                        new CompanionServerPlanPort(h.getLevel().getServer(), him.getOwnerId(), "gametest-drink-brewed", () -> false));
-                stage[0] = 3;
-            } else if (stage[0] == 3 && plan[0].isDone()) {
-                String said = ((dev.aicompanion.client.CompanionPlanRunner.Outcome) plan[0].join()).report();
-                h.assertTrue(held == 2 && said.contains("из сваренных для тебя, осталось 2"), held + " left, said: " + said);
-                h.assertTrue(CompanionEvents.executeAction(owner(h, him), "give_items", "potion:healing", 2).success(), "Hand-over refused");
-                stage[0] = 4;
-            } else if (stage[0] == 4 && !him.isWorking() && !him.isGatheringTask() && held == 0) {
-                give(him, PotionContents.createItemStack(Items.POTION, Potions.HEALING));
-                zombie[0] = foe(h, him);
-                stage[0] = 5;
-            } else if (stage[0] == 5 && held == 0) {
-                h.succeed();
-            }
-            if (stage[0] != before) since[0] = h.getTick();
-            h.assertTrue(stage[0] != 5 || h.getTick() - since[0] < 120, "His own potion after the hand-over is not drunk");
-        });
-    }
-
-    /** A zombie two blocks from him that stands where it is, out of the noon sun. */
-    private static net.minecraft.world.entity.monster.Zombie foe(GameTestHelper h, CompanionEntity c) {
-        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(h.getLevel());
-        zombie.moveTo(c.getX() - 2, c.getY(), c.getZ(), 0, 0);
-        zombie.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, -1));
-        zombie.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
-        h.getLevel().addFreshEntity(zombie);
-        return zombie;
-    }
-
-    private static void give(CompanionEntity c, ItemStack stack) {
-        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) { c.setItem(slot, stack); return; }
-    }
-
-    private static CompanionEntity supplied(GameTestHelper h) {
+    static CompanionEntity supplied(GameTestHelper h) {
         CompanionEntity c = setup(h);
         h.setBlock(STAND, Blocks.BREWING_STAND);
         ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
@@ -885,23 +818,23 @@ public final class CompanionBrewingTests {
 
     private static ServerPlayer player(GameTestHelper h) { return owner(h, setup(h)); }
 
-    private static void order(GameTestHelper h, CompanionEntity c, String potion, int count) {
+    static void order(GameTestHelper h, CompanionEntity c, String potion, int count) {
         var result = CompanionEvents.executeAction(owner(h, c), "brew_potions", potion, count);
         h.assertTrue(result.success(), "Brew order not accepted: " + result.message());
     }
 
-    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
+    static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
         return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
     }
 
     /** The stand of the scene, wherever he set it down near the start. */
-    private static BrewingStandBlockEntity standBlock(GameTestHelper h) {
+    static BrewingStandBlockEntity standBlock(GameTestHelper h) {
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(8, 1, 8), new BlockPos(24, 2, 24)))
             if (h.getBlockState(pos).is(Blocks.BREWING_STAND)) return (BrewingStandBlockEntity) h.getBlockEntity(pos);
         return null;
     }
 
-    private static void hurry(GameTestHelper h, BrewingStandBlockEntity stand) {
+    static void hurry(GameTestHelper h, BrewingStandBlockEntity stand) {
         if (stand == null) return;
         var registries = h.getLevel().registryAccess();
         CompoundTag tag = stand.saveWithoutMetadata(registries);
@@ -914,7 +847,7 @@ public final class CompanionBrewingTests {
         h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "Work still active: " + c.getLastTaskResult());
     }
 
-    private static int potions(CompanionEntity c, Holder<Potion> potion) {
+    static int potions(CompanionEntity c, Holder<Potion> potion) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++)
             if (c.getItem(slot).getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion)) count++;
