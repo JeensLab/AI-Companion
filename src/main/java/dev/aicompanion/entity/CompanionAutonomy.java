@@ -305,6 +305,7 @@ public final class CompanionAutonomy {
         // The music is not cut short for a deed: the deeds go on after it.
         if (owner.campfire().active()) return "campfire";
         if (owner.newYear.active()) return "new_year";
+        if (owner.lift.running()) return "lift";
         if (owner.breathBet().active()) return "underwater_bet";
         String danger = danger(level, player);
         if (danger != null) return danger;

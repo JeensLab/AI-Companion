@@ -183,7 +183,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, following ? "follow" : "wait");
             if (!following) companion.parkWork();
-            companion.newYear.playerOrder(following ? "follow" : "wait");
+            companion.newYear.playerOrder(following ? "follow" : "wait"); companion.lift.playerOrder(following ? "follow" : "wait");
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
             companion.archery.distance.halt(); companion.setFollowing(following); companion.breathBet().playerOrder();
         }
@@ -197,7 +197,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, protecting ? "protect" : "stop_protect");
             if (protecting) companion.parkWork();
-            companion.newYear.playerOrder(protecting ? "protect" : "stop_protect");
+            companion.newYear.playerOrder(protecting ? "protect" : "stop_protect"); companion.lift.playerOrder(protecting ? "protect" : "stop_protect");
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
             companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
         }
@@ -319,6 +319,8 @@ public final class CompanionEvents {
 
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
+        // The staircase put aside by the last «стоп» is what «продолжай» means.
+        if (!named && companion.lift.active()) return companion.lift.resume(player);
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
@@ -431,6 +433,8 @@ public final class CompanionEvents {
                 && companion.campfire().playerOrder(action);
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.newYear.playerOrder(action);
+        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food", "drink_potion").contains(action))
+            companion.lift.playerOrder(action);
         // Any order takes the underwater bet off; a word about a place, a goal or a meal does not.
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.breathBet().playerOrder();
@@ -524,6 +528,7 @@ public final class CompanionEvents {
             case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
+            case CompanionLift.ACTION -> companion.lift.request(player);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);

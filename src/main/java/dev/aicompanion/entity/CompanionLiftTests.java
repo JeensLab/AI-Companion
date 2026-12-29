@@ -1,0 +1,343 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLiftCommands;
+import dev.aicompanion.client.CompanionLocalCommands;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/**
+ * «Подними меня наверх» (CompanionLift): the phrases, the staircase in a pit and up a wall, what it never touches, the refusals, «стоп»
+ * and «продолжай», a reload. Walkable is proved twice: the boxes of a player through every jump, and he walks up it himself.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionLiftTests {
+    private static final int SIZE = 16, SKY = 14;
+
+    @GameTest(template = "empty")
+    public static void liftPhrasesAreHeard(GameTestHelper h) {
+        String[] yes = {"подними меня наверх", "Олег, подними меня!", "подними меня отсюда, пожалуйста", "подними меня из ямы", "помоги мне подняться",
+                "помоги подняться наверх", "помоги выбраться", "помоги мне выбраться из ямы", "помоги вылезти", "построй мне ступеньки", "построй ступеньки",
+                "построй ступеньки наверх", "сделай мне лестницу наверх", "сделай лестницу наверх", "сделай мне ступеньки", "вытащи меня из ямы",
+                "вытащи меня отсюда", "ну давай, подними меня", "построй мне лестницу наверх"};
+        for (String said : yes) h.assertTrue(CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")),
+                "«" + said + "» routed as " + CompanionLocalCommands.route(said, "Олег"));
+        String[] no = {"не поднимай меня", "не строй мне ступеньки", "подними меня?", "можешь поднять меня наверх?", "ты поднял меня наверх",
+                "я построил ступеньки", "подними меня и накопай угля", "помоги выбраться из пещеры", "построй лестницу", "построй лестницу в доме",
+                "построй мне лестницу", "сделай лестницу", "пойдём наверх", "поднимись сам", "поднимись наверх", "выведи меня из пещеры",
+                "подними камень", "построй 3 ступеньки", "построй мне дом", "помоги мне", "сделай мне лестницу", "сделай ступеньки из досок"};
+        for (String said : no) h.assertTrue(CompanionLiftCommands.route(said, "Олег") == null
+                && !CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")), "Taken: «" + said + "»");
+        h.assertTrue("lift_player".equals(CompanionLocalCommands.action(CompanionLiftCommands.COMMAND).type()), "The step of the plan");
+        h.succeed();
+    }
+
+    /** A pit three deep with him in it: the stairs, then he is up and out of the way. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 900)
+    public static void aPitThreeDeepGetsStairs(GameTestHelper h) {
+        CompanionEntity c = pit(h, 3, new BlockPos(7, 2, 7));
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.succeedWhen(() -> {
+            built(h, c, plan);
+            h.assertTrue(c.getY() >= plan.top().getY() - .1, "He is not up: " + at(h, c));
+            h.assertTrue(used(c, 16) == plan.steps(), "Blocks used: " + used(c, 16));
+        });
+    }
+
+    /** Five deep, and he is above: the stairs are laid from the top, down to the player. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
+    public static void aDeepPitIsBuiltFromAbove(GameTestHelper h) {
+        CompanionEntity c = pit(h, 5, new BlockPos(3, 7, 3));
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.succeedWhen(() -> built(h, c, plan));
+    }
+
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
+    public static void aWallFiveHighGetsStairsAlongIt(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.assertTrue(plan.wall() == Direction.EAST && plan.rise() == 5, "Wall " + plan.wall() + " rise " + plan.rise());
+        h.succeedWhen(() -> {
+            built(h, c, plan);
+            h.assertTrue(c.getY() >= plan.top().getY() - .1 && c.blockPosition().getX() >= plan.top().getX(), "He is not up and aside: " + at(h, c));
+        });
+    }
+
+    /** A stone lip over the foot of the wall is dug out of the way of heads; the same lip of planks is left alone. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void anOverhangOfStoneIsDugAndStillWalkable(GameTestHelper h) {
+        CompanionEntity c = wall(h, 4, Blocks.STONE);
+        box(h, 7, 5, 0, 7, 5, SIZE - 1, Blocks.STONE);
+        give(c, 16);
+        c.setItem(8, new ItemStack(Items.IRON_PICKAXE));
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.succeedWhen(() -> built(h, c, plan));
+    }
+
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 900)
+    public static void someonesPlanksAndDoorStayAsTheyWere(GameTestHelper h) {
+        CompanionEntity c = wall(h, 3, Blocks.OAK_PLANKS);
+        box(h, 7, 4, 0, 7, 4, SIZE - 1, Blocks.OAK_PLANKS);
+        h.setBlock(new BlockPos(8, 2, 8), Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST));
+        h.setBlock(new BlockPos(8, 3, 8), Blocks.OAK_DOOR.defaultBlockState().setValue(DoorBlock.FACING, Direction.EAST).setValue(DoorBlock.HALF, DoubleBlockHalf.UPPER));
+        List<net.minecraft.world.level.block.state.BlockState> before = snapshot(h, 7, 2, 0, 9, 5, SIZE - 1);
+        give(c, 16);
+        var said = order(h, c, null);
+        h.runAfterDelay(400, () -> {
+            List<net.minecraft.world.level.block.state.BlockState> after = snapshot(h, 7, 2, 0, 9, 5, SIZE - 1);
+            for (int i = 0; i < before.size(); i++) if (!before.get(i).isAir()) h.assertTrue(before.get(i) == after.get(i), "Changed: " + before.get(i) + " to " + after.get(i));
+            for (int y = 2; y <= 3; y++) for (BlockPos by : new BlockPos[]{new BlockPos(7, y, 8), new BlockPos(7, y, 7), new BlockPos(7, y, 9)})
+                h.assertTrue(!h.getBlockState(by).is(Blocks.COBBLESTONE), "A block in the doorway at " + by + " | " + said.message());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true)
+    public static void aShaftAndLavaAreRefusedInWords(GameTestHelper h) {
+        CompanionEntity c = arena(h, new BlockPos(3, 7, 3), new BlockPos(8, 2, 8));
+        box(h, 1, 2, 1, 14, 6, 14, Blocks.STONE);
+        box(h, 8, 2, 8, 8, 6, 8, Blocks.AIR);
+        give(c, 64);
+        ServerPlayer player = owner(h, c);
+        CompanionActionResult shaft = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!shaft.success() && shaft.message().contains("колодец") && !c.lift.active(), "Shaft: " + shaft.message());
+
+        box(h, 1, 2, 1, 14, 6, 14, Blocks.AIR);
+        box(h, 8, 2, 1, 14, 5, 14, Blocks.STONE);
+        box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.LAVA);
+        stand(h, player, new BlockPos(7, 2, 8), -90);
+        CompanionActionResult lava = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!lava.success() && lava.message().contains("лава") && !c.lift.active(), "Lava: " + lava.message());
+        h.assertTrue(used(c, 64) == 0, "Blocks placed");
+
+        box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.STONE);
+        c.lift.setEnabled(false);
+        CompanionActionResult off = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!off.success() && off.message().contains("выключено") && !c.lift.active(), "Off: " + off.message());
+        c.lift.setEnabled(true);
+        box(h, 8, 2, 0, 15, 14, SIZE - 1, Blocks.AIR);
+        CompanionActionResult open = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!open.success() && open.message().contains("не нужны"), "No wall: " + open.message());
+        box(h, 8, 2, 0, 8, 13, SIZE - 1, Blocks.STONE);
+        CompanionActionResult high = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!high.success() && high.message().contains("выше десяти"), "Too high: " + high.message());
+        h.succeed();
+    }
+
+    /** Short of blocks with nothing to dig: the number is said and not one block is placed; given more, «продолжай» builds. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void tooFewBlocksAreCountedBeforeTheFirst(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 1);
+        var lines = lines(h, c);
+        order(h, c, true);
+        CompanionLift.Plan[] plan = {c.lift.plan()};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(lines.stream().anyMatch(l -> l.contains("Не хватает блоков") && l.contains("нужно 4") && l.contains("у меня 1")), "Said: " + lines))
+                .thenExecute(() -> {
+                    h.assertTrue(used(c, 1) == 0 && !c.lift.running() && c.lift.active(), "Placed or gone");
+                    give(c, 16);
+                    CompanionActionResult on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+                    h.assertTrue(on.success() && c.lift.running(), "Resume: " + on.message());
+                }).thenWaitUntil(() -> built(h, c, plan[0])).thenSucceed();
+    }
+
+    /** Dirt by the player is dug for the steps he lacks, never under the floor. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400)
+    public static void theMissingBlocksAreDugNearby(GameTestHelper h) {
+        CompanionEntity c = wall(h, 3, Blocks.STONE);
+        box(h, 2, 2, 2, 2, 3, 12, Blocks.DIRT);
+        order(h, c, true);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.getY() >= h.absolutePos(new BlockPos(0, 5, 0)).getY() - .1, "Not built: " + c.getLastTaskResult() + " " + at(h, c));
+            for (int z = 0; z < SIZE; z++) h.assertTrue(h.getBlockState(new BlockPos(3, 1, z)).is(Blocks.STONE), "Floor dug");
+        });
+    }
+
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void stopLeavesWhatStandsAndContinueGoesOn(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        int[] stood = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(used(c, 16) == 2, "Not two yet"))
+                .thenExecute(() -> {
+                    CompanionEvents.executeAction(owner(h, c), "stop", "", 1);
+                    h.assertTrue(!c.lift.running() && c.lift.active(), "Not put aside");
+                    stood[0] = used(c, 16);
+                }).thenIdle(100).thenExecute(() -> {
+                    h.assertTrue(used(c, 16) == stood[0], "Went on after «стоп»");
+                    // A reload in the middle: the staircase is read back put aside.
+                    CompoundTag tag = new CompoundTag();
+                    c.lift.save(tag);
+                    c.lift.load(tag);
+                    h.assertTrue(plan.equals(c.lift.plan()) && !c.lift.running(), "Read back as " + c.lift.plan());
+                    CompanionActionResult on = CompanionEvents.executeAction(owner(h, c), "goal_resume", "", 1);
+                    h.assertTrue(on.success() && c.lift.running(), "Resume: " + on.message());
+                }).thenWaitUntil(() -> {
+                    built(h, c, plan);
+                    h.assertTrue(used(c, 16) == plan.steps(), "Used " + used(c, 16));
+                }).thenSucceed();
+    }
+
+    /** Another order ends it, and so do the player gone, up, or dead. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 600)
+    public static void anotherOrderOrThePlayerGoneEndsIt(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        ServerPlayer player = owner(h, c);
+        var lines = lines(h, c);
+        order(h, c, true);
+        CompanionEvents.executeAction(player, "wander", "", 1);
+        h.assertTrue(!c.lift.active() && c.lift.plan() == null, "Kept after another order");
+        stand(h, player, new BlockPos(7, 2, 8), -90);
+        order(h, c, true);
+        h.startSequence().thenIdle(5).thenExecute(() -> stand(h, player, new BlockPos(7, 2, 40), 0))
+                .thenWaitUntil(() -> h.assertTrue(c.lift.plan() == null && lines.stream().anyMatch(l -> l.contains("Ты ушёл")), "Said: " + lines))
+                .thenExecute(() -> {
+                    stand(h, player, new BlockPos(7, 2, 8), -90);
+                    order(h, c, true);
+                }).thenIdle(5).thenExecute(() -> stand(h, player, new BlockPos(9, 7, 8), 0))
+                .thenWaitUntil(() -> h.assertTrue(c.lift.plan() == null && lines.stream().anyMatch(l -> l.contains("уже наверху")), "Said: " + lines))
+                .thenExecute(() -> {
+                    stand(h, player, new BlockPos(7, 2, 8), -90);
+                    order(h, c, true);
+                    player.setHealth(0);
+                }).thenWaitUntil(() -> h.assertTrue(c.lift.plan() == null, "Kept for a dead player")).thenSucceed();
+    }
+
+    /** Water on the floor is no obstacle to a step; a player who stands where a step goes is asked to move, and no block goes into him. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void waterIsNoObstacleAndNoBlockGoesIntoThePlayer(GameTestHelper h) {
+        CompanionEntity c = pit(h, 3, new BlockPos(7, 2, 7));
+        box(h, 6, 2, 6, 10, 2, 10, Blocks.WATER);
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        ServerPlayer player = owner(h, c);
+        BlockPos in = plan.step(1);
+        player.teleportTo(in.getX() + .5, in.getY(), in.getZ() + .5);
+        var lines = lines(h, c);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(lines.stream().anyMatch(l -> l.contains("Отойди")), "Said: " + lines))
+                .thenExecute(() -> {
+                    h.assertTrue(!h.getLevel().getBlockState(in).is(Blocks.COBBLESTONE), "A block into the player");
+                    stand(h, player, new BlockPos(8, 2, 8), 0);
+                }).thenWaitUntil(() -> built(h, c, plan)).thenSucceed();
+    }
+
+    /** The stairs stand, and a player's box goes up every jump of them: from the foot to the top. */
+    private static void built(GameTestHelper h, CompanionEntity c, CompanionLift.Plan plan) {
+        List<BlockPos> way = new ArrayList<>();
+        way.add(plan.approach());
+        for (int i = 1; i <= plan.steps(); i++) way.add(plan.step(i).above());
+        way.add(plan.top());
+        var level = h.getLevel();
+        for (int i = 1; i < way.size(); i++) {
+            BlockPos from = way.get(i - 1), to = way.get(i);
+            h.assertTrue(to.getY() - from.getY() == 1 && from.atY(0).distManhattan(to.atY(0)) == 1, "Not a jump: " + from + " to " + to);
+            h.assertTrue(Block.isShapeFullBlock(level.getBlockState(to.below()).getCollisionShape(level, to.below())), "No step under " + h.relativePos(to) + " | " + c.getLastTaskResult() + " " + at(h, c));
+            // Up in his own column by a jump and a quarter, then over and down onto the next step.
+            for (AABB box : new AABB[]{body(from, 0).expandTowards(0, 1.25, 0), body(from, 1.05).minmax(body(to, .05)), body(to, 0)})
+                h.assertTrue(level.noBlockCollision(null, box.deflate(1.0e-4)), "Blocked between " + h.relativePos(from) + " and " + h.relativePos(to));
+        }
+    }
+
+    private static AABB body(BlockPos feet, double lift) {
+        return new AABB(feet.getX() + .2, feet.getY() + lift, feet.getZ() + .2, feet.getX() + .8, feet.getY() + lift + 1.8, feet.getZ() + .8);
+    }
+
+    private static CompanionActionResult order(GameTestHelper h, CompanionEntity c, Boolean accepted) {
+        CompanionActionResult result = CompanionEvents.executeAction(owner(h, c), CompanionLift.ACTION, "", 1);
+        if (accepted != null) h.assertTrue(result.success() == accepted, result.message());
+        return result;
+    }
+
+    private static List<String> lines(GameTestHelper h, CompanionEntity c) {
+        List<String> lines = new ArrayList<>();
+        int[] serial = {c.autonomyLineSerial()};
+        h.onEachTick(() -> { if (serial[0] != c.autonomyLineSerial()) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); } });
+        return lines;
+    }
+
+    private static CompanionEntity arena(GameTestHelper h, BlockPos he, BlockPos them) {
+        box(h, 0, 0, 0, SIZE - 1, 1, SIZE - 1, Blocks.STONE);
+        box(h, 0, 2, 0, SIZE - 1, SKY, SIZE - 1, Blocks.AIR);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), he);
+        var player = h.makeMockServerPlayerInLevel();
+        stand(h, player, them, 0);
+        c.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        return c;
+    }
+
+    /** A pit {@code deep} blocks, five wide, in a block of stone; the player in its middle. */
+    private static CompanionEntity pit(GameTestHelper h, int deep, BlockPos he) {
+        CompanionEntity c = arena(h, he, new BlockPos(8, 2, 8));
+        box(h, 1, 2, 1, 14, deep + 1, 14, Blocks.STONE);
+        box(h, 6, 2, 6, 10, deep + 1, 10, Blocks.AIR);
+        if (he.getY() == 2) { BlockPos at = h.absolutePos(he); c.setPos(at.getX() + .5, at.getY(), at.getZ() + .5); }
+        return c;
+    }
+
+    /** A wall {@code high} blocks over the floor, east of the player, who looks at it. */
+    private static CompanionEntity wall(GameTestHelper h, int high, Block block) {
+        CompanionEntity c = arena(h, new BlockPos(4, 2, 8), new BlockPos(7, 2, 8));
+        box(h, 8, 2, 0, SIZE - 1, high + 1, SIZE - 1, block);
+        stand(h, owner(h, c), new BlockPos(7, 2, 8), -90);
+        return c;
+    }
+
+    private static void stand(GameTestHelper h, ServerPlayer player, BlockPos at, float yaw) {
+        BlockPos stand = h.absolutePos(at);
+        player.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        player.setYRot(yaw);
+        player.setOnGround(true);
+    }
+
+    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) { return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()); }
+
+    private static void box(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1, Block block) {
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) h.setBlock(new BlockPos(x, y, z), block);
+    }
+
+    private static List<net.minecraft.world.level.block.state.BlockState> snapshot(GameTestHelper h, int x0, int y0, int z0, int x1, int y1, int z1) {
+        List<net.minecraft.world.level.block.state.BlockState> states = new ArrayList<>();
+        for (int x = x0; x <= x1; x++) for (int y = y0; y <= y1; y++) for (int z = z0; z <= z1; z++) states.add(h.getBlockState(new BlockPos(x, y, z)));
+        return states;
+    }
+
+    private static void give(CompanionEntity c, int blocks) { c.setItem(0, new ItemStack(Items.COBBLESTONE, blocks)); }
+
+    private static int used(CompanionEntity c, int had) {
+        int left = 0;
+        for (ItemStack stack : c.companionInventory) if (stack.is(Items.COBBLESTONE)) left += stack.getCount();
+        return had - left;
+    }
+
+    private static String at(GameTestHelper h, CompanionEntity c) { return h.relativePos(c.blockPosition()).toShortString(); }
+}

@@ -64,6 +64,7 @@ final class CompanionEntityNbt {
         tag.putBoolean("Replant", c.replantSaplings());
         tag.putBoolean("RightTool", c.rightToolForBlock());
         tag.putBoolean("BuildWay", c.buildWay());
+        c.lift.save(tag);
         tag.putInt("DeathRecoveryAttempts", c.deathRecoveryAttempts());
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
@@ -117,6 +118,7 @@ final class CompanionEntityNbt {
         c.setReplantSaplings(!tag.contains("Replant") || tag.getBoolean("Replant"));
         c.setRightToolForBlock(!tag.contains("RightTool") || tag.getBoolean("RightTool"));
         c.setBuildWay(!tag.contains("BuildWay") || tag.getBoolean("BuildWay"));
+        c.lift.load(tag);
         c.setDeathRecoveryLimits(tag.contains("DeathRecoveryAttempts") ? tag.getInt("DeathRecoveryAttempts") : 5,
                 tag.contains("DeathRecoveryDeaths") ? tag.getInt("DeathRecoveryDeaths") : 10); c.refreshPlaces();
         c.social.load(tag); c.social.world.load(tag);

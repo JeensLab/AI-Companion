@@ -426,6 +426,12 @@ public final class OpenRouterConfig {
             .comment("Build a way up to a block no walk reaches: a column of his own soil, taken back afterwards. Off: such a block is refused as before.")
             .translation("config.aicompanion.build_way")
             .define("buildWay", true);
+
+    /** «Подними меня наверх»: a staircase for the player out of a pit or up a wall (CompanionLift). */
+    public static final ModConfigSpec.BooleanValue PLAYER_STAIRS = BUILDER
+            .comment("«Get me up»: he builds the player a staircase of his own blocks out of a pit or up a wall of at most ten blocks. Off: he says it is switched off.")
+            .translation("config.aicompanion.player_stairs")
+            .define("playerStairs", true);
     /** Whether three zombies after him (two when he is hurt) are met from a column of blocks out of his bag. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue HIGH_GROUND = BUILDER
             .comment("Against three zombies after him (two when he is hurt) he lays two or three blocks from his bag under his feet, strikes from above and takes the blocks back after the fight. Off: he fights them on the ground.")

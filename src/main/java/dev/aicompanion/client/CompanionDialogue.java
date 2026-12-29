@@ -126,6 +126,8 @@ public final class CompanionDialogue {
             case "eat_food", "drop_items", "set_home", "take_items" -> actions.size() == 1 ? "" : "Окей.";
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
+            // The server says what really happens: the stairs, the blocks missing, or why not.
+            case "lift_player" -> "";
             case "row_boat" -> "Ищу берег для переправы.";
             case "drink_potion" -> actions.size() == 1 ? "" : "Окей.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
@@ -305,6 +307,7 @@ public final class CompanionDialogue {
             case "guide_landmark" -> "провести к знакомому месту";
             case "guide_death" -> "провести к месту смерти";
             case "find_cave_exit" -> "вывести тебя из пещеры";
+            case "lift_player" -> "построить тебе ступеньки";
             case "row_boat" -> "переплыть на лодке";
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";

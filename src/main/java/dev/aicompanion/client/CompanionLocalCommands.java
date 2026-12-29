@@ -115,6 +115,9 @@ public final class CompanionLocalCommands {
         // «Давай в снежки»: before the guitar's «поиграй» and the work grammar.
         String festive = CompanionNewYearCommands.route(text, companionName);
         if (festive != null) return festive;
+        // «Подними меня наверх»: before the work grammar, whose «построй» is a house.
+        String lift = CompanionLiftCommands.route(text, companionName);
+        if (lift != null) return lift;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";

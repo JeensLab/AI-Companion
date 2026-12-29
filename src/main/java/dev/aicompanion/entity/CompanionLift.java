@@ -1,0 +1,499 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.CompanionDiagnostics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.FallingBlock;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.world.phys.AABB;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * «Подними меня наверх»: a staircase of the player's own kind for a pit or the foot of a wall. A step is one block a cell further and one
+ * higher, along the wall (or straight at it), with three clear cells over each so a player jumps from one to the next; the last one is a
+ * jump from the top. He places the blocks from his bag, one by one, walking up his own steps; from a top he cannot come down from, he lays
+ * them from above. What is left to do is read from the world every time, so «стоп», «продолжай» and a reload go on with the same staircase.
+ * Not a work order: its own goal holds him, and its end is said as a line.
+ */
+public final class CompanionLift {
+    public static final String ACTION = "lift_player";
+    private static final int MAX_RISE = 10, WALL_WITHIN = 8, ASIDE = 4, MAX_DIGS = 6, LEFT = 16;
+    private static final int PLACE_TICKS = 8, STUCK_TICKS = 20 * 15, BODY_TICKS = 20 * 30, UP_TICKS = 20 * 60, GATHER_TICKS = 20 * 90;
+    private static final String LAVA = "Рядом лава, туда ступеньки не поведу. Отойди от неё и скажи ещё раз.";
+
+    /** {@code floor}: the cell the player stood in; {@code end}: the last step's column; {@code run}: the way the steps go. */
+    record Plan(BlockPos floor, BlockPos end, Direction wall, Direction run, int rise, BlockPos approach) {
+        int steps() { return rise - 1; }
+        BlockPos step(int i) { return end.relative(run.getOpposite(), steps() - i).atY(floor.getY() + i - 1); }
+        BlockPos top() { return end.relative(wall).atY(floor.getY() + rise); }
+    }
+
+    /** What a plan still takes; {@code attached}: every block has a face to be set against without the steps below it. */
+    private record Cost(int blocks, int digs, boolean attached) { }
+
+    private record Choice(Plan plan, String refusal) { }
+
+    /** One thing left to do at step {@code step} (0: the cells he first stands in). */
+    private record Todo(int step, BlockPos cell, boolean dig) { }
+
+    private final CompanionEntity c;
+    final Goal goal = new HoldGoal();
+    private boolean enabled = true, running, done, down, started, asked;
+    private Plan plan;
+    private String dimension = "";
+    private CompanionBridgeStone quarry;
+    private int cooldown, stuck, blocked, gathering, up;
+    private BlockPos breaking;
+
+    CompanionLift(CompanionEntity c) { this.c = c; }
+
+    public void setEnabled(boolean on) { enabled = on; if (!on) drop(); }
+    /** A staircase under way or put aside by «стоп». */
+    boolean active() { return plan != null && !done; }
+    public boolean running() { return plan != null && running; }
+    Plan plan() { return plan; }
+
+    CompanionActionResult request(ServerPlayer player) {
+        if (!enabled) return CompanionActionResult.blocked("Строить ступеньки игроку выключено в настройках.");
+        if (!(c.level() instanceof ServerLevel level) || player.level() != level || !player.isAlive() || player.isSpectator())
+            return CompanionActionResult.blocked("Мне до тебя отсюда не достать.");
+        if (c.isPassenger()) return CompanionActionResult.blocked("Дай сначала вылезу, потом построю.");
+        BlockPos floor = floorOf(level, player);
+        if (floor == null) return CompanionActionResult.blocked("Встань на землю, тогда построю ступеньки.");
+        Choice choice = choose(level, player, floor);
+        if (choice.plan() == null) return CompanionActionResult.blocked(choice.refusal());
+        c.stopGatheringForPlayer();
+        c.setFollowing(true);
+        plan = choice.plan();
+        dimension = level.dimension().location().toString();
+        begin();
+        int blocks = cost(level, plan).blocks(), have = CompanionSeal.available(c);
+        CompanionDiagnostics.event(c.diagnosticTrace(), "lift_begin", "entity", c.getUUID(), "floor", floor, "end", plan.end(), "rise", plan.rise(), "blocks", blocks, "have", have);
+        return CompanionActionResult.ok(blocks <= have ? "Сейчас построю тебе ступеньки. Стой пока внизу."
+                : "На ступеньки нужно блоков: " + blocks + ", а у меня " + have + ". Сначала накопаю рядом.");
+    }
+
+    private void begin() {
+        running = true;
+        done = down = started = asked = false;
+        stuck = blocked = gathering = up = cooldown = 0;
+    }
+
+    /** «Стоп», a wait or a guard: what stands stays, and «продолжай» goes on with it. */
+    void pause() {
+        running = false;
+        stopHands();
+    }
+
+    private void stopHands() {
+        if (breaking != null) { c.dirtBreaking.reset(); c.putToolAway(); breaking = null; }
+        if (quarry != null) { quarry.stop(); quarry = null; }
+        c.getNavigation().stop();
+    }
+
+    private void drop() {
+        if (plan == null) return;
+        pause();
+        plan = null;
+    }
+
+    /** An order of the player: the ones that only hold or call him keep the staircase for «продолжай», any other work ends it. */
+    void playerOrder(String action) {
+        if (plan == null) return;
+        if (done) { drop(); return; }
+        switch (action) {
+            case "stop", "wait", "follow", "come", "enter_room", "protect", "stop_protect", "goal_resume" -> pause();
+            default -> drop();
+        }
+    }
+
+    /** «Продолжай». */
+    CompanionActionResult resume(ServerPlayer player) {
+        if (running) return CompanionActionResult.ok("Строю, не бросаю.");
+        if (!(c.level() instanceof ServerLevel level) || player.level() != level || !level.dimension().location().toString().equals(dimension)
+                || far(player) || upThere(player)) {
+            drop();
+            return CompanionActionResult.blocked("Те ступеньки уже не нужны. Скажи «подними меня», если опять надо.");
+        }
+        c.setFollowing(true);
+        begin();
+        return CompanionActionResult.ok("Продолжаю ступеньки.");
+    }
+
+    private boolean far(ServerPlayer player) {
+        double dx = player.getX() - plan.floor().getX() - .5, dz = player.getZ() - plan.floor().getZ() - .5;
+        return dx * dx + dz * dz > LEFT * LEFT || player.getY() < plan.floor().getY() - 8;
+    }
+
+    private boolean upThere(ServerPlayer player) { return player.onGround() && player.getY() >= plan.floor().getY() + plan.rise() - .01; }
+
+    private void finish(String line) {
+        CompanionDiagnostics.event(c.diagnosticTrace(), "lift_end", "entity", c.getUUID(), "said", line);
+        drop();
+        if (line != null) c.autonomySay(line);
+    }
+
+    /** It stays for «продолжай». */
+    private void halt(String line) {
+        CompanionDiagnostics.event(c.diagnosticTrace(), "lift_halt", "entity", c.getUUID(), "said", line);
+        pause();
+        c.autonomySay(line);
+    }
+
+    private void tick(ServerLevel level) {
+        ServerPlayer player = c.getOwnerPlayer();
+        if (player == null || !player.isAlive()) { finish(null); return; }
+        if (player.level() != level || !level.dimension().location().toString().equals(dimension)) { finish("Ты в другом мире, ступеньки бросаю."); return; }
+        if (far(player)) { finish("Ты ушёл, так что ступеньки бросаю."); return; }
+        if (done) { stepAside(level, player); return; }
+        if (upThere(player)) { finish("Ты уже наверху, ступеньки больше не строю."); return; }
+        if (cooldown > 0) { cooldown--; return; }
+        // From a top with no way down to the foot of the stairs, they are laid from above.
+        if (!asked && c.onGround()) {
+            Path path = c.getNavigation().createPath(plan.approach(), 0);
+            if (path != CompanionNavigation.BUSY) {
+                asked = true;
+                down = c.getY() >= plan.floor().getY() + 2 && (path == null || !path.canReach()) && cost(level, plan).attached();
+            }
+        }
+        if (!asked) return;
+        Todo todo = next(level);
+        if (todo == null) {
+            done = true;
+            c.autonomySay("Готово, вставай на первую ступень " + side(player, plan.step(1)) + " и прыгай по ним наверх.");
+            return;
+        }
+        // Not a half staircase without a word: the blocks are counted before the first one, and dug first if short.
+        if (!started && !supplied(level)) return;
+        BlockPos stand = stand(todo.step());
+        if (todo.step() == 0 ? c.getEyePosition().distanceToSqr(todo.cell().getCenter()) > CompanionSeal.REACH * CompanionSeal.REACH || !c.onGround()
+                : !c.onGround() || !c.blockPosition().equals(stand)) {
+            walk(stand);
+            if (++stuck > STUCK_TICKS) halt(c.getY() > plan.floor().getY() + 2 ? "Мне к тебе не спуститься. Скажи «продолжай», если получится встать рядом."
+                    : "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.");
+            return;
+        }
+        c.getNavigation().stop();
+        if (todo.dig()) dig(level, todo.cell());
+        else place(level, todo.cell());
+    }
+
+    private BlockPos stand(int step) {
+        if (step == 0) return plan.approach();
+        if (down) return step == plan.steps() ? plan.top() : plan.step(step + 1).above();
+        return step == 1 ? plan.approach() : plan.step(step - 1).above();
+    }
+
+    private void walk(BlockPos to) {
+        double dx = to.getX() + .5 - c.getX(), dz = to.getZ() + .5 - c.getZ();
+        if (dx * dx + dz * dz < 2.3 && Math.abs(to.getY() - c.getY()) <= 1.2) {
+            c.getNavigation().stop();
+            c.getMoveControl().setWantedPosition(to.getX() + .5, to.getY(), to.getZ() + .5, 1);
+        } else if (c.getNavigation().isDone() || c.tickCount % 20 == 0) {
+            c.getNavigation().moveTo(c.getNavigation().createPath(to, 0), 1.2);
+        }
+    }
+
+    /** True once the bag holds all the blocks left to place; until then he digs them by the player, or says how many are missing. */
+    private boolean supplied(ServerLevel level) {
+        int blocks = cost(level, plan).blocks(), have = CompanionSeal.available(c);
+        if (have >= blocks) {
+            if (quarry != null) { quarry.stop(); quarry = null; }
+            started = true;
+            return true;
+        }
+        // In the Nether what he would dig is no block he builds with.
+        if (level.dimension() != Level.NETHER) {
+            if (quarry == null) {
+                quarry = new CompanionBridgeStone(c);
+                quarry.start(level);
+                // Never under the floor the player stands on.
+                quarry.noLowerThan(plan.floor().getY());
+            }
+            if (++gathering < GATHER_TICKS && quarry.tick(level)) return false;
+            // What he dug may have changed the walls: the staircase is planned anew from the same floor.
+            ServerPlayer player = c.getOwnerPlayer();
+            Choice again = choose(level, player, plan.floor());
+            if (again.plan() != null) plan = again.plan();
+            blocks = cost(level, plan).blocks();
+            have = CompanionSeal.available(c);
+            if (have >= blocks) return false;
+        }
+        gathering = 0;
+        halt("Не хватает блоков на ступеньки: нужно " + blocks + ", а у меня " + have + ". Дай ещё " + (blocks - have)
+                + " булыжника или земли и скажи «продолжай».");
+        return false;
+    }
+
+    private void dig(ServerLevel level, BlockPos cell) {
+        BlockState state = level.getBlockState(cell);
+        if (!diggable(level, new CompanionDigging(c, level, true), cell)) { finish("Дальше мешает то, что ломать не буду. Ступеньки так и оставлю."); return; }
+        breaking = cell;
+        c.takeToolForBlock(state);
+        ItemStack tool = c.getMainHandItem();
+        if (!c.dirtBreaking.tick(level, cell)) return;
+        var drops = CompanionTools.drops(state, level, cell, null, c, tool);
+        c.dirtBreaking.reset();
+        breaking = null;
+        if (!((CompanionNavigation) c.getNavigation()).breakOwn(cell, () -> level.destroyBlock(cell, false, c, 512))) return;
+        c.loot.broke(cell);
+        CompanionTools.wearOnBreak(tool, level, state, cell, c);
+        c.dropHarvest(cell, drops);
+        c.putToolAway();
+        stuck = 0;
+    }
+
+    private void place(ServerLevel level, BlockPos cell) {
+        if (lavaNear(level, cell)) { finish(LAVA); return; }
+        c.getLookControl().setLookAt(cell.getX() + .5, cell.getY() + .5, cell.getZ() + .5, 30, 40);
+        switch (CompanionSeal.plug(c, cell)) {
+            case PLACED -> { cooldown = PLACE_TICKS; stuck = blocked = 0; }
+            case NO_BLOCK -> { started = false; }
+            case OUT_OF_REACH -> { if (++stuck > STUCK_TICKS) halt("Не дотянуться до следующей ступеньки. Скажи «продолжай», попробую ещё."); }
+            case OCCUPIED -> {
+                if (level.getEntitiesOfClass(LivingEntity.class, new AABB(cell)).isEmpty()) { finish("Дальше что-то мешает, ступеньки так и оставлю."); return; }
+                if (blocked++ == 20) c.autonomySay("Отойди чуть со ступеньки, а то придавлю.");
+                if (blocked > BODY_TICKS) halt("Тут кто-то стоит. Освободите место и скажи «продолжай».");
+            }
+        }
+    }
+
+    /** Up on the top and off the way, until the player is up too. */
+    private void stepAside(ServerLevel level, ServerPlayer player) {
+        BlockPos top = plan.top(), aside = top;
+        for (Direction side : new Direction[]{plan.wall(), plan.run().getClockWise(), plan.run()}) {
+            BlockPos beside = top.relative(side);
+            if (standable(level, beside)) { aside = beside; break; }
+        }
+        if (!c.blockPosition().equals(aside)) walk(aside);
+        else {
+            c.getNavigation().stop();
+            c.getLookControl().setLookAt(player, 30, 30);
+        }
+        if (upThere(player) || ++up > UP_TICKS) finish(null);
+    }
+
+    private static String side(ServerPlayer player, BlockPos step) {
+        Direction look = player.getDirection();
+        double dx = step.getX() + .5 - player.getX(), dz = step.getZ() + .5 - player.getZ();
+        double ahead = dx * look.getStepX() + dz * look.getStepZ(), right = dx * look.getClockWise().getStepX() + dz * look.getClockWise().getStepZ();
+        return Math.abs(ahead) >= Math.abs(right) ? ahead >= 0 ? "перед тобой" : "за спиной" : right > 0 ? "справа" : "слева";
+    }
+
+    /** The first thing left undone, in the order he does them: from the floor up, or from the top down. */
+    private Todo next(ServerLevel level) {
+        List<Todo> floor = new ArrayList<>();
+        for (int h = 2; h >= 0; h--) if (!clear(level, plan.approach().above(h))) floor.add(new Todo(0, plan.approach().above(h), true));
+        if (!down && !floor.isEmpty()) return floor.getFirst();
+        for (int k = 0; k < plan.steps(); k++) {
+            int i = down ? plan.steps() - k : k + 1;
+            BlockPos cell = plan.step(i);
+            for (int h = 3; h >= 1; h--) if (!clear(level, cell.above(h))) return new Todo(i, cell.above(h), true);
+            if (solid(level, cell)) continue;
+            return new Todo(i, needsSupport(level, cell) && !down ? cell.below() : cell, false);
+        }
+        return floor.isEmpty() ? null : floor.getFirst();
+    }
+
+    private Choice choose(ServerLevel level, ServerPlayer player, BlockPos floor) {
+        Set<BlockPos> pit = pit(level, floor);
+        CompanionDigging rules = new CompanionDigging(c, level, true);
+        Direction look = player.getDirection();
+        boolean wall = false, high = false, lava = false;
+        for (Direction d : new Direction[]{look, look.getClockWise(), look.getCounterClockWise(), look.getOpposite()}) {
+            Plan best = null;
+            double score = 0;
+            for (int o = -ASIDE; o <= ASIDE; o++) {
+                BlockPos end = floor.relative(d.getClockWise(), o);
+                for (int k = 0; k < WALL_WITHIN && clear(level, end.relative(d)); k++) end = end.relative(d);
+                if (!pit.contains(end) || clear(level, end.relative(d))) continue;
+                int rise = 0;
+                for (int h = 0; h <= MAX_RISE && rise == 0; h++) if (standable(level, end.relative(d).above(h))) rise = h;
+                if (rise == 0) { high |= solid(level, end.relative(d).above(MAX_RISE)); continue; }
+                if (rise < 2) continue;
+                wall = true;
+                for (Direction run : new Direction[]{d.getClockWise(), d.getCounterClockWise(), d}) {
+                    Plan bare = new Plan(floor, end, d, run, rise, null);
+                    BlockPos first = bare.step(1);
+                    for (Direction from : new Direction[]{run.getOpposite(), d.getOpposite(), d, run}) {
+                        BlockPos approach = first.relative(from);
+                        if (!pit.contains(approach) || onStairs(bare, approach)) continue;
+                        Plan tried = new Plan(floor, end, d, run, rise, approach);
+                        Cost cost = cost(level, tried);
+                        if (cost == null) continue;
+                        if (cost.digs() > 0 && !digsAllowed(level, rules, tried)) continue;
+                        if (cost.digs() > MAX_DIGS) continue;
+                        if (lavaBeside(level, tried)) { lava = true; continue; }
+                        double s = cost.blocks() + cost.digs() + Math.sqrt(floor.distSqr(end)) + (onStairs(tried, floor) ? 50 : 0);
+                        if (best == null || s < score) { best = tried; score = s; }
+                        break;
+                    }
+                }
+            }
+            if (best != null) return new Choice(best, null);
+        }
+        if (lava) return new Choice(null, LAVA);
+        if (!wall && high) return new Choice(null, "Тут стены выше десяти блоков, такие ступеньки не построю.");
+        if (!wall) return new Choice(null, "Рядом не вижу уступа, на который нельзя запрыгнуть: ступеньки тут не нужны.");
+        if (pit.size() <= 2) return new Choice(null, "Тут узкий колодец, ступеньки не поместятся. Расширь яму хотя бы на несколько блоков и скажи ещё раз.");
+        return new Choice(null, "Не нашёл места под ступеньки: мешают стены, потолок или чья-то постройка. Встань в другом месте и скажи ещё раз.");
+    }
+
+    private static boolean onStairs(Plan plan, BlockPos cell) {
+        for (int i = 1; i <= plan.steps(); i++) if (plan.step(i).getX() == cell.getX() && plan.step(i).getZ() == cell.getZ()) return true;
+        return false;
+    }
+
+    /** Null: a cell of it takes no block. Digs are counted here and judged by {@link #digsAllowed}. */
+    private static Cost cost(ServerLevel level, Plan plan) {
+        int blocks = 0, digs = 0;
+        boolean attached = true;
+        for (int i = 1; i <= plan.steps(); i++) {
+            BlockPos cell = plan.step(i);
+            if (!solid(level, cell)) {
+                if (!takes(level, cell)) return null;
+                blocks++;
+                if (needsSupport(level, cell)) {
+                    attached = false;
+                    if (!takes(level, cell.below())) return null;
+                    blocks++;
+                }
+            }
+            for (int h = 1; h <= 3; h++) if (!clear(level, cell.above(h))) digs++;
+        }
+        if (plan.approach() != null) for (int h = 0; h < 3; h++) if (!clear(level, plan.approach().above(h))) digs++;
+        return new Cost(blocks, digs, attached);
+    }
+
+    private static boolean digsAllowed(ServerLevel level, CompanionDigging rules, Plan plan) {
+        for (int i = 1; i <= plan.steps(); i++) for (int h = 1; h <= 3; h++) {
+            BlockPos cell = plan.step(i).above(h);
+            if (!clear(level, cell) && !diggable(level, rules, cell)) return false;
+        }
+        for (int h = 0; h < 3; h++) if (!clear(level, plan.approach().above(h)) && !diggable(level, rules, plan.approach().above(h))) return false;
+        return true;
+    }
+
+    private static boolean diggable(ServerLevel level, CompanionDigging rules, BlockPos cell) {
+        return rules.mayBreak(cell, level.getBlockState(cell), false) && !(level.getBlockState(cell.above()).getBlock() instanceof FallingBlock);
+    }
+
+    private static boolean lavaBeside(ServerLevel level, Plan plan) {
+        for (int i = 1; i <= plan.steps(); i++) for (int h = -1; h <= 3; h++) if (lavaNear(level, plan.step(i).above(h))) return true;
+        return lavaNear(level, plan.approach()) || lavaNear(level, plan.top());
+    }
+
+    private static boolean lavaNear(ServerLevel level, BlockPos cell) {
+        if (level.getFluidState(cell).is(FluidTags.LAVA)) return true;
+        for (Direction side : Direction.values()) if (level.getFluidState(cell.relative(side)).is(FluidTags.LAVA)) return true;
+        return false;
+    }
+
+    /** Air, a plant or water, and no door by it: a doorway stays a doorway. */
+    private static boolean takes(ServerLevel level, BlockPos cell) {
+        if (!CompanionSeal.replaceable(level, cell) || level.getFluidState(cell).is(FluidTags.LAVA) || level.getBlockState(cell).getBlock() instanceof DoorBlock) return false;
+        for (Direction side : Direction.Plane.HORIZONTAL) for (int h = -1; h <= 1; h++)
+            if (level.getBlockState(cell.relative(side).above(h)).getBlock() instanceof DoorBlock) return false;
+        return true;
+    }
+
+    private static boolean needsSupport(ServerLevel level, BlockPos cell) {
+        if (solid(level, cell.below())) return false;
+        for (Direction side : Direction.Plane.HORIZONTAL) if (solid(level, cell.relative(side))) return false;
+        return true;
+    }
+
+    private static boolean solid(ServerLevel level, BlockPos cell) {
+        return Block.isShapeFullBlock(level.getBlockState(cell).getCollisionShape(level, cell));
+    }
+
+    /** Nothing in the way of a body; water is no obstacle. */
+    private static boolean clear(ServerLevel level, BlockPos cell) {
+        return level.hasChunkAt(cell) && level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()
+                && !level.getFluidState(cell).is(FluidTags.LAVA) && !level.getBlockState(cell).is(BlockTags.FIRE);
+    }
+
+    private static boolean standable(ServerLevel level, BlockPos cell) {
+        return clear(level, cell) && clear(level, cell.above()) && solid(level, cell.below());
+    }
+
+    /** The cell he stands in: on the ground, or on the bed of shallow water. */
+    private static BlockPos floorOf(ServerLevel level, ServerPlayer player) {
+        BlockPos feet = BlockPos.containing(player.getX(), player.getY() + .2, player.getZ());
+        if (player.isInWater()) for (int i = 0; i < 3 && clear(level, feet.below()); i++) feet = feet.below();
+        else if (!player.onGround()) return null;
+        return feet;
+    }
+
+    /** The open floor the player can walk over, on his level. */
+    private static Set<BlockPos> pit(ServerLevel level, BlockPos floor) {
+        Set<BlockPos> seen = new HashSet<>();
+        var queue = new ArrayDeque<BlockPos>();
+        seen.add(floor);
+        queue.add(floor);
+        while (!queue.isEmpty() && seen.size() < 300) {
+            BlockPos at = queue.poll();
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos beside = at.relative(side);
+                if (beside.distManhattan(floor) <= 12 && clear(level, beside) && clear(level, beside.above())
+                        && !level.getBlockState(beside.below()).getCollisionShape(level, beside.below()).isEmpty() && seen.add(beside)) queue.add(beside);
+            }
+        }
+        return seen;
+    }
+
+    void save(CompoundTag tag) {
+        if (!active()) return;
+        CompoundTag lift = new CompoundTag();
+        lift.putLong("Floor", plan.floor().asLong());
+        lift.putLong("End", plan.end().asLong());
+        lift.putLong("Approach", plan.approach().asLong());
+        lift.putInt("Wall", plan.wall().get2DDataValue());
+        lift.putInt("Run", plan.run().get2DDataValue());
+        lift.putInt("Rise", plan.rise());
+        lift.putString("Dimension", dimension);
+        tag.put("Lift", lift);
+    }
+
+    /** Loaded put aside: the player says «продолжай». */
+    void load(CompoundTag tag) {
+        pause();
+        plan = null;
+        done = false;
+        if (!tag.contains("Lift")) return;
+        CompoundTag lift = tag.getCompound("Lift");
+        plan = new Plan(BlockPos.of(lift.getLong("Floor")), BlockPos.of(lift.getLong("End")), Direction.from2DDataValue(lift.getInt("Wall")),
+                Direction.from2DDataValue(lift.getInt("Run")), lift.getInt("Rise"), BlockPos.of(lift.getLong("Approach")));
+        dimension = lift.getString("Dimension");
+    }
+
+    /** His legs while the staircase is built; a fight comes first. */
+    private final class HoldGoal extends Goal {
+        HoldGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        @Override public boolean canUse() {
+            // What he dug for the steps is picked up by the goal of pickups, which this one lets through.
+            return running() && c.getTarget() == null && !(quarry != null && c.loot.chaseTarget() != null);
+        }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+        @Override public void start() { c.getNavigation().stop(); c.travel().reset(); }
+        @Override public void tick() { if (c.level() instanceof ServerLevel level) CompanionLift.this.tick(level); }
+    }
+}

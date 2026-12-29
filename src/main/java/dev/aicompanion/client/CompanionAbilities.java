@@ -74,6 +74,7 @@ public final class CompanionAbilities {
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final String SHIELD_COVER_PHRASE = "прикрываю тебя щитом от стрел";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
+    private static final String PLAYER_STAIRS_PHRASE = "строю тебе ступеньки из ямы или на стену по словам «подними меня наверх»";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
     private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
@@ -86,6 +87,7 @@ public final class CompanionAbilities {
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
                     List.of("WOOD", "STONE", "COAL", "IRON")),
             new Ability(BUILD_WAY_PHRASE, List.of("obtain_item"), List.of()),
+            new Ability(PLAYER_STAIRS_PHRASE, List.of("lift_player"), List.of()),
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
             new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
@@ -257,6 +259,7 @@ public final class CompanionAbilities {
                 .filter(ability -> playerBlocksEnabled || !ability.phrase().equals(PLAYER_BLOCKS_PHRASE))
                 .filter(ability -> activityOffersEnabled || !ability.phrase().equals(ACTIVITY_OFFER_PHRASE))
                 .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PLAYER_STAIRS.get() || !ability.phrase().equals(PLAYER_STAIRS_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
