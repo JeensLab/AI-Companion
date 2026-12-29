@@ -3,11 +3,15 @@ package dev.aicompanion.gametest;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.CompanionPlanRequirements;
+import dev.aicompanion.client.CompanionReply;
 import dev.aicompanion.client.CompanionTaskQueue;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFurnaceBatches;
+import dev.aicompanion.entity.CompanionGoals;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -361,6 +365,296 @@ public final class CompanionStopResumeTests {
 
     @GameTest(template = "tall_tree", batch = "coal_then_resume", timeoutTicks = 2400)
     public static void aNewOrderBeforeResumeKeepsTheStoppedPlan(GameTestHelper h) { resumeWithCoal(h, true); }
+
+    /** No «стой» before it: the dig he is at goes on, the new order waits its turn (review of #668). */
+    @GameTest(template = "tall_tree", batch = "pair_while_digging", timeoutTicks = 2400)
+    public static void aPairSaidWhileHeDigsWaitsItsTurn(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = dig(h, companion);
+        java.util.concurrent.CompletableFuture<?>[] pair = {null};
+        boolean[] early = {false};
+        h.succeedWhen(() -> {
+            if (pair[0] == null) {
+                h.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet");
+                pair[0] = say(link, "Олег, продолжай работу и добудь угля");
+            }
+            early[0] |= count(companion, Items.COAL) > 0 && stoneLeft(h) != STONE_EXTRA;
+            h.assertTrue(pair[0].isDone() && !early[0], "Still working, or coal before the stone: " + companion.getLastTaskResult());
+            assertBothDone(h, companion);
+            link.close();
+        });
+    }
+
+    /** «Стой», then a pair whose first order cannot be done: the dig put aside is still saved, and «продолжай» takes it up once. */
+    @GameTest(template = "tall_tree", batch = "pair_first_fails", timeoutTicks = 2400)
+    public static void aFailedFirstOrderKeepsTheStoppedDig(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = dig(h, companion);
+        long[] stopped = {-1};
+        java.util.concurrent.CompletableFuture<?>[] pair = {null, null};
+        h.succeedWhen(() -> {
+            stopThen(h, companion, link, stopped);
+            if (pair[0] == null) pair[0] = say(link, "Дай мне хлеба и продолжай работу");
+            h.assertTrue(pair[0].isDone(), "Still giving");
+            if (pair[1] == null) {
+                h.assertTrue(saved(companion).contains("ParkedAction"), "The stopped dig is not in the save: " + pair[0].join());
+                pair[1] = say(link, "Продолжай работу");
+            }
+            h.assertTrue(count(companion, Items.COBBLESTONE) == STONE_WANTED && stoneLeft(h) == STONE_EXTRA,
+                    "The rest was lost: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    /** While the first order runs the stopped dig stays in the save; a second «стой» in it loses neither, and neither is dug twice. */
+    @GameTest(template = "tall_tree", batch = "pair_second_stop", timeoutTicks = 3600)
+    public static void aSecondStopKeepsBothOrders(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        for (int z = 20; z < 24; z++) h.setBlock(new BlockPos(15, 1, z), Blocks.COAL_ORE);
+        CompanionParkLink link = dig(h, companion);
+        long[] stopped = {-1}, again = {-1};
+        boolean[] said = {false, false};
+        h.succeedWhen(() -> {
+            stopThen(h, companion, link, stopped);
+            if (!said[0]) { say(link, "Добудь угля, потом продолжай работу"); said[0] = true; }
+            if (again[0] < 0) {
+                h.assertTrue(count(companion, Items.COAL) >= 1, "No coal yet: " + companion.getLastTaskResult());
+                h.assertTrue(saved(companion).contains("ParkedAction"), "The stopped dig left the save while the coal was dug");
+            }
+            stopThen(h, companion, link, again);
+            if (!said[1]) { say(link, "Продолжай работу"); said[1] = true; }
+            assertBothDone(h, companion);
+            link.close();
+        });
+    }
+
+    /** The second order is the model's («20 угля» is over the local limit): the dig put aside goes on beside its plan. */
+    @GameTest(template = "tall_tree", batch = "pair_by_model", timeoutTicks = 2400)
+    public static void anOrderTheRouterCannotReadKeepsTheStoppedDig(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = dig(h, companion);
+        String phrase = "Продолжай работу и добудь 20 угля";
+        for (String unread : List.of(phrase, "Продолжай работу, добудь угля и построй дом"))
+            h.assertTrue(CompanionLocalCommands.route(unread, "Олег") == null, "Parsed locally: " + unread);
+        long[] stopped = {-1};
+        boolean[] said = {false};
+        h.succeedWhen(() -> {
+            stopThen(h, companion, link, stopped);
+            if (!said[0]) {
+                var plan = CompanionPlanRequirements.apply(phrase, new CompanionReply("", List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore")), 1));
+                link.submit(plan.actions(), "gametest-pair-model", () -> false);
+                said[0] = true;
+            }
+            assertBothDone(h, companion);
+            link.close();
+        });
+    }
+
+    /** The pickaxe order resumed beside a new order must not be left paused by that order. */
+    @GameTest(template = "tall_tree", batch = "pair_pickaxes", timeoutTicks = 2400)
+    public static void aPickaxeOrderStaysActiveAfterTheSecondOrder(GameTestHelper h) {
+        pickaxesBesideCoal(h, "Возобнови заказ и добудь угля");
+    }
+
+    /** A condition or a full plan must not cost the stopped dig, and the model's plan keeps the order of the words. */
+    @GameTest(template = "tall_tree", batch = "pair_model_condition", timeoutTicks = 2400)
+    public static void aConditionOrAFullPlanKeepsTheStoppedDig(GameTestHelper h) {
+        var coal = new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore");
+        var full = CompanionPlanRequirements.apply("Продолжай работу и добудь 200 угля",
+                new CompanionReply("", java.util.Collections.nCopies(12, coal), 1)).actions();
+        h.assertTrue(full.isEmpty(), "A full plan must not exceed the step limit or start without the resume: " + full);
+        for (String question : List.of("Когда рассветёт, продолжай работу и добудь угля",
+                "Что значит «продолжай работу»? Добудь угля", "Продолжай работу, если стемнеет, а пока добудь угля")) {
+            var steps = CompanionPlanRequirements.apply(question, new CompanionReply("", List.of(coal))).actions();
+            h.assertTrue(steps.stream().noneMatch(step -> "goal_resume".equals(step.type())), "Unrequested resume: " + question);
+        }
+        var after = CompanionPlanRequirements.apply("Добудь 20 угля, потом продолжай работу", new CompanionReply("", List.of(coal), 1)).actions();
+        h.assertTrue("goal_resume".equals(after.getLast().type()), "Order of the words lost: " + after);
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = dig(h, companion);
+        String phrase = "Продолжай работу, а когда закончишь, добудь угля";
+        h.assertTrue(CompanionLocalCommands.route(phrase, "Олег") == null, "Parsed locally: " + phrase);
+        long[] stopped = {-1};
+        boolean[] said = {false};
+        h.succeedWhen(() -> {
+            stopThen(h, companion, link, stopped);
+            if (!said[0]) {
+                link.submit(CompanionPlanRequirements.apply(phrase, new CompanionReply("", List.of(coal), 1)).actions(), "gametest-pair-when", () -> false);
+                said[0] = true;
+            }
+            assertBothDone(h, companion);
+            link.close();
+        });
+    }
+
+    /** «Цель» said of the pickaxe order: taken up first, the order beside it would pause it again. */
+    @GameTest(template = "tall_tree", batch = "pair_named_pickaxes", timeoutTicks = 2400)
+    public static void aNamedResumeLeavesThePickaxeOrderActive(GameTestHelper h) {
+        pickaxesBesideCoal(h, "Возобнови цель и добудь угля");
+    }
+
+    /** A long goal on hold is resumed first, so a new order that fails does not leave it on hold; a cut pair keeps the word for it. */
+    @GameTest(template = "tall_tree", batch = "pair_long_goal", timeoutTicks = 1200)
+    public static void aFailedNewOrderStillResumesTheHeldGoal(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        CompanionParkLink link = link(h, companion);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "pursue_goal", "gear_up", 1).success(), "No long goal");
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "wait", "", 1).success(), "«Стой» was refused");
+        h.assertTrue(goalState(h, companion) == CompanionAgenda.State.HELD, "Not held: " + goalState(h, companion));
+        companion.deferPlan(List.of(new PlannedAction("mine_ore", 0, 4, "minecraft:coal_ore"),
+                new PlannedAction("goal_resume", 0, 1, "", PlannedAction.BESIDE)), companion.planDeferToken());
+        var rest = companion.takeDeferredPlan();
+        h.assertTrue(rest.stream().anyMatch(step -> "goal_resume".equals(step.type())), "The cut pair lost the word for the goal: " + rest);
+        var pair = say(link, "Продолжай работу и добудь угля"); // there is no coal here
+        h.succeedWhen(() -> {
+            h.assertTrue(pair.isDone(), "Still working: " + companion.getLastTaskResult());
+            h.assertTrue(goalState(h, companion) != CompanionAgenda.State.HELD, "The goal stayed held: " + pair.join());
+            CompanionEvents.executeAction(owner(h, companion), "goal_cancel", "", 1);
+            link.close();
+        });
+    }
+
+    /** A throw-out is done beside whatever runs; a resume in front of it would make it wait for the dig. */
+    @GameTest(template = "empty")
+    public static void aThrowOutBesideTheResumeStaysASideAct(GameTestHelper h) {
+        var drop = List.of(new PlannedAction("drop_items", 0, 1, "minecraft:dirt"));
+        var steps = CompanionPlanRequirements.apply("Продолжай работу и выбрось землю", new CompanionReply("", drop, 1)).actions();
+        h.assertTrue(steps.equals(drop), "Put behind the queue: " + steps);
+        h.succeed();
+    }
+
+    /** The dig a single «продолжай» took up runs outside the queue: a pair said meanwhile still waits for it. */
+    @GameTest(template = "tall_tree", batch = "pair_after_resume", timeoutTicks = 3600)
+    public static void aPairAfterASingleResumeWaitsForTheDig(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        for (int z = 4; z < 28; z++) for (int x = 20; x < 23; x++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, 64)), "gametest-pair-long-dig", () -> false);
+        long[] stopped = {-1};
+        boolean[] outOfOrder = {false};
+        java.util.concurrent.CompletableFuture<?>[] said = {null, null};
+        h.succeedWhen(() -> {
+            stopThen(h, companion, link, stopped);
+            if (said[0] == null) said[0] = say(link, "Продолжай работу");
+            h.assertTrue(said[0].isDone(), "Not resumed yet");
+            if (said[1] == null) said[1] = say(link, "Продолжай работу и добудь угля");
+            outOfOrder[0] |= count(companion, Items.COAL) > 0 && count(companion, Items.COBBLESTONE) != 64;
+            h.assertTrue(said[1].isDone(), "Waiting for paired order: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            h.assertTrue(!outOfOrder[0], "Coal arrived before the resumed stone order finished");
+            h.assertTrue(count(companion, Items.COBBLESTONE) == 64, "Stone count " + count(companion, Items.COBBLESTONE) + " after " + said[1].join());
+            h.assertTrue(count(companion, Items.COAL) == 4, "The new order was lost: " + said[1].join());
+            link.close();
+        });
+    }
+
+    /** The count left of a cut coal dig goes to the coal step, not to an iron one put aside before it. */
+    @GameTest(template = "tall_tree", batch = "pair_two_ores", timeoutTicks = 2400)
+    public static void aCutDigKeepsAnotherOresCount(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = link(h, companion);
+        companion.deferPlan(List.of(new PlannedAction("mine_ore", 0, 8, "minecraft:iron_ore")), companion.planDeferToken());
+        say(link, "Добудь угля, потом продолжай работу");
+        long[] stopped = {-1};
+        java.util.List<java.util.List<PlannedAction>> taken = new java.util.ArrayList<>();
+        h.succeedWhen(() -> {
+            if (stopped[0] < 0) {
+                h.assertTrue(count(companion, Items.COAL) >= 1, "No coal yet: " + companion.getLastTaskResult());
+                link.cancelAll(false, false, true);
+                link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-two-ores-stay", () -> false);
+                stopped[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() - stopped[0] >= 60, "Standing after «стой»");
+            if (taken.isEmpty()) taken.add(companion.takeDeferredPlan()); // it is taken once
+            var rest = taken.getFirst();
+            h.assertTrue(rest.stream().anyMatch(step -> "minecraft:iron_ore".equals(step.item()) && step.count() == 8), "Iron count changed: " + rest);
+            link.close();
+        });
+    }
+
+    /** A smelt cut by «стой» is collected after the new order: taken up first it runs outside the plan and the order is turned away. */
+    @GameTest(template = "tall_tree", batch = "pair_cut_smelt", timeoutTicks = 3600)
+    public static void aPairAfterACutSmeltDigsFirstThenCollects(GameTestHelper h) {
+        CompanionEntity companion = coalScene(h);
+        BlockPos furnace = new BlockPos(19, 1, 16); h.setBlock(furnace, Blocks.FURNACE);
+        companion.setItem(0, new ItemStack(Items.BEEF, 8)); companion.setItem(1, new ItemStack(Items.COAL, 1));
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("smelt_items", 0, 8, "minecraft:beef")), "gametest-pair-smelt", () -> false);
+        boolean[] said = {false};
+        h.succeedWhen(() -> {
+            if (!said[0]) {
+                h.assertTrue(status(link, "smelt_items") == CompanionTaskQueue.Status.WAITING, "Not parked yet: " + companion.getLastTaskResult());
+                link.cancelAll(false);
+                h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "wait", "", 1).success(), "«Стой» was refused");
+                say(link, "Продолжай работу и добудь угля");
+                said[0] = true;
+            }
+            for (int z = 16; z < 20; z++) h.assertTrue(!h.getBlockState(new BlockPos(15, 1, z)).is(Blocks.COAL_ORE), "The coal was not dug: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.COOKED_BEEF) == 8, "Not collected: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+            link.close();
+        });
+    }
+
+    private static CompanionAgenda.State goalState(GameTestHelper h, CompanionEntity companion) {
+        return CompanionAgenda.goal(h.getLevel().getServer(), companion.getOwnerId()).state();
+    }
+
+    private static void pickaxesBesideCoal(GameTestHelper h, String phrase) {
+        CompanionEntity companion = coalScene(h);
+        CompanionParkLink link = link(h, companion);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "goal_pickaxes", "", 1).success(), "No pickaxe order");
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "wait", "", 1).success(), "«Стой» was refused");
+        h.assertTrue(companion.goals().state() == CompanionGoals.State.PAUSED_PLAYER, "Not paused: " + companion.goals().status());
+        var pair = say(link, phrase);
+        h.succeedWhen(() -> {
+            h.assertTrue(pair.isDone() && count(companion, Items.COAL) == 4, "Still working: " + companion.getLastTaskResult());
+            h.assertTrue(companion.goals().state() == CompanionGoals.State.ACTIVE, "The order is left at " + companion.goals().status() + " " + pair.join());
+            link.close();
+        });
+    }
+
+    private static CompanionEntity coalScene(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        for (int z = 16; z < 16 + STONE_WANTED + STONE_EXTRA; z++) h.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
+        for (int z = 16; z < 20; z++) h.setBlock(new BlockPos(15, 1, z), Blocks.COAL_ORE);
+        return companion;
+    }
+
+    private static CompanionParkLink dig(GameTestHelper h, CompanionEntity companion) {
+        CompanionParkLink link = link(h, companion);
+        link.submit(List.of(new PlannedAction("gather_stone", 0, STONE_WANTED)), "gametest-pair-dig", () -> false);
+        return link;
+    }
+
+    /** «Стой» once two of the current dig are in the bag, then the pause in which he stands; {@code at} keeps its tick. */
+    private static void stopThen(GameTestHelper h, CompanionEntity companion, CompanionParkLink link, long[] at) {
+        if (at[0] < 0) {
+            h.assertTrue(count(companion, Items.COBBLESTONE) >= 2, "Not digging yet: " + companion.getLastTaskResult());
+            link.cancelAll(false, false, true);
+            link.submit(List.of(new PlannedAction("wait", 1, 1)), "gametest-pair-stay", () -> false);
+            at[0] = h.getTick();
+        }
+        h.assertTrue(h.getTick() - at[0] >= 60, "Standing after «стой»");
+    }
+
+    /** As the chat does a local line: the plans are dropped only by a command that replaces them. */
+    private static java.util.concurrent.CompletableFuture<String> say(CompanionParkLink link, String phrase) {
+        String route = CompanionLocalCommands.route(phrase, "Олег", item -> item == Items.BREAD ? "Хлеб" : "?");
+        var actions = CompanionLocalCommands.actions(route);
+        if (CompanionLocalCommands.cancelsPlans(route)) link.interrupt(actions, () -> link.cancelAll(false));
+        return link.submit(actions, "gametest-pair-said", () -> false);
+    }
+
+    private static net.minecraft.nbt.CompoundTag saved(CompanionEntity companion) {
+        var tag = new net.minecraft.nbt.CompoundTag();
+        companion.saveWithoutId(tag);
+        return tag;
+    }
+
+    private static void assertBothDone(GameTestHelper h, CompanionEntity companion) {
+        h.assertTrue(count(companion, Items.COAL) == 4 && count(companion, Items.COBBLESTONE) == STONE_WANTED && stoneLeft(h) == STONE_EXTRA,
+                "Not both done once: " + companion.getStoredItemsSummary() + " " + companion.getLastTaskResult());
+    }
 
     /** The chat's real queue, a «стой» in the dig, then both orders in one line. Each deposit is mined exactly once. */
     private static void resumeWithCoal(GameTestHelper h, boolean coalFirst) {

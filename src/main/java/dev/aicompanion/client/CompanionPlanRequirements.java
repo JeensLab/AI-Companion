@@ -23,7 +23,26 @@ public final class CompanionPlanRequirements {
         CompanionReply reply = forPlayer(asAsked(request, CompanionWorkCommands.grindAsSaid(request, decoded)));
         // A repeated route may also contain one-time steps added here, such as placing a chest.
         CompanionPlanCodec.requireValidSteps(reply.actions());
-        return reply;
+        return goOnBeside(request, reply);
+    }
+
+    /**
+     * Add the player's resume in the requested order. Validate the combined plan before any step can replace parked work.
+     */
+    private static CompanionReply goOnBeside(String request, CompanionReply reply) {
+        PlannedAction resume = CompanionLocalCommands.resumeBeside(request);
+        // A side act is done beside whatever runs and replaces nothing: behind a resume it would wait in line.
+        if (resume == null || reply.actions().stream().allMatch(step -> "drop_items".equals(step.type())
+                || "eat_food".equals(step.type()) || "drink_potion".equals(step.type()))) return reply;
+        List<PlannedAction> steps = new ArrayList<>(reply.actions());
+        // Nothing may follow the walk into a portal.
+        if (CompanionLocalCommands.resumeSaidLast(request) && !"enter_portal".equals(steps.getLast().type())) steps.add(resume);
+        else steps.addFirst(resume);
+        try { CompanionPlanCodec.requireValidSteps(steps); }
+        catch (IllegalStateException incompatible) {
+            return new CompanionReply("Не могу совместить эти поручения. Попроси меня продолжить отдельно.", List.of());
+        }
+        return new CompanionReply(reply.text(), List.copyOf(steps), reply.repeat());
     }
 
     /**

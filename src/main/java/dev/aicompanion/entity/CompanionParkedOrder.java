@@ -63,6 +63,10 @@ final class CompanionParkedOrder {
     private boolean waits;
     /** Counts the stops and the player's work orders: a rest of a plan that arrives after one of them is stale. */
     private long epoch;
+    /** Set while a step of a plan with its own «продолжай» still to come is given ({@link #keep}). */
+    private boolean keeping;
+    /** The dig of that plan cut while another one was held: what is left of it, for its step in the rest of the plan. */
+    private Parked cut;
 
     CompanionParkedOrder(CompanionEntity owner) { this.owner = owner; }
     private boolean enabled = true;
@@ -77,6 +81,11 @@ final class CompanionParkedOrder {
         CompanionWork work = owner.work;
         // A dig of the errand's world is not put aside: what is left of it belongs to a world he is about to leave (a stop ends it).
         if (!enabled || !work.isActive() || owner.errand.away() || owner.goals.ownsWork(owner.activeWorkId()) || owner.autonomy.running()) return false;
+        // One dig is held already, kept for a «продолжай» still to come: this one stays in its plan, with what is left of it.
+        if (parked != null) {
+            cut = forPlan ? restOf(work, true) : null;
+            return false;
+        }
         Parked rest = restOf(work, forPlan);
         PlannedAction give = resumedTask != owner.activeWorkId() ? null : owed != null ? owed : giving;
         if (give != null) rest = rest == null ? handOnly(give) : rest.withGive(give);
@@ -294,7 +303,10 @@ final class CompanionParkedOrder {
         return result;
     }
 
-    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; owner.meals.drinking.drop(); }
+    void drop() { parked = carried = cut = null; plan = null; owed = giving = null; epoch++; owner.meals.drinking.drop(); }
+
+    /** «Добудь угля, потом продолжай»: the work order given meanwhile does not replace what is put aside; it waits for the word. */
+    void keep(boolean keep) { keeping = keep; }
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }
@@ -324,6 +336,18 @@ final class CompanionParkedOrder {
         steps.addAll(orders);
         plan = lined = List.copyOf(steps);
         inLine = orders.size();
+    }
+
+    /** The step of a dig put aside: the first of its kind and item, else of its kind; -1 with none. */
+    private static int stepOf(List<PlannedAction> steps, Parked dig) {
+        int kind = -1;
+        for (int at = 0; at < steps.size(); at++) {
+            PlannedAction step = steps.get(at);
+            if (!step.type().equals(dig.action())) continue;
+            if (step.item().equals(dig.item())) return at;
+            if (kind < 0) kind = at;
+        }
+        return kind;
     }
 
     /** A dig put aside on its own leads the orders that waited behind it, also when he has taken it up again himself; {@link #takePlan} gives it its count. */
@@ -358,10 +382,20 @@ final class CompanionParkedOrder {
         String raw = rest.size() == 1 ? everythingOf(rest.getFirst()) : null;
         if (raw != null && owner.batches().chainOf(raw) != null) return;
         List<PlannedAction> kept = new ArrayList<>(plan == null ? List.of() : plan);
-        kept.addAll(rest);
+        List<PlannedAction> added = new ArrayList<>(rest);
+        if (cut != null) {
+            int at = stepOf(added, cut);
+            if (at >= 0 && cut.remaining() == DONE) added.remove(at);
+            else if (at >= 0) {
+                PlannedAction step = added.get(at);
+                added.set(at, new PlannedAction(step.type(), step.seconds(), cut.remaining(), step.item(), step.slot(), step.location()));
+            }
+            cut = null;
+        }
+        kept.addAll(added);
         // A dig that had nothing left to do when the plan was cut: its step goes now, and is not told as put aside.
-        for (int at = 0; parked != null && parked.remaining() == DONE && at < kept.size(); at++)
-            if (kept.get(at).type().equals(parked.action())) { kept.remove(at); parked = null; forPlan = false; }
+        int done = forPlan && parked != null && parked.remaining() == DONE ? stepOf(kept, parked) : -1;
+        if (done >= 0) { kept.remove(done); parked = null; forPlan = false; }
         if (kept.isEmpty()) return;
         plan = List.copyOf(kept);
         planDimension = dimension();
@@ -408,17 +442,18 @@ final class CompanionParkedOrder {
      */
     List<PlannedAction> takePlan(boolean withOrder) {
         // An isolated dig normally resumes on its own. In a combined order the queue must wait for its real outcome.
-        if (plan == null && (!withOrder || parked == null)) return List.of();
+        // In a combined order a dig already taken up runs outside the queue too: it becomes the plan's step again.
+        boolean taken = resumedTask != 0 && resumedTask == owner.activeWorkId();
+        if (plan == null && (!withOrder || owner.goals.outstanding() || parked == null && !taken)) return List.of();
         // His «стой» ends with the word itself: the first step of the rest may be one that lifts no halt (a smelt to collect).
         owner.autonomy().playerOrder("goal_resume");
         List<PlannedAction> steps = new ArrayList<>(plan == null ? List.of() : plan);
         plan = null;
         digFirst(steps);
         if (parked != null && forPlan) {
-            // The first step of the dig's kind: smelts to collect, or the rest of another plan the same «стой» cut, may come before it.
-            int at = 0;
-            while (at < steps.size() && !steps.get(at).type().equals(parked.action())) at++;
-            PlannedAction first = at < steps.size() ? steps.get(at) : null;
+            // Smelts to collect, or the rest of another plan the same «стой» cut, may come before the dig's step.
+            int at = stepOf(steps, parked);
+            PlannedAction first = at >= 0 ? steps.get(at) : null;
             if (first != null) {
                 int left = leftOf(parked);
                 if (left < 1 && !parked.all()) steps.remove(at);
@@ -457,6 +492,11 @@ final class CompanionParkedOrder {
         // Only a player's work order replaces it: a step of a goal or a deed of his own leaves it for later.
         if (action.equals("come") || action.equals("enter_room") || action.equals("hunt_mobs") || action.equals("collect_smelt") || action.equals("give_items")
                 || CompanionEvents.goalDispatching() || owner.autonomy.running()) return;
+        // «Продолжай» said beside this order is still to come.
+        if (keeping) {
+            waits = true;
+            return;
+        }
         epoch++;
         owed = giving = null;
         List<PlannedAction> gone = new ArrayList<>(plan == null ? List.of() : plan);

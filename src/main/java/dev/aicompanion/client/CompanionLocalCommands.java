@@ -439,6 +439,29 @@ public final class CompanionLocalCommands {
         return ANOTHER_ORDER.matcher(other).find() ? null : command;
     }
 
+    private static PlannedAction beside(String which) { return new PlannedAction("goal_resume", 0, 1, which, PlannedAction.BESIDE); }
+
+    /**
+     * «Продолжай работу и добудь 20 угля»: a phrase with a resume that went to the model whole. The model has no such step, and its
+     * new order alone would drop what is put aside, so the resume is added to its plan. Null when the phrase asks for none.
+     */
+    static PlannedAction resumeBeside(String text) {
+        String phrase = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        var resume = GO_ON.matcher(phrase);
+        if (!resume.find()) return null;
+        // A quoted command or a future condition is not a request to start the parked work now.
+        if (phrase.substring(0, resume.start()).matches("(?sU).*(?:\\b(?:если|когда|как\\s+только)\\b.*|[«„“\"']\\s*)")
+                || phrase.substring(resume.end()).matches("(?sU)^[\\s,]*(?:если|когда|как\\s+только)\\b.*")) return null;
+        return beside("цель".equals(resume.group(1)) ? "long" : "");
+    }
+
+    /** «Добудь угля, потом продолжай работу»: the other order is named before the resume. */
+    static boolean resumeSaidLast(String text) {
+        String phrase = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        var resume = GO_ON.matcher(phrase);
+        return resume.find() && ANOTHER_ORDER.matcher(phrase.substring(0, resume.start())).find();
+    }
+
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
     private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
 
@@ -500,7 +523,7 @@ public final class CompanionLocalCommands {
     public static java.util.List<PlannedAction> actions(String command) {
         var pair = RESUME_PAIR.matcher(command);
         if (pair.matches()) {
-            PlannedAction resume = action(pair.group(1));
+            PlannedAction resume = beside(action(pair.group(1)).item());
             var steps = new java.util.ArrayList<>(actions(pair.group(3)));
             if (pair.group(2).equals("then")) steps.addFirst(resume);
             else steps.add(resume);
@@ -689,6 +712,8 @@ public final class CompanionLocalCommands {
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
+        // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.
+        if (RESUME_PAIR.matcher(command).matches()) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
