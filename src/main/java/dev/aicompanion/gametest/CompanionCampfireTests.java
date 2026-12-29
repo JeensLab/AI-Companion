@@ -416,7 +416,7 @@ public final class CompanionCampfireTests {
         cow.setNoAi(true);
         h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
         var fire = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(FIRE));
-        float[] last = new float[3], settled = new float[1];
+        float[] last = new float[3];
         boolean[] seen = new boolean[5];
         int[] ticks = {0, 0};
         h.onEachTick(() -> {
@@ -438,10 +438,8 @@ public final class CompanionCampfireTests {
                 if (heading(c, player.position()) < 6) seen[0] = true;
                 if (heading(c, fire) < 6) seen[1] = true;
                 if (heading(c, cow.position()) < 6) seen[2] = true;
-                if (pitch > 37 && heading(c, fire) > 6) seen[3] = true;
-                if (pitch > 39 && ticks[0] > 1 && head == settled[0])
-                    h.assertTrue(net.minecraft.util.Mth.wrapDegrees(head - body) < 0, "Looked at the strumming hand, not the neck");
-                settled[0] = head;
+                // The guitar look: down, and turned to the neck on his left. Not told by the fire: he may have slid a few degrees since sitting.
+                if (pitch > 37 && Math.abs(net.minecraft.util.Mth.wrapDegrees(head - body) + 8) < 1) seen[3] = true;
             } else if (++ticks[1] > 30 && heading(c, player.position()) < 6) seen[4] = true;
         });
         h.succeedWhen(() -> {
