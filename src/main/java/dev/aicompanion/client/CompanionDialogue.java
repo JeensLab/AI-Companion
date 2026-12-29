@@ -683,6 +683,7 @@ public final class CompanionDialogue {
             if (CompanionOreReport.toldByKind(actions, report) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
             String partial = partialGather(actions, report, failure);
             if (partial != null) return partial;
+            if (failure.contains(dev.aicompanion.entity.CompanionLookAround.SEARCHED) || failure.contains("лёд растает")) return speakable(failure);
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
             if (failure.contains("сумке нет места") || failure.contains("сумка заполнена")) return "Бля, сумка забита. Нужно освободить место.";
             // A place that would not take a thing («…безопасное место…», «…не хватает свободного места»): said as the place,

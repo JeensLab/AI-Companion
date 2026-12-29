@@ -593,7 +593,7 @@ public final class CompanionObtain {
                 ? null : reachable.apply(item);
         noteSeen(item, found);
         if (found == null ? picked(item) : found.some() || found.pending() || found.more()) {
-            if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item)) return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
+            if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item)) return refuse(CompanionObtainRecipes.noSilk(this, item));
             if (found != null && found.soil() > 0) {
                 // A column for it stands on soil he does not carry: the plan digs that soil first, as a crown's is dug.
                 addSplit("gather_dirt", "", found.soil(), 64);
@@ -613,7 +613,7 @@ public final class CompanionObtain {
                     || need(CompanionFishing.ROD, 1, depth + 1)) && addSplit("fish", key, count, 64);
         if (!CompanionPickable.sources(level, item).isEmpty()) { absent.add(name(item)); return refuse(ABSENT + ", где взять «" + name(item) + "»: отведи меня туда, где это есть."); }
         if (!prey.isEmpty()) { absent.add(name(item) + " (" + String.join(", ", prey) + ")"); return refuse(ABSENT + ", с кого добыть «" + name(item) + "» (" + String.join(", ", prey) + ")."); }
-        return refuse("Не знаю, где взять «" + name(item) + "»: копать, охотиться, плавить и крафтить его я не умею" + (why == null ? "." : ". " + why));
+        return refuse(CompanionObtainRecipes.unknown(this, item));
     }
 
     /** A block that makes the item by the game's own recipe: the block and how much of the item one of it makes. */
@@ -633,7 +633,7 @@ public final class CompanionObtain {
     /** gather_block with the tool the block wants: his shears, pickaxe or shovel, else one made by the whole chain first. */
     boolean gather(Item item, String key, int count, int depth) {
         if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item))
-            return refuse("Для «" + name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.");
+            return refuse(CompanionObtainRecipes.noSilk(this, item));
         return (!CompanionPickable.shorn(level, item) || hasShears() || need("minecraft:shears", 1, depth + 1))
                 && (!CompanionPickable.mined(level, item) || hasPickaxe() || need("minecraft:wooden_pickaxe", 1, depth + 1))
                 && (!CompanionPickable.shoveled(level, item) || hasShovel() || need("minecraft:wooden_shovel", 1, depth + 1)) && addSplit("gather_block", key, count, 64);
