@@ -151,6 +151,7 @@ public final class CompanionPenComfort {
         BlockPos hole = null;
         for (int x = 1; x <= CompanionPen.INSIDE; x++) for (int z = 1; z <= CompanionPen.INSIDE; z++)
             if (level.getFluidState(base.offset(x, -1, z)).isSource()) return true;
+        if (level.dimensionType().ultraWarm()) return give(" Воды внутри нет: здесь она испаряется.");
         if (w.items.countCarried(Items.WATER_BUCKET) == 0) return give(" Воды внутри нет: у меня нет ведра воды.");
         // The far corner first: a hole already dug before a «стоп» is found again.
         for (BlockPos at : new BlockPos[]{base.offset(4, -1, 4), base.offset(4, -1, 1), base.offset(1, -1, 4)})
