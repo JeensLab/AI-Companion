@@ -228,7 +228,10 @@ public final class CompanionCreeperFleeTests {
     @GameTest(template = "tall_tree", batch = "creeper_flee_goal", timeoutTicks = 400)
     public static void byTheHouseACreeperThatTurnsToThePlayerEndsTheLead(GameTestHelper h) { afterThePlayerByTheHouse(h, 30); }
 
-    /** Until {@code turnsAt} the player cannot be targeted, so the creeper is after Oleg; at 0 it chooses the player itself. */
+    /**
+     * The creeper is after the player from tick {@code turnsAt}, and after nobody before it. Its own target goals are taken off: the game's
+     * goal for players and the one for both (CompanionHostiles) each pick in their own tick, and the second may re-pick Oleg as he comes up.
+     */
     private static void afterThePlayerByTheHouse(GameTestHelper h, int turnsAt) {
         CompanionEntity c = setup(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
@@ -241,21 +244,21 @@ public final class CompanionCreeperFleeTests {
         player.teleportTo(by.getX() + .5, by.getY(), by.getZ() + .5);
         Creeper creeper = creeper(h, new Vec3(8.5, 1, 16.5));
         float full = creeper.getHealth();
-        if (turnsAt == 0) player.setInvulnerable(false);
-        else h.runAfterDelay(turnsAt, () -> {
+        creeper.targetSelector.removeAllGoals(goal -> true);
+        Runnable turn = () -> {
             h.assertTrue(creeper.getHealth() >= full, "Struck before it turned to the player");
             player.setInvulnerable(false);
             creeper.setTarget(player);
-        });
+        };
+        if (turnsAt == 0) turn.run();
+        else h.runAfterDelay(turnsAt, turn);
         long begun = h.getTick();
-        boolean[] after = {false};
         h.onEachTick(() -> {
             long elapsed = h.getTick() - begun;
-            after[0] |= creeper.getTarget() == player;
-            String trace = " | tick " + elapsed + ", after the player " + after[0] + ", gap " + String.format("%.1f", c.distanceTo(creeper)) + ", health " + c.getHealth();
+            String trace = " | tick " + elapsed + ", gap " + String.format("%.1f", c.distanceTo(creeper)) + ", health " + c.getHealth();
             h.assertTrue(c.isAlive(), "Died" + trace);
             if (creeper.getHealth() < full) {
-                h.assertTrue(after[0], "The creeper never chose the player, the test is not about that" + trace);
+                h.assertTrue(elapsed >= turnsAt, "Struck before it turned to the player" + trace);
                 h.succeed();
                 return;
             }
