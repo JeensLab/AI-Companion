@@ -17,13 +17,33 @@ public final class CompanionPlanRequirements {
     private static final Pattern PARROT_WORD = Pattern.compile("(?U)\\b(?:попуга[йяюе]\\p{L}*|птичк[ауи]|птиц[ау])\\b");
     private static final Pattern LOOK_FOR_PET = Pattern.compile("(?U)\\b(?:искать|поискать|поищем|ищем|найдем|найти|найди|завести|приручить|приручи)\\b");
     private static final Pattern JOINT_SEARCH = Pattern.compile("(?U)\\b(?:пойдем|пошли|идем|погнали|сходим|поищем|давай(?:те)?(?:-ка)? (?:искать|поискать))\\b");
+    static final String UNCERTAIN = "(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*";
     private CompanionPlanRequirements() { }
 
     public static CompanionReply apply(String request, CompanionReply decoded) {
         CompanionReply reply = forPlayer(asAsked(request, CompanionWorkCommands.grindAsSaid(request, decoded)));
         // A repeated route may also contain one-time steps added here, such as placing a chest.
         CompanionPlanCodec.requireValidSteps(reply.actions());
-        return reply;
+        return goOnBeside(request, reply);
+    }
+
+    /**
+     * Add the player's resume in the requested order. Validate the combined plan before any step can replace parked work.
+     */
+    private static CompanionReply goOnBeside(String request, CompanionReply reply) {
+        PlannedAction resume = CompanionLocalCommands.resumeBeside(request);
+        // A side act is done beside whatever runs and replaces nothing: behind a resume it would wait in line.
+        if (resume == null || reply.actions().stream().allMatch(step -> "drop_items".equals(step.type())
+                || "eat_food".equals(step.type()) || "drink_potion".equals(step.type()))) return reply;
+        List<PlannedAction> steps = new ArrayList<>(reply.actions());
+        // Nothing may follow the walk into a portal.
+        if (CompanionLocalCommands.resumeSaidLast(request) && !"enter_portal".equals(steps.getLast().type())) steps.add(resume);
+        else steps.addFirst(resume);
+        try { CompanionPlanCodec.requireValidSteps(steps); }
+        catch (IllegalStateException incompatible) {
+            return new CompanionReply("Не могу совместить эти поручения. Попроси меня продолжить отдельно.", List.of());
+        }
+        return new CompanionReply(reply.text(), List.copyOf(steps), reply.repeat());
     }
 
     /**
@@ -48,7 +68,7 @@ public final class CompanionPlanRequirements {
         return steps.stream().filter(step -> step.type().equals("craft_item") && step.item().equals(item)).mapToInt(PlannedAction::count).sum();
     }
 
-    private static boolean single(String item) {
+    static boolean single(String item) {
         var id = net.minecraft.resources.ResourceLocation.tryParse(item);
         return id != null && net.minecraft.core.registries.BuiltInRegistries.ITEM.getOptional(id).filter(thing -> thing.getDefaultMaxStackSize() == 1).isPresent();
     }
@@ -81,16 +101,21 @@ public final class CompanionPlanRequirements {
         decoded = unbanned;
         decoded = spokenQuantity(text, decoded);
         decoded = freshVillagerConsent(text, decoded);
-        if (text.matches("(?sU).*\\b(не|почему|зачем|где|как|нельзя|или|либо)\\b.*")
-                || !text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
+        var marked = CompanionContainerCommands.storeAtMarker(text, decoded);
+        if (marked != decoded && marked.actions().isEmpty()) return marked;
+        decoded = marked;
+        if (text.matches(UNCERTAIN)) return decoded;
+        if (!text.matches("(?sU).*\\b(поставь|размести|установи)\\b.*")
                 && !(text.matches("(?sU).*\\b(можешь|пожалуйста|прошу|нужно|надо|давай)\\b.*")
-                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*"))) return decoded;
+                && text.matches("(?sU).*\\b(поставить|разместить|установить)\\b.*")))
+            return decoded;
         boolean inside = text.matches("(?sU).*(внутри.{0,20}дом|в\\s+(нашем\\s+|этом\\s+)?доме).*" );
         if (inside && text.contains("снаружи")) return decoded;
         String location = inside ? "inside_house" : "near_player";
         List<PlannedAction> result = new ArrayList<>();
         for (PlannedAction step : decoded.actions()) {
-            if (inside && List.of("place_block", "store_items", "take_items").contains(step.type()) && !CompanionContainers.NAMEABLE.contains(step.location()))
+            if (inside && List.of("place_block", "store_items", "take_items").contains(step.type()) && !CompanionContainers.NAMEABLE.contains(step.location())
+                    && !step.location().startsWith(CompanionContainers.MARKER))
                 step = new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), step.slot(), location);
             result.add(step);
         }
@@ -106,6 +131,7 @@ public final class CompanionPlanRequirements {
             // What the model named to store stands: the wording speaks only for a step that names nothing, or for no step at all.
             String filter = text.matches("(?sU).*\\b(все|свои)\\s+(\\p{L}+\\s+)?(вещ|предмет).*") && !text.matches("(?sU).*(кроме|остальн).*") ? "all" : "resources";
             result.replaceAll(step -> step.type().equals("store_items") && step.item().isEmpty() && !CompanionContainers.NAMEABLE.contains(step.location())
+                    && !step.location().startsWith(CompanionContainers.MARKER)
                     ? new PlannedAction(step.type(), step.seconds(), step.count(), filter, step.slot(), step.location()) : step);
             if (result.stream().noneMatch(step -> step.type().equals("store_items")))
                 result.add(endOf(result), new PlannedAction("store_items", 0, 1, filter, "auto", location));

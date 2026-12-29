@@ -83,6 +83,39 @@ public final class CompanionWholePhraseTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void conditionalGoalsDoNotRunImmediately(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Если стемнеет, отложи цель", null}, {"Отложи пока нашу цель, когда начнётся дождь", null},
+                {"Когда рассветёт, вернись к цели", null}, {"Вернись к нашей цели, если останется еда", null},
+                {"Продолжай цель, если успеешь", null}, {"Когда вернёшься, возобнови работу", null},
+                {"Продолжай то, что ты делал, когда взойдёт солнце", null},
+                {"Как только стемнеет, отложи цель", null}, {"Возобнови работу, как только вернёшься", null},
+                {"Если стемнеет, отмени цель", null}, {"Когда рассветёт, забудь про дракона", null},
+                {"Отмени цель, как только пойдёт дождь", null}, {"Отмени цель, если что-то случится", null},
+                {"Продолжай работу, если можешь, когда взойдёт солнце", null},
+                {"Продолжай то, что ты делал, когда я тебя позову", null},
+                {"Продолжай работу, если что, я рядом", "companion goal resume"},
+                {"Продолжай работу, если что зови", "companion goal resume"},
+                {"Продолжай работу, если можешь", "companion goal resume"},
+                {"Если сможешь, продолжай цель", "companion goal resume long"},
+                {"Если что, отмени цель", null}, {"Отмени цель, если что", null}, {"Если что, отложи цель", null},
+                {"Стоп! Отмени цель, если что", "companion stop"}, {"Отмени цель, если что. Стоп!", "companion stop"},
+                {"Олег, стоп! Отмени цель, если стемнеет", "companion stop"}, {"Если я скажу стоп, отмени цель", null},
+                {"Продолжай работу, если хочешь", "companion goal resume"},
+                {"Продолжай работу, если можешь и хочешь", "companion goal resume"},
+                {"Вернись к цели, если не трудно", "companion goal resume long"},
+                {"Отложи цель, если не сложно", "companion goal defer"},
+                {"Продолжай то, что ты делал, когда я тебя позвал", "companion goal resume"},
+                {"Отмени цель", "companion goal cancel"},
+                {"Олег, отложи пока нашу цель", "companion goal defer"}, {"Вернись к цели", "companion goal resume long"},
+                {"Стоп! Продолжай работу, когда взойдёт солнце", "companion stop"},
+                {"Отмени и вернись к цели", "companion goal resume long"}});
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Стоп! Отмени цель, если что", "companion stop")),
+                "A conditional cancellation turned an immediate pause into a terminal cancellation");
+        h.succeed();
+    }
+
     /** An order with a condition waits for it: the order would run now and the condition be lost, so the model plans both. */
     @GameTest(template = "empty")
     public static void anOrderWithAConditionGoesToTheModel(GameTestHelper h) {
