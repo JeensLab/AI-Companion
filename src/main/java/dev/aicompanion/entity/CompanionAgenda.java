@@ -58,6 +58,8 @@ public final class CompanionAgenda {
      */
     public static final int MAX_MINE_STEPS = 50;
     public static final String MINE_STEPS = "mine:steps";
+    /** The empty trips for iron are counted apart: the diamond trips already made are not held against the first of them. */
+    public static final String MINE_IRON = "mine:iron";
     private static final int LEASE_TICKS = 100;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
@@ -238,7 +240,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
-            goal.counter(MINE_STEPS)[0] = 0;
+            CompanionAgendaMine.anew(goal);
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -617,8 +619,8 @@ public final class CompanionAgenda {
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
                     && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
-            // A top-up for iron with no tree for it, the food still short: next he goes as he is, hunt and dig.
-            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && milestone.foodShort(left) && outcome.report().contains(CompanionPlanRunner.NO_TREE);
+            // A top-up for iron with no tree for it: next he goes as he is (with the food short still, hunt and dig).
+            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE);
             if (minimum || woodless || treeless) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());
                 data.setDirty();
@@ -684,7 +686,7 @@ public final class CompanionAgenda {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
             CompanionAgendaDetour.tierChanged(goal);
-            goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
+            goal.fallback = true; counter[1] = 0; CompanionAgendaMine.anew(goal);
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;
         }

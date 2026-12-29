@@ -116,9 +116,15 @@ final class CompanionAgendaMine {
         // The third number of a mine step's progress is the cells the mine had opened as it began (Milestone.progress).
         if (ironTrip(milestone)) goal.ironDug = before != null && c.mineSite().openedTotal() > before.get(2);
         if (!gained(milestone, before, facts)) return;
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        anew(goal);
         if (ironTrip(milestone))
             for (Milestone stage : goal.book().milestones()) if (stage.iron(facts, goal.fallback) > 0) goal.counter(stage.key())[0] = 0;
+    }
+
+    /** Both counts of empty mine trips start over. */
+    static void anew(Goal goal) {
+        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        goal.counter(CompanionAgenda.MINE_IRON)[0] = 0;
     }
 
     /**
@@ -126,7 +132,7 @@ final class CompanionAgendaMine {
      * none that count: twenty-nine diamonds take more steps than one. The diamond goal keeps counting every step, as before.
      */
     static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
-        int[] steps = goal.counter(CompanionAgenda.MINE_STEPS);
+        int[] steps = goal.counter(ironTrip(milestone) ? CompanionAgenda.MINE_IRON : CompanionAgenda.MINE_STEPS);
         if (!gained(milestone, before, facts)) steps[0]++;
         return steps[0] >= (ironTrip(milestone) ? IRON_TRIPS : CompanionAgenda.MAX_MINE_STEPS);
     }
@@ -156,7 +162,7 @@ final class CompanionAgendaMine {
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
         // The trips spent on diamonds are not counted against the iron.
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        anew(goal);
         // The refusal of this mine is spent on the diamonds: the iron looked for next is not stopped by it.
         c.mineSite().stopForgotten();
         // Iron is looked for by sight, and nothing is in sight from a tunnel: up his own stairs first (nothing to do on the surface).
