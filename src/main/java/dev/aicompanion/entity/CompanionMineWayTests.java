@@ -120,6 +120,30 @@ public final class CompanionMineWayTests {
         for (Direction side : new Direction[] {Direction.EAST, Direction.WEST})
             h.assertTrue(loaded.left.contains(new CompanionMineWay.Left(cut, new CompanionMineSite.Tunnel(side, MID))), "Iron's tunnel " + side + " is forgotten: " + loaded.left);
 
+        // Iron's base has moved on and stays so: the run to it is a tunnel off the cut again, the tunnels off its far end are at least no caves.
+        CompanionMineSite on = new CompanionMineSite();
+        on.load(tag);
+        on.openTunnel(Direction.WEST);
+        for (int k = 0; k < LENGTH; k++) on.extendTunnel();
+        h.assertTrue(on.rebase(MID, Direction.WEST), "Iron's base not moved west");
+        on.openTunnel(Direction.SOUTH);
+        for (int k = 0; k < MID; k++) on.extendTunnel();
+        java.util.Set<BlockPos> air = CompanionMineSite.mineCells(on);
+        on.takeBack();
+        h.assertTrue(on.left.contains(new CompanionMineWay.Left(cut, new CompanionMineSite.Tunnel(Direction.WEST, MID))), "The run of the moved base is forgotten: " + on.left);
+        air.removeAll(CompanionMineSite.mineCells(on));
+        air.removeAll(on.dug());
+        h.assertTrue(air.isEmpty(), "His own air reads as a cave: " + air);
+
+        // A mine that never went deeper goes on down after the iron: its tunnels stay his.
+        CompanionMineSite fresh = new CompanionMineSite();
+        fresh.start(entrance, Direction.NORTH);
+        fresh.reached(cut);
+        fresh.openTunnel(Direction.NORTH);
+        for (int k = 0; k < LENGTH; k++) fresh.extendTunnel();
+        fresh.reached(cut.north().below());
+        h.assertTrue(fresh.tunnels().isEmpty() && fresh.left.contains(new CompanionMineWay.Left(cut, new CompanionMineSite.Tunnel(Direction.NORTH, LENGTH))), "Iron's tunnel over the next steps reads as a cave: " + fresh.left);
+
         // Cut back above iron's level meanwhile: the stairs below are not his any more, nor the tunnels off them.
         loaded.load(tag);
         loaded.truncate(1);

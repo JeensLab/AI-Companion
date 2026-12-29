@@ -60,6 +60,8 @@ public final class CompanionMineDeep {
         return fits;
     }
 
+    int kept() { return kept; }
+
     /** The floor under a step put aside: those stairs are still his, and the next trip after diamonds goes down them. */
     boolean carries(BlockPos floor) { return stands.contains(floor.above()); }
 

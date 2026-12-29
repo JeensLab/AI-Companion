@@ -323,9 +323,11 @@ public final class CompanionMineSite {
 
     public void reached(BlockPos stand) {
         if (entrance == null || stands.size() >= MAX_STANDS || stand.equals(foot())) return;
-        // The stairs going on down leave the tunnels of a higher foot behind (an iron trip's, say).
-        if (stand.getY() < foot().getY()) tunnels.clear();
+        // The stairs going on leave the tunnels of the foot they had behind (an iron trip's, say).
+        CompanionMineWay.leave(this, null);
+        tunnels.clear();
         stands.add(stand.immutable());
+        CompanionMineWay.forget(this);
         opened++;
     }
 
@@ -347,6 +349,7 @@ public final class CompanionMineSite {
         CompanionMineWay.leave(this, direction);
         for (int k = 1; k <= length; k++) stands.add(foot.relative(direction, k).immutable());
         tunnels.clear();
+        CompanionMineWay.forget(this);
         opened++;
         return true;
     }
@@ -356,11 +359,17 @@ public final class CompanionMineSite {
     private final CompanionMineDeep deep = new CompanionMineDeep();
     public CompanionMineDeep deep() { return deep; }
     void putAside(int count) { deep.putAside(stands, tunnels, count); }
-    /** The tunnels dug meanwhile at the cut stay on the record as those of an older base. */
+    /** The tunnels dug meanwhile at the cut stay on the record as those of an older base; what the record has no place for is still air of his own. */
     void takeBack() {
-        if (deep.putBackFits(stands)) CompanionMineWay.leave(this, null);
+        Set<BlockPos> air = mineCells(this);
+        if (deep.putBackFits(stands)) {
+            CompanionMineWay.leave(this, null);
+            CompanionMineWay.leaveFlat(this, deep.kept());
+        }
         deep.putBack(stands, tunnels);
         CompanionMineWay.forget(this);
+        air.removeAll(mineCells(this));
+        for (BlockPos cell : air) remember(dug, cell, MAX_DUG);
     }
 
     /** The foot or the head of a cell of a tunnel of his, off the stairs' foot or left at an older base. */
