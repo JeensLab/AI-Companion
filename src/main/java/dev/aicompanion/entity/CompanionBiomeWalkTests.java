@@ -263,8 +263,11 @@ public final class CompanionBiomeWalkTests {
     }
 
     private static CompanionBiomeSearch.At sampler(GameTestHelper h) {
-        int y = h.absolutePos(new BlockPos(0, 2, 0)).getY();
-        return (x, z) -> h.getLevel().getBiome(new BlockPos(x, y, z));
+        BlockPos corner = h.absolutePos(new BlockPos(0, 2, 0));
+        Holder<Biome> plains = biome(h, Biomes.PLAINS);
+        // Plains beyond the arena, no look at the world there: a search for one that is not reads tens of thousands of columns.
+        return (x, z) -> Math.abs(x - corner.getX() - 64) > 80 || Math.abs(z - corner.getZ() - 64) > 80 ? plains
+                : h.getLevel().getBiome(new BlockPos(x, corner.getY(), z));
     }
 
     private static CompanionMapSearch.Found read(GameTestHelper h, CompanionSites.Site site, BlockPos from, List<Long> before, boolean again,
