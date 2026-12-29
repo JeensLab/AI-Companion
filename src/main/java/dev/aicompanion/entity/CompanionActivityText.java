@@ -77,6 +77,6 @@ final class CompanionActivityText {
         if (c.work.isActive()) return c.work.taskDescription();
         return c.gatheringLogs ? "Собирает дерево · осталось " + c.logsRemaining
                 : c.gatheringDirt ? "Собирает " + c.gathering.ground.accusative() + " · осталось " + c.logsRemaining
-                : c.protecting ? "Охраняет тебя" : c.roaming ? "Осматривается" : c.following ? "Следует за тобой" : "Ожидает";
+                : c.combat.post.active() ? "Сторожит метку" : c.protecting ? "Охраняет тебя" : c.roaming ? "Осматривается" : c.following ? "Следует за тобой" : "Ожидает";
     }
 }

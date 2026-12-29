@@ -167,9 +167,9 @@ public final class CompanionPlaceMarkerTests {
         // Case does not matter, and the name keeps its own spelling in the answer.
         h.assertTrue("companion place go Колодец".equals(CompanionLocalCommands.route("иди к КОЛОДЦУ", "Олег", List.of("Колодец"), true)),
                 "Case: " + CompanionLocalCommands.route("иди к КОЛОДЦУ", "Олег", List.of("Колодец"), true));
-        // The guard and carry orders carry their second step: guard the place, carry the things there.
+        // The guard is one step, the post at the place; the carry has its second step, the things put down there.
         var guard = CompanionLocalCommands.actions("companion place guard дача");
-        h.assertTrue(guard.size() == 2 && "go_to_place".equals(guard.get(0).type()) && "protect".equals(guard.get(1).type()), "Guard plan: " + guard);
+        h.assertTrue(guard.size() == 1 && "protect".equals(guard.get(0).type()) && "post:дача".equals(guard.get(0).item()), "Guard plan: " + guard);
         var carry = CompanionLocalCommands.actions("companion place carry дом");
         h.assertTrue(carry.size() == 2 && "go_to_place".equals(carry.get(0).type()) && "store_items".equals(carry.get(1).type())
                 && "resources".equals(carry.get(1).item()), "Carry plan: " + carry);

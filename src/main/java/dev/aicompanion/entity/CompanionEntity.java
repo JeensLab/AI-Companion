@@ -477,7 +477,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(3, new CompanionWaterFill.RefillGoal(this));
         this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this));
         this.goalSelector.addGoal(3, new CompanionNewYear.PlayGoal(this));
-        this.goalSelector.addGoal(4, new CompanionEntityGoals.FollowPlayerGoal(this));
+        this.goalSelector.addGoal(4, new CompanionEntityGoals.FollowPlayerGoal(this)); this.goalSelector.addGoal(4, combat.post.walk());
         this.goalSelector.addGoal(4, new CompanionEntityGoals.RoamGoal(this));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, ServerPlayer.class, 8.0F) {
             // The owner asked (29.10): the eyes are on him while the bond is warm, and a bad one takes the gaze away (CompanionGaze).
@@ -659,7 +659,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (following) loot.resumeCollection();
     }
     void setFollowing(boolean following, boolean keepHarvest) {
-        roomShelter.leave();
+        combat.post.leave(); roomShelter.leave();
         sleep.wake();
         if (!following) horse.dismount();
         woodBreaking.reset(); dirtBreaking.reset();
@@ -689,7 +689,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     public void setProtecting(boolean protecting) {
-        roomShelter.leave();
+        combat.post.leave(); roomShelter.leave();
         woodBreaking.reset(); dirtBreaking.reset(); loot.cancel(); recovery.cancel(); movementIntent = null;
         supportSoilTask = false;
         work.cancel();
@@ -1276,7 +1276,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
-        bodyguard.watch();
+        bodyguard.watch(); combat.post.tick();
         shieldDefense.tick();
         if (inventoryViewers == 0 && !hasActiveWorkOrder() && !recovery.active() && !preferredWeapon.isEmpty() && tickCount % 20 == 0)
             selectWeaponForCombat();
@@ -1286,7 +1286,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public void die(net.minecraft.world.damagesource.DamageSource source) {
         if (!dead && !isRemoved() && level() instanceof ServerLevel) {
             sleep.wake();
-            newYear.stop("died");
+            newYear.stop("died"); combat.post.died();
             String where = blockPosition().toShortString();
             String cause = source.getLocalizedDeathMessage(this).getString();
             diagnostics.died(source);
@@ -1413,7 +1413,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { newYear.stop("stop"); horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { newYear.stop("stop"); combat.post.halt(); horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {

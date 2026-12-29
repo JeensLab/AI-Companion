@@ -284,6 +284,9 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // «Отгони мобов от дачи», «охраняй дом, пока меня нет», «хватит охранять», and «охраняешь дачу?», which is no order.
+        String post = CompanionPostSpeech.route(text, companionName, markers, markersEnabled);
+        if (post != null) return post.isEmpty() ? null : post;
         // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
         if (CompanionPlaceSpeech.leadsHome(text, companionName)
                 && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
@@ -474,8 +477,6 @@ public final class CompanionLocalCommands {
     public static java.util.List<PlannedAction> actions(String command) {
         // The yes to his proposal to leave (CompanionDangerAnswer): the guard ends and he follows, even if he was standing.
         if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
-        if (command.startsWith("companion place guard "))
-            return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
@@ -574,13 +575,14 @@ public final class CompanionLocalCommands {
         return "";
     }
 
-    /** «companion place remember|go|guard|carry <name>»: the name is the rest of the command and may hold spaces.
+    /** «companion place remember|go|guard|sweep|carry <name>»: the name is the rest of the command and may hold spaces.
      * «companion place forget …» never comes here: the chat answers it from the player's own list. */
     private static PlannedAction placeAction(String command) {
         String rest = command.substring("companion place ".length());
         int cut = rest.indexOf(' ');
         String kind = cut < 0 ? rest : rest.substring(0, cut);
         String name = cut < 0 ? "" : rest.substring(cut + 1);
+        if ("guard".equals(kind) || "sweep".equals(kind)) return CompanionPostSpeech.step(kind, name);
         return "remember".equals(kind) ? new PlannedAction("remember_place", 0, 1, name)
                 : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? PlannedAction.LEAD : "auto");
     }

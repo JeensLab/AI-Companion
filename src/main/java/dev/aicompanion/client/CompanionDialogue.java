@@ -141,7 +141,7 @@ public final class CompanionDialogue {
             case "enter_portal" -> "Попробую зайти в портал.";
             case "walk_heading" -> "Веду " + dev.aicompanion.entity.CompanionCourse.where(actions.getFirst().item()) + ". Не отставай.";
             case "wait" -> "Ладно, жду здесь.";
-            case "protect" -> "Держись рядом, я прикрою.";
+            case "protect" -> CompanionPostSpeech.said(actions.getFirst().item(), "Держись рядом, я прикрою.");
             case "hunt_mobs" -> "Окей, разберусь с монстрами поблизости.";
             case "smelt_items" -> "Ага, растоплю печь.";
             case "mine_ore" -> "Ага, возьму кирку и поищу руду.";
@@ -309,7 +309,7 @@ public final class CompanionDialogue {
             case "walk_heading" -> "провести тебя " + dev.aicompanion.entity.CompanionCourse.where(action.item());
             case "follow" -> "идти за тобой";
             case "wait" -> "подождать";
-            case "protect" -> "прикрывать тебя";
+            case "protect" -> CompanionPostSpeech.described(action.item(), "прикрывать тебя");
             case "stop_protect" -> "закончить охрану";
             case "wander" -> "прогуляться";
             case "campfire_song" -> "сыграть на гитаре";

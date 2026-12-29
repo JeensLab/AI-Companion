@@ -52,6 +52,8 @@ public final class CompanionWhereGoing {
         boolean goalLive = goal != null && (working || c.following || c.deathTrip.active()) && c.distanceToSqr(Vec3.atCenterOf(goal)) > ARRIVED * ARRIVED;
         boolean walking = !c.getNavigation().isDone() || goalLive;
         if (c.isSleeping()) return "Никуда, сплю.";
+        String posted = enemy == null && !working ? c.combat.post.doing() : null;
+        if (posted != null) return posted;
         if (!walking) return standing(c, player, enemy, working);
         if (enemy != null) return with(working && work.job == CompanionWork.Job.GAME ? "За добычей" : "За врагом", enemy, c, enemy.blockPosition());
         if (working) return working(c, work);
@@ -107,6 +109,7 @@ public final class CompanionWhereGoing {
         if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
         if (c.deathTrip.active()) return "Иду за своими вещами.";
         if (c.loot.hasPending()) return "Собираю выпавшие вещи.";
+        if (c.combat.post.doing() != null) return c.combat.post.doing();
         if (c.protecting) return "Охраняю тебя." + CompanionRoad.waiting(c);
         if (c.roaming) return "Гуляю, осматриваюсь.";
         if (c.following) return (c.distanceTo(player) > NEAR ? "Иду к тебе." : "Ничем особенным, держусь рядом с тобой.") + CompanionRoad.waiting(c);

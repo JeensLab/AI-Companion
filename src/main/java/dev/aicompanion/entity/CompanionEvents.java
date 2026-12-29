@@ -185,7 +185,7 @@ public final class CompanionEvents {
             if (!following) companion.parkWork();
             companion.newYear.playerOrder(following ? "follow" : "wait");
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
-            companion.archery.distance.halt(); companion.setFollowing(following); companion.breathBet().playerOrder();
+            companion.archery.distance.halt(); companion.combat.post.order(following ? "follow" : "wait"); companion.setFollowing(following); companion.breathBet().playerOrder();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : following ? "Компаньон следует за тобой." : "Компаньон ждёт здесь."));
@@ -199,7 +199,7 @@ public final class CompanionEvents {
             if (protecting) companion.parkWork();
             companion.newYear.playerOrder(protecting ? "protect" : "stop_protect");
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
-            companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
+            companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.combat.post.order("protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : protecting ? "Компаньон будет защищать тебя от монстров."
@@ -319,6 +319,8 @@ public final class CompanionEvents {
 
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
+        CompanionActionResult posted = named ? null : companion.combat.post.resume();
+        if (posted != null) return posted;
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
@@ -409,8 +411,11 @@ public final class CompanionEvents {
         // An order of the player comes first: a deed of his own ends here, before the order is taken (CompanionAutonomy).
         // Naming the home is a word, not an order: whatever he is busy with goes on.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
+            // A post is no guard of the player: to a long goal and his own deeds it is «стой», or the goal would call him along.
+            String heard = "protect".equals(action) && CompanionPost.is(item) ? "wait" : action;
+            companion.combat.post.order(action);
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
-            CompanionAgenda.playerOrder(player, companion, action);
+            CompanionAgenda.playerOrder(player, companion, heard);
             // Told what the order is, his road over the water sees by what it does whether it is off (CompanionWaterAnswer).
             companion.work.course.water.order(action);
             // The dig is put aside before the goal hears the order and ends it; neither the agenda's, the goal's nor a deed's dig is parked.
@@ -419,9 +424,9 @@ public final class CompanionEvents {
             if (action.equals("collect_smelt")) companion.autonomy().dropDeed(action);
             else {
                 // A long goal asked for while the pickaxe order runs is refused below; the asking must not pause that order. Nor does switching autonomy on: «будь самостоятельным» is a switch, not an order.
-                if (!action.equals("pursue_goal") && !(action.equals("autonomy") && "on".equals(item))) companion.goals().playerOrder(action);
+                if (!action.equals("pursue_goal") && !(action.equals("autonomy") && "on".equals(item))) companion.goals().playerOrder(heard);
                 // Asking about, cancelling or deferring a goal leaves the player's earlier «стой здесь» / «следуй» in force.
-                if (!action.equals("goal_status") && !action.equals("goal_cancel") && !action.equals("goal_defer")) companion.autonomy().playerOrder(action);
+                if (!action.equals("goal_status") && !action.equals("goal_cancel") && !action.equals("goal_defer")) companion.autonomy().playerOrder(heard);
             }
         }
         // Asleep he would not even finish the first bite (the sleep ends his tick early): a meal wakes him, as any order does.
@@ -540,6 +545,7 @@ public final class CompanionEvents {
                 yield companion.startWork("walk_heading", item, count);
             }
             case "protect", "stop_protect" -> {
+                if (CompanionPost.is(item)) yield companion.combat.post.take(item);
                 companion.setProtecting("protect".equals(action));
                 if ("protect".equals(action)) companion.selectWeaponForCombat();
                 yield CompanionBodyguard.SHIELD.equals(item) && "protect".equals(action) ? companion.bodyguard.order() : CompanionActionResult.ok("protect".equals(action) ? "Защищаю тебя." : "Закончил охрану.");
