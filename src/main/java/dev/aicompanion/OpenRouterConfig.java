@@ -65,7 +65,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
     public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
-            .comment("Let Oleg answer questions about his dream. Turning this off keeps the saved dream.")
+            .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER

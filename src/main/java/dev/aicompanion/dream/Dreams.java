@@ -30,6 +30,7 @@ public final class Dreams {
 
     public static void save(ServerPlayer player, DreamJournal journal) {
         player.getPersistentData().put(JOURNAL, journal.save());
+        DreamRewards.sync(player, journal);
     }
 
     public static String question(String text) {
