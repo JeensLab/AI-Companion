@@ -303,13 +303,30 @@ public final class CompanionExpeditionRecord {
         return best;
     }
 
-    /** Standing in one of the dug tunnels, away from the stairs: the route's last stand leads on into it. */
-    static boolean atTunnel(CompanionMineSite mine, BlockPos here) {
+    /**
+     * Standing in one of the dug tunnels, away from the stairs: the index of {@code route} to go on from, -1 when in none. A tunnel off the foot
+     * hangs on the route's last stand. For one left at an older base the route is made to start with the sound walk back along it to that base.
+     */
+    static int atTunnel(CompanionMineSite mine, ServerLevel level, BlockPos here, List<BlockPos> route) {
         for (CompanionMineSite.Tunnel t : mine.tunnels()) {
             for (int k = 0; k <= t.length(); k++) {
-                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return true;
+                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return route.size() - 1;
             }
         }
-        return false;
+        for (CompanionMineWay.Left one : mine.left) {
+            int base = route.indexOf(one.base());
+            // With the base cut back to the foot the walk would end the route and turn the way down round: the search brings him to the foot instead.
+            if (base < 0 || one.base().equals(mine.foot())) continue;
+            List<BlockPos> back = new ArrayList<>();
+            for (int k = one.tunnel().length(); k >= 1; k--) back.add(one.base().relative(one.tunnel().direction(), k));
+            int at = nearest(back, here);
+            if (at < 0) continue;
+            back = back.subList(at, back.size());
+            if (!back.stream().allMatch(cell -> CompanionMineWay.sound(level, mine, cell, false))) continue;
+            route.subList(0, base).clear();
+            route.addAll(0, back);
+            return 0;
+        }
+        return -1;
     }
 }
