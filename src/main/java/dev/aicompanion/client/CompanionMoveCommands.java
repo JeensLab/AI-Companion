@@ -63,5 +63,12 @@ public final class CompanionMoveCommands {
         return List.of(new PlannedAction("store_items", 0, 1, parts[0], "auto", "move:" + parts[1]), new PlannedAction("come", 0, 1));
     }
 
+    /** The step put aside by «стоп», marked so «продолжай» keeps the chest «этот» meant then; other steps as they are. */
+    static PlannedAction kept(PlannedAction step) {
+        if (!moves(step) || step.location().split("\\|").length > 2) return step;
+        return new PlannedAction(step.type(), step.seconds(), step.count(), step.item(), step.slot(), step.location() + "|resumed",
+                step.interrupted(), step.continuation());
+    }
+
     static boolean moves(PlannedAction step) { return "store_items".equals(step.type()) && step.location().startsWith("move:"); }
 }

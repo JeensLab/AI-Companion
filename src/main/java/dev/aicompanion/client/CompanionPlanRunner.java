@@ -522,7 +522,7 @@ public final class CompanionPlanRunner {
         }
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
         // The interrupted step as it ran: a retry asks only for what is left of it.
-        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, CompanionMoveCommands.kept(run.running));
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
         if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
             PlannedAction next = tail.getFirst();

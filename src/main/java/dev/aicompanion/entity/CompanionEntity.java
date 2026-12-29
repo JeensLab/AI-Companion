@@ -540,8 +540,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return isAlive() && player.getUUID().equals(getOwnerId()) && player.distanceToSqr(this) < 64.0D;
     }
     @Override public void clearContent() { companionInventory.clear(); setChanged(); }
-    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); freeCell.windowOpened(); } }
-    @Override public void stopOpen(Player player) { if (!level().isClientSide) { inventoryViewers = Math.max(0, inventoryViewers - 1); freeCell.windowClosed(); } }
+    @Override public void startOpen(Player player) { if (!level().isClientSide) { inventoryViewers++; getNavigation().stop(); freeCell.windowOpened(); work.chests.moving.windowOpened(); } }
+    @Override public void stopOpen(Player player) { if (!level().isClientSide) { inventoryViewers = Math.max(0, inventoryViewers - 1); freeCell.windowClosed(); work.chests.moving.windowClosed(); } }
 
     @Override
     protected void defineSynchedData(SynchedEntityData.Builder builder) {
@@ -880,7 +880,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void sortStoredItems(boolean descending) { bag.sortStored(descending); }
 
     /** In the middle of «разложи» what he carries for the player is not his to eat, wield, place or burn. */
-    boolean carriedForPlayer(ItemStack stack) { return work.sorting.onlyCarried(stack); }
+    boolean carriedForPlayer(ItemStack stack) { return work.sorting.onlyCarried(stack) || work.chests.moving.onlyCarried(stack); }
     /** How much of an item he keeps for the player out of what fell from the dead player (CompanionPlayersThings). */
     public int keptForPlayer(net.minecraft.world.item.Item item) { return playersThings.count(item); }
     public String takeSortNote() { return work.sorting.takeLeftNote(); }

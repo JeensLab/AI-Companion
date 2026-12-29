@@ -37,12 +37,14 @@ final class CompanionMoving {
     private int fromRadius;
     private boolean everything;
     private String toName = "";
-    private int moved, left;
+    private int moved, left, kept;
+    /** A chest of the source holds something under a lid that something presses down. */
+    private boolean shut;
     private final List<Load> cargo = new ArrayList<>();
 
     private static final class Load {
         final ItemStack kind;
-        int count;
+        int count, seen;
         Load(ItemStack stack, int count) { kind = stack.copyWithCount(1); this.count = count; }
     }
 
@@ -52,8 +54,11 @@ final class CompanionMoving {
 
     /** {@code location}: «move:from|to», {@code from} being «here», «these», «home» or a marker, {@code to} «home» or a marker. */
     CompanionActionResult begin(ServerLevel level, String item, String location) {
-        String[] places = location.substring(PREFIX.length()).split("\\|", 2);
-        if (places.length != 2) return CompanionActionResult.failed("Не понял, откуда и куда переносить.");
+        String[] places = location.substring(PREFIX.length()).split("\\|");
+        // «Продолжай» says so (CompanionMoveCommands.kept): only then is «этот сундук» the one of the first time.
+        boolean resumed = places.length == 3;
+        if (resumed) location = location.substring(0, location.lastIndexOf('|'));
+        if (places.length < 2) return CompanionActionResult.failed("Не понял, откуда и куда переносить.");
         var target = new CompanionMarkedChest();
         BlockPos there;
         String name;
@@ -76,8 +81,10 @@ final class CompanionMoving {
             source = home.pos();
         } else if (places[0].equals("here") || places[0].equals("these")) {
             radius = places[0].equals("here") ? 0 : THESE;
-            source = here(level, location);
+            source = here(level, location, resumed);
             if (source == null) return CompanionActionResult.failed("Не вижу этот сундук: посмотри на него и повтори.");
+            if (radius == 0 && CompanionContainers.shutChest(level, source) != null)
+                return CompanionActionResult.failed("Крышку этого сундука что-то держит: освободи и повтори.");
         } else {
             var marked = new CompanionMarkedChest();
             var refusal = marked.select(w, level, places[0]);
@@ -85,28 +92,32 @@ final class CompanionMoving {
             source = marked.pos();
         }
         if (radius > 0 && source.distSqr(there) < 4) return CompanionActionResult.failed("Это одно и то же место, переносить некуда.");
+        // What a stopped move left in the bag is for the same order only; for any other it is just things he carries.
+        if (!spec.equals(location)) cargo.clear();
         if (!pending || !spec.equals(location)) moved = 0;
         spec = location; pending = true; active = true;
         from = source.immutable(); to = there.immutable(); toName = name; fromRadius = radius;
         everything = "all".equals(item);
+        kept = 0; shut = false;
         left = -1; // not looked at yet: a delivery of what he still carried does not mean the source is empty
         clamp();
         loading = cargo.isEmpty();
         return null;
     }
 
-    /** The chest the player looks at; else the one this unfinished order began with; else the nearest one by him. */
-    private BlockPos here(ServerLevel level, String location) {
+    /** On «продолжай» the chest of the first time; else the one the player looks at; else the nearest one by him. Shut or not. */
+    private BlockPos here(ServerLevel level, String location, boolean resumed) {
+        if (resumed && pending && spec.equals(location) && from != null) return from;
         var player = w.owner.getOwnerPlayer();
-        if (player != null && player.level() == level && player.pick(6, 0, false) instanceof BlockHitResult hit
-                && CompanionContainers.chestAt(level, hit.getBlockPos()) != null) return hit.getBlockPos();
-        if (pending && spec.equals(location) && from != null) return from;
         if (player == null || player.level() != level) return null;
+        if (player.pick(6, 0, false) instanceof BlockHitResult hit && isChest(level, hit.getBlockPos())) return hit.getBlockPos();
         BlockPos at = player.blockPosition(), best = null;
         for (BlockPos pos : CompanionContainers.blockEntitiesNear(level, at, THESE))
-            if (CompanionContainers.chestAt(level, pos) != null && (best == null || pos.distSqr(at) < best.distSqr(at))) best = pos;
+            if (isChest(level, pos) && (best == null || pos.distSqr(at) < best.distSqr(at))) best = pos;
         return best;
     }
+
+    private static boolean isChest(ServerLevel level, BlockPos pos) { return level.hasChunkAt(pos) && level.getBlockState(pos).getBlock() instanceof ChestBlock; }
 
     void step(ServerLevel level) {
         if (w.openedChest != null) { w.closeChest(); w.resetTarget(); return; }
@@ -124,7 +135,8 @@ final class CompanionMoving {
             w.target = next(level, loading);
             w.resetApproach();
             if (w.target == null) {
-                if (loading) leave(level); else end(any(level) ? "там кончилось место" : "там нет сундука, до которого можно добраться");
+                if (loading) leave(level);
+                else end(w.chests.unreachable != null ? "до сундука там не подобраться" : any(level) ? "там кончилось место" : "там нет сундука, который можно открыть");
                 return;
             }
         }
@@ -143,7 +155,8 @@ final class CompanionMoving {
         boolean full = false;
         if (loading) full = take(chest); else put(level, chest);
         chest.setChanged(); w.owner.setChanged();
-        if (!active) return; // the last stack is in: the order is over, the lid closed with it
+        // The last stack is in: the order is over, or he packs his travelling bench first (no target any more).
+        if (!active || w.target == null) return;
         w.owner.rememberObserved(w.target);
         w.triedChests.add(w.target);
         w.progressed();
@@ -153,13 +166,16 @@ final class CompanionMoving {
 
     /** The source is done with for this trip: carry what was taken, or end when nothing was. */
     private void leave(ServerLevel level) {
-        left = remaining(level);
+        left = remaining(level, true);
+        kept = remaining(level, false);
+        shut = shutSource(level);
         if (cargo.isEmpty()) {
-            end(moved == 0 && chests(level, true).isEmpty() ? "там, откуда брать, нет сундука" : left == 0 ? "" : w.chests.unreachable != null ? "до сундука не подобраться" : "в сумке нет места");
+            end(shut && left == 0 ? "" : moved == 0 && chests(level, true).isEmpty() ? "там, откуда брать, нет сундука" : left == 0 ? "" : w.chests.unreachable != null ? "до сундука не подобраться" : "в сумке нет места");
             return;
         }
         loading = false;
         w.triedChests.clear();
+        w.chests.unreachable = null;
         w.target = null; w.resetApproach();
     }
 
@@ -203,6 +219,7 @@ final class CompanionMoving {
         if (left == 0 && from != null) { end(""); return; }
         loading = true;
         w.triedChests.clear();
+        w.chests.unreachable = null;
     }
 
     private boolean wanted(ItemStack stack) { return !stack.isEmpty() && (everything || CompanionChests.resource(stack)); }
@@ -255,19 +272,30 @@ final class CompanionMoving {
     }
 
     /** What still lies at the source; a double chest is seen from both halves, its stacks counted once. */
-    private int remaining(ServerLevel level) {
+    private int remaining(ServerLevel level, boolean toMove) {
         Set<ItemStack> stacks = Collections.newSetFromMap(new IdentityHashMap<>());
         for (BlockPos pos : chests(level, true)) {
             Container chest = CompanionContainers.chestAt(level, pos);
-            for (int slot = 0; slot < chest.getContainerSize(); slot++) if (wanted(chest.getItem(slot))) stacks.add(chest.getItem(slot));
+            for (int slot = 0; slot < chest.getContainerSize(); slot++) if (wanted(chest.getItem(slot)) == toMove) stacks.add(chest.getItem(slot));
         }
         return stacks.stream().mapToInt(ItemStack::getCount).sum();
     }
 
+    private boolean shutSource(ServerLevel level) {
+        for (BlockPos pos : CompanionContainers.blockEntitiesNear(level, from, PLACE)) {
+            Container chest = isFrom(level, pos) ? CompanionContainers.shutChest(level, pos) : null;
+            if (chest != null && !chest.isEmpty()) return true;
+        }
+        return false;
+    }
+
     private void end(String why) {
         int carried = cargo.stream().mapToInt(load -> load.count).sum();
+        if (why.isEmpty() && shut) why = "там у сундука что-то держит крышку";
         String said;
-        if (why.isEmpty()) said = moved == 0 ? "Там пусто, переносить нечего." : "Перенёс " + moved + " " + toName + ", там, откуда брал, пусто.";
+        if (why.isEmpty() && kept > 0) said = (moved == 0 ? "Переносить нечего: инструменты, броню, еду и сундуки (" + kept + ") оставил на месте."
+                : "Перенёс " + moved + " " + toName + ". Инструменты, броню, еду и сундуки (" + kept + ") оставил там.") + " Перенесу и их, если велишь перенести всё.";
+        else if (why.isEmpty()) said = moved == 0 ? "Там пусто, переносить нечего." : "Перенёс " + moved + " " + toName + ", там, откуда брал, пусто.";
         else said = "Перенёс " + moved + " " + toName + (left > 0 ? ", на старом месте осталось " + left : "")
                 + (carried > 0 ? ", ещё " + carried + " у меня" : "") + ": " + why + ".";
         boolean success = why.isEmpty() || moved > 0;
@@ -280,14 +308,31 @@ final class CompanionMoving {
         cargo.add(new Load(stack, count));
     }
 
+    /** He carries no more of this kind than he took for the move: nothing of it is his to wear, eat or spend. */
+    boolean onlyCarried(ItemStack like) {
+        int count = 0;
+        for (var load : cargo) if (ItemStack.isSameItemSameComponents(load.kind, like)) count += load.count;
+        return count > 0 && count >= carried(like);
+    }
+
+    private int carried(ItemStack like) {
+        int count = 0;
+        for (int slot = 0; slot < w.owner.getContainerSize(); slot++)
+            if (ItemStack.isSameItemSameComponents(w.owner.getItem(slot), like)) count += w.owner.getItem(slot).getCount();
+        return count;
+    }
+
+    /** What the player takes out of the bag window is his again, and no more cargo. */
+    void windowOpened() { for (var load : cargo) load.seen = carried(load.kind); }
+
+    void windowClosed() {
+        for (var load : cargo) load.count -= Math.max(0, load.seen - carried(load.kind));
+        cargo.removeIf(load -> load.count <= 0);
+    }
+
     /** He may have eaten, placed or lost some of it on the way: no more of it is cargo than he still carries. */
     private void clamp() {
-        for (var load : cargo) {
-            int carried = 0;
-            for (int slot = 0; slot < w.owner.getContainerSize(); slot++)
-                if (ItemStack.isSameItemSameComponents(w.owner.getItem(slot), load.kind)) carried += w.owner.getItem(slot).getCount();
-            load.count = Math.min(load.count, carried);
-        }
+        for (var load : cargo) load.count = Math.min(load.count, carried(load.kind));
         cargo.removeIf(load -> load.count <= 0);
     }
 

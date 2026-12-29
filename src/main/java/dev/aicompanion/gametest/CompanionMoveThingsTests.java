@@ -101,6 +101,7 @@ public final class CompanionMoveThingsTests {
             h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
             h.assertTrue(count(x, Items.FLINT) == 7 && count(a, Items.IRON_SWORD) == 1 && count(a, Items.BREAD) == 5
                     && count(x, Items.IRON_SWORD) == 0, said.join());
+            h.assertTrue(said.join().contains("Перенёс 7") && said.join().contains("оставил там") && !said.join().contains("пусто"), said.join());
             link.close();
         });
     }
@@ -203,6 +204,179 @@ public final class CompanionMoveThingsTests {
             h.assertTrue(near.isEmpty() && count(x, Items.FLINT) == 3 && count(other, Items.FLINT) == 5, said.join());
             link.close();
         });
+    }
+
+    /** A travelling bench of his within reach when the move ends: he packs it, and the world goes on. */
+    @GameTest(template = "large_search", timeoutTicks = 2400, batch = "move_bench")
+    public static void aTravellingBenchIsPackedAfterTheLastStack(GameTestHelper h) throws ReflectiveOperationException {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD, Z + 3), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        h.setBlock(cell(DACHA - 4, Z), Blocks.CRAFTING_TABLE);
+        var benches = CompanionEntity.class.getDeclaredField("fieldBenches"); benches.setAccessible(true);
+        @SuppressWarnings("unchecked") List<BlockPos> field = (List<BlockPos>) benches.get(c);
+        field.add(h.absolutePos(cell(DACHA - 4, Z)));
+        var link = link(h, c);
+        var said = link.submit(plan("all дача"), "", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
+            h.assertTrue(count(x, Items.FLINT) == 3 && carried(c, Items.CRAFTING_TABLE) == 1, said.join());
+            link.close();
+        });
+    }
+
+    /** «Продолжай» keeps the chest the order began with, whatever the player looks at by then. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void continueKeepsTheFirstChest(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD - 6, Z), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        stand(h, c, OLD - 5, Z, OLD - 6, Z);
+        var link = link(h, c);
+        link.submit(actions("перенеси всё из этого сундука на дачу"), "", () -> false);
+        var said = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(carried(c, Items.FLINT) == 3, "Not loaded yet"))
+                .thenExecute(() -> stop(h, c, link)).thenIdle(5).thenExecute(() -> {
+                    stand(h, c, DACHA, Z + 1, DACHA, Z + 3);
+                    said.set(link.submit(actions("продолжай"), "", () -> false));
+                }).thenWaitUntil(() -> h.assertTrue(said.get().isDone() && count(x, Items.FLINT) == 3 && a.isEmpty(),
+                        "At the dacha " + count(x, Items.FLINT) + ": " + c.getLastTaskResult())).thenExecute(link::close).thenSucceed();
+    }
+
+    /** The same words said anew, by another chest, mean that chest. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void theSameWordsAnewMeanTheChestByThePlayer(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD - 7, Z), b = chest(h, OLD + 7, Z), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        b.setItem(0, new ItemStack(Items.FLINT, 5));
+        stand(h, c, OLD - 6, Z, OLD - 7, Z);
+        var link = link(h, c);
+        link.submit(actions("перенеси всё из этого сундука на дачу"), "", () -> false);
+        var said = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
+        h.startSequence().thenIdle(2).thenExecute(() -> stop(h, c, link)).thenIdle(5).thenExecute(() -> {
+            h.assertTrue(carried(c, Items.FLINT) == 0, "Loaded before the stop");
+            stand(h, c, OLD + 6, Z, OLD + 7, Z);
+            said.set(link.submit(actions("перенеси всё из этого сундука на дачу"), "", () -> false));
+        }).thenWaitUntil(() -> h.assertTrue(said.get().isDone() && count(x, Items.FLINT) == 5 && count(a, Items.FLINT) == 3,
+                "At the dacha " + count(x, Items.FLINT) + ": " + c.getLastTaskResult())).thenExecute(link::close).thenSucceed();
+    }
+
+    /** What is left in the bag from one move is not taken along by another, nor after the player took it out himself. */
+    @GameTest(template = "large_search", timeoutTicks = 3000)
+    public static void theLeftOverBelongsToItsOwnOrder(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        CompanionMarkers.get(h.getLevel().getServer()).add(c.getOwnerId(), "склад", h.getLevel().dimension(), h.absolutePos(cell(29, Z + 1)), 3);
+        Container a = chest(h, OLD, Z + 3), x = chest(h, DACHA, Z + 3), y = chest(h, 28, Z + 3);
+        for (int slot = 0; slot < 10; slot++) a.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+        for (int slot = 0; slot < 27; slot++) x.setItem(slot, new ItemStack(Items.DIRT, 64));
+        var link = link(h, c);
+        var said = new java.util.concurrent.atomic.AtomicReference<>(link.submit(plan("all дача"), "", () -> false));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(said.get().isDone(), "Still moving: " + c.getLastTaskResult())).thenExecute(() -> {
+            a.setItem(0, new ItemStack(Items.FLINT, 3));
+            said.set(link.submit(plan("all склад"), "", () -> false));
+        }).thenWaitUntil(() -> h.assertTrue(said.get().isDone(), "Still moving: " + c.getLastTaskResult())).thenExecute(() -> {
+            h.assertTrue(count(y, Items.FLINT) == 3 && count(y, Items.COBBLESTONE) == 0 && carried(c, Items.COBBLESTONE) == 640, said.get().join());
+            // The first order again, then the player takes everything out of the bag window.
+            c.clearContent();
+            for (int slot = 0; slot < 10; slot++) a.setItem(slot, new ItemStack(Items.COBBLESTONE, 64));
+            said.set(link.submit(plan("all дача"), "", () -> false));
+        }).thenWaitUntil(() -> h.assertTrue(said.get().isDone(), "Still moving: " + c.getLastTaskResult())).thenExecute(() -> {
+            h.assertTrue(carried(c, Items.COBBLESTONE) == 640, c.getStoredItemsSummary());
+            c.startOpen(owner(h, c));
+            c.clearContent();
+            c.stopOpen(owner(h, c));
+            c.setItem(0, new ItemStack(Items.COBBLESTONE, 64));
+            x.clearContent();
+            said.set(link.submit(plan("all дача"), "", () -> false));
+        }).thenWaitUntil(() -> h.assertTrue(said.get().isDone(), "Still moving: " + c.getLastTaskResult())).thenExecute(() -> {
+            h.assertTrue(x.isEmpty() && carried(c, Items.COBBLESTONE) == 64, "His own was moved: " + said.get().join());
+            link.close();
+        }).thenSucceed();
+    }
+
+    /** A shield and a sword on the way to the dacha stay in the bag: they are not his to wear. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aMovedShieldAndSwordAreNotWorn(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD, Z + 3), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.SHIELD));
+        a.setItem(1, new ItemStack(Items.DIAMOND_SWORD));
+        var link = link(h, c);
+        var said = link.submit(plan("all дача"), "", () -> false);
+        h.onEachTick(c::selectWeaponForCombat);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
+            h.assertTrue(count(x, Items.SHIELD) == 1 && count(x, Items.DIAMOND_SWORD) == 1, "Kept " + c.getMainHandItem() + " " + c.getOffhandItem() + ": " + said.join());
+            link.close();
+        });
+    }
+
+    /** A chest he cannot get to is not a full one. */
+    @GameTest(template = "large_search", timeoutTicks = 3000)
+    public static void anUnreachableTargetIsNotCalledFull(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD, Z + 3);
+        chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) if (Math.abs(dx) == 2 || Math.abs(dz) == 2)
+            for (int y = 1; y <= 5; y++) h.setBlock(new BlockPos(DACHA + dx, y, Z + 3 + dz), Blocks.BEDROCK);
+        var link = link(h, c);
+        var said = link.submit(plan("all дача"), "", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
+            h.assertTrue(said.join().contains("не подобраться") && !said.join().contains("кончилось место"), said.join());
+            link.close();
+        });
+    }
+
+    /** A chest he looks at with a block on its lid: told, and the one beside it is left alone. */
+    @GameTest(template = "large_search", timeoutTicks = 600)
+    public static void aShutChestIsNotSwappedForItsNeighbour(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD - 6, Z), b = chest(h, OLD - 6, Z + 2), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        b.setItem(0, new ItemStack(Items.FLINT, 5));
+        h.setBlock(new BlockPos(OLD - 6, 2, Z), Blocks.BEDROCK);
+        stand(h, c, OLD - 4, Z, OLD - 6, Z);
+        var link = link(h, c);
+        var said = link.submit(actions("перенеси всё из этого сундука на дачу"), "", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
+            h.assertTrue(count(b, Items.FLINT) == 5 && x.isEmpty() && said.join().contains("Крышку"), said.join());
+            link.close();
+        });
+    }
+
+    /** One chest of the old house is shut: what it holds is not called gone. */
+    @GameTest(template = "large_search", timeoutTicks = 2400)
+    public static void aShutSourceChestIsNamed(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        Container a = chest(h, OLD, Z + 3), b = chest(h, OLD + 3, Z + 3), x = chest(h, DACHA, Z + 3);
+        a.setItem(0, new ItemStack(Items.FLINT, 3));
+        b.setItem(0, new ItemStack(Items.FLINT, 5));
+        h.setBlock(new BlockPos(OLD + 3, 2, Z + 3), Blocks.BEDROCK);
+        var link = link(h, c);
+        var said = link.submit(plan("all дача"), "", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(said.isDone(), "Still moving: " + c.getLastTaskResult());
+            h.assertTrue(count(x, Items.FLINT) == 3 && said.join().contains("крышку") && !said.join().contains("пусто"), said.join());
+            link.close();
+        });
+    }
+
+    /** The player stands by one cell and looks at a chest. */
+    private static void stand(GameTestHelper h, CompanionEntity c, int x, int z, int chestX, int chestZ) {
+        var player = owner(h, c);
+        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, 1, z + .5));
+        player.teleportTo(at.x, at.y, at.z);
+        player.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, h.absoluteVec(new net.minecraft.world.phys.Vec3(chestX + .5, 1.5, chestZ + .5)));
+    }
+
+    private static void stop(GameTestHelper h, CompanionEntity c, CompanionParkLink link) {
+        link.markUrgent(false);
+        link.cancelAll(false, false, true);
+        CompanionEvents.executeAction(owner(h, c), "wait", "", 1);
     }
 
     private static List<PlannedAction> plan(String order) {
