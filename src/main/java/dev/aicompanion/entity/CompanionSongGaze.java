@@ -16,8 +16,8 @@ final class CompanionSongGaze {
 
     /** Degrees a tick. */
     private static final float YAW_STEP = 6, PITCH_STEP = 3;
-    /** Down at the guitar in his lap; a little to the side of the body, toward the neck. */
-    private static final float GUITAR_YAW = 8, GUITAR_PITCH = 40;
+    /** Down at the guitar in his lap; a little to his left, toward the neck. */
+    private static final float GUITAR_YAW = -8, GUITAR_PITCH = 40;
     /** The body keeps the head within 75 degrees (CompanionEntity's body control): nothing farther round is looked at. */
     private static final float CONE = 70;
     /** He is drawn this much lower than he stands while he sits (CompanionRenderer): the eyes aim as much higher. */

@@ -416,7 +416,7 @@ public final class CompanionCampfireTests {
         cow.setNoAi(true);
         h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
         var fire = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(FIRE));
-        float[] last = new float[3];
+        float[] last = new float[3], settled = new float[1];
         boolean[] seen = new boolean[5];
         int[] ticks = {0, 0};
         h.onEachTick(() -> {
@@ -439,6 +439,9 @@ public final class CompanionCampfireTests {
                 if (heading(c, fire) < 6) seen[1] = true;
                 if (heading(c, cow.position()) < 6) seen[2] = true;
                 if (pitch > 37 && heading(c, fire) > 6) seen[3] = true;
+                if (pitch > 39 && ticks[0] > 1 && head == settled[0])
+                    h.assertTrue(net.minecraft.util.Mth.wrapDegrees(head - body) < 0, "Looked at the strumming hand, not the neck");
+                settled[0] = head;
             } else if (++ticks[1] > 30 && heading(c, player.position()) < 6) seen[4] = true;
         });
         h.succeedWhen(() -> {
@@ -469,6 +472,9 @@ public final class CompanionCampfireTests {
                 h.assertTrue(!c.campfire().holdForStory(""), "A story over the song");
                 refused[0] = true;
             }
+            if (toldAt[0] >= 0 && nextAt[0] < 0 && h.getTick() - toldAt[0] > 30) {
+                h.assertTrue(heading(c, player.position()) < 6 && c.getXRot() < 37, "Looked away in the middle of the story: " + heading(c, player.position()));
+            }
             if (toldAt[0] < 0 && refused[0] && c.campfireTune().isEmpty()) {
                 h.assertTrue(c.campfire().holdForStory(""), "No story in the pause");
                 c.campfire().holdForStory(story);
@@ -479,6 +485,23 @@ public final class CompanionCampfireTests {
             h.assertTrue(toldAt[0] >= 0 && nextAt[0] >= 0, "Tunes " + c.campfire().tunesStarted() + ", told " + toldAt[0]);
             h.assertTrue(nextAt[0] - toldAt[0] >= 430, "The song began over the story: " + (nextAt[0] - toldAt[0]));
         });
+    }
+
+    /** A story that is due but never picked (an empty bank) holds the pause once, not for good. */
+    @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 1600)
+    public static void aStoryNeverPickedDoesNotStallTheSongs(GameTestHelper h) {
+        gazeGround(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        h.assertTrue(CompanionEvents.executeAction(owner(h, c), "campfire_song", "", 1).success(), "Refused");
+        long[] restedAt = {-1};
+        h.onEachTick(() -> {
+            if (c.campfire().tunesStarted() != 1 || !c.campfireTune().isEmpty()) return;
+            if (restedAt[0] < 0) restedAt[0] = h.getTick();
+            h.assertTrue(h.getTick() - restedAt[0] < 220, "The pause never ends");
+            if (h.getTick() % 20 == 0) c.campfire().holdForStory("");
+        });
+        h.succeedWhen(() -> h.assertTrue(c.campfire().tunesStarted() == 2, "Tunes " + c.campfire().tunesStarted()));
     }
 
     /** «Живые повадки» off: his eyes stay on the fire while he plays. An offended companion never looks at the player. */
@@ -693,6 +716,25 @@ public final class CompanionCampfireTests {
         h.assertTrue(asked.success() && c.campfire().active(), "Refused for a monster behind a wall: " + asked.message());
         husk.discard();
         h.succeed();
+    }
+
+    /** A creeper behind a wall, however near, neither refuses the request nor ends the evening. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void aCreeperBehindAWallDoesNotKeepTheGuitarAway(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        for (int x = 1; x <= 30; x++) for (int y = 1; y <= 6; y++) h.setBlock(new BlockPos(x, GROUND + y, 20), Blocks.STONE);
+        var creeper = h.spawn(EntityType.CREEPER, 14, GROUND + 1, 21);
+        creeper.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        var asked = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(asked.success() && c.campfire().active(), "Refused for a creeper behind a wall: " + asked.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(c.campfire().active(), "The creeper behind the wall ended it: " + c.campfire().ended());
+            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().playedTicks() >= 40, "Not playing yet");
+            creeper.discard();
+        });
     }
 
     /** A creeper close by is refused however often he is asked; one that comes up during such an evening ends it. */
@@ -1829,7 +1871,7 @@ public final class CompanionCampfireTests {
             h.assertTrue("companion stop".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not a stop: " + phrase);
         for (String phrase : new String[]{"давай сыграем в прятки", "не играй сейчас на гитаре", "поставь костёр", "расскажи про майнкрафт",
                 "мне всё равно, во что играть", "не играй, мне всё равно", "иди играй с волками, мне всё равно", "мне всё равно, играй во что хочешь",
-                "неважно, сыграй в прятки", "пофиг, играй сам", "не играй, похуй", "играй сам, похуй", "похуй, во что ты играл"})
+                "неважно, сыграй в прятки", "пофиг, играй сам", "не играй, похуй", "играй сам, похуй", "похуй, добей зомби, а потом сыграй", "играй, похуй, и дай мне хлеба", "похуй, во что ты играл"})
             h.assertTrue(!"companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Taken for music: " + phrase);
         var step = CompanionLocalCommands.actions("companion campfire").getFirst();
         h.assertTrue("campfire_song".equals(step.type()) && step.count() == 1 && step.item().isEmpty(), "Local step: " + step);

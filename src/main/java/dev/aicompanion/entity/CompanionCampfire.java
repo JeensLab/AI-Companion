@@ -243,6 +243,9 @@ public final class CompanionCampfire {
     /** The wait for a story to be picked, before its length is known. */
     private static final int STORY_PICK_TICKS = 40;
 
+    // This pause has already been held once for a story to be picked.
+    private boolean pickAwaited;
+
     /**
      * A story is due (the client's joke timer): false while a song sounds, or is about to as he sits down. In the pause between
      * songs the next one waits for the story, about two ticks a letter, so he finishes first; no evening, nothing to hold.
@@ -251,7 +254,11 @@ public final class CompanionCampfire {
     public boolean holdForStory(String story) {
         if (!active()) return true;
         if (phase != Phase.REST) return false;
+        // The client asks every second while a story is due: one that never gets picked must not keep the pause for good.
+        if (story.isEmpty()) { if (pickAwaited) return true; pickAwaited = true; }
         timer = Math.max(timer, STORY_PICK_TICKS + story.length() * 2);
+        // His eyes stay with the listener for as long as he tells it.
+        if (!story.isEmpty()) songGaze.toPlayer(timer);
         return true;
     }
 
@@ -431,6 +438,7 @@ public final class CompanionCampfire {
         phase = Phase.REST;
         timer = REST_TICKS + c.getRandom().nextInt(REST_SPREAD);
         songGaze.toPlayer(timer);
+        pickAwaited = false;
         pose(SITTING);
     }
 
@@ -542,7 +550,9 @@ public final class CompanionCampfire {
         double range = CREEPER_RANGE * CREEPER_RANGE;
         return !level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class,
                 c.getBoundingBox().minmax(player.getBoundingBox()).inflate(CREEPER_RANGE),
-                creeper -> creeper.isAlive() && (creeper.distanceToSqr(c) <= range || creeper.distanceToSqr(player) <= range)).isEmpty();
+                creeper -> creeper.isAlive() && (creeper.distanceToSqr(c) <= range || creeper.distanceToSqr(player) <= range)
+                        // One behind a wall or in a cave below cannot get at them.
+                        && (creeper.hasLineOfSight(c) || creeper.hasLineOfSight(player))).isEmpty();
     }
 
     private boolean carries(net.minecraft.world.item.Item item) {
