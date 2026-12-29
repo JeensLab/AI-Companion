@@ -78,11 +78,16 @@ class ComparisonTests(unittest.TestCase):
                 target = root / src / name
                 target.parent.mkdir(exist_ok=True, parents=True)
                 target.write_bytes((compare.ROOT / src / name).read_bytes())
+            house_path = root / src / "gametest/CompanionHouseTests.java"
+            original = house_path.read_text("utf-8")
             compare.instrument(root)
-            house = (root / src / "gametest/CompanionHouseTests.java").read_text("utf-8")
+            house = house_path.read_text("utf-8")
             method = house.split("void " + compare.HOUSE, 1)[1].split("\n    }", 1)[0]
+            self.assertLess(method.index("PerformanceProbe.watch"), method.index("start(helper, companion);"))
             self.assertLess(method.index("PerformanceProbe.watch"), method.index("helper.onEachTick"))
-            self.assertEqual(method.count("start(helper, companion);"), 2)
+            watch = 'dev.aicompanion.entity.PerformanceProbe.watch(helper, companion, "house");\n        '
+            restored = house.replace(watch, "").replace('@GameTest(batch = "perf_house", ', "@GameTest(")
+            self.assertEqual(restored, original)
             with self.assertRaises(ValueError):
                 compare.instrument(root)
 
