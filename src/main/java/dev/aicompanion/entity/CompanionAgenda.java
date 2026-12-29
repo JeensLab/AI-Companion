@@ -476,6 +476,7 @@ public final class CompanionAgenda {
         }
         List<PlannedAction> plan = pick.method(facts, goal.fallback, all).stream()
                 .map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList();
+        if (CompanionAgendaMine.ironTrip(pick)) plan = CompanionAgendaWaits.foodFirst(plan);
         if (pick.kind() == Kind.EXPEDITION && goal.mineAsIs) {
             plan = night != null ? night.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList() : CompanionAgendaWaits.asIs(c, pick, facts, plan);
         }
@@ -616,9 +617,9 @@ public final class CompanionAgenda {
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
                     && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
-            // A top-up for iron that stopped before its hunt (no tree for the sticks) left a hungry man with no food looked for: next he goes as he is, hunt and dig.
-            boolean unhunted = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && outcome.skipped().stream().anyMatch(step -> "hunt_animals".equals(step.type()));
-            if (minimum || woodless || unhunted) {
+            // A top-up for iron with no tree for it, the food still short: next he goes as he is, hunt and dig.
+            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && milestone.foodShort(left) && outcome.report().contains(CompanionPlanRunner.NO_TREE);
+            if (minimum || woodless || treeless) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());
                 data.setDirty();
                 return;

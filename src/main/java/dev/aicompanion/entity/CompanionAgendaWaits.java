@@ -110,6 +110,11 @@ final class CompanionAgendaWaits {
         return !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
     }
 
+    /** The hunt and the cooking before the rest of a trip's kit: its torches would take the coal the meat is cooked on. */
+    static List<PlannedAction> foodFirst(List<PlannedAction> plan) {
+        return plan.stream().sorted(java.util.Comparator.comparing(step -> !"hunt_animals".equals(step.type()) && !"smelt_items".equals(step.type()))).toList();
+    }
+
     /** The mine without the rest of its kit, but never without food (runs 8f6339b1 and h2c: down for iron with an empty bag, hurt there with nothing to mend). */
     static List<PlannedAction> asIs(CompanionEntity c, Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
         if (!pick.foodShort(facts) || shutFromGame(c)) return List.of(plan.getLast());
