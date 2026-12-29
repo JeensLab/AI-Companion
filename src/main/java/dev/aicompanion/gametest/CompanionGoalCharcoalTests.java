@@ -142,6 +142,12 @@ public final class CompanionGoalCharcoalTests {
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void twoSpareLogsSaveTheBlockOfCoal(GameTestHelper h) { coalSpares(h, 7, 0, 3, 0, 1, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.COAL_BLOCK)); }
 
+    /** Planks of other woods do not add up with those of the spare log: none lasts for ten, so the block burns and the log stays whole. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void planksOfOtherWoodsDoNotHaveTheLogSawn(GameTestHelper h) {
+        coalSpares(h, 10, 1, 0, 0, 0, new ItemStack(Items.OAK_LOG, 11), new ItemStack(Items.BIRCH_PLANKS, 2), new ItemStack(Items.DARK_OAK_PLANKS, 2), new ItemStack(Items.COAL_BLOCK));
+    }
+
     /** A coal and a charcoal last for ten one after the other: no log is sawn and no stick burnt. */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void coalAndCharcoalTogetherSpareTheSaw(GameTestHelper h) {

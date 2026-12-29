@@ -15,8 +15,10 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 final class CompanionFurnaces {
@@ -406,15 +408,19 @@ final class CompanionFurnaces {
         return w.items.carriedItems().stream().filter(stack -> CompanionSmelting.fuelRank(stack) == 0).mapToLong(stack -> (long) stack.getCount() * CompanionSmelting.burnTicks(stack)).sum();
     }
 
-    /** Nothing but a block of coal lasts, and all the spare logs sawn would not either. */
+    /** Nothing but a block of coal lasts, and no one kind of planks would with all its spare logs sawn: two kinds do not share the slot. */
     private boolean blockBurnsAnyway(int needTicks, int raw) {
         var bag = w.items.carriedItems();
         var fuel = CompanionSmelting.chooseFuel(bag, w.smelt.input(), raw, needTicks, ItemStack.EMPTY);
         if (fuel == null || fuel.item() != Items.COAL_BLOCK) return false;
-        int logs = bag.stream().filter(stack -> stack.is(ItemTags.LOGS_THAT_BURN)).mapToInt(ItemStack::getCount).sum();
-        if (new ItemStack(w.smelt.input()).is(ItemTags.LOGS_THAT_BURN)) logs -= Math.min(raw, CompanionSmelting.count(bag, w.smelt.input()));
-        int planks = bag.stream().filter(stack -> stack.is(ItemTags.PLANKS)).mapToInt(ItemStack::getCount).sum();
-        return (logs * 4L + planks) * 300 < needTicks;
+        Map<Item, Integer> planks = new HashMap<>();
+        for (ItemStack stack : bag) {
+            if (stack.is(ItemTags.PLANKS)) planks.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            else if (stack.is(ItemTags.LOGS_THAT_BURN)) planks.merge(planksOf(stack.getItem()), stack.getCount() * 4, Integer::sum);
+        }
+        if (new ItemStack(w.smelt.input()).is(ItemTags.LOGS_THAT_BURN))
+            planks.merge(planksOf(w.smelt.input()), -4 * Math.min(raw, CompanionSmelting.count(bag, w.smelt.input())), Integer::sum);
+        return planks.values().stream().noneMatch(count -> count * 300L >= needTicks);
     }
 
     /**
