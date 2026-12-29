@@ -117,7 +117,8 @@ final class CompanionRecovery {
         // A portal's entry in the Nether is walked into from a cell before it, not stood near: a wall within four blocks of it is no «near
         // enough». Elsewhere a portal walk keeps the old rule (a fence by the player's portal is no reason to dig round it).
         boolean failedRoute = !inHand && owner.getNavigation().isDone() && (intent.getY() - owner.getY() > .75
-                || intent.distSqr(owner.blockPosition()) > 16 || owner.portals.walking() && owner.level().dimension() == Level.NETHER) && routeMissing(intent);
+                || intent.distSqr(owner.blockPosition()) > 16 || owner.portals.walking() && owner.level().dimension() == Level.NETHER
+                || owner.lift.wayTo() != null) && routeMissing(intent);
         if (trying || trappedBelow || failedRoute) stalled++; else stalled = 0;
     }
     private boolean withinHand(BlockPos intent) {

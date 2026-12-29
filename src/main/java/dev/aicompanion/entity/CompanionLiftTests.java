@@ -1,6 +1,7 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLiftCommands;
 import dev.aicompanion.client.CompanionLocalCommands;
 import net.minecraft.core.BlockPos;
@@ -36,7 +37,8 @@ public final class CompanionLiftTests {
         String[] yes = {"подними меня наверх", "Олег, подними меня!", "подними меня отсюда, пожалуйста", "подними меня из ямы", "помоги мне подняться",
                 "помоги подняться наверх", "помоги выбраться", "помоги мне выбраться из ямы", "помоги вылезти", "построй мне ступеньки", "построй ступеньки",
                 "построй ступеньки наверх", "сделай мне лестницу наверх", "сделай лестницу наверх", "сделай мне ступеньки", "вытащи меня из ямы",
-                "вытащи меня отсюда", "ну давай, подними меня", "построй мне лестницу наверх"};
+                "вытащи меня отсюда", "ну давай, подними меня", "построй мне лестницу наверх",
+                "подними меня наверх, бля", "бля, вытащи меня из ямы", "Олег, сука, подними меня!"};
         for (String said : yes) h.assertTrue(CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")),
                 "«" + said + "» routed as " + CompanionLocalCommands.route(said, "Олег"));
         String[] no = {"не поднимай меня", "не строй мне ступеньки", "подними меня?", "можешь поднять меня наверх?", "ты поднял меня наверх",
@@ -72,6 +74,24 @@ public final class CompanionLiftTests {
         order(h, c, true);
         CompanionLift.Plan plan = c.lift.plan();
         h.succeedWhen(() -> built(h, c, plan));
+    }
+
+    /** The live game of 29.12: he stood in a tunnel of his own, a block of rock from the pit, and gave up on the player after 15 seconds. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void fromHisOwnTunnelHeDigsThroughToThePit(GameTestHelper h) {
+        CompanionEntity c = pit(h, 4, new BlockPos(3, 7, 8));
+        box(h, 3, 3, 8, 4, 4, 8, Blocks.AIR);
+        BlockPos in = h.absolutePos(new BlockPos(3, 3, 8));
+        c.setPos(in.getX() + .5, in.getY(), in.getZ() + .5);
+        c.setItem(8, new ItemStack(Items.IRON_PICKAXE));
+        give(c, 64);
+        List<String> lines = lines(h, c);
+        order(h, c, true);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.lift.plan() != null, "Dropped: " + lines);
+            built(h, c, c.lift.plan());
+            h.assertTrue(lines.stream().noneMatch(line -> line.contains("подобраться")), "Gave up first: " + lines);
+        });
     }
 
     @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
@@ -126,6 +146,11 @@ public final class CompanionLiftTests {
         ServerPlayer player = owner(h, c);
         CompanionActionResult shaft = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
         h.assertTrue(!shaft.success() && shaft.message().contains("колодец") && !c.lift.active(), "Shaft: " + shaft.message());
+        String heard = CompanionDialogue.summarize(List.of(CompanionLocalCommands.action(CompanionLiftCommands.COMMAND)), "План остановлен: " + shaft.message());
+        h.assertTrue(heard.contains("колодец"), "The player hears: " + heard);
+        box(h, 8, 2, 8, 9, 6, 9, Blocks.AIR);
+        CompanionActionResult narrow = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+        h.assertTrue(!narrow.success() && narrow.message().contains("Расширь"), "Two by two: " + narrow.message());
 
         // A lane between walls too high to climb, the one low wall to the east and lava in the floor at its foot.
         box(h, 0, 2, 0, SIZE - 1, SKY, SIZE - 1, Blocks.AIR);

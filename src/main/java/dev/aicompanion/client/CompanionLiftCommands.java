@@ -11,14 +11,14 @@ public final class CompanionLiftCommands {
 
     private static final String UP = "(?:\\s+(?:наверх|вверх|отсюда|из\\s+ямы))";
     private static final String ME = "(?:\\s+мне)?";
-    private static final Pattern ASKED = Pattern.compile("(?U)(?:(?:а|ну|давай)[\\s,]+){0,2}(?:"
+    private static final Pattern ASKED = Pattern.compile("(?U)(?:(?:а|ну|давай|" + CompanionWorkCommands.INTERJECTION + ")[\\s,]+){0,2}(?:"
             + "подними\\s+меня" + UP + "{0,2}"
             + "|вытащи\\s+меня" + UP + "{0,2}"
             + "|помоги" + ME + "\\s+(?:подняться|выбраться|вылезти|залезть)" + UP + "{0,2}"
             + "|(?:по)?строй" + ME + "\\s+(?:ступеньки|ступени)" + UP + "{0,2}"
             + "|(?:по)?строй" + ME + "\\s+лестницу" + UP + "{1,2}"
             + "|сделай\\s+(?:мне\\s+(?:ступеньки|ступени)" + UP + "{0,2}|(?:(?:мне)\\s+)?(?:лестницу|ступеньки|ступени)" + UP + "{1,2})"
-            + ")(?:[\\s,]+пожалуйста)?");
+            + ")(?:[\\s,]+(?:пожалуйста|" + CompanionWorkCommands.INTERJECTION + ")){0,2}");
 
     public static String route(String text, String companionName) {
         return ASKED.matcher(CompanionWorkCommands.plain(text, companionName)).matches() ? COMMAND : null;

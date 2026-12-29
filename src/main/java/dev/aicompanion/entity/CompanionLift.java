@@ -57,11 +57,11 @@ public final class CompanionLift {
 
     private final CompanionEntity c;
     final Goal goal = new HoldGoal();
-    private boolean enabled = true, running, done, down, started, asked;
+    private boolean enabled = true, running, done, down, started, asked, reached;
     private Plan plan;
     private String dimension = "";
     private CompanionBridgeStone quarry;
-    private int cooldown, stuck, blocked, gathering, up;
+    private int cooldown, stuck, blocked, gathering, up, rescues;
     private BlockPos breaking;
 
     CompanionLift(CompanionEntity c) { this.c = c; }
@@ -70,6 +70,8 @@ public final class CompanionLift {
     /** A staircase under way or put aside by «стоп». */
     boolean active() { return plan != null && !done; }
     public boolean running() { return plan != null && running; }
+    /** Where he is going to first stand; null once he has stood there: from then on no way out is dug through the steps or the pit. */
+    BlockPos wayTo() { return running() && !reached ? stand(down ? plan.steps() : 1) : null; }
     Plan plan() { return plan; }
 
     CompanionActionResult request(ServerPlayer player) {
@@ -97,7 +99,7 @@ public final class CompanionLift {
 
     private void begin() {
         running = true;
-        done = down = started = asked = false;
+        done = down = started = asked = reached = false;
         stuck = blocked = gathering = up = cooldown = 0;
     }
 
@@ -178,6 +180,8 @@ public final class CompanionLift {
             return;
         }
         if (cooldown > 0) { cooldown--; return; }
+        // He has dug himself out of where he was shut in: the way is asked for anew from there.
+        if (rescues != c.recovery.begun()) { rescues = c.recovery.begun(); asked = false; stuck = 0; }
         // From a top with no way down to the foot of the stairs, they are laid from above.
         if (!asked && c.onGround()) {
             Path path = c.getNavigation().createPath(plan.approach(), 0);
@@ -203,6 +207,7 @@ public final class CompanionLift {
                     : "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.");
             return;
         }
+        if (todo.step() != 0) reached = true;
         c.getNavigation().stop();
         if (todo.dig()) dig(level, todo.cell());
         else place(level, todo.cell());
@@ -396,7 +401,7 @@ public final class CompanionLift {
         if (lava) return new Choice(null, LAVA);
         if (!wall && high) return new Choice(null, "Тут стены выше десяти блоков, такие ступеньки не построю.");
         if (!wall) return new Choice(null, "Рядом не вижу уступа, на который нельзя запрыгнуть: ступеньки тут не нужны.");
-        if (pit.size() <= 2) return new Choice(null, "Тут узкий колодец, ступеньки не поместятся. Расширь яму хотя бы на несколько блоков и скажи ещё раз.");
+        if (pit.size() <= 4) return new Choice(null, "Тут узкий колодец, ступеньки не поместятся. Расширь яму хотя бы на несколько блоков и скажи ещё раз.");
         return new Choice(null, "Не нашёл места под ступеньки: мешают стены, потолок или чья-то постройка. Встань в другом месте и скажи ещё раз.");
     }
 
@@ -570,7 +575,7 @@ public final class CompanionLift {
         HoldGoal() { setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
         @Override public boolean canUse() {
             // What he dug for the steps is picked up by the goal of pickups. It takes its target only once it runs, so it is let through before that.
-            return running() && c.getTarget() == null && !(quarry != null && c.loot.chases());
+            return running() && c.getTarget() == null && !c.recovery.active() && !c.recovery.canStart() && !(quarry != null && c.loot.chases());
         }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); c.travel().reset(); }

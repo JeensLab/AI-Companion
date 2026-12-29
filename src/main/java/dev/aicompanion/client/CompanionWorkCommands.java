@@ -402,16 +402,17 @@ public final class CompanionWorkCommands {
         return value.trim();
     }
 
+    static final String INTERJECTION = "бля|блять|блядь|сука|ептель";
+
     private static String petReplyWords(String text, String name) {
         // Transcripts can include sounds and asides. Normalize them only while interpreting a pet reply.
         String value = plain(text.replaceAll("\\[[^\\[\\]]*\\]", " "), name);
         if (value.contains("?")) return "";
-        String interjection = "бля|блять|блядь|сука|ептель";
         return value.replaceAll("[,.!:«»\"]+", " ")
                 .strip().replaceAll("\\s+", " ")
-                .replaceFirst("^(?:(?:ну|слушай|хм|э|э?м(?:[-‑–—]?м)*|" + interjection
+                .replaceFirst("^(?:(?:ну|слушай|хм|э|э?м(?:[-‑–—]?м)*|" + INTERJECTION
                         + "|(?:я )?(?:же )?(?:тебе )?(?:говорю|сказала?)(?: что)?) )+", "")
-                .replaceFirst("(?: (?:" + interjection + "))+$", "");
+                .replaceFirst("(?: (?:" + INTERJECTION + "))+$", "");
     }
 
     /** «Собери», «добудь ресурсы» and nothing more: what and how much is asked back. With a purpose, a condition or a second order the phrase is the model's. */
