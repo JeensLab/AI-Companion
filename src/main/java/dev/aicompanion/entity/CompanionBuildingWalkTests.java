@@ -321,6 +321,31 @@ public final class CompanionBuildingWalkTests {
                 }).thenSucceed();
     }
 
+    /** «Садись в лодку» while he leads and a boat stands at hand: the boat now, not after arrival; «продолжай» leads on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void aBoatOrderTakesTheWalkPlace(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = 26; x <= 75; x++) for (int z = 40; z <= 90; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 110));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No walk yet");
+        say(link, c, "веди в деревню");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && c.work.course.sites.active(), "No walk"))
+                .thenIdle(15).thenExecute(() -> {
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No boat anywhere: the walk stays");
+                    h.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(27, 2, LINE));
+                })
+                .thenIdle(25).thenExecute(() -> say(link, c, "садись в лодку"))
+                .thenWaitUntil(() -> h.assertTrue(c.work.rowing != null, "The boat waits for the walk: " + c.work.course.jobName()))
+                .thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking(), "Not stopped"))
+                .thenExecute(() -> say(link, c, "продолжай"))
+                .thenWaitUntil(() -> h.assertTrue(c.isWorking() && c.work.course.sites.active(), "«Продолжай» does not lead on: " + c.getLastTaskResult()))
+                .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
+    }
+
     /** CompanionChatScreen: what drops the plans before the order is queued. */
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
         String command = CompanionLocalCommands.route(text, "Олег");

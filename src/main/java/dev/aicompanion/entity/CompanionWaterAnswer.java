@@ -194,8 +194,11 @@ final class CompanionWaterAnswer {
         boolean on = stage != Stage.NONE && here();
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
                 on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
-        // Any walk he leads, a pet trip aside (CompanionHeadingCommands.leavesTheRound).
-        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.isActive() && w.job == CompanionWork.Job.COURSE && w.activePet == null);
+        // Any walk he leads, a pet trip aside: 2 with a boat about, looked for twice a second (CompanionHeadingCommands.leavesTheRound).
+        boolean led = w.isActive() && w.job == CompanionWork.Job.COURSE && w.activePet == null;
+        var player = w.owner.getOwnerPlayer();
+        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, !led ? 0 : w.owner.tickCount % 10 != 0
+                ? Math.max(1, w.owner.getEntityData().get(CompanionEntity.DATA_LEADING)) : player != null && boatAbout(player) ? 2 : 1);
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
         words = "";

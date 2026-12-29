@@ -292,11 +292,12 @@ public final class CompanionHeadingCommands {
     }
 
     /**
-     * «Плывём» while he walks round the water, a new «веди …» while he leads anywhere: it
+     * «Плывём» while he walks round the water, a new «веди …» while he leads anywhere, and a boat ride then when a boat is about: it
      * takes that walk's place in the queue, not the turn after it. «Продолжай» takes the walk up again.
      */
     public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
         return speaker != null && ("companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker)
+                || command.startsWith("companion work row_boat 1 ride:") && dev.aicompanion.entity.CompanionSites.leadingByBoats(speaker)
                 || command.startsWith("companion work walk_heading ") && dev.aicompanion.entity.CompanionSites.leading(speaker));
     }
 
