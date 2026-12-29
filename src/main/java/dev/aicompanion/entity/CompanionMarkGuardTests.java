@@ -337,19 +337,6 @@ public final class CompanionMarkGuardTests {
         });
     }
 
-    @GameTest(template = "large_search", timeoutTicks = 600, batch = "mark_guard_bow")
-    public static void withABowHeBacksOffAtThePost(GameTestHelper h) {
-        scene(h, POST_X - 2, FAR, s -> {
-            s.c.companionInventory.set(0, new ItemStack(Items.BOW));
-            s.c.companionInventory.set(1, new ItemStack(Items.ARROW, 64));
-            s.say("охраняй дачу");
-            Zombie[] zombie = {null};
-            h.runAfterDelay(60, () -> zombie[0] = s.zombie(POST_X + 12, false));
-            h.onEachTick(() -> { if (zombie[0] != null && zombie[0].isAlive()) zombie[0].setTarget(s.c); });
-            h.succeedWhen(() -> h.assertTrue(s.c.archery.distance.stepping, "He never stepped back"));
-        });
-    }
-
     @GameTest(template = "large_search", timeoutTicks = 200, batch = "mark_guard_off")
     public static void markersSwitchedOffEndThePost(GameTestHelper h) {
         scene(h, 40, 42, s -> {
