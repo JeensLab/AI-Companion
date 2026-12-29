@@ -215,16 +215,20 @@ public final class CompanionDragonGoalTests {
     }
 
     /** The player picks up the rods: the hunt goes on while the two bags are short of them, and ends once they are not, though Oleg's own are fewer. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 6000)
     public static void rodsThePlayerPickedUpEndTheHunt(GameTestHelper h) {
         var nether = h.getLevel().getServer().getLevel(Level.NETHER);
         BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
         box(nether, base);
+        // The ground about the box is made here, not while the scene's ticks run: the test server ticks in under a millisecond and new
+        // Nether ground takes real time, up to 1166 of 1200 ticks on a fresh world (review #689). The hunt itself takes about a hundred.
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
         Scene[] made = {null};
         long[] step = {0, 0};
         h.onEachTick(() -> {
             if (made[0] == null) {
-                if (!nether.areEntitiesLoaded(new ChunkPos(base).toLong())) return;
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
                 made[0] = in(h, nether, base);
                 made[0].gear();
                 made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
@@ -258,7 +262,7 @@ public final class CompanionDragonGoalTests {
         h.succeedWhen(() -> {
             h.assertTrue(step[0] == 4, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
             made[0].leave(h);
-            nether.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
+            nether.setChunkForced(home.x, home.z, false);
         });
     }
 
