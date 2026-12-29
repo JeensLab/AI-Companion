@@ -71,11 +71,11 @@ public final class PerformanceProbe {
     }
 
     static boolean stalled(CompanionWork work) {
-        if (watched != work.owner) return CompanionWorkWay.stalled(work);
+        if (watched != work.owner) return work.stalled();
         long bytes = THREAD.getCurrentThreadAllocatedBytes();
         long start = System.nanoTime();
         try {
-            return CompanionWorkWay.stalled(work);
+            return work.stalled();
         } finally {
             elapsed += System.nanoTime() - start;
             allocated += THREAD.getCurrentThreadAllocatedBytes() - bytes;

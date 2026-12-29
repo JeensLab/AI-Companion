@@ -45,6 +45,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public static final int MISSING_COMPANION_TICKS = 20 * 60 * 5;
     private static final Set<CompanionParkLink> LINKS = ConcurrentHashMap.newKeySet();
     /** Said for the moment: alone in line, such an order gives way to the newer one and is not kept for «продолжай» («дай кирку» said again after a «стой» would give two). */
+    private static final Set<String> GOAL_ORDERS = Set.of("pursue_goal", "goal_cancel", "goal_defer", "goal_resume");
     private static final Set<String> FOR_NOW = Set.of("come", "enter_room", "wait", "follow", "protect", "stop_protect", "stop", "goal_resume", "give_items");
 
     private final CompanionTaskQueue queue = new CompanionTaskQueue(this::held, this);
@@ -178,6 +179,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
                     .thenApply(CompanionPlanRunner.Outcome::report);
         // Throwing a thing out is done at once, beside whatever runs, like a meal (#271).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "drop_items".equals(action.type())) && binding.server() != null && binding.playerId() != null)
+            return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
+        // «Как там цель?» is a question, not an order: answered at once, not behind the very work it is asked during.
+        // While an order about the goal is still in line, the question stands behind it: the saved goal does not know of it yet.
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "goal_status".equals(action.type())) && binding.server() != null && binding.playerId() != null
+                && queue.snapshot().stream().noneMatch(view -> view.open() && view.steps().stream().anyMatch(step -> GOAL_ORDERS.contains(step.type()))))
             return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
         // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.

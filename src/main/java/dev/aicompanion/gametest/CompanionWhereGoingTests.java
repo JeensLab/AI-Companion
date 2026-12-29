@@ -243,6 +243,8 @@ public final class CompanionWhereGoingTests {
         String idle = now(h, c);
         h.assertTrue(!idle.contains("кирк"), "Standing: " + idle);
         h.assertTrue(CompanionEvents.executeAction(owner, "goal_status", "", 1).message().contains("кирки"), "«как там кирки?» lost the order's answer");
+        String none = CompanionEvents.executeAction(owner, "goal_status", "", 1).message();
+        h.assertTrue(none.startsWith("Долгой цели нет"), "«Как там цель?» with nothing saved: " + none);
         BlockPos stone = h.absolutePos(new BlockPos(30, 1, 12));
         for (BlockPos pos : BlockPos.betweenClosed(stone, stone.offset(1, 1, 1))) h.getLevel().setBlockAndUpdate(pos, Blocks.STONE.defaultBlockState());
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
