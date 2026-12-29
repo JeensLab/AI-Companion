@@ -37,23 +37,30 @@ const AsyncFunction = Object.getPrototypeOf(async function () {}).constructor;
 
 async function runWorkflow({
   mode = 'workflow_run',
-  pull = 664,
-  branch = 'ci/approve-clears-changes',
-  fork = 'mnimar',
+  pull = 529,
+  branch = 'fix/187-second-way-up',
   reviews = [],
   heads = [HEAD_B],
-  openPulls = [{ number: pull }],
+  openPulls = null,
 }) {
   const dismissed = [];
   const warnings = [];
   let getCalls = 0;
+  const pulls = openPulls ?? [{ number: pull, headSha: HEAD_B, headOwner: 'mnimar', headBranch: branch }];
   const github = {
     rest: {
       pulls: {
         list: async params => {
           assert.equal(params.state, 'open');
-          assert.equal(params.head, `${fork}:${branch}`);
-          return { data: openPulls };
+          let data = pulls.map(item => ({
+            number: item.number,
+            head: { sha: item.headSha, ref: item.headBranch, repo: { owner: { login: item.headOwner } } },
+          }));
+          if (params.head) {
+            const [owner, ref] = params.head.split(':');
+            data = data.filter(pull => pull.head.repo.owner.login === owner && pull.head.ref === ref);
+          }
+          return { data };
         },
         get: async params => {
           assert.equal(params.pull_number, pull);
@@ -80,8 +87,10 @@ async function runWorkflow({
         payload: {
           workflow_run: {
             conclusion: 'success',
-            head_repository: { owner: { login: fork } },
+            head_repository: { owner: { login: 'JeensLab' } },
             head_branch: branch,
+            head_sha: HEAD_B,
+            pull_requests: [],
           },
         },
       }
@@ -203,7 +212,33 @@ for (const mode of ['workflow_run', 'workflow_dispatch']) {
   });
 }
 
-test('workflow_run: there is one open pull request per branch and no pull request is not an error', async () => {
+test('workflow_run: finds a fork pull request by head SHA when head_repository is the base repository', async () => {
+  const result = await runWorkflow({
+    mode: 'workflow_run',
+    reviews: [
+      review(101, 'Oleg-Soroko', 'CHANGES_REQUESTED', HEAD_B, T1),
+      review(102, 'mnimar', 'APPROVED', HEAD_B, T2),
+    ],
+  });
+  assert.deepEqual(result.dismissed.map(call => call.review_id), [101]);
+});
+
+test('workflow_run: only the open pull request with the reviewed head SHA is processed', async () => {
+  const result = await runWorkflow({
+    mode: 'workflow_run',
+    openPulls: [
+      { number: 700, headSha: HEAD_A, headOwner: 'Oleg-Soroko', headBranch: 'other-branch' },
+      { number: 529, headSha: HEAD_B, headOwner: 'mnimar', headBranch: 'fix/187-second-way-up' },
+    ],
+    reviews: [
+      review(101, 'Oleg-Soroko', 'CHANGES_REQUESTED', HEAD_B, T1),
+      review(102, 'mnimar', 'APPROVED', HEAD_B, T2),
+    ],
+  });
+  assert.deepEqual(result.dismissed.map(call => call.review_id), [101]);
+});
+
+test('workflow_run: no open pull request with the reviewed head SHA is not an error', async () => {
   const result = await runWorkflow({
     mode: 'workflow_run',
     openPulls: [],
