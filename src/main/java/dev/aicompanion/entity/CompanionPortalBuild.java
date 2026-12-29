@@ -149,6 +149,8 @@ final class CompanionPortalBuild {
 
     /** Obsidian he set for a frame still being built: not his to mine for it. */
     boolean laid(BlockPos pos) { return laid.contains(pos); }
+    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again: the goal does not get it twice. */
+    int standing(ServerLevel level) { return (int) laid.stream().filter(at -> level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN) && at.closerThan(center(c), SITE + 2)).count(); }
 
     /**
      * build_portal: null when the work may start (a build, or the walk to a portal he knows), else the answer: a portal near already
