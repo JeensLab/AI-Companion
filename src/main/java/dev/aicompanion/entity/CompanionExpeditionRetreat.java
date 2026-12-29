@@ -12,7 +12,7 @@ import java.util.List;
 /**
  * Up his own staircase when it is too dangerous below: back along the last tunnel and the stairs, a plug of real blocks in the
  * step he has just left so that nothing follows him, then rest at the entrance (in a mine started again under the ground, at the end of the way to the surface
- * past it, {@link CompanionMineSite#wayOut}; he eats, the health comes back) until he is fit
+ * past it, {@link CompanionMineWay#out}; he eats, the health comes back) until he is fit
  * again or the time is up. The next step takes the plug out ({@link CompanionMineSite#plug}).
  * Wounded in a mine begun again in a cave whose way to the surface has a gap, he does not go up to the cave at all: down his new stairs, shut in
  * under a plug over his head ({@link #shelter}); the climb up, or the way down past it, takes the plug out.
@@ -58,7 +58,7 @@ final class CompanionExpeditionRetreat {
     }
 
     /**
-     * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineSite#wayOut}); with no way
+     * Plans the way up from where he stands, in a mine started again under the ground on past the entrance to the surface ({@link CompanionMineWay#out}); with no way
      * (not on his stairs, or already at the entrance) he rests where he is. With a mob on him
      * ({@code hounded}), or one out of his reach that has struck him, a few steps off his stairs is no reason to stay: he walks back to them,
      * from as far as {@link #FLEE_REACH}.
@@ -74,9 +74,10 @@ final class CompanionExpeditionRetreat {
     /** The plain retreat: up from where he stands, with the plug of the new stairs behind him. */
     private void planUp(boolean hounded) {
         CompanionMineSite mine = w.mine;
-        List<BlockPos> way = CompanionMineSite.wayOut(mine);
+        ServerLevel level = (ServerLevel) owner.level();
+        List<BlockPos> way = CompanionMineWay.out(mine, level, owner.blockPosition());
         // The cells past the entrance: in a mine started again under the ground the way goes on there, by the old stairs, to the surface.
-        int past = way.size() - CompanionMineSite.wayUp(mine).size(), end = way.size() - 1;
+        int past = way.size() - CompanionMineWay.up(mine, level, owner.blockPosition()).size(), end = way.size() - 1;
         int at = hounded || w.expedition.fight.struckFromAfar() ? closest(way, owner.blockPosition()) : CompanionExpeditionRecord.nearest(way, owner.blockPosition(), CompanionMineSite.NEAR_STAND);
         plugCell = mine.stands().size() >= 2 ? mine.stands().get(1) : null;
         int hold = plugCell == null ? end : end - 1 - past;
@@ -90,7 +91,7 @@ final class CompanionExpeditionRetreat {
     }
 
     /**
-     * Wounded in a mine begun again in a cave, with no walkable way to the surface ({@link CompanionMineSite#wayOut} stops at the entrance, in the cave
+     * Wounded in a mine begun again in a cave, with no walkable way to the surface ({@link CompanionMineWay#out} stops at the entrance, in the cave
      * the mobs are in): not up to the entrance but down his own new stairs to a stand shut in rock, and a plug in the step over his head
      * ({@link CompanionExpeditionShelter#hold}); he rests shut in. True when that is the plan.
      */

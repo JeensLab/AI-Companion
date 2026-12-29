@@ -38,6 +38,8 @@ public enum CompanionPotion {
     public String id() { return id; }
     public String genitive() { return genitive; }
     public String gift() { return GIFT + id; }
+    /** {@link #gift} of the potion by its id, null for one he does not brew. */
+    public static String giftOf(String id) { var potion = byId(id); return potion == null ? null : potion.gift(); }
 
     public static CompanionPotion byId(String id) {
         for (CompanionPotion potion : values()) if (potion.id.equals(id) || ("minecraft:" + potion.id).equals(id) || (GIFT + potion.id).equals(id)) return potion;
