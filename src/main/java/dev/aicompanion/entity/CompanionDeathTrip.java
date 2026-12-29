@@ -104,7 +104,12 @@ public final class CompanionDeathTrip {
     private final Map<BlockPos, Long> triedAt = new HashMap<>();
     private String lastLine = "";
 
+    /** The place a long goal sent him to ({@link #beginAt}), null once that walk gave way to an order. Not saved: after a reload the goal sends him again. */
+    private BlockPos sent;
+
     CompanionDeathTrip(CompanionEntity c) { this.c = c; }
+
+    boolean sentTo(BlockPos place) { return place.equals(sent); }
 
     public boolean active() { return spot != null; }
 
@@ -148,13 +153,18 @@ public final class CompanionDeathTrip {
     }
 
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
-    public boolean begin() {
+    public boolean begin() { return begin(null); }
+
+    /** The walk of a long goal to the very place it remembers, however far; a walk an order put off earlier does not hold this one. */
+    boolean beginAt(BlockPos place) { return begin(place); }
+
+    private boolean begin(BlockPos only) {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         // Waiting for the player on the far side of a portal, he does not leave his place (CompanionFirstThrough).
         if (c.firstThrough.waiting()) return false;
         var server = level.getServer();
         // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
-        if (server == null || level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
+        if (server == null || only == null && level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
         CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
@@ -165,6 +175,7 @@ public final class CompanionDeathTrip {
         while (index < places.size()) {
             CompanionDeathSpots.Spot place = places.get(index);
             int number = index + 1;
+            if (only != null && !(place.pos().equals(only) && place.dimension().equals(level.dimension()))) { index++; continue; }
             if (place.attempts() >= c.deathRecoveryAttempts() || place.deaths() >= c.deathRecoveryDeaths()) {
                 data.taken(c.getOwnerId(), place.id());
                 lastDropped = number;
@@ -198,6 +209,7 @@ public final class CompanionDeathTrip {
                 continue;
             }
             data.attempted(c.getOwnerId(), place.id());
+            if (only != null) sent = only;
             start(place, live, level, number);
             say("Иду за вещами №" + number + ".");
             return true;
@@ -680,6 +692,7 @@ public final class CompanionDeathTrip {
         if (c.getOwnerId() != null && c.level().getServer() != null)
             CompanionDeathSpots.get(c.level().getServer()).refundAttempt(c.getOwnerId(), spot.id());
         stop();
+        sent = null;
         heldUntil = c.level().getGameTime() + ORDER_HOLD_TICKS;
         say("Ладно, за вещами схожу потом.");
     }
