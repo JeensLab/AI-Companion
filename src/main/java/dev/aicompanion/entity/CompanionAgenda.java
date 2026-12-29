@@ -58,10 +58,7 @@ public final class CompanionAgenda {
      */
     public static final int MAX_MINE_STEPS = 50;
     public static final String MINE_STEPS = "mine:steps";
-    static final int SAFE_TICKS = 100;
     private static final int LEASE_TICKS = 100;
-    /** A fight or a fire that does not let go for this long stops the goal: waiting longer would not change anything. */
-    private static final int PAUSE_LIMIT_TICKS = 20 * 60;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
     /**
@@ -371,26 +368,13 @@ public final class CompanionAgenda {
         if (danger(c, player) && !ownsExpedition(run, c)) {
             CompanionAgendaFoes.watch(c, goal);
             if (goal.state != State.PAUSED_DANGER) {
-                var enemy = c.getTarget();
-                CompanionDiagnostics.event(c.diagnosticTrace(), "goal_danger_pause", "goal", goal.playbook, "sign", CompanionAgendaDanger.sign(c, player));
-                cancelRun(owner, c);
-                // Beside the player on the common road a fight is a part of it, and no reason to stop the goal however long it takes.
-                goal.state = CompanionAgendaTogether.onTheRoad(goal, c) ? State.TOGETHER : State.PAUSED_DANGER;
-                c.setTarget(enemy);
-                goal.pausedTicks = 0;
-                data.setDirty();
-            } else goal.pausedTicks += c.combat.danger.holdsOff() ? 4 : 20; // only running from a crowd, the minute goes five times slower
-            goal.safeTicks = 0;
-            if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) CompanionAgendaDanger.stop(data, owner, goal, c);
+                CompanionAgendaDanger.beginPause(data, owner, goal, player, c);
+            } else {
+                CompanionAgendaDanger.continuePause(data, owner, goal, c);
+            }
             return;
         }
-        if (goal.state == State.PAUSED_DANGER) {
-            goal.safeTicks += 20; goal.pausedTicks += 20;
-            if (goal.pausedTicks >= PAUSE_LIMIT_TICKS) { CompanionAgendaDanger.stop(data, owner, goal, c); return; }
-            if (goal.safeTicks < SAFE_TICKS) return;
-            goal.state = State.ACTIVE; goal.pausedTicks = 0;
-            data.setDirty();
-        }
+        if (goal.state == State.PAUSED_DANGER && !CompanionAgendaDanger.resumeAfterDanger(data, owner, goal, c)) return;
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
         if (goal.state == State.ACTIVE && c.level() == player.level() && player.isAlive()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
@@ -733,7 +717,7 @@ public final class CompanionAgenda {
     }
 
     /** Ends the current run; its own work stops only if it is still the active one, so a newer order is never cut. */
-    private static void cancelRun(UUID owner, CompanionEntity c) {
+    static void cancelRun(UUID owner, CompanionEntity c) {
         Run run = RUNS.remove(owner);
         if (run == null) return;
         run.cancelled = true;
