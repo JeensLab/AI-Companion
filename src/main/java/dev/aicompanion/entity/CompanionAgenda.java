@@ -442,7 +442,7 @@ public final class CompanionAgenda {
             if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
             goal.descendForOre = dig != null && CompanionAgendaMine.ironTrip(dig);
             // By key: a gear goal's diamonds are a mine too (form below), and after a hungry stop that trip is their own, with its kit.
-            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig); } // an iron trip has its kit, until that failed
+            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig) || CompanionAgendaWaits.shutFromGame(c); } // an iron trip has its kit, until that failed; none is to be had from a cave with no way up
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
         if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
@@ -616,7 +616,9 @@ public final class CompanionAgenda {
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
                     && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
-            if (minimum || woodless) {
+            // A top-up for iron that stopped before its hunt (no tree for the sticks) left a hungry man with no food looked for: next he goes as he is, hunt and dig.
+            boolean unhunted = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && outcome.skipped().stream().anyMatch(step -> "hunt_animals".equals(step.type()));
+            if (minimum || woodless || unhunted) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());
                 data.setDirty();
                 return;
