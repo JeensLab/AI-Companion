@@ -50,7 +50,7 @@ public final class CompanionAbilities {
 
     public static void dreams(boolean on) { dreamsEnabled = on; }
 
-    private static final String BUILDINGS_PHRASE = "веду к деревне, особняку и другим постройкам, «где они» тоже";
+    private static final String BUILDINGS_PHRASE = "веду к деревне или особняку, в пустыню или джунгли, говорю, где они";
     private static volatile boolean leadsToBuildings = true;
 
     /** The player's switch «Водить к постройкам», noted before an answer. */
