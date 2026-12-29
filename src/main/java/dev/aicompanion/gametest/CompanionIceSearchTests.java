@@ -8,6 +8,7 @@ import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionLookAround;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -51,7 +52,7 @@ public final class CompanionIceSearchTests {
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone(), "Plan still running");
             String report = future.join().report();
-            h.assertTrue(report.contains("Шёлковым касанием") && report.contains("растает"), "Not said why: " + report);
+            h.assertTrue(report.contains("«Шёлковое касание»") && report.contains("растает"), "Not said why: " + report);
             String said = CompanionDialogue.summarize(plan("minecraft:ice", 2), report);
             h.assertTrue(said.contains("растает"), "The spoken line lost it: " + said);
             h.assertBlockPresent(Blocks.ICE, new BlockPos(16, GROUND, 16));
@@ -93,6 +94,81 @@ public final class CompanionIceSearchTests {
             h.assertTrue(said.contains("Искал в радиусе") && said.contains("песок"), "The spoken line lost it: " + said);
             var ice = c.obtainPlan("minecraft:ice", 1);
             h.assertTrue(ice.refused() && ice.refusal().startsWith("Рядом не вижу льда"), "No ice about: " + ice);
+        });
+    }
+
+    /** A silk shovel cuts the ice as well: no pickaxe is made for it, and there is no tree here to make one of. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void silkShovelCutsThePondWithNoPickaxe(GameTestHelper h) {
+        frozenPond(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, silk(h, Items.IRON_SHOVEL));
+        var future = run(h, c, "minecraft:ice", 2);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.ICE) == 2, "Not two ice: " + count(c, Items.ICE) + ", " + future.join().report());
+        });
+    }
+
+    /** The list of what he saw never names the thing he says he does not see. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void whatWasSoughtIsNotListedAsSeen(GameTestHelper h) {
+        ground(h);
+        for (int z = 13; z <= 19; z++) {
+            h.setBlock(new BlockPos(15, GROUND + 1, z), Blocks.ICE);
+            h.setBlock(new BlockPos(9, GROUND + 1, z), Blocks.ANDESITE);
+            h.setBlock(new BlockPos(12, GROUND + 1, z + 4), Blocks.POWDER_SNOW);
+            h.setBlock(new BlockPos(12, GROUND, z - 4), Blocks.LAVA);
+        }
+        CompanionEntity c = spawn(h);
+        h.runAfterDelay(2, () -> {
+            String[][] cases = {{"minecraft:packed_ice", "лёд"}, {"minecraft:blue_ice", "лёд"}, {"minecraft:ice", "лёд"},
+                    {"minecraft:lava_bucket", "лава"}, {"minecraft:powder_snow_bucket", "снег"}, {"minecraft:stone", "камень"}};
+            for (String[] pair : cases) {
+                String told = CompanionLookAround.told(c, pair[0], "Рядом не вижу.");
+                h.assertTrue(told.contains("видел: ") && !told.substring(told.indexOf("видел: ")).contains(pair[1]), pair[0] + ": " + told);
+            }
+            var packed = c.obtainPlan("minecraft:packed_ice", 1);
+            h.assertTrue(packed.refused() && !packed.refusal().contains("вижу льда"), "Denies the ice beside him: " + packed);
+            h.succeed();
+        });
+    }
+
+    /** One part of a larger order not found: its own reason is heard, not one made of what he saw around. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aPartNotFoundKeepsItsOwnReason(GameTestHelper h) {
+        ground(h);
+        for (int z = 10; z <= 22; z++) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(20, GROUND + y, z), Blocks.STONE);
+        h.setBlock(new BlockPos(14, GROUND + 1, 16), Blocks.POPPY);
+        CompanionEntity c = spawn(h);
+        var order = CompanionPlanCodec.parsePlan(JsonParser.parseString(
+                "[{\"action\":\"obtain_item\",\"item\":\"minecraft:clay_ball\",\"count\":1},{\"action\":\"obtain_item\",\"item\":\"minecraft:poppy\",\"count\":1}]"));
+        var future = CompanionPlanRunner.run(order, new CompanionServerPlanPort(h.getLevel().getServer(), c.getOwnerId(), "gametest-ice", () -> false));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(report.contains("камень"), "No stone was seen, the scene proves nothing: " + report);
+            String said = CompanionDialogue.summarize(order, report);
+            h.assertTrue(said.contains("Рядом не вижу, где взять") && !said.contains("камня"), "Said instead: " + said);
+        });
+    }
+
+    /** The ice refusal as a part of a larger order is still said, not «не справился». */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void theIceRefusalIsSaidAsAPartToo(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        h.runAfterDelay(2, () -> {
+            h.setBlock(new BlockPos(18, GROUND + 1, 16), Blocks.PACKED_ICE);
+            c.setItem(0, new ItemStack(Items.IRON_PICKAXE));
+            h.runAfterDelay(2, () -> {
+                var refused = c.obtainPlan("minecraft:packed_ice", 1);
+                h.assertTrue(refused.refused(), "Planned: " + refused);
+                String said = CompanionDialogue.summarize(plan("minecraft:packed_ice", 1),
+                        "Часть не вышла: «Плотный лёд»: " + refused.refusal());
+                h.assertTrue(said.contains("растает"), "Said instead: " + said);
+                h.succeed();
+            });
         });
     }
 

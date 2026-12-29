@@ -635,7 +635,7 @@ public final class CompanionObtain {
         if (silked(item) && !CompanionObtainRecipes.carriesSilk(this, item))
             return refuse(CompanionObtainRecipes.noSilk(this, item));
         return (!CompanionPickable.shorn(level, item) || hasShears() || need("minecraft:shears", 1, depth + 1))
-                && (!CompanionPickable.mined(level, item) || hasPickaxe() || need("minecraft:wooden_pickaxe", 1, depth + 1))
+                && (!CompanionPickable.mined(level, item) || silked(item) || hasPickaxe() || need("minecraft:wooden_pickaxe", 1, depth + 1))
                 && (!CompanionPickable.shoveled(level, item) || hasShovel() || need("minecraft:wooden_shovel", 1, depth + 1)) && addSplit("gather_block", key, count, 64);
     }
 

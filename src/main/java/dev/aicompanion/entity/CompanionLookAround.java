@@ -5,14 +5,19 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
+import net.minecraft.world.item.BlockItem;
+import net.minecraft.world.item.BucketItem;
+import net.minecraft.world.item.Item;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -39,11 +44,16 @@ public final class CompanionLookAround {
                 + (seen.isEmpty() ? "." : ", видел: " + seen + ".");
     }
 
-    /** The kinds of ground and growth his rays hit most, without the blocks that give the thing sought. */
+    /** The report without the tail: a reason is told apart by its own words, not by what he saw around («видел: камень»). */
+    public static String without(String report) {
+        return report.replaceAll(SEARCHED + "[^.\\n]*\\.", "");
+    }
+
+    /** The kinds of ground and growth his rays hit most; never the kind of the thing sought. */
     private static String seen(CompanionEntity c, ServerLevel level, String item) {
         var id = item == null ? null : ResourceLocation.tryParse(item);
         var wanted = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
-        var sought = wanted == null ? java.util.List.<CompanionPickable.Source>of() : CompanionPickable.gathered(level, wanted);
+        Set<String> sought = wanted == null ? Set.of() : kindsOf(level, wanted);
         Map<String, Integer> hits = new LinkedHashMap<>();
         Vec3 eye = c.getEyePosition();
         for (float pitch : PITCHES) for (int turn = 0; turn < TURNS; turn++) {
@@ -56,10 +66,19 @@ public final class CompanionLookAround {
             if (hit.getType() == HitResult.Type.MISS) continue;
             BlockState state = level.getBlockState(hit.getBlockPos());
             String name = kind(state);
-            if (name != null && sought.stream().noneMatch(source -> state.is(source.block()))) hits.merge(name, 1, Integer::sum);
+            if (name != null && !sought.contains(name)) hits.merge(name, 1, Integer::sum);
         }
         return hits.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(NAMED)
                 .map(Map.Entry::getKey).collect(Collectors.joining(", "));
+    }
+
+    /** What the thing and its sources are called in this list: «не вижу лавы … видел: лава» is never said. */
+    private static Set<String> kindsOf(ServerLevel level, Item wanted) {
+        Set<String> names = new HashSet<>();
+        for (var source : CompanionPickable.gathered(level, wanted)) names.add(kind(source.block().defaultBlockState()));
+        if (wanted instanceof BlockItem placed) names.add(kind(placed.getBlock().defaultBlockState()));
+        if (wanted instanceof BucketItem bucket) names.add(kind(bucket.content.defaultFluidState().createLegacyBlock()));
+        return names;
     }
 
     private static boolean loaded(ServerLevel level, Vec3 at) { return level.hasChunk((int) Math.floor(at.x) >> 4, (int) Math.floor(at.z) >> 4); }

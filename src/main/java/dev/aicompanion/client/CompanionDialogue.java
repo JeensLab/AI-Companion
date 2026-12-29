@@ -558,7 +558,7 @@ public final class CompanionDialogue {
         List<String> names = new java.util.ArrayList<>(), whys = new java.util.ArrayList<>();
         for (String line : report.split("\n")) {
             if (!line.startsWith(PARTIAL_PREFIX)) continue;
-            String rest = line.substring(PARTIAL_PREFIX.length());
+            String rest = dev.aicompanion.entity.CompanionLookAround.without(line.substring(PARTIAL_PREFIX.length()));
             int end = rest.startsWith("«") ? rest.indexOf("»: ") : -1;
             if (end > 0) { String name = rest.substring(0, end + 1); if (!names.contains(name)) names.add(name); rest = rest.substring(end + 3); }
             // Only ore digging speaks of ore: an unsafe route to it is said as ore out of reach, not as a lost way (game 27.10).

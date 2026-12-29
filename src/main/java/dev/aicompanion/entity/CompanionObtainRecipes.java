@@ -230,13 +230,16 @@ final class CompanionObtainRecipes {
 
     /** What only Silk Touch gives and he has no tool for; ice is said to be lost without it, since breaking it looks like a way. */
     static String noSilk(CompanionObtain planner, Item item) {
-        return "Для «" + planner.name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет." + (ice(item) ? " Без него лёд растает или пропадёт." : "");
+        // Ice keeps to one short sentence: over a hundred characters a part of a larger order is heard as «не справился».
+        return ice(item) ? "Для «" + planner.name(item) + "» нужно «Шёлковое касание»: без него лёд растает или пропадёт."
+                : "Для «" + planner.name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет.";
     }
 
     /** Nothing about him gives it: ice by its own words, where it lies and what brings it. */
     static String nowhere(CompanionObtain planner, Item item) {
         if (!ice(item)) return CompanionObtain.ABSENT + ", где взять «" + planner.name(item) + "»: отведи меня туда, где это есть.";
-        return "Рядом не вижу льда" + (carriesSilk(planner, item) ? ": отведи меня к замёрзшей воде или в снежные горы."
+        // Packed and blue ice by their names: ordinary ice may well lie before him.
+        return "Рядом не вижу " + (item == net.minecraft.world.item.Items.ICE ? "льда" : "«" + planner.name(item) + "»") + (carriesSilk(planner, item) ? ": отведи меня к замёрзшей воде или в снежные горы."
                 : ", а без «Шёлкового касания» его и не взять: растает или пропадёт.");
     }
 
