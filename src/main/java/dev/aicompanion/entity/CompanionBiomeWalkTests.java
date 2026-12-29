@@ -1,0 +1,283 @@
+package dev.aicompanion.entity;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionBuildingCommands;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionParkLink;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.commands.FillBiomeCommand;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.structure.BoundingBox;
+import net.minecraft.resources.ResourceKey;
+import net.neoforged.neoforge.common.Tags;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.Set;
+
+/**
+ * «Пойдём в пустыню» (walk_heading to_biome_…): the phrases, the search over a sampler of biomes (the world of a GameTest is one
+ * biome), its time a tick with the overworld's real biomes, and the walk into a biome filled into the arena.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionBiomeWalkTests {
+    private static final int LINE = 64;
+    private static final String WALK = "companion work walk_heading 0 ", ASK = "companion where_going building ";
+
+    @GameTest(template = "empty")
+    public static void biomePhrasesAreHeard(GameTestHelper h) {
+        CompanionBuildingCommands.forget();
+        String[][] said = {
+                {"Олег, пойдём в снежный биом", "snowy"}, {"веди в снежную тундру", "snowy"}, {"пошли в зимний биом, Олег", "snowy"},
+                {"отведи меня в джунгли", "jungle"}, {"веди в пустыню", "desert"}, {"найди пустыню", "desert"}, {"пошли в болото", "swamp"},
+                {"пойдём на болото", "swamp"}, {"пойдём в саванну", "savanna"}, {"пошли в тайгу", "taiga"}, {"веди в холодный лес", "taiga"},
+                {"пойдём в горы", "mountains"}, {"веди на равнину", "plains"}, {"пойдём к океану", "ocean"}, {"пойдём к морю", "ocean"},
+                {"пойдём в грибной биом", "mushroom"}, {"веди на грибной остров", "mushroom"}, {"пойдём в вишнёвую рощу", "cherry"},
+                {"веди в тёмный лес", "dark_forest"}, {"пойдём в бедлендс", "badlands"}, {"веди в месу", "badlands"},
+                {"отведи меня в жаркое место", "hot"}};
+        for (String[] pair : said) {
+            String routed = CompanionLocalCommands.route(pair[0], "Олег");
+            h.assertTrue((WALK + "to_biome_" + pair[1]).equals(routed), "«" + pair[0] + "» routed as " + routed);
+        }
+        for (CompanionSites.Site site : CompanionSites.Site.values()) if (site.biome != null) {
+            String routed = CompanionLocalCommands.route("веди " + site.to, "Олег");
+            h.assertTrue((WALK + site.item).equals(routed), "«веди " + site.to + "» routed as " + routed);
+            h.assertTrue(CompanionCourse.valid(site.item) && CompanionCourse.valid(site.item + "_other"), "Not of a plan: " + site.item);
+        }
+        String[][] asked = {{"где ближайшая пустыня?", "desert"}, {"Олег, в какой стороне океан?", "ocean"}, {"есть тут тайга?", "taiga"},
+                {"далеко до джунглей?", "jungle"}};
+        for (String[] pair : asked) {
+            String routed = CompanionLocalCommands.route(pair[0], "Олег");
+            h.assertTrue((ASK + "to_biome_" + pair[1]).equals(routed), "«" + pair[0] + "» routed as " + routed);
+        }
+        for (String[] pair : new String[][]{{"пойдём в другую пустыню", "to_biome_desert_other"}, {"веди в другой снежный биом", "to_biome_snowy_other"},
+                {"веди в другое болото", "to_biome_swamp_other"}, {"в другую", "to_other"}}) {
+            String routed = CompanionLocalCommands.route(pair[0], "Олег");
+            h.assertTrue((WALK + pair[1]).equals(routed), "«" + pair[0] + "» routed as " + routed);
+        }
+        for (String other : new String[]{"не пойдём в пустыню", "не веди меня в джунгли", "был в пустыне", "принеси песка из пустыни",
+                "построй дом в лесу", "пойдём в лес за деревом", "пойдём в лес", "пойдём в шахту", "иди в горы", "иди к океану",
+                "пойдём в пустыню и накопай песка", "пойдём в пустыню?", "пойдём в 2 пустыни", "в пустыне жарко", "пойдём со мной в тайгу",
+                "пойдём в ад", "веди в пышные пещеры", "веди в пещеры", "пойдём на гору", "где ты видел джунгли?", "вчера ходили в тайгу"}) {
+            String routed = CompanionLocalCommands.route(other, "Олег");
+            h.assertTrue(routed == null || !routed.contains("to_biome_") && !routed.contains("building"), "«" + other + "» routed as " + routed);
+        }
+        String village = CompanionLocalCommands.route("веди в деревню в пустыне", "Олег");
+        h.assertTrue((WALK + "to_village_desert").equals(village), "The village in the desert: " + village);
+        String temple = CompanionLocalCommands.route("веди к храму в джунглях", "Олег");
+        h.assertTrue((WALK + "to_jungle_pyramid").equals(temple), "The temple: " + temple);
+        for (String[] own : new String[][]{{"веди в пустыню", "пустыня"}, {"веди в джунгли", "дом в джунглях"}, {"пойдём к морю", "море"}}) {
+            String routed = CompanionLocalCommands.route(own[0], "Олег", List.of(own[1]), true);
+            h.assertTrue(routed == null || !routed.contains("to_biome_"), "Past the marker «" + own[1] + "»: " + routed);
+        }
+        String cold = CompanionLocalCommands.route("веди в тёмный лес", "Олег", List.of("лес"), true);
+        h.assertTrue((WALK + "to_biome_dark_forest").equals(cold), "The marker «лес» is another place: " + cold);
+        var before = CompanionBuildingCommands.on;
+        try {
+            CompanionBuildingCommands.on = () -> false;
+            for (String off : new String[]{"веди в пустыню", "где ближайшая пустыня?", "пойдём в другую тайгу"}) {
+                String routed = CompanionLocalCommands.route(off, "Олег");
+                h.assertTrue(routed == null || !routed.contains("to_biome_") && !routed.contains("building"), "Switched off «" + off + "»: " + routed);
+            }
+        } finally { CompanionBuildingCommands.on = before; }
+        h.succeed();
+    }
+
+    /** Patches of desert over plains: the nearest place well inside, the other patch for «в другую», the one underfoot, none and a like one. */
+    @GameTest(template = "empty")
+    public static void theBiomeSearchOverASampler(GameTestHelper h) {
+        Holder<Biome> plains = biome(h, Biomes.PLAINS), desert = biome(h, Biomes.DESERT), badlands = biome(h, Biomes.BADLANDS), ocean = biome(h, Biomes.OCEAN);
+        var site = CompanionSites.Site.BIOME_DESERT;
+        // A big patch east (x 200..600) and another west; a sliver near by, too thin to stand in.
+        CompanionBiomeSearch.At two = (x, z) -> Math.abs(z) < 200 && (x >= 200 && x < 600 || x <= -900 && x > -1200) || x >= 60 && x < 70 ? desert : plains;
+        var found = read(h, site, BlockPos.ZERO, List.of(), false, two);
+        BoundingBox first = found.pieces().getFirst();
+        h.assertTrue(first.minX() >= 212 && first.minX() <= 260 && Math.abs(first.minZ()) <= 32, "Nearest, inside: " + first);
+        var other = read(h, site, new BlockPos(300, 70, 0), List.of(found.at()), true, two);
+        h.assertTrue(!other.pieces().isEmpty() && other.pieces().getFirst().minX() <= -912, "The other patch: " + other.pieces());
+        var again = read(h, site, new BlockPos(-1000, 70, 0), List.of(found.at(), other.at()), true, two);
+        h.assertTrue(again.pieces().isEmpty(), "A third one out of two: " + again.pieces());
+        // A gap wider than the grid's step: the patch beyond it, near as it is, is another one.
+        CompanionBiomeSearch.At close = (x, z) -> Math.abs(z) < 200 && (x >= 20 && x < 46 || x >= 80 && x < 200) ? desert : plains;
+        var left = read(h, site, BlockPos.ZERO, List.of(), false, close);
+        var next = read(h, site, BlockPos.ZERO, List.of(left.at()), true, close);
+        h.assertTrue(!next.pieces().isEmpty() && next.pieces().getFirst().minX() >= 92, "Past a narrow gap: " + next.pieces());
+        // Underfoot: «в другую» with no walk before leaves it out too; a plain order says he is there.
+        var under = read(h, site, new BlockPos(300, 70, 0), List.of(), true, two);
+        h.assertTrue(under.pieces().getFirst().minX() < -900, "The patch underfoot: " + under.pieces());
+        var here = new CompanionBiomeSearch(site, site.similar(), new BlockPos(300, 70, 0), List.of(), false, two, -64, 320);
+        h.assertTrue(here.step(h.getLevel()) != null && here.here(), "Already there");
+        // None within the radius; the like one seen on the way.
+        CompanionBiomeSearch.At red = (x, z) -> x > 400 && x < 700 ? badlands : x > CompanionBiomeSearch.RADIUS + 40 ? desert : plains;
+        var search = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, red, -64, 320);
+        var none = read(h, search);
+        h.assertTrue(none.pieces().isEmpty() && search.similar() != null && search.similar().site() == CompanionSites.Site.BIOME_BADLANDS, "Like one: " + search.similar());
+        // The ocean: the shore on the side come from, on land.
+        CompanionBiomeSearch.At sea = (x, z) -> x >= 500 ? ocean : plains;
+        var shore = read(h, CompanionSites.Site.BIOME_OCEAN, BlockPos.ZERO, List.of(), false, sea).pieces().getFirst();
+        h.assertTrue(shore.minX() < 500 && shore.minX() >= 484, "The shore: " + shore);
+        var beside = new CompanionBiomeSearch(CompanionSites.Site.BIOME_OCEAN, null, new BlockPos(490, 70, 0), List.of(), false, sea, -64, 320);
+        h.assertTrue(beside.here(), "By the ocean already");
+        h.succeed();
+    }
+
+    /**
+     * The overworld's real biomes: a rare one makes the whole radius be read, a few milliseconds a tick, and no cave's biome is told at
+     * the height asked. The worst tick is logged for the PR.
+     */
+    @GameTest(template = "empty", timeoutTicks = 2000)
+    public static void theRealBiomesAreReadOverTicks(GameTestHelper h) {
+        var access = h.getLevel().registryAccess();
+        var source = MultiNoiseBiomeSource.createFromPreset(access.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+                .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD));
+        var sampler = RandomState.create(access.asGetterLookup(), NoiseGeneratorSettings.OVERWORLD, 105L).sampler();
+        CompanionBiomeSearch.At real = (x, z) -> source.getNoiseBiome(x >> 2, 64, z >> 2, sampler);
+        for (int x = -3000; x <= 3000; x += 100) for (int z = -3000; z <= 3000; z += 100)
+            h.assertTrue(!real.at(x, z).is(Tags.Biomes.IS_CAVE), "A cave's biome at " + x + " " + z);
+        var kinds = java.util.Arrays.stream(CompanionSites.Site.values()).filter(one -> one.biome != null).toList();
+        CompanionBiomeSearch[] search = {null};
+        int[] kind = {0}, ticks = {0}, found = {0};
+        long[] worst = {0}, total = {0};
+        h.succeedWhen(() -> {
+            var site = kinds.get(kind[0]);
+            long began = System.nanoTime();
+            if (search[0] == null) search[0] = new CompanionBiomeSearch(site, site.similar(), BlockPos.ZERO, List.of(), false, real, -64, 320);
+            var result = search[0].step(h.getLevel());
+            long took = System.nanoTime() - began;
+            worst[0] = Math.max(worst[0], took); total[0] += took; ticks[0]++;
+            if (result != null) {
+                if (!result.pieces().isEmpty()) found[0]++;
+                AICompanionMod.LOGGER.info("Biome search {}: {} ticks, {} ms, found {}", site.item, ticks[0], total[0] / 1_000_000, !result.pieces().isEmpty());
+                search[0] = null; kind[0]++; ticks[0] = 0; total[0] = 0;
+            }
+            h.assertTrue(kind[0] == kinds.size(), "Still reading");
+            AICompanionMod.LOGGER.info("Biome search: worst tick {} ms, found {} of {}", worst[0] / 1_000_000.0, found[0], kinds.size());
+            h.assertTrue(found[0] >= 12 && worst[0] < 100_000_000, "Found " + found[0] + ", worst " + worst[0] / 1_000_000 + " ms");
+        });
+    }
+
+    /** Into the desert filled into the arena: asked first, led beside the player, well inside at the end, and «уже здесь» the next time. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1600)
+    public static void heLeadsWellIntoTheBiome(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var sites = c.work.course.sites;
+        fill(h, 30, 76, biome(h, Biomes.DESERT));
+        sites.biomes = sampler(h);
+
+        var where = CompanionEvents.executeAction(player, CompanionWhereGoing.ACTION, "building to_biome_desert", 1);
+        h.assertTrue((where.message().startsWith("Пустыня на востоке, примерно") || where.message().startsWith("Сейчас гляну")) && !c.isWorking(), "Asked: " + where.message());
+        var snow = CompanionEvents.executeAction(player, CompanionWhereGoing.ACTION, "building to_biome_snowy", 1);
+        h.assertTrue(snow.message().startsWith("Сейчас гляну") || snow.message().startsWith("Снежного биома поблизости нет"), "None: " + snow.message());
+        CompanionSites.setLeads(c, false);
+        var off = CompanionEvents.executeAction(player, "walk_heading", "to_biome_desert", 0);
+        h.assertTrue(!off.success() && off.message().contains("Водить к постройкам") && !c.isWorking(), "Switched off: " + off.message());
+        CompanionSites.setLeads(c, true);
+
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_desert", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        boolean[] follows = {true};
+        h.onEachTick(() -> { if (follows[0]) player.teleportTo(c.getX() - 3, c.getY(), c.getZ()); });
+        h.startSequence().thenWaitUntil(() -> {
+            CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
+            h.assertTrue(result.success() && result.message().startsWith("Пришли: вот пустыня.") && result.message().contains("шезлонга"), result.message());
+            h.assertTrue(CompanionBiomeSearch.deep(h.getLevel(), c.blockPosition(), CompanionSites.Site.BIOME_DESERT), "At the edge: " + c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)));
+        }).thenExecute(() -> {
+            follows[0] = false;
+            h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_desert", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && c.getLastTaskResult().startsWith("Мы уже здесь: пустыня") && c.getLastTaskResult().contains("веди в другую"),
+                c.getLastTaskResult())).thenExecute(() -> fill(h, 30, 76, biome(h, Biomes.PLAINS))).thenSucceed();
+    }
+
+    /** Through the queue: «в другую» goes to the other patch, «стоп» and «продолжай» keep to it; none left is said so. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void anotherPatchStopAndGoOn(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var sites = c.work.course.sites;
+        fill(h, 30, 66, biome(h, Biomes.DESERT));
+        fill(h, 94, 132, biome(h, Biomes.DESERT));
+        sites.biomes = sampler(h);
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        int near = h.absolutePos(new BlockPos(64, 2, LINE)).getX(), far = h.absolutePos(new BlockPos(94, 2, LINE)).getX();
+        say(link, c, "веди в пустыню");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(sites.pieces != null && !sites.pieces.isEmpty() && sites.pieces.getFirst().minX() < near, "Not the near patch"))
+                .thenExecute(() -> say(link, c, "в другую"))
+                .thenWaitUntil(() -> h.assertTrue(sites.pieces != null && !sites.pieces.isEmpty() && sites.pieces.getFirst().minX() > far, "Not the other patch"))
+                .thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking() && !sites.active(), "Not stopped"))
+                .thenExecute(() -> say(link, c, "продолжай"))
+                .thenWaitUntil(() -> h.assertTrue(c.isWorking() && sites.pieces != null && !sites.pieces.isEmpty() && sites.pieces.getFirst().minX() > far, "«Продолжай» not to the other one"))
+                .thenExecute(() -> say(link, c, "веди в другую"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking() && c.getLastTaskResult().contains("Другой пустыни поблизости нет"), c.getLastTaskResult()))
+                .thenExecute(() -> { fill(h, 30, 66, biome(h, Biomes.PLAINS)); fill(h, 94, 132, biome(h, Biomes.PLAINS)); }).thenSucceed();
+    }
+
+    /** The ocean: he stops on its shore, dry. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200)
+    public static void theOceanIsItsShore(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = 76; x <= 126; x++) for (int z = 1; z <= 126; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        fill(h, 76, 126, biome(h, Biomes.OCEAN));
+        c.work.course.sites.biomes = sampler(h);
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_ocean", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.onEachTick(() -> player.teleportTo(c.getX() - 3, c.getY(), c.getZ()));
+        h.startSequence().thenWaitUntil(() -> {
+            CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
+            double x = c.getX() - h.absolutePos(BlockPos.ZERO).getX();
+            h.assertTrue(result.success() && result.message().startsWith("Пришли: вот океан.") && x > 56 && x < 76 && !c.isInWater(), x + " " + result.message());
+        }).thenExecute(() -> fill(h, 76, 126, biome(h, Biomes.PLAINS))).thenSucceed();
+    }
+
+    private static void say(CompanionParkLink link, CompanionEntity c, String text) {
+        String command = CompanionLocalCommands.route(text, "Олег");
+        if (CompanionLocalCommands.cancelsPlans(command) || dev.aicompanion.client.CompanionHeadingCommands.leavesTheRound(command, c)) link.cancelAll(false, false, false);
+        if (!"companion stop".equals(command)) link.submit(CompanionLocalCommands.actions(command), "gametest-biome-walk", () -> false);
+        else CompanionEvents.executeAction(((net.minecraft.server.level.ServerLevel) c.level()).getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
+    }
+
+    private static Holder<Biome> biome(GameTestHelper h, ResourceKey<Biome> key) {
+        return h.getLevel().registryAccess().registryOrThrow(Registries.BIOME).getHolderOrThrow(key);
+    }
+
+    /** A strip of the arena across its whole width turned into the biome; its edges are fuzzed a few blocks, so it is made wide. */
+    private static void fill(GameTestHelper h, int x0, int x1, Holder<Biome> biome) {
+        h.assertTrue(FillBiomeCommand.fill(h.getLevel(), h.absolutePos(new BlockPos(x0, 0, 40)), h.absolutePos(new BlockPos(x1, 7, 90)), biome)
+                .left().isPresent(), "Could not fill the biome");
+    }
+
+    private static CompanionBiomeSearch.At sampler(GameTestHelper h) {
+        int y = h.absolutePos(new BlockPos(0, 2, 0)).getY();
+        return (x, z) -> h.getLevel().getBiome(new BlockPos(x, y, z));
+    }
+
+    private static CompanionMapSearch.Found read(GameTestHelper h, CompanionSites.Site site, BlockPos from, List<Long> before, boolean again,
+            CompanionBiomeSearch.At at) {
+        return read(h, new CompanionBiomeSearch(site, site.similar(), from, before, again, at, -64, 320));
+    }
+
+    private static CompanionMapSearch.Found read(GameTestHelper h, CompanionBiomeSearch search) {
+        for (int tick = 0; tick < 1000; tick++) {
+            var result = search.step(h.getLevel());
+            if (result != null) return result;
+        }
+        h.fail("The search never ends");
+        return null;
+    }
+}

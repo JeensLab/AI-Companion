@@ -7,7 +7,8 @@ import java.util.List;
 import java.util.regex.Pattern;
 
 /**
- * «Пойдём в деревню», «отведи меня к хижине ведьмы», «найди клад» — the walk to a building of the overworld (walk_heading to_…), and
+ * «Пойдём в деревню», «отведи меня к хижине ведьмы», «найди клад», «веди в пустыню» (CompanionBiomeWords) — the walk to a building or
+ * a biome of the overworld (walk_heading to_…), and
  * «где ближайшая деревня?» — only the direction and how far. As with the other walks the whole phrase is the order: «не пойдём в
  * деревню», «в деревне был», «построй деревню» go to the model. A word that may mean several buildings gets one question, and the bare
  * answer to it («в пустыне») is taken for half a minute.
@@ -17,8 +18,8 @@ public final class CompanionBuildingCommands {
     private static final String ASK = "companion " + CompanionWhereGoing.ACTION + " " + CompanionWhereGoing.BUILDING;
     private static final long ASKED_FOR = 30_000;
 
-    private record Noun(String item, String stem, Pattern words) { }
-    private static Noun noun(String item, String stem, String words) { return new Noun(item, stem, Pattern.compile("(?U)" + words)); }
+    record Noun(String item, String stem, Pattern words) { }
+    static Noun noun(String item, String stem, String words) { return new Noun(item, stem, Pattern.compile("(?U)" + words)); }
 
     /** The first that fits wins: the closer name before the wider one. */
     private static final List<Noun> NOUNS = List.of(
@@ -71,7 +72,7 @@ public final class CompanionBuildingCommands {
             + "(?:где|в какой стороне|далеко(?: ли)? до|покажи[\\s,]+где|подскажи[\\s,]+где|есть(?: ли)?)"
             + "(?:\\s+(?:тут|здесь|рядом|поблизости|у нас|находится|найти|искать|ближайш\\p{L}+|какая-нибудь|какой-нибудь))*\\s+(?<noun>.+?)" + NEARBY + "[\\s,.!?]*");
     private static final Pattern OTHER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|не эту[\\s,]+" + GO + "?)" + US + "\\s+)?"
-            + "(?:в|во|к|ко|на) (?:друг(?:ую|ой|ому|ие|им)|следующ(?:ую|ий|ему|ие))(?:\\s+(?<noun>.+?))?" + NEARBY + "[\\s,.!]*");
+            + "(?:в|во|к|ко|на) (?:друг(?:ую|ой|ому|ое|ие|им)|следующ(?:ую|ий|ему|ие))(?:\\s+(?<noun>.+?))?" + NEARBY + "[\\s,.!]*");
     private static final Pattern STOP = Pattern.compile("(?U)(?:(?:все|ладно|отбой|нет|стоп)[\\s,]+)*(?:(?:больше|никуда)(?: больше| никуда)?(?: мы)? не "
             + "(?:идем|пойдем|идти|веди|ведешь)|не веди(?: меня| нас)? (?:больше|никуда)|передумал(?:а)?(?: идти)?)(?: туда)?[\\s,.!]*");
     /** «Пошли в шахту» is going mining, the model's, as before; «найди шахту», «веди к шахте» are the walk to an abandoned one. */
@@ -123,8 +124,8 @@ public final class CompanionBuildingCommands {
         if ((only || order.matches() && !MINING.matcher(rest).find()) && !OWN_MINE.matcher(rest).find()) {
             String words = (only ? question : order).group("noun");
             Noun noun = find(words);
-            // «Иди к жителям» is told to him about the people by here, no walk across the map.
-            if (noun != null && words.contains("жител") && GO_HIMSELF.matcher(rest).find()) return null;
+            // «Иди к жителям» is told to him about the people by here, «иди в горы» to go himself: no walk across the map.
+            if (noun != null && (words.contains("жител") || noun.item().startsWith("to_biome_")) && GO_HIMSELF.matcher(rest).find()) return null;
             // The player's own place of that name comes first («иди к даче»).
             if (noun != null && markers.stream().noneMatch(name -> names(name, noun.stem(), words))) {
                 if (noun.item().startsWith("which ")) {
@@ -166,6 +167,7 @@ public final class CompanionBuildingCommands {
     private static Noun find(String words) {
         String said = words.strip().replaceAll("\\s+", " ");
         for (Noun noun : NOUNS) if (noun.words().matcher(said).matches()) return noun;
+        for (Noun noun : CompanionBiomeWords.NOUNS) if (noun.words().matcher(said).matches()) return noun;
         return null;
     }
 }
