@@ -184,8 +184,13 @@ public final class CompanionMineBreachTests {
         CompanionEntity c = rig(h);
         start(h, c, 1);
         int[] since = {-1};
+        boolean[] shut = {false};
         h.onEachTick(() -> {
-            if (since[0] >= 0) { since[0]++; return; }
+            if (since[0] >= 0) {
+                since[0]++;
+                shut[0] |= !h.getBlockState(FIRST).isAir();
+                return;
+            }
             if (!c.expeditionCavePhase().equals("EXPLORE") || rel(h, c.blockPosition()).getX() != FIRST.getX() - 2) return;
             since[0] = 0;
             c.stopGatheringForPlayer();
@@ -196,7 +201,7 @@ public final class CompanionMineBreachTests {
         h.succeedWhen(() -> {
             // A few ticks: from the new entrance he is on his way down, where a remembered breach is plugged.
             h.assertTrue(since[0] >= 5, "Not yet: " + report(c));
-            h.assertTrue(h.getBlockState(FIRST).isAir(), "He plugged the breach: " + report(c));
+            h.assertTrue(!shut[0], "He plugged the breach: " + report(c));
             h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
         });
     }
