@@ -41,6 +41,7 @@ final class CompanionEntityNbt {
         c.recovery.save(tag);
         c.loot.patience.save(tag);
         c.work.save(tag);
+        c.work.expedition.cave.remember();
         c.work.mine.save(tag);
         c.parked.save(tag);
         c.batches().save(tag);
