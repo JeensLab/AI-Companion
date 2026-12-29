@@ -35,7 +35,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionUrgentOrderTests {
-    private static final int WANTED = 6;
+    static final int WANTED = 6;
     /** Stone in the vein beyond the order: an over-dig shows as a block missing at the end. */
     private static final int EXTRA = 4;
     private static final double ARRIVED = 3.0D;
@@ -618,46 +618,6 @@ public final class CompanionUrgentOrderTests {
     }
 
     /** Dig started through the queue (so it is a player order), with a pickaxe goal outstanding when asked. */
-    /** «Как там цель?» during a dig is answered at once and leaves the dig alone: not queued behind it, not refused when asked again. */
-    @GameTest(template = "tall_tree", timeoutTicks = 1600)
-    public static void theGoalQuestionIsAnsweredDuringTheDig(GameTestHelper helper) {
-        CompanionEntity companion = setup(helper);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        vein(helper);
-        ServerPlayer player = owner(helper, companion);
-        var goal = CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
-        helper.assertTrue(goal.success(), "No long goal: " + goal.message());
-        CompanionParkLink link = new CompanionParkLink();
-        link.bind(helper.getLevel().getServer(), player.getUUID());
-        var dig = link.submit(List.of(new PlannedAction("gather_stone", 0, WANTED)), "goal-question-dig", () -> false);
-        var asks = new java.util.ArrayList<java.util.concurrent.CompletableFuture<String>>();
-        long[] asked = {-1, 0};
-        String[] trace = {""};
-        boolean[] checked = {false};
-        // onEachTick, not succeedWhen: a late answer must fail the test, not be waited for.
-        helper.onEachTick(() -> {
-            if (asked[0] < 0) {
-                if (count(companion, Items.COBBLESTONE) < 1) return;
-                asked[0] = helper.getTick();
-                asked[1] = companion.activeWorkId();
-                trace[0] = companion.diagnosticTrace();
-                for (int i = 0; i < 2; i++) asks.add(link.submit(List.of(new PlannedAction("goal_status", 0, 1)), "goal-question", () -> false));
-            }
-            if (checked[0] || helper.getTick() - asked[0] < 20) return;
-            checked[0] = true;
-            helper.assertTrue(asks.stream().allMatch(java.util.concurrent.CompletableFuture::isDone), "The question waits for the dig");
-            helper.assertTrue(!dig.isDone() && companion.activeWorkId() == asked[1], "The question touched the dig: " + companion.getLastTaskResult());
-            helper.assertTrue(asks.stream().allMatch(ask -> ask.join().startsWith("Цель «")), "Not the status: " + asks.stream().map(java.util.concurrent.CompletableFuture::join).toList());
-            helper.assertTrue(companion.diagnosticTrace().equals(trace[0]), "The dig's journal trace went to the question");
-        });
-        helper.succeedWhen(() -> {
-            helper.assertTrue(checked[0] && dig.isDone(), "Still digging: " + companion.getLastTaskResult());
-            helper.assertTrue(count(companion, Items.COBBLESTONE) >= WANTED, "The dig was cut short: " + dig.join());
-            CompanionEvents.executeAction(player, "goal_cancel", "", 1);
-            link.close();
-        });
-    }
-
     private static Scene digScene(GameTestHelper helper, boolean goalPaused) {
         CompanionEntity companion = setup(helper);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
@@ -731,7 +691,7 @@ public final class CompanionUrgentOrderTests {
         boolean arrived;
     }
 
-    private static CompanionEntity setup(GameTestHelper helper) {
+    static CompanionEntity setup(GameTestHelper helper) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) helper.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity companion = helper.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
         var owner = helper.makeMockServerPlayerInLevel();
@@ -743,7 +703,7 @@ public final class CompanionUrgentOrderTests {
         return companion;
     }
 
-    private static void vein(GameTestHelper helper) {
+    static void vein(GameTestHelper helper) {
         for (int z = 16; z < 16 + WANTED + EXTRA; z++) helper.setBlock(new BlockPos(20, 1, z), Blocks.STONE);
     }
 
@@ -753,7 +713,7 @@ public final class CompanionUrgentOrderTests {
         return left;
     }
 
-    private static int count(Container container, Item item) {
+    static int count(Container container, Item item) {
         int count = 0;
         for (int slot = 0; slot < container.getContainerSize(); slot++) {
             if (container.getItem(slot).is(item)) count += container.getItem(slot).getCount();
@@ -771,7 +731,7 @@ public final class CompanionUrgentOrderTests {
                 "Work still active: " + companion.getLastTaskResult() + " at " + companion.position());
     }
 
-    private static ServerPlayer owner(GameTestHelper helper, CompanionEntity companion) {
+    static ServerPlayer owner(GameTestHelper helper, CompanionEntity companion) {
         return helper.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
     }
 }
