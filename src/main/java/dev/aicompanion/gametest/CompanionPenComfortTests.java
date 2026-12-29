@@ -85,25 +85,99 @@ public final class CompanionPenComfortTests {
         });
     }
 
-    /** The animal of the phrase; an unknown word gets one question and no pen; anything else said around it is not taken. */
+    /** The animal of the phrase; any other word, and anything else said around it, is not taken. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "pen_comfort")
     public static void theWordsOfAPen(GameTestHelper h) {
         String[][] taken = {{"построй загон для овечек", "minecraft:sheep"}, {"сделай загон для курей", "minecraft:chicken"}, {"построй загон для свинок", "minecraft:pig"},
-                {"построй загон для кроликов", "minecraft:rabbit"}, {"построй загон для животных", "any"}, {"построй загон для лам", "unknown"}};
+                {"построй загон для кроликов", "minecraft:rabbit"}, {"построй загон для животных", "any"}};
         for (String[] phrase : taken) {
             var plan = CompanionWorkCommands.parse(phrase[0], "Олег");
             h.assertTrue(plan != null && plan.type().equals("build_pen") && plan.item().equals(phrase[1]), phrase[0] + ": " + plan);
         }
-        for (String phrase : new String[]{"не строй загон для лам", "построил загон для лам?", "построй загон для лам и иди домой", "построй загон для коров и овец"}) {
+        // A word he is not sure of goes to the model, which has the talk before it.
+        for (String phrase : new String[]{"построй загон для лам", "построй загон для них", "построй загон для овечки", "построй загон для цыплят", "не строй загон для лам", "построил загон для лам?", "построй загон для лам и иди домой", "построй загон для коров и овец"}) {
             var plan = CompanionWorkCommands.parse(phrase, "Олег");
             h.assertTrue(plan == null, phrase + ": " + plan);
         }
-        ground(h);
-        CompanionEntity companion = spawn(h, 16, 24);
-        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
-        CompanionActionResult asked = dev.aicompanion.entity.CompanionEvents.executeAction(player, "build_pen", "unknown", 4);
-        h.assertTrue(!asked.success() && asked.message().startsWith("Для кого загон") && !companion.isWorking(), asked.message());
         h.succeed();
+    }
+
+    /** Poppies wherever he could put the light: one wild one is picked for it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "pen_comfort")
+    public static void inADarkMeadowOneFlowerGivesWayToTheLight(GameTestHelper h) {
+        CompanionEntity companion = dark(h);
+        poppies(h);
+        fences(companion);
+        long id = order(h, companion, "build_pen", "minecraft:cow", 2);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && closedRing(h), result.message());
+            h.assertTrue(blocks(h, Blocks.LANTERN) == 1 && water(h) == 1, "Lanterns " + blocks(h, Blocks.LANTERN) + ", water " + water(h) + ": " + result.message());
+        });
+    }
+
+    /** Stopped with the lantern hung and the hole not dug: asked again, he goes on with that pen and hangs no second one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "pen_comfort")
+    public static void stoppedAtTheLanternAndAskedAgainHeKeepsThePlace(GameTestHelper h) {
+        CompanionEntity companion = dark(h);
+        order(h, companion, "build_pen", "minecraft:cow", 2);
+        long[] id = {0};
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(blocks(h, Blocks.LANTERN) == 1, "No lantern yet")).thenExecute(() -> {
+            h.assertTrue(floor(h, Blocks.AIR) + water(h) == 0, "The hole is dug already");
+            companion.stopGathering();
+        }).thenExecuteAfter(20, () -> id[0] = order(h, companion, "build_pen", "minecraft:cow", 2)).thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.success() && closedRing(h), result.message());
+            h.assertTrue(blocks(h, Blocks.LANTERN) == 1 && count(companion, Items.LANTERN) == 1, "Lanterns " + blocks(h, Blocks.LANTERN) + ": " + result.message());
+        }).thenSucceed();
+    }
+
+    /** Flowers by the player's chest are his bed: none is picked for the ring, and there is no room. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "pen_comfort")
+    public static void flowersByThePlayersHomeAreLeftAlone(GameTestHelper h) {
+        ground(h);
+        poppies(h);
+        CompanionEntity companion = spawn(h, 16, 24);
+        fences(companion);
+        // A chest that stands: the record forgets one that is gone.
+        h.setBlock(new BlockPos(16, GROUND + 1, 16), Blocks.CHEST);
+        dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer()).record(companion.getOwnerId(), h.getLevel(),
+                h.absolutePos(new BlockPos(16, GROUND + 1, 16)), Blocks.CHEST.defaultBlockState());
+        int planted = blocks(h, Blocks.POPPY);
+        long id = order(h, companion, "build_pen", "minecraft:cow", 2);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(!result.success() && blocks(h, Blocks.POPPY) == planted, "Poppies " + blocks(h, Blocks.POPPY) + " of " + planted + ": " + result.message());
+        });
+    }
+
+    /** A chicken swimming in the hole it now has is inside the pen. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3600, batch = "pen_comfort")
+    public static void aChickenInTheWaterIsInsideThePen(GameTestHelper h) {
+        ground(h);
+        var chicken = herd(h, EntityType.CHICKEN, true, 15, 15).getFirst();
+        CompanionEntity companion = spawn(h, 16, 24);
+        companion.setItem(0, new ItemStack(Items.OAK_PLANKS, 64));
+        companion.setItem(1, new ItemStack(Items.WATER_BUCKET));
+        long id = order(h, companion, "build_pen", "minecraft:chicken", 1);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(water(h) == 1, "No water yet")).thenExecute(() -> {
+            for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) if (h.getBlockState(new BlockPos(x, GROUND, z)).is(Blocks.WATER)) {
+                BlockPos hole = h.absolutePos(new BlockPos(x, GROUND, z));
+                chicken.setPos(hole.getX() + .5, hole.getY() + .4, hole.getZ() + .5);
+            }
+        }).thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && result.message().contains("Внутри 1 курица"), result.message());
+        }).thenSucceed();
+    }
+
+    private static void poppies(GameTestHelper h) {
+        for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.POPPY);
+    }
+
+    private static void fences(CompanionEntity companion) {
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 19));
+        companion.setItem(3, new ItemStack(Items.OAK_FENCE_GATE));
     }
 
     private static CompanionEntity dark(GameTestHelper h) {

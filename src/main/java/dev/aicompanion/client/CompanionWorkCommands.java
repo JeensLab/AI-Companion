@@ -718,8 +718,6 @@ public final class CompanionWorkCommands {
             String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
-        // A pen for a word he does not know: one question from the server, not a pen for whoever is near.
-        if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?!(?:животных|скота|скотины|зверей)$)\\p{L}+$")) return new PlannedAction("build_pen", 0, 4, "unknown");
         if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
         if (smelt.matches()) {

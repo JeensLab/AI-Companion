@@ -84,7 +84,7 @@ final class CompanionPen {
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
         CompanionGame.Kind requested = CompanionGame.Kind.of(item);
-        if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Для кого загон: коровы, овцы, свиньи, куры или кролики?");
+        if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
@@ -246,7 +246,7 @@ final class CompanionPen {
                     || !level.getFluidState(cell).isEmpty() || level.getBlockEntity(cell) != null) return false;
             boolean ring = i == 0 || j == 0 || i == OUTER - 1 || j == OUTER - 1;
             BlockState at = level.getBlockState(cell);
-            if (ring ? !at.canBeReplaced() && !at.is(BlockTags.FENCES) && !(comfort.tight() && CompanionPenComfort.plant(level, cell)) : !at.getCollisionShape(level, cell).isEmpty()
+            if (ring ? !at.canBeReplaced() && !at.is(BlockTags.FENCES) && !(comfort.tight() && comfort.plant(level, cell)) : !at.getCollisionShape(level, cell).isEmpty()
                     || !level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()) return false;
         }
         // No door of the player's in the pen or right beside it, no gate of his just outside: the ring must not shut his way in or out.
@@ -285,7 +285,7 @@ final class CompanionPen {
     }
 
     private static AABB interior(BlockPos corner) {
-        return new AABB(corner.getX() + 1, corner.getY() - .5, corner.getZ() + 1, corner.getX() + 1 + INSIDE, corner.getY() + 2.5, corner.getZ() + 1 + INSIDE);
+        return new AABB(corner.getX() + 1, corner.getY() - 1, corner.getZ() + 1, corner.getX() + 1 + INSIDE, corner.getY() + 2.5, corner.getZ() + 1 + INSIDE);
     }
     private boolean insideRing(BlockPos pos) {
         return pos.getX() >= base.getX() && pos.getX() < base.getX() + OUTER && pos.getZ() >= base.getZ() && pos.getZ() < base.getZ() + OUTER
