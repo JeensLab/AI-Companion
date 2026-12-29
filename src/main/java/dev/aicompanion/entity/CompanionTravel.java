@@ -56,7 +56,7 @@ final class CompanionTravel {
     private int turn;
     private boolean sideStep;
     // The player followed is sprinting: run as he does, however near.
-    private boolean runs;
+    private boolean runs, leads;
     // The walk is a follow (the goal is the player and moves on), not a walk to a place.
     private boolean following;
     /**
@@ -155,6 +155,12 @@ final class CompanionTravel {
     /** The same without telling: a goal that moves on (a hunted mob) starts a new walk at every step, a line per block would be spam. */
     private void clear() { meter = null; if (goal != null) owner.movementIntent(null); drop(); goal = null; leg = null; legPartial = false; turn = 0; sideStep = false; legMoved = null; wideFailedAt = Long.MIN_VALUE / 2; }
 
+    /** {@link #toward} ahead of a player he leads: a far point is no reason to run off from them. */
+    Step lead(BlockPos target, double near, boolean runs) {
+        this.runs = runs; following = false; leads = true;
+        return step(target, near);
+    }
+
     /** The follow goal's look at the player, each time it runs, also while Oleg is in the air and cannot walk on (see {@link #jumped}). */
     void watch(net.minecraft.server.level.ServerPlayer player) {
         long now = player.level().getGameTime();
@@ -181,14 +187,14 @@ final class CompanionTravel {
      * {@code runs}: the player is sprinting, so is he.
      */
     Step follow(BlockPos target, double near, boolean runs) {
-        this.runs = runs; following = true;
+        this.runs = runs; following = true; leads = false;
         if (goal != null && !target.equals(goal) && goal.distSqr(target) <= 16 * 16) { goal = target.immutable(); best = Math.min(best, distance()); }
         return step(target, near);
     }
 
     /** One tick of walking towards the goal; NEAR once within {@code near} blocks, the caller then works it as usual. */
     Step toward(BlockPos target, double near) {
-        runs = false; following = false;
+        runs = false; following = false; leads = false;
         return step(target, near);
     }
 
@@ -206,7 +212,7 @@ final class CompanionTravel {
         double distance = distance();
         // Not while on a ladder or vine: stopped there he slides down it (game 28.10: «Я рядом.» by the top, then down and up again).
         if (distance <= near && (owner.onGround() || !owner.onClimbable())) { owner.getNavigation().stop(); told("NEAR", "arrived"); return Step.NEAR; }
-        if (runs || distance > RUN_FROM) runUntil = owner.tickCount + 3;
+        if (runs || !leads && distance > RUN_FROM) runUntil = owner.tickCount + 3;
         // At the player's own pace the follow still lost him: each new leg costs a few ticks, and the gap to a sprinting player grew
         // by a third of a block a second (game 28.10: 9.6 to 14.6 blocks in 18 s). Fallen behind, he runs a little faster to catch up.
         pace = runs && distance > CATCH_UP ? CATCH_UP_SPEED : following && !running() ? FOLLOW_SPEED : 1;

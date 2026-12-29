@@ -25,10 +25,15 @@ jobs:
           script: |
             const repo = context.repo;
             const run = context.payload.workflow_run;
-            const numbers = run
-              ? (await github.rest.pulls.list({ ...repo, state: 'open',
-                  head: `${run.head_repository.owner.login}:${run.head_branch}` })).data.map(pull => pull.number)
-              : [Number(context.payload.inputs.pull)];
+            let numbers;
+            if (run) {
+              // A workflow_run started by pull_request_review runs in the base repository, so run.head_repository
+              // is the base repository even when the pull request comes from a fork. The head SHA identifies it.
+              const open = await github.paginate(github.rest.pulls.list, { ...repo, state: 'open', per_page: 100 });
+              numbers = open.filter(pull => pull.head.sha === run.head_sha).map(pull => pull.number);
+            } else {
+              numbers = [Number(context.payload.inputs.pull)];
+            }
             if (!numbers.length) core.warning('No open pull request for this review');
             const headOf = async pull_number => (await github.rest.pulls.get({ ...repo, pull_number })).data.head.sha;
             for (const pull_number of numbers) {

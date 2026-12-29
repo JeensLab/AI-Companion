@@ -47,6 +47,12 @@ public final class CompanionAbilities {
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
     private static volatile boolean findsBuildings = true;
 
+    private static final String BUILDINGS_PHRASE = "веду к деревне, особняку и другим постройкам, «где они» тоже";
+    private static volatile boolean leadsToBuildings = true;
+
+    /** The player's switch «Водить к постройкам», noted before an answer. */
+    public static void leadsToBuildings(boolean on) { leadsToBuildings = on; }
+
     /** The player's switch «Находит постройки», noted before an answer. */
     public static void findsBuildings(boolean on) { findsBuildings = on; }
 
@@ -105,6 +111,7 @@ public final class CompanionAbilities {
             new Ability("хожу в Незер за кварцем и незераком, если рядом портал", List.of("obtain_item"), List.of()),
             new Ability("иду в нужную сторону и захожу первым в портал Незера или Края", List.of("walk_heading", "enter_portal"), List.of()),
             new Ability("сажусь за вёсла, везу тебя по заданному курсу и причаливаю по команде", List.of("row_boat"), List.of()),
+            new Ability(BUILDINGS_PHRASE, List.of("walk_heading"), List.of()),
             new Ability(FORTRESS_PHRASE, List.of("walk_heading"), List.of()),
             new Ability("у большой воды по слову «обходим» веду тебя берегом вокруг", List.of("walk_heading"), List.of()),
             new Ability("помню портал, через который мы пришли, и веду к нему обратно", List.of("walk_heading"), List.of()),
@@ -252,6 +259,7 @@ public final class CompanionAbilities {
                 .filter(ability -> buildWayEnabled || !ability.phrase().equals(BUILD_WAY_PHRASE))
                 .filter(ability -> sampleOrderEnabled || !ability.phrase().equals(SAMPLE_ORDER_PHRASE))
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
+                .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
