@@ -192,7 +192,8 @@ public final class CompanionPost {
         @Override public void start() { walking = false; waitTill = 0; }
 
         @Override public void tick() {
-            if (c.tickCount < waitTill) return;
+            // A running goal is ticked once more after the post is gone (an order, the end of a sweep).
+            if (!active() || c.tickCount < waitTill) return;
             double far = c.distanceToSqr(center());
             // The round stays within NEAR: farther off he is on his way there, or on his way back after a fight.
             if (travelling || far > NEAR * NEAR) {
