@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -14,13 +15,20 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.AbstractFurnaceBlockEntity;
 
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 final class CompanionFurnaces {
     private static final int FAR_LOT = 24;
     /** Time on top of the cooking itself for walking to the furnace, loading it and taking the product out. */
     static final int SERVICE_ALLOWANCE_TICKS = 20 * 120;
     final CompanionWork w;
+    /** Planks sawn for the fires of this order, and the logs of the raw kind among what was sawn. Not saved: after a reload the plain choice of fuel stands. */
+    private final Set<Item> sawn = new HashSet<>();
+    private int sawnRaw;
 
     CompanionFurnaces(CompanionWork w) { this.w = w; }
 
@@ -29,9 +37,10 @@ final class CompanionFurnaces {
         w.smelt = recipe; w.smeltCount = w.requestedCount = count;
         w.whole = w.smeltAll = w.mixedMeat = w.lastRound = w.ownChain = w.ironPrep = false;
         w.mixedCooked = w.mixedKinds = w.tookEarlier = w.goneEarlier = w.burntEarlier = 0;
-        w.mixedInputs.clear(); clear();
+        w.mixedInputs.clear(); clear(); forgetSawn();
         w.craftAttempts = 0; w.phase = CompanionWork.Phase.FURNACE; w.resetTarget();
     }
+    void forgetSawn() { sawn.clear(); sawnRaw = 0; }
     /** Forgets the furnaces taken; what stands in them stays there. */
     void clear() {
         w.lots.clear(); w.triedFurnaces.clear(); w.heading = w.furnaceRoom = null;
@@ -57,6 +66,7 @@ final class CompanionFurnaces {
         }
         for (ItemStack stack : w.items.carriedItems())
             if (w.mixedMeat ? stack.is(ItemTags.MEAT) && CompanionSmelting.recipeFor(level, stack) != null : stack.is(w.smelt.input())) left += stack.getCount();
+        burnt = reallyBurnt(burnt);
         // With nothing smelt the reason it stopped says it all: no count of nothing.
         if (done == 0) return burntNote(burnt).strip();
         return "Переплавил всего " + done + " из " + (done + left + gone + burnt) + (w.mixedMeat ? " порций мяса" : " «" + CompanionWork.itemName(w.smelt.input()) + "»")
@@ -64,6 +74,16 @@ final class CompanionFurnaces {
     }
     /** Logs to charcoal and the like: what of the raw material went under the furnaces as fuel. */
     private static String burntNote(int burnt) { return burnt > 0 ? " " + burnt + " ушло на растопку." : ""; }
+    /** A sawn log whose four planks still lie in the bag was not burnt. */
+    private int reallyBurnt(int burnt) {
+        if (sawnRaw == 0) return burnt;
+        int lying = CompanionSmelting.count(w.items.carriedItems(), planksOf(w.smelt.input()));
+        return Math.max(0, burnt - Math.min(sawnRaw, lying / 4));
+    }
+    private static Item planksOf(Item log) {
+        String type = BuiltInRegistries.ITEM.getKey(log).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
+        return BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(type + "_planks"));
+    }
     private int loadedTotal() { return w.lots.stream().filter(lot -> lot.loaded).mapToInt(lot -> lot.count).sum(); }
     int smeltReady() { return w.lots.stream().mapToInt(lot -> lot.ready).sum(); }
 
@@ -324,8 +344,8 @@ final class CompanionFurnaces {
         int amount = Math.min(Math.min((remaining + unloaded - 1) / unloaded, w.smelt.input().getDefaultMaxStackSize()), Math.min(outputRoom(oven), carried));
         ItemStack fuelSlot = oven.getItem(1);
         int need = amount * w.smelt.cookTicks() - fuelSlot.getCount() * CompanionSmelting.burnTicks(fuelSlot);
-        planksForFuel(need);
-        var fuel = CompanionSmelting.chooseFuel(w.items.carriedItems(), w.smelt.input(), Math.min(remaining, carried), need, fuelSlot);
+        planksForFuel(level, need, Math.min(remaining, carried));
+        var fuel = fuelFor(w.smelt.input(), Math.min(remaining, carried), need, fuelSlot);
         if (need > 0 && fuel == null && fuelSlot.isEmpty()) {
             // Nothing to burn: chop wood first, the raw material stays in the bag meanwhile.
             w.owner.workStatus("Нечем топить печь. Схожу за дровами.");
@@ -358,20 +378,63 @@ final class CompanionFurnaces {
     /**
      * Like a player short of fuel: logs into planks first. A log burns for one and a half items, its four planks for six
      * (marathon 23.10: three logs went under eight pieces of meat, and he walked off for more wood halfway).
+     * The slot takes one kind, so only coal of both kinds or planks of one kind that last by themselves spare the saw: sticks and other fuel are not added up.
+     * A block of coal is saved by sawing, unless the spare logs are too few: it would burn after their planks all the same.
+     * {@code raw} pieces of the raw material are still to be loaded; logs of its kind beyond them are fuel like any other (seed 7, 28.12: they burnt whole).
      */
-    private void planksForFuel(int needTicks) {
+    private void planksForFuel(ServerLevel level, int needTicks, int raw) {
         if (needTicks <= 0) return;
-        long have = 0;
-        for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty() && !stack.is(w.smelt.input()) && CompanionSmelting.fuelRank(stack) >= 0) have += (long) stack.getCount() * CompanionSmelting.burnTicks(stack);
+        int spare = Math.max(0, CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - raw);
+        if (blockBurnsAnyway(needTicks, raw)) return;
         for (ItemStack stack : w.items.carriedItems()) {
-            if (have >= needTicks) return;
-            if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN) || stack.is(w.smelt.input())) continue;
-            String type = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
-            int burn = CompanionSmelting.burnTicks(stack);
-            int logs = (int) Math.min(stack.getCount(), (needTicks - have + 4L * 300 - 1) / (4L * 300));
-            if (logs <= 0 || !w.owner.craftFromBag("minecraft:" + type + "_planks", logs * 4).success()) continue;
-            have += (long) logs * (4 * 300 - burn);
+            if (coalTicks() >= needTicks || w.items.carriedItems().stream().anyMatch(fuel -> fuel.is(ItemTags.PLANKS)
+                    && (long) CompanionSmelting.count(w.items.carriedItems(), fuel.getItem()) * CompanionSmelting.burnTicks(fuel) >= needTicks)) return;
+            if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN)) continue;
+            boolean material = stack.is(w.smelt.input());
+            Item planks = planksOf(stack.getItem());
+            int have = CompanionSmelting.count(w.items.carriedItems(), planks);
+            int logs = Math.min(material ? Math.min(stack.getCount(), spare) : stack.getCount(), (needTicks - have * 300 + 4 * 300 - 1) / (4 * 300));
+            if (logs <= 0) continue;
+            var plan = CompanionCrafting.saw(level, w.owner.companionInventory, stack.getItem(), planks, logs * 4);
+            if (!w.owner.placement.craftFromBag(BuiltInRegistries.ITEM.getKey(planks).toString(), logs * 4, false, plan).success()) continue;
+            sawn.add(planks);
+            // Split, they are burnt raw material: the report says so, unless the planks end up lying in the bag.
+            if (material) { spare -= logs; w.burntEarlier += logs; sawnRaw += logs; }
         }
+    }
+
+    /** What the coal and the charcoal of the bag burn together: one kind goes in after the other. */
+    private long coalTicks() {
+        return w.items.carriedItems().stream().filter(stack -> CompanionSmelting.fuelRank(stack) == 0).mapToLong(stack -> (long) stack.getCount() * CompanionSmelting.burnTicks(stack)).sum();
+    }
+
+    /** Nothing but a block of coal lasts, and no one kind of planks would with all its spare logs sawn: two kinds do not share the slot. */
+    private boolean blockBurnsAnyway(int needTicks, int raw) {
+        var bag = w.items.carriedItems();
+        var fuel = CompanionSmelting.chooseFuel(bag, w.smelt.input(), raw, needTicks, ItemStack.EMPTY);
+        if (fuel == null || fuel.item() != Items.COAL_BLOCK) return false;
+        Map<Item, Integer> planks = new HashMap<>();
+        for (ItemStack stack : bag) {
+            if (stack.is(ItemTags.PLANKS)) planks.merge(stack.getItem(), stack.getCount(), Integer::sum);
+            else if (stack.is(ItemTags.LOGS_THAT_BURN)) planks.merge(planksOf(stack.getItem()), stack.getCount() * 4, Integer::sum);
+        }
+        if (new ItemStack(w.smelt.input()).is(ItemTags.LOGS_THAT_BURN))
+            planks.merge(planksOf(w.smelt.input()), -4 * Math.min(raw, CompanionSmelting.count(bag, w.smelt.input())), Integer::sum);
+        return planks.values().stream().noneMatch(count -> count * 300L >= needTicks);
+    }
+
+    /**
+     * {@link CompanionSmelting#chooseFuel}, except that sticks or a block of coal are not burnt while planks sawn for this order lie in the bag:
+     * short of the whole load, they burn first and the rest is added once the slot is empty (#675: fourteen sticks burnt beside four new planks).
+     */
+    private CompanionSmelting.Fuel fuelFor(Item reserved, int reservedCount, int needTicks, ItemStack slot) {
+        List<ItemStack> bag = w.items.carriedItems();
+        var fuel = CompanionSmelting.chooseFuel(bag, reserved, reservedCount, needTicks, slot);
+        if (fuel == null || CompanionSmelting.fuelRank(new ItemStack(fuel.item())) <= 1) return fuel;
+        // Coal and charcoal that last together go in one after the other, before sticks.
+        boolean coal = coalTicks() >= needTicks;
+        var planks = CompanionSmelting.chooseFuel(bag.stream().filter(stack -> coal ? CompanionSmelting.fuelRank(stack) == 0 : sawn.contains(stack.getItem())).toList(), reserved, reservedCount, needTicks, slot);
+        return planks != null ? planks : fuel;
     }
 
     private void addFuel(CompanionWork.Lot lot, AbstractFurnaceBlockEntity oven, CompanionSmelting.Fuel fuel) {
@@ -401,8 +464,8 @@ final class CompanionFurnaces {
         boolean outOfFuel = !lit(level, lot) && oven.getItem(1).isEmpty();
         if (!outOfFuel && stalled(level, lot)) { emptyLot(level, lot, oven, "stalled"); return; }
         if (!outOfFuel) return;
-        planksForFuel(left * w.smelt.cookTicks());
-        var fuel = CompanionSmelting.chooseFuel(w.items.carriedItems(), null, 0, left * w.smelt.cookTicks(), ItemStack.EMPTY);
+        planksForFuel(level, left * w.smelt.cookTicks(), Math.max(0, w.smeltCount - loadedTotal()));
+        var fuel = fuelFor(null, 0, left * w.smelt.cookTicks(), ItemStack.EMPTY);
         if (fuel == null && woodless && feed(lot, oven, left)) { lot.progressTick = level.getGameTime(); w.cooldown = 10; return; }
         if (fuel == null) {
             w.owner.workStatus("Топливо кончилось, схожу за дровами. Сырьё пока в печи.");
@@ -522,7 +585,7 @@ final class CompanionFurnaces {
             int more = CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - rawBack;
             String rest = !w.whole && w.smeltAll && more > 0 ? " В сумке ещё " + more + " «" + inName + "» — больше стопки за раз не беру." : "";
             // Raw material that was its own fuel is told of for «всё» only: a named number has arrived in full.
-            String burntToo = w.whole ? burntNote(burnt) : "";
+            String burntToo = w.whole ? burntNote(reallyBurnt(burnt)) : "";
             String excess = w.whole || !w.mixedMeat || CompanionSmelting.resolve(level, CompanionGame.ANY_MEAT, w.items.carriedItems()) == null ? ""
                     : " Сырьё сверх стопки каждого вида осталось в сумке.";
             w.whole = false; // the report has every round in it: furnaceNote adds nothing

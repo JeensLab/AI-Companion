@@ -32,7 +32,7 @@ public final class CompanionFreeCell {
     private static final List<String> TIERS = List.of("wooden_", "stone_", "iron_", "diamond_", "netherite_");
     /** Orders of the player's that bring things into the bag. */
     private static final Set<String> BRINGING = Set.of("gather_stone", "gather_dirt", "gather_loose", "gather_block",
-            "hunt_drop", "take_items", "smelt_items", "craft_item", "pick_up");
+            "hunt_drop", "take_items", "smelt_items", CompanionBrewing.ACTION, "craft_item", "pick_up");
     private static final String SAVED = "OrderedItems";
     private static final int MATERIAL_KEPT = 64;
     /** As many as the mine stocks ({@link CompanionMilestones}); those beyond are spare. */
@@ -373,7 +373,7 @@ public final class CompanionFreeCell {
         Map<Item, Integer> left = new HashMap<>();
         for (int rank = 0; rank < 5; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack)) continue;
+            if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
             if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT || rest < owed(stack.getItem())) continue;
             boolean spare = switch (rank) {

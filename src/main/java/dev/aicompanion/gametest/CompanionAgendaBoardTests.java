@@ -56,6 +56,8 @@ public final class CompanionAgendaBoardTests {
         h.assertTrue(tree.lines().stream().filter(l -> l.mark() == Mark.CURRENT).allMatch(l -> l.label().equals("запас готовой еды: 16")), "Wrong current milestone: " + tree.lines());
 
         // The engine meets the spent milestone at its first second; the line the client reads is the synced one, set once a second.
+        // With nothing else left to take the spent one stops the goal (#274: beside other stages it would be put aside).
+        f.c.setItem(2, new ItemStack(Items.COBBLESTONE, 64)); f.c.setItem(3, new ItemStack(Items.FLINT_AND_STEEL));
         f.goal().counter("food")[0] = ATTEMPT_LIMIT;
         h.succeedWhen(() -> {
             h.assertTrue(f.goal().state() == CompanionAgenda.State.BLOCKED, "The goal did not stop: " + f.goal().state());
