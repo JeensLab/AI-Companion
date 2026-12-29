@@ -98,7 +98,7 @@ final class CompanionRecovery {
 
     void observe() {
         watchFall();
-        if (active) return;
+        if (active) { if (owner.lift.needless()) cancel(); return; }
         BlockPos intent = owner.recoveryDestination();
         if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
         if (observed == null || owner.position().distanceToSqr(observed) > .25) { observed = owner.position(); stalled = 0; return; }

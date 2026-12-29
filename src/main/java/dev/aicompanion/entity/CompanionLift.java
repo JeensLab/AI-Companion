@@ -61,7 +61,9 @@ public final class CompanionLift {
     private Plan plan;
     private String dimension = "";
     private CompanionBridgeStone quarry;
-    private int cooldown, stuck, blocked, gathering, up, rescues;
+    private int cooldown, stuck, blocked, gathering, up, rescues, freed;
+    /** Where the last rescue left him, and at first where the stairs were asked for. */
+    private net.minecraft.world.phys.Vec3 leftAt;
     private BlockPos breaking;
 
     CompanionLift(CompanionEntity c) { this.c = c; }
@@ -73,6 +75,11 @@ public final class CompanionLift {
     /** Where he is going to first stand; null once he has stood there: from then on no way out is dug through the steps or the pit. */
     BlockPos wayTo() { return running() && !reached ? stand(down ? plan.steps() : 1) : null; }
     Plan plan() { return plan; }
+    /** The player is up, gone or in another world: a rescue on his way to the pit has nothing left to dig for. */
+    boolean needless() {
+        ServerPlayer player = running() ? c.getOwnerPlayer() : null;
+        return running() && (player == null || player.level() != c.level() || far(player) || upThere(player));
+    }
 
     CompanionActionResult request(ServerPlayer player) {
         if (!enabled) return CompanionActionResult.blocked("Строить ступеньки игроку выключено в настройках.");
@@ -100,7 +107,8 @@ public final class CompanionLift {
     private void begin() {
         running = true;
         done = down = started = asked = reached = false;
-        stuck = blocked = gathering = up = cooldown = 0;
+        stuck = blocked = gathering = up = cooldown = freed = 0;
+        leftAt = c.position();
     }
 
     /** «Стоп», a wait or a guard: what stands stays, and «продолжай» goes on with it. */
@@ -181,7 +189,13 @@ public final class CompanionLift {
         }
         if (cooldown > 0) { cooldown--; return; }
         // He has dug himself out of where he was shut in: the way is asked for anew from there.
-        if (rescues != c.recovery.begun()) { rescues = c.recovery.begun(); asked = false; stuck = 0; }
+        // One that got him nowhere, and a seventh, leave his patience to run out: he says that he cannot come (ticket 272).
+        if (rescues != c.recovery.begun()) {
+            rescues = c.recovery.begun();
+            asked = false;
+            if (c.position().distanceToSqr(leftAt) > 2.25 && ++freed <= 6) stuck = 0;
+            leftAt = c.position();
+        }
         // From a top with no way down to the foot of the stairs, they are laid from above.
         if (!asked && c.onGround()) {
             Path path = c.getNavigation().createPath(plan.approach(), 0);

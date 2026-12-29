@@ -38,7 +38,8 @@ public final class CompanionLiftTests {
                 "помоги подняться наверх", "помоги выбраться", "помоги мне выбраться из ямы", "помоги вылезти", "построй мне ступеньки", "построй ступеньки",
                 "построй ступеньки наверх", "сделай мне лестницу наверх", "сделай лестницу наверх", "сделай мне ступеньки", "вытащи меня из ямы",
                 "вытащи меня отсюда", "ну давай, подними меня", "построй мне лестницу наверх",
-                "подними меня наверх, бля", "бля, вытащи меня из ямы", "Олег, сука, подними меня!"};
+                "подними меня наверх, бля", "бля, вытащи меня из ямы", "Олег, сука, подними меня!",
+                "построй ступеньки, я в яме", "Олег, я в яме, подними меня", "я застряла, вытащи меня"};
         for (String said : yes) h.assertTrue(CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")),
                 "«" + said + "» routed as " + CompanionLocalCommands.route(said, "Олег"));
         String[] no = {"не поднимай меня", "не строй мне ступеньки", "подними меня?", "можешь поднять меня наверх?", "ты поднял меня наверх",
@@ -92,6 +93,38 @@ public final class CompanionLiftTests {
             built(h, c, c.lift.plan());
             h.assertTrue(lines.stream().noneMatch(line -> line.contains("подобраться")), "Gave up first: " + lines);
         });
+    }
+
+    /** Shut in by what he may not dig: the rescues that get him nowhere do not put off the words for ever (ticket 272). */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
+    public static void shutInForGoodHeSaysSo(GameTestHelper h) {
+        CompanionEntity c = pit(h, 4, new BlockPos(3, 6, 3));
+        box(h, 2, 5, 2, 4, 8, 4, Blocks.BEDROCK);
+        box(h, 3, 6, 3, 3, 7, 3, Blocks.AIR);
+        BlockPos in = h.absolutePos(new BlockPos(3, 6, 3));
+        c.setPos(in.getX() + .5, in.getY(), in.getZ() + .5);
+        give(c, 64);
+        List<String> lines = lines(h, c);
+        order(h, c, true);
+        h.succeedWhen(() -> h.assertTrue(lines.stream().anyMatch(line -> line.contains("не спуститься") || line.contains("подобраться")),
+                "Silent after " + c.recovery.begun() + " rescues: " + lines));
+    }
+
+    /** The player got out by himself while he was still digging his way to the pit: he digs no further. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 600)
+    public static void thePlayerUpEndsTheDigToThePit(GameTestHelper h) {
+        CompanionEntity c = pit(h, 4, new BlockPos(3, 7, 8));
+        box(h, 3, 3, 8, 4, 4, 8, Blocks.AIR);
+        BlockPos in = h.absolutePos(new BlockPos(3, 3, 8));
+        c.setPos(in.getX() + .5, in.getY(), in.getZ() + .5);
+        give(c, 64);
+        List<String> lines = lines(h, c);
+        order(h, c, true);
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.recovery.active(), "No rescue yet"))
+                .thenExecute(() -> stand(h, owner(h, c), new BlockPos(12, 6, 8), 0))
+                .thenExecuteAfter(10, () -> h.assertTrue(!c.recovery.active() && c.lift.plan() == null && lines.stream().anyMatch(line -> line.contains("уже наверху")),
+                        "Rescue " + c.recovery.active() + ", plan " + c.lift.plan() + ": " + lines))
+                .thenSucceed();
     }
 
     @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1200)
