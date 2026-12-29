@@ -113,9 +113,30 @@ final class CompanionMineWay {
         return true;
     }
 
-    /** The base is moving {@code along} the longest tunnel: the others stay where they were dug. The oldest are dropped first. */
+    /** The base is moving {@code along} the longest tunnel: the others stay where they were dug. {@link #forget} is to follow. */
     static void leave(CompanionMineSite mine, Direction along) {
-        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) if (tunnel.direction() != along && tunnel.length() > 0) mine.left.add(new Left(mine.foot(), tunnel));
+        for (CompanionMineSite.Tunnel tunnel : mine.tunnels()) {
+            if (tunnel.direction() == along || tunnel.length() == 0) continue;
+            // Dug along again on another trip after iron: one record of it.
+            mine.left.removeIf(one -> one.base().equals(mine.foot()) && one.tunnel().direction() == tunnel.direction() && one.tunnel().length() <= tunnel.length());
+            mine.left.add(new Left(mine.foot(), tunnel));
+        }
+    }
+
+    /** The flat run a moved base made of the tunnel off the stand before {@code count}: a tunnel off that stand again, the stairs below are coming back. */
+    static void leaveFlat(CompanionMineSite mine, int count) {
+        List<BlockPos> stands = mine.stands();
+        if (count >= stands.size()) return;
+        BlockPos at = stands.get(count - 1), first = stands.get(count);
+        Direction along = Direction.getNearest(first.getX() - at.getX(), 0, first.getZ() - at.getZ());
+        int length = 0;
+        while (count + length < stands.size() && stands.get(count + length).equals(at.relative(along, length + 1))) length++;
+        if (length > 0) mine.left.add(new Left(at, new CompanionMineSite.Tunnel(along, length)));
+    }
+
+    /** Those whose base is no stand of his any more go, then the oldest past the cap; a stand put aside for a trip after iron still is one. */
+    static void forget(CompanionMineSite mine) {
+        mine.left.removeIf(one -> !one.base().equals(mine.entrance()) && !mine.stands().contains(one.base()) && !mine.deep().carries(one.base().below()));
         while (mine.left.size() > MAX_LEFT) mine.left.remove(0);
     }
 
