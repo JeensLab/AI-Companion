@@ -591,9 +591,9 @@ public final class CompanionLocalCommands {
         if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
         if (command.startsWith("companion place guard "))
             return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
-        if (command.startsWith(CompanionMoveCommands.COMMAND)) return CompanionMoveCommands.plan(command);
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
+        if (command.startsWith(CompanionMoveCommands.COMMAND)) return CompanionMoveCommands.plan(command);
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:")
                 && !markedStore(command);
