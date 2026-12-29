@@ -156,11 +156,12 @@ public final class CompanionDrinkEdgeTests {
                 return;
             }
             c.setHealth(6);
+            zombie.moveTo(c.getX() + 2, c.getY(), c.getZ(), 0, 0);
             c.setTarget(zombie);
         });
         c.startWork("sort_chests", "", 1);
         h.succeedWhen(() -> {
-            h.assertTrue(carried[0] > 0 && !c.hasActiveWorkOrder(), "Not done: " + c.getLastTaskResult());
+            h.assertTrue(carried[0] > 32 && !c.hasActiveWorkOrder(), "Not done, carried " + carried[0] + " ticks: " + c.getLastTaskResult());
             h.assertTrue(CompanionSortingTests.totals(c, chests).getOrDefault(Items.POTION, 0) == 1, "The potion is gone");
         });
     }
@@ -188,6 +189,8 @@ public final class CompanionDrinkEdgeTests {
         Mob zombie = foe(h, EntityType.ZOMBIE, 3, 1);
         zombie.setInvulnerable(true);
         zombie.setTarget(c);
+        // A blow just taken: a fight he would drink in, were the potion his.
+        c.setLastHurtByMob(zombie);
         h.assertTrue(CompanionEvents.executeAction(player, "give_items", item, 1).success(), "Hand-over refused");
         h.onEachTick(() -> h.assertTrue(count(c, Items.GLASS_BOTTLE) == 0, "He drank what he is bringing"));
         h.succeedWhen(() -> h.assertTrue(!c.hasActiveWorkOrder() && count(c, Items.POTION) == 0,
