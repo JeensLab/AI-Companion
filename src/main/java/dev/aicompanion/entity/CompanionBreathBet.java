@@ -138,6 +138,7 @@ public final class CompanionBreathBet {
         if (!CompanionFishing.waterNearby(level, player.blockPosition()))
             return CompanionActionResult.blocked("А где вода? Дойдём до берега — поспорим.");
         c.campfire().playerOrder("underwater_bet");
+        c.newYear().stop("underwater_bet");
         rival = player;
         waited = dived = shoutedAt = 0;
         aid = ended = "";

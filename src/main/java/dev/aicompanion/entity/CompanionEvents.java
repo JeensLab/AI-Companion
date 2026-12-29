@@ -183,6 +183,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, following ? "follow" : "wait");
             if (!following) companion.parkWork();
+            companion.newYear.playerOrder(following ? "follow" : "wait");
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
             companion.archery.distance.halt(); companion.setFollowing(following); companion.breathBet().playerOrder();
         }
@@ -196,6 +197,7 @@ public final class CompanionEvents {
         if (companion != null) {
             CompanionAgenda.playerOrder(player, companion, protecting ? "protect" : "stop_protect");
             if (protecting) companion.parkWork();
+            companion.newYear.playerOrder(protecting ? "protect" : "stop_protect");
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
             companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
         }
@@ -427,6 +429,8 @@ public final class CompanionEvents {
         // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
         boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food", CompanionThrowOut.ACTION).contains(action)
                 && companion.campfire().playerOrder(action);
+        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
+            companion.newYear.playerOrder(action);
         // Any order takes the underwater bet off; a word about a place, a goal or a meal does not.
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.breathBet().playerOrder();
