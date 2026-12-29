@@ -45,6 +45,8 @@ public final class CompanionPortalLegTests {
     public static void afterThere(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_led")
     public static void afterLed(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "leg_after_brew")
+    public static void afterBrew(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "leg_led_on")
     public static void afterLedOn(ServerLevel level) { afterPassage(level); }
     @AfterBatch(batch = "leg_led_resumed")
@@ -203,6 +205,34 @@ public final class CompanionPortalLegTests {
             }
             h.assertTrue(step[0] == 3 && here != null && here.getLastTaskResult().contains("Пришёл к метке «дом»"), "Back: " + s.said());
             s.close();
+        });
+    }
+
+    /** «Продолжай» is about what was broken off last: the walk through the portal, not the brew stopped before it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "leg_after_brew")
+    public static void goOnTakesTheWalkNotTheOlderBrew(GameTestHelper h) {
+        Scene s = scene(h, 6, 16);
+        CompanionEntity c = s.here();
+        h.setBlock(new BlockPos(8, GROUND + 1, 18), Blocks.BREWING_STAND);
+        for (int slot = 0; slot < 3; slot++) c.setItem(slot, net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.WATER));
+        c.setItem(3, new ItemStack(Items.NETHER_WART));
+        c.setItem(4, new ItemStack(Items.GLISTERING_MELON_SLICE));
+        c.setItem(5, new ItemStack(Items.BLAZE_POWDER));
+        h.runAfterDelay(2, () -> {
+            var brew = CompanionEvents.executeAction(s.owner, "brew_potions", "healing", 3);
+            h.assertTrue(brew.success(), "No brew: " + brew.message());
+            CompanionEvents.executeAction(s.owner, "stop", "", 1);
+        });
+        h.runAfterDelay(8, () -> {
+            var sent = s.go("дача", "auto");
+            h.assertTrue(sent.success(), "Not sent: " + sent.message());
+        });
+        h.runAfterDelay(12, () -> {
+            CompanionEvents.executeAction(s.owner, "stop", "", 1);
+            var on = CompanionEvents.executeAction(s.owner, "goal_resume", "", 1);
+            h.assertTrue(on.success() && dev.aicompanion.entity.CompanionPortalLeg.on(c), "Not the walk: " + on.message() + " " + c.workPhase());
+            s.close();
+            h.succeed();
         });
     }
 
