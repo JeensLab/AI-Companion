@@ -29,6 +29,7 @@ import org.lwjgl.openal.AL10;
 @EventBusSubscriber(modid = AICompanionMod.MOD_ID, value = Dist.CLIENT)
 public final class CompanionVoiceAudio {
     private static final List<Voice> ACTIVE = new ArrayList<>();
+    private static final CompanionWarningTurns WARNINGS = new CompanionWarningTurns();
     private static boolean hushed;
     private CompanionVoiceAudio() { }
     public static CompanionEntity speaker() {
@@ -68,6 +69,22 @@ public final class CompanionVoiceAudio {
      * {@code mayStart} is asked on the client thread right before the sound starts: false drops it.
      */
     static CompletableFuture<Void> play(Callable<Pcm> decode, UUID speakerId, Object world, BooleanSupplier mayStart) {
+        return play(decode, speakerId, world, mayStart, Turn.AT_ONCE);
+    }
+
+    /** As {@code play}, a warning: a reply waits for its end. */
+    static CompletableFuture<Void> playWarning(Callable<Pcm> decode, UUID speakerId, Object world, BooleanSupplier mayStart) {
+        return play(decode, speakerId, world, mayStart, Turn.WARNING);
+    }
+
+    /** As {@code play}, an ordinary reply: while a warning sounds it waits, and every check is made again when its turn comes. */
+    static CompletableFuture<Void> playReply(Callable<Pcm> decode, UUID speakerId, Object world, BooleanSupplier mayStart) {
+        return play(decode, speakerId, world, mayStart, Turn.AFTER_WARNING);
+    }
+
+    private enum Turn { AT_ONCE, WARNING, AFTER_WARNING }
+
+    private static CompletableFuture<Void> play(Callable<Pcm> decode, UUID speakerId, Object world, BooleanSupplier mayStart, Turn turn) {
         CompletableFuture<Void> done = new CompletableFuture<>();
         // Decoding and envelope analysis must not stall a client tick or a rendered frame.
         CompletableFuture.supplyAsync(() -> {
@@ -76,17 +93,19 @@ public final class CompanionVoiceAudio {
         }).whenComplete((prepared, error) -> {
             if (error != null) { done.completeExceptionally(error); return; }
             if (prepared == null) { done.complete(null); return; }
-            Minecraft.getInstance().execute(() -> {
+            Minecraft.getInstance().execute(new Runnable() { @Override public void run() {
                 var client = Minecraft.getInstance(); var speaker = speaker();
+                if (turn == Turn.AFTER_WARNING && WARNINGS.holds(client::tell, this)) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_waits_for_warning"); return; }
                 if (hushed) { dev.aicompanion.CompanionDiagnostics.event(null, "voice_hushed", "cut", 0, "skipped", true); done.complete(null); return; }
                 if (done.isDone() || client.level != world || !audible(speaker) || !speaker.getUUID().equals(speakerId)
                         || client.options.getSoundSourceVolume(SoundSource.VOICE) == 0 || client.options.getSoundSourceVolume(SoundSource.MASTER) == 0) { done.complete(null); return; }
                 try {
                     if (!mayStart.getAsBoolean()) { done.complete(null); return; }
                     Voice voice = new Voice(speaker, prepared, done);
+                    if (turn == Turn.WARNING) WARNINGS.sounds(done);
                     ACTIVE.add(voice); client.getSoundManager().play(voice);
                 } catch (Exception playbackError) { done.completeExceptionally(playbackError); }
-            });
+            }});
         });
         return done;
     }
