@@ -259,6 +259,9 @@ public final class CompanionLocalCommands {
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
+        // «Это тебе», «оставь себе» about a tool just thrown to him (CompanionToolGift). The whole phrase only, and only with such a tool.
+        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.giftOpen.getAsBoolean())
+            return KEEP_GIFT_COMMAND;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -412,6 +415,11 @@ public final class CompanionLocalCommands {
         for (String word : CompanionMarkerNames.tokens(leftover)) if (!SOFTENERS.contains(word)) return false;
         return true;
     }
+
+    /** Handled by the chat itself, like the answers to his questions: no plan and no order. */
+    static final String KEEP_GIFT_COMMAND = "companion keep_gift";
+    private static final java.util.regex.Pattern KEEP_GIFT = java.util.regex.Pattern.compile("(?U)(?:(?:на|держи|бери|вот)[, ]+)?это (?:тебе(?: подарок)?|подарок)(?:[, ]+держи)?"
+            + "|(?:(?:на|держи|бери|это тебе)[, ]+)?оставь(?: (?:это|ее|его|их))? себе(?: (?:это|ее|его|их))?");
 
     /** The plan step a local command runs. */
     public static PlannedAction action(String command) {
@@ -627,6 +635,7 @@ public final class CompanionLocalCommands {
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
+        if (command.equals(KEEP_GIFT_COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
