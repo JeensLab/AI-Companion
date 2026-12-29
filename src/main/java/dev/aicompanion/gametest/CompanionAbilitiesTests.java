@@ -317,6 +317,21 @@ public final class CompanionAbilitiesTests {
     }
 
     @GameTest(template = "empty")
+    public static void dreamSwitchHidesOnlyTheDreamQuestion(GameTestHelper h) {
+        String command = CompanionLocalCommands.route("расскажи все умения", "Олег");
+        var enabled = new HashSet<>(items(CompanionAbilities.answer(command)));
+        try {
+            CompanionAbilities.dreams(false);
+            var disabled = new HashSet<>(items(CompanionAbilities.answer(command)));
+            h.assertTrue(enabled.remove(abilityWithAction(dev.aicompanion.dream.Dreams.QUESTION).phrase())
+                    && enabled.equals(disabled), "Disabling dreams must hide exactly the question");
+        } finally {
+            CompanionAbilities.dreams(true);
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void cameraSwitchOnlyHidesTheLocalCameraAbility(GameTestHelper h) {
         String phrase = "расскажи все умения";
         String command = CompanionLocalCommands.route(phrase, "Олег");
@@ -342,6 +357,7 @@ public final class CompanionAbilitiesTests {
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
+                        || dev.aicompanion.dream.Dreams.QUESTION.equals(action)
                         || CompanionAbilities.KEEP_GIFT_ACTION.equals(action) || CompanionAbilities.BREATH_BET_ACTION.equals(action) || CompanionAbilities.FACT_ACTION.equals(action) || dev.aicompanion.entity.CompanionWorldClock.ACTION.equals(action)
                         || dev.aicompanion.entity.CompanionNewYear.SNOWBALLS.equals(action) || dev.aicompanion.entity.CompanionNewYear.FIREWORKS.equals(action),
                         "«" + ability.phrase() + "» names an unknown action: " + action);
