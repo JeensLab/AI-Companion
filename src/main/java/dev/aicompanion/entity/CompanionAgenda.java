@@ -114,7 +114,7 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(player.server);
         Goal current = data.active(owner);
         if (current != null && current.state.outstanding() && current.playbook.equals(book.id()) && current.tier == book.tier())
-            return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(statusText(data, owner, c));
+            return current.state == State.HELD || current.state == State.BLOCKED ? resume(player, c, false) : CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
         if (book.milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.of(c).dragonDead())
             return CompanionActionResult.ok("Дракон этого мира уже побеждён. Призовёшь нового — скажи ещё раз.");
         // The same goal put aside earlier is that goal: a second copy would be offered and done twice (191, 36).
@@ -225,7 +225,7 @@ public final class CompanionAgenda {
         }
         goal = candidate;
         String title = goal.book().title();
-        if (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER) return CompanionActionResult.ok(statusText(data, owner, c));
+        if (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
         if (explicit) {
@@ -312,7 +312,7 @@ public final class CompanionAgenda {
         Goal goal = data.active(owner);
         if (goal == null && data.deferred(owner) == null) return null;
         if (c.goals().outstanding() && (goal == null || !goal.state.suppressesDeeds())) return null;
-        return CompanionActionResult.ok(statusText(data, owner, c));
+        return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
     }
 
     /** The long goal works right now, so the pickaxe order waits; a held or blocked one does not stand in its way. */
@@ -326,37 +326,6 @@ public final class CompanionAgenda {
         if (c.getServer() == null || c.getOwnerId() == null) return false;
         Goal goal = CompanionAgendaData.get(c.getServer()).active(c.getOwnerId());
         return goal != null && goal.state.suppressesDeeds();
-    }
-
-    public static String statusText(CompanionAgendaData data, UUID owner, CompanionEntity c) {
-        Goal goal = data.active(owner), deferred = data.deferred(owner);
-        if (goal == null) return deferred == null ? "Долгой цели нет." : "Отложена цель «" + deferred.book().title() + "».";
-        var book = goal.book();
-        CompanionFacts facts = CompanionFacts.of(c);
-        Milestone next = next(goal, facts);
-        String title = "«" + goal.title() + "»";
-        StringBuilder text = new StringBuilder(switch (goal.state) {
-            case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
-            case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
-            case HELD -> "Цель " + title + " на паузе: скажи «продолжай».";
-            case PAUSED_DANGER -> "Цель " + title + ": сначала разберусь с опасностью.";
-            case BLOCKED -> "Цель " + title + " стоит: " + goal.reason;
-            case COMPLETED -> "Цель " + title + " выполнена.";
-            case CANCELLED -> "Цель " + title + " отменена.";
-            case TOGETHER -> "Цель " + title + ". " + (next == null ? "" : CompanionAgendaTogether.words(next, facts));
-        });
-        if (goal.state.outstanding()) {
-            List<String> done = new java.util.ArrayList<>(), later = new java.util.ArrayList<>(), together = new java.util.ArrayList<>();
-            for (Milestone milestone : book.milestones()) {
-                if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
-                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
-            }
-            if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
-            if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
-            if (!together.isEmpty()) text.append(" Вместе с тобой: ").append(String.join(", ", together)).append('.');
-        }
-        if (deferred != null) text.append(" Отложена цель «").append(deferred.book().title()).append("».");
-        return text.toString();
     }
 
     // ---- The engine ----
@@ -459,16 +428,16 @@ public final class CompanionAgenda {
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
-        if (goal.ascendForWood || facts.belowMine() && pick.smeltsRaw(facts, goal.fallback)) {
+        if (goal.ascendForWood || facts.belowMine() && pick.doneAbove(facts, goal.fallback)) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
         if (goal.descendForOre) {
             Milestone dig = CompanionAgendaMine.trip(goal, c, facts);
             if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
-            goal.descendForOre = false;
+            goal.descendForOre = dig != null && CompanionAgendaMine.ironTrip(dig);
             // By key: a gear goal's diamonds are a mine too (form below), and after a hungry stop that trip is their own, with its kit.
-            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs = true; }
+            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig); } // an iron trip has its kit, until that failed
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
         if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
@@ -503,12 +472,12 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.gear(pick)) c.autonomySay("За алмазами схожу в шахту.");
+            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
             else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
-        start(server, owner, goal, c, pick.key(), pick.progress(facts, goal.fallback, all), plan, CompanionAgendaMine.gear(pick) ? pick : null);
+        start(server, owner, goal, c, pick.key(), pick.progress(facts, goal.fallback, all), CompanionAgendaMine.withIron(goal, pick, facts, plan), CompanionAgendaMine.own(pick) ? pick : null);
     }
 
     /** What his own furnaces are cooking is not made again: the first unmet milestone that does not wait for it, null when there is none. */
@@ -521,7 +490,7 @@ public final class CompanionAgenda {
             if (!milestone.supported()) return null;
             // The mine and the diamonds for gear need what comes before them in hand (the iron pickaxe still in the furnace): neither is dug meanwhile.
             if (waitsAhead && (milestone.kind() == Kind.EXPEDITION || milestone.concernsDiamonds(goal.fallback))) return null;
-            if (cooking.stream().anyMatch(output -> milestone.dependsOn(output, facts, goal.fallback))) { waitsAhead = true; continue; }
+            if (cooking.stream().anyMatch(output -> milestone.dependsOn(output, facts, goal.fallback))) { if (milestone.kind() == Kind.STOCK) return null; waitsAhead = true; continue; } // what follows a bucket wants it
             return milestone;
         }
         return null;
@@ -617,7 +586,7 @@ public final class CompanionAgenda {
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
-        if (milestone == null) return;
+        if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);
         // Hunted, cooked and down to the dig in one plan: the hungry spell is over, though no look on the surface saw him fed.
         if (run.foodTrip && milestone.kind() == Kind.EXPEDITION && error == null && outcome != null && !CompanionAgendaWaits.digRefused(outcome)
                 && outcome.skipped().stream().noneMatch(step -> "dig_for_diamonds".equals(step.type()))) goal.foodClimbs = 0;
@@ -657,7 +626,7 @@ public final class CompanionAgenda {
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
         if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
-            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, "слишком много заходов в шахту без алмазов (" + MAX_MINE_STEPS + "): " + why);
+            CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, CompanionAgendaMine.tooMany(milestone, why));
             return;
         }
         // Nothing spare was left to throw out for the ore: the next trip down would end the same way, new stairs or not (ticket 124: a dozen trips).
@@ -695,7 +664,7 @@ public final class CompanionAgenda {
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
-            goal.fallback = true; counter[1] = 0;
+            goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;
         }
