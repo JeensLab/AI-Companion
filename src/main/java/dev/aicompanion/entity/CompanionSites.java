@@ -346,7 +346,8 @@ public final class CompanionSites {
         int up = nearest().getY() - owner.blockPosition().getY();
         course.w.route.stop();
         String there = (Math.abs(up) < LEVEL ? "." : ", только " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up) + " " + CompanionCourse.blocksWord(Math.abs(up)) + ".");
-        if (site.under && up <= -LEVEL) there = ": прямо под нами, блоков на " + rounded(-up) + " вниз. Внутрь не поведу, копать — отдельный разговор.";
+        // The map tells no depth: under ground or water is said of the kind (the box of a real building is the whole column).
+        if (site.under) there = ": прямо под нами. Внутрь не поведу, копать — отдельный разговор.";
         course.w.finish(true, (said ? "Пришли: " : "Мы уже на месте: ") + site.name.toLowerCase(Locale.ROOT) + (there.startsWith(":") ? "" : " рядом") + there
                 + (site.building() ? " " + site.joke : ""));
     }

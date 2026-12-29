@@ -22,11 +22,13 @@ import java.util.Set;
 /**
  * One look on the game's own map of its structures for the nearest building of the kinds asked (CompanionSites), as /locate and the eye
  * of ender read it, spread over ticks: the places the game may have put one, the nearest first, each tick until a few milliseconds are
- * spent or one plan is drawn. The game's own call (findNearestMapStructure) walks the map in a single tick and names the first of a ring,
- * not the nearest. No block is read and no ground is generated for it, only the plan of the buildings of the places asked.
+ * spent or one place has its building. The game's own call (findNearestMapStructure) walks the map in a single tick and names the first
+ * of a ring, not the nearest. No block is read and no ground is generated for it. A building of the overworld is taken at the middle of
+ * the chunk it starts in, as /locate names it: its plan is not drawn (a village's took 64–800 ms of the server's thread). The Nether's
+ * fortress is walked to by its nearest piece, so its plan is drawn (some 45 ms).
  */
 final class CompanionMapSearch {
-    /** A tick gives up to so long to places that turn out empty; a plan drawn ends the tick at once. */
+    /** A tick gives up to so long to places that turn out empty; a building found ends the tick at once. */
     private static final long TICK_NANOS = 4_000_000;
 
     /** What was found: the chunk it starts in (to skip it next time), its kind and the boxes of its pieces. */
@@ -80,14 +82,16 @@ final class CompanionMapSearch {
             if (!skip.contains(place.at.toLong()) && place.set.placement().isStructureChunk(map, place.at.x, place.at.z)) {
                 Structure structure = chosen(level, place);
                 if (structure != null) {
+                    var holder = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).wrapAsHolder(structure);
+                    var site = wanted.stream().filter(one -> one.match.test(holder)).findFirst().orElseThrow();
+                    if (site.building()) return new Found(place.at.toLong(), site, List.of(new BoundingBox(place.at.getMinBlockX() + 4, level.getMinBuildHeight(),
+                            place.at.getMinBlockZ() + 4, place.at.getMaxBlockX() - 4, level.getMaxBuildHeight(), place.at.getMaxBlockZ() - 4)));
                     // Drawn up as ChunkGenerator.tryGenerateStructure does it, not read from its chunk: asked for a chunk while others are being
                     // generated round the player, the server stood till its turn came (ten seconds in the probe of ticket 69).
                     var chunks = level.getChunkSource();
                     var start = structure.generate(level.registryAccess(), chunks.getGenerator(), chunks.getGenerator().getBiomeSource(),
                             chunks.randomState(), level.getStructureManager(), map.getLevelSeed(), place.at, 0, level, structure.biomes()::contains);
                     if (!start.isValid()) return null;
-                    var holder = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).wrapAsHolder(structure);
-                    var site = wanted.stream().filter(one -> one.match.test(holder)).findFirst().orElseThrow();
                     return new Found(place.at.toLong(), site, start.getPieces().stream().map(StructurePiece::getBoundingBox).toList());
                 }
             }

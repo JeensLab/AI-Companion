@@ -143,6 +143,9 @@ public final class CompanionBuildingWalkTests {
             CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
             h.assertTrue(result.success() && result.message().startsWith("Пришли: деревня рядом.") && result.message().contains("изумруды"), result.message());
             h.assertTrue(c.getX() - start > 55, "Not at the village: " + (c.getX() - start));
+            // What the chat says when no model retells the end: the word about the place is in it.
+            String spoken = dev.aicompanion.client.CompanionDialogue.summarize(List.of(new dev.aicompanion.client.PlannedAction("walk_heading", 0, 1, "to_village")), result.message());
+            h.assertTrue(spoken.contains("деревня рядом") && spoken.contains("изумруды"), "Spoken: " + spoken);
         }).thenSucceed();
     }
 
@@ -169,7 +172,7 @@ public final class CompanionBuildingWalkTests {
         });
     }
 
-    /** Under the ground: he says he leads to the place over it and how deep it lies. By it already: he says so and stays. */
+    /** Under the ground: he says it is right under them. By it already: he says so and stays. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 200)
     public static void anUndergroundOneIsLedToFromAbove(GameTestHelper h) {
         CompanionEntity c = CompanionFortressTests.arena(h);
@@ -181,8 +184,29 @@ public final class CompanionBuildingWalkTests {
         long id = c.activeWorkId();
         h.succeedWhen(() -> {
             CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
-            h.assertTrue(result.success() && result.message().contains("уже на месте") && result.message().contains("прямо под нами") && result.message().contains("40 вниз"), result.message());
+            h.assertTrue(result.success() && result.message().contains("уже на месте") && result.message().contains("прямо под нами"), result.message());
             h.assertTrue(c.blockPosition().distManhattan(at) <= 2, "He walked: " + c.blockPosition());
+        });
+    }
+
+    /** The game's own map is read over ticks, not replaced: the flat test world puts villages and strongholds on it, and no other kind. */
+    @GameTest(template = "empty", timeoutTicks = 1200)
+    public static void theRealMapIsReadOverTicks(GameTestHelper h) {
+        var wanted = java.util.EnumSet.noneOf(CompanionSites.Site.class);
+        for (var site : CompanionSites.Site.values()) if (site.building() && site.radius > 0) wanted.add(site);
+        long began = System.nanoTime();
+        var search = new CompanionMapSearch(wanted, java.util.Set.of(), null).around(h.getLevel(), h.absolutePos(BlockPos.ZERO));
+        long laid = (System.nanoTime() - began) / 1_000_000;
+        long[] worst = {0};
+        int[] ticks = {0};
+        h.succeedWhen(() -> {
+            long from = System.nanoTime();
+            var result = search.step(h.getLevel());
+            worst[0] = Math.max(worst[0], System.nanoTime() - from);
+            ticks[0]++;
+            h.assertTrue(result != null, "Still reading");
+            AICompanionMod.LOGGER.info("Map search: places laid in {} ms, {} ticks, worst {} ms, found {}", laid, ticks[0], worst[0] / 1_000_000, result.site());
+            h.assertTrue(result.site() != null && !result.pieces().isEmpty(), "Nothing found on the map of the flat world");
         });
     }
 
