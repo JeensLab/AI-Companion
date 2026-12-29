@@ -195,7 +195,7 @@ public final class CompanionNewYear {
         // On his way to bed or indoors for the night: the greeting waits, the year is not spent.
         if (c.sleep.preparingAutomatically() || c.isSleeping()) return;
         var kept = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
-        if (kept.getInt(GREETED) == day.getYear() || refusal(level, player) != null || c.campfire().active() || c.hasPendingLoot()
+        if (kept.getInt(GREETED) == day.getYear() || refusal(level, player) != null || c.campfire().active() || c.breathBet().active() || c.hasPendingLoot()
                 || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < CompanionAutonomy.COMBAT_TICKS) return;
         kept.putInt(GREETED, day.getYear());
         player.getPersistentData().put(Player.PERSISTED_NBT_TAG, kept);
@@ -353,6 +353,7 @@ public final class CompanionNewYear {
     private void makeRoomFor(String why) {
         c.sleep.giveWayToOrder();
         c.campfire().playerOrder(why);
+        c.breathBet().playerOrder();
         c.autonomy().dropDeed(why);
     }
 

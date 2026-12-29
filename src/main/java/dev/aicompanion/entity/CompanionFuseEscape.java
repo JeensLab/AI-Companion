@@ -107,6 +107,8 @@ final class CompanionFuseEscape {
         // The level he stands at: in a jump his feet are a cell over it, and every cell of a flat floor would be deeper. On the ground it is
         // his own cell, whatever the footing of its centre (a ledge's edge, a slab, water); in the air with no floor found below, his own too.
         BlockPos floor = start;
+        // On top of his own column the floor is the one it was raised from: the drop off it is no run deeper (ticket 171).
+        if (owner.temporaryPillar.onTop()) floor = owner.temporaryPillar.foot();
         for (int i = 1; i <= MAX_DROP && !owner.onGround(); i++) {
             BlockPos below = start.below(i);
             if (CompanionExpeditionLedge.stands(owner, level, below.getX() + .5, below.getY(), below.getZ() + .5)) { floor = below; break; }

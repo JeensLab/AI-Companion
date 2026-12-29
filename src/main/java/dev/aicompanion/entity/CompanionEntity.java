@@ -239,6 +239,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Snowballs and the rest of the New Year (CompanionNewYear). */
     public CompanionNewYear newYear() { return newYear; }
     final CompanionSleep sleep = new CompanionSleep(this);
+    final CompanionBreathBet breathBet = new CompanionBreathBet(this);
+    public CompanionBreathBet breathBet() { return breathBet; }
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
     final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
@@ -286,7 +288,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** Whether his own work claims the eyes: the same busy set CompanionAutonomy.notNow uses for its deeds, plus a fight. */
     public boolean gazeBusy() {
-        return getTarget() != null || hasActiveWorkOrder() || hasPendingLoot() || isSelfRescuing() || !canCollectItems();
+        return getTarget() != null || hasActiveWorkOrder() || hasPendingLoot() || isSelfRescuing() || !canCollectItems() || breathBet.active();
     }
 
     /** Whether his idle gaze may settle on the player at all. */
@@ -446,6 +448,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
         this.goalSelector.addGoal(1, makeRoom);
+        this.goalSelector.addGoal(1, new CompanionBreathBet.HoldGoal(this));
         CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
@@ -1171,7 +1174,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             if (horizontal > .98) scale *= .98 / horizontal;
             input = new Vec3(input.x * scale, input.y, input.z * scale);
         }
-        super.travel(input);
+        super.travel(meals.drinking.slowed(input));
     }
 
     boolean thrown; // By a blow, till he stands again: no edge holds him (CompanionLava.heldAtEdge).
@@ -1249,6 +1252,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         lighting.tick();
         campfire.tick();
         newYear.tick();
+        breathBet.tick();
         if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();

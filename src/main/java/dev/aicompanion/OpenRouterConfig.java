@@ -82,6 +82,12 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.IntValue FISHING_INVITE_MINUTES = BUILDER
             .comment("Minimum active minutes between fishing invitations. A random delay up to the same duration is added.")
             .defineInRange("fishingInviteMinutes", 20, 5, 60);
+    public static final ModConfigSpec.BooleanValue UNDERWATER_BET = BUILDER
+            .comment("Oleg may bet the player who stays under water longer: he times the dive from the bank.")
+            .define("underwaterBet", true);
+    public static final ModConfigSpec.IntValue UNDERWATER_BET_MINUTES = BUILDER
+            .comment("Minimum active minutes between his own offers of the underwater bet.")
+            .defineInRange("underwaterBetMinutes", 30, 5, 120);
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
@@ -321,6 +327,11 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether he drinks a potion of his own when badly hurt in a fight or on fire. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRINK_POTIONS = BUILDER
+            .comment("Badly hurt with a foe about he drinks his healing potion, on fire with no water at hand his fire resistance; not on a mine trip. Off: only when asked.")
+            .translation("config.aicompanion.drink_potions")
+            .define("drinkPotions", true);
     /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
             .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")

@@ -196,6 +196,20 @@ public final class CompanionNewYearTests {
         h.succeed();
     }
 
+    /** One pastime at a time: the newer ask of the player takes off the bet under water, or the snowballs. */
+    @GameTest(template = "empty", batch = "newyear_bet", timeoutTicks = 200)
+    public static void theSnowballsAndTheBetUnderWaterTakeEachOtherOff(GameTestHelper h) {
+        ground(h);
+        for (int x = 18; x <= 20; x++) for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(x, GROUND, z), Blocks.WATER);
+        CompanionEntity c = game(h, 8);
+        h.assertTrue(c.newYear().playing(), "No game: " + c.autonomyLine());
+        var bet = c.breathBet().request(owner(h, c));
+        h.assertTrue(bet.success() && c.breathBet().active() && !c.newYear().active(), "The game goes on beside the bet: " + bet.message());
+        c.newYear().snowballs(owner(h, c));
+        h.assertTrue(c.newYear().playing() && !c.breathBet().active(), "The bet goes on beside the game: " + c.autonomyLine());
+        h.succeed();
+    }
+
     /** «01» is one rocket, not the most he launches: seven of eight stay in his bag. */
     @GameTest(template = "empty", batch = "newyear_salute_zero", timeoutTicks = 400, skyAccess = true)
     public static void aRocketAskedWithALeadingZeroIsOne(GameTestHelper h) {

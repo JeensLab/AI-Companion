@@ -294,7 +294,7 @@ final class CompanionParkedOrder {
         return result;
     }
 
-    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; }
+    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; owner.meals.drinking.drop(); }
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }

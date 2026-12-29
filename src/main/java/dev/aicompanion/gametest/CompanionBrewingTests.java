@@ -794,7 +794,7 @@ public final class CompanionBrewingTests {
     }
 
     /** A standing stand, water bottles, one wart, melon and powder in the bag. */
-    private static CompanionEntity supplied(GameTestHelper h) {
+    static CompanionEntity supplied(GameTestHelper h) {
         CompanionEntity c = setup(h);
         h.setBlock(STAND, Blocks.BREWING_STAND);
         ItemStack water = PotionContents.createItemStack(Items.POTION, Potions.WATER);
@@ -818,23 +818,23 @@ public final class CompanionBrewingTests {
 
     private static ServerPlayer player(GameTestHelper h) { return owner(h, setup(h)); }
 
-    private static void order(GameTestHelper h, CompanionEntity c, String potion, int count) {
+    static void order(GameTestHelper h, CompanionEntity c, String potion, int count) {
         var result = CompanionEvents.executeAction(owner(h, c), "brew_potions", potion, count);
         h.assertTrue(result.success(), "Brew order not accepted: " + result.message());
     }
 
-    private static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
+    static ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
         return h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
     }
 
     /** The stand of the scene, wherever he set it down near the start. */
-    private static BrewingStandBlockEntity standBlock(GameTestHelper h) {
+    static BrewingStandBlockEntity standBlock(GameTestHelper h) {
         for (BlockPos pos : BlockPos.betweenClosed(new BlockPos(8, 1, 8), new BlockPos(24, 2, 24)))
             if (h.getBlockState(pos).is(Blocks.BREWING_STAND)) return (BrewingStandBlockEntity) h.getBlockEntity(pos);
         return null;
     }
 
-    private static void hurry(GameTestHelper h, BrewingStandBlockEntity stand) {
+    static void hurry(GameTestHelper h, BrewingStandBlockEntity stand) {
         if (stand == null) return;
         var registries = h.getLevel().registryAccess();
         CompoundTag tag = stand.saveWithoutMetadata(registries);
@@ -847,7 +847,7 @@ public final class CompanionBrewingTests {
         h.assertTrue(!c.isGatheringTask() && !c.isWorking(), "Work still active: " + c.getLastTaskResult());
     }
 
-    private static int potions(CompanionEntity c, Holder<Potion> potion) {
+    static int potions(CompanionEntity c, Holder<Potion> potion) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++)
             if (c.getItem(slot).getOrDefault(DataComponents.POTION_CONTENTS, PotionContents.EMPTY).is(potion)) count++;
