@@ -78,7 +78,7 @@ public final class CompanionDeathPointTests {
         // A death of an older version: the place alone.
         player.setLastDeathLocation(Optional.of(GlobalPos.of(h.getLevel().dimension(), BlockPos.ZERO)));
         String old = CompanionPlayerDeaths.recall(player).answer().message();
-        h.assertTrue(old.contains("№1 — что выпало, не записано"), old);
+        h.assertTrue(old.equals("Помню. Какой раз тебя интересует?"), old);
 
         die(h, player, new BlockPos(14, 150, 12), new ItemStack(Items.DIAMOND));
         var place = player.getLastDeathLocation().orElseThrow();

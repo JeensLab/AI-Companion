@@ -89,17 +89,19 @@ final class CompanionDeathLoot {
         return "выпало: " + text + (minutes * 1200 >= DESPAWN_TICKS ? " (прошло " + minutes + " мин, могло пропасть)" : "");
     }
 
-    /** The list he reads out: a number for each place, the newest first. */
+    /** The list he reads out, a number for each place, the newest first; empty while nothing is known of any of them. */
     static String list(ServerPlayer player, List<GlobalPos> places) {
         var line = new StringBuilder();
+        boolean known = false;
         for (int i = 0; i < places.size(); i++) {
             GlobalPos place = places.get(i);
             String about = about(player, i, place);
+            known |= !about.isEmpty();
             line.append(" №").append(i + 1);
             if (!place.dimension().equals(player.level().dimension())) line.append(' ').append(CompanionPlayerDeaths.dimensionName(place));
             line.append(" — ").append(about.isEmpty() ? "что выпало, не записано" : about).append(i + 1 < places.size() ? ";" : ".");
         }
-        return line.toString();
+        return known ? line.toString() : "";
     }
 
     /** The index of the place with the most lying by the price of things, or -1. */
