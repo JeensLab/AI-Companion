@@ -24,16 +24,20 @@ final class CompanionDeathLoot {
     private static final String LOOT = "aicompanion:player_death_loot";
     /** The drops of the death in progress, between LivingDropsEvent and the recording of the place. */
     private static final String FALLEN = "aicompanion:player_death_fallen";
-    private static final int NAMED = 2, DESPAWN_TICKS = 6000, LIE_WITHIN = 16;
+    /** The death a drop fell from, on the drop and on the record: things of another death say nothing of this one. */
+    private static final String DEATH = "aicompanion:death";
+    private static final int NAMED = 2, DESPAWN_TICKS = 6000, LIE_WITHIN = 32;
 
     private CompanionDeathLoot() { }
 
     static void dropped(ServerPlayer player, Collection<ItemEntity> drops) {
         var counts = new LinkedHashMap<String, Integer>();
         var worth = new LinkedHashMap<String, Double>();
+        var id = java.util.UUID.randomUUID();
         for (ItemEntity drop : drops) {
             ItemStack stack = drop.getItem();
             if (stack.isEmpty()) continue;
+            drop.getPersistentData().putUUID(DEATH, id);
             String name = stack.getHoverName().getString();
             counts.merge(name, stack.getCount(), Integer::sum);
             worth.merge(name, CompanionBelongings.worth(stack), Double::sum);
@@ -45,6 +49,7 @@ final class CompanionDeathLoot {
             text.append(text.isEmpty() ? "" : ", ").append(name).append(" ×").append(counts.get(name));
         if (names.size() > NAMED) text.append(" и другое");
         var tag = new CompoundTag();
+        tag.putUUID("Id", id);
         tag.putString("Text", text.toString());
         tag.putDouble("Worth", worth.values().stream().mapToDouble(Double::doubleValue).sum());
         tag.putLong("At", player.getServer().overworld().getGameTime());
@@ -66,16 +71,37 @@ final class CompanionDeathLoot {
         return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getList(LOOT, Tag.TAG_COMPOUND).getCompound(index);
     }
 
-    /** Certain only where the entities are loaded now: nothing the dead player dropped lies around the place. */
-    private static boolean gone(ServerPlayer player, GlobalPos place) {
+    /**
+     * Whether the things of this death were once seen to be away from the place: looked for where the entities around it
+     * are loaded and ticking, in the whole column (drops float up in water and fall off ledges), and written down, so
+     * that the answer stays after the chunks are left.
+     */
+    private static boolean gone(ServerPlayer player, CompoundTag tag, GlobalPos place) {
+        if (tag.getBoolean("Gone")) return true;
         ServerLevel level = player.getServer().getLevel(place.dimension());
-        if (level == null) return false;
+        if (level == null || !tag.hasUUID("Id")) return false;
         BlockPos pos = place.pos();
         for (int x = (pos.getX() - LIE_WITHIN) >> 4; x <= (pos.getX() + LIE_WITHIN) >> 4; x++)
-            for (int z = (pos.getZ() - LIE_WITHIN) >> 4; z <= (pos.getZ() + LIE_WITHIN) >> 4; z++)
-                if (!level.areEntitiesLoaded(ChunkPos.asLong(x, z))) return false;
-        return level.getEntitiesOfClass(ItemEntity.class, new AABB(pos).inflate(LIE_WITHIN),
-                item -> item.isAlive() && item.getPersistentData().getBoolean(CompanionPlayersThings.MARK)).isEmpty();
+            for (int z = (pos.getZ() - LIE_WITHIN) >> 4; z <= (pos.getZ() + LIE_WITHIN) >> 4; z++) {
+                // «Loaded» alone stays true for a chunk just left, whose entities can no longer be found.
+                if (!level.areEntitiesLoaded(ChunkPos.asLong(x, z))
+                        || !level.isPositionEntityTicking(new ChunkPos(x, z).getWorldPosition())) return false;
+            }
+        var id = tag.getUUID("Id");
+        var column = new AABB(pos.getX() - LIE_WITHIN, level.getMinBuildHeight() - LIE_WITHIN, pos.getZ() - LIE_WITHIN,
+                pos.getX() + LIE_WITHIN, level.getMaxBuildHeight() + LIE_WITHIN, pos.getZ() + LIE_WITHIN);
+        boolean away = level.getEntitiesOfClass(ItemEntity.class, column, item -> item.isAlive()
+                && item.getPersistentData().hasUUID(DEATH) && item.getPersistentData().getUUID(DEATH).equals(id)).isEmpty();
+        if (away) tag.putBoolean("Gone", true);
+        return away;
+    }
+
+    /** Once a second (CompanionPlayerDeaths.watch): the player takes his things and leaves without asking anything. */
+    static void watch(ServerPlayer player, List<GlobalPos> places) {
+        for (int i = 0; i < places.size(); i++) {
+            CompoundTag tag = at(player, i);
+            if (!tag.getString("Text").isEmpty()) gone(player, tag, places.get(i));
+        }
     }
 
     /** What he may honestly say of the place; empty for a death recorded before the loot was. */
@@ -84,7 +110,7 @@ final class CompanionDeathLoot {
         if (!tag.contains("Text")) return "";
         String text = tag.getString("Text");
         if (text.isEmpty()) return "вещей там не выпало";
-        if (gone(player, place)) return "выпадало: " + text + ", но там уже ничего не лежит";
+        if (gone(player, tag, place)) return "выпадало: " + text + ", но вещей там уже не видно";
         long minutes = (player.getServer().overworld().getGameTime() - tag.getLong("At")) / 1200;
         return "выпало: " + text + (minutes * 1200 >= DESPAWN_TICKS ? " (прошло " + minutes + " мин, могло пропасть)" : "");
     }
@@ -109,8 +135,9 @@ final class CompanionDeathLoot {
         int best = -1;
         double most = 0;
         for (int i = 0; i < places.size(); i++) {
-            double worth = at(player, i).getDouble("Worth");
-            if (worth > most && !gone(player, places.get(i))) {
+            CompoundTag tag = at(player, i);
+            double worth = tag.getDouble("Worth");
+            if (worth > most && !gone(player, tag, places.get(i))) {
                 best = i;
                 most = worth;
             }

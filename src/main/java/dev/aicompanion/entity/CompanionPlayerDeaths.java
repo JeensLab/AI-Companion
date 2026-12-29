@@ -71,6 +71,11 @@ public final class CompanionPlayerDeaths {
         });
     }
 
+    static void watch(net.minecraft.server.MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers())
+            if (enabled(player)) CompanionDeathLoot.watch(player, places(player));
+    }
+
     static List<GlobalPos> places(ServerPlayer player) {
         var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
         return persisted.contains(HISTORY) ? read(persisted.get(HISTORY)).stream().limit(LIMIT).toList() : oldPlaces(player, persisted);
@@ -114,8 +119,10 @@ public final class CompanionPlayerDeaths {
         if ("unlisted".equals(item) || item.isEmpty() && count > places.size())
             return blocked("Места смерти с таким номером у тебя нет.");
         boolean dearest = DEAREST.equals(item);
+        var keys = places.stream().map(CompanionPlayerDeaths::key).toList();
+        // Two deaths on one block share the key: the number said picks between them.
         int index = dearest ? CompanionDeathLoot.dearest(player, places) : item.isEmpty() ? count - 1
-                : places.stream().map(CompanionPlayerDeaths::key).toList().indexOf(item);
+                : count <= keys.size() && keys.get(count - 1).equals(item) ? count - 1 : keys.indexOf(item);
         if (dearest && index < 0)
             return blocked("Не знаю ни одного места, где сейчас могло бы лежать что-то ценное." + CompanionDeathLoot.list(player, places));
         if (index < 0) return blocked("Я уже не помню эту смерть. Спроси ещё раз, где ты умер.");
@@ -125,16 +132,19 @@ public final class CompanionPlayerDeaths {
                 + (about.isEmpty() ? "" : about + ". ");
         if (!destination.dimension().equals(player.level().dimension()))
             return blocked(which + "Ты умер " + dimensionName(destination) + ". Сначала перейди в это измерение.");
-        return new GuideOffer(CompanionActionResult.ok("Помню. " + which + "Хочешь, отведу тебя туда?"), destination, which.strip());
+        // «Да» to an offer comes back as number 1 with the key: where two deaths share it, which one was offered is not known.
+        String note = count == 1 && java.util.Collections.frequency(keys, item) > 1 ? "" : which.strip();
+        return new GuideOffer(CompanionActionResult.ok("Помню. " + which + "Хочешь, отведу тебя туда?"), destination, note);
     }
 
     private static GuideOffer blocked(String line) {
         return new GuideOffer(CompanionActionResult.blocked(line), null, "");
     }
 
-    static CompanionActionResult noted(CompanionActionResult walk, String note) {
-        return note.isEmpty() || walk.status() != CompanionActionResult.Status.ACCEPTED ? walk
-                : CompanionActionResult.accepted(walk.message() + " " + note);
+    /** Said aloud as he sets off: the message of an accepted order is replaced by the walk's final line before the player hears it. */
+    static CompanionActionResult noted(CompanionEntity companion, CompanionActionResult walk, String note) {
+        if (!note.isEmpty() && walk.status() == CompanionActionResult.Status.ACCEPTED) companion.autonomySay(note, false);
+        return walk;
     }
 
     static String dimensionName(GlobalPos place) {

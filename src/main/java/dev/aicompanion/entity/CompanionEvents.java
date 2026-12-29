@@ -523,7 +523,7 @@ public final class CompanionEvents {
             case "go_to_place" -> CompanionSites.goToPlace(companion, item, dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
-            case "guide_death" -> CompanionPlayerDeaths.noted(companion.work.guideDeath(deathPlace), deathNote);
+            case "guide_death" -> CompanionPlayerDeaths.noted(companion, companion.work.guideDeath(deathPlace), deathNote);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
@@ -715,6 +715,7 @@ public final class CompanionEvents {
     public static void tick(net.neoforged.neoforge.event.tick.ServerTickEvent.Post event) {
         MinecraftServer server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
+        CompanionPlayerDeaths.watch(server);
         var memorial = CompanionMemorial.get(server);
         for (UUID ownerId : memorial.waitingOwners()) {
             ServerPlayer owner = server.getPlayerList().getPlayer(ownerId);
