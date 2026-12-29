@@ -126,8 +126,11 @@ public final class CompanionLiftTests {
         CompanionActionResult shaft = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
         h.assertTrue(!shaft.success() && shaft.message().contains("колодец") && !c.lift.active(), "Shaft: " + shaft.message());
 
-        box(h, 1, 2, 1, 14, 6, 14, Blocks.AIR);
-        box(h, 8, 2, 1, 14, 5, 14, Blocks.STONE);
+        // A lane between walls too high to climb, the one low wall to the east and lava in the floor at its foot.
+        box(h, 0, 2, 0, SIZE - 1, SKY, SIZE - 1, Blocks.AIR);
+        box(h, 0, 2, 6, SIZE - 1, SKY, 6, Blocks.STONE);
+        box(h, 0, 2, 10, SIZE - 1, SKY, 10, Blocks.STONE);
+        box(h, 8, 2, 7, SIZE - 1, 5, 9, Blocks.STONE);
         box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.LAVA);
         stand(h, player, new BlockPos(7, 2, 8), -90);
         CompanionActionResult lava = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
@@ -139,12 +142,14 @@ public final class CompanionLiftTests {
         CompanionActionResult off = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
         h.assertTrue(!off.success() && off.message().contains("выключено") && !c.lift.active(), "Off: " + off.message());
         c.lift.setEnabled(true);
-        box(h, 8, 2, 0, 15, 14, SIZE - 1, Blocks.AIR);
+        // Far enough from the barriers round the arena that nothing is within reach of the look.
+        box(h, 0, 2, 0, SIZE - 1, SKY, SIZE - 1, Blocks.AIR);
+        stand(h, player, new BlockPos(10, 2, 10), -90);
         CompanionActionResult open = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
-        h.assertTrue(!open.success() && open.message().contains("не нужны"), "No wall: " + open.message());
-        box(h, 8, 2, 0, 8, 13, SIZE - 1, Blocks.STONE);
+        h.assertTrue(!open.success() && open.message().contains("не нужны"), "No wall: " + open.message() + " " + c.lift.plan());
+        box(h, 12, 2, 0, 12, SKY, SIZE - 1, Blocks.STONE);
         CompanionActionResult high = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
-        h.assertTrue(!high.success() && high.message().contains("выше десяти"), "Too high: " + high.message());
+        h.assertTrue(!high.success() && high.message().contains("выше десяти"), "Too high: " + high.message() + " " + c.lift.plan());
         h.succeed();
     }
 
