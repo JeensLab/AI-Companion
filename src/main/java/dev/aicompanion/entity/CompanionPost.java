@@ -219,14 +219,17 @@ public final class CompanionPost {
             if (walking) { walking = false; waitTill = c.tickCount + PAUSE; return; }
             // A sweep is over after a whole round with nobody to fight.
             if (post.sweep && quiet >= ROUND) { finishSweep(); return; }
-            walking = step(point++);
+            Boolean stepped = step(point);
+            if (stepped == null) return; // the search goes on at the next tick
+            walking = stepped;
+            point++;
             quiet++;
             if (!walking) waitTill = c.tickCount + PAUSE;
         }
 
         /** To the next of four spots about the post, only by a whole short way over dry harmless ground. */
-        private boolean step(int index) {
-            if (!(c.level() instanceof ServerLevel level)) return false;
+        private Boolean step(int index) {
+            if (!(c.level() instanceof ServerLevel level) || !(c.getNavigation() instanceof CompanionNavigation nav)) return false;
             double angle = Math.PI / 2 * (index % ROUND);
             BlockPos side = post.pos.offset((int) Math.round(Math.cos(angle) * ROUND), 0, (int) Math.round(Math.sin(angle) * ROUND));
             for (int dy : new int[] {0, 1, -1, 2, -2}) {
@@ -234,8 +237,9 @@ public final class CompanionPost {
                 if (!level.getBlockState(feet).getCollisionShape(level, feet).isEmpty() || !level.getFluidState(feet).isEmpty()
                         || level.getBlockState(feet.below()).getCollisionShape(level, feet.below()).isEmpty()
                         || !CompanionFootwork.harmless(level, feet)) continue;
-                var path = c.getNavigation().createPath(feet, 0);
-                return path != null && path.canReach() && path.getNodeCount() <= ROUND * 4 && c.getNavigation().moveTo(path, 0.6D);
+                var path = nav.search(Set.of(feet), 0);
+                if (path == CompanionNavigation.BUSY) return null;
+                return path != null && path.canReach() && path.getNodeCount() <= ROUND * 4 && nav.moveTo(path, 0.6D);
             }
             return false;
         }

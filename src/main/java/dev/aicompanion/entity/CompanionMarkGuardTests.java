@@ -169,7 +169,7 @@ public final class CompanionMarkGuardTests {
                 s.order("stop", "");
                 s.order("stop", "");
                 s.order("goal_resume", "");
-                h.assertTrue(s.doing().contains("Сторожу"), "«продолжай» at the post: " + s.doing());
+                h.assertTrue(s.doing().contains("метку «дача»"), "«продолжай» at the post: " + s.doing());
                 for (String[] next : new String[][] {{"come", ""}, {"follow", ""}, {"wait", ""}, {"stop_protect", ""}, {"protect", ""},
                         {"hunt_mobs", ""}, {"gather_dirt", ""}, {"go_to_place", "дача"}}) {
                     s.order("protect", CompanionPost.GUARD + "дача");
