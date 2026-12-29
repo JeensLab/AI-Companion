@@ -331,8 +331,9 @@ public final class CompanionSites {
         if (offer != null) { offerTick(level); return true; }
         if (pieces == null) { searchTick(level); return true; }
         if (pieces.isEmpty()) { none(level); return true; }
-        if (far(owner.getX(), owner.getZ()) <= (site.under ? OVER_IT : BESIDE)) { arrive(); return true; }
+        // The player first: called from afar, he may stand at the place already, and it is the player who is led there.
         if (!met && site.building() && !owner.fighting() && fetch(level)) return true;
+        if (far(owner.getX(), owner.getZ()) <= (site.under ? OVER_IT : BESIDE)) { if (met || !site.building()) arrive(); return true; } // else in a fight: after it
         if (!said) {
             said = true;
             int far = (int) Math.round(course.line(nearest()));

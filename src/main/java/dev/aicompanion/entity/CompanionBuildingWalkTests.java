@@ -185,6 +185,26 @@ public final class CompanionBuildingWalkTests {
         });
     }
 
+    /** He stands by the village and the player calls from afar: no «we are there» alone. He comes for the player and leads him back. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800)
+    public static void atThePlaceAlreadyHeStillComesForThePlayer(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, START_X + 40));
+        BlockPos there = h.absolutePos(new BlockPos(START_X + 40, 2, LINE));
+        c.teleportTo(there.getX() + .5, there.getY(), there.getZ() + .5);
+        boolean[] met = {false};
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_village", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.onEachTick(() -> {
+            if (c.distanceTo(player) <= 12) met[0] = true;
+            // From then on the player walks at his heels.
+            if (met[0] && c.distanceTo(player) > 4) player.teleportTo(c.getX() - 2, c.getY(), c.getZ());
+            h.assertTrue(met[0] || c.isWorking(), "Over with the player " + c.distanceTo(player) + " off: " + c.getLastTaskResult());
+        });
+        h.succeedWhen(() -> h.assertTrue(met[0] && !c.isWorking() && c.didLastTaskSucceed() && c.getLastTaskResult().startsWith("Пришли: деревня")
+                && c.distanceToSqr(there.getCenter()) < 32 * 32, "Not led back: " + c.getLastTaskResult() + " at " + c.blockPosition()));
+    }
+
     /** Under the ground: he says it is right under them. By it already: he says so and stays. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 200)
     public static void anUndergroundOneIsLedToFromAbove(GameTestHelper h) {
