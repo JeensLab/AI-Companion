@@ -472,9 +472,9 @@ final class CompanionLoot {
             owner.workStatus("Спускаюсь к выпавшему.");
             owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
             if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
-            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
             if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
-            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; }
+            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; } if (down == CompanionDescent.Outcome.FAILED) { giveUpFromHere(level, target.getUUID()); target = null; path = null; owner.work.route.stop(); return; }
         }
         // The column of loose blocks above a dug cell is still coming down: whoever walks in for the drop is buried in it,
         // and so is whoever cuts across that cell on his way to a drop pushed out beside it. He waits where he stands.
@@ -569,7 +569,7 @@ final class CompanionLoot {
                 // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
                 // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
                 // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
-                CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target.blockPosition());
+                CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
                 if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
                 if (down == CompanionDescent.Outcome.READY) {
                     // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay

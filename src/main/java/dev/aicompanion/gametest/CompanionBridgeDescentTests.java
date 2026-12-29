@@ -210,6 +210,30 @@ public final class CompanionBridgeDescentTests {
         });
     }
 
+    /**
+     * A drop lying at the far edge of its cell: the stair reaches the same level, but the body must still reach the item
+     * itself — the last step leans toward it, the leaf is picked, and every cell of the stair comes back (Oleg, review 411).
+     */
+    @GameTest(template = "way_high", timeoutTicks = 4000)
+    public static void aDropAtTheFarEdgeOfItsCellIsStillFetchedAndTheStairReturns(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        ItemEntity drop = leafBelow(h);
+        drop.setPos(drop.blockPosition().getX() + 0.01D, drop.getY(), drop.getZ());
+        drop.setDeltaMovement(0, 0, 0);
+        c.claimDrops(java.util.List.of(drop));
+        boolean[] stepped = {false};
+        h.onEachTick(() -> stepped[0] |= c.getTemporaryDescentCount() > 0);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0,
+                    "The stair is still working: " + report(c));
+            h.assertTrue(stepped[0], "No stair was laid down: " + report(c));
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop at the far edge was not taken: " + report(c));
+            h.assertTrue(c.blockPosition().getY() >= h.absolutePos(new BlockPos(0, 35, 0)).getY(), "He did not come back up: " + c.position());
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back: " + report(c));
+            h.assertTrue(!drop.isAlive(), "The drop is still lying below");
+        });
+    }
+
     /** The same drop with «Строить себе путь» off: no stair, and the drop is given up honestly as before. */
     @GameTest(template = "way_high", timeoutTicks = 900)
     public static void theSameDropIsNotDescendedToWithoutTheWaySwitch(GameTestHelper h) {

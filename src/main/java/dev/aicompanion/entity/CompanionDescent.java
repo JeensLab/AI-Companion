@@ -81,8 +81,9 @@ final class CompanionDescent {
      * until his body touches the drop. FAILED with the real reason — how much soil the stair asks and what he carries, or the
      * cell it cannot step into.
      */
-    Outcome tickTowardCell(BlockPos cell) {
+    Outcome tickTowardCell(net.minecraft.world.entity.item.ItemEntity drop) {
         if (!(owner.level() instanceof ServerLevel level)) return Outcome.FAILED;
+        BlockPos cell = drop.blockPosition();
         // Cleanup already stands on the stair: the pickup keeps waiting for it instead of giving the drop up.
         if (recovering) return Outcome.WORKING;
         // The stair is a way of his own, so the player's switch holds it as it holds a column and a floor (PATH7, #105).
@@ -98,7 +99,15 @@ final class CompanionDescent {
             dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_planned", "entity", owner.getUUID(),
                     "drop", cell.toShortString(), "home", home.toShortString(), "cells", plan.size());
         }
-        if (next >= plan.size() && CompanionMiningNavigation.touchesCell(owner, owner.position(), cell)) { stalledTicks = 0; return Outcome.READY; }
+        if (next >= plan.size()) {
+            // The stair reaches the drop's level; READY means his own body reaches the item itself, not merely its cell.
+            if (owner.loot.touches(owner.position(), drop)) { stalledTicks = 0; return Outcome.READY; }
+            // The item lies at the far edge of its cell: lean the last step toward it, bounded, then give up and clean up.
+            if (++stalledTicks > 20) return fail("не дотянулся до выпавшего");
+            owner.getNavigation().stop();
+            owner.getMoveControl().setWantedPosition(drop.getX(), owner.getY(), drop.getZ(), .55D);
+            return Outcome.WORKING;
+        }
         if (++ticks > STEP_TICKS * (plan.size() + 2)) return fail("не успел спуститься");
         if (ticks % 20 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_step", "entity", owner.getUUID(),
                 "drop", cell, "next", next, "cells", plan.size(), "placed", placed.size(), "at", owner.blockPosition(), "ground", owner.onGround());
