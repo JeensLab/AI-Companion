@@ -175,6 +175,37 @@ public final class CompanionShoutTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void aSoundReadyLateStartsOnlyIfAShoutMayStillBeSaid(GameTestHelper h) {
+        var clock = new long[] { 5000 };
+        var audio = new CompanionShoutAudio(() -> clock[0]);
+        var quiet = new CompanionShoutAudio.Moment(false, false, true, true, true);
+        var now = new CompanionShoutAudio.Moment[] { quiet };
+        var synthesis = new CompletableFuture<byte[]>();
+        var mayStart = audio.mayStart(() -> now[0]);
+        var started = new ArrayList<Boolean>();
+        audio.get("voice|late", () -> synthesis).thenAccept(wav -> started.add(mayStart.getAsBoolean()));
+        clock[0] += 1000;
+        synthesis.complete(new byte[1]);
+        h.assertTrue(started.equals(java.util.List.of(true)), "Nothing changed and no start");
+        var changed = java.util.Map.of(
+                "a screen is open", new CompanionShoutAudio.Moment(true, false, true, true, true),
+                "the game is paused", new CompanionShoutAudio.Moment(false, true, true, true, true),
+                "the shouts are off", new CompanionShoutAudio.Moment(false, false, false, true, true),
+                "his own talk is off", new CompanionShoutAudio.Moment(false, false, true, false, true),
+                "out of earshot", new CompanionShoutAudio.Moment(false, false, true, true, false));
+        for (var change : changed.entrySet()) {
+            now[0] = change.getValue();
+            h.assertTrue(!mayStart.getAsBoolean(), "A start though " + change.getKey());
+        }
+        now[0] = quiet;
+        clock[0] += CompanionShoutAudio.LATE_MS - 1000;
+        h.assertTrue(mayStart.getAsBoolean(), "No start at exactly two seconds");
+        clock[0]++;
+        h.assertTrue(!mayStart.getAsBoolean(), "A start later than two seconds");
+        h.succeed();
+    }
+
     private record Rig(CompanionEntity companion, ServerPlayer player) { }
 
     @GameTest(template = "tall_tree", batch = "shout_kill", timeoutTicks = 100)

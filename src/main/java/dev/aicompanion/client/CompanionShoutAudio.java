@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.BooleanSupplier;
 import java.util.function.LongSupplier;
 import java.util.function.Supplier;
 
@@ -10,12 +11,28 @@ import java.util.function.Supplier;
 public final class CompanionShoutAudio {
     /** After a failure (a wrong key, a quota, no network) nothing is ordered for this long. */
     public static final long RETRY_MS = 600_000;
+    /** A shout whose sound is not ready this long after the event is dropped. */
+    public static final long LATE_MS = 2000;
+
+    /** What the client looks like now: a screen open, the game paused, both switches, the player within earshot. */
+    public record Moment(boolean screen, boolean paused, boolean shouts, boolean ownTalk, boolean audible) {
+        /** Whether a shout asked for {@code waitedMs} ago may be said or sounded now. */
+        public boolean allows(long waitedMs) {
+            return !screen && !paused && shouts && ownTalk && audible && waitedMs <= LATE_MS;
+        }
+    }
     private final Map<String, CompletableFuture<byte[]>> audio = new HashMap<>();
     private final LongSupplier clock;
     private long failedAt = -RETRY_MS;
     private CompletableFuture<Void> sounding;
 
     public CompanionShoutAudio(LongSupplier millis) { this.clock = millis; }
+
+    /** For a shout ordered now: asked right before its sound starts, when all that may have changed. */
+    public BooleanSupplier mayStart(Supplier<Moment> now) {
+        long asked = clock.getAsLong();
+        return () -> now.get().allows(clock.getAsLong() - asked);
+    }
 
     /** The playback of the shout just started. */
     public synchronized void sounding(CompletableFuture<Void> playing) { sounding = playing; }

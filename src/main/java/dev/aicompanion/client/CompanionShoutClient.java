@@ -18,15 +18,19 @@ final class CompanionShoutClient {
     private CompanionShoutClient() { }
 
     static void say(CompanionEntity speaker, CompanionShoutLines.Kind kind) {
-        var client = Minecraft.getInstance();
-        if (client.screen != null || client.isPaused() || !OpenRouterConfig.BATTLE_SHOUTS.get() || !CompanionVoiceAudio.audible(speaker)
-                || CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return;
+        if (!moment(speaker).allows(0) || CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return;
         String line = LINES.pick(kind, OpenRouterConfig.SWEARING.get(), java.util.concurrent.ThreadLocalRandom.current());
         if (line == null) return;
         String trace = CompanionDiagnostics.newTrace();
         CompanionChatScreen.shout(line, trace);
         var voice = voice(speaker, line, trace);
         CompanionSpeechBubble.said(line, line, trace, voice);
+    }
+
+    private static CompanionShoutAudio.Moment moment(CompanionEntity speaker) {
+        var client = Minecraft.getInstance();
+        return new CompanionShoutAudio.Moment(client.screen != null, client.isPaused(), OpenRouterConfig.BATTLE_SHOUTS.get(),
+                OpenRouterConfig.AUTONOMOUS_SPEECH.get(), CompanionVoiceAudio.audible(speaker));
     }
 
     private static java.util.concurrent.CompletableFuture<Void> voice(CompanionEntity speaker, String line, String trace) {
@@ -38,14 +42,13 @@ final class CompanionShoutClient {
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
         var audio = AUDIO.get(engine + "|" + voiceId + "|" + line, () -> CompanionSpeech.synthesize(engine, line, key, voiceId, trace));
         if (audio == null) return none;
-        long asked = System.currentTimeMillis();
+        var inTime = AUDIO.mayStart(() -> moment(speaker));
         var id = speaker.getUUID();
         Object world = speaker.level();
         // Not in the reply queue: an answer never waits for a shout, and a shout that comes late or into his phrase is dropped.
         return audio.thenCompose(wav -> {
-            if (System.currentTimeMillis() - asked > 2000) return none;
             var playing = CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), id, world, () -> {
-                if (CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return false;
+                if (!inTime.getAsBoolean() || CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return false;
                 CompanionSpeechBubble.sounding(trace, line);
                 return true;
             });
