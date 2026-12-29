@@ -127,6 +127,7 @@ public final class CompanionDialogue {
             case "guide_landmark", "guide_death" -> "Проверю, смогу ли провести.";
             case "find_cave_exit" -> "Попробую вспомнить, как мы сюда спустились.";
             case "row_boat" -> "Ищу берег для переправы.";
+            case "drink_potion" -> actions.size() == 1 ? "" : "Окей.";
             case "wander" -> "Ладно, прогуляюсь. Я недалеко.";
             // The server answers at once, by what really happens: «сыграю» promised here came before «тут неспокойно» (stream С(47)), and
             // «сыграю другую» over the same recording.
@@ -299,6 +300,7 @@ public final class CompanionDialogue {
             case "survey_terrain" -> "осмотреть местность";
             case "sleep" -> "лечь спать";
             case "eat_food" -> "поесть";
+            case "drink_potion" -> "выпить зелье";
             case "recall_landmark" -> "вспомнить, где видел находку";
             case "guide_landmark" -> "провести к знакомому месту";
             case "guide_death" -> "провести к месту смерти";
@@ -400,6 +402,7 @@ public final class CompanionDialogue {
             String prefix = "План остановлен: ";
             return speakable(report.startsWith(prefix) ? report.substring(prefix.length()) : report);
         }
+        if (actions.size() == 1 && "drink_potion".equals(actions.getFirst().type()) && report != null && !report.isBlank()) return report.replace("План остановлен: ", "").strip();
         if (report == null || report.isBlank()) return "";
         if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food", "drop_items").contains(actions.getFirst().type()))
             return report.replace("План остановлен: ", "").strip();

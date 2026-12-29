@@ -170,6 +170,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
     public CompletableFuture<String> submit(List<PlannedAction> actions, String trace, BooleanSupplier stale, CompanionAskedPoint asked,
                                             Consumer<String> sortingNotice, CompanionAcknowledgement words) {
         // A meal is a side act: answered beside whatever runs, never queued behind it and never replacing it (like auto-eating).
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "drink_potion".equals(action.type()))) return meal(actions, trace, stale);
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "eat_food".equals(action.type()))) return meal(actions, trace, stale);
         // Naming the home or a place is a word, not an order: saved at once, while the player still stands there, whatever runs.
         if (!actions.isEmpty() && actions.stream().allMatch(action -> CompanionServerPlanPort.HERE.contains(action.type())) && binding.server() != null && binding.playerId() != null)
@@ -278,6 +279,7 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
 
     /** The meal in flight, if any: one answer per meal, so a second «поешь» meanwhile is dropped, not answered again. */
     private CompletableFuture<String> mealRun;
+    private List<PlannedAction> mealAsked = List.of();
 
     /** The meal runs on its own plan, outside the queue: the queue holds one task at a time, and the dig in it must neither wait the meal out nor be cancelled by it. */
     private synchronized CompletableFuture<String> meal(List<PlannedAction> actions, String trace, BooleanSupplier stale) {
@@ -286,8 +288,11 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
             return CompletableFuture.failedFuture(new IllegalStateException("Для действий компаньона нужен открытый одиночный мир."));
         if (mealRun != null && !mealRun.isDone()) {
             CompanionDiagnostics.event(trace, "duplicate_plan_rejected", "actions", actions, "reason", "meal_in_flight");
-            return CompletableFuture.completedFuture("");
+            // The same words again are the same order; another one is told it has to wait.
+            if (actions.equals(mealAsked)) return CompletableFuture.completedFuture("");
+            return CompletableFuture.completedFuture("eat_food".equals(mealAsked.getFirst().type()) ? "Сначала доем." : "Сначала допью.");
         }
+        mealAsked = actions;
         long started = System.nanoTime();
         mealRun = CompanionPlanRunner.run(actions, new CompanionServerPlanPort(bound.server(), bound.playerId(), trace, stale)).thenApply(outcome -> {
             CompanionDiagnostics.event(trace, "plan_outcome", "partial", outcome.partial(), "recoveries", outcome.recoveries(), "skipped", outcome.skipped());

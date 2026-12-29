@@ -183,7 +183,7 @@ public final class CompanionAgenda {
     static Boolean holds(List<String> types) {
         boolean mode = false;
         for (String type : types) {
-            if (NEUTRAL.contains(type) || type.startsWith("goal_")) continue;
+            if (NEUTRAL.contains(type) || "drink_potion".equals(type) || type.startsWith("goal_")) continue;
             if (!MODES.contains(type)) return false;
             mode = true;
         }

@@ -35,7 +35,7 @@ final class CompanionShieldDefense {
     CompanionShieldDefense(CompanionEntity c) { this.c = c; }
 
     void tick() {
-        if (c.inventoryViewers != 0 || !c.getOffhandItem().canPerformAction(ItemAbilities.SHIELD_BLOCK) || c.creeperGuard.shielding()
+        if (c.inventoryViewers != 0 || c.meals.drinking.active() || !c.getOffhandItem().canPerformAction(ItemAbilities.SHIELD_BLOCK) || c.creeperGuard.shielding()
                 || !(c.level() instanceof ServerLevel level)) return;
         // On the line for the player (CompanionBodyguard) the shield faces the shooter he covers from, whatever else is about.
         Entity danger = c.bodyguard.covering() ? c.bodyguard.shooter() : c.archery.aiming() ? null : danger(level);
