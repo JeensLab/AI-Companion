@@ -692,9 +692,12 @@ public final class CompanionBridgeDescentTests {
         Zombie[] foe = new Zombie[1];
         h.onEachTick(() -> {
             if (!spawned[0]) {
-                if (count(c, Items.OAK_LEAVES) < 1 || !c.isRecoveringDescent() || c.getTemporaryDescentCount() < 5) return;
+                if (count(c, Items.OAK_LEAVES) < 1 || !c.isRecoveringDescent()
+                        || c.getTemporaryDescentCount() < 1 || c.getTemporaryDescentCount() > 5) return;
                 Zombie z = h.spawn(EntityType.ZOMBIE, 15, 35, 15);
                 z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
+                BlockPos stand = h.absolutePos(new BlockPos(17, 35, 15));
+                c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
                 return;
             }
             if (foe[0] != null && foe[0].isAlive()) c.setTarget(foe[0]);
@@ -717,8 +720,10 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (!spawned[0]) {
                 if (count(c, Items.LAPIS_LAZULI) < 1 || !c.isRecoveringBridge() || c.getTemporaryBridgeCount() < 5) return;
-                Zombie z = h.spawn(EntityType.ZOMBIE, 10, FEET, LANE_Z);
+                Zombie z = h.spawn(EntityType.ZOMBIE, 11, FEET, LANE_Z);
                 z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
+                BlockPos stand = h.absolutePos(new BlockPos(10, FEET, LANE_Z));
+                c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
                 return;
             }
             if (foe[0] != null && foe[0].isAlive()) c.setTarget(foe[0]);
