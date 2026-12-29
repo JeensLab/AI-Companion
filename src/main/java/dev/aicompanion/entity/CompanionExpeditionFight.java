@@ -307,7 +307,7 @@ final class CompanionExpeditionFight {
      */
     private boolean crowded() {
         if (!w.expedition.fleeing()) return false;
-        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
+        List<BlockPos> way = wayOut();
         if (!gettingAway(way)) return false;
         int his = CompanionExpeditionRetreat.closest(way, owner.blockPosition()), near = 0;
         for (Monster foe : onHim()) {
@@ -344,7 +344,9 @@ final class CompanionExpeditionFight {
         return now - cameNearer < CAUGHT_TICKS;
     }
 
-    boolean gettingAway() { return gettingAway(CompanionMineSite.wayOut(w.mine)); }
+    private List<BlockPos> wayOut() { return CompanionMineWay.out(w.mine, (ServerLevel) owner.level(), owner.blockPosition()); }
+
+    boolean gettingAway() { return gettingAway(wayOut()); }
 
     /** A hostile mob within his reach, not one that shoots, struck him less than {@link #CAUGHT_TICKS} ago. */
     private boolean pressed() {
@@ -418,7 +420,7 @@ final class CompanionExpeditionFight {
     /** His own way up under him (to the surface, for a mine begun again under the ground), not at its end already, or, at its end in a cave, his stairs to shut himself in ({@link CompanionExpeditionShelter#hold}); the foe not one that shoots, and one that is on him slower than he is. */
     private boolean canEscape(LivingEntity foe) {
         if (foe instanceof RangedAttackMob || inContact(foe) && !outrun(foe) || !w.mine.exists()) return false;
-        List<BlockPos> way = CompanionMineSite.wayOut(w.mine);
+        List<BlockPos> way = wayOut();
         int at = CompanionExpeditionRetreat.closest(way, owner.blockPosition());
         // No retreat begins on the climb (CompanionExpedition.tick), so there the stairs to shut himself in are no way to leave a foe.
         return at >= 0 && (at < way.size() - 1 || !w.expedition.climbing() && shelterable());
