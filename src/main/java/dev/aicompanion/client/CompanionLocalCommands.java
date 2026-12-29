@@ -41,6 +41,20 @@ public final class CompanionLocalCommands {
     private static final int WORK_LOCATION = 5;
     private static final int WORK_CELL = 6;
 
+    private static final java.util.regex.Pattern GOAL_CONDITION = java.util.regex.Pattern.compile("(?iU)\\b(?:когда|если|как\\s+только)\\b");
+    private static final String ASIDE_END = "\\b(?=\\s*(?:$|[,;:.!?…]|(?:зови|продолжай|продолжи|возобнови|вернись|отложи|отмени)\\b))";
+    // «Если можешь» softens a request. «Что ты делал, когда я тебя позвал» identifies the old job.
+    private static final java.util.regex.Pattern GOAL_ASIDE = java.util.regex.Pattern.compile(
+            "(?iU)\\bесли\\s+(?:(?:ты\\s+)?с?можешь|(?:тебе\\s+)?не\\s*(?:трудно|сложно))" + ASIDE_END
+            + "|\\b(?:делал|начал)[\\s,]+когда\\s+(?:(?:я|ты|мы|меня|тебя|нас)\\s+){1,2}\\p{L}+л[аои]?(?:ся|сь)?\\b");
+    // «Если что, я рядом» and «если хочешь» soften only going on: before a cancel or a deferral «если что» is the condition itself.
+    private static final java.util.regex.Pattern RESUME_ASIDE = java.util.regex.Pattern.compile(
+            "(?iU)\\bесли\\s+(?:что|(?:ты\\s+)?(?:с?можешь\\s+и\\s+)?хочешь(?:\\s+и\\s+с?можешь)?)" + ASIDE_END);
+
+    /** A «стоп!» of its own beside a conditional order: «Стоп! Отмени цель, если что» stops now, whatever becomes of the rest. */
+    private static final java.util.regex.Pattern PLAIN_STOP = java.util.regex.Pattern.compile(
+            "(?iU)(?:^|[.!?…])\\s*(?:\\p{L}+\\s*,\\s*)?(?:стоп|стой|остановись|хватит)\\s*(?:[,.!?…]|$)");
+
     private CompanionLocalCommands() { }
 
     /** The local command for the phrase ("companion stop", "companion work gather_stone 8 resources"…), or null for the model. */
@@ -95,6 +109,13 @@ public final class CompanionLocalCommands {
     public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                java.util.List<String> markers, boolean markersEnabled) {
         String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled), text);
+        // Goal changes can only run now. Neither the local command nor the model can schedule one for later.
+        boolean resume = "companion goal resume".equals(command) || "companion goal resume long".equals(command);
+        if (resume || "companion goal defer".equals(command) || "companion goal cancel".equals(command)) {
+            String rest = GOAL_ASIDE.matcher(text).replaceAll(" ");
+            if (resume) rest = RESUME_ASIDE.matcher(rest).replaceAll(" ");
+            if (GOAL_CONDITION.matcher(rest).find()) command = PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
+        }
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
@@ -678,6 +699,9 @@ public final class CompanionLocalCommands {
      */
     public static String cancelReason(String text, String action) {
         boolean cancel = "companion stop".equals(action) && text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').matches("(?sU).*\\b(отмена|отмени)\\b.*");
+        // The «отмени» in «Стоп! Отмени цель, если что» belongs to the condition, not to the immediate pause.
+        if (cancel && PLAIN_STOP.matcher(text).find() && GOAL_CONDITION.matcher(text).find()
+                && text.matches("(?isU).*\\b(?:отмени|отмена)\\b[^.!?]*\\b(?:цель|цели|дракона)\\b.*")) return "local_command";
         return cancel ? PLAYER_CANCEL : URGENT_COMMANDS.contains(action) ? URGENT_ORDER : "local_command";
     }
 
