@@ -140,7 +140,8 @@ public final class CompanionAbilities {
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
-            new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()));
+            new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()),
+            new Ability("запускаю салют настоящими ракетами и сам их делаю", List.of(CompanionNewYear.FIREWORKS), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
 
@@ -235,7 +236,7 @@ public final class CompanionAbilities {
         List<Ability> available = ALL.stream()
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()
-                        || !ability.actions().contains(CompanionNewYear.SNOWBALLS))
+                        || Collections.disjoint(ability.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)))
                 .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
@@ -327,7 +328,7 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }

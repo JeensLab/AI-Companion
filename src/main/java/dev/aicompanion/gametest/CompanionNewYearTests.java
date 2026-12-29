@@ -170,6 +170,139 @@ public final class CompanionNewYearTests {
         h.succeedWhen(() -> h.assertTrue(c.newYear().playing() || c.newYear().hitsOnPlayer() > 0, "No game yet: " + c.getLastTaskResult()));
     }
 
+    @GameTest(template = "empty")
+    public static void theSaluteIsAskedInWholePhrases(GameTestHelper h) {
+        for (String[] pair : new String[][]{{"запусти фейерверк", "3"}, {"Олег, давай салют!", "3"}, {"давай фейерверк", "3"}, {"запусти 5 ракет", "5"},
+                {"запусти два салюта", "2"}, {"устрой нам салют", "3"}, {"бахни фейерверк, Олег", "3"}, {"запусти ракету", "3"}, {"запусти одну ракету", "1"},
+                {"запусти 100 фейерверков", "5"}, {"сделай салют", "3"}})
+            h.assertTrue((CompanionNewYearCommands.FIREWORKS + pair[1]).equals(CompanionLocalCommands.route(pair[0], "Олег")),
+                    pair[0] + " -> " + CompanionLocalCommands.route(pair[0], "Олег"));
+        for (String phrase : new String[]{"салют", "салют, Олег", "сделай 3 ракеты", "дай ракеты", "не запускай фейерверк", "что такое фейерверк",
+                "запусти фейерверк, когда стемнеет"}) {
+            String command = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(command == null || !command.startsWith(CompanionNewYearCommands.FIREWORKS), "Taken for a salute: " + phrase);
+        }
+        h.succeed();
+    }
+
+    /** Real rockets leave his bag one at a time, as many as were asked. */
+    @GameTest(template = "empty", batch = "newyear_salute", timeoutTicks = 300, skyAccess = true)
+    public static void theSaluteSpendsRealRockets(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, rockets(8));
+        c.newYear().fireworks(owner(h, c), 3);
+        h.assertTrue(c.newYear().saluting(), "No salute: " + c.autonomyLine());
+        h.runAfterDelay(20, () -> h.assertTrue(count(c, Items.FIREWORK_ROCKET) == 7, "Not one at a time: " + count(c, Items.FIREWORK_ROCKET)));
+        h.runAfterDelay(120, () -> {
+            h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 5, "Left " + count(c, Items.FIREWORK_ROCKET));
+            h.succeed();
+        });
+    }
+
+    /** No rockets: he crafts them by the game's recipes, with a star when there is powder for it and a dye. */
+    @GameTest(template = "empty", batch = "newyear_craft", timeoutTicks = 300, skyAccess = true)
+    public static void heCraftsStarRocketsFromHisBag(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.PAPER, 2));
+        c.setItem(1, new ItemStack(Items.GUNPOWDER, 5));
+        c.setItem(2, new ItemStack(Items.RED_DYE));
+        c.newYear().fireworks(owner(h, c), 2);
+        h.assertTrue(c.newYear().saluting(), "No salute: " + c.autonomyLine());
+        h.assertTrue(count(c, Items.PAPER) == 1 && count(c, Items.GUNPOWDER) == 3 && count(c, Items.RED_DYE) == 0 && count(c, Items.FIREWORK_ROCKET) == 3,
+                "Not crafted from the bag: " + c.getStoredItemsSummary());
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            var stack = c.getItem(slot);
+            if (stack.is(Items.FIREWORK_ROCKET)) h.assertTrue(
+                    !stack.get(net.minecraft.core.component.DataComponents.FIREWORKS).explosions().isEmpty(), "A rocket with no star");
+        }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "newyear_plain", timeoutTicks = 100, skyAccess = true)
+    public static void withoutADyeHeSaysThereWillBeNoBurst(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.newYear().fireworks(player, 2);
+        h.assertTrue(!c.newYear().active() && c.autonomyLine().contains("бумаг"), "Said: " + c.autonomyLine());
+        c.setItem(0, new ItemStack(Items.PAPER));
+        c.setItem(1, new ItemStack(Items.GUNPOWDER));
+        c.newYear().fireworks(player, 1);
+        h.assertTrue(c.newYear().saluting() && count(c, Items.FIREWORK_ROCKET) == 3, "No plain rockets: " + c.autonomyLine());
+        String said = c.autonomyLine().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        h.assertTrue(said.contains("звезд") || said.contains("взрыв"), "No word of the star: " + said);
+        h.succeed();
+    }
+
+    /** A player with wings flies on plain rockets: the salute leaves them alone, however it was asked. */
+    @GameTest(template = "empty", batch = "newyear_wings", timeoutTicks = 100, skyAccess = true)
+    public static void plainRocketsOfAFlyingPlayerAreKept(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        player.getInventory().add(new ItemStack(Items.ELYTRA));
+        c.setItem(0, new ItemStack(Items.FIREWORK_ROCKET, 16));
+        c.setItem(1, new ItemStack(Items.PAPER, 4));
+        c.setItem(2, new ItemStack(Items.GUNPOWDER, 4));
+        c.newYear().fireworks(player, 3);
+        h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 16 && count(c, Items.PAPER) == 4,
+                "Flight rockets touched: " + c.getStoredItemsSummary());
+        h.succeed();
+    }
+
+    /** The default test arena has a lid of barriers: a roof. */
+    @GameTest(template = "empty", batch = "newyear_roof", timeoutTicks = 100)
+    public static void noSaluteUnderARoof(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        for (int x = 8; x <= 10; x++) for (int z = 15; z <= 17; z++) h.setBlock(new BlockPos(x, GROUND + 4, z), Blocks.STONE);
+        c.setItem(0, rockets(4));
+        c.newYear().fireworks(owner(h, c), 3);
+        h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 4, "A salute under a roof: " + c.autonomyLine());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "newyear_nether", timeoutTicks = 200)
+    public static void noSaluteInTheNether(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(net.minecraft.world.level.Level.NETHER);
+        CompanionEntity c = AICompanionMod.COMPANION.get().create(nether);
+        c.setPos(8.5, 70, 8.5);
+        ServerPlayer player = h.makeMockServerPlayerInLevel();
+        c.setItem(0, rockets(4));
+        c.newYear().fireworks(player, 3);
+        h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 4 && c.autonomyLine().contains("Незер"), "Said: " + c.autonomyLine());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty", batch = "newyear_salute_stop", timeoutTicks = 200, skyAccess = true)
+    public static void stopEndsTheSaluteAndTheSwitchForbidsIt(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setItem(0, rockets(8));
+        c.newYear().setOn(false);
+        c.newYear().fireworks(player, 3);
+        h.assertTrue(!c.newYear().active() && c.autonomyLine().contains("выключен"), "The switch was not kept: " + c.autonomyLine());
+        c.newYear().setOn(true);
+        c.newYear().fireworks(player, 5);
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        h.assertTrue(!c.newYear().active(), "Stop left the salute on");
+        h.runAfterDelay(80, () -> {
+            h.assertTrue(count(c, Items.FIREWORK_ROCKET) == 8, "Still launching: " + count(c, Items.FIREWORK_ROCKET));
+            h.succeed();
+        });
+    }
+
+    private static ItemStack rockets(int count) {
+        var stack = new ItemStack(Items.FIREWORK_ROCKET, count);
+        stack.set(net.minecraft.core.component.DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(1, java.util.List.of(
+                new net.minecraft.world.item.component.FireworkExplosion(net.minecraft.world.item.component.FireworkExplosion.Shape.SMALL_BALL,
+                        it.unimi.dsi.fastutil.ints.IntList.of(0xFF0000), it.unimi.dsi.fastutil.ints.IntList.of(), false, false))));
+        return stack;
+    }
+
     private static final int GROUND = 2;
 
     private static void ground(GameTestHelper h) {

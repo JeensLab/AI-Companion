@@ -2,16 +2,23 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.item.DyeItem;
+import net.minecraft.world.item.ElytraItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.crafting.CraftingInput;
+import net.minecraft.world.item.crafting.RecipeType;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.EntityHitResult;
@@ -19,22 +26,27 @@ import net.minecraft.world.phys.Vec3;
 
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * The New Year's Oleg, all under the player's one switch «Новогодний Олег»: the snowball game on request (with real snowballs
- * from his bag, gathered from real snow when he has none). Asked by the local commands only, no model request. Nothing is
+ * from his bag, gathered from real snow when he has none) and the salute of real rockets, crafted from his bag when he has
+ * none. Asked by the local commands only, no model request. Nothing is
  * saved: a reload ends whatever he was at. The hat is the client's own (client/CompanionSantaHatLayer).
  */
 public final class CompanionNewYear {
     /** The abilities' names of what may be asked (client/CompanionAbilities). */
-    public static final String SNOWBALLS = "snowball_game";
+    public static final String SNOWBALLS = "snowball_game", FIREWORKS = "fireworks";
+    public static final int MOST_ROCKETS = 5;
+    private static final int ROCKET_PAUSE = 30;
     /** A game is about a minute long, or till one side has this many hits. */
     static final int GAME_TICKS = 20 * 60, WINNING = 5;
     private static final int GATHERED = 16, SNOW_RANGE = 12, MONSTER_RANGE = 12, GATHER_TICKS = 20 * 60 * 3;
     private static final double LEFT_BLOCKS = 24, THROW_BLOCKS = 16;
 
-    private enum State { IDLE, GATHERING, PLAYING }
+    private enum State { IDLE, GATHERING, PLAYING, SALUTE }
 
     private final CompanionEntity c;
     private boolean on = true;
@@ -43,6 +55,7 @@ public final class CompanionNewYear {
     private long until, nextThrow, nextRemark, graceUntil, emptySince;
     private int startTick, mine, theirs;
     private float playerHealth;
+    private int rockets;
     /** How far his throw strays and how often it is meant to miss: a GameTest sets both to nothing. */
     private double spread = .05, missChance = .3;
 
@@ -61,6 +74,7 @@ public final class CompanionNewYear {
 
     public boolean active() { return state != State.IDLE; }
     public boolean playing() { return state == State.PLAYING; }
+    public boolean saluting() { return state == State.SALUTE; }
     /** Hits of this or the last game: his on the player, then the player's on him. */
     public int hitsOnPlayer() { return mine; }
     public int hitsOnHim() { return theirs; }
@@ -71,6 +85,7 @@ public final class CompanionNewYear {
         if (!(c.level() instanceof ServerLevel level)) return;
         if (!on) { say("Новогодний режим выключен в настройках, так что без снежков."); return; }
         if (state == State.PLAYING) { say("Да мы уже играем! Лови!", "Мы и так играем, не зевай!", "Уже идёт бой, ты где?"); return; }
+        if (state == State.SALUTE) { say("Дай салют отгремит, и в бой!", "Секунду, досалютую.", "Сначала салют, потом снежки."); return; }
         String refusal = refusal(level, player);
         if (refusal != null) { say(refusal); return; }
         makeRoomFor("snowballs");
@@ -88,6 +103,153 @@ public final class CompanionNewYear {
         state = State.GATHERING;
         until = level.getGameTime() + GATHER_TICKS;
         say("Сейчас налеплю боеприпасов, не уходи!", "Погоди, наскребу снежков лопатой.", "Минутку, вооружаюсь. Не подглядывай!");
+    }
+
+    /**
+     * «Запусти фейерверк»: up to {@link #MOST_ROCKETS} real rockets of his bag, one at a time, under the open sky. With too few he
+     * crafts more by the game's own recipes, with a star for the burst when the powder and a dye are there.
+     */
+    public void fireworks(ServerPlayer player, int asked) {
+        if (!(c.level() instanceof ServerLevel level)) return;
+        if (!on) { say("Новогодний режим выключен в настройках, салюта не будет."); return; }
+        if (state == State.PLAYING) { say("Доиграем в снежки, потом салют!", "Руки в снегу! Сначала доиграем.", "Погоди, у нас бой идёт."); return; }
+        if (state == State.SALUTE) { say("Уже салютую, смотри вверх!", "Да вот же он, голову подними!", "Не торопи, ракеты летят."); return; }
+        if (level.dimensionType().hasCeiling()) { say("В Незере салют не пускаю: неба нет, а рвануть может по нам."); return; }
+        String refusal = refusal(level, player);
+        if (refusal != null) { say(refusal); return; }
+        if (launchCell(level) == null) {
+            say("Под крышей не запускаю, выйдем на воздух.", "Тут потолок: ракета вернётся к нам. Пошли под небо.", "Нужно открытое небо, не то устроим салют в комнате.");
+            return;
+        }
+        int want = Math.max(1, Math.min(MOST_ROCKETS, asked));
+        boolean elytra = flies(player);
+        // Three rockets a craft: two crafts cover the most that is asked. A plain one is not made when it would be kept for wings.
+        for (int i = 0; i < 2 && usableRockets(player) < want && craftRockets(level, !elytra); i++) { }
+        int have = usableRockets(player);
+        if (have == 0) {
+            if (elytra && count(Items.FIREWORK_ROCKET) > 0) say("Простые ракеты приберегу тебе для элитр. Дай порох и краситель, сделаю со взрывом.");
+            else say("Ракет нет. Нужны бумага и порох, а чтобы бабахнуло, ещё порох и краситель.",
+                    "Салют отменяется: дай бумагу и порох, а для взрыва ещё порох с красителем.",
+                    "Пусто. Принеси бумагу, порох и краситель, и будет красиво. Без бумаги и пороха никак.");
+            return;
+        }
+        makeRoomFor("fireworks");
+        state = State.SALUTE;
+        rockets = Math.min(want, have);
+        nextThrow = level.getGameTime() + 15;
+        startTick = c.tickCount;
+        playerHealth = player.getHealth();
+        c.getNavigation().stop();
+        if (!bangs(c.getItem(rocketSlot(player))))
+            say("Звезда не вышла, так что без взрыва: только свист. Нужны порох и краситель.", "Взрыва не будет, ракеты без звезды. Зато летят!",
+                    "Эти без звёзд: фьють, и всё. Неси краситель и порох.");
+        else say("Внимание, салют!", "Головы вверх, начинаем!", "С наступающим! Смотри на небо.", "Бахаем! Уши не закрывать.");
+        CompanionDiagnostics.event(c.diagnosticTrace(), "salute_begin", "entity", c.getUUID(), "rockets", rockets);
+    }
+
+    /** A cell beside him with nothing at all above it, or null. */
+    private BlockPos launchCell(ServerLevel level) {
+        BlockPos feet = c.blockPosition();
+        for (BlockPos cell : new BlockPos[]{feet.relative(c.getDirection()), feet, feet.relative(c.getDirection().getClockWise()),
+                feet.relative(c.getDirection().getCounterClockWise())}) {
+            if (level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()
+                    && level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING, cell.getX(), cell.getZ()) <= cell.getY() + 1) return cell;
+        }
+        return null;
+    }
+
+    private void launch(ServerLevel level, ServerPlayer player) {
+        int slot = rocketSlot(player);
+        BlockPos cell = launchCell(level);
+        if (slot < 0 || cell == null) {
+            say(slot < 0 ? "Ракеты кончились, салют окончен." : "Ушли под крышу, салют окончен.");
+            stop(slot < 0 ? "no_rockets" : "roof");
+            return;
+        }
+        ItemStack held = c.getItem(slot);
+        var rocket = new FireworkRocketEntity(level, c, cell.getX() + .5, cell.getY() + 1, cell.getZ() + .5, held.copyWithCount(1));
+        c.animateAction(1, cell.above(8), held);
+        held.shrink(1);
+        c.setChanged();
+        c.refreshInventorySummary();
+        level.addFreshEntity(rocket);
+        if (--rockets > 0) return;
+        say("Вот это я понимаю праздник!", "Всё, отстрелялся. Аплодисменты можно.", "Красота! Почти как у людей.", "Салют окончен. Соседи в восторге.");
+        stop("salute_done");
+    }
+
+    private static boolean bangs(ItemStack rocket) {
+        var flight = rocket.get(DataComponents.FIREWORKS);
+        return flight != null && !flight.explosions().isEmpty();
+    }
+
+    private static boolean flies(ServerPlayer player) {
+        return player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof ElytraItem || player.getInventory().contains(new ItemStack(Items.ELYTRA));
+    }
+
+    /**
+     * A rocket the salute may spend: not one he carries for the player; a plain one is the flight fuel of a player with wings; a
+     * bursting one needs a fuse, or it goes off beside them.
+     */
+    private boolean mayLaunch(ItemStack stack, ServerPlayer player) {
+        if (!stack.is(Items.FIREWORK_ROCKET) || c.carriedForPlayer(stack)) return false;
+        return bangs(stack) ? stack.get(DataComponents.FIREWORKS).flightDuration() >= 1 : !flies(player);
+    }
+
+    private int usableRockets(ServerPlayer player) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (mayLaunch(c.getItem(slot), player)) count += c.getItem(slot).getCount();
+        return count;
+    }
+
+    /** The bursting ones first. */
+    private int rocketSlot(ServerPlayer player) {
+        int plain = -1;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) {
+            if (!mayLaunch(c.getItem(slot), player)) continue;
+            if (bangs(c.getItem(slot))) return slot;
+            plain = slot;
+        }
+        return plain;
+    }
+
+    /** One craft of rockets from his bag: paper, gunpowder and a star if there is one or can be made. */
+    private boolean craftRockets(ServerLevel level, boolean plainToo) {
+        int paper = spare(stack -> stack.is(Items.PAPER)), powder = spare(stack -> stack.is(Items.GUNPOWDER));
+        if (paper < 0 || powder < 0) return false;
+        int star = spare(stack -> stack.is(Items.FIREWORK_STAR)), dye = spare(stack -> stack.getItem() instanceof DyeItem);
+        // A star takes a gunpowder of its own, and one more is left for the rocket.
+        if (star < 0 && dye >= 0 && count(Items.GUNPOWDER) >= 2 && craft(level, powder, dye)) {
+            star = spare(stack -> stack.is(Items.FIREWORK_STAR));
+            paper = spare(stack -> stack.is(Items.PAPER));
+            powder = spare(stack -> stack.is(Items.GUNPOWDER));
+            if (paper < 0 || powder < 0) return false;
+        }
+        if (star >= 0) return craft(level, paper, powder, star);
+        return plainToo && craft(level, paper, powder);
+    }
+
+    private int spare(java.util.function.Predicate<ItemStack> wanted) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++)
+            if (wanted.test(c.getItem(slot)) && !c.carriedForPlayer(c.getItem(slot))) return slot;
+        return -1;
+    }
+
+    /** The game's own recipe over one item of each of these cells of the bag; nothing is taken unless the result fits. */
+    private boolean craft(ServerLevel level, int... slots) {
+        List<ItemStack> grid = new ArrayList<>();
+        for (int slot : slots) grid.add(c.getItem(slot).copyWithCount(1));
+        while (grid.size() < 4) grid.add(ItemStack.EMPTY);
+        CraftingInput input = CraftingInput.of(2, 2, grid);
+        var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
+        if (recipe.isEmpty()) return false;
+        ItemStack made = recipe.get().value().assemble(input, level.registryAccess());
+        if (made.isEmpty() || !c.canStore(made)) return false;
+        for (int slot : slots) c.getItem(slot).shrink(1);
+        c.setChanged();
+        c.storeInCompanionInventory(made);
+        c.refreshInventorySummary();
+        return true;
     }
 
     /** The next step of the gathering, or the game once there is no step left. */
@@ -137,6 +299,7 @@ public final class CompanionNewYear {
     /** An order of the player ends it. True if something was going on. */
     boolean playerOrder(String action) {
         if (state == State.IDLE) return false;
+        if (state == State.SALUTE) say("Ладно, сворачиваю салют.", "Как скажешь, гашу фитиль.", "Всё, салют окончен.");
         if (state == State.PLAYING) say("Ладно, перемирие. " + score(), "Всё, бросаю. " + score(), "Как скажешь, складываю снежки. " + score());
         stop("player_order:" + action);
         return true;
@@ -149,6 +312,7 @@ public final class CompanionNewYear {
             graceUntil = c.level().getGameTime() + 40; // what is still in the air is no attack either
             c.getNavigation().stop();
         }
+        rockets = 0;
         state = State.IDLE;
         CompanionDiagnostics.event(c.diagnosticTrace(), "new_year_end", "entity", c.getUUID(), "why", why, "mine", mine, "theirs", theirs);
     }
@@ -168,19 +332,28 @@ public final class CompanionNewYear {
             return;
         }
         if (c.lastHurtTick > startTick || player.getHealth() < playerHealth - .01F) {
-            say("Стоп игра, тут уже по-настоящему бьют! " + score(), "Тайм-аут, кому-то досталось всерьёз. " + score(),
+            if (state == State.SALUTE) say("Салют отставить, тут бьют!");
+            else say("Стоп игра, тут уже по-настоящему бьют! " + score(), "Тайм-аут, кому-то досталось всерьёз. " + score(),
                     "Всё, игрушки кончились. " + score());
             stop("hurt");
             return;
         }
         playerHealth = player.getHealth();
         if (c.getTarget() != null || c.tickCount % 5 == 0 && monsterNear(level, player)) {
-            say("Стоп игра, монстр! " + score(), "Перерыв, у нас гости! " + score(), "Прячь снежки, тут нечисть! " + score());
+            if (state == State.SALUTE) say("Салют отставить, монстр!");
+            else say("Стоп игра, монстр! " + score(), "Перерыв, у нас гости! " + score(), "Прячь снежки, тут нечисть! " + score());
             stop("monster");
             return;
         }
         if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() || c.isInWater() || c.isPassenger() || c.isSleeping()
                 || c.isSelfRescuing()) { stop("busy"); return; }
+        if (state == State.SALUTE) {
+            if (now >= nextThrow) {
+                nextThrow = now + ROCKET_PAUSE;
+                launch(level, player);
+            }
+            return;
+        }
         if (now >= until) { finish(); return; }
         if (count(Items.SNOWBALL) == 0) {
             // The last one is still in the air.
@@ -305,18 +478,23 @@ public final class CompanionNewYear {
         return count;
     }
 
-    /** While they play he keeps a few blocks off the player, steps about and looks at the player. */
+    /** While they play he keeps a few blocks off the player, steps about and looks at the player; for the salute he stands. */
     static final class PlayGoal extends Goal {
         private final CompanionEntity c;
         private int wait;
         PlayGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.newYear.state == State.PLAYING && c.getOwnerPlayer() != null; }
+        @Override public boolean canUse() { return (c.newYear.state == State.PLAYING || c.newYear.state == State.SALUTE) && c.getOwnerPlayer() != null; }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { wait = 0; c.getNavigation().stop(); }
         @Override public void stop() { c.getNavigation().stop(); }
         @Override public void tick() {
             ServerPlayer player = c.getOwnerPlayer();
             if (player == null) return;
+            if (c.newYear.state == State.SALUTE) {
+                c.getNavigation().stop();
+                c.getLookControl().setLookAt(c.getX() + c.getDirection().getStepX() * 2, c.getEyeY() + 6, c.getZ() + c.getDirection().getStepZ() * 2);
+                return;
+            }
             c.getLookControl().setLookAt(player, 30, 30);
             if (--wait > 0) return;
             wait = 20 + c.getRandom().nextInt(20);

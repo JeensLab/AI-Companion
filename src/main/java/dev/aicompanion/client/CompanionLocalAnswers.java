@@ -120,7 +120,10 @@ public final class CompanionLocalAnswers {
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
             var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
-            if (companion != null) companion.newYear().snowballs(player);
+            if (companion == null) return;
+            if (command.startsWith(CompanionNewYearCommands.FIREWORKS))
+                companion.newYear().fireworks(player, Integer.parseInt(command.substring(CompanionNewYearCommands.FIREWORKS.length())));
+            else companion.newYear().snowballs(player);
         });
     }
 
