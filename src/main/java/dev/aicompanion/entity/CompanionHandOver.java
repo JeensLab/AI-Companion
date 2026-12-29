@@ -70,7 +70,7 @@ final class CompanionHandOver {
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
-        for (int index : giftOrder()) {
+        for (int index : plainFirst(giftOrder())) {
             if (left <= 0) break;
             ItemStack held = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             if (!giftMatches(held) || keptInHand(held)) continue;
@@ -129,6 +129,15 @@ final class CompanionHandOver {
         }
         java.util.Arrays.sort(keys);
         return java.util.Arrays.stream(keys).mapToInt(key -> (int) (key & 0xFF)).toArray();
+    }
+
+    /** Potions of one effect: the plain one, which he brews, goes before a stronger or longer one of his own. */
+    private int[] plainFirst(int[] order) {
+        CompanionPotion potion = CompanionPotion.byGift(w.requestedItem);
+        if (potion == null) return order;
+        int size = w.owner.getContainerSize();
+        return java.util.Arrays.stream(order).boxed().sorted(java.util.Comparator.comparing((Integer index) -> !ItemStack.isSameItemSameComponents(
+                index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index)), potion.result()))).mapToInt(Integer::intValue).toArray();
     }
 
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
@@ -287,7 +296,7 @@ final class CompanionHandOver {
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
         String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
-        for (int index : giftOrder()) {
+        for (int index : plainFirst(giftOrder())) {
             if (left <= 0) break;
             EquipmentSlot hand = index < w.owner.getContainerSize() ? null : handAt(index);
             ItemStack stack = hand == null ? w.owner.getItem(index) : w.owner.getItemBySlot(hand);
