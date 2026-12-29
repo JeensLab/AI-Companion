@@ -288,7 +288,7 @@ public final class CompanionChatScreen extends Screen {
             addVoiceReply(answer, trace, "fishing_declined");
             return;
         }
-        CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (CompanionLocalAnswers.parsed(command, trace)) return;
         if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
             String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
                     ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."

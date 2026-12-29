@@ -37,6 +37,9 @@ public final class CompanionAbilities {
     public static final int MAX_PHRASE = 70;
     /** Bound only to a local key, never accepted from a model plan. */
     public static final String CAMERA_ACTION = "companion_camera";
+    /** A phrase the chat answers itself («это тебе»), never accepted from a model plan. */
+    public static final String KEEP_GIFT_ACTION = "keep_gift";
+    private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
     private static volatile boolean findsBuildings = true;
@@ -75,6 +78,7 @@ public final class CompanionAbilities {
             new Ability(BUILD_WAY_PHRASE, List.of("obtain_item"), List.of()),
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
+            new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
             new Ability("строю дом, загон для животных и деревенские постройки", List.of("build_house", "build_pen"), List.of()),
             new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
@@ -114,6 +118,8 @@ public final class CompanionAbilities {
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
+            new Ability("беру подаренный инструмент в дело или в запас", List.of(KEEP_GIFT_ACTION), List.of()),
+            new Ability(RETURN_SPARE_PHRASE, List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
             new Ability("выбрасываю на землю лишнее и то, что скажешь", List.of("drop_items"), List.of()),
             new Ability("даю тебе вещи и ставлю блоки", List.of("give_items", "give_wood", "place_block"), List.of()),
@@ -242,6 +248,8 @@ public final class CompanionAbilities {
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get() || !ability.phrase().equals(PORTAL_ROAD_PHRASE))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
+                .filter(ability -> CompanionBrewCommands.on() || !ability.actions().contains("brew_potions"))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
                 .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
@@ -314,7 +322,7 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
-                        && !CompanionWorldClock.ACTION.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
