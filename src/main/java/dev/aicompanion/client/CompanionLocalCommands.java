@@ -11,13 +11,20 @@ import java.util.List;
  * No client classes, so the chat screen and the GameTests route a phrase the same way.
  */
 public final class CompanionLocalCommands {
-    private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)\\b");
+    private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)"
+            + "|(?:продолжай|продолжи)[\\s,]+(?:то[\\s,]+)?что\\s+(?:ты\\s+)?(?:там\\s+)?(?:делал|начал))\\b");
+    private static final java.util.regex.Pattern RESUME_PAIR = java.util.regex.Pattern.compile("(companion goal resume(?: long)?) (then|after) (companion .+)");
     /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
     private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
             "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
-    /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
-    private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
-            "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
+    /** «Пока не скажу стоп», «что значит отмена?» and «я не говорил отмена» mention a stop without asking for one. */
+    private static final java.util.regex.Pattern MENTIONED_STOP = java.util.regex.Pattern.compile(
+            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|(?<condition>если|когда)\\s+(?:я\\s+)?(?:тебе\\s+)?(?:скажу|сказать)(?:\\s+тебе)?"
+            + "|(?<question>что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда|кнопка))?"
+            + "|(?<!\\bэтого\\s)не\\s+(?:говорил|сказал|просил)[аи]?|не(?=\\s+отмени\\b))"
+            + "[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b"
+            // More words asked about: «что значит стоп и отмена?». An unquoted «и отмени» is an order.
+            + "(?:[»\"'“”]?(?:\\s+(?:и|или)\\s+|,\\s*(?=[^.!?]*\\?))(?:[«\"'“„](?:стоп|стой|хватит|остановись|отмена|отмени)|(?:стоп|стой|хватит|остановись|отмена))\\b)*");
     /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
     private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
             + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
@@ -117,9 +124,16 @@ public final class CompanionLocalCommands {
             if (resume) rest = RESUME_ASIDE.matcher(rest).replaceAll(" ");
             if (GOAL_CONDITION.matcher(rest).find()) command = PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
         }
+        // A question and an order go to the model together. A separate stop still takes effect immediately.
+        if (command != null && !"companion stop".equals(command) && asksAboutStop(text)) command = null;
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
+    }
+
+    private static boolean asksAboutStop(String text) {
+        return MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).results()
+                .anyMatch(mention -> mention.group("question") != null);
     }
 
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
@@ -189,7 +203,9 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
+        // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
+        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
+        if (stopWords.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
         // «Пойдём в деревню», «где ближайшая деревня?», «в другую», «больше не идём».
         String building = CompanionBuildingCommands.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName),
@@ -207,7 +223,7 @@ public final class CompanionLocalCommands {
                 && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))
                 // «Веди к порталу» by a frame of the End is about that one; «выведи из незера» said outside it is no walk into a portal.
                 && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.endFrameNear : CompanionWorkCommands.outsideNether).getAsBoolean())) return heading;
-        normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
+        normalized = stopWords;
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
                 || normalized.contains("хватит рубить") || normalized.contains("брось рубить")
@@ -225,10 +241,7 @@ public final class CompanionLocalCommands {
         }
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
-        boolean another = THROW_TOO.matcher(normalized).find();
-        if (goOn.find()) return another ? null : goOn.group(1).equals("цель") ? "companion goal resume long" : "companion goal resume";
-        // «Всё, продолжай, что ты там делал?» after a «стой»: the same resume, not a question for the model.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(продолжай|продолжи)[\\s,]+(то[\\s,]+)?что\\s+(ты\\s+)?(там\\s+)?(делал|начал)\\b.*")) return another ? null : "companion goal resume";
+        if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
@@ -438,6 +451,60 @@ public final class CompanionLocalCommands {
                 + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
     }
 
+    /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
+    private static String resumeOrder(java.util.regex.Matcher resume, String phrase, String name,
+                                      java.util.function.Function<net.minecraft.world.item.Item, String> names,
+                                      List<String> markers, boolean enabled) {
+        if (THROW_TOO.matcher(phrase).find()) return null;
+        String command = "companion goal resume" + ("цель".equals(resume.group(1)) ? " long" : "");
+        String before = withoutAddress(phrase.substring(0, resume.start()), name);
+        String after = phrase.substring(resume.end()).strip();
+        boolean first = before.isEmpty() || before.matches("сначала|давай|пожалуйста,?");
+        String other = first ? after.replaceFirst("(?U)^[\\s,.:;!]*(?:(?:и|а)\\s+)?(?:(?:затем|потом|теперь)\\s+)?", "")
+                : before.replaceFirst("(?U)^сначала\\s+", "").replaceFirst("(?U)[\\s,.:;!]+(?:(?:и|а)\\s+)?(?:затем|потом|теперь|и|а)?$", "");
+        if (other.isBlank() || other.startsWith("не ") || other.matches("(?U).+\\s+дальше[.!]*"
+                + "|(?:сделай|закончи)\\s+(?:уже\\s+)?эт(?:и|у|от|о)\\s+.*")) return command;
+        if (GO_ON.matcher(other).find()) return null;
+        if (phrase.matches("(?sU).*\\b(?:когда|если|как\\s+только)\\b.*"))
+            return ANOTHER_ORDER.matcher(phrase).find() || phrase.matches("(?sU).*\\b(?:дай|подбери|иди)\\b.*") ? null : command;
+        // Reuse the normal parser for the independent order, including its hand-over and localised item names.
+        String step = CompanionWorkCommands.forMe(routeInner(other, name, names, markers, enabled), other);
+        if (step == null && other.startsWith("принеси ")) {
+            // «Принеси камень»: only use a gather that also knows how to hand the result over.
+            String dig = other.replaceFirst("^принеси\\s+(?:мне\\s+)?", "добудь мне ");
+            String gift = CompanionWorkCommands.forMe(routeInner(dig, name, names, markers, enabled), dig);
+            if (gift != null && gift.endsWith(" give")) step = gift;
+        }
+        // A zero-quantity addendum must never turn into the default stack, even via the model's pickup fallback.
+        if (step != null && step.startsWith("companion work pick_up ") && other.matches("(?sU).*\\b(?:0+|ноль|нуль)\\b.*")) return command;
+        if (step != null && (step.startsWith("companion work ") || step.startsWith("companion place go ") || step.startsWith("companion place lead ")))
+            return command + (first ? " then " : " after ") + step;
+        return ANOTHER_ORDER.matcher(other).find() ? null : command;
+    }
+
+    private static PlannedAction beside(String which) { return new PlannedAction("goal_resume", 0, 1, which, PlannedAction.BESIDE); }
+
+    /**
+     * «Продолжай работу и добудь 20 угля»: a phrase with a resume that went to the model whole. The model has no such step, and its
+     * new order alone would drop what is put aside, so the resume is added to its plan. Null when the phrase asks for none.
+     */
+    static PlannedAction resumeBeside(String text) {
+        String phrase = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        var resume = GO_ON.matcher(phrase);
+        if (!resume.find()) return null;
+        // A quoted command or a future condition is not a request to start the parked work now.
+        if (phrase.substring(0, resume.start()).matches("(?sU).*(?:\\b(?:если|когда|как\\s+только)\\b.*|[«„“\"']\\s*)")
+                || phrase.substring(resume.end()).matches("(?sU)^[\\s,]*(?:если|когда|как\\s+только)\\b.*")) return null;
+        return beside("цель".equals(resume.group(1)) ? "long" : "");
+    }
+
+    /** «Добудь угля, потом продолжай работу»: the other order is named before the resume. */
+    static boolean resumeSaidLast(String text) {
+        String phrase = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        var resume = GO_ON.matcher(phrase);
+        return resume.find() && ANOTHER_ORDER.matcher(phrase.substring(0, resume.start())).find();
+    }
+
     /** A building's name out of the command line: its words joined there are apart again, and the word that stands for «no item» is no name (the plank house). */
     private static String buildingName(String word) { return "resources".equals(word) ? "" : word.replace('_', ' '); }
 
@@ -511,6 +578,14 @@ public final class CompanionLocalCommands {
 
     /** The plan a local command runs: its step, and for «принеси воды» the hand-over of what it got after it. */
     public static java.util.List<PlannedAction> actions(String command) {
+        var pair = RESUME_PAIR.matcher(command);
+        if (pair.matches()) {
+            PlannedAction resume = beside(action(pair.group(1)).item());
+            var steps = new java.util.ArrayList<>(actions(pair.group(3)));
+            if (pair.group(2).equals("then")) steps.addFirst(resume);
+            else steps.add(resume);
+            return List.copyOf(steps);
+        }
         // The yes to his proposal to leave (CompanionDangerAnswer): the guard ends and he follows, even if he was standing.
         if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
         if (command.startsWith("companion place guard "))
@@ -674,7 +749,7 @@ public final class CompanionLocalCommands {
     private static String memoryCommand(String normalized, String companionName) {
         String rest = withoutAddress(normalized, companionName);
         if (rest.matches("(?sU)(забудь|забывай)\\s+(все|всю память|все обо мне|обо мне все)\\W*")
-                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return "companion memory forget";
+                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return normalized.contains("?") ? null : "companion memory forget";
         if (rest.matches("(?sU)что ты (обо мне|про меня) (помнишь|знаешь)\\W*")
                 || rest.matches("(?sU)что ты (помнишь|знаешь) (обо мне|про меня)\\W*")
                 || rest.matches("(?sU)что ты помнишь\\W*")) return "companion memory show";
@@ -697,6 +772,8 @@ public final class CompanionLocalCommands {
         if (command.equals(CompanionCallPhrases.COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
+        // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.
+        if (RESUME_PAIR.matcher(command).matches()) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.
@@ -719,7 +796,8 @@ public final class CompanionLocalCommands {
      * «Иди сюда», «стой» and «защищай» give URGENT_ORDER: the dig that is running is put aside for later instead.
      */
     public static String cancelReason(String text, String action) {
-        boolean cancel = "companion stop".equals(action) && text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').matches("(?sU).*\\b(отмена|отмени)\\b.*");
+        boolean cancel = "companion stop".equals(action) && MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
+                .replaceAll(" ").matches("(?sU).*\\b(отмена|отмени)\\b.*");
         // The «отмени» in «Стоп! Отмени цель, если что» belongs to the condition, not to the immediate pause.
         if (cancel && PLAIN_STOP.matcher(text).find() && GOAL_CONDITION.matcher(text).find()
                 && text.matches("(?isU).*\\b(?:отмени|отмена)\\b[^.!?]*\\b(?:цель|цели|дракона)\\b.*")) return "local_command";
