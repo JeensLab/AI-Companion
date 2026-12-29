@@ -1170,7 +1170,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             if (horizontal > .98) scale *= .98 / horizontal;
             input = new Vec3(input.x * scale, input.y, input.z * scale);
         }
-        super.travel(input);
+        super.travel(meals.drinking.slowed(input));
     }
 
     boolean thrown; // By a blow, till he stands again: no edge holds him (CompanionLava.heldAtEdge).

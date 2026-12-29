@@ -104,6 +104,7 @@ public final class CompanionPreferences {
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
+                dev.aicompanion.entity.CompanionDrinking.setOn(companion, OpenRouterConfig.DRINK_POTIONS.get());
                 dev.aicompanion.entity.CompanionBodyguard.setOn(companion, OpenRouterConfig.SHIELD_COVER.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 dev.aicompanion.entity.CompanionToolGift.setOn(companion, OpenRouterConfig.RETURN_SPARE_TOOLS.get());
