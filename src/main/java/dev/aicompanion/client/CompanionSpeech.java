@@ -143,7 +143,7 @@ public final class CompanionSpeech {
         if (playing != null) playbackQueue = playing.handle((unused, error) -> null);
     }
 
-    private static SpeechEngine engine(SpeechProvider provider, String key) {
+    static SpeechEngine engine(SpeechProvider provider, String key) {
         boolean macos = MacOsVoice.macos();
         boolean localVoiceOn = macos ? OpenRouterConfig.MACOS_VOICE.get() : OpenRouterConfig.WINDOWS_VOICE.get();
         return SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
@@ -218,6 +218,7 @@ public final class CompanionSpeech {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
                     return CompanionVoiceAudio.playReply(() -> VoicePcm.decode(wav), speakerId, world, () -> {
                         CompanionSpeechBubble.sounding(trace, text);
+                        CompanionShoutClient.giveWay();
                         return true;
                     });
                 })).handle((unused, error) -> {
@@ -246,7 +247,7 @@ public final class CompanionSpeech {
                 Minecraft.getInstance().gui.getChat().addMessage(Component.literal(hint).withStyle(ChatFormatting.GRAY)));
     }
 
-    private static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+    static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
         // A local voice that hangs must not hold the queue: use the cloud request timeout.
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
