@@ -214,6 +214,54 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** The player picks up the rods: the hunt goes on while the two bags are short of them, and ends once they are not, though Oleg's own are fewer. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    public static void rodsThePlayerPickedUpEndTheHunt(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        Scene[] made = {null};
+        long[] step = {0, 0};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.areEntitiesLoaded(new ChunkPos(base).toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (step[0] == 0 && s.state().equals(TOGETHER) && s.mark("найти крепость Незера").equals("CURRENT")) {
+                // Whole blazes: he does not kill them all before the player's rods are counted.
+                for (int i = 0; i < 6; i++) blaze(nether, base, i);
+                nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16)).forEach(blaze -> blaze.setHealth(blaze.getMaxHealth()));
+                fortress(nether, base);
+                step[0] = 1;
+            } else if (step[0] == 1 && s.c.hasActiveWorkOrder() && CompanionAgenda.running(s.p.getUUID())) {
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD, 2));
+                step[0] = 2; step[1] = h.getTick();
+            } else if (step[0] == 2 && h.getTick() >= step[1] + 30) {
+                // A rod of his own kill may have made the third already.
+                h.assertTrue(CompanionAgenda.running(s.p.getUUID()) || s.count(Items.BLAZE_ROD) > 5, "Seven rods of eight and the hunt is over: " + s.told());
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD));
+                step[0] = 3; step[1] = h.getTick();
+            } else if (step[0] == 3 && h.getTick() >= step[1] + 60) {
+                h.assertTrue(!CompanionAgenda.running(s.p.getUUID()) && !s.c.hasActiveWorkOrder(), "He hunts on with eight rods between them: " + s.told());
+                h.assertTrue(s.count(Items.BLAZE_ROD) < 8 && !nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).isEmpty(),
+                        "He got them all himself: " + s.told());
+                h.assertTrue(s.mark("8 огненных стержней").equals("DONE"), "The rods are not counted: " + CompanionAgendaView.of(s.c).lines());
+                step[0] = 4;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 4, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            made[0].leave(h);
+            nether.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
+        });
+    }
+
     /** Rods with him and pearls with the player: the two bags are enough, the Nether is not asked for, he makes no eye of another's pearls and says what to give him. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
     public static void theEyesAreMadeOfBothBagsAndWhatIsMissingIsNamed(GameTestHelper h) {
