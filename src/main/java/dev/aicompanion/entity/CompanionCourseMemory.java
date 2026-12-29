@@ -57,7 +57,8 @@ final class CompanionCourseMemory {
 
     /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
     long brokenAt() {
-        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at;
+        long leg = w.owner.portals.leg.brokenAt();
+        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? leg : Math.max(leg, at);
     }
 
     /**

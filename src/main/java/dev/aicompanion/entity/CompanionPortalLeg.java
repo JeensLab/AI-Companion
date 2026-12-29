@@ -261,6 +261,9 @@ public final class CompanionPortalLeg {
         if (!KEEPS.contains(action) && !c.autonomy.running() && !CompanionEvents.goalDispatching()) name = null;
     }
 
+    /** When the walk «продолжай» would take up was ordered (work begun after it drops it); {@code Long.MIN_VALUE} when there is none. */
+    long brokenAt() { return name == null || c.level().getGameTime() - at > KEPT ? Long.MIN_VALUE : at; }
+
     /** «Продолжай»: the walk that was broken off, or null when there is none. */
     CompanionActionResult resume() {
         if (name == null || c.level().getGameTime() - at > KEPT) return null;
