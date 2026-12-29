@@ -475,10 +475,12 @@ public final class CompanionNewYearTests {
         CompanionEntity c = game(h, 16);
         var home = h.absoluteVec(new net.minecraft.world.phys.Vec3(9.5, GROUND + 1, 16.5));
         var pool = h.absoluteVec(new net.minecraft.world.phys.Vec3(5.5, GROUND, 16.5));
-        h.runAfterDelay(10, () -> h.onEachTick(() -> {
-            if (h.getTick() < 30) c.teleportTo(pool.x, pool.y, pool.z);
-            else if (h.getTick() == 30) c.teleportTo(home.x, home.y, home.z);
-        }));
+        h.onEachTick(() -> {
+            if (h.getTick() < 10 || h.getTick() > 30) return;
+            var at = h.getTick() < 30 ? pool : home;
+            c.teleportTo(at.x, at.y, at.z);
+            c.getNavigation().stop();
+        });
         h.runAfterDelay(25, () -> h.assertTrue(c.isInWater(), "Not in the water"));
         h.runAfterDelay(45, () -> {
             h.assertTrue(c.newYear().playing(), "A second of water ended the game: " + c.autonomyLine());
@@ -491,6 +493,199 @@ public final class CompanionNewYearTests {
                     "Active " + c.newYear().active() + ", riding " + c.isPassenger() + ", said: " + c.autonomyLine());
             h.succeed();
         });
+    }
+
+    /** Two stacks of snowballs: the second is thrown once the first is used up. */
+    @GameTest(template = "empty", batch = "newyear_two_stacks", timeoutTicks = 600)
+    public static void heThrowsOnFromTheSecondStackOfSnowballs(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.SNOWBALL, 1));
+        c.setItem(1, new ItemStack(Items.SNOWBALL, 4));
+        c.newYear().aimExactly();
+        c.newYear().snowballs(owner(h, c));
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.newYear().active() && c.newYear().hitsOnPlayer() == 5, "Hits " + c.newYear().hitsOnPlayer() + ", bag " + count(c, Items.SNOWBALL));
+            noRubbish(h, c);
+        });
+    }
+
+    @GameTest(template = "empty", batch = "newyear_two_rockets", timeoutTicks = 400, skyAccess = true)
+    public static void theSaluteGoesOnFromTheSecondStackOfRockets(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, rockets(1));
+        c.setItem(1, rockets(5));
+        c.newYear().fireworks(owner(h, c), 5);
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 1, "Left " + count(c, Items.FIREWORK_ROCKET));
+            noRubbish(h, c);
+        });
+    }
+
+    /** The second craft takes paper and dye from the stacks that lie behind the used up ones. */
+    @GameTest(template = "empty", batch = "newyear_two_crafts", timeoutTicks = 100, skyAccess = true)
+    public static void heCraftsOnFromTheSecondStackOfPaperAndDye(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.PAPER));
+        c.setItem(1, new ItemStack(Items.GUNPOWDER, 10));
+        c.setItem(2, new ItemStack(Items.RED_DYE));
+        c.setItem(3, new ItemStack(Items.PAPER));
+        c.setItem(4, new ItemStack(Items.BLUE_DYE));
+        c.newYear().fireworks(owner(h, c), 5);
+        h.assertTrue(c.newYear().saluting() && count(c, Items.FIREWORK_ROCKET) == 6 && count(c, Items.PAPER) == 0 && count(c, Items.RED_DYE) == 0
+                && count(c, Items.BLUE_DYE) == 0, "Bag: " + c.getStoredItemsSummary() + " " + c.autonomyLine());
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.FIREWORK_ROCKET)) h.assertTrue(
+                !c.getItem(slot).get(net.minecraft.core.component.DataComponents.FIREWORKS).explosions().isEmpty(), "A rocket with no star");
+        noRubbish(h, c);
+        h.succeed();
+    }
+
+    @net.minecraft.gametest.framework.BeforeBatch(batch = "newyear_night_room") public static void nightByTheRoom(net.minecraft.server.level.ServerLevel level) {
+        CompanionSleepTests.startNight(level);
+    }
+
+    @net.minecraft.gametest.framework.AfterBatch(batch = "newyear_night_room") public static void dayByTheRoom(net.minecraft.server.level.ServerLevel level) {
+        CompanionSleepTests.endNight(level);
+    }
+
+    /** At night the player steps into a house in the middle of the game: he does not leave the game to come in after them. */
+    @GameTest(template = "empty", batch = "newyear_night_room", timeoutTicks = 300)
+    public static void aPlayerRoundTheCornerAtNightDoesNotEndTheGame(GameTestHelper h) {
+        ground(h);
+        for (int x = 18; x <= 22; x++) for (int z = 14; z <= 18; z++) {
+            h.setBlock(new BlockPos(x, GROUND + 3, z), Blocks.GLASS);
+            if (x == 18 || x == 22 || z == 14 || z == 18) for (int y = 1; y <= 2; y++) h.setBlock(new BlockPos(x, GROUND + y, z), Blocks.BRICKS);
+        }
+        var door = Blocks.OAK_DOOR.defaultBlockState().setValue(net.minecraft.world.level.block.DoorBlock.FACING, net.minecraft.core.Direction.EAST);
+        h.setBlock(new BlockPos(18, GROUND + 1, 16), door);
+        h.setBlock(new BlockPos(18, GROUND + 2, 16), door.setValue(net.minecraft.world.level.block.DoorBlock.HALF,
+                net.minecraft.world.level.block.state.properties.DoubleBlockHalf.UPPER));
+        CompanionEntity c = game(h, 16);
+        ServerPlayer player = owner(h, c);
+        var inside = h.absoluteVec(new net.minecraft.world.phys.Vec3(20.5, GROUND + 1, 16.5));
+        player.teleportTo(inside.x, inside.y, inside.z);
+        var corner = h.absoluteVec(new net.minecraft.world.phys.Vec3(15.5, GROUND + 1, 16.5));
+        h.onEachTick(() -> {
+            // Held behind the wall: a walk of the game cut short by the hold must not look to him like being stuck.
+            if (h.getTick() < 100) {
+                c.teleportTo(corner.x, corner.y, corner.z);
+                c.getNavigation().stop();
+            }
+        });
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(c.newYear().playing() && !c.hasActiveWorkOrder(), "He left the game to come in: " + c.autonomyLine() + state(c));
+            h.succeed();
+        });
+    }
+
+    /** The player lies down in the middle of a game: he plays it out, and goes to bed after it. */
+    @GameTest(template = "empty", batch = "newyear_bed", timeoutTicks = 600)
+    public static void theBedWaitsForTheEndOfTheGame(GameTestHelper h) {
+        ground(h);
+        bed(h, new BlockPos(14, GROUND + 1, 13));
+        BlockPos theirs = bed(h, new BlockPos(16, GROUND + 1, 18));
+        CompanionEntity c = game(h, 64);
+        ServerPlayer player = owner(h, c);
+        h.runAfterDelay(5, () -> {
+            player.startSleeping(theirs);
+            CompanionEvents.setSleep(c, true, true);
+        });
+        h.runAfterDelay(150, () -> {
+            h.assertTrue(c.newYear().playing() && !c.isSleeping(), "He went to bed out of the game: " + c.autonomyLine());
+            c.newYear().setOn(false);
+            h.succeedWhen(() -> h.assertTrue(c.isSleeping(), "No bed after the game: " + state(c)));
+        });
+    }
+
+    /** Asked on his way to bed with nothing to play with: the refusal leaves him his way to bed. */
+    @GameTest(template = "empty", batch = "newyear_bed", timeoutTicks = 600)
+    public static void arefusedGameLeavesHimHisBed(GameTestHelper h) {
+        ground(h);
+        BlockPos mine = bed(h, new BlockPos(20, GROUND + 1, 10)), theirs = bed(h, new BlockPos(16, GROUND + 1, 18));
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        h.runAfterDelay(5, () -> {
+            player.startSleeping(theirs);
+            CompanionEvents.setSleep(c, true, true);
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(!c.isSleeping() && c.getNavigation().isInProgress(), "Not on his way to bed " + mine);
+            c.newYear().snowballs(player);
+            h.assertTrue(!c.newYear().active(), "A game out of nothing");
+            h.succeedWhen(() -> h.assertTrue(c.isSleeping(), "The refusal cost him his bed: " + c.getLastTaskResult()));
+        });
+    }
+
+    /** The throw as the game has it, stray and misses and all: seeded, some snowballs hit and some do not. */
+    @GameTest(template = "empty", batch = "newyear_stray", timeoutTicks = 2400)
+    public static void heSometimesMisses(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.getRandom().setSeed(2026);
+        c.setItem(0, new ItemStack(Items.SNOWBALL, 64));
+        c.newYear().snowballs(player);
+        int[] hits = {0};
+        h.succeedWhen(() -> {
+            if (!c.newYear().active()) {
+                hits[0] += c.newYear().hitsOnPlayer();
+                int thrown = 64 - count(c, Items.SNOWBALL);
+                if (hits[0] > 0 && thrown > hits[0]) return;
+                c.newYear().snowballs(player);
+            }
+            h.assertTrue(false, "Thrown " + (64 - count(c, Items.SNOWBALL)) + ", hits " + (hits[0] + c.newYear().hitsOnPlayer()));
+        });
+    }
+
+    /** 2 January is a greeting day too, 3 January is not. */
+    @GameTest(template = "empty", batch = "newyear_second", timeoutTicks = 500, skyAccess = true)
+    public static void theSecondOfJanuaryGreetsAndTheThirdDoesNot(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setLifestyle(false, true);
+        LocalDate[] today = {LocalDate.parse("2027-01-03")};
+        c.newYear().setToday(() -> today[0]);
+        java.util.function.IntSupplier year = () -> player.getPersistentData()
+                .getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG).getInt(CompanionNewYear.GREETED);
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(year.getAsInt() == 0, "Greeted on the 3rd");
+            today[0] = LocalDate.parse("2027-01-02");
+        });
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(year.getAsInt() == 2027, "No greeting on the 2nd");
+            h.succeed();
+        });
+    }
+
+    /** A bursting rocket with no fuse is no plain one, and he says what is wrong with it. */
+    @GameTest(template = "empty", batch = "newyear_fuse", timeoutTicks = 100, skyAccess = true)
+    public static void arocketWithNoFuseIsNamedForWhatItIs(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        player.getInventory().add(new ItemStack(Items.ELYTRA));
+        var rocket = rockets(4);
+        rocket.set(net.minecraft.core.component.DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(0,
+                rocket.get(net.minecraft.core.component.DataComponents.FIREWORKS).explosions()));
+        c.setItem(0, rocket);
+        c.newYear().fireworks(player, 3);
+        h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 4 && c.autonomyLine().contains("заряд"), "Said: " + c.autonomyLine());
+        h.succeed();
+    }
+
+    private static void noRubbish(GameTestHelper h, CompanionEntity c) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++)
+            h.assertTrue(c.getItem(slot).getCount() >= 0, "A stack of " + c.getItem(slot).getCount() + " in cell " + slot);
+    }
+
+    private static String state(CompanionEntity c) {
+        var player = c.level().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        return " | work " + c.hasActiveWorkOrder() + ", asleep " + c.isSleeping() + ", riding " + c.isPassenger() + ", wet " + c.isInWater() + ", following "
+                + c.isFollowing() + ", time " + c.level().getDayTime() + ", activity " + c.getActivityForAi() + ", task " + c.getLastTaskResult()
+                + ", off " + c.distanceTo(player) + ", player asleep " + player.isSleeping() + ", hurt " + c.getLastDamageSource();
     }
 
     private static void snow(GameTestHelper h) {

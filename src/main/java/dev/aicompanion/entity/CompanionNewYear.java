@@ -106,13 +106,12 @@ public final class CompanionNewYear {
         if (state == State.SALUTE) { say("Дай салют отгремит, и в бой!", "Секунду, досалютую.", "Сначала салют, потом снежки."); return; }
         String refusal = refusal(level, player);
         if (refusal != null) { say(refusal); return; }
-        makeRoomFor("snowballs");
         int have = count(Items.SNOWBALL);
-        if (have >= ENOUGH) { begin(player); return; }
+        if (have >= ENOUGH) { makeRoomFor("snowballs"); begin(player); return; }
         boolean snow = snowNear(level);
         boolean room = c.canStore(new ItemStack(Items.SNOWBALL));
         // A snowball or two make no game while there is snow to make more of; with none to make, they are what he plays with.
-        if (have > 0 && (!snow || !room)) { begin(player); return; }
+        if (have > 0 && (!snow || !room)) { makeRoomFor("snowballs"); begin(player); return; }
         if (!room) { say(NO_ROOM_FOR_SNOW); return; }
         if (!snow) {
             say("Снежков нет, и снега рядом нет. Из воздуха не слеплю.", "Лепить не из чего: в сумке пусто и вокруг ни снежинки.",
@@ -122,10 +121,11 @@ public final class CompanionNewYear {
         // The same chain a model's «добудь снежки» unfolds to: a shovel first if he has none, then the snow itself.
         var plan = c.obtainPlan("minecraft:snowball", GATHERED);
         if (plan.refused()) {
-            if (have > 0) begin(player);
+            if (have > 0) { makeRoomFor("snowballs"); begin(player); }
             else say(plan.refusal());
             return;
         }
+        makeRoomFor("snowballs");
         steps.clear();
         steps.addAll(plan.steps());
         state = State.GATHERING;
@@ -157,7 +157,9 @@ public final class CompanionNewYear {
         int have = usableRockets(player);
         if (have == 0) {
             if (noRoom) say("Из чего крутить, есть, а в сумке нет места под ракеты. Освободи ячейку.");
-            else if (elytra && count(Items.FIREWORK_ROCKET) > 0) say("Простые ракеты приберегу тебе для элитр. Дай порох и краситель, сделаю со взрывом.");
+            else if (elytra && rocketWith(stack -> !bangs(stack))) say("Простые ракеты приберегу тебе для элитр. Дай порох и краситель, сделаю со взрывом.");
+            else if (rocketWith(stack -> bangs(stack) && stack.get(DataComponents.FIREWORKS).flightDuration() < 1))
+                say("Эти ракеты без порохового заряда: рванут прямо возле нас. Не запущу.");
             else say("Ракет нет. Нужны бумага и порох, а чтобы бабахнуло, ещё порох и краситель.",
                     "Салют отменяется: дай бумагу и порох, а для взрыва ещё порох с красителем.",
                     "Пусто. Принеси бумагу, порох и краситель, и будет красиво. Без бумаги и пороха никак.");
@@ -227,13 +229,18 @@ public final class CompanionNewYear {
         ItemStack held = c.getItem(slot);
         var rocket = new FireworkRocketEntity(level, c, cell.getX() + .5, cell.getY() + 1, cell.getZ() + .5, held.copyWithCount(1));
         c.animateAction(1, cell.above(8), held);
-        held.shrink(1);
+        spend(slot);
         c.setChanged();
         c.refreshInventorySummary();
         level.addFreshEntity(rocket);
         if (--rockets > 0) return;
         say("Вот это я понимаю праздник!", "Всё, отстрелялся. Аплодисменты можно.", "Красота! Почти как у людей.", "Салют окончен. Соседи в восторге.");
         stop("salute_done");
+    }
+
+    /** Whether a rocket of this kind lies in his bag as his own to spend. */
+    private boolean rocketWith(java.util.function.Predicate<ItemStack> kind) {
+        return spare(stack -> stack.is(Items.FIREWORK_ROCKET) && kind.test(stack)) >= 0;
     }
 
     private static boolean bangs(ItemStack rocket) {
@@ -306,7 +313,7 @@ public final class CompanionNewYear {
         ItemStack made = recipe.get().value().assemble(input, level.registryAccess());
         if (made.isEmpty()) return false;
         if (!c.canStore(made)) { noRoom = true; return false; }
-        for (int slot : slots) c.getItem(slot).shrink(1);
+        for (int slot : slots) spend(slot);
         c.setChanged();
         c.storeInCompanionInventory(made);
         c.refreshInventorySummary();
@@ -486,7 +493,7 @@ public final class CompanionNewYear {
                 c.getRandom().nextGaussian() * spread, c.getRandom().nextGaussian() * spread, c.getRandom().nextGaussian() * spread));
         c.animateAction(1, BlockPos.containing(aim), held);
         c.getLookControl().setLookAt(player, 30, 30);
-        held.shrink(1);
+        spend(slot);
         c.setChanged();
         c.refreshInventorySummary();
         level.addFreshEntity(ball);
@@ -510,6 +517,11 @@ public final class CompanionNewYear {
             super.onHitEntity(result);
             if (result.getEntity() == by.getOwnerPlayer()) by.newYear.scored();
         }
+    }
+
+    /** Just after a game he is still on his way back to the player: the night's one try for the bed waits for him. */
+    boolean walkingBack(ServerPlayer player) {
+        return c.level().getGameTime() < graceUntil + 160 && c.distanceToSqr(player) > 8 * 8;
     }
 
     private void scored() {
@@ -557,6 +569,13 @@ public final class CompanionNewYear {
             if (block.is(Blocks.SNOW) || block.is(Blocks.SNOW_BLOCK)) return true;
         }
         return false;
+    }
+
+    /** One item out of a cell of the bag; the cell it empties holds no leftover stack. */
+    private void spend(int slot) {
+        ItemStack stack = c.getItem(slot);
+        stack.shrink(1);
+        if (stack.isEmpty()) c.setItem(slot, ItemStack.EMPTY);
     }
 
     private int slot(net.minecraft.world.item.Item item) {
