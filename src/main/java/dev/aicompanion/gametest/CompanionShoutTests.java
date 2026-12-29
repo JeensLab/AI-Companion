@@ -1,0 +1,266 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionShoutLines;
+import dev.aicompanion.CompanionShoutLines.Kind;
+import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionDecency;
+import dev.aicompanion.client.CompanionShoutAudio;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionInstantLines;
+import dev.aicompanion.entity.CompanionShouts;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.level.block.Blocks;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/** A short ready shout after his own kill and at a sharp change of mood: the limits, the words, and who counts as a kill. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionShoutTests {
+    /** A pace whose first look, which only remembers the mood, is behind it. */
+    private static CompanionShouts.Pace pace() {
+        var pace = new CompanionShouts.Pace();
+        pace.step(0, false, true);
+        return pace;
+    }
+
+    @GameTest(template = "empty")
+    public static void atMostOneShoutInTenSecondsAndWhatCannotBeSaidIsLost(GameTestHelper h) {
+        var pace = pace();
+        pace.kill(1000, Kind.KILL);
+        h.assertTrue(pace.step(1005, false, true) == null, "A shout before the kills had settled");
+        h.assertTrue(pace.step(1010, false, true) == Kind.KILL, "No shout for a kill");
+        pace.kill(1100, Kind.CREEPER);
+        h.assertTrue(pace.step(1110, false, true) == null, "A second shout inside ten seconds");
+        h.assertTrue(pace.step(1210, false, true) == null, "The shout was kept for later");
+        pace.kill(1220, Kind.SKELETON);
+        h.assertTrue(pace.step(1230, false, false) == null, "A shout while something speaks against it");
+        h.assertTrue(pace.step(1235, false, true) == null, "The silenced shout came later");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void severalAtOnceAreOneAndTheWeightierWordWins(GameTestHelper h) {
+        var pace = pace();
+        pace.kill(1000, Kind.KILL);
+        pace.kill(1002, Kind.SPIDER);
+        h.assertTrue(pace.step(1010, false, true) == Kind.MANY, "Two at once were not «several»");
+        pace.kill(2000, Kind.KILL);
+        pace.kill(2000, Kind.SAVED);
+        pace.kill(2001, Kind.LOW_HEALTH);
+        h.assertTrue(pace.step(2010, false, true) == Kind.SAVED, "Saving the player did not come first");
+        pace.kill(3000, Kind.CREEPER);
+        pace.kill(3000, Kind.LOW_HEALTH);
+        h.assertTrue(pace.step(3010, false, true) == Kind.LOW_HEALTH, "A near death did not come over several");
+        pace.kill(4000, Kind.KILL);
+        h.assertTrue(pace.step(4010, true, true) == Kind.ALARM, "The turn of mood did not go ahead of a plain kill");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLongFightGetsTwoPlainWordsAndOneAboutTheWhole(GameTestHelper h) {
+        var pace = pace();
+        var said = new ArrayList<Kind>();
+        for (long t = 1000; t <= 2000; t++) {
+            if (t % 100 == 0 && t <= 1700) pace.kill(t, Kind.KILL);
+            var due = pace.step(t, false, true);
+            if (due != null) said.add(due);
+        }
+        h.assertTrue(said.equals(java.util.List.of(Kind.KILL, Kind.KILL, Kind.FIGHT_OVER)), "A long fight: " + said);
+        // A short one of two kills has no word about the whole.
+        pace.kill(5000, Kind.KILL);
+        h.assertTrue(pace.step(5010, false, true) == Kind.KILL, "A new fight did not begin afresh");
+        h.assertTrue(pace.step(5400, false, true) == null, "A word about a fight of one");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void perilIsShoutedOnceAndReliefOnlyAfterItHasLasted(GameTestHelper h) {
+        var hurt = new CompanionShouts.Pace();
+        h.assertTrue(hurt.step(100, true, true) == null, "Entering the world hurt was a change of mood");
+        var pace = pace();
+        h.assertTrue(pace.step(1000, true, true) == Kind.ALARM, "No shout at real peril");
+        h.assertTrue(pace.step(1005, true, true) == null, "The same peril shouted twice");
+        h.assertTrue(pace.step(1300, false, true) == Kind.RELIEF, "No relief after it");
+        h.assertTrue(pace.step(1600, true, true) == null, "A second alarm inside a minute");
+        h.assertTrue(pace.step(1610, false, true) == null, "Relief after a moment's flicker");
+        h.assertTrue(pace.step(3000, true, true) == Kind.ALARM, "No alarm a minute and more on");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void withTheSwitchOffNothingIsDue(GameTestHelper h) {
+        var pace = pace();
+        pace.setOn(false);
+        pace.kill(1000, Kind.SAVED);
+        h.assertTrue(pace.step(1010, false, true) == null && pace.step(1020, true, true) == null, "A shout with the switch off");
+        h.assertTrue(OpenRouterConfig.BATTLE_SHOUTS.getDefault(), "The switch does not open on");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theBankIsBigShortAndSwearsOnlyWhenAllowed(GameTestHelper h) {
+        var all = new HashSet<String>();
+        for (Kind kind : Kind.values()) {
+            for (String line : kind.clean()) {
+                h.assertTrue(CompanionDecency.clean(line, false).equals(line), "A clean line is taken for swearing: " + line);
+                all.add(line);
+            }
+            for (String line : kind.swearing()) h.assertTrue(!CompanionDecency.clean(line, false).equals(line), "A swear line passes the switch: " + line);
+            var both = new ArrayList<>(kind.clean());
+            both.addAll(kind.swearing());
+            for (String line : both)
+                h.assertTrue(line.split("\\s+").length <= 4 && CompanionDecency.clean(line, true).equals(line), "Too long or not decent: " + line);
+        }
+        h.assertTrue(all.size() >= 40, "Only " + all.size() + " lines");
+        var lines = new CompanionShoutLines();
+        var random = new java.util.Random(7);
+        var last = new ArrayList<String>();
+        for (int i = 0; i < 400; i++) {
+            Kind kind = Kind.values()[i % 12];
+            String line = lines.pick(kind, false, random);
+            h.assertTrue(line != null && !last.contains(line), "A repeat or nothing for " + kind + ": " + line);
+            h.assertTrue(java.util.Arrays.stream(Kind.values()).noneMatch(k -> k.swearing().contains(line)), "Swearing with the switch off: " + line);
+            last.add(line);
+            if (last.size() > 8) last.removeFirst();
+        }
+        h.assertTrue(CompanionShoutLines.parse(CompanionShoutLines.MARK + "BLAZE") == Kind.BLAZE && CompanionShoutLines.parse("BLAZE") == null
+                && CompanionShoutLines.parse(CompanionShoutLines.MARK + "?") == null, "The channel mark is read wrong");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aLineIsOrderedFromTheProviderOnceAndAFailureStopsOrdering(GameTestHelper h) {
+        var clock = new long[1];
+        var audio = new CompanionShoutAudio(() -> clock[0]);
+        var asked = new AtomicInteger();
+        for (int i = 0; i < 3; i++) audio.get("voice|a", () -> { asked.incrementAndGet(); return CompletableFuture.completedFuture(new byte[1]); });
+        h.assertTrue(asked.get() == 1, "The same line was paid for " + asked.get() + " times");
+        audio.get("voice|b", () -> { asked.incrementAndGet(); return CompletableFuture.failedFuture(new IllegalStateException("quota")); });
+        h.assertTrue(audio.get("voice|c", () -> { asked.incrementAndGet(); return CompletableFuture.completedFuture(new byte[1]); }) == null
+                && asked.get() == 2, "Ordered again right after a failure");
+        h.assertTrue(audio.get("voice|a", () -> null) != null, "A made line was lost with the failure");
+        clock[0] += CompanionShoutAudio.RETRY_MS;
+        h.assertTrue(audio.get("voice|b", () -> CompletableFuture.completedFuture(new byte[1])) != null, "Never ordered again");
+        h.succeed();
+    }
+
+    private record Rig(CompanionEntity companion, ServerPlayer player) { }
+
+    @GameTest(template = "tall_tree", batch = "shout_kill", timeoutTicks = 100)
+    public static void hisOwnKillIsShoutedByTheKindOfMob(GameTestHelper h) {
+        var rig = rig(h);
+        kill(rig.companion(), mob(h, EntityType.SKELETON, rig.companion()));
+        expect(h, rig.companion(), Kind.SKELETON);
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_saved", timeoutTicks = 100)
+    public static void killingThePlayersAttackerIsSayingSo(GameTestHelper h) {
+        var rig = rig(h);
+        var zombie = mob(h, EntityType.ZOMBIE, rig.companion());
+        rig.player().setLastHurtByMob(zombie);
+        kill(rig.companion(), zombie);
+        expect(h, rig.companion(), Kind.SAVED);
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_others", timeoutTicks = 100)
+    public static void aPlayersOrAPetsKillAndAFarmAnimalGetNoShout(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion(); var p = rig.player();
+        var first = mob(h, EntityType.ZOMBIE, c);
+        first.hurt(c.damageSources().playerAttack(p), 1000);
+        var wolf = mob(h, EntityType.WOLF, c);
+        var second = mob(h, EntityType.ZOMBIE, c);
+        second.hurt(c.damageSources().mobAttack(wolf), 1000);
+        var cow = mob(h, EntityType.COW, c);
+        kill(c, cow);
+        h.assertTrue(!first.isAlive() && !second.isAlive() && !cow.isAlive(), "The setup killed nobody");
+        silent(h, c);
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_off", timeoutTicks = 100)
+    public static void withTheSwitchOffHisKillGetsNoShout(GameTestHelper h) {
+        var rig = rig(h);
+        CompanionShouts.configure(rig.companion(), false);
+        kill(rig.companion(), mob(h, EntityType.ZOMBIE, rig.companion()));
+        silent(h, rig.companion());
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_sneak", timeoutTicks = 100)
+    public static void whileHeSneaksOrThePlayerIsFarHeKeepsQuiet(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        c.setShiftKeyDown(true);
+        c.setPose(net.minecraft.world.entity.Pose.CROUCHING);
+        h.onEachTick(() -> c.setPose(net.minecraft.world.entity.Pose.CROUCHING));
+        kill(c, mob(h, EntityType.ZOMBIE, c));
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(c.socialSequence() == 0, "A shout while sneaking: " + c.socialObservation());
+            rig.player().teleportTo(c.getX() + 60, c.getY(), c.getZ());
+            h.onEachTick(() -> c.setPose(net.minecraft.world.entity.Pose.STANDING));
+            kill(c, mob(h, EntityType.ZOMBIE, c));
+            silent(h, c);
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_peril", timeoutTicks = 100)
+    public static void aSuddenLossOfHealthIsShouted(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        h.runAfterDelay(10, () -> {
+            c.setHealth(c.getMaxHealth() * .2F);
+            expect(h, c, Kind.ALARM);
+        });
+    }
+
+    private static void expect(GameTestHelper h, CompanionEntity c, Kind kind) {
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(c.socialSequence() == 1 && CompanionShoutLines.parse(c.socialObservation()) == kind,
+                    "Expected " + kind + ": " + c.socialSequence() + ", " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    private static void silent(GameTestHelper h, CompanionEntity c) {
+        h.runAfterDelay(30, () -> {
+            h.assertTrue(c.socialSequence() == 0, "A shout: " + c.socialObservation());
+            h.succeed();
+        });
+    }
+
+    private static <T extends Mob> T mob(GameTestHelper h, EntityType<T> type, CompanionEntity near) {
+        var mob = h.spawn(type, 16, 1, 16);
+        mob.setNoAi(true);
+        mob.moveTo(near.getX(), near.getY(), near.getZ() + 4);
+        return mob;
+    }
+
+    private static void kill(CompanionEntity c, LivingEntity victim) {
+        victim.invulnerableTime = 0;
+        victim.hurt(c.damageSources().mobAttack(c), 1000);
+    }
+
+    /** Oleg standing, talking on his own, the player four blocks off within earshot; no monster is named, so only the shout speaks. */
+    private static Rig rig(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var p = h.makeMockServerPlayerInLevel();
+        p.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(p.getUUID());
+        p.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(p);
+        c.setFollowing(false); c.setLifestyle(false, true); c.tickCount = 300;
+        CompanionInstantLines.setFoeCalls(c, false, 60);
+        return new Rig(c, p);
+    }
+}
