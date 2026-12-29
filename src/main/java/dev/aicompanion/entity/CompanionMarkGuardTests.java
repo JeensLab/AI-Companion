@@ -55,11 +55,12 @@ public final class CompanionMarkGuardTests {
             s.say("сторожи дачу");
             boolean[] sides = new boolean[4];
             h.onEachTick(() -> {
-                BlockPos at = h.relativePos(s.c.blockPosition());
-                if (at.getX() >= POST_X + 3) sides[0] = true;
-                if (at.getX() <= POST_X - 3) sides[1] = true;
-                if (at.getZ() >= Z + 3) sides[2] = true;
-                if (at.getZ() <= Z - 3) sides[3] = true;
+                // Not h.relativePos: it turns x and z round.
+                BlockPos at = s.c.blockPosition().subtract(h.absolutePos(new BlockPos(POST_X, 1, Z)));
+                if (at.getX() >= 3) sides[0] = true;
+                if (at.getX() <= -3) sides[1] = true;
+                if (at.getZ() >= 3) sides[2] = true;
+                if (at.getZ() <= -3) sides[3] = true;
             });
             h.succeedWhen(() -> h.assertTrue(sides[0] && sides[1] && sides[2] && sides[3], "Sides seen: " + java.util.Arrays.toString(sides)));
         });
@@ -223,7 +224,7 @@ public final class CompanionMarkGuardTests {
             for (int x = POST_X - 2; x <= POST_X + 2; x++) for (int z = Z + 2; z <= Z + 6; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.AIR);
             s.say("охраняй дачу");
             boolean[] bad = {false};
-            h.onEachTick(() -> bad[0] |= s.c.isInWater() || h.relativePos(s.c.blockPosition()).getY() < 1);
+            h.onEachTick(() -> bad[0] |= s.c.isInWater() || s.c.getY() < h.absolutePos(new BlockPos(0, 1, 0)).getY());
             h.runAtTickTime(800, () -> {
                 h.assertTrue(!bad[0], "He went into the water or down the drop");
                 h.assertTrue(s.fromPost() <= 7, "Not at the post: " + s.fromPost());
