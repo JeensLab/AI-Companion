@@ -1,4 +1,5 @@
-# Short facts for «расскажи факт» (idea 26DKY), drawn from the articles beside this file and checked against Minecraft 1.21.1.
+# Short facts for «расскажи факт» (idea 26DKY), drawn from the articles beside this file and checked against Minecraft 1.21.1 on 29 December 2026.
+# Whoever checks them against another version writes that version and the date here: every number below is as of this line.
 # tags|sentence. A tag is what stands around the player: nether, end, night, cave, mountain, badlands, biome:<id>, mob:<id>, item:<id>.
 # A sentence of at most 15 words without digits may also be said on his own while short remarks are on.
 
