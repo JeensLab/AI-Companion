@@ -185,7 +185,7 @@ public final class CompanionLift {
         if (!started && !supplied(level)) return;
         BlockPos stand = stand(todo.step());
         if (todo.step() == 0 ? c.getEyePosition().distanceToSqr(todo.cell().getCenter()) > CompanionSeal.REACH * CompanionSeal.REACH || !c.onGround()
-                : !c.onGround() || !c.blockPosition().equals(stand)) {
+                : !on(stand)) {
             walk(stand);
             if (++stuck > STUCK_TICKS) halt(c.getY() > plan.floor().getY() + 2 ? "Мне к тебе не спуститься. Скажи «продолжай», если получится встать рядом."
                     : "Не могу подобраться, ступеньки пока брошу. Скажи «продолжай», попробую ещё.");
@@ -194,6 +194,11 @@ public final class CompanionLift {
         c.getNavigation().stop();
         if (todo.dig()) dig(level, todo.cell());
         else place(level, todo.cell());
+    }
+
+    /** Standing in the middle of the cell: at its edge his body is in the step beside, which then takes no block. */
+    private boolean on(BlockPos cell) {
+        return c.onGround() && c.blockPosition().equals(cell) && Math.abs(c.getX() - cell.getX() - .5) < .18 && Math.abs(c.getZ() - cell.getZ() - .5) < .18;
     }
 
     private BlockPos stand(int step) {

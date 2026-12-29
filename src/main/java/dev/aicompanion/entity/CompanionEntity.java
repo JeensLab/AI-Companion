@@ -898,7 +898,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return path == null || getNavigation().isDone() ? null : path.getTarget();
     }
     boolean canRecoverRoute() { return inventoryViewers == 0 && !gatheringLogs && !supportSoilTask && work.allowsRouteRecovery()
-            && !temporaryPillar.isActive() && !temporaryPillar.isRecovering() && (!isInWater() || onGround()) && !isInLava(); }
+            && !temporaryPillar.isActive() && !temporaryPillar.isRecovering() && (!isInWater() || onGround()) && !isInLava() && !lift.running(); }
     void workStatus(String message) {
         String warning = work.pendingPillarWarning();
         if (!warning.isEmpty() && !message.contains(warning)) message = message + " " + warning;

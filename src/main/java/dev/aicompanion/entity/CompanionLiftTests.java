@@ -131,7 +131,7 @@ public final class CompanionLiftTests {
         box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.LAVA);
         stand(h, player, new BlockPos(7, 2, 8), -90);
         CompanionActionResult lava = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
-        h.assertTrue(!lava.success() && lava.message().contains("лава") && !c.lift.active(), "Lava: " + lava.message());
+        h.assertTrue(!lava.success() && lava.message().contains("лава") && !c.lift.active(), "Lava: " + lava.message() + " " + c.lift.plan());
         h.assertTrue(used(c, 64) == 0, "Blocks placed");
 
         box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.STONE);
