@@ -21,7 +21,7 @@ final class CompanionEquipment {
     private static final float SHIELD_WEARS_FROM = 3;
     final CompanionEntity c;
 
-    CompanionEquipment(CompanionEntity c) { this.c = c; }
+    CompanionEquipment(CompanionEntity c) { this.c = c; this.gifts = new CompanionToolGift(c); }
 
     public String getEquipmentForAi() {
         List<String> equipment = new java.util.ArrayList<>();
@@ -338,6 +338,7 @@ final class CompanionEquipment {
      * minutes), unless something as good is on him. Anything else he picks up stays in the bag.
      */
     void putBackOn(net.minecraft.world.entity.item.ItemEntity fell) {
+        gifts.received(fell);
         String was = fell.getPersistentData().getString(CompanionBag.WORN);
         if (was.isEmpty() || c.inventoryViewers > 0 || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
                 || !fell.getPersistentData().getUUID(CompanionBag.BELONGINGS).equals(c.getOwnerId())) return;
@@ -358,11 +359,15 @@ final class CompanionEquipment {
         }
     }
 
+    /** What the player threw to him, judged once a second with the hands' own upkeep. */
+    final CompanionToolGift gifts;
+
     /**
      * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
     void wearOwnShield() {
+        gifts.tick();
         if (ownShieldOn && !c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
     }
     /** The player's setting «Свой щит в левой руке» (not saved); off, a shield is worn only when he is told and none is made. */
@@ -460,7 +465,7 @@ final class CompanionEquipment {
     }
 
     /** Damage over time, not per blow: a wooden axe hits harder than a stone sword but twice as rarely, and loses a fight the sword wins. */
-    private double meleeScore(ItemStack stack) { return equipmentScore(stack, EquipmentSlot.MAINHAND) * CompanionCombat.attackSpeed(stack); }
+    double meleeScore(ItemStack stack) { return equipmentScore(stack, EquipmentSlot.MAINHAND) * CompanionCombat.attackSpeed(stack); }
 
     static boolean isMelee(ItemStack stack) { return stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES); }
 
@@ -493,6 +498,7 @@ final class CompanionEquipment {
         if (broken) {
             c.setItemSlot(LivingEntity.getSlotForHand(hand), ItemStack.EMPTY);
             c.playSound(SoundEvents.SHIELD_BREAK, 0.8F, 0.8F + c.getRandom().nextFloat() * 0.4F);
+            if (hand == InteractionHand.OFF_HAND) c.bodyguard.broke();
         }
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), broken ? "shield_broken" : "shield_wear", "entity", c.getUUID(), "damage", damage, "wear", wear,
                 "left", broken ? 0 : shield.getMaxDamage() - shield.getDamageValue());

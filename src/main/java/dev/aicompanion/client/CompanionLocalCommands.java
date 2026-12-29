@@ -128,6 +128,8 @@ public final class CompanionLocalCommands {
                 && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
+        String shield = shieldCommand(normalized, companionName);
+        if (shield != null) return shield;
         // «Порядок и запас» on and off (CompanionAutonomy). Before «стоп»: «хватит, просто будь рядом» is not a stop of an order.
         if (normalized.contains("просто будь рядом") || normalized.contains("просто держись рядом") || normalized.matches("(?sU).*\\bне\\s+будь\\s+самостоятельн.*")
                 || normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(хватит|перестань|прекрати|выключи|отключи)\\b.{0,12}самостоятельн.*")) return "companion autonomy off";
@@ -242,6 +244,8 @@ public final class CompanionLocalCommands {
         // Before the equipment: «сними чары с меча» is the grindstone, not «сними меч».
         String grind = CompanionWorkCommands.grind(text, companionName);
         if (grind != null) return grind;
+        String brew = CompanionBrewCommands.on() ? CompanionBrewCommands.route(text, companionName) : null;
+        if (brew != null) return brew;
         String compost = CompanionWorkCommands.compost(text, companionName);
         if (compost != null) return compost;
         if (CompanionWorkCommands.breakTarget(text, companionName)) return CompanionBlockOrder.COMMAND;
@@ -257,6 +261,9 @@ public final class CompanionLocalCommands {
         // «Дай кирку», «кинь 4 бревна»: a hand-over of what he carries.
         String gift = CompanionGiveOrder.route(text, companionName, names);
         if (gift != null) return gift;
+        // «Это тебе», «оставь себе» about a tool just thrown to him (CompanionToolGift). The whole phrase only, and only with such a tool.
+        if (KEEP_GIFT.matcher(CompanionWorkCommands.plain(text, companionName)).matches() && CompanionWorkCommands.giftOpen.getAsBoolean())
+            return KEEP_GIFT_COMMAND;
         // «Запомни это место, это дом» names a marker: after the work grammar, so «запомни это место как дом» stays the
         // home it always was.
         CompanionPlaceSpeech.Result remembered = CompanionPlaceSpeech.remember(text, companionName, markersEnabled);
@@ -280,7 +287,7 @@ public final class CompanionLocalCommands {
         if (place.kind() == CompanionPlaceSpeech.Kind.GO || place.kind() == CompanionPlaceSpeech.Kind.GUARD
                 || place.kind() == CompanionPlaceSpeech.Kind.CARRY) {
             if (!oneStep(place.leftover())) return null;
-            String verb = place.kind() == CompanionPlaceSpeech.Kind.GO ? "go"
+            String verb = place.kind() == CompanionPlaceSpeech.Kind.GO ? CompanionPlaceSpeech.leads(text) ? "lead" : "go"
                     : place.kind() == CompanionPlaceSpeech.Kind.GUARD ? "guard" : "carry";
             return "companion place " + verb + " " + place.name();
         }
@@ -360,6 +367,23 @@ public final class CompanionLocalCommands {
                 .matches("(?sU)(?:где\\s+(?:же\\s+)?ты|ты\\s+(?:сейчас\\s+)?где)(?:\\s+(?:сейчас|есть|там))?\\W*");
     }
 
+    /**
+     * «Прикрой меня», «прикрой щитом», «закрой меня щитом»: the guard with the shield (CompanionBodyguard), and the words that end it.
+     * The whole phrase only: «прикрой дверь», «не прикрывай», a question or a longer request («прикрой, пока я копаю») are not it.
+     */
+    private static String shieldCommand(String text, String companionName) {
+        String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
+        String lead = "(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*", tail = "(?:[\\s,]+пожалуйста)?[\\s.!]*";
+        String from = "(?:\\s+от\\s+(?:него|них|стрел|скелет\\p{L}*|лучник\\p{L}*))?";
+        String cover = "(?:прикрой|прикрывай)\\s+(?:меня(?:\\s+щитом)?|щитом(?:\\s+меня)?)";
+        String close = "(?:закрой|закрывай|защити|защищай)\\s+(?:меня\\s+щитом|щитом\\s+меня)";
+        if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
+        if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
+                || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
+        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion follow";
+        return null;
+    }
+
     private static boolean roomEntryCommand(String text, String companionName) {
         String rest = withoutTrailingAddress(withoutAddress(text, companionName), companionName);
         String place = "(?:сюда|ко\\s+мне|внутрь(?:\\s+(?:дома|комнаты|здания|помещения))?"
@@ -394,6 +418,11 @@ public final class CompanionLocalCommands {
         return true;
     }
 
+    /** Handled by the chat itself, like the answers to his questions: no plan and no order. */
+    static final String KEEP_GIFT_COMMAND = "companion keep_gift";
+    private static final java.util.regex.Pattern KEEP_GIFT = java.util.regex.Pattern.compile("(?U)(?:(?:на|держи|бери|вот)[, ]+)?это (?:тебе(?: подарок)?|подарок)(?:[, ]+держи)?"
+            + "|(?:(?:на|держи|бери|это тебе)[, ]+)?оставь(?: (?:это|ее|его|их))? себе(?: (?:это|ее|его|их))?");
+
     /** The plan step a local command runs. */
     public static PlannedAction action(String command) {
         String namedBoat = "companion work row_boat 1 ";
@@ -406,7 +435,7 @@ public final class CompanionLocalCommands {
             case "unequip" -> new PlannedAction("unequip_item", 0, 1, "", parts[2]);
             case "stay" -> new PlannedAction("wait", 1, 1);
             case "collect" -> new PlannedAction("collect_smelt", 0, 1, parts.length > 2 ? parts[2] : "");
-            case "guard" -> new PlannedAction("protect", 0, 1);
+            case "guard" -> new PlannedAction("protect", 0, 1, parts.length > 2 ? parts[2] : "");
             case "unguard" -> new PlannedAction("stop_protect", 0, 1);
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
@@ -608,6 +637,7 @@ public final class CompanionLocalCommands {
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
+        if (command.equals(KEEP_GIFT_COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
@@ -638,7 +668,7 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion enter_room");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion guard shield", "companion enter_room");
     private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "enter_room");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */

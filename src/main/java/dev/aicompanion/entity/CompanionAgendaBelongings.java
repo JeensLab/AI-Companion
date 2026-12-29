@@ -47,6 +47,16 @@ public final class CompanionAgendaBelongings {
 
     private CompanionAgendaBelongings() { }
 
+    /** His walk after a death took things at this place: a goal that remembered it has nothing to look for there any more (191, 28). */
+    static void fetched(net.minecraft.server.MinecraftServer server, UUID owner, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension, BlockPos place) {
+        CompanionAgendaData data = CompanionAgendaData.get(server);
+        for (Goal goal : new Goal[]{data.active(owner), data.deferred(owner)})
+            if (goal != null && place.equals(goal.deathPlace) && dimension.equals(goal.deathDimension)) {
+                goal.deathPlace = null; goal.deathDimension = null;
+                data.setDirty();
+            }
+    }
+
     /**
      * A boundary of the goal's steps after a death. One try per death place, so neither a reload nor a second death can make the goal
      * wait for them: his things within reach on a safe spot go on his pickup list (he walks to them and takes them up like his own

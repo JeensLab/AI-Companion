@@ -11,7 +11,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * «Проводишь до дома?»: the walk home of go_to_place with the player beside him. Asked from afar he first comes to them, then waits for
+ * «Проводишь до дома?», «веди к даче»: the walk of go_to_place with the player beside him. Asked from afar he first comes to them, then waits for
  * one left behind. No guard order is given: a monster far off that does not care is passed by, and what goes for the two of them or
  * stands at the way is met as on any walk (CompanionCombat.comesForOwner, the blows returned, the player's defence).
  */
@@ -43,6 +43,9 @@ final class CompanionHomeEscort {
         fetching = player != null && work.owner.distanceToSqr(player) > LAG * LAG;
         seen = work.owner.level().getGameTime();
     }
+
+    /** The walk goes on led, the player met behind a portal: one who has run ahead is not gone after. */
+    void follow() { begin(); fetching = false; waitingSince = -1; }
 
     private boolean active() { return leading && work.job == CompanionWork.Job.PLACE; }
 
@@ -113,7 +116,7 @@ final class CompanionHomeEscort {
                 return true;
             }
             if (apart > REJOIN) {
-                c.workStatus("Иду к тебе, потом домой.");
+                c.workStatus(work.placeHome || "дом".equalsIgnoreCase(work.placeName) ? "Иду к тебе, потом домой." : "Иду к тебе, потом поведу.");
                 if (work.route.follow(player.blockPosition(), 4) == CompanionTravel.Step.FAILED)
                     work.finish(false, "Не могу до тебя дойти. Подойди ко мне, тогда провожу.");
                 return true;
