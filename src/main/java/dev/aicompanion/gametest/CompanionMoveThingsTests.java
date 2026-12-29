@@ -243,7 +243,7 @@ public final class CompanionMoveThingsTests {
                         "At the dacha " + count(x, Items.FLINT) + ": " + c.getLastTaskResult())).thenExecute(link::close).thenSucceed();
     }
 
-    /** The same words said anew, by another chest, mean that chest. */
+    /** The same words said anew, standing by another chest without aiming at it, mean that chest. */
     @GameTest(template = "large_search", timeoutTicks = 2400)
     public static void theSameWordsAnewMeanTheChestByThePlayer(GameTestHelper h) {
         CompanionEntity c = setup(h);
@@ -256,7 +256,7 @@ public final class CompanionMoveThingsTests {
         var said = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<String>>();
         h.startSequence().thenIdle(2).thenExecute(() -> stop(h, c, link)).thenIdle(5).thenExecute(() -> {
             h.assertTrue(carried(c, Items.FLINT) == 0, "Loaded before the stop");
-            stand(h, c, OLD + 6, Z, OLD + 7, Z);
+            stand(h, c, OLD + 6, Z, OLD + 6, Z + 6); // looks away from every chest
             said.set(link.submit(actions("перенеси всё из этого сундука на дачу"), "", () -> false));
         }).thenWaitUntil(() -> h.assertTrue(said.get().isDone() && count(x, Items.FLINT) == 5 && count(a, Items.FLINT) == 3,
                 "At the dacha " + count(x, Items.FLINT) + ": " + c.getLastTaskResult())).thenExecute(link::close).thenSucceed();
