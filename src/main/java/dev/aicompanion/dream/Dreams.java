@@ -88,7 +88,6 @@ public final class Dreams {
         if (!enabled(player) || project == null || journal.fulfilled()) return "";
         var data = player.getPersistentData().getCompound(key(project.dream));
         var site = Site.parse(data.getString("site"));
-        if (dev.aicompanion.entity.CompanionVillageBuildings.find(project.building) == null) return project.help;
         if (site == null || !site.name().equals(project.building)) return "Скажи «Будь самостоятельным», и я попробую сделать всё сам. "
                 + "Для большой совместной стройки скажи «" + project.command + "» и выбери место. " + project.help;
         if (!player.level().dimension().location().toString().equals(data.getString("dimension")))
