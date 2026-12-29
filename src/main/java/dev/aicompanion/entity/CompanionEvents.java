@@ -317,9 +317,9 @@ public final class CompanionEvents {
         if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
     }
 
-    /** «Продолжай»: the walk just broken off; else a long goal (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
-    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
-        CompanionActionResult walk = named || companion.goals().outstanding() ? null : companion.work.course.memory.resumeLatest();
+    /** «Продолжай»: the walk just broken off (not {@code beside} another order, the goal is that pair's); else a long goal (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
+    private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named, boolean beside) {
+        CompanionActionResult walk = named || beside || companion.goals().outstanding() ? null : companion.work.course.memory.resumeLatest();
         if (walk != null) return walk;
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
@@ -449,7 +449,7 @@ public final class CompanionEvents {
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
             case "goal_resume" -> {
-                CompanionActionResult on = resumeGoalOrParked(player, companion, item.equals("long"));
+                CompanionActionResult on = resumeGoalOrParked(player, companion, item.equals("long"), dev.aicompanion.client.PlannedAction.BESIDE.equals(slot));
                 // Said beside another order with nothing to go on: that order must not be skipped for it.
                 yield !on.success() && dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) && !companion.goals().outstanding() && !companion.parked.hasRest()
                         ? CompanionActionResult.ok("Прерванного дела не было.") : on;

@@ -211,7 +211,7 @@ public final class CompanionRoundTests {
                 h.assertTrue(z(h, s) > LINE + 25 && CompanionBoatSeats.onWayRound(s.oleg), "Not on the way round: " + s.state());
                 String command = CompanionLocalCommands.route("Плывём", "Олег");
                 // CompanionChatScreen.refusedAway: what drops the plans before the order is queued.
-                if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, s.oleg)) link.cancelAll(false, false, false);
+                if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, s.oleg, false)) link.cancelAll(false, false, false);
                 link.submit(List.of(new PlannedAction("row_boat", 0, 1, "ride:forward")), "swim", () -> false);
                 s.follows = false;
                 step[0] = 2;

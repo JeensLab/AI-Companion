@@ -293,11 +293,15 @@ public final class CompanionHeadingCommands {
 
     /**
      * «Плывём» while he walks round the water, a new «веди …» while he leads anywhere, and a boat ride then when a boat is about: it
-     * takes that walk's place in the queue, not the turn after it. «Продолжай» takes the walk up again.
+     * takes that walk's place in the queue, not the turn after it. «Продолжай» takes the walk up again. {@code lineWaits}: something
+     * besides the walk is in the queue, and replacing would sweep it away — the new order then joins the line.
      */
-    public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
-        return speaker != null && ("companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker)
-                || command.startsWith("companion work row_boat 1 ride:") && dev.aicompanion.entity.CompanionSites.leadingByBoats(speaker)
+    public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker, boolean lineWaits) {
+        if (speaker == null) return false;
+        if ("companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker)) return true;
+        // A ride to a pointed or marked place may be refused (nothing under the crosshair, no such mark): it waits its turn.
+        return !lineWaits && (command.startsWith("companion work row_boat 1 ride:") && !command.matches(".* ride:(landmark|island|marker:).*")
+                && dev.aicompanion.entity.CompanionSites.leadingByBoats(speaker)
                 || command.startsWith("companion work walk_heading ") && dev.aicompanion.entity.CompanionSites.leading(speaker));
     }
 

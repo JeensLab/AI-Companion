@@ -198,7 +198,7 @@ final class CompanionWaterAnswer {
         boolean led = w.isActive() && w.job == CompanionWork.Job.COURSE && w.activePet == null;
         var player = w.owner.getOwnerPlayer();
         w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, !led ? 0 : w.owner.tickCount % 10 != 0
-                ? Math.max(1, w.owner.getEntityData().get(CompanionEntity.DATA_LEADING)) : player != null && boatAbout(player) ? 2 : 1);
+                ? Math.max(1, w.owner.getEntityData().get(CompanionEntity.DATA_LEADING)) : player != null && w.owner.boatCrossing() && boatAbout(player) ? 2 : 1);
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
         words = "";
