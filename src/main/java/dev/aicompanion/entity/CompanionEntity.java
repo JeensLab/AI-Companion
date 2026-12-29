@@ -730,16 +730,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** The column of his own soil, for a check that watches it climb (the GameTest of the feet under it). */
     public CompanionPillar temporaryPillar() { return temporaryPillar; }
     public boolean isRecoveringSupports() { return temporaryPillar.isRecovering(); }
-    /** Read only, for the GameTest observer: the cells of his own floor across a gap, and its way back. */
-    public int getTemporaryBridgeCount() { return temporaryBridge.supportCount(); }
-    public boolean isRecoveringBridge() { return temporaryBridge.isRecovering(); }
-    /** Read only, for the GameTest observer: the cells of his own floor across a gap still standing. */
-    public java.util.List<BlockPos> temporaryBridgeCells() { return temporaryBridge.cells(); }
-    /** Read only, for the GameTest observer: the cells of his stair down, and its way back. */
-    public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); }
-    public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); }
-    public java.util.List<BlockPos> temporaryDescentCells() { return temporaryDescent.cells(); }
-    public java.util.List<BlockPos> temporaryDescentPlanCells() { return temporaryDescent.planCells(); }
+    public int getTemporaryBridgeCount() { return temporaryBridge.supportCount(); } public boolean isRecoveringBridge() { return temporaryBridge.isRecovering(); } public java.util.List<BlockPos> temporaryBridgeCells() { return temporaryBridge.cells(); }
+    public int getTemporaryDescentCount() { return temporaryDescent.supportCount(); } public boolean isRecoveringDescent() { return temporaryDescent.isRecovering(); } public java.util.List<BlockPos> temporaryDescentCells() { return temporaryDescent.cells(); } public java.util.List<BlockPos> temporaryDescentPlanCells() { return temporaryDescent.planCells(); }
 
     public boolean isWorking() { return work.isActive(); }
     /** Read only, for the GameTest observer: a self-rescue running, the work's job/phase, and a visible action in hand. */
