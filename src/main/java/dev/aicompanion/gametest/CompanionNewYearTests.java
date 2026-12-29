@@ -88,6 +88,17 @@ public final class CompanionNewYearTests {
         });
     }
 
+    /** The player walks up to him: he steps off and keeps a few blocks between them. */
+    @GameTest(template = "empty", batch = "newyear_distance", timeoutTicks = 400)
+    public static void heKeepsHisDistanceInTheGame(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = game(h, 64);
+        ServerPlayer player = owner(h, c);
+        var close = h.absoluteVec(new net.minecraft.world.phys.Vec3(11.5, GROUND + 1, 16.5));
+        player.teleportTo(close.x, close.y, close.z);
+        h.succeedWhen(() -> h.assertTrue(c.distanceTo(player) >= 4.5, "Still " + c.distanceTo(player) + " blocks off"));
+    }
+
     @GameTest(template = "empty", batch = "newyear_stop", timeoutTicks = 200)
     public static void stopAndAnyOrderEndTheGame(GameTestHelper h) {
         ground(h);
