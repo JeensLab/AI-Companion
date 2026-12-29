@@ -428,6 +428,11 @@ public final class CompanionCampfireTests {
                 h.assertTrue(body == last[2] && Math.abs(net.minecraft.util.Mth.wrapDegrees(c.yBodyRot - body)) < 1, "The body turned");
             }
             last[0] = head; last[1] = pitch; last[2] = body;
+            // Once he has sat down the player steps aside of the fire, so that a look at one is not a look at the other.
+            if (ticks[0] == 1 && c.campfire().tunesStarted() == 1) {
+                var aside = c.position().add(net.minecraft.world.phys.Vec3.directionFromRotation(0, body + 40).scale(3));
+                player.teleportTo(aside.x, aside.y, aside.z);
+            }
             boolean resting = c.campfireTune().isEmpty();
             if (!resting) {
                 if (heading(c, player.position()) < 6) seen[0] = true;
@@ -456,9 +461,10 @@ public final class CompanionCampfireTests {
         h.assertTrue(c.campfire().holdForStory(""), "No evening, yet the story is held back");
         h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
         String story = "а".repeat(200);
-        long[] toldAt = {-1};
+        long[] toldAt = {-1}, nextAt = {-1};
         boolean[] refused = {false};
         h.onEachTick(() -> {
+            if (nextAt[0] < 0 && c.campfire().tunesStarted() == 2) nextAt[0] = h.getTick();
             if (c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().tunesStarted() == 1) {
                 h.assertTrue(!c.campfire().holdForStory(""), "A story over the song");
                 refused[0] = true;
@@ -470,8 +476,8 @@ public final class CompanionCampfireTests {
             }
         });
         h.succeedWhen(() -> {
-            h.assertTrue(toldAt[0] >= 0 && c.campfire().tunesStarted() == 2, "Tunes " + c.campfire().tunesStarted() + ", told " + toldAt[0]);
-            h.assertTrue(h.getTick() - toldAt[0] >= 430, "The song began over the story: " + (h.getTick() - toldAt[0]));
+            h.assertTrue(toldAt[0] >= 0 && nextAt[0] >= 0, "Tunes " + c.campfire().tunesStarted() + ", told " + toldAt[0]);
+            h.assertTrue(nextAt[0] - toldAt[0] >= 430, "The song began over the story: " + (nextAt[0] - toldAt[0]));
         });
     }
 
