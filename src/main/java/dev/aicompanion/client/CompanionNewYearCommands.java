@@ -14,7 +14,7 @@ public final class CompanionNewYearCommands {
 
     public static final String FIREWORKS = PREFIX + "fireworks ";
     private static final int UNSAID = 3;
-    private static final java.util.List<String> NUMBERS = java.util.List.of("один|одну|1", "два|две|пару|2", "три|3", "четыре|4", "пять|5");
+    private static final java.util.List<String> NUMBERS = java.util.List.of("один|одну", "два|две|пару", "три", "четыре", "пять");
     private static final String COUNT = "(?:\\s+(?<count>0{0,2}[1-9]\\d{0,2}|один|одну|два|две|пару|три|четыре|пять))?";
     /** «Салют» alone is a greeting: a verb, or «давай» with no comma between («давай, салют» is goodbye), must stand with it. A rocket is «launched», never «made» or «given» here. */
     private static final java.util.regex.Pattern SALUTE = java.util.regex.Pattern.compile("(?U)(?:(?:а|ну|теперь)[\\s,]+){0,2}"
@@ -33,6 +33,7 @@ public final class CompanionNewYearCommands {
 
     private static int count(String said) {
         if (said == null) return UNSAID;
+        if (Character.isDigit(said.charAt(0))) return Math.min(Integer.parseInt(said), dev.aicompanion.entity.CompanionNewYear.MOST_ROCKETS);
         for (int i = 0; i < NUMBERS.size(); i++) if (said.matches(NUMBERS.get(i))) return i + 1;
         return dev.aicompanion.entity.CompanionNewYear.MOST_ROCKETS;
     }

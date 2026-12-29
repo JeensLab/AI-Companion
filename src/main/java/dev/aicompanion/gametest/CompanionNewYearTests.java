@@ -185,7 +185,7 @@ public final class CompanionNewYearTests {
     public static void theSaluteIsAskedInWholePhrases(GameTestHelper h) {
         for (String[] pair : new String[][]{{"запусти фейерверк", "3"}, {"Олег, давай салют!", "3"}, {"давай фейерверк", "3"}, {"запусти 5 ракет", "5"},
                 {"запусти два салюта", "2"}, {"устрой нам салют", "3"}, {"бахни фейерверк, Олег", "3"}, {"запусти ракету", "1"}, {"запусти салют", "3"}, {"запусти одну ракету", "1"},
-                {"запусти 100 фейерверков", "5"}, {"сделай салют", "3"}})
+                {"запусти 100 фейерверков", "5"}, {"запусти 01 ракету", "1"}, {"запусти 002 ракеты", "2"}, {"сделай салют", "3"}})
             h.assertTrue((CompanionNewYearCommands.FIREWORKS + pair[1]).equals(CompanionLocalCommands.route(pair[0], "Олег")),
                     pair[0] + " -> " + CompanionLocalCommands.route(pair[0], "Олег"));
         for (String phrase : new String[]{"салют", "салют, Олег", "сделай 3 ракеты", "дай ракеты", "Ну давай, салют!", "давай, салют", "запусти 0 ракет", "не запускай фейерверк", "что такое фейерверк",
@@ -194,6 +194,21 @@ public final class CompanionNewYearTests {
             h.assertTrue(command == null || !command.startsWith(CompanionNewYearCommands.FIREWORKS), "Taken for a salute: " + phrase);
         }
         h.succeed();
+    }
+
+    /** «01» is one rocket, not the most he launches: seven of eight stay in his bag. */
+    @GameTest(template = "empty", batch = "newyear_salute_zero", timeoutTicks = 400, skyAccess = true)
+    public static void aRocketAskedWithALeadingZeroIsOne(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, rockets(8));
+        String command = CompanionLocalCommands.route("Олег, запусти 01 ракету", "Олег");
+        c.newYear().fireworks(owner(h, c), Integer.parseInt(command.substring(CompanionNewYearCommands.FIREWORKS.length())));
+        h.assertTrue(c.newYear().saluting(), "No salute: " + c.autonomyLine());
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(!c.newYear().saluting() && count(c, Items.FIREWORK_ROCKET) == 7, "Rockets left: " + count(c, Items.FIREWORK_ROCKET));
+            h.succeed();
+        });
     }
 
     /** Real rockets leave his bag one at a time, as many as were asked. */
