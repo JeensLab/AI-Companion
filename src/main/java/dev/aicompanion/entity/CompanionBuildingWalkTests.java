@@ -294,6 +294,33 @@ public final class CompanionBuildingWalkTests {
                 .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
     }
 
+    /** A new «веди …» does not wait for the walk that is on to end: compass, building, stronghold, either way round. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void aNewWalkOrderTakesTheWalkPlace(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 90), found(h, CompanionSites.Site.STRONGHOLD, 110));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        var course = c.work.course;
+        say(link, c, "веди на север");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && course.jobName().equals("путь на север"), "No walk north: " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди на восток"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().equals("путь на восток"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди в деревню"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().contains("деревн"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди к крепости Края"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().contains("крепости Края"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking() && !CompanionSites.leading(c), "Not stopped"))
+                .thenExecute(() -> CompanionEvents.executeAction(player, "gather_stone", "", 8))
+                .thenIdle(5).thenExecute(() -> {
+                    h.assertTrue(c.isWorking(), "Not gathering: " + c.getLastTaskResult());
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(WALK + "east", c), "A walk order drops a gathering");
+                    say(link, c, "стоп");
+                }).thenSucceed();
+    }
+
     /** CompanionChatScreen: what drops the plans before the order is queued. */
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
         String command = CompanionLocalCommands.route(text, "Олег");

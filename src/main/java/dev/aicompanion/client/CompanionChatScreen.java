@@ -779,7 +779,9 @@ public final class CompanionChatScreen extends Screen {
 
     /** The same for the model's plan that starts with a priority order; {@code sent}: when the message was (CompanionPlanGenerations). */
     private static boolean refusedAway(List<PlannedAction> actions, long sent, String trace) {
-        if (!CompanionLocalCommands.priorityOrder(actions)) return false;
+        var speaker = CompanionVoiceAudio.speaker(); // a walk in place of the one he leads, as a phrase of the player's own does
+        if (!CompanionLocalCommands.priorityOrder(actions) && !(!actions.isEmpty() && "walk_heading".equals(actions.getFirst().type())
+                && speaker != null && dev.aicompanion.entity.CompanionSites.leading(speaker))) return false;
         return said(CompanionActionExecutor.interruptByModel(actions, sent, trace), trace);
     }
 

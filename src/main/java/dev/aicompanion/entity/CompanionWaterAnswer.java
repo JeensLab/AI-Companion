@@ -194,7 +194,8 @@ final class CompanionWaterAnswer {
         boolean on = stage != Stage.NONE && here();
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
                 on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
-        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.course.sites.active());
+        // Any walk he leads, a pet trip aside (CompanionHeadingCommands.leavesTheRound).
+        w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.isActive() && w.job == CompanionWork.Job.COURSE && w.activePet == null);
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
         words = "";
