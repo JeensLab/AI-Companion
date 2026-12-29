@@ -118,12 +118,13 @@ public final class CompanionCraftSupply {
     private static void trim(CompanionEntity c, ServerLevel level, List<ItemStack> bag, Map<Item, Integer> spent, String item, int count, boolean bench) {
         for (var entry : spent.entrySet()) {
             int low = 0, high = entry.getValue();
-            while (low < high) {
-                entry.setValue((low + high) / 2);
+            // One less first: a thing nothing of his stands in for costs one plan, not a search.
+            for (int probe = high - 1; low < high; probe = (low + high) / 2) {
+                entry.setValue(probe);
                 List<ItemStack> with = new ArrayList<>(bag);
                 spent.forEach((kind, amount) -> stacks(with, kind, amount));
-                if (CompanionCrafting.plan(level, with, item, count, bench, cutter(c)).success()) high = entry.getValue();
-                else low = entry.getValue() + 1;
+                if (CompanionCrafting.plan(level, with, item, count, bench, cutter(c)).success()) high = probe;
+                else low = probe + 1;
             }
             entry.setValue(high);
         }
