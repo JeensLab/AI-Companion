@@ -7,10 +7,12 @@ import net.minecraft.world.item.ItemStack;
 final class CompanionEating {
     final CompanionEntity c;
 
-    CompanionEating(CompanionEntity c) { this.c = c; }
+    CompanionEating(CompanionEntity c) { this.c = c; drinking = new CompanionDrinking(c); }
+    final CompanionDrinking drinking;
 
     void tickEating() {
         if (!(c.level() instanceof ServerLevel serverLevel)) return;
+        if (drinking.active()) { drinking.tick(serverLevel); return; }
         if (c.eatTicks > 0) {
             c.eatTicks--;
             if (c.eatTicks % 4 == 0) {
@@ -33,6 +35,8 @@ final class CompanionEating {
         // is free while he eats (the mine probe: dead from 19 health in 100 ticks with sixteen loaves in the bag). Neither the twenty-tick beat
         // holds it nor a foe farther than a zombie's arm, and the next meal starts the tick this one ends, while the wound is below the line.
         boolean urgent = needsMealNow(serverLevel) || expedition && c.getHealth() <= EXPEDITION_EATS_BELOW;
+        // A potion comes before the meal: it heals at once, and one meal following another would never let him reach for it.
+        if (drinking.auto(serverLevel)) return;
         if (!urgent && (c.tickCount % 20 != 0 || missing < 4 && c.getHealth() > c.getMaxHealth() / 2 && !mends)) return;
         if (!urgent && c.getTarget() != null && c.getTarget().isAlive() && (expedition ? c.distanceToSqr(c.getTarget()) < ARMS_REACH_SQR : c.distanceToSqr(c.getTarget()) < 16 && c.getHealth() > 6)) return;
         ItemStack food = bestFood(missing);
@@ -77,11 +81,15 @@ final class CompanionEating {
 
     CompanionActionResult mealOutcome() { return mealOutcome; }
 
+    /** The plan steps of a meal and of a drink. */
+    CompanionActionResult order(String action, String item) { return "drink_potion".equals(action) ? drinking.order(item) : order(); }
+
     /**
      * «Поешь»: wounded at all, he eats at once from his own bag, whoever is near; whole, he says so and spends nothing; with no safe food
      * he says that. The player's food carried from the chests is not touched; a meal already begun is the answer.
      */
     CompanionActionResult order() {
+        if (drinking.active()) return CompanionActionResult.blocked("Сначала допью.");
         if (c.eatTicks > 0) {
             // The order's own meal is already awaited: asking again must not wipe its answer.
             if (!orderPending) { mealOutcome = null; orderPending = true; }
@@ -94,6 +102,16 @@ final class CompanionEating {
         mealOutcome = null; orderPending = true;
         startMeal(food);
         return CompanionActionResult.accepted("Ем: " + c.eating.getHoverName().getString() + ".");
+    }
+
+    /** An order waits for the meal or the drink that goes now; its answer comes at the end. */
+    void awaitOrder() { if (!orderPending) { mealOutcome = null; orderPending = true; } }
+
+    /** How the meal or the drink ended; true when an order waited for it. */
+    boolean answerOrder(CompanionActionResult result) {
+        if (!orderPending) return false;
+        mealOutcome = result; orderPending = false;
+        return true;
     }
 
     static String health(float value) {
