@@ -20,8 +20,8 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A long goal and things left over a hundred blocks below the body that came back: farther than the pickup of the goal reaches, so he
- * walks there as after a death without a goal. One straight flight of stairs leads down from the landing he stands on. Not flights
- * turning back on each other: there the walk says «нет пути» once the things are near by the straight line and far by the steps.
+ * walks there as after a death without a goal. One straight flight of stairs leads down from the landing he stands on; it rises out
+ * of the structure, so every scene has the sky open: the barrier ceiling of a closed one stops him on the steps a quarter of the way.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -38,11 +38,11 @@ public final class CompanionAgendaDeepThingsTests {
     @AfterBatch(batch = "agenda_deep_boat") public static void afterBoat(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_deep_off") public static void afterOff(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
-    @GameTest(template = "tall_tree", batch = "agenda_deep", timeoutTicks = 4000)
+    @GameTest(template = "tall_tree", batch = "agenda_deep", timeoutTicks = 4000, skyAccess = true)
     public static void thingsDeepUnderTheBodyAreWalkedFor(GameTestHelper h) { walkedFor(h, false); }
 
     /** The world loaded in the middle of the way: the walk is not saved, the goal sends him again. */
-    @GameTest(template = "tall_tree", batch = "agenda_deep_reload", timeoutTicks = 4000)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_reload", timeoutTicks = 4000, skyAccess = true)
     public static void aReloadOnTheWayDownSendsHimAgain(GameTestHelper h) { walkedFor(h, true); }
 
     private static void walkedFor(GameTestHelper h, boolean reload) {
@@ -75,7 +75,7 @@ public final class CompanionAgendaDeepThingsTests {
     }
 
     /** «Стоп» on the way leaves the things and the try; «продолжай» goes on to them, though an order put the walk off. */
-    @GameTest(template = "tall_tree", batch = "agenda_deep_stop", timeoutTicks = 4000)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_stop", timeoutTicks = 4000, skyAccess = true)
     public static void stopAndGoOnTakesTheWalkUpAgain(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
@@ -102,7 +102,7 @@ public final class CompanionAgendaDeepThingsTests {
     }
 
     /** No way down: the walk ends in its own time, the things lie on, and the goal goes on. */
-    @GameTest(template = "tall_tree", batch = "agenda_deep_shut", timeoutTicks = 6000)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_shut", timeoutTicks = 6000, skyAccess = true)
     public static void withNoWayDownTheGoalGoesOn(GameTestHelper h) {
         var s = scene(h, false);
         CompanionEntity c = s.body[0];
@@ -118,7 +118,7 @@ public final class CompanionAgendaDeepThingsTests {
     }
 
     /** Killed on the way with nothing picked up: that was the one try, so the body that comes back is not sent down the same way. */
-    @GameTest(template = "tall_tree", batch = "agenda_deep_died", timeoutTicks = 600)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_died", timeoutTicks = 600, skyAccess = true)
     public static void aDeathOnTheWayWasTheOneTry(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
@@ -133,7 +133,7 @@ public final class CompanionAgendaDeepThingsTests {
     }
 
     /** In the player's boat the walk would never tick: he gets out and goes. */
-    @GameTest(template = "tall_tree", batch = "agenda_deep_boat", timeoutTicks = 4000)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_boat", timeoutTicks = 4000, skyAccess = true)
     public static void seatedInABoatHeGetsOutForHisThings(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
@@ -156,7 +156,7 @@ public final class CompanionAgendaDeepThingsTests {
         for (int x = TOP; x <= TOP + 5; x++) for (int z = 1; z <= 8; z++) h.setBlock(new BlockPos(x, DEPTH, z), block);
     }
 
-    @GameTest(template = "tall_tree", batch = "agenda_deep_off", timeoutTicks = 600)
+    @GameTest(template = "tall_tree", batch = "agenda_deep_off", timeoutTicks = 600, skyAccess = true)
     public static void withTheReturnSwitchedOffTheyStayTooFar(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
