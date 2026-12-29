@@ -294,7 +294,7 @@ public final class OpenRouterConfig {
             .define("carryHome", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
-            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
             .translation("config.aicompanion.players_chests")
             .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */

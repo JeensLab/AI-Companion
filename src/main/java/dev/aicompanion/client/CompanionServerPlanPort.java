@@ -541,6 +541,20 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
+    @Override public CompletableFuture<java.util.List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? java.util.List.of() : dev.aicompanion.entity.CompanionCraftSupply.takes(companion, craft.item(), craft.count(), forPlayer);
+        });
+    }
+
+    @Override public CompletableFuture<java.util.List<String>> craftLacking(String item, int count) {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion == null ? java.util.List.of() : dev.aicompanion.entity.CompanionCraftSupply.lacking(companion, item, count);
+        });
+    }
+
     @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
