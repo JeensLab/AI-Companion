@@ -150,6 +150,8 @@ public final class CompanionLocalCommands {
         if (death != null) return death;
         String terrain = dev.aicompanion.terrain.TerrainQuestions.command(normalized, companionName);
         if (terrain != null) return terrain;
+        String dream = dev.aicompanion.dream.Dreams.question(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
+        if (dream != null) return dream;
         String memory = memoryCommand(normalized, companionName);
         if (memory != null) return memory;
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
