@@ -509,18 +509,18 @@ public final class CompanionBridgeDescentTests {
             int start = plan.size() / 2;
             for (int k = 0; k < plan.size(); k++) {
                 BlockPos cell = plan.get((start + k) % plan.size());
-                BlockPos rel = h.relativePos(cell);
-                if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
-                if (h.getBlockState(rel.below()).isAir()) h.setBlock(rel.below(), Blocks.STONE);
-                h.setBlock(rel, Blocks.TORCH);
-                torch[0] = rel;
+                if (laid.contains(cell) || !h.getLevel().getBlockState(cell).isAir()) continue;
+                if (h.getLevel().getBlockState(cell.below()).isAir())
+                    h.getLevel().setBlockAndUpdate(cell.below(), Blocks.STONE.defaultBlockState());
+                h.getLevel().setBlockAndUpdate(cell, Blocks.TORCH.defaultBlockState());
+                torch[0] = cell;
                 put[0] = true;
                 break;
             }
         });
         h.succeedWhen(() -> {
             h.assertTrue(put[0], "No future step was found for the torch: " + report(c));
-            h.assertTrue(h.getBlockState(torch[0]).is(Blocks.TORCH), "The torch on a future step was replaced: " + h.getBlockState(torch[0]));
+            h.assertTrue(h.getLevel().getBlockState(torch[0]).is(Blocks.TORCH), "The torch on a future step was replaced: " + h.getLevel().getBlockState(torch[0]));
             h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is still working: " + report(c));
             h.assertTrue(count(c, Items.DIRT) == 32, "The soil of the torch cell was spent: " + report(c));
         });
@@ -539,9 +539,8 @@ public final class CompanionBridgeDescentTests {
             int start = plan.size() / 2;
             for (int k = 0; k < plan.size(); k++) {
                 BlockPos cell = plan.get((start + k) % plan.size());
-                BlockPos rel = h.relativePos(cell);
-                if (laid.contains(cell) || !h.getBlockState(rel).isAir()) continue;
-                h.setBlock(rel, Blocks.STONE);
+                if (laid.contains(cell) || !h.getLevel().getBlockState(cell).isAir()) continue;
+                h.getLevel().setBlockAndUpdate(cell, Blocks.STONE.defaultBlockState());
                 put[0] = true;
                 break;
             }
@@ -566,10 +565,10 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (!spawned[0]) {
                 if (c.getTemporaryDescentCount() < 5 || c.isRecoveringDescent()) return;
-                Zombie z = h.spawn(EntityType.ZOMBIE, 15, 35, 15);
+                Zombie z = h.spawn(EntityType.ZOMBIE, 14, 35, 15);
                 z.setTarget(c);
                 c.setTarget(z);
-                BlockPos stand = h.absolutePos(new BlockPos(17, 35, 15));
+                BlockPos stand = h.absolutePos(new BlockPos(16, 35, 15));
                 c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
                 foe[0] = z;
                 spawned[0] = true;
@@ -578,7 +577,8 @@ public final class CompanionBridgeDescentTests {
             if (foe[0] != null && foe[0].isAlive()) {
                 c.setTarget(foe[0]);
                 if (c.isRecoveringDescent()) everRecoveredWhileFoe[0] = true;
-                if (c.distanceToSqr(foe[0]) < 16 && h.relativePos(foe[0].blockPosition()).getX() <= -15) foughtFar[0] = true;
+                BlockPos edge = h.absolutePos(new BlockPos(21, 35, 15));
+                if (c.distanceToSqr(foe[0]) < 16 && Math.abs(foe[0].blockPosition().getX() - edge.getX()) >= 5) foughtFar[0] = true;
             }
         });
         h.succeedWhen(() -> {
@@ -605,9 +605,9 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (!spawned[0]) {
                 if (c.getTemporaryDescentCount() < 5 || c.isRecoveringDescent()) return;
-                Zombie z = h.spawn(EntityType.ZOMBIE, 15, 35, 15);
+                Zombie z = h.spawn(EntityType.ZOMBIE, 14, 35, 15);
                 z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
-                BlockPos stand = h.absolutePos(new BlockPos(17, 35, 15));
+                BlockPos stand = h.absolutePos(new BlockPos(16, 35, 15));
                 c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
                 return;
             }
@@ -680,6 +680,81 @@ public final class CompanionBridgeDescentTests {
             h.assertTrue(!c.hasActiveWorkOrder(), "The order did not end: " + report(c));
             h.assertTrue(h.getBlockState(ore).isAir(), "The ore four above the floor was not mined: " + c.getLastTaskResult());
             h.assertTrue(count(c, Items.LAPIS_LAZULI) >= 1, "No lapis in the bag: " + report(c));
+        });
+    }
+
+    /** An enemy on top while he climbs home with the drop in his bag: the way back pauses, then still returns every block. */
+    @GameTest(template = "way_high", timeoutTicks = 12000)
+    public static void anEnemyOnTopWhileHeClimbsStillReturnsTheWholeStair(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] spawned = {false};
+        Zombie[] foe = new Zombie[1];
+        h.onEachTick(() -> {
+            if (!spawned[0]) {
+                if (count(c, Items.OAK_LEAVES) < 1 || !c.isRecoveringDescent() || c.getTemporaryDescentCount() < 5) return;
+                Zombie z = h.spawn(EntityType.ZOMBIE, 15, 35, 15);
+                z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
+                return;
+            }
+            if (foe[0] != null && foe[0].isAlive()) c.setTarget(foe[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(spawned[0], "No enemy appeared while he climbed: " + report(c));
+            h.assertTrue(foe[0] == null || !foe[0].isAlive(), "The enemy on top is still alive: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back after the fight on top: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair still hangs: " + report(c));
+        });
+    }
+
+    /** An enemy on the near bank after the ore is in his bag: the way back starts from the far end and returns every block. */
+    @GameTest(template = "way_wide", timeoutTicks = 6000)
+    public static void anEnemyOnTheNearBankStillReturnsTheWholeBridge(GameTestHelper h) {
+        CompanionEntity c = islands(h, true);
+        h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
+        boolean[] spawned = {false};
+        Zombie[] foe = new Zombie[1];
+        h.onEachTick(() -> {
+            if (!spawned[0]) {
+                if (count(c, Items.LAPIS_LAZULI) < 1 || !c.isRecoveringBridge() || c.getTemporaryBridgeCount() < 5) return;
+                Zombie z = h.spawn(EntityType.ZOMBIE, 10, FEET, LANE_Z);
+                z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
+                return;
+            }
+            if (foe[0] != null && foe[0].isAlive()) c.setTarget(foe[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(spawned[0], "No enemy appeared on the near bank: " + report(c));
+            h.assertTrue(foe[0] == null || !foe[0].isAlive(), "The enemy on the bank is still alive: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "Bridge soil not all back after the fight: " + report(c));
+            h.assertTrue(!c.isRecoveringBridge() && c.getTemporaryBridgeCount() == 0, "The bridge still hangs: " + report(c));
+        });
+    }
+
+    /** Two drops far below that he will not walk to do not hold the stair: it goes and the order answer comes. */
+    @GameTest(template = "way_high", timeoutTicks = 6000)
+    public static void twoDropsHeWillNotFetchDoNotHoldTheStair(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        ItemEntity leaf = leafBelow(h);
+        ItemEntity first = new ItemEntity(h.getLevel(), leaf.getX(), leaf.getY() - 12, leaf.getZ(), new ItemStack(Items.COBBLESTONE));
+        ItemEntity second = new ItemEntity(h.getLevel(), leaf.getX(), leaf.getY() - 13, leaf.getZ(), new ItemStack(Items.COBBLESTONE));
+        for (ItemEntity extra : java.util.List.of(first, second)) {
+            extra.setNoGravity(true);
+            extra.setUnlimitedLifetime();
+            extra.setDeltaMovement(0, 0, 0);
+            h.getLevel().addFreshEntity(extra);
+        }
+        c.claimDrops(java.util.List.of(leaf, first, second));
+        c.setItem(1, new ItemStack(Items.DIRT, 0));
+        h.setBlock(new BlockPos(19, 35, 15), Blocks.LAPIS_ORE);
+        h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            h.assertTrue(count(c, Items.OAK_LEAVES) == 1, "The drop was not taken: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair is held by useless drops: " + report(c));
+            CompanionActionResult result = c.workResult(id);
+            h.assertTrue(result != null, "The order answer did not come: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back: " + report(c));
         });
     }
 

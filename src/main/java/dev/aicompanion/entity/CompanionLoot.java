@@ -38,8 +38,7 @@ final class CompanionLoot {
     private final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
-    private UUID stairLanding;
-    private int stairLandingTicks;
+    private final Map<UUID, Integer> stairLanding = new HashMap<>();
     private Path path;
     private Vec3 pickupPoint;
     private long lastProgress;
@@ -316,16 +315,21 @@ final class CompanionLoot {
      * lifted off the ground gets its bounded wait to land.
      */
     private boolean stairWanted(ServerLevel level) {
+        Set<UUID> waiting = new HashSet<>();
         for (UUID id : pending) {
             if (unreachable.contains(id)) continue;
             if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
             if (!hasRoomFor(item)) continue;
             if (letLie(level, id) || chaseable(level, id) || settling(level, id, item)) return true;
-            if (!id.equals(stairLanding)) { stairLanding = id; stairLandingTicks = 0; }
-            if (++stairLandingTicks <= LANDING_WAIT) return true;
+            // What he will not walk to (far rubble, behind the plug, or a give's reach) is no reason to hold the stair.
+            if (rubbleFarBelow(item) || behindThePlug(item)
+                    || owner.work.job == CompanionWork.Job.GIVE && owner.distanceToSqr(item) >= GIVE_REACH * GIVE_REACH) continue;
+            waiting.add(id);
         }
-        stairLanding = null; stairLandingTicks = 0;
-        return false;
+        stairLanding.keySet().retainAll(waiting);
+        boolean held = false;
+        for (UUID id : waiting) if (stairLanding.merge(id, 1, Integer::sum) <= LANDING_WAIT) held = true;
+        return held;
     }
 
     /**

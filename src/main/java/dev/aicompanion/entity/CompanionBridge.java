@@ -73,6 +73,8 @@ final class CompanionBridge {
     private int legs, waited, cooldown, ticks, cleanupTicks, cleanupBudget, stalledTicks;
     private double best;
     private boolean recovering;
+    /** The way back goes from the far end again after a fight pause, not from the bank where his own cells are out of reach. */
+    private boolean farFirst;
     private boolean fightNear;
     private int fightLookedAt = -1, fightWaited;
     /** A cleanup asked while the drops the floor was the walk to are still not in his bag: it goes once they are. */
@@ -196,9 +198,13 @@ final class CompanionBridge {
         // (the review, 411; the owner's promise that the blocks return to his bag).
         recovering = true;
         path = null;
+        walking = null;
+        legs = waited = 0;
+        bankNoWay = false;
         owner.getNavigation().stop();
         cleanupTicks = 0;
         cleanupBudget = Math.max(CLEANUP_TICKS, CLEANUP_PER_CELL * Math.max(1, laid.size()));
+        farFirst = true;
         fightLookedAt = -1; fightWaited = 0; fightNear = false;
     }
 
@@ -213,6 +219,7 @@ final class CompanionBridge {
             fightLookedAt = owner.tickCount;
             fightNear = near != 0 && fightWaited <= (near == 2 ? 20 * 120 : 20 * 30);
         }
+        if (fightNear) farFirst = true;
         return fightNear;
     }
 
@@ -247,6 +254,16 @@ final class CompanionBridge {
         if (laid.isEmpty()) { clear(); return true; }
         BlockPos bank = plan == null ? null : plan.start();
         double mine = bank == null ? 0 : owner.distanceToSqr(bank.getCenter());
+        if (farFirst && bank != null && !laid.isEmpty()) {
+            BlockPos farStand = laid.stream().max(java.util.Comparator.comparingDouble(cell -> cell.pos().distSqr(bank)))
+                    .map(cell -> cell.pos().above()).orElse(null);
+            if (farStand != null && !at(farStand)) {
+                owner.workStatus("Иду к дальнему концу моста.");
+                if (!walkTo(farStand)) { leaveCleanup("Мост оставил на месте: дальние ступени недосягаемы"); return true; }
+                return false;
+            }
+            farFirst = false;
+        }
         // The farthest of his own cells behind him that he can reach: breaking it never takes the floor from under his feet.
         Support pick = null;
         double far = -1;
@@ -275,6 +292,14 @@ final class CompanionBridge {
         return false;
     }
 
+    /** Leave the remaining cells standing, telling the player why, instead of waiting out the cleanup clock. */
+    private void leaveCleanup(String why) {
+        failureReason = why;
+        owner.work.warnPillar(why);
+        owner.workStatus(why);
+        clear();
+    }
+
     /** Whether the block standing in this cell of his floor is still the one he set down there. */
     private boolean stillMine(ServerLevel level, Support cell) {
         BlockState state = level.getBlockState(cell.pos());
@@ -299,8 +324,10 @@ final class CompanionBridge {
         if (!cell.equals(walking)) { walking = cell; legs = 0; }
         if (path != null && !route.legOver()) return true;
         if (path != null && route.done() && path.getEndNode() != null && path.getEndNode().asBlockPos().equals(cell)) {
+            // Keep walking to the cell without spending a new leg every tick: the way is known, this is the last stretch.
+            owner.getNavigation().stop();
             owner.getMoveControl().setWantedPosition(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D, .7);
-            if (owner.distanceToSqr(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D) < 1) return true;
+            return true;
         }
         if (++legs > LEGS) return false;
         CompanionRoute.Reach reach = route.cells(Set.of(cell), 0);
@@ -401,6 +428,7 @@ final class CompanionBridge {
         legs = waited = cooldown = ticks = cleanupTicks = cleanupBudget = stalledTicks = 0;
         best = 0;
         recovering = false;
+        farFirst = false;
         fightNear = false; fightLookedAt = -1; fightWaited = 0;
         held = false;
         awaitingDrop = null;
