@@ -691,9 +691,8 @@ public final class CompanionPlanRunner {
             int count = run.craftCount;
             run.craftRequested = null;
             // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
-            // Several things lacked are all named; one is said with its count from the chain, as before.
-            return run.port.craftLacking(requested, count).thenCompose(parts -> parts.size() > 1 ? CompletableFuture.completedFuture(CompanionCraftStock.line(parts))
-                            : run.port.expand(run.obtain).thenCompose(fresh -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
+            return run.port.expand(run.obtain).thenCompose(fresh -> CompanionCraftStock.several(run.port, requested, count, fresh.steps(),
+                            () -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
                             ? CompletableFuture.completedFuture((String) null)
                             : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString()).thenApply(have -> lackLine(lack, fresh.steps(), have)))))
                     .handle((line, failure) -> failure == null ? line : null)

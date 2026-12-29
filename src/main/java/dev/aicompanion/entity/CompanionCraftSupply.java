@@ -46,7 +46,7 @@ public final class CompanionCraftSupply {
         for (ItemStack stack : stock) stored.merge(stack.getItem(), stack.getCount(), Integer::sum);
         if (stored.isEmpty()) return List.of();
         List<PlannedAction> takes = new ArrayList<>();
-        beyondBag(c, level, bag, stock, item, count).forEach((needed, amount) -> {
+        beyondBag(c, level, bag, stock, item, count, bench(c)).forEach((needed, amount) -> {
             for (int left = Math.min(amount, stored.getOrDefault(needed, 0)); left > 0; left -= 64)
                 takes.add(new PlannedAction("take_items", 0, Math.min(left, 64), BuiltInRegistries.ITEM.getKey(needed).toString()));
         });
@@ -58,14 +58,16 @@ public final class CompanionCraftSupply {
         if (!(c.level() instanceof ServerLevel level)) return List.of();
         List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
         List<String> parts = new ArrayList<>();
-        beyondBag(c, level, bag, List.of(), item, count).forEach((needed, amount) -> {
+        // As CompanionCrafting.lack: with no bench by, an order short of its own material is judged as if one stood there.
+        boolean bench = bench(c) || !CompanionCrafting.plan(level, bag, item, count, true, cutter(c)).success();
+        beyondBag(c, level, bag, List.of(), item, count, bench).forEach((needed, amount) -> {
             String name = "«" + new ItemStack(needed).getHoverName().getString() + "»";
             // Logs any wood serves are said as logs, not as the kind the planner happened to try.
             if (new ItemStack(needed).is(ItemTags.LOGS)) {
                 Item other = needed == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG;
                 List<ItemStack> swapped = new ArrayList<>(bag);
                 swapped.add(new ItemStack(other, amount));
-                if (CompanionCrafting.plan(level, swapped, item, count, bench(c), cutter(c)).success()) name = "брёвна";
+                if (CompanionCrafting.plan(level, swapped, item, count, bench, cutter(c)).success()) name = "брёвна";
             }
             parts.add(name + " — " + amount);
         });
@@ -82,14 +84,14 @@ public final class CompanionCraftSupply {
      * What the order spends of each thing beyond what the bag holds, with the stock at hand: each thing still lacked is stood
      * in for by plenty of it until the plan goes through. Empty when the bag makes it, or for a failure that is no shortage.
      */
-    private static Map<Item, Integer> beyondBag(CompanionEntity c, ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count) {
+    private static Map<Item, Integer> beyondBag(CompanionEntity c, ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count, boolean bench) {
         List<ItemStack> all = new ArrayList<>(bag);
         all.addAll(stock);
-        var plan = CompanionCrafting.plan(level, all, item, count, bench(c), cutter(c));
+        var plan = CompanionCrafting.plan(level, all, item, count, bench, cutter(c));
         Set<Item> stoodIn = new LinkedHashSet<>();
         while (!plan.success() && plan.shortage() && plan.missingItem() != null && stoodIn.size() < 8 && stoodIn.add(plan.missingItem())) {
             for (int stack = 0; stack < 12; stack++) all.add(new ItemStack(plan.missingItem(), plan.missingItem().getDefaultMaxStackSize()));
-            plan = CompanionCrafting.plan(level, all, item, count, bench(c), cutter(c));
+            plan = CompanionCrafting.plan(level, all, item, count, bench, cutter(c));
         }
         if (!plan.success()) return Map.of();
         Map<Item, Integer> spent = new LinkedHashMap<>();

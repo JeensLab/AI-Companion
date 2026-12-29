@@ -65,7 +65,7 @@ public final class CompanionCraftChestTests {
         h.succeedWhen(() -> {
             String report = report(h, companion, run);
             h.assertTrue(count(chest, Items.SPRUCE_PLANKS) == 30 && count(companion, Items.SPRUCE_DOOR) == 0, report);
-            h.assertTrue(report.contains("Не хватает: «" + new ItemStack(Items.SPRUCE_LOG).getHoverName().getString() + "» — 2."), report);
+            h.assertTrue(report.contains("Не хватает «" + new ItemStack(Items.SPRUCE_LOG).getHoverName().getString() + "»: нужно ещё 2."), report);
         });
     }
 
@@ -108,7 +108,7 @@ public final class CompanionCraftChestTests {
         var run = run(h, companion, doors("jungle"), new AtomicBoolean());
         h.succeedWhen(() -> {
             String report = report(h, companion, run);
-            h.assertTrue(count(chest, Items.JUNGLE_PLANKS) == 30 && report.contains("Не хватает: «" + new ItemStack(Items.JUNGLE_LOG).getHoverName().getString() + "» — 2."), report);
+            h.assertTrue(count(chest, Items.JUNGLE_PLANKS) == 30 && report.contains("Не хватает «" + new ItemStack(Items.JUNGLE_LOG).getHoverName().getString() + "»: нужно ещё 2."), report);
         });
     }
 
@@ -165,7 +165,7 @@ public final class CompanionCraftChestTests {
 
     private static String report(GameTestHelper h, CompanionEntity companion, CompletableFuture<CompanionPlanRunner.Outcome> run) {
         h.assertTrue(run.isDone() && !run.isCompletedExceptionally(), "The plan still runs: " + companion.getLastTaskResult());
-        return run.join().report();
+        return run.join().report().replace('\n', ' ');
     }
 
     private static Container chest(GameTestHelper h, BlockPos pos, ItemStack stack) {
