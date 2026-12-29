@@ -739,7 +739,7 @@ public final class CompanionNewYearTests {
 
     private static final int GROUND = 2;
 
-    private static void ground(GameTestHelper h) {
+    static void ground(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             h.setBlock(new BlockPos(x, y, z), y <= GROUND || border ? Blocks.BEDROCK : Blocks.AIR);
@@ -759,7 +759,7 @@ public final class CompanionNewYearTests {
         return companion;
     }
 
-    private static CompanionEntity game(GameTestHelper h, int snowballs) {
+    static CompanionEntity game(GameTestHelper h, int snowballs) {
         CompanionEntity c = spawn(h);
         if (snowballs > 0) c.setItem(0, new ItemStack(Items.SNOWBALL, snowballs));
         c.newYear().aimExactly();
@@ -767,7 +767,7 @@ public final class CompanionNewYearTests {
         return c;
     }
 
-    private static ServerPlayer owner(GameTestHelper h, CompanionEntity companion) {
+    static ServerPlayer owner(GameTestHelper h, CompanionEntity companion) {
         return h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
     }
 

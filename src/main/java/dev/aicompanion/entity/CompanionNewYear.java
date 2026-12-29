@@ -566,9 +566,11 @@ public final class CompanionNewYear {
 
     private String lastLine = "";
 
+    /** A monster one of them sees, set on a fight: not one in a cave under their feet, nor a calm enderman passing by. */
     private boolean monsterNear(ServerLevel level, ServerPlayer player) {
         return !level.getEntitiesOfClass(LivingEntity.class, c.getBoundingBox().minmax(player.getBoundingBox()).inflate(MONSTER_RANGE),
-                one -> one.isAlive() && CompanionCombat.hostile(one)).isEmpty();
+                one -> one.isAlive() && CompanionCombat.hostile(one) && !c.combat.calm(one)
+                        && (c.hasLineOfSight(one) || player.hasLineOfSight(one))).isEmpty();
     }
 
     private boolean snowNear(ServerLevel level) {
