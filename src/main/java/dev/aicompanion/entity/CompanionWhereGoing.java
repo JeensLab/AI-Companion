@@ -19,6 +19,8 @@ public final class CompanionWhereGoing {
     public static final String HERE = "here";
     /** A far walk whose goal is closer than this is no walk: it is only not reset yet. */
     private static final double ARRIVED = 4;
+    /** «companion where_going building <item>»: «где ближайшая деревня?», answered by CompanionSites. */
+    public static final String BUILDING = "building ";
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
     static final double NEAR = 8;
     private static final String NOT_LOADED = "Компаньон не загружен рядом с тобой.";
@@ -33,6 +35,7 @@ public final class CompanionWhereGoing {
             return CompanionActionResult.failed(!HERE.equals(item) || !memorial.awaitsReturn(player.getUUID()) ? NOT_LOADED
                     : memorial.awaitsLost(player.getUUID()) ? "Я пропал из мира, скоро вернусь к тебе." : "Я погиб, скоро вернусь к тебе.");
         }
+        if (item != null && item.startsWith(BUILDING)) return CompanionSites.ask(c, player, item.substring(BUILDING.length()));
         // Before the check of the world: «где ты?» is exactly the question to answer from another one.
         if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
         if (item != null && item.startsWith(CompanionRoad.ASKED)) return CompanionActionResult.ok(CompanionRoad.answer(c, player, item.substring(CompanionRoad.ASKED.length()).strip()));

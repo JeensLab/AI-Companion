@@ -1,0 +1,131 @@
+package dev.aicompanion.client;
+
+import dev.aicompanion.entity.CompanionWhereGoing;
+
+import java.util.List;
+import java.util.regex.Pattern;
+
+/**
+ * «Пойдём в деревню», «отведи меня к хижине ведьмы», «найди клад» — the walk to a building of the overworld (walk_heading to_…), and
+ * «где ближайшая деревня?» — only the direction and how far. As with the other walks the whole phrase is the order: «не пойдём в
+ * деревню», «в деревне был», «построй деревню» go to the model. A word that may mean several buildings gets one question, and the bare
+ * answer to it («в пустыне») is taken for half a minute.
+ */
+public final class CompanionBuildingCommands {
+    private static final String WALK = "companion work walk_heading 0 ";
+    private static final String ASK = "companion " + CompanionWhereGoing.ACTION + " " + CompanionWhereGoing.BUILDING;
+    private static final long ASKED_FOR = 30_000;
+
+    private record Noun(String item, String stem, Pattern words) { }
+    private static Noun noun(String item, String stem, String words) { return new Noun(item, stem, Pattern.compile("(?U)" + words)); }
+
+    /** The first that fits wins: the closer name before the wider one. */
+    private static final List<Noun> NOUNS = List.of(
+            village("to_village_plains", "равнинн"), village("to_village_desert", "пустынн"), village("to_village_savanna", "саванн"),
+            village("to_village_snowy", "(?:снежн|заснеженн)"), village("to_village_taiga", "(?:таежн|елов)"),
+            noun("to_village_desert", "деревн", "деревн(?:я|ю|е|и) в пустыне"), noun("to_village_snowy", "деревн", "деревн(?:я|ю|е|и) в снегах"),
+            noun("to_village_taiga", "деревн", "деревн(?:я|ю|е|и) в тайге"), noun("to_village_savanna", "деревн", "деревн(?:я|ю|е|и) в саванне"),
+            noun("to_village", "деревн", "(?:деревн(?:я|ю|е|и|ей)|деревушк(?:а|у|е|и)|деревеньк(?:а|у|е|и)|село|селу|села|поселени(?:е|ю|я)|поселок|поселку|жител(?:ям|ей|и))"),
+            noun("to_swamp_hut", "ведьм", "(?:(?:хижин|избушк|изб|домик|дом)(?:а|у|е|ы|ой|ку)? (?:ведьмы|ведьм|на болоте)|ведьмин(?:а|у|ой)? (?:хижин|избушк|домик|дом)(?:а|у|е|ку)?|ведьм(?:а|е|у|ы))"),
+            noun("to_jungle_pyramid", "джунгл", "(?:(?:храм|пирамид)(?:а|у|е|ы)? в джунглях|джунглев(?:ый|ому|ая|ую|ой) (?:храм|пирамид)(?:а|у|е|ы)?)"),
+            noun("to_desert_pyramid", "пирамид", "(?:пустынн(?:ый|ому|ая|ую|ой) (?:храм|пирамид)(?:а|у|е|ы)?|(?:храм|пирамид)(?:а|у|е|ы)? в пустыне|пирамид(?:а|у|е|ы|ка|ку|ке))"),
+            noun("to_igloo", "иглу", "иглу"),
+            noun("to_mansion", "особняк", "(?:(?:лесн(?:ой|ому|ого) )?особняк(?:а|у|е|и|ов)?|лесн(?:ой|ому) дом(?:у)?)"),
+            noun("to_outpost", "аванпост", "(?:аванпост(?:а|у|е|ы)?(?: разбойников| пиллагеров)?|(?:вышк|башн)(?:а|у|е|и) (?:разбойников|пиллагеров)|разбойник(?:ам|ов|и))"),
+            noun("to_monument", "монумент", "(?:(?:(?:океанск|подводн|морск)(?:ий|ому|ая|ую|ой) )?монумент(?:а|у|е|ы)?|(?:океанск|подводн|морск)(?:ий|ому|ая|ую|ой) (?:храм|крепост)(?:а|у|е|ь|и)?)"),
+            noun("to_shipwreck", "корабл", "(?:(?:(?:затонувш|разбит|потопленн|выброшенн|брошенн)(?:ий|ему|ому|ого|ый) )?корабл(?:ь|я|ю|и|ик|ику)|обломк(?:ам|и) корабля)"),
+            noun("to_ocean_ruin", "руин", "(?:(?:подводн|океанск|морск)(?:ые|ым|ых) руин(?:ы|ам)?|руин(?:ы|ам) (?:под водой|в океане|на дне))"),
+            noun("to_treasure", "клад", "(?:(?:зарыт(?:ый|ому|ые|ым) )?(?:клад(?:у|а|ы)?|сокровищ(?:е|у|а|ам)))"),
+            noun("to_mineshaft", "шахт", "(?:(?:(?:заброшенн|стар)(?:ая|ую|ой) )?шахт(?:а|у|е|ы))"),
+            noun("to_trial_chambers", "испытан", "(?:(?:камер|зал|комнат)(?:а|у|е|ы|ам)? (?:испытаний|триалов)|испытательн(?:ая|ую|ой|ые|ым|ый|ому) (?:камер|зал|комнат)(?:а|у|е|ы|ам)?|триал(?:ам|ы)?(?: камер(?:ам|ы)?)?)"),
+            noun("to_ancient_city", "древн", "(?:древн(?:ий|ему|его) город(?:у|а)?|город(?:у)? вардена|вардену)"),
+            noun("to_trail_ruins", "руин", "(?:троп(?:а|у|е|ы) руин|руин(?:ы|ам)? троп(?:ы)?|археологическ(?:ие|им) раскоп(?:ки|кам))"),
+            noun("to_ruined_portal", "портал", "(?:(?:разрушенн|сломанн|разбит)(?:ый|ому|ого) портал(?:у|а)?|руин(?:ы|ам) портала)"),
+            noun("to_stronghold", "крепост", "подземн(?:ая|ую|ой) крепост(?:ь|и)"),
+            noun("to_end_city", "город", "(?:город(?:у|а)? (?:края|эндера)|энд[- ]?сити)"),
+            // Bare «крепость» to walk to is the older order (CompanionHeadingCommands, by the eye of ender); only the question is here.
+            noun("fortress_here", "крепост", "крепост(?:ь|и)"),
+            // Several buildings by one word: one question.
+            noun("which temple", "храм", "храм(?:а|у|е|ы)?"), noun("which ruins", "руин", "руин(?:а|ы|ам)?"), noun("which city", "город", "город(?:а|у|е)?"));
+
+    private static Noun village(String item, String kind) {
+        return noun(item, "деревн", kind + "(?:ая|ую|ой) (?:деревн(?:я|ю|е|и)|деревушк(?:а|у|е|и))");
+    }
+
+    private static final String POLITE = "(?:(?:ну|а|и|давай|давайте|пожалуйста|тогда|слушай|ты|сейчас|теперь)[\\s,]+)*";
+    private static final String GO = "(?:пойдем|пойдемте|пошли|пошлите|идем|идемте|пойди|иди|веди|поведи|отведи|проведи|проводи|своди|сходим|погнали|айда|двигаем|топаем)(?:[- ]ка)?";
+    private static final String FIND = "(?:найди|найдем|поищи|поищем|ищи|отыщи)(?:[- ]ка)?";
+    private static final String US = "(?:\\s+(?:меня|нас|мне|нам|со мной))?";
+    private static final String WHICHEVER = "(?:(?:ближайш\\p{L}+|какую-нибудь|какую нибудь|какой-нибудь|какой нибудь|эту|тот|нашу)\\s+)*";
+    private static final String NEARBY = "(?:\\s+(?:рядом|поблизости|тут|здесь|пожалуйста|бро|находится))*";
+    private static final Pattern ORDER = Pattern.compile("(?U)" + POLITE + "(?:" + GO + US + "\\s+(?:в|во|к|ко|на|до)|" + FIND + US + ")\\s+"
+            + WHICHEVER + "(?<noun>.+?)" + NEARBY + "[\\s,.!]*");
+    private static final Pattern QUESTION = Pattern.compile("(?U)" + POLITE
+            + "(?:где|в какой стороне|далеко(?: ли)? до|покажи[\\s,]+где|подскажи[\\s,]+где|есть(?: ли)?)"
+            + "(?:\\s+(?:тут|здесь|рядом|поблизости|у нас|находится|найти|искать|ближайш\\p{L}+|какая-нибудь|какой-нибудь))*\\s+(?<noun>.+?)" + NEARBY + "[\\s,.!?]*");
+    private static final Pattern OTHER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|не эту[\\s,]+" + GO + "?)" + US + "\\s+)?"
+            + "(?:в|во|к|ко|на) (?:друг(?:ую|ой|ому|ие|им)|следующ(?:ую|ий|ему|ие))(?:\\s+(?<noun>.+?))?" + NEARBY + "[\\s,.!]*");
+    private static final Pattern STOP = Pattern.compile("(?U)(?:(?:все|ладно|отбой|нет|стоп)[\\s,]+)*(?:(?:больше|никуда)(?: больше| никуда)?(?: мы)? не "
+            + "(?:идем|пойдем|идти|веди|ведешь)|не веди(?: меня| нас)? (?:больше|никуда)|передумал(?:а)?(?: идти)?)(?: туда)?[\\s,.!]*");
+    /** The bare answer to «какой храм?»: word of the answer → building, by the question asked. */
+    private static final Pattern ANSWER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|" + FIND + ")" + US + "\\s+)?(?:(?:в|во|к|ко|на|под) )?"
+            + "(?<word>.+?)[\\s,.!]*");
+
+    private static String asked, askedPrefix;
+    private static long askedAt;
+
+    private CompanionBuildingCommands() { }
+
+    /** The command for the phrase, or null. {@code rest}: lower case, ё as е, without his name; {@code markers}: names the player gave. */
+    static String parse(String rest, List<String> markers) {
+        String pending = asked;
+        asked = null;
+        if (STOP.matcher(rest).matches()) return "companion stop";
+        var other = OTHER.matcher(rest);
+        if (other.matches()) {
+            String named = other.group("noun");
+            if (named == null) return WALK + "to_other";
+            Noun noun = find(named);
+            return noun == null || !noun.item().startsWith("to_") ? null : WALK + noun.item() + "_other";
+        }
+        var question = QUESTION.matcher(rest);
+        var order = ORDER.matcher(rest);
+        boolean only = question.matches();
+        if (only || order.matches()) {
+            Noun noun = find((only ? question : order).group("noun"));
+            // The player's own place of that name comes first («иди к даче»).
+            if (noun != null && markers.stream().noneMatch(name -> name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').contains(noun.stem()))) {
+                if (noun.item().startsWith("which ")) {
+                    asked = noun.item().substring(6); askedPrefix = only ? ASK : WALK; askedAt = System.currentTimeMillis();
+                    return ASK + noun.item();
+                }
+                if (only) return ASK + noun.item();
+                return noun.item().equals("fortress_here") ? null : WALK + noun.item();
+            }
+        }
+        if (pending == null || System.currentTimeMillis() - askedAt > ASKED_FOR) return null;
+        var answer = ANSWER.matcher(rest);
+        String item = answer.matches() ? answered(pending, answer.group("word")) : null;
+        return item == null ? null : askedPrefix + item;
+    }
+
+    private static String answered(String question, String word) {
+        return switch (question) {
+            case "temple" -> word.matches("(?U)(?:пустын\\p{L}+)(?: храм\\p{L}*)?") ? "to_desert_pyramid"
+                    : word.matches("(?U)джунгл\\p{L}+(?: храм\\p{L}*)?") ? "to_jungle_pyramid"
+                    : word.matches("(?U)(?:подводн|океан|морск|водой)\\p{L}*(?: храм\\p{L}*)?") ? "to_monument" : null;
+            case "ruins" -> word.matches("(?U)(?:подводн|океан|морск|водой)\\p{L}*(?: руин\\p{L}*)?") ? "to_ocean_ruin"
+                    : word.matches("(?U)(?:троп|археолог)\\p{L}*(?: руин\\p{L}*)?") ? "to_trail_ruins"
+                    : word.matches("(?U)(?:разрушенн\\p{L}+ )?портал\\p{L}*") ? "to_ruined_portal" : null;
+            case "city" -> word.matches("(?U)(?:древн\\p{L}+|землей)(?: город\\p{L}*)?") ? "to_ancient_city"
+                    : word.matches("(?U)(?:край|края|эндер\\p{L}*)") ? "to_end_city" : null;
+            default -> null;
+        };
+    }
+
+    private static Noun find(String words) {
+        String said = words.strip().replaceAll("\\s+", " ");
+        for (Noun noun : NOUNS) if (noun.words().matcher(said).matches()) return noun;
+        return null;
+    }
+}

@@ -119,7 +119,7 @@ public final class CompanionCourse {
     private double startX, startZ, dirX, dirZ, best;
     private int blocks, aside, failed;
     BlockPos point, villageApproach;
-    private long began, lastAdvance, waitingSince, nextScan;
+    long began, lastAdvance, waitingSince, nextScan;
     /** The eye's walk: where it flies, eyes thrown so far, whether the last was thrown over the place, ways laid anew to it. */
     private BlockPos goal;
     private int thrown, aims;
@@ -166,8 +166,8 @@ public final class CompanionCourse {
     /** «К крепости Края», «к адской крепости»: a place named instead of a heading, or null. */
     private static String place(String item) {
         String name = item == null ? "" : item.trim().toLowerCase(Locale.ROOT);
-        CompanionSites.Site site = CompanionSites.Site.of(name);
-        return site != null ? site.to : name.equals(STRONGHOLD) ? "к крепости Края" : name.equals(FORTRESS_HERE) ? "к крепости"
+        String to = CompanionSites.where(name);
+        return to != null ? to : name.equals(STRONGHOLD) ? "к крепости Края" : name.equals(FORTRESS_HERE) ? "к крепости"
                 : name.equals(CompanionWaterAnswer.ROUND_ITEM) ? "в обход" : null;
     }
 
@@ -213,8 +213,7 @@ public final class CompanionCourse {
         if (FORTRESS_HERE.equals(this.item)) this.item = w.owner.level().dimension() == net.minecraft.world.level.Level.NETHER ? CompanionSites.Site.FORTRESS.item : STRONGHOLD;
         String[] parts = this.item.split(":");
         goal = null; shift = 0; seenAt = Double.NaN; sites.end(); under.end(); crossing.reset();
-        CompanionSites.Site site = CompanionSites.Site.of(this.item);
-        if (site != null) return beginSite(site);
+        if (CompanionSites.where(this.item) != null) return beginSite(this.item);
         round.end();
         // The same order again from the shore where wide water stopped him: the player's «плывём». Forgotten once the walk begins.
         Closed told = w.owner.level() instanceof ServerLevel here ? swimTold(here) : null;
@@ -264,10 +263,11 @@ public final class CompanionCourse {
     String jobName() { return sites.active() ? "путь " + sites.site.to : goal != null ? "путь к крепости Края" : heading == null ? "путь" : "путь на " + heading.name; }
 
     /** The game's map is read in the ticks of the walk (CompanionSites.tick); the way is said when the place is known. */
-    private CompanionActionResult beginSite(CompanionSites.Site site) {
+    private CompanionActionResult beginSite(String order) {
         if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу.");
-        String refused = sites.begin(level, site);
+        String refused = sites.begin(level, order);
         if (refused != null) return CompanionActionResult.failed(refused);
+        this.item = sites.site.item;
         heading = null; target = null; animal = null; blocks = 0; aside = failed = 0; point = villageApproach = null; closed = null; best = -Double.MAX_VALUE;
         began = nextScan = lastAdvance = level.getGameTime(); waitingSince = -1;
         return null;
@@ -286,7 +286,7 @@ public final class CompanionCourse {
                 : "Здесь око не полетит: крепости Края отсюда не найти.");
         // An eye has shown the way already (two showed the place): led there, none thrown anew at the start.
         int shown = eyes.recall(level, found);
-        if (shown == 0 && w.items.countCarried(Items.ENDER_EYE) == 0) return CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
+        if (shown == 0 && w.items.countCarried(Items.ENDER_EYE) == 0) return sites.canLead(level) ? beginSite("to_stronghold") : CompanionActionResult.failed("Нет ока Края: дай мне или скажи сделать.");
         goal = found; target = null; animal = null; thrown = shown; aims = 0; over = false; eyes.broke = false;
         began = nextScan = level.getGameTime(); waitingSince = -1;
         aim(began);
@@ -314,7 +314,7 @@ public final class CompanionCourse {
     boolean seeking() { return goal != null; }
 
     /** «Восток»: the heading of the line. */
-    String side() { return heading.name; }
+    String side() { return heading.name(); }
 
     /** The eye's part of a tick; true when it took the tick (an eye in the air, his fallen one being picked up, a throw, the end). */
     private boolean eyeTick(ServerLevel level, long now, double along) {
@@ -366,8 +366,7 @@ public final class CompanionCourse {
         long now = level.getGameTime();
         if (sites.active() && sites.tick(level)) return;
         double along = along(owner.getX(), owner.getZ());
-        if (along > best + 1) { failed = 0; sites.nearer(); }
-        if (along > best + 1) { best = along; lastAdvance = now; }
+        if (along > best + 1) { failed = 0; sites.nearer(); best = along; lastAdvance = now; }
         if (goal != null && eyeTick(level, now, along)) return;
         if (blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
         if (now - began >= LIMIT_SECONDS * 20L) {
@@ -394,7 +393,8 @@ public final class CompanionCourse {
         }
         if (crossing.driven(level) || owner.fighting()) { lastAdvance = now; return; }
         var player = owner.getOwnerPlayer();
-        if (player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {
+        if (sites.beside() && sites.holds(level)) { lastAdvance = now; return; }
+        if (!sites.beside() && player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {
             int behind = (int) Math.round(Math.hypot(player.getX() - owner.getX(), player.getZ() - owner.getZ()));
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;

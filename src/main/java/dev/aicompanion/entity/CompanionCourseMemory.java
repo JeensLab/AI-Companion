@@ -52,7 +52,9 @@ final class CompanionCourseMemory {
         if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
-        return w.owner.startWork("walk_heading", item, left);
+        // «Продолжай» after «в другую» goes on to that other one, not back to the nearest.
+        w.course.sites.resuming = true;
+        try { return w.owner.startWork("walk_heading", item, left); } finally { w.course.sites.resuming = false; }
     }
 
     /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */

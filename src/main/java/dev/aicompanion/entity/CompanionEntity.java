@@ -1232,7 +1232,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
-        work.course.eyes.watch();
+        work.course.eyes.watch(); work.course.sites.answerTick();
         loot.tickNearby();
         freeCell.tick();
         // A column held for the drop it was the way to climbs to it and comes back once it is in his bag (CompanionPillar.tickHeld).
