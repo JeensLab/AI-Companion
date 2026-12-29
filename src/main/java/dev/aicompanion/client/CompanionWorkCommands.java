@@ -29,6 +29,8 @@ public final class CompanionWorkCommands {
     public static volatile java.util.function.BooleanSupplier outsideNether = () -> false;
     /** The same of a lit or open portal by the player, for «заходи первым». */
     public static volatile java.util.function.BooleanSupplier portalNear = () -> false;
+    /** A tool the player threw him waits to be judged or has just gone back, and the switch is on: «оставь себе» is about it. */
+    public static volatile java.util.function.BooleanSupplier giftOpen = () -> false;
 
     /** Said for politeness or haste, they change neither an order nor a ban. */
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
