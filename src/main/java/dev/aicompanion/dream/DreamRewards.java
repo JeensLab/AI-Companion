@@ -21,7 +21,7 @@ public final class DreamRewards {
         return ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "dreams/" + name);
     }
 
-    /** Equal siblings keep every wish visible from day one. Fit them and the three milestones into the vanilla 234×113 pane. */
+    /** Equal siblings keep every wish visible from day one. Fit them and the two milestones into the vanilla 234×113 pane. */
     public static void layout(OnDatapackSyncEvent event) {
         var manager = event.getPlayerList().getServer().getAdvancements();
         row(manager, 0, "librarian", "architect", "naturalist", "king");

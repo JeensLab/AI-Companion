@@ -42,6 +42,9 @@ public final class CompanionHintPhraseTests {
     private static final Map<String, List<String>> PARTS = Map.ofEntries(
             Map.entry("count + \" \" + word", List.of("3 алмаза")),
             Map.entry("to", List.of("к крепости", "к адской крепости", "к порталу")),
+            Map.entry("project.command", java.util.Arrays.stream(dev.aicompanion.dream.DreamProject.values())
+                    .filter(project -> dev.aicompanion.entity.CompanionVillageBuildings.find(project.building) != null)
+                    .map(project -> project.command).toList()),
             Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("askedSite.to", dev.aicompanion.entity.CompanionSites.ways()),

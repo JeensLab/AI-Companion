@@ -1263,6 +1263,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         parked.tick();
         // His eyes on the player and the habits at ease: after his goals, before the shield (shieldDefense), whose look at a danger wins.
         attention.tick();
+        if (tickCount % 40 == 0) CompanionDreamGift.tick(this);
         autonomy.tick();
         diagnostics.tick();
         places.tick();
