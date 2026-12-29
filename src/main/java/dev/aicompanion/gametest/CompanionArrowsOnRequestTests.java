@@ -63,7 +63,7 @@ public final class CompanionArrowsOnRequestTests {
         });
     }
 
-    /** Handed over from under his own bow (obtain counts what he already has): the gift is made up to what was asked, and he says how few are left for the bow. */
+    /** Handed over from under his own bow (the step gives what the order names: the bag he already has counts): the gift is made up to what was asked, and he says how few are left for the bow. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void givingArrowsFromUnderHisBowSaysHowManyAreLeft(GameTestHelper h) {
         ground(h);
@@ -80,6 +80,70 @@ public final class CompanionArrowsOnRequestTests {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
             h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && count(c, Items.ARROW) == 2
                     && future.join().report().contains("Для лука у меня осталось стрел: 2."), "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 100 стрел» with 128 in the bag: the split order counts the bag and hands over a hundred (review). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aHundredArrowsFromTheBagAreHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.ARROW, 64));
+        c.setItem(1, new ItemStack(Items.ARROW, 64));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:arrow\",\"count\":100},{\"action\":\"give_items\",\"item\":\"minecraft:arrow\",\"count\":100}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 100 && count(c, Items.ARROW) == 28,
+                    "At the player " + atPlayer(h, owner, Items.ARROW) + ", his " + count(c, Items.ARROW) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 16 стрел и 3 хлеба» with 64 and 10 in the bag: two hand-overs behind two obtains both count the bag (review). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void arrowsAndBreadFromTheBagAreBothHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.ARROW, 64));
+        c.setItem(1, new ItemStack(Items.BREAD, 10));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:arrow\",\"count\":16},{\"action\":\"obtain_item\",\"item\":\"minecraft:bread\",\"count\":3},{\"action\":\"give_items\",\"item\":\"minecraft:arrow\",\"count\":16},{\"action\":\"give_items\",\"item\":\"minecraft:bread\",\"count\":3}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.ARROW) == 16 && atPlayer(h, owner, Items.BREAD) == 3
+                    && count(c, Items.ARROW) == 48 && count(c, Items.BREAD) == 7,
+                    "At the player arrows " + atPlayer(h, owner, Items.ARROW) + ", bread " + atPlayer(h, owner, Items.BREAD)
+                            + "; his arrows " + count(c, Items.ARROW) + ", bread " + count(c, Items.BREAD) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 10 брёвен»: plan obtain_item oak_log + give_items logs, twenty oak logs in the bag — the logs alias is the same log (review note). */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void tenOakLogsAreHandedOverForGiveLogs(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 20));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:oak_log\",\"count\":10},{\"action\":\"give_items\",\"item\":\"logs\",\"count\":10}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.OAK_LOG) == 10 && count(c, Items.OAK_LOG) == 10,
+                    "At the player " + atPlayer(h, owner, Items.OAK_LOG) + ", his " + count(c, Items.OAK_LOG) + ": " + future.join().report());
+        });
+    }
+
+    /** «Принеси 3 хлеба» with ten in the bag: the hand-over takes three from the bag, not three new loaves (review 2). */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void threeBreadFromTheBagAreHandedOver(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h, 12, 16);
+        c.setItem(0, new ItemStack(Items.BREAD, 10));
+        var future = run(c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:bread\",\"count\":3},{\"action\":\"give_items\",\"item\":\"minecraft:bread\",\"count\":3}]");
+        ServerPlayer owner = owner(h, c);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally() && !c.isWorking(), "Still working: " + c.getLastTaskResult());
+            h.assertTrue(atPlayer(h, owner, Items.BREAD) == 3 && count(c, Items.BREAD) == 7,
+                    "At the player " + atPlayer(h, owner, Items.BREAD) + ", his " + count(c, Items.BREAD) + ": " + future.join().report());
         });
     }
 

@@ -40,18 +40,25 @@ final class CompanionCourseMemory {
         this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
-    void begun() { item = null; w.course.water.drop(); }
+    void begun() { item = null; w.course.water.walking(w.taskId); }
 
     /** The walk just over was closed by wide water: «плывём» may answer it. */
-    void askedToSwim(double dirX, double dirZ) { if (item != null) w.course.water.asked(item, left, dirX, dirZ); }
+    void askedToSwim(double dirX, double dirZ, int side) { if (item != null) w.course.water.asked(item, left, dirX, dirZ, side); }
 
     /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
     CompanionActionResult resume() {
+        CompanionActionResult leg = w.owner.portals.leg.resume(); if (leg != null) return leg;
         CompanionActionResult crossing = w.course.water.resume(true);
         if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         return w.owner.startWork("walk_heading", item, left);
+    }
+
+    /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
+    long brokenAt() {
+        long leg = w.owner.portals.leg.brokenAt();
+        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? leg : Math.max(leg, at);
     }
 
     /**

@@ -83,6 +83,7 @@ final class CompanionWaterExit extends Goal {
     }
 
     @Override public void tick() {
+        c.combat.strikeWhileHeld();
         if (target == null || c.level().getGameTime() >= nextPlan) {
             nextPlan = c.level().getGameTime() + REPLAN_EVERY;
             BlockPos found = nearestDry();

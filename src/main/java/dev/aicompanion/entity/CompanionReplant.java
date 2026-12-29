@@ -67,6 +67,16 @@ final class CompanionReplant {
 
     void recall() { plots.addAll(left); left.clear(); }
 
+    /** A log still standing on or over a stump left to foes that he has already bared in part: a tree left half felled. Null: none. */
+    BlockPos halfFelled(net.minecraft.tags.TagKey<Block> logs) {
+        for (Plot plot : left) {
+            if (plot.cells().stream().allMatch(cell -> c.level().getBlockState(cell).is(logs))) continue;
+            for (BlockPos cell : plot.cells())
+                for (BlockPos log : List.of(cell, cell.above())) if (c.level().getBlockState(log).is(logs)) return log;
+        }
+        return null;
+    }
+
     /** A stump cell waiting for its sapling: nothing of his goes there in the meantime. */
     boolean awaits(BlockPos pos) { return plots.stream().anyMatch(plot -> plot.cells().contains(pos)) || left.stream().anyMatch(plot -> plot.cells().contains(pos)); }
 
@@ -101,11 +111,17 @@ final class CompanionReplant {
         // Switched off on the way to a stump: that stump stays bare too.
         if (!c.replantSaplings()) { plots.clear(); planting.clear(); path = null; return false; }
         while (!plots.isEmpty()) {
+            // Logs still on or right over it (a tree left half felled): kept until the tree is down, not given up for want of room.
+            if (planting.isEmpty() && standing(level, plots.peekFirst())) { left.add(plots.removeFirst()); continue; }
             if (planting.isEmpty() && !choose(level, plots.peekFirst())) { plots.removeFirst(); continue; }
             plant(level);
             return true;
         }
         return false;
+    }
+
+    private static boolean standing(ServerLevel level, Plot plot) {
+        return plot.cells().stream().flatMap(cell -> java.util.stream.Stream.of(cell, cell.above())).anyMatch(log -> SAPLINGS.get(level.getBlockState(log).getBlock()) == plot.sapling());
     }
 
     /** What the felled tree gets now: the whole square from four saplings, else one (never one for a dark oak), else nothing. */

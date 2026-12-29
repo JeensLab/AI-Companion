@@ -778,7 +778,7 @@ final class CompanionCreeperGuard {
     /** Both fuse goals, at priority 0 (the one line of them in the entity: its file is at its budget). */
     static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
         goals.addGoal(0, new GuardGoal(c));
-        goals.addGoal(0, new CompanionTntFlee.FleeGoal(c));
+        CompanionTntFlee.addGoals(c, goals);
     }
 
     /** The goal: priority 0 beats every goal that moves him, and a pickup or an order at a higher number cannot take the turn from it. */

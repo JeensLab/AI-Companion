@@ -321,11 +321,21 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
+            .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
+            .translation("config.aicompanion.shield_cover")
+            .define("shieldCover", true);
     /** Whether a shield of his own goes into his left hand by itself and he makes himself one. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OWN_SHIELD = BUILDER
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
             .translation("config.aicompanion.own_shield")
             .define("ownShield", true);
+    /** Whether a third tool the player throws to him, no better than his own two, is thrown back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue RETURN_SPARE_TOOLS = BUILDER
+            .comment("A tool or sword you throw to him: better than his own is used, a second one is a spare, a third one no better is thrown back to you. Named and enchanted ones are never thrown. Off: he keeps everything without a word.")
+            .translation("config.aicompanion.return_spare_tools")
+            .define("returnSpareTools", true);
     /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
@@ -336,6 +346,11 @@ public final class OpenRouterConfig {
             .comment("At one or two foes in melee he jumps before a blow and strikes in the fall: a player's critical hit, the weapon's damage x1.5 with the sparks. Not at a crowd of three, a creeper, by a drop or lava, in water or under a low ceiling. Off: no jump for it (a blow that happens to fall is still a crit, as a player's).")
             .translation("config.aicompanion.crit_jump")
             .define("critJump", true);
+    /** Whether with a bow he backs away from a slow foe of hand to hand and goes on shooting. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BOW_DISTANCE = BUILDER
+            .comment("With a bow and arrows he keeps a slow melee foe (a zombie) off: steps back facing it and goes on shooting, while the cells behind are safe, the player is near and he is not surrounded. Not in a mine. Off: the bow from farther off, the blade up close.")
+            .translation("config.aicompanion.bow_distance")
+            .define("bowDistance", true);
     /** Whether his sword blow from the ground also takes the foes beside the target, a player's sweep. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SWORD_SWEEP = BUILDER
             .comment("A sword blow from the ground also strikes the foes beside the target, as a player's sweep: 1 + the sweeping ratio x the weapon's damage, with knockback. Only foes he fights anyway, never the player, villagers, pets, animals, neutral mobs or creepers. Off: his sword strikes the target alone.")
@@ -363,6 +378,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.right_tool_for_block")
             .define("rightToolForBlock", true);
 
+    /** Whether he brews potions on order (issue 83). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BREWING = BUILDER
+            .comment("He brews healing, fire resistance and strength potions on order in a brewing stand, from his bag and the chests of the home. Off: he refuses such an order.")
+            .translation("config.aicompanion.brewing")
+            .define("brewing", true);
+
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
@@ -374,7 +395,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.iron_doors")
             .define("ironDoors", true);
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
-            .comment("A long goal that finds no game near walks by day up to 128 blocks to look for it and comes back. Off: it hunts only as far as the search distance reaches.")
+            .comment("A long goal that finds no game or no tree near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
@@ -493,11 +514,22 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.diamond_mine")
             .define("diamondMine", true);
 
+    /** Whether a walk to a place in the other dimension takes a portal (CompanionPortalLeg). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_ROAD = BUILDER
+            .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
+            .translation("config.aicompanion.portal_road")
+            .define("portalRoad", true);
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")
             .translation("config.aicompanion.markers")
             .define("markers", true);
+
+    /** Whether «сколько до рассвета?», the moon, the weather and sleep are answered from the game's data. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CLOCK_ANSWERS = BUILDER
+            .comment("Answer questions about the time of day, the moon, the weather and sleep from the game's data, without the model. Off: they go to the model.")
+            .translation("config.aicompanion.clock_answers")
+            .define("clockAnswers", true);
 
     public static final ModConfigSpec SPEC = BUILDER.build();
 

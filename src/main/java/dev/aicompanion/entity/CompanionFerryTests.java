@@ -51,6 +51,45 @@ public final class CompanionFerryTests {
         });
     }
 
+    /**
+     * «Плывём» said well back from the water (ticket 306): near enough to answer his question, too far to see a bank from. He goes
+     * back to the shore and crosses.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAnsweredWellBackFromTheWaterHeReturnsToTheShore(GameTestHelper h) { wellBack(h, false); }
+
+    /** «Стоп» on that way back, a loaded save and «продолжай»: still back to the shore and across. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void stopOnTheWayBackToTheShoreAndGoOn(GameTestHelper h) { wellBack(h, true); }
+
+    private static void wellBack(GameTestHelper h, boolean stop) {
+        Scene s = new Scene(h, 40, 70, 109, "east", 80);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        double[] back = {0};
+        boolean[] stopped = {!stop};
+        h.succeedWhen(() -> {
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                back[0] = s.x() - 34;
+                var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(back[0], 3, LINE + .5));
+                s.oleg.teleportTo(at.x, at.y, at.z);
+                s.put(back[0] - 3, LINE);
+                s.answer();
+            }
+            if (!stopped[0]) {
+                h.assertTrue(s.x() > back[0] + 6, "Not on the way back: " + s.state());
+                h.assertTrue(s.oleg.getVehicle() == null && s.x() < back[0] + 25, "Too late to stop: " + s.state());
+                h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
+                s.oleg.readAdditionalSaveData(s.oleg.saveWithoutId(new net.minecraft.nbt.CompoundTag()));
+                CompanionActionResult on = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                h.assertTrue(on.success(), "«Продолжай» refused: " + on.message());
+                stopped[0] = true;
+                h.fail("going on");
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
     /** «Стоп» in the middle of the water stops the boat; a loaded save and «продолжай» take it over to the end of the road. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
     public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) {
@@ -314,11 +353,11 @@ public final class CompanionFerryTests {
     }
 
     /** A stone floor two thick, a strip of water two deep across the whole arena, he and the player on the west bank. */
-    private static final class Scene {
+    static final class Scene {
         final GameTestHelper test;
         final CompanionEntity oleg;
         final ServerPlayer player;
-        boolean asked, rowed, stays;
+        boolean asked, rowed, stays, follows;
         private final int west, east, start, blocks;
         float look = -90;
         /** What he has said aloud. */
@@ -346,7 +385,11 @@ public final class CompanionFerryTests {
             CompanionEvents.getOwnedCompanion(player);
             oleg.setSearchRadius(60);
             boolean stronghold = "stronghold".equals(item);
-            if (stronghold) oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+            if (stronghold) {
+                oleg.work.course.under.place = h.absolutePos(new BlockPos(start + blocks, 0, LINE));
+                // The arena is too short for 192: after the crossing he would head past its wall (as CompanionEyeCourseTests set it).
+                CompanionCourse.secondThrow = 40;
+            }
             h.onEachTick(this::play);
             // The eyes are given before the walk begins.
             if (stronghold) oleg.setItem(1, new ItemStack(Items.ENDER_EYE, 8));
@@ -406,7 +449,7 @@ public final class CompanionFerryTests {
                 return;
             } else if (oleg.getVehicle() instanceof Boat seat) {
                 if (status.startsWith("Жду тебя на втором месте")) player.startRiding(seat);
-            } else if (x() < west - 1 || x() > east + 2) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
+            } else if (x() < west - 1 || x() > east + 2 || follows && oleg.onGround() && !oleg.isInWater()) put(x() - 3, oleg.getZ() - test.absolutePos(BlockPos.ZERO).getZ() - .5);
         }
     }
 }

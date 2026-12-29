@@ -60,7 +60,9 @@
   "config.aicompanion.guard_nearest_to_player": "Guard: monster nearest to the player",
   "config.aicompanion.lively_habits": "Lively habits",
   "config.aicompanion.other_containers": "Containers other than chests",
+  "config.aicompanion.clock_answers": "Answer time and weather without the model",
   "config.aicompanion.carry_home": "Carry the loot home",
+  "config.aicompanion.portal_road": "Road through a portal",
   "config.aicompanion.boat_clutch": "Catch a fall in a boat",
   "config.aicompanion.diamond_mine": "Diamond mine",
   "config.aicompanion.dive_dig": "Dive and dig under water",
@@ -69,6 +71,7 @@
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Saplings where trees were felled",
   "config.aicompanion.right_tool_for_block": "Break blocks with the right tool",
+  "config.aicompanion.shield_cover": "Cover the player with the shield",
   "config.aicompanion.build_way": "Build a way to what he cannot walk to",
   "config.aicompanion.players_chests": "Store in the player's chests",
   "config.aicompanion.thinking_sound": "«Hm» while thinking"

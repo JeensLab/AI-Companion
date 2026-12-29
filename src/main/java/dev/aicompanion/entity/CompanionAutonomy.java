@@ -210,6 +210,7 @@ public final class CompanionAutonomy {
         owner.parked.heard(action, halted);
         if (deed != null) drop("player_order:" + action);
         chopHelp.interrupt(); // between two steps of the help no deed runs
+        owner.equipment.gifts.forget();
         // «Стоп» ends a «всё» smelt too: the walk to its furnaces later only collects.
         if ("stop".equals(action)) owner.batches().endChains();
         boolean wasHeld = held;
