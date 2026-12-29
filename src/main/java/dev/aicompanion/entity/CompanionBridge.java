@@ -232,7 +232,6 @@ final class CompanionBridge {
     boolean tickCleanup() {
         if (!(owner.level() instanceof ServerLevel level)) return true;
         if (!recovering) return true;
-        owner.getNavigation().stop();
         if (++cleanupTicks > Math.max(CLEANUP_TICKS, cleanupBudget) && owner.onGround()) {
             failureReason = "Мост оставил на месте: не успел разобрать";
             owner.work.warnPillar(failureReason);
@@ -262,6 +261,9 @@ final class CompanionBridge {
                 if (!walkTo(farStand)) { leaveCleanup("Мост оставил на месте: дальние ступени недосягаемы"); return true; }
                 return false;
             }
+            owner.getNavigation().stop();
+            path = null;
+            walking = null;
             farFirst = false;
         }
         // The farthest of his own cells behind him that he can reach: breaking it never takes the floor from under his feet.
@@ -276,6 +278,9 @@ final class CompanionBridge {
             if (distance > far) { far = distance; pick = cell; }
         }
         if (pick != null) {
+            owner.getNavigation().stop();
+            path = null;
+            walking = null;
             if (!breakCell(level, pick)) return false;
             laid.remove(pick);
             cooldown = BREAK_INTERVAL;
@@ -321,10 +326,16 @@ final class CompanionBridge {
     private boolean walkTo(BlockPos cell) {
         CompanionRoute route = owner.work.route;
         // Every cell of the floor is a walk of its own: the budget of one is not spent on the next.
-        if (!cell.equals(walking)) { walking = cell; legs = 0; }
+        if (!cell.equals(walking)) {
+            walking = cell;
+            legs = 0;
+            path = null;
+            owner.getNavigation().stop();
+        }
         if (path != null && !route.legOver()) return true;
-        if (path != null && route.done() && path.getEndNode() != null && path.getEndNode().asBlockPos().equals(cell)) {
-            // Keep walking to the cell without spending a new leg every tick: the way is known, this is the last stretch.
+        if (path != null && route.done() && path.getEndNode() != null && path.getEndNode().asBlockPos().equals(cell)
+                && owner.distanceToSqr(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D) < 4.0D) {
+            // Last stretch on the found way: stop on the cell itself, never walk a straight line to a far one.
             owner.getNavigation().stop();
             owner.getMoveControl().setWantedPosition(cell.getX() + .5D, cell.getY(), cell.getZ() + .5D, .7);
             return true;

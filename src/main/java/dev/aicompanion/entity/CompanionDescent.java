@@ -517,6 +517,9 @@ final class CompanionDescent {
     private boolean onStair(BlockPos feet) {
         if (home != null && at(home)) return true;
         for (BlockPos floor : placed) if (at(floor.above())) return true;
+        // A step laid on ready stone or a player's block is not in placed, but it is still a stand of the stair: without it
+        // he bounces between the stone and home after a fight (the review, 411).
+        for (Step step : plan) if (at(step.stand())) return true;
         return false;
     }
 

@@ -710,6 +710,45 @@ public final class CompanionBridgeDescentTests {
         });
     }
 
+    /** A ready stone step plus a fight on top: cleanup still walks down past the stone and returns every own block. */
+    @GameTest(template = "way_high", timeoutTicks = 12000)
+    public static void aReadyStoneStepAndAFoeOnTopStillReturnTheWholeStair(GameTestHelper h) {
+        CompanionEntity c = platform(h, true);
+        c.claimDrops(java.util.List.of(leafBelow(h)));
+        boolean[] stone = {false}, spawned = {false};
+        Zombie[] foe = new Zombie[1];
+        h.onEachTick(() -> {
+            if (!stone[0] && !c.isRecoveringDescent() && c.getTemporaryDescentCount() >= 1) {
+                var laid = new java.util.HashSet<>(c.temporaryDescentCells());
+                int stoneY = h.absolutePos(new BlockPos(0, 32, 0)).getY();
+                BlockPos put = c.temporaryDescentPlanCells().stream()
+                        .filter(cell -> cell.above().getY() == stoneY && !laid.contains(cell)
+                                && h.getLevel().getBlockState(cell).isAir()).findFirst().orElse(null);
+                if (put != null) {
+                    h.getLevel().setBlockAndUpdate(put, Blocks.STONE.defaultBlockState());
+                    stone[0] = true;
+                }
+            }
+            if (!spawned[0]) {
+                if (count(c, Items.OAK_LEAVES) < 1 || !c.isRecoveringDescent()
+                        || c.getTemporaryDescentCount() < 1 || c.getTemporaryDescentCount() > 5) return;
+                Zombie z = h.spawn(EntityType.ZOMBIE, 15, 35, 15);
+                z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
+                BlockPos stand = h.absolutePos(new BlockPos(17, 35, 15));
+                c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+                return;
+            }
+            if (foe[0] != null && foe[0].isAlive()) c.setTarget(foe[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stone[0], "No ready stone step appeared: " + report(c));
+            h.assertTrue(spawned[0], "No enemy appeared while he climbed: " + report(c));
+            h.assertTrue(foe[0] == null || !foe[0].isAlive(), "The enemy on top is still alive: " + report(c));
+            h.assertTrue(count(c, Items.DIRT) == 32, "Soil not all back past the stone: " + report(c));
+            h.assertTrue(!c.isRecoveringDescent() && c.getTemporaryDescentCount() == 0, "The stair still hangs: " + report(c));
+        });
+    }
+
     /** An enemy on the near bank after the ore is in his bag: the way back starts from the far end and returns every block. */
     @GameTest(template = "way_wide", timeoutTicks = 6000)
     public static void anEnemyOnTheNearBankStillReturnsTheWholeBridge(GameTestHelper h) {
@@ -720,9 +759,9 @@ public final class CompanionBridgeDescentTests {
         h.onEachTick(() -> {
             if (!spawned[0]) {
                 if (count(c, Items.LAPIS_LAZULI) < 1 || !c.isRecoveringBridge() || c.getTemporaryBridgeCount() < 5) return;
-                Zombie z = h.spawn(EntityType.ZOMBIE, 11, FEET, LANE_Z);
+                Zombie z = h.spawn(EntityType.ZOMBIE, 9, FEET, LANE_Z + 4);
                 z.setTarget(c); c.setTarget(z); foe[0] = z; spawned[0] = true;
-                BlockPos stand = h.absolutePos(new BlockPos(10, FEET, LANE_Z));
+                BlockPos stand = h.absolutePos(new BlockPos(8, FEET, LANE_Z + 4));
                 c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
                 return;
             }

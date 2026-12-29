@@ -598,7 +598,7 @@ public final class CompanionPillar {
     /** Called every tick by the recovery goal, including while falling between two supports. */
     public boolean tickCleanup() {
         if (!(owner.level() instanceof ServerLevel level)) return true;
-        if (!recovering) requestCleanup();
+        if (!recovering && isActive()) requestCleanup();
         if (!recovering) return true;
         cleanupTicks++;
         if (cooldown > 0) cooldown--;
