@@ -163,9 +163,9 @@ final class CompanionExpeditionOre {
         if (CompanionOre.liquidNear(level, pos)) return "liquid";
         if (!allowed.test(pos)) return "outside";
         if (!dig.hasTool(level.getBlockState(pos))) return "no tool";
+        if (w.mine.carriesStand(pos)) return "under a step";
         if (mode == Mode.NEAR) {
             double distance = eye.distanceToSqr(pos.getCenter());
-            if (w.mine.carriesStand(pos)) return "under a step";
             if (underFeet(feet, pos) && !floorHolds(level, pos)) return "under feet";
             if (distance > CompanionSeal.REACH * CompanionSeal.REACH) return "out of reach";
             if (!CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
@@ -199,8 +199,8 @@ final class CompanionExpeditionOre {
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (!wanted.test(state)) continue;
-            // Iron under a step of his own stairs stays: the look from afar would else take the stair from under itself.
-            if (state.is(BlockTags.IRON_ORES) && w.mine.carriesStand(pos)) continue;
+            // Ore under a step of his own stairs stays, the diamond too: the look from afar would else take the stair from under itself.
+            if (w.mine.carriesStand(pos)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
             if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
             candidates.add(pos.immutable());
