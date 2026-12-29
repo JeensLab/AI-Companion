@@ -781,10 +781,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return result.orTimeout(15, TimeUnit.SECONDS);
     }
 
-    /** The world is read on the server thread, the long count runs off it, and the plan goes on on the server thread. */
+    /**
+     * The world is read on the server thread, the long count runs off it, and the plan goes on on the server thread. The way back
+     * waits longer than onServer: a server busy with chunks for more than its 15 seconds must not fail a plan that is under way.
+     */
     private <T> CompletableFuture<T> offServer(Function<ServerPlayer, java.util.function.Supplier<T>> read) {
         return onServer(read).thenCompose(count -> CompletableFuture.supplyAsync(count, net.minecraft.Util.backgroundExecutor()))
-                .thenCompose(answer -> onServer(player -> answer));
+                .thenApplyAsync(answer -> answer, server).orTimeout(120, TimeUnit.SECONDS);
     }
 
     private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }
