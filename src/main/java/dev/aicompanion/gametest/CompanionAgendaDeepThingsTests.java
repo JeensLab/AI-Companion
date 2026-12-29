@@ -182,8 +182,10 @@ public final class CompanionAgendaDeepThingsTests {
         var player = CompanionAgendaDeathTests.survivalPlayer(h);
         var c = CompanionAgendaDeathTests.body(h, player);
         c.setHealth(c.getMaxHealth());
-        // The top is chunks away from the structure: unloaded there, he is «не загружен» and the goal is refused.
+        // The goal is taken while he still stands in the structure: up there, chunks away, the world does not find him until they are
+        // brought up to full a few ticks later (forced for that, and so that he ticks there), and the order is refused «не загружен».
         force(h, true);
+        CompanionAgendaDeathTests.start(h, player);
         if (stairs) stairs(h, Blocks.STONE);
         landing(h, Blocks.STONE);
         BlockPos stand = h.absolutePos(new BlockPos(TOP, 1 + DEPTH, 4));
@@ -192,7 +194,6 @@ public final class CompanionAgendaDeepThingsTests {
         BlockPos place = h.absolutePos(new BlockPos(2, 1, 4));
         ItemEntity[] things = {thing(h, place, Items.IRON_PICKAXE), thing(h, h.absolutePos(new BlockPos(2, 1, 6)), Items.DIAMOND)};
         DeathTestKit.place(h, c, place, 100, things);
-        CompanionAgendaDeathTests.start(h, player);
         CompanionAgenda.died(h.getLevel().getServer(), player.getUUID(), h.getLevel().dimension(), place);
         return new Scene(player, new CompanionEntity[] {c}, things);
     }
