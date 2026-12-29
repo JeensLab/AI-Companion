@@ -528,7 +528,9 @@ public final class CompanionCampfireTests {
         CompanionEntity c = spawn(h, 12, 16, 14, 16);
         ServerPlayer player = owner(h, c);
         var bonds = dev.aicompanion.entity.CompanionBonds.get(h.getLevel().getServer());
-        for (long day = 1; day <= 2; day++)
+        // Offended as of today: an offence of days ago has faded by now in a long run, and he looked at the player (CI, 29.12).
+        long today = Math.max(1, dev.aicompanion.entity.CompanionBond.dayOf(h.getLevel().getGameTime()));
+        for (long day = today - 1; day <= today; day++)
             for (int i = 0; i < 2; i++) bonds.hitByPlayer(player.getUUID(), day, day * 10_000L + i * 700L, false);
         h.assertTrue(!c.gazeMeetsEyes(), "The bond did not fall: " + c.gazeBondScore());
         h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
@@ -536,11 +538,10 @@ public final class CompanionCampfireTests {
         boolean[] guitar = {false};
         h.onEachTick(() -> {
             if (c.campfirePose() != CompanionCampfire.PLAYING) return;
-            // The first song may start with the head still level: it goes down four degrees a tick.
-            if (played[0]++ < 10) return;
             // The fire stands between them: only a look raised to the player's face would be level.
             h.assertTrue(c.getXRot() > 5, "Looked up at the player while offended: " + c.getXRot());
             guitar[0] |= c.getXRot() > 37;
+            played[0]++;
         });
         h.succeedWhen(() -> h.assertTrue(played[0] > 300 && guitar[0], "Played " + played[0]));
     }
