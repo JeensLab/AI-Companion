@@ -42,7 +42,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionClimb climb;
     private final CompanionExpeditionWalk lead;
     private final CompanionExpeditionOre ore;
-    private final CompanionExpeditionCave cave;
+    final CompanionExpeditionCave cave;
     private final CompanionExpeditionDanger hazard;
     final CompanionExpeditionRetreat retreat;
     private final CompanionExpeditionBacktrack backtrack;
@@ -173,9 +173,9 @@ final class CompanionExpedition {
             owner.workStatus("Снова встал на том же месте: начинаю лестницу заново отсюда, в другую сторону.");
         } else leaveForSurface(level, NO_WAY_HERE, true);
     }
-
+    String leftOpen() { return cave.leftOpen(); }
     void reset() {
-        dig.reset();
+        cave.remember(); dig.reset();
         climb.reset();
         lead.clear();
         CompanionChunkTicket.release(owner);
@@ -220,7 +220,7 @@ final class CompanionExpedition {
         }
         // The cave looks at a breach a tick after it opens, so it must look before the timeout may end the step.
         if (expired) cave.hurry();
-        boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging);
+        boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging, digging || stage == Stage.WALK_DOWN);
         if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { end(Ending.TIMEOUT, "Время вылазки вышло, остановился на месте."); return; }
         BlockPos plugged = cave.takePlugged();
         if (plugged != null && plan != null && plan.needs(plugged)) { plan.why = "дальше пещера"; plan.lasting = true; w.mine.forbid(plugged); blocked(); }
@@ -264,8 +264,8 @@ final class CompanionExpedition {
 
     /** Stone from the walls where he stands, for the plugs of a cave: true while it is being cut. */
     private boolean cutStone() {
-        Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir;
-        return stand != null && along != null && stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
+        Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir != null ? dir : w.mine.stairDirection();
+        return stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
     }
 
     /** The rest of the step is the climb and the rest at the entrance: the step's time and the order's deadline grow to hold them. */
@@ -595,7 +595,7 @@ final class CompanionExpedition {
 
     private void restartAt(ServerLevel level, BlockPos at, Direction side, int index, boolean keepCaves) {
         dropPlan();
-        w.mine.restart(at, side, keepCaves);
+        cave.restarting(at); w.mine.restart(at, side, keepCaves);
         w.mine.buried(!CompanionExpeditionRecord.underSky(level, at.above()));
         route = new ArrayList<>(List.of(at));
         routeIndex = index;
