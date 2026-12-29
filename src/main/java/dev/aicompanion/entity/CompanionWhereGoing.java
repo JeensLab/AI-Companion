@@ -65,6 +65,8 @@ public final class CompanionWhereGoing {
     /** Walking at a task: the place only where the work holds that very place, the task by its name otherwise. */
     private static String working(CompanionEntity c, CompanionWork work) {
         var job = work.job;
+        // The place is in the other dimension: a distance to it from here would mean nothing.
+        if (job == CompanionWork.Job.PLACE && c.portals.leg.walking()) return with("К порталу", c, c.portals.leg.gate());
         if (job == CompanionWork.Job.PLACE && work.placeGoal != null) return with(work.placeHome ? "Домой" : "К метке «" + work.placeName + "»", c, work.placeGoal);
         // The player is the goal of a call and of a hand-over.
         if (job == CompanionWork.Job.COME || job == CompanionWork.Job.GIVE || work.phase == CompanionWork.Phase.HAND) return "К тебе.";
@@ -96,6 +98,7 @@ public final class CompanionWhereGoing {
         boolean working = c.work.isActive() && c.work.job != null;
         if (enemy != null) return (working && c.work.job == CompanionWork.Job.GAME ? "Охочусь на «" : "Дерусь с «") + enemy.getName().getString() + "».";
         if (working) return "Сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Засекаю, сколько ты продержишься под водой.";
         if (c.campfire().active()) return c.campfirePose() == CompanionCampfire.STANDING ? "Иду играть на гитаре." : "Играю на гитаре.";
         if (c.gatheringLogs) return "Рублю дерево.";
         if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
@@ -111,6 +114,7 @@ public final class CompanionWhereGoing {
     private static String standing(CompanionEntity c, ServerPlayer player, LivingEntity enemy, boolean working) {
         if (enemy != null) return "Никуда, дерусь с «" + enemy.getName().getString() + "».";
         if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Никуда, засекаю твоё время под водой.";
         if (c.campfire().active()) return "Никуда, играю на гитаре.";
         if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
         if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";

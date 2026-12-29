@@ -57,6 +57,9 @@ final class CompanionCreeperWall {
     private static final int SEARCH_SPAN = 16, SEARCH_NODES = 256;
     /** A walk that ends this near his stand is near enough: the fuse is lit at three blocks, and he steps about his stand. */
     private static final double LIGHTS_WITHIN = 4;
+    /** A creeper lights under this, feet to feet (SwellGoal); one this far below him or farther never does. */
+    private static final double SWELLS_UNDER = 3, BELOW = 1;
+    private static final int REFUSED_TICKS = 20;
     /**
      * A blow this recent from a mob that is no creeper means it is at him, wherever it stands (a skeleton's arrows come up to sixty ticks apart);
      * one after him in his sight this near is at him with no blow yet (a zombie his blow threw back comes straight on).
@@ -66,6 +69,8 @@ final class CompanionCreeperWall {
     private static final String KEY = "CreeperWall";
 
     final CompanionEntity c;
+    private BlockPos refusedAt;
+    private long refusedUntil;
     private final CompanionBlockBreaking breaking;
     /** The cells of the wall he has set, and the cells of it still to set (a creeper in the cell, a block not in reach yet). */
     private final List<BlockPos> set = new ArrayList<>(), pending = new ArrayList<>();
@@ -80,18 +85,46 @@ final class CompanionCreeperWall {
     /**
      * His own way up, from the depth to the entrance; empty with no mine, with no expedition on (following the player along his old stairs, a
      * block there would shut the player off from the way out) or out of its dimension. Never on to the surface past the entrance of a mine started again under
-     * the ground ({@link CompanionMineSite#wayOut}): the side of a creeper is read by the nearer end of the way, with the depth end in the cave, and the
+     * the ground ({@link CompanionMineWay#out}): the side of a creeper is read by the nearer end of the way, with the depth end in the cave, and the
      * cells over the entrance lie in the open cave, where a wall of the stairs' cells would not shut anything.
      */
     List<BlockPos> way(ServerLevel level) {
         CompanionMineSite mine = c.work.mine;
-        return mine.exists() && c.work.expedition.active() && level.dimension() == Level.OVERWORLD ? CompanionMineSite.wayUp(mine) : List.of();
+        return mine.exists() && c.work.expedition.active() && level.dimension() == Level.OVERWORLD ? CompanionMineWay.up(mine, level, c.blockPosition()) : List.of();
     }
 
     /** The cell of his way he stands at under the ground, or -1: on the surface and off his way the guard does as anywhere else. */
     int at(ServerLevel level, List<BlockPos> way) {
         return level.canSeeSky(c.blockPosition()) ? -1 : indexOf(way, c.blockPosition(), ON_ROUTE_SQR);
     }
+
+    /**
+     * On top of his own column, with nowhere to walk to, a flight from an unlit creeper has no reason to hold his legs (ticket 171): with
+     * every creeper three blocks or more below his feet none lights at him there (a creeper lights under three blocks, feet to feet), unless
+     * he is waiting up there to mend; and a descent under way is not stopped by one still below him that could not light at him from the
+     * column's foot either. One that could is, once he is down in reach of its fuse (the last two blocks), the flight's as with no column.
+     * Never let go to with a charged one about.
+     */
+    boolean outOfReach(List<Creeper> threats) {
+        if (!c.temporaryPillar.onTop() || threats.stream().anyMatch(Creeper::isPowered)) return false;
+        if (threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= SWELLS_UNDER)) return !mending();
+        Vec3 foot = Vec3.atBottomCenterOf(c.temporaryPillar.foot());
+        return c.temporaryPillar.isRecovering() && threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= BELOW
+                && creeper.distanceToSqr(foot) >= SWELLS_UNDER * SWELLS_UNDER);
+    }
+
+    /** Too hurt to fight a creeper and with something to mend him ({@link CompanionAgendaBelongings} waits the same way). */
+    private boolean mending() {
+        return c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && (c.satiety > 0 || c.eatTicks > 0 || CompanionEating.hasFood(c));
+    }
+
+    /** True when the walk to the spot chosen can be made; a refusal is remembered for this cell, so the searches are not run again at once. */
+    boolean remember(boolean way) {
+        if (!way) { refusedAt = c.blockPosition(); refusedUntil = c.level().getGameTime() + REFUSED_TICKS; }
+        return way;
+    }
+
+    boolean refused() { return c.level().getGameTime() < refusedUntil && c.blockPosition().equals(refusedAt); }
 
     /**
      * Some block of the wall he set stands: the guard holds behind it, then takes it down ({@link #takeDown}). A cell that lost its block (a blast)
@@ -336,12 +369,11 @@ final class CompanionCreeperWall {
     /** The cell above the stand, and in a 2x2 tunnel the one beside it too: a creeper is nearly two blocks tall and cannot pass under them. */
     private List<BlockPos> headRow(List<BlockPos> way, int index) {
         BlockPos cell = way.get(index);
-        List<CompanionMineSite.Tunnel> tunnels = c.work.mine.tunnels();
-        if (!tunnels.isEmpty() && index < tunnels.get(tunnels.size() - 1).length()) {
-            BlockPos beside = cell.relative(CompanionShaftPlan.right(tunnels.get(tunnels.size() - 1).direction()));
-            return List.of(cell.above(), beside.above());
-        }
-        return List.of(cell.above());
+        // A level step of the way is a tunnel, whichever of his it is, and it runs from the cell nearer the entrance to this one.
+        BlockPos next = index + 1 < way.size() ? way.get(index + 1) : cell;
+        Direction along = Direction.fromDelta(cell.getX() - next.getX(), cell.getY() - next.getY(), cell.getZ() - next.getZ());
+        if (along == null || along.getAxis().isVertical()) return List.of(cell.above());
+        return List.of(cell.above(), cell.relative(CompanionShaftPlan.right(along)).above());
     }
 
     /** +1 when the creeper is towards the entrance, -1 when it is towards the depth; one off the route is at the end of it that it is nearer to (a cave opens onto the depth end). */

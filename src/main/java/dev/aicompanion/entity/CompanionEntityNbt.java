@@ -17,6 +17,7 @@ final class CompanionEntityNbt {
         if (c.ownerId != null) tag.putUUID("Owner", c.ownerId);
         tag.putBoolean("Following", c.following);
         tag.putBoolean("Protecting", c.protecting);
+        c.bodyguard.save(tag);
         tag.putBoolean("ChunkLoading", c.chunkLoading); tag.putBoolean("AutonomousSpeech", c.autonomousSpeech);
         tag.putString("PreferredWeapon", c.preferredWeapon);
         tag.putBoolean("OwnShieldOff", c.ownShieldOff);
@@ -40,6 +41,7 @@ final class CompanionEntityNbt {
         c.recovery.save(tag);
         c.loot.patience.save(tag);
         c.work.save(tag);
+        c.work.expedition.cave.remember();
         c.work.mine.save(tag);
         c.parked.save(tag);
         c.batches().save(tag);
@@ -66,7 +68,7 @@ final class CompanionEntityNbt {
         tag.putInt("DeathRecoveryDeaths", c.deathRecoveryDeaths());
         c.goals.save(tag);
         c.social.save(tag); c.social.world.save(tag);
-        c.errand.save(tag); c.firstThrough.save(tag);
+        c.errand.save(tag); c.firstThrough.save(tag); c.portals.leg.save(tag);
     }
 
     void load(CompoundTag tag) {
@@ -134,7 +136,7 @@ final class CompanionEntityNbt {
         c.parked.load(tag);
         c.batches().load(tag);
         c.setCanPickUpLoot(false);
-        boolean crossed = c.errand.load(tag); c.firstThrough.load(tag);
+        boolean crossed = c.errand.load(tag) | c.portals.leg.load(tag); c.firstThrough.load(tag);
         var work = new CompanionWorkRecovery(tag.getBoolean("WorkActive"), tag.getLong("WorkSequence"),
                 tag.getString("ActiveBuildSite"), tag.getBoolean("SupportSoilTask"), tag.getBoolean("BoatCrossingWork"),
                 tag.contains(CompanionFurnaceBatchNbt.CUT_NOTE) ? tag.getString(CompanionFurnaceBatchNbt.CUT_NOTE) : " Вещи остались у меня.");
@@ -147,6 +149,7 @@ final class CompanionEntityNbt {
             if (savedProtecting) c.setProtecting(true);
             c.goals.restorePlayerBehavior();
         }
+        c.bodyguard.load(tag);
         if (!c.level().isClientSide) c.social.updateExpression();
         // Last: setFollowing above cancels the work, and a cancel lets the held blocks fall, which must wait for the first tick.
         c.work.mine.load(tag);

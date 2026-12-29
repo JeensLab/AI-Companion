@@ -20,6 +20,8 @@ public final class CompanionActionExecutor {
     static String dropped(long sent, boolean promised, String text) { return planGeneration.dropped(sent, promised, text); }
     /** The moment a message to the model is sent at (CompanionPlanGenerations). */
     static long messageSent() { return planGeneration.sent(); }
+    static long beginRecording() { return planGeneration.beginRecording(); }
+    static boolean acceptsRecording(long recording) { return planGeneration.acceptsRecording(recording); }
     public static List<CompanionTaskQueue.View> tasks() { return link.tasks(); }
     static CompanionGoOnMark goOnMark() { return CompanionGoOnMark.of(planGeneration.get(), link.newest()); }
     static boolean hasPendingRequests() { return link.busy(); }
@@ -107,7 +109,7 @@ public final class CompanionActionExecutor {
         }), words);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
-    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal goes beside the queue, so nothing waits for it. */
+    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal or a drink goes beside the queue, so nothing waits for it. */
     static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
         return executeByModel(actions, repeat, generation, trace, asked, null);
     }
@@ -115,7 +117,7 @@ public final class CompanionActionExecutor {
     static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked,
                                                     CompanionAcknowledgement words) {
         var plan = execute(actions, repeat, generation, trace, asked, words);
-        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()))) planGeneration.taken(plan);
+        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()) || "drink_potion".equals(action.type()))) planGeneration.taken(plan);
         return plan;
     }
 
@@ -148,8 +150,8 @@ public final class CompanionActionExecutor {
         link.stopped().whenComplete((report, error) -> client.execute(() -> client.tell(() -> { if (generation == planGeneration.get()) next.run(); })));
     }
     /** Drops the plans for an order, unless he would refuse it from where he is: then the refusal, and nothing is touched. */
-    static String interrupt(List<PlannedAction> actions, String trace, String reason) {
-        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason)));
+    static String interrupt(List<PlannedAction> actions, String trace, String reason, long recording) {
+        return link.interrupt(actions, () -> planGeneration.byPlayer(() -> cancelPendingPlans(trace, reason, recording)));
     }
     /** The same for the model's plan: the messages sent after the one it answers stay to be answered, and the plans of those go behind it. */
     static String interruptByModel(List<PlannedAction> actions, long sent, String trace) {
@@ -157,10 +159,11 @@ public final class CompanionActionExecutor {
     }
 
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
-    public static synchronized void cancelPendingPlans(String trace, String reason) {
+    public static void cancelPendingPlans(String trace, String reason) { cancelPendingPlans(trace, reason, 0); }
+    private static synchronized void cancelPendingPlans(String trace, String reason, long recording) {
         boolean call = reason.equals(CompanionPlanGenerations.URGENT_CALL), urgent = call || reason.equals(CompanionLocalCommands.URGENT_ORDER);
         if (urgent) link.markUrgent(call);
-        planGeneration.incrementAndGet();
+        planGeneration.incrementAndGet(recording);
         CompanionDangerAnswer.orderCancelled(link.busy(), reason);
         CompanionWholeStockQuestion.forget(); // «стоп», another world: what was asked about is cancelled too
         link.cancelAll(reason.equals("world_changed"), reason.equals(CompanionLocalCommands.PLAYER_CANCEL), urgent);
