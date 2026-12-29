@@ -101,6 +101,7 @@ public final class CompanionWhereGoing {
         boolean working = c.work.isActive() && c.work.job != null;
         if (enemy != null) return (working && c.work.job == CompanionWork.Job.GAME ? "Охочусь на «" : "Дерусь с «") + enemy.getName().getString() + "».";
         if (working) return "Сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Засекаю, сколько ты продержишься под водой.";
         if (c.campfire().active()) return c.campfirePose() == CompanionCampfire.STANDING ? "Иду играть на гитаре." : "Играю на гитаре.";
         if (c.gatheringLogs) return "Рублю дерево.";
         if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
@@ -116,6 +117,7 @@ public final class CompanionWhereGoing {
     private static String standing(CompanionEntity c, ServerPlayer player, LivingEntity enemy, boolean working) {
         if (enemy != null) return "Никуда, дерусь с «" + enemy.getName().getString() + "».";
         if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Никуда, засекаю твоё время под водой.";
         if (c.campfire().active()) return "Никуда, играю на гитаре.";
         if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
         if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";

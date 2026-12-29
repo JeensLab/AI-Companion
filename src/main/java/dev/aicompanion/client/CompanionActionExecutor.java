@@ -109,7 +109,7 @@ public final class CompanionActionExecutor {
         }), words);
     }
     public static CompletableFuture<String> execute(List<PlannedAction> actions) { return execute(actions, currentPlanGeneration()); }
-    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal goes beside the queue, so nothing waits for it. */
+    /** The plan of the model's answer: those of the messages already sent by then go behind it. A meal or a drink goes beside the queue, so nothing waits for it. */
     static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked) {
         return executeByModel(actions, repeat, generation, trace, asked, null);
     }
@@ -117,7 +117,7 @@ public final class CompanionActionExecutor {
     static CompletableFuture<String> executeByModel(List<PlannedAction> actions, int repeat, long generation, String trace, CompanionAskedPoint asked,
                                                     CompanionAcknowledgement words) {
         var plan = execute(actions, repeat, generation, trace, asked, words);
-        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()))) planGeneration.taken(plan);
+        if (!actions.stream().allMatch(action -> "eat_food".equals(action.type()) || "drink_potion".equals(action.type()))) planGeneration.taken(plan);
         return plan;
     }
 

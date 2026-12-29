@@ -129,6 +129,7 @@ public final class CompanionEvents {
                 .then(Commands.literal("summon").executes(context -> {
                     ServerPlayer player = context.getSource().getPlayerOrException();
                     CompanionEntity companion = resolveCanonical(player, true);
+                    if (companion != null) companion.breathBet().playerOrder();
                     Vec3 at = companion == null ? null : CompanionArrival.beside(player);
                     if (at != null && companion.level() != player.level()) {
                         // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
@@ -183,7 +184,7 @@ public final class CompanionEvents {
             CompanionAgenda.playerOrder(player, companion, following ? "follow" : "wait");
             if (!following) companion.parkWork();
             companion.goals().playerOrder(following ? "follow" : "wait"); companion.autonomy().playerOrder(following ? "follow" : "wait");
-            companion.archery.distance.halt(); companion.setFollowing(following);
+            companion.archery.distance.halt(); companion.setFollowing(following); companion.breathBet().playerOrder();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : following ? "Компаньон следует за тобой." : "Компаньон ждёт здесь."));
@@ -196,7 +197,7 @@ public final class CompanionEvents {
             CompanionAgenda.playerOrder(player, companion, protecting ? "protect" : "stop_protect");
             if (protecting) companion.parkWork();
             companion.goals().playerOrder(protecting ? "protect" : "stop_protect"); companion.autonomy().playerOrder(protecting ? "protect" : "stop_protect");
-            companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting);
+            companion.archery.distance.ordered(protecting ? "protect" : "stop_protect"); companion.setProtecting(protecting); companion.breathBet().playerOrder();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон пока не загружен в мир."
                 : protecting ? "Компаньон будет защищать тебя от монстров."
@@ -301,7 +302,7 @@ public final class CompanionEvents {
     private static int stopGathering(ServerPlayer player) {
         CompanionEntity companion = resolveCanonical(player, false);
         if (companion != null) {
-            companion.goals().playerOrder("stop"); companion.autonomy().playerOrder("stop");
+            companion.goals().playerOrder("stop"); companion.autonomy().playerOrder("stop"); companion.breathBet().playerOrder();
             CompanionAgenda.playerOrder(player, companion, "stop"); companion.work.course.water.order("stop"); companion.stopGatheringForPlayer();
         }
         player.sendSystemMessage(Component.literal(companion == null ? "Компаньон сейчас не загружен в мир."
@@ -389,16 +390,15 @@ public final class CompanionEvents {
                 return CompanionActionResult.ok(landmark == null ? LandmarkMemory.missingHint(item) : landmark.descriptionFrom(companion.blockPosition()));
             if (landmark == null) return CompanionActionResult.blocked(LandmarkMemory.missingHint(item));
         }
-        if (action.endsWith("_status")) {
-            var kind = CompanionPet.byId(action.substring(0, action.length() - "_status".length()));
-            if (kind != null) return companion.work.pet(kind).status(player.serverLevel());
-        }
+        var asked = CompanionPet.ofStatusAction(action);
+        if (asked != null) return companion.work.pet(asked).status(player.serverLevel());
         if ("walk_heading".equals(action) && companion.work.activePet != null && companion.work.activePet.waitingForHabitat())
             return CompanionActionResult.failed("Сначала ответь, идём ли искать " + companion.work.activePet.destination() + ".");
         // A meal is a side act, like auto-eating: it is no order, so no goal, deed, hold, guitar, walk back or dig hears it as one.
         boolean meal = "eat_food".equals(action) || CompanionThrowOut.ACTION.equals(action);
         // An order of the player comes before the walk back for his own things too: the walk gives way and waits (CompanionDeathTrip).
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
+        meal |= "drink_potion".equals(action);
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
                 && !action.equals("goal_cancel") && !action.equals("goal_defer") && companion.deathTrip.active()) {
             companion.deathTrip.giveWay();
@@ -427,6 +427,9 @@ public final class CompanionEvents {
         // The guitar goes away for an order of the player; naming the home or a place, asking about a goal or the bag, or asking for the music again leave it.
         boolean wasPlaying = !autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "campfire_song", "eat_food", CompanionThrowOut.ACTION).contains(action)
                 && companion.campfire().playerOrder(action);
+        // Any order takes the underwater bet off; a word about a place, a goal or a meal does not.
+        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
+            companion.breathBet().playerOrder();
         // Another order over the guitar is said, not silent (#264): «стоп» says it in its own reply.
         if (wasPlaying && !action.equals("stop")) companion.autonomySay("Ладно, гитару потом.", false);
         String previousTrace = companion.diagnosticTrace();
@@ -493,7 +496,7 @@ public final class CompanionEvents {
                 yield companion.equipItem(item, slot);
             }
             // «Поешь»: from his own bag, for real (CompanionEating.order); the queue waits for the meal to end (CompanionServerPlanPort).
-            case "eat_food" -> companion.eatOnOrder();
+            case "eat_food", "drink_potion" -> companion.meals.order(action, item);
             case "unequip_item" -> {
                 if (companion.hasActiveWorkOrder()) companion.setFollowing(false);
                 yield companion.unequipItem(slot);
