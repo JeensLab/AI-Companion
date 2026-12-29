@@ -265,18 +265,22 @@ public final class CompanionFairFightTests {
     public static void anOrderThatComesAfterHisOwnKillIsToldOfIt(GameTestHelper h) {
         CompanionEntity companion = setup(h);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        // The orders' own results: picking up what the zombie dropped writes over the last status.
+        long[] order = {0};
         h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1).success(), "Refused");
+        order[0] = companion.activeWorkId();
         h.runAfterDelay(10, () -> {
-            h.assertTrue(companion.getLastTaskResult().contains("рядом не нашёл"), "With no kill: " + companion.getLastTaskResult());
+            h.assertTrue(companion.workResult(order[0]).message().contains("рядом не нашёл"), "With no kill: " + companion.workResult(order[0]).message());
             var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
             zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
             zombie.setHealth(1);
             companion.doHurtTarget(zombie);
             h.assertTrue(!zombie.isAlive(), "Test setup: not killed");
             CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
         });
         h.runAfterDelay(20, () -> {
-            h.assertTrue(companion.getLastTaskResult().equals("Уже убил, пока ты говорил: 1."), "Said: " + companion.getLastTaskResult());
+            h.assertTrue(companion.workResult(order[0]).message().equals("Уже убил, пока ты говорил: 1."), "Said: " + companion.workResult(order[0]).message());
             // Told once; and who stands by untouched is still named.
             var second = h.spawn(EntityType.ZOMBIE, 18, 1, 16); second.setNoAi(true);
             second.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
@@ -284,14 +288,16 @@ public final class CompanionFairFightTests {
             companion.doHurtTarget(second);
             h.spawn(EntityType.ZOMBIFIED_PIGLIN, 20, 1, 16).setNoAi(true);
             CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
         });
         h.runAfterDelay(30, () -> {
-            String said = companion.getLastTaskResult();
+            String said = companion.workResult(order[0]).message();
             h.assertTrue(said.startsWith("Уже убил, пока ты говорил: 1.") && said.contains("Пиглинов не трогаю"), "By the piglin: " + said);
             CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
         });
         h.runAfterDelay(40, () -> {
-            h.assertTrue(companion.getLastTaskResult().startsWith("Монстров рядом не нашёл."), "Told again: " + companion.getLastTaskResult());
+            h.assertTrue(companion.workResult(order[0]).message().startsWith("Монстров рядом не нашёл."), "Told again: " + companion.workResult(order[0]).message());
             h.succeed();
         });
     }
