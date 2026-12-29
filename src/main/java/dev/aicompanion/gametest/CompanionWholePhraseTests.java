@@ -148,6 +148,11 @@ public final class CompanionWholePhraseTests {
                 {"Если я скажу отмена, защищай меня", null}, {"Если я скажу стой, иди за мной", null},
                 {"Если я тебе скажу стоп, сними шлем", null}, {"Что будет, если я тебе скажу стоп?", null},
                 {"Что значит „стоп“ и „отмена“?", null}, {"Как работает кнопка отмена?", null},
+                {"Что значит стоп, отмена и хватит?", null}, {"Что значит стоп и отмена?", null}, {"Олег, что значит стоп и отмена?", null},
+                {"Что значит стоп, иди ко мне", null}, {"Что значит отмена, иди ко мне", null},
+                {"Что значит стоп, защищай меня", null}, {"Что значит стоп, стой", null},
+                {"Что значит стоп, отмени цель", null},
+                {"Если я скажу тебе стоп, иди ко мне", null}, {"Когда я скажу стоп, иди ко мне", null},
                 {"Я этого не просил стоп", "companion stop"}, {"Если я скажу стоп, подожди. Стоп!", "companion stop"},
                 {"Что значит отмена?", null}, {"Олег, что означает слово стоп?", null},
                 {"Что такое команда «отмени задачу»?", null}, {"Как работает команда \"отмени цель\"?", null},
@@ -163,6 +168,8 @@ public final class CompanionWholePhraseTests {
                 "A mention turned a pause into a cancellation");
         h.assertTrue(CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Отмени задачу!", "companion stop")),
                 "Lost the explicit cancellation");
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Что значит стоп и отмена?", "companion stop")),
+                "A question about two words cancelled the order");
         h.assertTrue(CompanionAfterStop.split("Что значит «стоп»? Добудь камень", "Олег") == null, "A question stopped the order");
         var next = CompanionAfterStop.split("Отмена! Добудь камень", "Олег");
         h.assertTrue(next != null && next.order().equals("Добудь камень"), "The next order was lost");

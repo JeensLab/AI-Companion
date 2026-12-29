@@ -16,11 +16,12 @@ public final class CompanionLocalCommands {
             "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
     /** «Пока не скажу стоп», «что значит отмена?» and «я не говорил отмена» mention a stop without asking for one. */
     private static final java.util.regex.Pattern MENTIONED_STOP = java.util.regex.Pattern.compile(
-            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|(?<condition>если)\\s+(?:я\\s+)?(?:тебе\\s+)?(?:скажу|сказать)"
-            + "|(?:что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда|кнопка))?"
+            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|(?<condition>если|когда)\\s+(?:я\\s+)?(?:тебе\\s+)?(?:скажу|сказать)(?:\\s+тебе)?"
+            + "|(?<question>что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда|кнопка))?"
             + "|(?<!\\bэтого\\s)не\\s+(?:говорил|сказал|просил)[аи]?|не(?=\\s+отмени\\b))"
             + "[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b"
-            + "(?:[»\"'“”]\\s+и\\s+[«\"'“„](?:стоп|стой|хватит|остановись|отмена|отмени)\\b)?");
+            // More words asked about: «что значит стоп и отмена?». An unquoted «и отмени» is an order.
+            + "(?:[»\"'“”]?(?:\\s+(?:и|или)\\s+|,\\s*(?=[^.!?]*\\?))(?:[«\"'“„](?:стоп|стой|хватит|остановись|отмена|отмени)|(?:стоп|стой|хватит|остановись|отмена))\\b)*");
     /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
     private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
             + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
@@ -99,9 +100,16 @@ public final class CompanionLocalCommands {
     public static String route(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                java.util.List<String> markers, boolean markersEnabled) {
         String command = CompanionWorkCommands.forMe(routeInner(text, companionName, names, markers, markersEnabled), text);
+        // A question and an order go to the model together. A separate stop still takes effect immediately.
+        if (command != null && !"companion stop".equals(command) && asksAboutStop(text)) command = null;
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
+    }
+
+    private static boolean asksAboutStop(String text) {
+        return MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).results()
+                .anyMatch(mention -> mention.group("question") != null);
     }
 
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
