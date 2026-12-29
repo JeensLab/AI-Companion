@@ -57,7 +57,7 @@ public final class CompanionBuildingWalkTests {
             h.assertTrue("companion stop".equals(routed), "«" + stop + "» routed as " + routed);
         }
         for (String other : new String[]{"не пойдём в деревню", "не веди меня в деревню", "я был в деревне", "в деревне был житель", "построй деревню",
-                "где ты видел деревню?", "пойдём со мной в деревню", "иди в город", "пойдём в деревню и накопай угля", "в деревню не хочу", "найди дерево", "веди в деревню?", "деревня красивая"}) {
+                "где ты видел деревню?", "пойдём со мной в деревню", "пошли в шахту", "пойдём в шахту", "иди в город", "пойдём в деревню и накопай угля", "в деревню не хочу", "найди дерево", "веди в деревню?", "деревня красивая"}) {
             String routed = CompanionLocalCommands.route(other, "Олег");
             h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "«" + other + "» routed as " + routed);
         }

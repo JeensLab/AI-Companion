@@ -23,6 +23,7 @@ public final class CompanionBuildingCommands {
     private static final List<Noun> NOUNS = List.of(
             village("to_village_plains", "равнинн"), village("to_village_desert", "пустынн"), village("to_village_savanna", "саванн"),
             village("to_village_snowy", "(?:снежн|заснеженн)"), village("to_village_taiga", "(?:таежн|елов)"),
+            noun("to_village_savanna", "деревн", "деревн(?:я|ю|е|и) саванны"),
             noun("to_village_desert", "деревн", "деревн(?:я|ю|е|и) в пустыне"), noun("to_village_snowy", "деревн", "деревн(?:я|ю|е|и) в снегах"),
             noun("to_village_taiga", "деревн", "деревн(?:я|ю|е|и) в тайге"), noun("to_village_savanna", "деревн", "деревн(?:я|ю|е|и) в саванне"),
             noun("to_village", "деревн", "(?:деревн(?:я|ю|е|и|ей)|деревушк(?:а|у|е|и)|деревеньк(?:а|у|е|и)|село|селу|села|поселени(?:е|ю|я)|поселок|поселку|жител(?:ям|ей|и))"),
@@ -70,6 +71,9 @@ public final class CompanionBuildingCommands {
             + "(?:в|во|к|ко|на) (?:друг(?:ую|ой|ому|ие|им)|следующ(?:ую|ий|ему|ие))(?:\\s+(?<noun>.+?))?" + NEARBY + "[\\s,.!]*");
     private static final Pattern STOP = Pattern.compile("(?U)(?:(?:все|ладно|отбой|нет|стоп)[\\s,]+)*(?:(?:больше|никуда)(?: больше| никуда)?(?: мы)? не "
             + "(?:идем|пойдем|идти|веди|ведешь)|не веди(?: меня| нас)? (?:больше|никуда)|передумал(?:а)?(?: идти)?)(?: туда)?[\\s,.!]*");
+    /** «Пошли в шахту» is going mining, the model's, as before; «найди шахту», «веди к шахте» are the walk to an abandoned one. */
+    private static final Pattern MINING = Pattern.compile("(?U)(?:пошли|пошлите|пойдем|пойдемте|идем|идемте|иди|пойди|сходим|погнали|айда|двигаем|топаем)"
+            + "(?:[- ]ка)?(?:\\s+(?:меня|нас))?\\s+в\\s+шахту\\b");
     /** The bare answer to «какой храм?»: word of the answer → building, by the question asked. */
     private static final Pattern ANSWER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|" + FIND + ")" + US + "\\s+)?(?:(?:в|во|к|ко|на|под) )?"
             + "(?<word>.+?)[\\s,.!]*");
@@ -94,7 +98,7 @@ public final class CompanionBuildingCommands {
         var question = QUESTION.matcher(rest);
         var order = ORDER.matcher(rest);
         boolean only = question.matches();
-        if (only || order.matches()) {
+        if (only || order.matches() && !MINING.matcher(rest).find()) {
             String words = (only ? question : order).group("noun");
             Noun noun = find(words);
             // The player's own place of that name comes first («иди к даче»).

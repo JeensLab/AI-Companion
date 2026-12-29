@@ -122,6 +122,9 @@ public final class CompanionSites {
         }
     }
 
+    /** Every «веди …» a hint of his can name for a building: each has to be a direct command (CompanionHintPhraseTests). */
+    public static List<String> ways() { return java.util.Arrays.stream(Site.values()).map(site -> site.to).toList(); }
+
     /** «В другую»: the same kind as the last one, not that one. With the kind named: «to_village_other». */
     private static final String OTHER = "to_other", SUFFIX = "_other";
 
