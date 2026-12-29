@@ -340,18 +340,20 @@ public final class CompanionMilestones {
             return List.of(obtain(Items.TORCH, target), digStep(facts));
         }
 
-        private static List<Step> supplySteps(CompanionFacts facts, boolean keepIron) {
+        private List<Step> supplySteps(CompanionFacts facts, boolean keepIron) {
             List<Step> steps = new ArrayList<>();
             // The coal he carries is made into torches first: a trip for ore to reach the full stock may find none, and then the bag's coal must still be enough.
             int sticksLeft = facts.carried(Items.STICK);
             boolean stockShort = false;
             int stockSticks = 0;
+            // A trip for iron cooks before it makes torches (CompanionAgendaWaits.foodFirst): one coal is left to cook the meat on.
+            int coal = Math.max(0, facts.carried(Items.COAL) - (item == Items.RAW_IRON && facts.foodPoints() < FOOD_POINTS ? 1 : 0));
             if (facts.carried(Items.TORCH) < TORCHES_STOCK) {
-                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * facts.carried(Items.COAL), TORCHES_MIN, TORCHES_STOCK);
+                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * coal, TORCHES_MIN, TORCHES_STOCK);
                 stockShort = torches < TORCHES_STOCK;
                 if (torches > facts.carried(Items.TORCH)) steps.add(obtain(Items.TORCH, torches));
                 // Only the coal in the bag turns into torches here: a torch the plan cannot make takes no stick.
-                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * facts.carried(Items.COAL));
+                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * coal);
                 sticksLeft -= (made + 3) / 4;
                 stockSticks = (TORCHES_STOCK - torches + 3) / 4;
             }
