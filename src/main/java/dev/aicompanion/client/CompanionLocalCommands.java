@@ -734,7 +734,7 @@ public final class CompanionLocalCommands {
     private static String memoryCommand(String normalized, String companionName) {
         String rest = withoutAddress(normalized, companionName);
         if (rest.matches("(?sU)(забудь|забывай)\\s+(все|всю память|все обо мне|обо мне все)\\W*")
-                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return "companion memory forget";
+                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return normalized.contains("?") ? null : "companion memory forget";
         if (rest.matches("(?sU)что ты (обо мне|про меня) (помнишь|знаешь)\\W*")
                 || rest.matches("(?sU)что ты (помнишь|знаешь) (обо мне|про меня)\\W*")
                 || rest.matches("(?sU)что ты помнишь\\W*")) return "companion memory show";
