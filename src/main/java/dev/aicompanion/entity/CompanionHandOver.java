@@ -90,6 +90,9 @@ final class CompanionHandOver {
     /** «Отдай всё» (issue 128): every stack of the bag; what is in his hands and on him stays his. */
     private boolean all() { return "all".equals(w.requestedItem); }
 
+    /** «Отдай всё» is under way: the whole bag is on its way to the player, though nothing of it is {@link #reserved}. */
+    boolean givingAll() { return w.job == CompanionWork.Job.GIVE && all(); }
+
     /** «Всё» of one thing (CompanionWholeStock): the tool in his hand stays his while the bag has one of the same to give. */
     private boolean keptInHand(ItemStack stack) {
         if (w.requestedCount != CompanionWholeStock.EVERY || !stack.isDamageableItem() || stack != w.owner.getMainHandItem() && stack != w.owner.getOffhandItem()) return false;
@@ -322,6 +325,7 @@ final class CompanionHandOver {
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
         for (ItemStack gift : tossed) w.owner.forPlayer.given(id(gift)); // the order may name only its kind
+        tossed.forEach(w.brewing::handedOver);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);

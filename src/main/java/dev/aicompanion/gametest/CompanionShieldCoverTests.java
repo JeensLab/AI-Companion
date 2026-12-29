@@ -649,6 +649,44 @@ public final class CompanionShieldCoverTests {
     }
 
     /** Fences round the skeleton of (16, 6): it shoots over them and cannot strafe into the lava. */
+    /** Badly hurt while he covers, he drinks: the shield is down and there is nothing to hold the line with, so the line does not walk him at full pace. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "shield_cover")
+    public static void drinkingHeDoesNotRunAlongTheLine(GameTestHelper h) {
+        Scene s = scene(h, true);
+        s.place(16, 12);
+        s.beside(16, 11);
+        s.c.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.KNOCKBACK_RESISTANCE).setBaseValue(1);
+        s.c.setItem(0, net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.HEALING));
+        Mob skeleton = s.skeleton(16, 5);
+        s.order(ORDER);
+        Vec3[] from = {null};
+        int[] ticks = {0};
+        double[] longest = {0};
+        s.watch(() -> {
+            s.noArrows();
+            // An arrow that got past the shield: the wound, and who dealt it.
+            if (h.getTick() == 60) {
+                s.c.setHealth(6);
+                s.c.setLastHurtByMob(skeleton);
+            }
+            if (s.c.actionItem().is(Items.POTION)) {
+                // The player walks on, so the line moves away from under him.
+                s.step(0, .12);
+                // A goal is let go every other tick, and the bottle is seen in his hand for a moment after the last sip (32 ticks).
+                if (ticks[0] > 2 && ticks[0] < 30) longest[0] = Math.max(longest[0], s.c.position().subtract(from[0]).horizontalDistance());
+                from[0] = s.c.position();
+                ticks[0]++;
+            } else if (ticks[0] > 0) {
+                h.assertTrue(ticks[0] >= 20 && s.c.getItem(0).is(Items.GLASS_BOTTLE), "Not drunk to the end: " + ticks[0] + " ticks, " + s.c.getItem(0));
+                h.assertTrue(longest[0] < .08, "Ran with the bottle at his mouth: " + longest[0]);
+                if (h.getTick() > 200) {
+                    s.near(3.8);
+                    h.succeed();
+                }
+            }
+        });
+    }
+
     private static void pen(GameTestHelper h) {
         for (int i = 13; i <= 19; i++) {
             h.setBlock(new BlockPos(i, 1, 3), Blocks.OAK_FENCE);

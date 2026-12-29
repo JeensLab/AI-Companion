@@ -252,7 +252,8 @@ final class CompanionCombat {
 
     void strike(LivingEntity target, boolean seen, boolean mayJump) {
         // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
-        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
+        // Both hands are at the bottle while he drinks.
+        if (!seen || c.meals.drinking.active() || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
@@ -347,7 +348,8 @@ final class CompanionCombat {
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
     private int nextSwing;
-    boolean swingReady() { return ticksToSwing() == 0; }
+    /** No blow of any kind while both hands are at a bottle. */
+    boolean swingReady() { return ticksToSwing() == 0 && !c.meals.drinking.active(); }
     int ticksToSwing() { return Math.max(0, nextSwing - c.tickCount); }
     void swung() { nextSwing = c.tickCount + weaponCooldownTicks(); }
 
