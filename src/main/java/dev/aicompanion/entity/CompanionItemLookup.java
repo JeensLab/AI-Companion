@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * The word the player used for a thing, resolved against the game's own registry: the name the game shows for an item in
@@ -30,6 +31,8 @@ import java.util.function.Function;
  * lang files ({@link dev.aicompanion.client.CompanionClientNames}) and a tag rule that does not count words fix both.
  */
 public final class CompanionItemLookup {
+    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
+
     private CompanionItemLookup() { }
 
     /** The names the game shows: the player's language on the client, en_us on the server. */
@@ -417,7 +420,7 @@ public final class CompanionItemLookup {
     static List<String> words(String phrase) {
         List<String> words = new ArrayList<>();
         if (phrase == null) return words;
-        for (String word : phrase.toLowerCase(Locale.ROOT).replace('ё', 'е').split("[^\\p{L}\\p{N}]+")) {
+        for (String word : WORD_SEPARATOR.split(phrase.toLowerCase(Locale.ROOT).replace('ё', 'е'))) {
             if (!word.isBlank()) words.add(word);
         }
         return words;
