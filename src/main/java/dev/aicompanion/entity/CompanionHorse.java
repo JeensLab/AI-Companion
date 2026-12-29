@@ -3,6 +3,8 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.animal.camel.Camel;
 import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.entity.animal.horse.Llama;
@@ -60,7 +62,8 @@ final class CompanionHorse {
 
     CompanionActionResult begin(ServerLevel level, String action, int count, String item) {
         String kind = item == null || item.equals("resources") ? "" : item;
-        var asked = CompanionMount.byItem(kind);
+        // No item names no animal («садись верхом»): whichever is his.
+        var asked = kind.isEmpty() ? null : CompanionMount.byItem(kind);
         if (count != 1 || !kind.isEmpty() && asked == null) return CompanionActionResult.failed("Не понял поручение о лошади.");
         if (!enabled) return CompanionActionResult.failed("«Своя лошадь» выключена в настройках.");
         if (owner.getOwnerId() == null) return CompanionActionResult.failed("Не могу запомнить, чья это лошадь.");
@@ -138,12 +141,16 @@ final class CompanionHorse {
         owner.getNavigation().stop();
         if (owner.justGotOut()) return;
         if (target.isInWaterOrBubble() || !target.onGround()) return;
-        if (!mountedRoute.roomForRider(level, target.getPassengerRidingPosition(owner))) {
-            nextHorse(level, "Над лошадью мало места, чтобы сесть верхом.");
+        // Leading needs no room on her back.
+        if (!taming && target instanceof Llama llama) { lead(llama); return; }
+        boolean camel = target instanceof Camel;
+        var seat = target.getPassengerRidingPosition(owner);
+        // A sitting camel gets up under him: the room is for the standing one.
+        if (camel) seat = new Vec3(seat.x, target.getY() + (target.getType().getDimensions().height() - 0.375) * target.getScale(), seat.z);
+        if (!mountedRoute.roomForRider(level, seat)) {
+            nextHorse(level, "Здесь мало места, чтобы сесть верхом.");
             return;
         }
-        boolean camel = target instanceof Camel;
-        if (!taming && target instanceof Llama llama) { lead(llama); return; }
         if ((!taming || camel) && !saddle()) { work.finish(false, "Нужно седло. Положи его мне в сумку, и я смогу поехать."); return; }
         if (!owner.startRiding(target)) { nextHorse(level, "Не получается сесть верхом."); return; }
         work.resetTarget();
@@ -227,6 +234,8 @@ final class CompanionHorse {
 
     void tickRiding(ServerLevel level) {
         if (!(owner.getVehicle() instanceof AbstractHorse horse)) return;
+        // A camel walks by its brain, which a rider does not switch off: drop its stroll before it starts.
+        if (horse instanceof Camel camel) camel.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         if (owner.inventoryViewers > 0) {
             horse.getNavigation().stop();
             rideProgress = null;
@@ -262,12 +271,19 @@ final class CompanionHorse {
             return;
         }
         boolean moving = stalledFor < RETRY_ROUTE_TICKS;
-        if (moving && safe(level, horse, direct) && navigation.moveTo(direct, 1.05)) return;
+        double pace = pace(horse);
+        if (moving && safe(level, horse, direct) && navigation.moveTo(direct, pace)) return;
         Path detour = mountedRoute.plan(level, horse, player.position());
-        if (moving && detour != null && detour.canReach() && navigation.moveTo(detour, 1.05)) return;
+        if (moving && detour != null && detour.canReach() && navigation.moveTo(detour, pace)) return;
         if (mountedRoute.jump(level, horse, player.position())) return;
-        if (detour != null && navigation.moveTo(detour, 1.05)) return;
+        if (detour != null && navigation.moveTo(detour, pace)) return;
         navigation.stop();
+    }
+
+    /** A mob's pace grows with the square of its speed: a slow animal is asked for more, to keep up with a walking player. */
+    private static double pace(AbstractHorse horse) {
+        if (CompanionMount.of(horse) == CompanionMount.HORSE) return 1.05;
+        return Math.max(1.05, 0.315 / horse.getAttributeValue(Attributes.MOVEMENT_SPEED));
     }
 
     private void continueOnFoot() {

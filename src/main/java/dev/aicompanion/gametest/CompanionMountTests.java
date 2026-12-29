@@ -12,8 +12,10 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -42,7 +44,7 @@ public final class CompanionMountTests {
                     h.assertTrue(camel.contains("свой осёл") && !oleg.hasActiveWorkOrder(), camel);
                     h.assertTrue(order(h, player, "Где мой осел?").message().contains("видел осла"), "Lost the donkey");
                     oleg.setItem(0, new ItemStack(Items.SADDLE));
-                    accepted(h, player, "Садись на осла");
+                    accepted(h, player, "Садись верхом");
                 })
                 .thenWaitUntil(() -> h.assertTrue(oleg.getVehicle() == wild && wild.isSaddled() && !oleg.hasActiveWorkOrder(),
                         oleg.getLastTaskResult()))
@@ -96,6 +98,8 @@ public final class CompanionMountTests {
                 .thenWaitUntil(() -> h.assertTrue(wild.isTamed() && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
                 .thenExecute(() -> {
                     h.assertTrue(!trader.isTamed() && oleg.getLastTaskResult().contains("веди ламу"), oleg.getLastTaskResult());
+                    // A barn three blocks high: no room to sit on her, and leading needs none.
+                    roof(h, 0, 23, 0, 23);
                     accepted(h, player, "Садись на ламу");
                 })
                 .thenWaitUntil(() -> h.assertTrue(!oleg.hasActiveWorkOrder() && oleg.getLastTaskResult().contains("поводок"),
@@ -110,7 +114,7 @@ public final class CompanionMountTests {
                     h.assertTrue(!oleg.isPassenger() && leads(oleg) == 0, "Mounted the llama or kept the lead");
                     h.assertTrue(CompanionEvents.executeAction(player, "stop", "", 1).success(), "stop");
                     h.assertTrue(!wild.isLeashed() && leads(oleg) == 1, "«Стоп» did not give the lead back: " + leads(oleg));
-                    accepted(h, player, "Веди ламу");
+                    accepted(h, player, "Садись верхом");
                 })
                 .thenWaitUntil(() -> h.assertTrue(wild.getLeashHolder() == oleg && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
                 .thenExecute(() -> {
@@ -125,6 +129,87 @@ public final class CompanionMountTests {
                     h.assertTrue(order(h, player, "Веди ламу").status() != CompanionActionResult.Status.ACCEPTED, "Switched off");
                 })
                 .thenSucceed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800, batch = "mount_camel_pace")
+    public static void aCamelKeepsUpWithAWalkingPlayer(GameTestHelper h) {
+        keepsUp(h, EntityType.CAMEL, "Садись на верблюда");
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800, batch = "mount_donkey_pace")
+    public static void aDonkeyKeepsUpWithAWalkingPlayer(GameTestHelper h) {
+        keepsUp(h, EntityType.DONKEY, "Приручи осла");
+    }
+
+    /** A walking player does 4.3 blocks a second: nine blocks in four seconds is far below that and far above a crawl. */
+    private static void keepsUp(GameTestHelper h, EntityType<? extends AbstractHorse> type, String line) {
+        var oleg = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, oleg);
+        var animal = still(h, type, 3, 3);
+        animal.setTemper(animal.getMaxTemper());
+        oleg.setItem(0, new ItemStack(Items.SADDLE));
+        accepted(h, player, line);
+        var start = new Vec3[1];
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(!oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
+                .thenExecute(() -> {
+                    if (oleg.getVehicle() != animal) accepted(h, player, "Садись верхом");
+                })
+                .thenWaitUntil(() -> h.assertTrue(oleg.getVehicle() == animal && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
+                .thenExecute(() -> {
+                    animal.setNoAi(false);
+                    start[0] = animal.position();
+                    var far = Vec3.atBottomCenterOf(h.absolutePos(new BlockPos(21, 3, 21)));
+                    player.teleportTo(far.x, far.y, far.z);
+                })
+                .thenIdle(80)
+                .thenExecute(() -> h.assertTrue(oleg.getVehicle() == animal && animal.position().distanceTo(start[0]) >= 9,
+                        "Too slow: " + animal.position().distanceTo(start[0]) + " blocks in four seconds"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 1200, batch = "mount_camel_still")
+    public static void aCamelStandsByThePlayerWhoStands(GameTestHelper h) {
+        var oleg = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, oleg);
+        var camel = still(h, EntityType.CAMEL, 12, 12);
+        oleg.setItem(0, new ItemStack(Items.SADDLE));
+        accepted(h, player, "Садись на верблюда");
+        var start = new Vec3[1];
+        h.startSequence()
+                .thenWaitUntil(() -> h.assertTrue(oleg.getVehicle() == camel && !oleg.hasActiveWorkOrder(), oleg.getLastTaskResult()))
+                .thenExecute(() -> {
+                    var near = camel.position().add(-3, 0, 0);
+                    player.teleportTo(near.x, near.y, near.z);
+                    camel.setNoAi(false);
+                })
+                .thenIdle(40)
+                .thenExecute(() -> start[0] = camel.position())
+                .thenExecuteFor(600, () -> h.assertTrue(oleg.getVehicle() == camel && camel.position().distanceTo(start[0]) < 0.75,
+                        "Wandered " + camel.position().distanceTo(start[0]) + " blocks under him"))
+                .thenSucceed();
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 800, batch = "mount_camel_roof")
+    public static void doesNotGetASittingCamelUpUnderALowRoof(GameTestHelper h) {
+        var oleg = CompanionPetSearchTests.fixture(h, false, false);
+        var player = player(h, oleg);
+        roof(h, 9, 18, 5, 15);
+        var camel = still(h, EntityType.CAMEL, 14, 10);
+        camel.sitDown();
+        oleg.setItem(0, new ItemStack(Items.SADDLE));
+        h.startSequence().thenIdle(60)
+                .thenExecute(() -> accepted(h, player, "Садись на верблюда"))
+                .thenWaitUntil(() -> h.assertTrue(!oleg.hasActiveWorkOrder() && oleg.getLastTaskResult().contains("мало места"),
+                        oleg.getLastTaskResult() + ", riding=" + oleg.isPassenger()))
+                .thenExecute(() -> h.assertTrue(!oleg.isPassenger() && camel.isCamelSitting() && !camel.isSaddled()
+                        && oleg.getItem(0).is(Items.SADDLE), "Touched the camel under a low roof"))
+                .thenSucceed();
+    }
+
+    /** Three blocks of air over the floor. */
+    private static void roof(GameTestHelper h, int fromX, int toX, int fromZ, int toZ) {
+        for (int x = fromX; x <= toX; x++) for (int z = fromZ; z <= toZ; z++) h.setBlock(new BlockPos(x, 6, z), Blocks.STONE);
     }
 
     @GameTest(template = "empty")
