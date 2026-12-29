@@ -12,6 +12,8 @@ final class CompanionExpeditionReport {
     static String of(CompanionWork w, int gained, int stairSteps) {
         StringBuilder text = new StringBuilder("Алмазов в сумке: " + w.items.countCarried(Items.DIAMOND) + " (добыто за вылазку: " + gained
                 + ", нужно " + w.requestedCount + "). Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
+        if (w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY))
+            text = new StringBuilder("Железа в сумке: " + w.items.countCarried(Items.RAW_IRON) + " сырого. Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
         List<CompanionMineSite.Tunnel> tunnels = w.mine.tunnels();
         if (tunnels.isEmpty()) return text.toString();
         text.append(tunnels.size() == 1 ? " Тоннель " : " Тоннели ");

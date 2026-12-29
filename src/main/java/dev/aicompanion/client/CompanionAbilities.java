@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionAutonomy;
+import dev.aicompanion.entity.CompanionNewYear;
 import dev.aicompanion.entity.CompanionWorldClock;
 
 import java.util.ArrayList;
@@ -39,6 +40,8 @@ public final class CompanionAbilities {
     public static final String CAMERA_ACTION = "companion_camera";
     /** A phrase the chat answers itself («это тебе»), never accepted from a model plan. */
     public static final String KEEP_GIFT_ACTION = "keep_gift";
+    /** A bet the chat starts itself, never accepted from a model plan. */
+    public static final String BREATH_BET_ACTION = "underwater_bet";
     private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
@@ -71,6 +74,7 @@ public final class CompanionAbilities {
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
     private static final String CLOCK_PHRASE = "говорю, сколько до рассвета, какая луна, идёт ли дождь и про сон";
+    private static final String SNOWBALLS_PHRASE = "играю с тобой в снежки настоящими снежками";
     private static final List<Ability> DECLARED = List.of(
             new Ability("добываю дерево, камень, землю, руду и разные вещи, обтёсываю брёвна",
                     List.of("gather_wood", "gather_stone", "gather_dirt", "gather_loose", "mine_ore", "obtain_item", "pick_up"),
@@ -78,6 +82,7 @@ public final class CompanionAbilities {
             new Ability(BUILD_WAY_PHRASE, List.of("obtain_item"), List.of()),
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
+            new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
             new Ability("строю дом, загон для животных и деревенские постройки", List.of("build_house", "build_pen"), List.of()),
             new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
@@ -105,7 +110,9 @@ public final class CompanionAbilities {
             new Ability("помню портал, через который мы пришли, и веду к нему обратно", List.of("walk_heading"), List.of()),
             new Ability("веду по оку к крепости Края, до самого портала, и вставляю очи", List.of("walk_heading", "open_end_portal"), List.of()),
             new Ability("рыбачу удочкой и иногда ловлю рыбу сам у воды", List.of("fish"), List.of("FISH")),
+            new Ability("спорю, кто дольше под водой, и засекаю время с берега", List.of(BREATH_BET_ACTION), List.of()),
             new Ability("ложусь спать в кровать, когда сон включён в настройках", List.of("sleep"), List.of()),
+            new Ability("пью свои зелья лечения, огнестойкости и силы", List.of("drink_potion"), List.of()),
             new Ability("ем из своей сумки, когда ты просишь поесть", List.of("eat_food"), List.of()),
             new Ability(CLOCK_PHRASE, List.of(CompanionWorldClock.ACTION), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере, руде или лаве", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
@@ -136,7 +143,9 @@ public final class CompanionAbilities {
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
-            new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()));
+            new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
+            new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()),
+            new Ability("запускаю салют настоящими ракетами и сам их делаю", List.of(CompanionNewYear.FIREWORKS), List.of()));
 
     private static final List<Ability> ALL = loaded(DECLARED);
 
@@ -230,6 +239,8 @@ public final class CompanionAbilities {
                          boolean dangerSenseEnabled) {
         List<Ability> available = ALL.stream()
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()
+                        || Collections.disjoint(ability.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)))
                 .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
@@ -246,7 +257,9 @@ public final class CompanionAbilities {
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.PORTAL_ROAD.get() || !ability.phrase().equals(PORTAL_ROAD_PHRASE))
+                .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.UNDERWATER_BET.get() || !ability.actions().contains(BREATH_BET_ACTION))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
+                .filter(ability -> CompanionBrewCommands.on() || !ability.actions().contains("brew_potions"))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
@@ -320,7 +333,7 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }

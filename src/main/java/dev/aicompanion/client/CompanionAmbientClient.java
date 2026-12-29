@@ -33,15 +33,18 @@ public final class CompanionAmbientClient {
     static void replyDelivered(String text) {
         CompanionActivityClient.superseded();
         fishing.cancel();
+        CompanionBreathBetClient.cancel();
         conversation.delivered(text, now(), jitter()); CompanionPreferences.speechExpression(text);
     }
     static void initiativeDelivered(String text) {
         CompanionActivityClient.superseded();
         fishing.cancel();
+        CompanionBreathBetClient.cancel();
         conversation.initiativeDelivered(text, now(), jitter()); CompanionPreferences.speechExpression(text);
     }
     static void activityOffered(String text) {
         fishing.cancel();
+        CompanionBreathBetClient.cancel();
         conversation.activityOffered(text, now(), jitter());
         CompanionPreferences.speechExpression(text);
     }
@@ -59,7 +62,7 @@ public final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionBreathBetClient.reset(); CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -236,6 +239,7 @@ public final class CompanionAmbientClient {
             world = client.level; companion = null; pending = false; lastSpot = null; travelUntil = 0; idleSince = now();
             conversation.reset(now(), jitter());
             resetFishingInvitations();
+            CompanionBreathBetClient.reset();
             CompanionActivityClient.reset();
             jokes.reset(now(), java.util.concurrent.ThreadLocalRandom.current().nextInt());
             jokes.reloadBank(java.util.List.of());
@@ -283,6 +287,8 @@ public final class CompanionAmbientClient {
         if (!fresh && conversation.urgentPending() == 0) {
             if (CompanionActivityClient.poll(speaker, conversation.revision())) return;
             if (inviteFishing(speaker)) return;
+            if (CompanionBreathBetClient.invite(speaker, () -> conversation.ready(now()) && conversation.canAskQuestion() && !busy()
+                    && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             if (tellJoke(speaker, scene)) return;
             // A topic needs the model to go on talking, and the memory of the player to know which topics he has raised.
             if (conversation.topicReady(now(), scene) && !busy() && safe(speaker) && OpenRouterConfig.LONG_TERM_MEMORY.get()

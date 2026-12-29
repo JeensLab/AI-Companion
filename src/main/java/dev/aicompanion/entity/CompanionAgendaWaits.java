@@ -162,8 +162,10 @@ final class CompanionAgendaWaits {
         boolean penned = outcome.report().contains(CompanionGame.PENNED);
         if (penned || outcome.report().contains(NO_GAME) && !hurt) {
             if (handsOverShort(data, goal, c)) return true;
-            CompanionAgenda.block(data, owner, goal, c, penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + bringFood(milestone, CompanionFacts.of(c))
-                    : "еды мало, а животных поблизости нет." + bringFood(milestone, CompanionFacts.of(c)) + " Тогда пойду вниз.");
+            String why = penned ? "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так:" + bringFood(milestone, CompanionFacts.of(c))
+                    : "еды мало, а животных поблизости нет." + bringFood(milestone, CompanionFacts.of(c)) + " Тогда пойду вниз.";
+            // What does not wait for the mine is done meanwhile.
+            if (!CompanionAgendaDetour.setAside(goal, c, milestone, why)) CompanionAgenda.block(data, owner, goal, c, why);
             return true;
         }
         if (goal.hungryWaits++ == 0) c.autonomySay("Еды мало, а без запаса вниз не пойду: подожду и поищу еду снова.");
@@ -211,12 +213,15 @@ final class CompanionAgendaWaits {
     }
 
     /**
-     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not safely reachable from here.
+     * The ore search came back empty for iron: none in sight (the refusal of mine_ore for ore he does not see), or seen but not to be taken from here
+     * (no safe way, over lava, by a fall or a spring he cannot plug). A full bag or no pickaxe is not this.
      * Only a goal that has a mine to dig has a way down to look from: without one nothing changes by asking again, and it counts as any failure.
      */
     static boolean ironOutOfReach(String report) {
-        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains("не нашёл безопасного хода"));
+        return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains(CompanionOreMining.NO_MORE) || report.contains("не нашёл безопасного хода"));
     }
+
+    static boolean fullBag(String reason) { return reason.matches("(?isu).*(?:сумка (?:полна|заполнена)|в сумке нет места).*"); }
 
     /**
      * The player had him throw things out (#271): a goal that stood for a full bag goes on once a cell is free; what is added to
@@ -227,7 +232,7 @@ final class CompanionAgendaWaits {
         if (player == null || !cellFreed) return "";
         Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
         if (goal == null || goal.state != CompanionAgenda.State.BLOCKED
-                || !goal.reason.matches("(?is).*(?:сумка (?:полна|заполнена)|в сумке нет места).*")) return "";
+                || !fullBag(goal.reason)) return "";
         if (c.autonomy().held()) return " Место есть, скажи «продолжай».";
         var resumed = CompanionAgenda.resume(player, c);
         return resumed != null && resumed.success() ? " Продолжаю цель." : "";

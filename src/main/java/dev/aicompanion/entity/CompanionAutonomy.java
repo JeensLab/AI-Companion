@@ -284,7 +284,8 @@ public final class CompanionAutonomy {
             "not_following", "Пока охраняю тебя. Скажи «прекрати защищать» — займусь делом.",
             "monsters", "Рядом монстры — сначала прикрою тебя, делом займусь потом.",
             "player_fighting", "Ты в бою — сначала прикрою тебя, делом займусь потом.",
-            "campfire", "Играю на гитаре — делом займусь потом.");
+            "campfire", "Играю на гитаре — делом займусь потом.",
+            "new_year", "У нас снежный бой, дела потом.");
 
     private String nothingToDo() {
         List<String> notes = new ArrayList<>();
@@ -303,6 +304,8 @@ public final class CompanionAutonomy {
         if (!owner.isFollowing() || owner.isProtecting() || owner.isRoaming()) return "not_following";
         // The music is not cut short for a deed: the deeds go on after it.
         if (owner.campfire().active()) return "campfire";
+        if (owner.newYear.active()) return "new_year";
+        if (owner.breathBet().active()) return "underwater_bet";
         String danger = danger(level, player);
         if (danger != null) return danger;
         if (owner.hasActiveWorkOrder() || owner.hasPendingLoot() || owner.isSelfRescuing() || owner.getTarget() != null || !owner.canCollectItems()) return "busy";

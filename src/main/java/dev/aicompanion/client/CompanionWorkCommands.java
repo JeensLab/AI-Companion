@@ -175,13 +175,12 @@ public final class CompanionWorkCommands {
                 yield kind == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(kind.drop).toString();
             }
             case "smelt_items" -> switch (item) {
-                case "minecraft:raw_iron" -> "minecraft:iron_ingot";
-                case "minecraft:raw_gold" -> "minecraft:gold_ingot";
-                case "minecraft:raw_copper" -> "minecraft:copper_ingot";
+                case "minecraft:raw_iron", "minecraft:raw_gold", "minecraft:raw_copper" -> item.replace("raw_", "") + "_ingot";
                 case "minecraft:sand" -> "minecraft:glass";
                 case "minecraft:cobblestone" -> "minecraft:stone";
                 default -> null;
             };
+            case "brew_potions" -> dev.aicompanion.entity.CompanionPotion.giftOf(item);
             default -> null;
         };
         return brought == null ? null : new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, brought);
