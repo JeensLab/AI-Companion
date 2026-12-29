@@ -131,7 +131,7 @@ public final class CompanionPlaceSpeech {
         if (forgotten != null) {
             // Check the original ending: plain() has already stripped «пожалуйста» from «забудь дачу, пожалуйста?».
             if ((forgotten.kind() == Kind.FORGET || forgotten.kind() == Kind.FORGET_ALL) && said.contains("?")
-                    && !text.strip().matches("(?isU)[^?]*[\\s,]+(?:пожалуйста|пожалуста|спасибо|плиз|давай|ладно|хорошо|ок|ok)\\s*\\?+")) return Result.model();
+                    && !politeQuestion(text)) return Result.model();
             return forgotten;
         }
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
@@ -159,6 +159,16 @@ public final class CompanionPlaceSpeech {
         var went = GO.matcher(said);
         if (went.matches()) return place(Kind.GO, went.group(1), knownNames, said);
         return Result.none();
+    }
+
+    private static final Pattern LAST_ASKED = Pattern.compile("(?sU)[^?]*[\\s,]+(\\p{L}+)\\s*!*\\?[?!]*");
+    /** Softeners of an order that are part of what is asked when the «?» hangs on them: «забудь всё?». */
+    private static final Set<String> ASKED_WORDS = Set.of("и", "все", "обратно");
+
+    /** «Забудь дачу, пожалуй?»: the «?» hangs on a word that only softens the order, the same words {@code oneStep} knows. */
+    private static boolean politeQuestion(String text) {
+        var asked = LAST_ASKED.matcher(text.toLowerCase(Locale.ROOT).replace('ё', 'е').strip());
+        return asked.matches() && !ASKED_WORDS.contains(asked.group(1)) && CompanionLocalCommands.oneStep(asked.group(1));
     }
 
     /** True when the whole phrase asks him to see the player home. A marker with a like name («до дома у реки») is no match. */

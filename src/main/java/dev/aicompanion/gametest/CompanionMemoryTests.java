@@ -410,6 +410,7 @@ public final class CompanionMemoryTests {
                 h.assertTrue(route == null, phrase + " -> " + route);
             }
             for (String phrase : List.of("Забудь дачу!", "Забудь дачу, ладно?", "Забудь дачу, пожалуйста?", "Забудь дачу, спасибо?",
+                    "Забудь дачу, пожалуй?", "Забудь дачу, ну?", "Забудь дачу, пожалуйста?!",
                     "Удали метку дача, пожалуйста?", "Олег, забудь дачу, ПЛИЗ?", "Забудь дачу, давай?")) {
                 String route = CompanionLocalCommands.route(phrase, "Олег", List.of("дача"), enabled);
                 h.assertTrue("companion place forget дача".equals(route), phrase + " -> " + route);
