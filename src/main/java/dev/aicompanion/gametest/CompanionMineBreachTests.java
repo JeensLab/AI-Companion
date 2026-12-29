@@ -138,9 +138,15 @@ public final class CompanionMineBreachTests {
     /** With an empty bag he takes stone from the wall for it, as for a cave met the first time, and still does not look into it. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void withNoBlockHeCutsStoneForTheBreach(GameTestHelper h) {
-        nextDescent(h, c -> {
+        // The bag stays empty of sealing blocks until he goes for stone: what he digs on the way would else plug it in passing.
+        CompanionEntity[] empty = {null};
+        h.onEachTick(() -> {
+            CompanionEntity c = empty[0];
+            if (c == null) return;
+            if (c.expeditionCavePhase().equals("STOCK")) { empty[0] = null; return; }
             for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
         });
+        nextDescent(h, c -> empty[0] = c);
     }
 
     /** The order is stopped while he looks over the cave, and the next one starts with him in it: the plug is not laid between him and his stairs. */
