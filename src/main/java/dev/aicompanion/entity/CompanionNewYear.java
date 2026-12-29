@@ -39,6 +39,13 @@ import java.util.function.Supplier;
  * Only the year of that greeting is saved, with the player: a reload ends whatever he was at. The hat is the client's own (client/CompanionSantaHatLayer).
  */
 public final class CompanionNewYear {
+    /** Why a festive ask cannot even reach him: he is dead, gone or in another world. Null when he is here. */
+    public static String away(ServerPlayer player, CompanionEntity companion) {
+        if (companion != null && companion.isAlive() && companion.level() == player.level()) return null;
+        if (companion != null && companion.isAlive()) return "Я сейчас в другом мире, праздник подождёт.";
+        return CompanionMemorial.get(player.getServer()).whyAway(player, "Меня сейчас нет рядом. Позови, и устроим.");
+    }
+
     /** The abilities' names of what may be asked (client/CompanionAbilities). */
     public static final String SNOWBALLS = "snowball_game", FIREWORKS = "fireworks";
     public static final int MOST_ROCKETS = 5;
@@ -47,7 +54,7 @@ public final class CompanionNewYear {
     public static final String GREETED = "aicompanion:newyear_greeted";
     /** A game is about a minute long, or till one side has this many hits. */
     static final int GAME_TICKS = 20 * 60, WINNING = 5;
-    private static final int GATHERED = 16, SNOW_RANGE = 12, MONSTER_RANGE = 12, GATHER_TICKS = 20 * 60 * 3;
+    private static final int ENOUGH = 3, WET_TICKS = 40, GATHERED = 16, SNOW_RANGE = 12, MONSTER_RANGE = 12, GATHER_TICKS = 20 * 60 * 3;
     private static final double LEFT_BLOCKS = 24, THROW_BLOCKS = 16;
 
     private enum State { IDLE, GATHERING, PLAYING, SALUTE }
@@ -59,7 +66,10 @@ public final class CompanionNewYear {
     private long until, nextThrow, nextRemark, graceUntil, emptySince;
     private int startTick, mine, theirs;
     private float playerHealth;
-    private int rockets;
+    private int rockets, wet;
+    /** The last craft had all it takes but no room for what it makes. */
+    private boolean noRoom;
+    private static final String NO_ROOM_FOR_SNOW = "В сумке нет места под снежки. Освободи ячейку.";
     /** Today, for the greeting: none until the client's settings arrive (client/CompanionPreferences), or a GameTest's own. */
     private Supplier<LocalDate> today;
     /** How far his throw strays and how often it is meant to miss: a GameTest sets both to nothing. */
@@ -97,15 +107,25 @@ public final class CompanionNewYear {
         String refusal = refusal(level, player);
         if (refusal != null) { say(refusal); return; }
         makeRoomFor("snowballs");
-        if (count(Items.SNOWBALL) > 0) { begin(player); return; }
-        if (!snowNear(level)) {
+        int have = count(Items.SNOWBALL);
+        if (have >= ENOUGH) { begin(player); return; }
+        boolean snow = snowNear(level);
+        boolean room = c.canStore(new ItemStack(Items.SNOWBALL));
+        // A snowball or two make no game while there is snow to make more of; with none to make, they are what he plays with.
+        if (have > 0 && (!snow || !room)) { begin(player); return; }
+        if (!room) { say(NO_ROOM_FOR_SNOW); return; }
+        if (!snow) {
             say("Снежков нет, и снега рядом нет. Из воздуха не слеплю.", "Лепить не из чего: в сумке пусто и вокруг ни снежинки.",
                     "Ни снежка, ни сугроба. Веди меня туда, где снег.");
             return;
         }
         // The same chain a model's «добудь снежки» unfolds to: a shovel first if he has none, then the snow itself.
         var plan = c.obtainPlan("minecraft:snowball", GATHERED);
-        if (plan.refused()) { say(plan.refusal()); return; }
+        if (plan.refused()) {
+            if (have > 0) begin(player);
+            else say(plan.refusal());
+            return;
+        }
         steps.clear();
         steps.addAll(plan.steps());
         state = State.GATHERING;
@@ -131,11 +151,13 @@ public final class CompanionNewYear {
         }
         int want = Math.max(1, Math.min(MOST_ROCKETS, asked));
         boolean elytra = flies(player);
+        noRoom = false;
         // Three rockets a craft: two crafts cover the most that is asked. A plain one is not made when it would be kept for wings.
         for (int i = 0; i < 2 && usableRockets(player) < want && craftRockets(level, !elytra); i++) { }
         int have = usableRockets(player);
         if (have == 0) {
-            if (elytra && count(Items.FIREWORK_ROCKET) > 0) say("Простые ракеты приберегу тебе для элитр. Дай порох и краситель, сделаю со взрывом.");
+            if (noRoom) say("Из чего крутить, есть, а в сумке нет места под ракеты. Освободи ячейку.");
+            else if (elytra && count(Items.FIREWORK_ROCKET) > 0) say("Простые ракеты приберегу тебе для элитр. Дай порох и краситель, сделаю со взрывом.");
             else say("Ракет нет. Нужны бумага и порох, а чтобы бабахнуло, ещё порох и краситель.",
                     "Салют отменяется: дай бумагу и порох, а для взрыва ещё порох с красителем.",
                     "Пусто. Принеси бумагу, порох и краситель, и будет красиво. Без бумаги и пороха никак.");
@@ -168,6 +190,8 @@ public final class CompanionNewYear {
         if (day.getMonth() != Month.JANUARY || day.getDayOfMonth() > 2 || c.tickCount < SETTLED_TICKS || !c.talksOnOwn()) return;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || player.isSpectator()) return;
+        // On his way to bed or indoors for the night: the greeting waits, the year is not spent.
+        if (c.sleep.preparingAutomatically() || c.isSleeping()) return;
         var kept = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
         if (kept.getInt(GREETED) == day.getYear() || refusal(level, player) != null || c.campfire().active() || c.hasPendingLoot()
                 || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < CompanionAutonomy.COMBAT_TICKS) return;
@@ -218,7 +242,9 @@ public final class CompanionNewYear {
     }
 
     private static boolean flies(ServerPlayer player) {
-        return player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof ElytraItem || player.getInventory().contains(new ItemStack(Items.ELYTRA));
+        // By the item: elytra that are worn, enchanted or named are no other thing.
+        return player.getItemBySlot(EquipmentSlot.CHEST).getItem() instanceof ElytraItem
+                || player.getInventory().contains(stack -> stack.getItem() instanceof ElytraItem);
     }
 
     /**
@@ -278,7 +304,8 @@ public final class CompanionNewYear {
         var recipe = level.getRecipeManager().getRecipeFor(RecipeType.CRAFTING, input, level);
         if (recipe.isEmpty()) return false;
         ItemStack made = recipe.get().value().assemble(input, level.registryAccess());
-        if (made.isEmpty() || !c.canStore(made)) return false;
+        if (made.isEmpty()) return false;
+        if (!c.canStore(made)) { noRoom = true; return false; }
         for (int slot : slots) c.getItem(slot).shrink(1);
         c.setChanged();
         c.storeInCompanionInventory(made);
@@ -295,21 +322,29 @@ public final class CompanionNewYear {
             var result = CompanionEvents.executeAction(player, step.type(), step.item(), step.count());
             if (result.success()) state = State.GATHERING;
             else say(result.message());
-        } else if (count(Items.SNOWBALL) > 0 && refusal(level, player) == null) begin(player);
-        else { say("Не вышло набрать снежков, в другой раз."); stop("no_snowballs"); }
+            return;
+        }
+        String refusal = refusal(level, player);
+        if (count(Items.SNOWBALL) > 0 && refusal == null) { begin(player); return; }
+        if (count(Items.SNOWBALL) > 0) say(refusal);
+        else if (!c.canStore(new ItemStack(Items.SNOWBALL))) say(NO_ROOM_FOR_SNOW);
+        else say("Не вышло набрать снежков, в другой раз.");
+        stop("no_snowballs");
     }
 
     /** Why nothing festive can begin now, or null. */
     private String refusal(ServerLevel level, ServerPlayer player) {
         if (player.level() != c.level() || c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) return "Подойди поближе, отсюда не получится.";
         if (c.getTarget() != null || monsterNear(level, player)) return "Какой праздник, монстры рядом!";
+        if (c.deathTrip.active()) return "Сначала заберу вещи, потом праздник.";
         if (c.busyForOrders() || CompanionAgenda.suppressesDeeds(c)) return "Я занят делом. Скажи «стоп», и начнём.";
-        if (c.isInWater() || c.isPassenger() || c.isSleeping() || c.isSelfRescuing()) return "Не сейчас, дай на ноги встать.";
+        if (c.isInWater() || c.isPassenger() || c.isSelfRescuing()) return "Не сейчас, дай на ноги встать.";
         return null;
     }
 
-    /** His own pastimes give way to what the player asked for. */
+    /** His own pastimes and his way to bed give way to what the player asked for. */
     private void makeRoomFor(String why) {
+        c.sleep.giveWayToOrder();
         c.campfire().playerOrder(why);
         c.autonomy().dropDeed(why);
     }
@@ -334,6 +369,7 @@ public final class CompanionNewYear {
     boolean playerOrder(String action) {
         if (state == State.IDLE) return false;
         if (state == State.SALUTE) say("Ладно, сворачиваю салют.", "Как скажешь, гашу фитиль.", "Всё, салют окончен.");
+        if (state == State.GATHERING) say("Ладно, снежки потом.", "Как скажешь, бросаю лепить.", "Отложим снежный бой.");
         if (state == State.PLAYING) say("Ладно, перемирие. " + score(), "Всё, бросаю. " + score(), "Как скажешь, складываю снежки. " + score());
         stop("player_order:" + action);
         return true;
@@ -346,8 +382,15 @@ public final class CompanionNewYear {
             graceUntil = c.level().getGameTime() + 40; // what is still in the air is no attack either
             c.getNavigation().stop();
         }
-        rockets = 0;
+        boolean gathering = state == State.GATHERING;
+        rockets = wet = 0;
         state = State.IDLE;
+        // The digging for the game ends with it; after a player's order what runs is that order's own.
+        if (gathering && (why.equals("switch_off") || why.equals("player_left") || why.equals("gathering_too_long"))) {
+            say(why.equals("switch_off") ? "Новогодний режим выключили, больше не леплю."
+                    : why.equals("player_left") ? "Без тебя лепить не буду, снежки потом." : "Долго вожусь со снегом. Давай в другой раз.");
+            if (c.hasActiveWorkOrder() || c.isGatheringTask()) c.stopGathering();
+        }
         CompanionDiagnostics.event(c.diagnosticTrace(), "new_year_end", "entity", c.getUUID(), "why", why, "mine", mine, "theirs", theirs);
     }
 
@@ -359,7 +402,9 @@ public final class CompanionNewYear {
             return;
         }
         ServerPlayer player = c.getOwnerPlayer();
-        if (player == null || !player.isAlive() || player.isSpectator() || c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) {
+        // While he digs snow it is he who goes off, so the distance counts only once the fun has begun.
+        if (player == null || !player.isAlive() || player.isSpectator()
+                || state != State.GATHERING && c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) {
             stop("player_left");
             return;
         }
@@ -383,8 +428,14 @@ public final class CompanionNewYear {
             stop("monster");
             return;
         }
-        if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() || c.isInWater() || c.isPassenger() || c.isSleeping()
-                || c.isSelfRescuing()) { stop("busy"); return; }
+        wet = c.isInWater() ? wet + 1 : 0;
+        if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() || wet > WET_TICKS || c.isPassenger() || c.isSleeping()
+                || c.isSelfRescuing() || c.deathTrip.active()) {
+            if (state == State.SALUTE) say("Салют отставить, не до него.");
+            else say("Всё, мне не до снежков. " + score(), "Прервёмся, у меня тут другое. " + score());
+            stop("busy");
+            return;
+        }
         if (state == State.SALUTE) {
             if (now >= nextThrow) {
                 nextThrow = now + ROCKET_PAUSE;
@@ -473,9 +524,12 @@ public final class CompanionNewYear {
      * grudge and no end of the game.
      */
     boolean struckBySnowball(DamageSource source) {
+        // Running into his own snowball is no blow either.
+        if (source.getDirectEntity() instanceof Thrown ball && ball.by == c) return true;
         if (!(source.getDirectEntity() instanceof Snowball) || !(source.getEntity() instanceof ServerPlayer player)
                 || !player.getUUID().equals(c.getOwnerId())) return false;
-        if (state != State.PLAYING) return c.level().getGameTime() < graceUntil;
+        // While he digs for the game the player's snowball is part of the fun already, with no point for it yet.
+        if (state != State.PLAYING) return state == State.GATHERING || c.level().getGameTime() < graceUntil;
         theirs++;
         if (theirs >= WINNING) finish();
         else remark("Ай, холодно же!", "За шиворот! Ну ты даёшь.", "Засчитано. Случайно, конечно.", "Эй, в шапку-то за что?", "Метко. Запомню!");

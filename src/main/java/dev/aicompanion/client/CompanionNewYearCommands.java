@@ -15,18 +15,20 @@ public final class CompanionNewYearCommands {
     public static final String FIREWORKS = PREFIX + "fireworks ";
     private static final int UNSAID = 3;
     private static final java.util.List<String> NUMBERS = java.util.List.of("один|одну|1", "два|две|пару|2", "три|3", "четыре|4", "пять|5");
-    private static final String COUNT = "(?:\\s+(?<count>\\d{1,3}|один|одну|два|две|пару|три|четыре|пять))?";
-    /** «Салют» alone is a greeting: a verb or «давай» must stand with it. A rocket is «launched», never «made» or «given» here. */
+    private static final String COUNT = "(?:\\s+(?<count>0{0,2}[1-9]\\d{0,2}|один|одну|два|две|пару|три|четыре|пять))?";
+    /** «Салют» alone is a greeting: a verb, or «давай» with no comma between («давай, салют» is goodbye), must stand with it. A rocket is «launched», never «made» or «given» here. */
     private static final java.util.regex.Pattern SALUTE = java.util.regex.Pattern.compile("(?U)(?:(?:а|ну|теперь)[\\s,]+){0,2}"
             + "(?:(?:давай|давайте)[\\s,]+)?(?:(?:(?:запусти|запустим|запускай|пусти|устрой|устроим|бахни|жахни)(?:\\s+(?:нам|мне))?" + COUNT
-            + "(?:\\s+(?:праздничн\\p{L}+))?\\s+(?:фейерверк(?:и|ов|а)?|салют(?:ы|ов|а)?|ракет(?:у|ы)?))"
-            + "|(?:сделай\\s+салют)|(?<=(?:давай|давайте)[\\s,]{1,3})(?:салют|фейерверк(?:и)?))");
+            + "(?:\\s+(?:праздничн\\p{L}+))?\\s+(?:фейерверк(?:и|ов|а)?|салют(?:ы|ов|а)?|(?:(?<one>ракету)|ракет(?:ы)?)))"
+            + "|(?:сделай\\s+салют)|(?<=(?:давай|давайте)\\s{1,3})(?:салют|фейерверк(?:и)?))");
 
     static String route(String text, String companionName) {
         String said = CompanionWorkCommands.plain(text, companionName);
         if (SNOWBALL_GAME.matcher(said).matches()) return SNOWBALLS;
         var salute = SALUTE.matcher(said);
-        return salute.matches() ? FIREWORKS + count(salute.group("count")) : null;
+        if (!salute.matches()) return null;
+        // «Запусти ракету» is one rocket.
+        return FIREWORKS + (salute.group("count") == null && salute.group("one") != null ? 1 : count(salute.group("count")));
     }
 
     private static int count(String said) {

@@ -172,7 +172,7 @@ public final class CompanionNewYearTests {
     @GameTest(template = "empty", batch = "newyear_gather", timeoutTicks = 1200)
     public static void heGathersRealSnowFirst(GameTestHelper h) {
         ground(h);
-        for (int x = 4; x < 8; x++) for (int z = 14; z < 19; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.SNOW_BLOCK);
+        snow(h);
         CompanionEntity c = spawn(h);
         c.setItem(0, new ItemStack(Items.IRON_SHOVEL));
         c.newYear().aimExactly();
@@ -184,11 +184,11 @@ public final class CompanionNewYearTests {
     @GameTest(template = "empty")
     public static void theSaluteIsAskedInWholePhrases(GameTestHelper h) {
         for (String[] pair : new String[][]{{"запусти фейерверк", "3"}, {"Олег, давай салют!", "3"}, {"давай фейерверк", "3"}, {"запусти 5 ракет", "5"},
-                {"запусти два салюта", "2"}, {"устрой нам салют", "3"}, {"бахни фейерверк, Олег", "3"}, {"запусти ракету", "3"}, {"запусти одну ракету", "1"},
+                {"запусти два салюта", "2"}, {"устрой нам салют", "3"}, {"бахни фейерверк, Олег", "3"}, {"запусти ракету", "1"}, {"запусти салют", "3"}, {"запусти одну ракету", "1"},
                 {"запусти 100 фейерверков", "5"}, {"сделай салют", "3"}})
             h.assertTrue((CompanionNewYearCommands.FIREWORKS + pair[1]).equals(CompanionLocalCommands.route(pair[0], "Олег")),
                     pair[0] + " -> " + CompanionLocalCommands.route(pair[0], "Олег"));
-        for (String phrase : new String[]{"салют", "салют, Олег", "сделай 3 ракеты", "дай ракеты", "не запускай фейерверк", "что такое фейерверк",
+        for (String phrase : new String[]{"салют", "салют, Олег", "сделай 3 ракеты", "дай ракеты", "Ну давай, салют!", "давай, салют", "запусти 0 ракет", "не запускай фейерверк", "что такое фейерверк",
                 "запусти фейерверк, когда стемнеет"}) {
             String command = CompanionLocalCommands.route(phrase, "Олег");
             h.assertTrue(command == null || !command.startsWith(CompanionNewYearCommands.FIREWORKS), "Taken for a salute: " + phrase);
@@ -355,6 +355,154 @@ public final class CompanionNewYearTests {
             zombie[0].discard();
             h.succeed();
         });
+    }
+
+    /** Elytra that have flown are elytra still: the rockets of a player who carries them are not for the salute. */
+    @GameTest(template = "empty", batch = "newyear_worn_wings", timeoutTicks = 100, skyAccess = true)
+    public static void wornElytraInTheBagKeepTheRocketsToo(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        var elytra = new ItemStack(Items.ELYTRA);
+        elytra.setDamageValue(40);
+        player.getInventory().add(elytra);
+        c.setItem(0, new ItemStack(Items.FIREWORK_ROCKET, 16));
+        c.newYear().fireworks(player, 3);
+        h.assertTrue(!c.newYear().active() && count(c, Items.FIREWORK_ROCKET) == 16, "Flight rockets taken: " + c.autonomyLine());
+        h.succeed();
+    }
+
+    /**
+     * The player walks off while he digs snow: the digging goes on, and at its end he says why there is no game. The player's snowball
+     * meanwhile is no blow.
+     */
+    @GameTest(template = "empty", batch = "newyear_walk_off", timeoutTicks = 1200)
+    public static void theGatheringGoesOnWhenThePlayerWalksAway(GameTestHelper h) {
+        ground(h);
+        snow(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setItem(0, new ItemStack(Items.IRON_SHOVEL));
+        c.setItem(1, new ItemStack(Items.SNOWBALL, 2));
+        c.newYear().snowballs(player);
+        h.assertTrue(c.newYear().active() && !c.newYear().playing(), "Two snowballs beside the snow are no game yet: " + c.autonomyLine());
+        var ball = new Snowball(h.getLevel(), player);
+        h.assertTrue(!c.hurt(c.damageSources().thrown(ball, player), 0) && c.getLastHurtByMob() == null && c.newYear().hitsOnHim() == 0,
+                "The player's snowball was a blow while he gathered");
+        var far = h.absoluteVec(new net.minecraft.world.phys.Vec3(29.5, GROUND + 1, 29.5));
+        player.teleportTo(far.x, far.y, far.z);
+        h.runAfterDelay(5, () -> h.assertTrue(c.newYear().active(), "The player walked away and the gathering was dropped"));
+        h.runAfterDelay(10, () -> h.succeedWhen(() -> h.assertTrue(!c.newYear().active() && count(c, Items.SNOWBALL) > 2
+                && c.autonomyLine().contains("поближе"), "Bag " + count(c, Items.SNOWBALL) + ", said: " + c.autonomyLine())));
+    }
+
+    /** Switched off in the middle of the digging, he stops digging too. */
+    @GameTest(template = "empty", batch = "newyear_off_digging", timeoutTicks = 200)
+    public static void switchedOffHeStopsTheGathering(GameTestHelper h) {
+        ground(h);
+        snow(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_SHOVEL));
+        c.newYear().snowballs(owner(h, c));
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.hasActiveWorkOrder(), "Not digging: " + c.getLastTaskResult());
+            c.newYear().setOn(false);
+            h.assertTrue(!c.newYear().active() && !c.hasActiveWorkOrder(), "He digs on");
+            h.succeed();
+        });
+    }
+
+    /** The things of his death: no walk for them in the middle of a game, and no game in the middle of the walk. */
+    @GameTest(template = "empty", batch = "newyear_things", timeoutTicks = 300)
+    public static void theWalkForHisThingsAndTheGameDoNotMix(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = game(h, 16);
+        ServerPlayer player = owner(h, c);
+        var item = h.spawnItem(Items.DIAMOND, 24.5F, GROUND + 1, 24.5F);
+        item.setUnlimitedLifetime();
+        var spots = dev.aicompanion.entity.CompanionDeathSpots.get(h.getLevel().getServer());
+        spots.died(c.getOwnerId(), java.util.UUID.randomUUID(), h.getLevel().dimension(), item.blockPosition(), 40, 0,
+                dev.aicompanion.entity.CompanionDeathSpots.manifestOf(java.util.List.of(item)));
+        h.runAfterDelay(50, () -> {
+            h.assertTrue(c.newYear().playing() && !c.deathTrip.active(), "He left the game for his things: " + c.autonomyLine());
+            c.newYear().setOn(false);
+            c.newYear().setOn(true);
+        });
+        h.runAfterDelay(90, () -> {
+            h.assertTrue(c.deathTrip.active(), "He never set out for his things");
+            c.newYear().snowballs(player);
+            h.assertTrue(!c.newYear().active() && c.autonomyLine().contains("вещи"), "Said: " + c.autonomyLine());
+            h.succeed();
+        });
+    }
+
+    @net.minecraft.gametest.framework.BeforeBatch(batch = "newyear_bed") public static void night(net.minecraft.server.level.ServerLevel level) {
+        CompanionSleepTests.startNight(level);
+    }
+
+    @net.minecraft.gametest.framework.AfterBatch(batch = "newyear_bed") public static void day(net.minecraft.server.level.ServerLevel level) {
+        CompanionSleepTests.endNight(level);
+    }
+
+    /** On his own way to bed beside the player, asked to play: he leaves the bed be and plays. */
+    @GameTest(template = "empty", batch = "newyear_bed", timeoutTicks = 400)
+    public static void askedOnHisWayToBedHePlays(GameTestHelper h) {
+        ground(h);
+        BlockPos mine = bed(h, new BlockPos(20, GROUND + 1, 10)), theirs = bed(h, new BlockPos(16, GROUND + 1, 18));
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setItem(0, new ItemStack(Items.SNOWBALL, 64));
+        h.runAfterDelay(5, () -> {
+            player.startSleeping(theirs);
+            CompanionEvents.setSleep(c, true, true);
+        });
+        h.runAfterDelay(15, () -> {
+            h.assertTrue(!c.isSleeping() && c.getNavigation().isInProgress(), "Not on his way to bed: " + c.isSleeping());
+            c.newYear().snowballs(player);
+        });
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(c.newYear().playing() && !c.isSleeping(), "He went to bed out of the game: " + c.autonomyLine() + " " + mine);
+            player.stopSleepInBed(true, false);
+            h.succeed();
+        });
+    }
+
+    /** A step into water is nothing; a seat on a pig ends the game, with the score. */
+    @GameTest(template = "empty", batch = "newyear_busy", timeoutTicks = 200)
+    public static void aSplashIsNothingAndBusyEndsWithTheScore(GameTestHelper h) {
+        ground(h);
+        h.setBlock(new BlockPos(5, GROUND, 16), Blocks.WATER);
+        CompanionEntity c = game(h, 16);
+        var home = h.absoluteVec(new net.minecraft.world.phys.Vec3(9.5, GROUND + 1, 16.5));
+        var pool = h.absoluteVec(new net.minecraft.world.phys.Vec3(5.5, GROUND, 16.5));
+        h.runAfterDelay(10, () -> h.onEachTick(() -> {
+            if (h.getTick() < 30) c.teleportTo(pool.x, pool.y, pool.z);
+            else if (h.getTick() == 30) c.teleportTo(home.x, home.y, home.z);
+        }));
+        h.runAfterDelay(25, () -> h.assertTrue(c.isInWater(), "Not in the water"));
+        h.runAfterDelay(45, () -> {
+            h.assertTrue(c.newYear().playing(), "A second of water ended the game: " + c.autonomyLine());
+            var pig = h.spawn(EntityType.PIG, 9, GROUND + 1, 16);
+            pig.setNoAi(true);
+            h.assertTrue(c.startRiding(pig, true), "No seat");
+        });
+        h.runAfterDelay(50, () -> {
+            h.assertTrue(!c.newYear().active() && c.autonomyLine().contains("Счёт"),
+                    "Active " + c.newYear().active() + ", riding " + c.isPassenger() + ", said: " + c.autonomyLine());
+            h.succeed();
+        });
+    }
+
+    private static void snow(GameTestHelper h) {
+        for (int x = 4; x < 8; x++) for (int z = 14; z < 19; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.SNOW_BLOCK);
+    }
+
+    /** A red bed from the foot cell to the north; the cell of its head. */
+    private static BlockPos bed(GameTestHelper h, BlockPos foot) {
+        var state = Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING, net.minecraft.core.Direction.NORTH);
+        h.setBlock(foot, state);
+        h.setBlock(foot.north(), state.setValue(net.minecraft.world.level.block.BedBlock.PART, net.minecraft.world.level.block.state.properties.BedPart.HEAD));
+        return h.absolutePos(foot.north());
     }
 
     private static ItemStack rockets(int count) {

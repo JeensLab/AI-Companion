@@ -103,7 +103,7 @@ public final class CompanionLocalAnswers {
     static boolean parsed(String command, String trace) {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
         if (command.startsWith(CompanionNewYearCommands.PREFIX)) {
-            newYear(command);
+            newYear(command, trace);
             return true;
         }
         if (!CompanionLocalCommands.KEEP_GIFT_COMMAND.equals(command)) return false;
@@ -112,15 +112,25 @@ public final class CompanionLocalAnswers {
     }
 
     /** The festive orders are his own to answer, on the server thread (CompanionNewYear). */
-    private static void newYear(String command) {
+    private static void newYear(String command, String trace) {
         var client = net.minecraft.client.Minecraft.getInstance();
         var server = client.getSingleplayerServer();
-        if (server == null || client.player == null) return;
+        if (server == null || client.player == null || client.level == null) return;
         var playerId = client.player.getUUID();
+        var world = client.level;
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(playerId);
-            var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
-            if (companion == null) return;
+            if (player == null) return;
+            var companion = dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
+            String away = dev.aicompanion.entity.CompanionNewYear.away(player, companion);
+            if (away != null) {
+                client.execute(() -> {
+                    if (client.level != world) return;
+                    OpenRouterClient.recordSpokenLine(away);
+                    CompanionChatScreen.addVoiceReply(away, trace, "new_year");
+                });
+                return;
+            }
             if (command.startsWith(CompanionNewYearCommands.FIREWORKS))
                 companion.newYear().fireworks(player, Integer.parseInt(command.substring(CompanionNewYearCommands.FIREWORKS.length())));
             else companion.newYear().snowballs(player);
