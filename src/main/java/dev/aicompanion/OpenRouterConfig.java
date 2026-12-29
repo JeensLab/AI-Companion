@@ -82,6 +82,12 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.IntValue FISHING_INVITE_MINUTES = BUILDER
             .comment("Minimum active minutes between fishing invitations. A random delay up to the same duration is added.")
             .defineInRange("fishingInviteMinutes", 20, 5, 60);
+    public static final ModConfigSpec.BooleanValue UNDERWATER_BET = BUILDER
+            .comment("Oleg may bet the player who stays under water longer: he times the dive from the bank.")
+            .define("underwaterBet", true);
+    public static final ModConfigSpec.IntValue UNDERWATER_BET_MINUTES = BUILDER
+            .comment("Minimum active minutes between his own offers of the underwater bet.")
+            .defineInRange("underwaterBetMinutes", 30, 5, 120);
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
@@ -321,6 +327,11 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether he drinks a potion of his own when badly hurt in a fight or on fire. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRINK_POTIONS = BUILDER
+            .comment("Badly hurt with a foe about he drinks his healing potion, on fire with no water at hand his fire resistance; not on a mine trip. Off: only when asked.")
+            .translation("config.aicompanion.drink_potions")
+            .define("drinkPotions", true);
     /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
             .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
@@ -361,6 +372,11 @@ public final class OpenRouterConfig {
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
             .translation("config.aicompanion.plays_by_the_fire")
             .define("playsByTheFire", true);
+    /** The New Year's Oleg: the hat in season, the greeting, snowballs and the salute (entity/CompanionNewYear). On by default. */
+    public static final ModConfigSpec.BooleanValue NEW_YEAR = BUILDER
+            .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
+            .translation("config.aicompanion.new_year")
+            .define("newYear", true);
     /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
             .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
@@ -377,6 +393,12 @@ public final class OpenRouterConfig {
             .comment("Break a block with the tool from his bag that speeds it up most — a pickaxe for stone, an axe for wood, a shovel for earth, shears for leaves — and by hand when he has none. Off: he breaks with whatever is in his hand.")
             .translation("config.aicompanion.right_tool_for_block")
             .define("rightToolForBlock", true);
+
+    /** Whether he brews potions on order (issue 83). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BREWING = BUILDER
+            .comment("He brews healing, fire resistance and strength potions on order in a brewing stand, from his bag and the chests of the home. Off: he refuses such an order.")
+            .translation("config.aicompanion.brewing")
+            .define("brewing", true);
 
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER

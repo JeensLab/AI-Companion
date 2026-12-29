@@ -112,11 +112,16 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        // «Давай в снежки»: before the guitar's «поиграй» and the work grammar.
+        String festive = CompanionNewYearCommands.route(text, companionName);
+        if (festive != null) return festive;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
+        if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
+            return CompanionBreathBetClient.COMMAND;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
@@ -126,6 +131,8 @@ public final class CompanionLocalCommands {
         if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
                 .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
                 && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        String drink = CompanionDrinkCommands.route(normalized, companionName);
+        if (drink != null) return drink;
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
         if (CompanionEatCommands.bare(normalized, companionName)) return "companion eat";
         String shield = shieldCommand(normalized, companionName);
@@ -244,6 +251,8 @@ public final class CompanionLocalCommands {
         // Before the equipment: «сними чары с меча» is the grindstone, not «сними меч».
         String grind = CompanionWorkCommands.grind(text, companionName);
         if (grind != null) return grind;
+        String brew = CompanionBrewCommands.on() ? CompanionBrewCommands.route(text, companionName) : null;
+        if (brew != null) return brew;
         String compost = CompanionWorkCommands.compost(text, companionName);
         if (compost != null) return compost;
         if (CompanionWorkCommands.breakTarget(text, companionName)) return CompanionBlockOrder.COMMAND;
@@ -438,6 +447,7 @@ public final class CompanionLocalCommands {
             case "summon" -> new PlannedAction("come", 0, 1);
             case "roam" -> new PlannedAction("wander", 0, 1);
             case "eat" -> new PlannedAction("eat_food", 0, 1);
+            case "drink" -> new PlannedAction("drink_potion", 0, 1, parts[2]);
             case "enter_portal" -> new PlannedAction("enter_portal", 0, 1, parts.length > 2 ? parts[2] : "");
             case "campfire" -> new PlannedAction("campfire_song", 0, 1, parts.length > 2 ? parts[2] : "");
             case "autonomy" -> new PlannedAction("autonomy", 0, 1, parts[2]);
@@ -630,14 +640,17 @@ public final class CompanionLocalCommands {
     /** Every local command but a work request, and the model's plans that start with these, replace the plans in the queue. */
     public static boolean cancelsPlans(String command) {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
+        // Refused on the server while he is at work (CompanionNewYear), so no plan of the player's is dropped for it.
+        if (command.startsWith(CompanionNewYearCommands.PREFIX)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
+        if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
         if (command.startsWith("companion pet_reply ")) return false;
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
-        if (command.equals("companion eat")) return false;
+        if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
         // Naming a place is a word, not an order: whatever he is busy with goes on, as with the home.
         if (command.startsWith("companion place remember ") || command.startsWith("companion place point ")) return false;
         // Forgetting a marker is a word about the player's list too: the walk he is on goes on.

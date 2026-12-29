@@ -100,9 +100,11 @@ public final class CompanionPreferences {
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
+                dev.aicompanion.entity.CompanionBrewing.setOn(companion, OpenRouterConfig.BREWING.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
+                dev.aicompanion.entity.CompanionDrinking.setOn(companion, OpenRouterConfig.DRINK_POTIONS.get());
                 dev.aicompanion.entity.CompanionBodyguard.setOn(companion, OpenRouterConfig.SHIELD_COVER.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
                 dev.aicompanion.entity.CompanionToolGift.setOn(companion, OpenRouterConfig.RETURN_SPARE_TOOLS.get());
@@ -111,7 +113,10 @@ public final class CompanionPreferences {
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
                 companion.setBowDistance(OpenRouterConfig.BOW_DISTANCE.get());
                 companion.setPlaysByTheFire(OpenRouterConfig.PLAYS_BY_THE_FIRE.get());
+                companion.breathBet().setEnabled(OpenRouterConfig.UNDERWATER_BET.get());
                 companion.campfire().setPlaysOnInsist(OpenRouterConfig.GUITAR_ON_INSIST.get());
+                companion.newYear().setOn(OpenRouterConfig.NEW_YEAR.get());
+                companion.newYear().setToday(java.time.LocalDate::now);
                 dev.aicompanion.entity.CompanionAttention.setOn(companion, OpenRouterConfig.LIVELY_HABITS.get());
                 companion.setReplantSaplings(OpenRouterConfig.REPLANT_SAPLINGS.get());
                 companion.setRightToolForBlock(OpenRouterConfig.RIGHT_TOOL_FOR_BLOCK.get());

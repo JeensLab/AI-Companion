@@ -37,7 +37,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     private static final int DIG_RETREAT_SECONDS = 360;
     public static final int GATHER_LIMIT_SECONDS = 185;
     private static final Set<String> TRACKED_WORK = Set.of(CompanionSampleOrder.ACTION, CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests",
-            "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
+            "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
     /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
@@ -390,7 +390,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             else if ("gather_wood".equals(action.type())) verified = waitForGathering(dispatch.workId(), dispatch.tick());
             else if ("wait".equals(action.type())) verified = waitSeconds(action.seconds(), result);
             // The meal the order began is eaten in 32 ticks: the answer is what it did, not that it began.
-            else if ("eat_food".equals(action.type()) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick());
+            else if (("eat_food".equals(action.type()) || "drink_potion".equals(action.type())) && result.status() == CompanionActionResult.Status.ACCEPTED) verified = waitForMeal(dispatch.tick(), "drink_potion".equals(action.type()) ? "Не успел допить зелье." : "Не успел доесть.");
             else verified = CompletableFuture.completedFuture(result);
             if (acknowledgement != null && !cancelled()) acknowledgement.taken(action, result, verified.isDone());
             // The bag note of a sorting this order ended came with the acceptance; the player hears the outcome (review round 3, finding 1).
@@ -679,15 +679,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     /** A meal is 32 ticks; five seconds never cut a normal one, and a meal that never ends (he died, left the world) is no success. */
     private static final int MEAL_LIMIT_TICKS = 100;
 
-    private CompletableFuture<CompanionActionResult> waitForMeal(long startTick) {
+    private CompletableFuture<CompanionActionResult> waitForMeal(long startTick, String late) {
         if (cancelled()) return CompletableFuture.completedFuture(CompanionActionResult.cancelled("План отменён."));
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return CompanionActionResult.failed("Компаньон выгружен из мира.");
             CompanionActionResult outcome = companion.mealOutcome();
             if (outcome != null) return outcome;
-            return player.level().getGameTime() - startTick >= MEAL_LIMIT_TICKS ? CompanionActionResult.timeout("Не успел доесть.") : (CompanionActionResult) null;
-        }).thenCompose(result -> result == null ? pause(1).thenCompose(unused -> waitForMeal(startTick)) : CompletableFuture.completedFuture(result));
+            return player.level().getGameTime() - startTick >= MEAL_LIMIT_TICKS ? CompanionActionResult.timeout(late) : (CompanionActionResult) null;
+        }).thenCompose(result -> result == null ? pause(1).thenCompose(unused -> waitForMeal(startTick, late)) : CompletableFuture.completedFuture(result));
     }
 
     /** Server thread: the queue owns the parked batch at once, even if this poll's answer never arrives, and its note is in the snapshot before any cancel releases it. */
