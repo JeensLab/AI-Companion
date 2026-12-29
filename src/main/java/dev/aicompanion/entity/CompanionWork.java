@@ -489,6 +489,10 @@ public final class CompanionWork {
             if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
+        if ("store_items".equals(action) && location.startsWith(CompanionContainers.MARKER)) {
+            var refusal = chests.marker.select(this, level, location.substring(CompanionContainers.MARKER.length()));
+            if (refusal != null) return refusal;
+        }
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = chests.raw.begin(cell) || aimedBlock ? "auto" : cell;
         if (!CompanionContainers.cellOk(chests.kind, containerCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
