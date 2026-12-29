@@ -117,6 +117,8 @@ public final class CompanionLocalCommands {
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
+        if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
+            return CompanionBreathBetClient.COMMAND;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
@@ -633,6 +635,7 @@ public final class CompanionLocalCommands {
     public static boolean cancelsPlans(String command) {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
+        if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
         if (command.startsWith("companion pet_reply ")) return false;
         // The mode of his own deeds is no order to drop the plans the player gave.
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
