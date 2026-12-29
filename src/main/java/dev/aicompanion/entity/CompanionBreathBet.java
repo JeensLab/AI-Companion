@@ -12,6 +12,9 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.material.FluidState;
 
 import java.util.EnumSet;
@@ -26,34 +29,45 @@ public final class CompanionBreathBet {
     /** Nobody dived this long: the bet is off. */
     static final int WAIT_TICKS = 20 * 45;
     /** A head under for less is a splash, not a dive. */
-    static final int MIN_DIVE = 20;
+    static final int MIN_DIVE = 60;
     /** With water breathing a dive has no end of its own. */
     static final int MAX_DIVE = 20 * 60 * 5;
-    private static final int SHOUT_EVERY = 60, PLAYER_RANGE = 16, LEFT_RANGE = 32;
+    private static final int SHOUT_EVERY = 60, LOW_AIR = 30, PLAYER_RANGE = 16, LEFT_RANGE = 32;
     private static final String RECORD = "aicompanion_underwater_record";
 
     private static final String PREFIX = "(?:(?:а|ну|слушай|эй|может|давай|давайте|го|погнали) )*";
-    private static final String LONGER = "кто (?:из нас )?дольше(?: (?:продержится|продержимся|просидит|просидим|пробудет|не дышит|задержит дыхание))?";
+    private static final String WHO = "кто (?:из нас )?";
+    private static final String LAST = "(?:продержится|продержимся|просидит|просидим|пробудет|не дышит|задержит дыхание|задержим дыхание)";
+    private static final String LONGER = "(?:" + WHO + "дольше(?: " + LAST + ")? под водой|" + WHO + "под водой дольше(?: " + LAST + ")?)";
+    private static final String BET = "(?:(?:по)?спорим|поспорить|(?:на )?спор|посоревнуемся|соревнуемся)(?: с тобой| на спор| что)?";
+    private static final String MINE = "(?:продержусь|просижу|пробуду)";
     private static final Pattern ASKED = Pattern.compile(PREFIX + "(?:"
-            + "(?:(?:по)?спорим|поспорить|(?:на )?спор|посоревнуемся|соревнуемся)(?: с тобой| на спор)?(?: " + LONGER + ")? под водой"
-            + "|(?:на спор )?" + LONGER + " под водой"
-            + "|засеки(?: мне)?(?: время)?(?: сколько)?(?: я)?(?: (?:продержусь|просижу|пробуду|не вынырну))? под водой)(?: пожалуйста)?");
-
+            + BET + "(?: " + LONGER + "| под водой"
+            + "| " + WHO + "дольше (?:задержит|задержим) дыхание(?: под водой)?"
+            + "| я дольше тебя " + MINE + " под водой| я " + MINE + " под водой дольше тебя)"
+            + "|(?:на спор )?" + LONGER + "(?: " + BET + ")?"
+            + "|засеки(?: мне)?(?: время)?(?: сколько)?(?: секунд)?(?: я)?(?: (?:продержусь|просижу|пробуду|не вынырну))? под водой"
+            + ")(?: я или ты| ты или я)?(?: пожалуйста)?");
+    /** What agrees to his own offer besides the words of consent to any offer of his. */
+    private static final Pattern TAKEN = Pattern.compile("(?:ну )?(?:а )?(?:(?:да|ок|окей) )?(?:давай )?(?:(?:по)?спорим|(?:на )?спор)"
+            + "|(?:ну )?(?:забились|погнали|го|поехали|а давай|не слабо)");
+    /** «Давай сходи», «давай принеси» agree to an errand, not to a bet. */
+    private static final Pattern ERRAND = Pattern.compile("(?U).*\\b(?:сходи|отнеси|собери|принеси|узнай)\\b.*");
     private static final List<String> START = List.of("Спорим! Ныряй, а я засекаю. Я тут, на берегу, на подстраховке.",
             "Забились! Голову под воду — и время пошло. Я сужу с суши, судьям мокнуть нельзя.",
             "Идёт! Ныряй первым. Я пока разомнусь. Морально.",
             "Принято. Как скроешься под водой, начну считать.");
-    private static final List<String> DIVE = List.of("Пошёл отсчёт!", "Нырнул! Считаю.", "Время пошло. Я смотрю.");
+    private static final List<String> DIVE = List.of("Вижу, считаю!", "Нырнул всерьёз! Считаю.", "Секундомер идёт. Я смотрю.");
     private static final List<String> AT_15 = List.of("Пятнадцать! Неплохо для сухопутного.", "Пятнадцать секунд, держись!",
             "Пятнадцать. Рыбы пока не впечатлены.");
-    private static final List<String> AT_30 = List.of("Полминуты! Жабры не выросли?", "Тридцать! Я бы уже сдался. Я, собственно, и не начинал.",
+    private static final List<String> AT_30 = List.of("Полминуты! Жабры уже растут.", "Тридцать! Я бы уже сдался. Я, собственно, и не начинал.",
             "Полминуты. Кальмары записывают.");
-    private static final List<String> AT_60 = List.of("Минута! Ты там не уснул?", "Целая минута. Это уже не спор, это переезд.",
+    private static final List<String> AT_60 = List.of("Минута! Ты там спишь, что ли.", "Целая минута. Это уже не спор, это переезд.",
             "Минута! Начинаю подозревать, что ты лосось.");
     private static final List<String> DROWNING = List.of("Всплывай! Всплывай, говорю!", "Воздух кончился! Наверх!",
             "Бросай спор, выныривай!", "Наверх, быстро! Ты дороже рекорда!");
-    private static final List<String> JOKE = List.of("Моя очередь?.. Я пошутил!", "Теперь я? Ой, у меня ботинки новые.",
-            "Мой ход? Я его пропускаю. Из уважения.", "Я бы повторил, но кто тогда будет считать?",
+    private static final List<String> JOKE = List.of("Моя очередь… Я пошутил!", "Теперь я… Ой, у меня ботинки новые.",
+            "Мой ход… Пропускаю. Из уважения.", "Я бы повторил, но кто тогда будет считать?",
             "Мне нельзя, я заржавею. Не проверял и не буду.");
     private static final List<String> NO_DIVE = List.of("Ладно, нырять никто не хочет. Спор снят.",
             "Вода ждала-ждала и остыла. Отменяем.", "Засчитываю ничью по сухости.");
@@ -63,7 +77,7 @@ public final class CompanionBreathBet {
     private final CompanionEntity c;
     private boolean on = true;
     private ServerPlayer rival;
-    private int waited, dived;
+    private int waited, dived, shoutedAt;
     private String aid = "";
     private String ended = "";
 
@@ -77,7 +91,12 @@ public final class CompanionBreathBet {
     /** The reply to his open offer, one per offer; UNRELATED: no offer open, or the words are about something else. */
     public static CompanionActivityOfferSession.Answer answer(CompanionActivityOfferSession offer, String said, long now) {
         if (!offer.waiting(now)) return CompanionActivityOfferSession.Answer.UNRELATED;
-        if (said.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^а-я0-9]+", " ").strip().matches("(?:ну )?(?:а )?(?:давай )?(?:по)?спорим|(?:давай )?на спор|забились")) {
+        String words = said.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("[^а-я0-9]+", " ").strip();
+        if (ERRAND.matcher(words).matches()) {
+            offer.cancel();
+            return CompanionActivityOfferSession.Answer.UNRELATED;
+        }
+        if (TAKEN.matcher(words).matches()) {
             offer.cancel();
             return CompanionActivityOfferSession.Answer.AGREED;
         }
@@ -110,21 +129,29 @@ public final class CompanionBreathBet {
         if (!(c.level() instanceof ServerLevel level) || player.level() != level || player.isSpectator() || !player.isAlive()
                 || c.distanceToSqr(player) > PLAYER_RANGE * PLAYER_RANGE)
             return CompanionActionResult.blocked("Подойди поближе к берегу и ко мне, иначе нечестно засеку.");
-        if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() || c.deathTrip.active() || c.isSleeping())
+        if (busy(player) || c.autonomy().running() || c.isSleeping())
             return CompanionActionResult.blocked("Сейчас я занят. Освобожусь — поспорим.");
         if (c.getTarget() != null || c.fighting() || !level.getEntitiesOfClass(Monster.class, player.getBoundingBox().inflate(12),
                 monster -> CompanionHostiles.observed(player, monster, 12)).isEmpty())
             return CompanionActionResult.blocked("Не сейчас, тут монстры. Отобьёмся — тогда и нырнёшь.");
-        if (c.isInWater() || c.isPassenger()) return CompanionActionResult.blocked("Дай сначала выйду на берег, потом спорим.");
+        // Following the player into the water he is there himself: the bet is judged from the bank.
+        if (c.isInWater()) return CompanionActionResult.blocked("Я сам в воде. Отойди на берег, я за тобой, тогда и поспорим.");
+        if (c.isPassenger()) return CompanionActionResult.blocked("Дай сначала вылезу, потом спорим.");
         if (headUnder(player)) return CompanionActionResult.blocked("Сначала вынырни, а то старт нечестный.");
         if (!CompanionFishing.waterNearby(level, player.blockPosition()))
             return CompanionActionResult.blocked("А где вода? Дойдём до берега — поспорим.");
         c.campfire().playerOrder("underwater_bet");
         rival = player;
-        waited = dived = 0;
+        waited = dived = shoutedAt = 0;
         aid = ended = "";
         CompanionDiagnostics.event(c.diagnosticTrace(), "breath_bet_begin", "entity", c.getUUID());
         return CompanionActionResult.ok(pick(START));
+    }
+
+    /** Work of his own or a long goal at it: a goal waiting for the player's word does not count. */
+    private boolean busy(ServerPlayer player) {
+        return c.hasActiveWorkOrder() || c.isGatheringTask() || c.deathTrip.active() || CompanionAgenda.working(player)
+                || c.goals().state() == CompanionGoals.State.ACTIVE || c.goals().state() == CompanionGoals.State.PAUSED_COMBAT;
     }
 
     /** Any order of the player takes the bet off; the order has its own reply. */
@@ -142,7 +169,11 @@ public final class CompanionBreathBet {
         ServerPlayer player = rival;
         if (c.getOwnerPlayer() != player || !player.isAlive() || player.isSpectator() || player.level() != c.level()
                 || c.distanceToSqr(player) > LEFT_RANGE * LEFT_RANGE) { end("left"); return; }
-        if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.deathTrip.active() || c.isPassenger()) { end("work"); return; }
+        if (busy(player) || c.isPassenger()) {
+            say("Спор потом, дело зовёт." + (dived >= MIN_DIVE ? " Насчитал " + seconds(dived / 20) + "." : ""));
+            end("work");
+            return;
+        }
         if (c.getTarget() != null || c.fighting() || c.tickCount - c.lastHurtTick < 20
                 || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < 20) {
             say(pick(FIGHT));
@@ -154,16 +185,21 @@ public final class CompanionBreathBet {
             String helped = aid(player);
             if (!helped.isEmpty()) aid = helped;
             dived++;
-            if (dived == MIN_DIVE) say(pick(DIVE));
-            else if (dived == 20 * 15) say(pick(AT_15));
-            else if (dived == 20 * 30) say(pick(AT_30));
-            else if (dived == 20 * 60) say(pick(AT_60));
-            if (player.getAirSupply() <= 0 && helped.isEmpty() && dived % SHOUT_EVERY == 0) say(pick(DROWNING));
+            // One line at a time: the shout goes over the milestones, and after it there are none.
+            if (player.getAirSupply() <= LOW_AIR && (shoutedAt == 0 || dived - shoutedAt >= SHOUT_EVERY)) {
+                shoutedAt = dived;
+                say(pick(DROWNING));
+            } else if (shoutedAt == 0) {
+                if (dived == MIN_DIVE) say(pick(DIVE));
+                else if (dived == 20 * 15) say(pick(AT_15));
+                else if (dived == 20 * 30) say(pick(AT_30));
+                else if (dived == 20 * 60) say(pick(AT_60));
+            }
             if (dived >= MAX_DIVE) result(player);
         } else if (dived >= MIN_DIVE) {
             result(player);
         } else {
-            dived = 0;
+            dived = shoutedAt = 0;
             aid = "";
             if (++waited >= WAIT_TICKS) { say(pick(NO_DIVE)); end("no_dive"); }
         }
@@ -194,11 +230,16 @@ public final class CompanionBreathBet {
         if (player.getItemBySlot(EquipmentSlot.HEAD).is(Items.TURTLE_HELMET)) return "Но на тебе черепаший панцирь, хитрец.";
         if (player.hasEffect(MobEffects.CONDUIT_POWER)) return "Но тебе помогал проводник, так-то.";
         if (player.hasEffect(MobEffects.WATER_BREATHING)) return "Но ты под зельем, я всё вижу.";
+        if (player.level().getBlockState(eyes(player)).is(Blocks.BUBBLE_COLUMN)) return "Но ты дышал из пузырьков, я видел.";
+        if (EnchantmentHelper.getItemEnchantmentLevel(player.level().registryAccess().holderOrThrow(Enchantments.RESPIRATION),
+                player.getItemBySlot(EquipmentSlot.HEAD)) > 0) return "Но шлем у тебя зачарован на подводное дыхание.";
         return "";
     }
 
+    private static BlockPos eyes(ServerPlayer player) { return BlockPos.containing(player.getX(), player.getEyeY(), player.getZ()); }
+
     static boolean headUnder(ServerPlayer player) {
-        BlockPos at = BlockPos.containing(player.getX(), player.getEyeY(), player.getZ());
+        BlockPos at = eyes(player);
         FluidState fluid = player.level().getFluidState(at);
         return fluid.is(FluidTags.WATER) && player.getEyeY() < at.getY() + fluid.getHeight(player.level(), at);
     }

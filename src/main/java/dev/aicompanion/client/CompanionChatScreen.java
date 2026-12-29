@@ -881,6 +881,7 @@ public final class CompanionChatScreen extends Screen {
     /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
     static void warning(String text, String trace) {
         CompanionActivityClient.superseded();
+        CompanionBreathBetClient.cancel();
         OpenRouterClient.recordSpokenLine(text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", "warning", "text", text);
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);

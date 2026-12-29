@@ -4,6 +4,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionActivityOfferSession;
 import dev.aicompanion.CompanionActivityOfferSession.Answer;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.entity.CompanionAgenda;
 import dev.aicompanion.entity.CompanionBreathBet;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
@@ -59,27 +60,27 @@ public final class CompanionBreathBetTests {
         scene.h().assertTrue(reply.success() && scene.bet().active(), "Bet refused: " + reply.message());
     }
 
-    /** 100 ticks under: said as 5 seconds, the first record; a shorter dive keeps it, a longer one beats it. */
+    /** 200 ticks under: said as 10 seconds, the first record; a shorter dive keeps it, a longer one beats it. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void theDiveIsTimedAndTheRecordKept(GameTestHelper h) {
         var s = scene(h);
         h.startSequence()
                 .thenExecuteAfter(10, () -> { start(s); s.dive(); })
-                .thenExecuteAfter(100, s::surface)
+                .thenExecuteAfter(200, s::surface)
                 .thenExecuteAfter(2, () -> {
                     h.assertTrue(!s.bet().active() && s.bet().ended().equals("surfaced"), "Not closed: " + s.bet().ended());
-                    h.assertTrue(CompanionBreathBet.record(s.player()) == 5, "Record " + CompanionBreathBet.record(s.player()) + ": " + s.said());
-                    h.assertTrue(s.said().contains("5 секунд") && s.said().contains("Первый"), "Said: " + s.said());
+                    h.assertTrue(CompanionBreathBet.record(s.player()) == 10, "Record " + CompanionBreathBet.record(s.player()) + ": " + s.said());
+                    h.assertTrue(s.said().contains("10 секунд") && s.said().contains("Первый"), "Said: " + s.said());
                     start(s); s.dive();
                 })
-                .thenExecuteAfter(45, s::surface)
+                .thenExecuteAfter(80, s::surface)
                 .thenExecuteAfter(2, () -> {
-                    h.assertTrue(CompanionBreathBet.record(s.player()) == 5 && s.said().contains("2 секунды")
+                    h.assertTrue(CompanionBreathBet.record(s.player()) == 10 && s.said().contains("4 секунды")
                             && s.said().contains("не дотянул"), "Shorter dive: " + s.said());
                     start(s); s.dive();
                 })
-                .thenExecuteAfter(145, s::surface)
-                .thenExecuteAfter(2, () -> h.assertTrue(CompanionBreathBet.record(s.player()) == 7 && s.said().contains("Новый рекорд"),
+                .thenExecuteAfter(260, s::surface)
+                .thenExecuteAfter(2, () -> h.assertTrue(CompanionBreathBet.record(s.player()) == 13 && s.said().contains("Новый рекорд"),
                         "Longer dive: " + s.said()))
                 .thenSucceed();
     }
@@ -122,47 +123,134 @@ public final class CompanionBreathBetTests {
         });
     }
 
-    /** Out of air under water: he shouts to come up; a turtle shell or a potion is named and sets no record. */
-    @GameTest(template = "tall_tree", timeoutTicks = 500)
-    public static void drowningIsShoutedAtAndAidsSetNoRecord(GameTestHelper h) {
+    /** A splash under three seconds is no dive: the bet goes on. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void aShortHopDoesNotCloseTheBet(GameTestHelper h) {
         var s = scene(h);
         h.startSequence()
-                .thenExecuteAfter(10, () -> { start(s); s.player().setAirSupply(-5); s.dive(); })
-                .thenExecuteAfter(62, () -> h.assertTrue(s.said().matches("(?iu).*(всплывай|наверх|выныривай).*"), "No shout: " + s.said()))
-                .thenExecute(() -> { s.surface(); })
-                .thenExecuteAfter(2, () -> {
+                .thenExecuteAfter(10, () -> { start(s); s.dive(); })
+                .thenExecuteAfter(40, s::surface)
+                .thenExecuteAfter(2, () -> h.assertTrue(s.bet().active() && s.bet().divedTicks() == 0
+                        && CompanionBreathBet.record(s.player()) == 0, "A hop closed it: " + s.bet().ended()))
+                .thenSucceed();
+    }
+
+    /** The air runs out by itself: he shouts while some is left, again after three seconds, and no milestone goes over it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 500)
+    public static void theShoutComesBeforeTheAirIsOut(GameTestHelper h) {
+        var s = scene(h);
+        boolean[] under = {false};
+        int[] serial = {0}, airAtShout = {Integer.MIN_VALUE}, shouts = {0};
+        h.onEachTick(() -> {
+            // The mock player is not ticked by a connection: his own base tick takes the air, as in the game.
+            if (under[0]) s.player().baseTick();
+            if (s.c().autonomyLineSerial() == serial[0]) return;
+            serial[0] = s.c().autonomyLineSerial();
+            if (!under[0]) return;
+            if (s.said().matches("(?iu).*(всплывай|наверх|выныривай).*")) {
+                if (shouts[0]++ == 0) airAtShout[0] = s.player().getAirSupply();
+            } else h.assertTrue(shouts[0] == 0, "A line over the shout: " + s.said());
+        });
+        h.startSequence()
+                .thenExecuteAfter(10, () -> { start(s); s.dive(); under[0] = true; })
+                .thenExecuteAfter(340, () -> {
+                    under[0] = false;
+                    h.assertTrue(airAtShout[0] > 0 && airAtShout[0] <= 40, "First shout at air " + airAtShout[0]);
+                    h.assertTrue(shouts[0] == 2, "Shouts: " + shouts[0]);
+                })
+                .thenSucceed();
+    }
+
+    /** A turtle shell, Respiration and a bubble column: the time is said, no record is written. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void aidsSetNoRecord(GameTestHelper h) {
+        var s = scene(h);
+        var enchanted = new ItemStack(Items.IRON_HELMET);
+        enchanted.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.RESPIRATION), 3);
+        h.startSequence()
+                .thenExecuteAfter(10, () -> {
                     s.player().setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.TURTLE_HELMET));
-                    int before = CompanionBreathBet.record(s.player());
-                    s.player().setAirSupply(300);
                     start(s); s.dive();
-                    h.runAfterDelay(200, () -> {
-                        s.surface();
-                        h.runAfterDelay(2, () -> {
-                            h.assertTrue(CompanionBreathBet.record(s.player()) == before && s.said().contains("панцирь")
-                                    && s.said().contains("10 секунд"), "Aided dive: " + s.said());
-                            h.succeed();
-                        });
-                    });
-                });
+                })
+                .thenExecuteAfter(100, s::surface)
+                .thenExecuteAfter(2, () -> {
+                    h.assertTrue(CompanionBreathBet.record(s.player()) == 0 && s.said().contains("панцирь")
+                            && s.said().contains("5 секунд"), "Shell: " + s.said());
+                    s.player().setItemSlot(EquipmentSlot.HEAD, enchanted);
+                    start(s); s.dive();
+                })
+                .thenExecuteAfter(100, s::surface)
+                .thenExecuteAfter(2, () -> {
+                    h.assertTrue(CompanionBreathBet.record(s.player()) == 0 && s.said().contains("зачарован"), "Respiration: " + s.said());
+                    s.player().setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
+                    h.setBlock(new BlockPos(15, FLOOR - 2, 16), Blocks.SOUL_SAND);
+                })
+                .thenExecuteAfter(60, () -> { start(s); s.dive(); })
+                .thenExecuteAfter(100, s::surface)
+                .thenExecuteAfter(2, () -> h.assertTrue(CompanionBreathBet.record(s.player()) == 0 && s.said().contains("пузырьков"),
+                        "Bubbles: " + s.said()))
+                .thenSucceed();
+    }
+
+    /** A long goal at work forbids the bet; one that begins during it takes it off aloud, with the time counted. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void aGoalForbidsAndEndsTheBetAloud(GameTestHelper h) {
+        var s = scene(h);
+        h.startSequence()
+                .thenExecuteAfter(10, () -> { start(s); s.dive(); })
+                .thenExecuteAfter(100, () -> CompanionAgenda.accept(s.player(), s.c(), "defeat_ender_dragon", 0))
+                .thenExecuteAfter(2, () -> {
+                    h.assertTrue(s.bet().ended().equals("work") && s.said().contains("дело зовёт") && s.said().contains("секунд"),
+                            "Silent: " + s.bet().ended() + " " + s.said());
+                    s.surface();
+                    var reply = s.bet().request(s.player());
+                    h.assertTrue(!s.bet().active() && reply.message().contains("занят"), "Bet over a goal: " + reply.message());
+                    CompanionAgenda.cancel(s.player(), s.c());
+                })
+                .thenSucceed();
+    }
+
+    /** The /companion orders take the bet off too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200)
+    public static void companionCommandsCloseTheBet(GameTestHelper h) {
+        var s = scene(h);
+        h.runAfterDelay(10, () -> {
+            var server = h.getLevel().getServer();
+            for (String command : List.of("follow", "stay", "guard", "unguard", "summon")) {
+                s.surface();
+                start(s);
+                server.getCommands().performPrefixedCommand(s.player().createCommandSourceStack(), "companion " + command);
+                h.assertTrue(!s.bet().active(), "/companion " + command + " left the bet on");
+            }
+            h.succeed();
+        });
     }
 
     /** The phrases, and «давай» only for an offer that is open: it takes no other question's answer. */
     @GameTest(template = "empty")
     public static void thePhrasesAndOneShotConsent(GameTestHelper h) {
         for (String words : List.of("спорим, кто дольше под водой?", "Олег, давай спор под водой", "давай на спор, кто дольше под водой",
-                "поспорим кто из нас дольше продержится под водой, Олег", "кто дольше просидит под водой", "засеки, сколько я продержусь под водой"))
+                "поспорим кто из нас дольше продержится под водой, Олег", "кто дольше просидит под водой", "засеки, сколько я продержусь под водой", "кто дольше продержится под водой, спорим?",
+                "спорим, кто под водой дольше", "спорим, я дольше тебя продержусь под водой", "спорим, кто дольше под водой, я или ты",
+                "спорим, кто дольше задержит дыхание", "засеки, сколько секунд я продержусь под водой"))
             h.assertTrue("companion underwater_bet".equals(CompanionLocalCommands.route(words, "Олег")),
                     "Missed: " + words + " -> " + CompanionLocalCommands.route(words, "Олег"));
-        for (String words : List.of("не будем спорить под водой", "мы вчера спорили, кто дольше под водой", "копай под водой", "давай"))
+        for (String words : List.of("не будем спорить под водой", "мы вчера спорили, кто дольше под водой", "копай под водой", "давай",
+                "давай под воду за глиной", "сколько я продержусь", "кто дольше живёт под водой"))
             h.assertTrue(!"companion underwater_bet".equals(CompanionLocalCommands.route(words, "Олег")), "Became a bet: " + words);
         h.assertTrue(!CompanionLocalCommands.cancelsPlans("companion underwater_bet"), "A bet cancelled the orders");
         var offer = new CompanionActivityOfferSession();
         h.assertTrue(CompanionBreathBet.answer(offer, "давай", 100) == Answer.UNRELATED, "Consent without an offer");
         offer.due(0, 30);
-        for (var reply : List.of("давай", "спорим", "да")) {
+        for (var reply : List.of("давай", "спорим", "да", "погнали", "го", "поехали", "а давай", "давай спор", "да спорим",
+                "ок спорим", "да, давай спорим", "не слабо")) {
             offer.offered(100);
             h.assertTrue(CompanionBreathBet.answer(offer, reply, 101) == Answer.AGREED, "Missed consent: " + reply);
             h.assertTrue(CompanionBreathBet.answer(offer, "давай", 102) == Answer.UNRELATED, "Reused consent");
+        }
+        for (var reply : List.of("слабо", "сходи", "давай принеси")) {
+            offer.offered(100);
+            h.assertTrue(CompanionBreathBet.answer(offer, reply, 101) == Answer.UNRELATED, "Became consent: " + reply);
         }
         offer.offered(100);
         h.assertTrue(CompanionBreathBet.answer(offer, "нет", 101) == Answer.REFUSED, "Refusal ignored");
