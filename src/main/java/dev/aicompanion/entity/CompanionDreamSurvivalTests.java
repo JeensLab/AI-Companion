@@ -26,6 +26,28 @@ public final class CompanionDreamSurvivalTests {
     @GameTest(template = "tall_tree", batch = "dream_clouds", timeoutTicks = LIMIT)
     public static void buildsCloudsAndReturnsToGround(GameTestHelper h) { run(h, DreamProject.CITY); }
 
+    @GameTest(template = "tall_tree", batch = "dream_meadow", timeoutTicks = LIMIT)
+    public static void sheltersTheHerdFromScratch(GameTestHelper h) { run(h, DreamProject.RESERVE); }
+
+    @GameTest(template = "tall_tree", batch = "dream_herd", timeoutTicks = 400)
+    public static void freeCowsWalkThroughTheUnfinishedEntrance(GameTestHelper h) {
+        var center = new BlockPos(16, 4, 16);
+        for (var pos : BlockPos.betweenClosed(3, 3, 3, 28, 8, 28))
+            h.setBlock(pos, pos.getY() == 3 ? Blocks.GRASS_BLOCK : Blocks.AIR);
+        var pieces = DreamWorkshop.plan(DreamProject.RESERVE).pieces();
+        for (var piece : pieces.subList(0, pieces.size() - 3)) h.setBlock(center.offset(piece.offset()), piece.state());
+        var left = h.spawn(EntityType.COW, 13, 4, 6);
+        var right = h.spawn(EntityType.COW, 19, 4, 6);
+        var site = h.absolutePos(center);
+        h.assertTrue(!DreamWorkshop.herdInside(h.getLevel(), site), "Animals outside the fence counted as sheltered");
+        h.onEachTick(() -> {
+            if (h.getTick() % 20 == 0) DreamWorkshop.invitePair(h.getLevel(), site);
+            if (!DreamWorkshop.herdInside(h.getLevel(), site)) return;
+            h.assertTrue(left.isAlive() && right.isAlive() && !left.isLeashed() && !right.isLeashed(), "Herd was not free");
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "empty")
     public static void restoresTheWholeTowerAfterSavingAboveTheClouds(GameTestHelper h) {
         var oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
