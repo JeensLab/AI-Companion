@@ -32,6 +32,8 @@ import java.util.function.Supplier;
 /** Model client with constrained tool calls for in-game plans. */
 public final class OpenRouterClient {
     private static final String OPENROUTER = "https://openrouter.ai/api/v1";
+    /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
+    private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
     private static final Set<String> ALLOWED_ACTIONS = CompanionPlanCodec.ACTIONS;
@@ -81,11 +83,26 @@ public final class OpenRouterClient {
     }
     private static boolean isOpenRouter(URI endpoint) { return "openrouter.ai".equalsIgnoreCase(endpoint.getHost()); }
     private static boolean isOpenAi(URI endpoint) { return "api.openai.com".equalsIgnoreCase(endpoint.getHost()); }
-    /** OpenRouter and direct OpenAI need a key; a local server (Ollama, LM Studio) runs without one. */
-    public static boolean keyRequired(URI endpoint) { return isOpenRouter(endpoint) || isOpenAi(endpoint); }
+    /** OpenCode Go and Zen live only on opencode.ai; no other host gets its session header. */
+    public static boolean isOpenCode(URI endpoint) { return "opencode.ai".equalsIgnoreCase(endpoint.getHost()); }
+    public static String userAgent() {
+        String version = net.neoforged.fml.ModList.get().getModContainerById(dev.aicompanion.AICompanionMod.MOD_ID)
+                .map(container -> container.getModInfo().getVersion().toString()).orElse("dev");
+        return "AI-Companion/" + version;
+    }
+    /** Identify the mod and give OpenCode the stable session id its relay asks for; other providers get neither. */
+    public static HttpRequest.Builder withHeaders(HttpRequest.Builder builder, URI endpoint) {
+        if (isOpenCode(endpoint)) {
+            builder.header("User-Agent", userAgent()).header("x-opencode-session", opencodeSession);
+        }
+        return builder;
+    }
+    /** OpenRouter, direct OpenAI and OpenCode need a key; a local server (Ollama, LM Studio) runs without one. */
+    public static boolean keyRequired(URI endpoint) { return isOpenRouter(endpoint) || isOpenAi(endpoint) || isOpenCode(endpoint); }
     public static String missingKeyNote(URI endpoint, String key) {
         if (!keyRequired(endpoint) || !key.isBlank()) return "";
         return isOpenAi(endpoint) ? "Добавь API-ключ OpenAI в настройках мода."
+                : isOpenCode(endpoint) ? "Добавь API-ключ OpenCode в настройках мода."
                 : "Добавь API-ключ OpenRouter в настройках мода или укажи адрес своего сервера модели.";
     }
     /**
@@ -109,8 +126,11 @@ public final class OpenRouterClient {
     /** The model field defaults to an OpenRouter model: an own server answers «model not found», which alone does not say what to change. */
     public static String modelNote(URI endpoint, String model) {
         String id = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
-        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault()))
-                ? "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели." : "";
+        if (!isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault())))
+            return isOpenCode(endpoint)
+                    ? "В поле «Модель» стоит модель OpenRouter: для OpenCode укажи ID из /models, например deepseek-v4.1-flash."
+                    : "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели.";
+        return "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
     public static String service(URI endpoint) {
@@ -131,6 +151,7 @@ public final class OpenRouterClient {
 
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
+        opencodeSession = java.util.UUID.randomUUID().toString();
         synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
         CompanionWholeStockQuestion.forget();
         dropAsked();
@@ -517,7 +538,7 @@ public final class OpenRouterClient {
     public static boolean requiresAction(String text) {
         // «, пожалуйста,» is no clause boundary («Разложи, пожалуйста, сундуки потом» is put off).
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll(",?\\s*пожалуйста\\s*,?", " пожалуйста ");
-        if (CompanionEatCommands.asks(normalized)) return true;
+        if (CompanionEatCommands.asks(normalized) || CompanionDrinkCommands.asks(normalized)) return true;
         boolean request = normalized.matches("(?s).*(сделай|скрафт|создай|изготовь|построй|дострой|строить|стройку|поставь|установи|добудь|дабудь|переплав|пожарь|зажарь|наруби|сруби|накопай|возьми|достань|надень|экипируй|сложи|выгрузи|положи|(?:разложи|отсортируй|рассортируй)(?:те)?(?![а-я])" + SORT_NOW
                 + "|наведи(?:те)?\\s+(?:порядок\\s+во?\\s+(?:[а-я]+\\s+)?сундук|во?\\s+(?:[а-я]+\\s+)?сундук[а-я]*\\s+порядок)|убей|перебей|поубивай|убивай|уничтожь|подготовь|собери|загони|разведи).*")
                 || normalized.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*(добыть|собрать|поставить|взять|сделать|скрафтить|построить|убить|поубивать|убивать).*")
@@ -666,7 +687,7 @@ public final class OpenRouterClient {
                 + "Когда игрок явно просит выполнить поддерживаемое действие, используй queue_companion_plan. "
                 + "Можно составить до 12 коротких шагов: follow — идти рядом с игроком; wait — остановиться на заданное число секунд; "
                 + "enter_room — по просьбе зайти в помещение, где сейчас игрок, через дверь и закрыть её за собой. Для «заходи сюда», «зайди внутрь дома», «войди и закрой за собой дверь» используй enter_room без параметров. Место определяется по миру; метка «дом» для этого не нужна.\n"
-                + "come — вернуться к игроку; wander — свободно гулять, пока игрок не позовёт или не даст другую задачу; walk_heading — вести игрока по стороне света, обходя препятствия: item — north, northeast, east, southeast, south, southwest, west или northwest, а если надо что-то найти по пути — через двоеточие village, jungle, water, forest, animals или вид животного (cow, pig, sheep, chicken, rabbit), например south:village; count — сколько блоков пройти (до 500), без count — пока игрок не скажет «стоп» или пока не найдёте цель. К крепости Края («веди к крепости», «брось око») — item stronghold, без count: ты бросаешь своё око Края и ведёшь туда, куда оно полетело, через пару сотен блоков бросаешь второе, а третье — над крепостью, оно уходит в землю; очи только из твоей сумки (нет ни одного — скажешь), от ока в земле сам копаешь ступени вниз и ведёшь до комнаты портала (внутри крепости тот же приказ и «найди комнату портала» ведут к ней без ока), в Незере и Энде око не летит. В Незере к адской крепости («веди к крепости») — item fortress, без count: сторону найдёшь сам. Назад к порталу («веди к порталу», «выведи из Незера») — item portal, без count. Если игрок просит что-то найти, можешь предложить направление словами, но walk_heading запускай только когда игрок согласился («веди», «пошли»); если после твоего предложения игрок попросил другое, предложение снято и «давай» — о новой просьбе. Воду до 32 блоков ты переплываешь сам, а широкую обходишь сам, если обход недалеко. Если ты остановился у большой воды и спросил «плывём?»: игрок за то, чтобы плыть, — тот же walk_heading ещё раз с тем же item, сразу, пока вы на том же берегу, — и ты поплывёшь; за обход — два шага walk_heading: сначала в сторону обхода с count из твоего предложения, потом прежнее направление. В другой раз не веди туда, где уже упёрся в воду или лаву. Если вы на острове или ты дважды упёрся в большую воду, не предлагай новых направлений наугад: спроси, плывём ли, или предложи отдельную команду «переплыви на лодке»; protect — следовать за игроком и атаковать ближайших угрожающих монстров; "
+                + "come — вернуться к игроку; wander — свободно гулять, пока игрок не позовёт или не даст другую задачу; walk_heading — вести игрока по стороне света, обходя препятствия: item — north, northeast, east, southeast, south, southwest, west или northwest, а если надо что-то найти по пути — через двоеточие village, jungle, water, forest, animals или вид животного (cow, pig, sheep, chicken, rabbit), например south:village; count — сколько блоков пройти (до 500), без count — пока игрок не скажет «стоп» или пока не найдёте цель. К крепости Края («веди к крепости», «брось око») — item stronghold, без count: ты бросаешь своё око Края и ведёшь туда, куда оно полетело, через пару сотен блоков бросаешь второе, а третье — над крепостью, оно уходит в землю; очи только из твоей сумки (нет ни одного — скажешь), от ока в земле сам копаешь ступени вниз и ведёшь до комнаты портала (внутри крепости тот же приказ и «найди комнату портала» ведут к ней без ока), в Незере и Энде око не летит. В Незере к адской крепости («веди к крепости») — item fortress, без count: сторону найдёшь сам. Назад к порталу («веди к порталу», «выведи из Незера») — item portal, без count. Если игрок просит что-то найти, можешь предложить направление словами, но walk_heading запускай только когда игрок согласился («веди», «пошли»); если после твоего предложения игрок попросил другое, предложение снято и «давай» — о новой просьбе. Воду до 32 блоков ты переплываешь сам, а широкую обходишь сам, если обход недалеко. Если ты остановился у большой воды и спросил «плывём?»: игрок за то, чтобы плыть, — тот же walk_heading ещё раз с тем же item, сразу, пока вы на том же берегу, — и ты поплывёшь; за обход — два шага walk_heading: сначала в сторону обхода с count из твоего предложения, потом прежнее направление. В другой раз не веди туда, где уже упёрся в воду или лаву. Если вы на острове или ты дважды упёрся в большую воду, не предлагай новых направлений наугад: спроси, плывём ли, или предложи отдельную команду «переплыви на лодке»; protect — следовать за игроком и атаковать ближайших угрожающих монстров, item=shield только по просьбе прикрыть щитом («прикрой меня от скелетов»), иначе пусто; "
                 + "stop_protect — прекратить охрану и снова следовать; stop — отменить текущую задачу; gather_wood — найти ближайшие брёвна и положить добытые в свою сумку (1–16); item — только если игрок назвал породу («берёзы»: minecraft:birch_log), иначе пусто, тогда рубятся ближайшие деревья любой породы. "
                 + "Если самостоятельная переправа включена в снимке, ты умеешь сам грести на лодке или плоту из своей сумки. Отдельное весло не нужно. "
                 + "row_boat — только по просьбе игрока сесть за вёсла или вести лодку, в том числе если он выразил её своими словами. Верни один шаг, count=1, без repeat и других действий. "
@@ -729,8 +750,9 @@ public final class OpenRouterClient {
                 + "Для смерти не используй go_to_place, recall_landmark или guide_landmark. Не выдумывай координаты и наличие вещей. "
                 + "Если игрок просит пройти маршрут несколько раз («и так 5 раз», «патрулируй от дома до дачи 100 раз»), укажи рядом со steps поле repeat — сколько раз пройти весь маршрут, 1–100; шагов по-прежнему не больше 12, repeat их не добавляет. "
                 + "repeat допустим, только когда все шаги плана — go_to_place, и рядом может стоять remember_place: он выполнится один раз, а маршрут повторится; шаги дом и дача с repeat 100 — это сто раз дом→дача. "
-                + "Если такой метки нет или под название подходят две, честно скажешь и никуда не пойдёшь; если метка в другом измерении, скажешь, что пешком туда не дойти. Не придумывай метки: бери названия из строки «метки» в известных местах. store_items — подойти к доступному сундуку до 32 блоков, а если рядом подходящего нет — к запомненному сундуку не дальше 128 блоков, и сложить туда вещи из сумки; если сундука нет — сделать из своих материалов (при необходимости добыть дерево) и поставить дома, если дом не дальше 128 блоков, иначе на месте. item пуст или resources: сложить ресурсы, оставив инструменты, еду, 8 земли и нужное для долгой цели; item=all: все предметы сумки; item=logs: брёвна; item=stone: каменные материалы; либо item=точный ID нужного предмета. Вещи в руках и надетая броня не выгружаются. Не заявляй, что сундук заполнен, пока нет результата действия. "
+                + "Если такой метки нет или под название подходят две, честно скажешь и никуда не пойдёшь; если метка в другом измерении и пройти туда не выйдет, ответ скажет почему. Не придумывай метки: бери названия из строки «метки» в известных местах. store_items — подойти к доступному сундуку до 32 блоков, а если рядом подходящего нет — к запомненному сундуку не дальше 128 блоков, и сложить туда вещи из сумки; если сундука нет — сделать из своих материалов (при необходимости добыть дерево) и поставить дома, если дом не дальше 128 блоков, иначе на месте. item пуст или resources: сложить ресурсы, оставив инструменты, еду, 8 земли и нужное для долгой цели; item=all: все предметы сумки; item=logs: брёвна; item=stone: каменные материалы; либо item=точный ID нужного предмета. Вещи в руках и надетая броня не выгружаются. Не заявляй, что сундук заполнен, пока нет результата действия. "
                 + "take_items — подойти к сундуку до 32 блоков, а если рядом нужного нет — к запомненному сундуку или домой не дальше 128 блоков, и забрать вещи в свою сумку: item=all для всего доступного, logs для брёвен, stone для каменных материалов, resources для ресурсов, food для любой еды (сырой и готовой: содержимое сундуков тебе не видно, не угадывай ID еды) либо точный ID предмета. count=1–64 для заданного количества; all заполняет свободное место сумки. Открывает и закрывает сундук, содержимое не дублируется. Не обещай наличие неизвестных вещей. Сундуки и бочки в радиусе поиска перечислены в обстановке («сундуки рядом»): не говори, что сундука нет, если он там есть; их содержимое тебе не видно — take_items проверит сам. Можно затем использовать забранные материалы в крафте. "
+                + "Метка или дом в Незере, когда компаньон в верхнем мире (и наоборот), — не отказ: go_to_place зови, он пройдёт знакомым порталом, а не зная его, скажет сам (если дальше в плане идёт то, для чего нужен игрок, порталом не пойдёт). "
 + "sort_chests — разложить содержимое обычных сундуков рядом с игроком (в радиусе 6 блоков, до 9 штук) по группам: камень и земля, дерево, руда и металлы, еда, инструменты, оружие и броня, добыча с мобов, остальное. Ты ходишь между сундуками и переносишь вещи через свою сумку по-настоящему. Без item, count=1, location только near_player. Просьбу разложить, отсортировать или навести порядок в сундуках выполняй через sort_chests, не store_items: store_items складывает в сундук вещи из твоей сумки. "
                 + "build_pen — построить небольшой загон для животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any — какого вида рядом больше), count — сколько животных держать, 1–8 (без числа — 4). Ограда 6×6, внутри 4×4, из заборов и одной калитки, которые ты сам делаешь из досок и палок (при нехватке дерева сам рубишь его и ставишь верстак). Ставишь ограду кольцом вокруг ближайшей группы этого вида там, где животные стоят, по одному блоку; животных не заманиваешь, не гонишь и не телепортируешь — сколько оказалось внутри, скажешь по факту. Если таких животных рядом нет, ставишь пустой загон возле игрока. Повторный build_pen достраивает начатый загон. "
                 + "breed_animals — развести животных: item — вид (minecraft:cow, minecraft:sheep, minecraft:pig, minecraft:chicken или any), count — сколько пар, 1–8 (без числа — 1). Подходишь к двум взрослым готовым животным этого вида (в загоне или рядом) и кормишь каждое кормом из своей сумки, он реально тратится: пшеница — коров и овец, морковь, картофель или свёкла — свиней, семена — кур; на пару нужно два корма. Дальше телята рождаются сами. Корм сам не добываешь и не крафтишь: если его нет, или нет второго взрослого, или животные на паузе после недавнего размножения (5 минут) и детёныши — честно скажи, чего не хватило. Загон для разведения не обязателен; просьбу «сделай загон и разведи» ставь двумя шагами: build_pen, потом breed_animals. "
@@ -746,6 +768,7 @@ public final class OpenRouterClient {
                 + "Обсидиан — obtain_item с minecraft:obsidian: обсидиан, который уже лежит рядом, просто выкапываешь алмазной киркой; только если рядом обсидиана нет, идёшь к лаве, заливаешь её водой из своего ведра, выкапываешь обсидиан и собираешь воду обратно; «добудь обсидиан» без числа — count 10 (рамка портала без углов). Без алмазной кирки, в Незере и Энде обсидиан не добыть. "
                 + "При просьбе осмотреть местность или определить биом передавай survey_terrain с count=1. item: around — общий осмотр, descent — спуск, ford — берег и брод, cave — вход в пещеру, biome — биом по видимым признакам. Говори о местности по наблюдениям Олега. "
                 + "Если игрок просит Олега лечь спать, используй sleep с count=1, без item. Олег сам ищет свободную кровать или ставит свою. "
+                + "Если игрок просит Олега выпить зелье лечения, огнестойкости или силы, используй drink_potion с count=1 и item potion:healing, potion:fire_resistance или potion:strength; других зелий он не пьёт, а на «не пей» шаг не нужен. "
                 + "Если игрок просит Олега поесть, перекусить или съесть что-нибудь, используй eat_food с count=1, без item: Олег сам ест из своей сумки еду, подходящую по здоровью, а целому отвечает, что не голоден. Одного обещания поесть недостаточно. "
                 + "Если в снимке сказано, что понимание ландшафта выключено, на просьбу об осмотре или находках предложи включить его в настройках поведения. "
                 + "Когда понимание ландшафта включено, вопрос о том, попадалась ли руда или пещера в пути, всегда требует шага recall_landmark, даже если журнал пуст. Ответ даёт этот шаг. "
@@ -787,6 +810,7 @@ public final class OpenRouterClient {
                 + "item — точный ID (minecraft:iron_pickaxe) или вид без материала: pickaxe, axe, sword, shovel, hoe, helmet, chestplate, leggings, boots. "
                 + "disenchant_item — «сними чары»: снять чары на точиле рядом (или на своём, сделанном из сумки), опыт выпадает у точила; item — как у repair_item и как назвал игрок: без материала — вид, материал сам не выбирай; "
                 + "count — сколько вещей (1 — названную; «со всех» — 64); подходят разные — тебе вернётся вопрос, какую. Проклятия точило не снимает. Обе — только со своими вещами; вещь игрока («мой меч») — попроси положить тебе в сумку. "
+                + "brew_potions — «свари зелье»: сварить на зельеварке; item — healing (лечения), fire_resistance (огнестойкости) или strength (силы), другое зелье назови по-английски — он скажет, что пока не умеет; count — сколько зелий, за заказ не больше 3. Стойку, воду, склянки, нарост, вещь зелья и огненный порошок берёт и крафтит сам из сумки и домашних сундуков; отдельные шаги для этого не нужны. Отдать зелье — give_items с item=potion:healing, potion:fire_resistance или potion:strength, не minecraft:potion. "
                 + "compost_items — костная мука в компостере рядом (или в своём, сделанном из сумки): кладёт растения из своей сумки по одному, готовую муку забирает себе. "
                 + "item — scrap (растительный хлам: саженцы, семена, листва, трава, цветы; еду и урожай не трогает, по 4 саженца и 16 семян каждого вида бережёт), saplings, seeds, leaves или точный ID того, что назвал игрок (названное кладёт как сказано, без запаса, хоть еду; группы saplings, seeds, leaves тоже без запаса: на «лишние саженцы» укажи saplings и count = сколько их в сумке минус 4). "
                 + "count — для scrap сколько костной муки сделать, для остального сколько штук положить (1–64); если игрок не назвал число, count не указывай — тогда всё, что есть. «Сделай костную муку» без слова «компостер» — это craft_item из костей. "
@@ -1168,6 +1192,7 @@ public final class OpenRouterClient {
                 // with one message instead of whichever of two timers fired first.
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
+        withHeaders(builder, endpoint);
         if (!key.isEmpty() && sendsKey(endpoint, key)) {
             if (!(keyRequired(endpoint) ? ProviderKey.valid(key) : ProviderKey.validForOwnServer(key))) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
             builder.header("Authorization", "Bearer " + key);

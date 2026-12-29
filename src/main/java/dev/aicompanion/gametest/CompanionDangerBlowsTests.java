@@ -25,9 +25,11 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class CompanionDangerBlowsTests {
     /** After the first blow on him he has this long to strike back, and this long between two strokes while a zombie is within reach of him: the corner stands for as long as it is. */
     private static final int STRIKE_WITHIN = 2 * 20, WEAK_BLOW = 1;
+    /** A blow from this tick on lands a second and more into the back-off, which begins with the scene: the back-off has had its chance (CompanionDanger.BLOW_GRACE). */
+    private static final int PROOF_FROM = 25;
     private static final double FAST_ZOMBIE = .7;
     private static final float HIGH_HEALTH = 2000, UNKILLABLE = 1_000_000;
-    private static final int RENEW_CAP = 15 * 20, FIRST_BLOW_WITHIN = 3 * 20;
+    private static final int RENEW_CAP = 15 * 20;
     private static final double ON_HIM = 2.5;
     private static final float WOUNDED = 8;
     /** The tick a blow is made to land in the first moments of the back-off, and how long the man is watched for a corner from it (CompanionDanger.BLOW_GRACE is twenty ticks from the back-off's start). */
@@ -38,7 +40,8 @@ public final class CompanionDangerBlowsTests {
 
     /**
      * Three zombies (18 against a stone sword's 16) in the open, with the player far off: a blow that lands on him once he backs off shows the back-off
-     * does not take him clear of them, and he strikes back within three seconds of the first one (which may have landed before the back-off began: the next one is the proof).
+     * does not take him clear of them, and he strikes back within two seconds of it. The first one lands as the back-off begins and says nothing, and the zombies
+     * are not sure to land the next one soon: until they do he is right to go on backing off.
      */
     @GameTest(template = "empty", batch = "danger_blows", timeoutTicks = 400)
     public static void aBlowOnHimWhileBackingOffFromZombiesThatKeepPaceMakesHimStrikeBack(GameTestHelper h) {
@@ -49,15 +52,17 @@ public final class CompanionDangerBlowsTests {
         var zombies = CompanionDangerTests.crowd(h, c, 3, 1, CompanionDangerTests.Mode.CHASING);
         // Faster than he runs: they keep pace, which is the scene (the stock zombie is slower, and he gets clear of it).
         zombies.forEach(zombie -> zombie.getAttribute(Attributes.MOVEMENT_SPEED).setBaseValue(FAST_ZOMBIE));
-        long[] firstBlow = {-1};
+        long[] proof = {-1};
+        float[] health = {c.getHealth()};
         h.onEachTick(() -> {
             h.assertTrue(c.isAlive(), "He died without a stroke: health " + c.getHealth());
-            if (firstBlow[0] < 0 && c.getHealth() < c.getMaxHealth()) firstBlow[0] = h.getTick();
-            if (firstBlow[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - firstBlow[0] <= FIRST_BLOW_WITHIN,
-                    "He ran without a stroke for " + (h.getTick() - firstBlow[0]) + " ticks after the first blow: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
+            if (proof[0] < 0 && c.getHealth() < health[0] && h.getTick() >= PROOF_FROM) proof[0] = h.getTick();
+            health[0] = c.getHealth();
+            if (proof[0] >= 0) h.assertTrue(CompanionDangerTests.hurt(zombies) || h.getTick() - proof[0] <= STRIKE_WITHIN,
+                    "He ran without a stroke for " + (h.getTick() - proof[0]) + " ticks after a blow that shows the back-off fails: " + java.util.Arrays.toString(CompanionDanger.scales(c)));
         });
         h.succeedWhen(() -> {
-            h.assertTrue(firstBlow[0] >= 0, "No zombie struck him: the scene proves nothing");
+            h.assertTrue(c.getHealth() < c.getMaxHealth(), "No zombie struck him: the scene proves nothing");
             h.assertTrue(CompanionDangerTests.hurt(zombies), "He did not strike back");
         });
     }

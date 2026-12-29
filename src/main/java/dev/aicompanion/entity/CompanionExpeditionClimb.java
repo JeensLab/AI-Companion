@@ -102,7 +102,7 @@ final class CompanionExpeditionClimb {
         if (!mine.exists()) { outcome = " Своей лестницы нет, остался на месте."; return; }
         // The entrance of a mine started again under the ground is a pit, no way to the surface: only the cells left above it lead there.
         if (mine.buried() && mine.above().isEmpty()) { outcome = " Свою лестницу к поверхности потерял, остался где стою."; return; }
-        cells = CompanionMineSite.wayToSurface(mine);
+        cells = CompanionMineWay.toSurface(mine, (ServerLevel) w.owner.level(), here);
         int nearest = CompanionExpeditionRecord.nearest(cells, here, CompanionMineSite.NEAR_STAND);
         if (nearest < 0) outcome = " Свою лестницу рядом не нашёл, остался где стою.";
         else if (nearest == cells.size() - 1) outcome = mine.buried() ? " Выше меня своей лестницы нет, остался где стою." : " Я и так у входа, остался на месте.";
@@ -549,7 +549,8 @@ final class CompanionExpeditionClimb {
             }
             case NO_BLOCK -> {
                 if (stone.tickAround(level, w.owner.blockPosition()) || CompanionSeal.available(w.owner) > 0) return Result.WORKING;
-                return finish(" Подняться не вышло: в пути наверх нет пола, а блоков, чтобы его настелить, нет, остался где стою.");
+                // The rock of a staircase of his own is its floor, and gives the blocks for the rest of the way: only without a pickaxe is the want of them the end.
+                return rockTool() ? cutOut() : finish(" Подняться не вышло: в пути наверх нет пола, а блоков, чтобы его настелить, нет, остался где стою.");
             }
             case DONE -> { }
         }

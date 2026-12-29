@@ -240,6 +240,7 @@ public final class CompanionDanger {
      * long goal stood «in danger» with it (series w44on, seed 314159, come: skeletons in the shade of a wood, four and a half minutes by the player).
      */
     boolean letsGo(LivingEntity target) {
+        if (c.bodyguard.leaves(target)) return true;
         return target != null && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
     }
 
@@ -357,7 +358,8 @@ public final class CompanionDanger {
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
         if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
-        if (weighed || !ATTACKS.contains(kind)) return null;
+        // With a shield to hand the shield order is no attack and is not held off; without one it is the full guard.
+        if (weighed || !ATTACKS.contains(kind) || CompanionBodyguard.SHIELD.equals(item) && c.bodyguard.canShield()) return null;
         long now = c.level().getGameTime();
         // On a mine trip an order is obeyed as with the setting off, also when it has ended the trip.
         if (c.work.expedition.active()) { obeying = true; lastFoe = now; return null; }

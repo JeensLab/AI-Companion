@@ -89,7 +89,7 @@ final class CompanionArchery {
     boolean takes(LivingEntity target) { return aiming(target); }
 
     private boolean aiming(LivingEntity target) {
-        if (target == null || !target.isAlive() || !(target instanceof Enemy) || c.tickCount < bladeUntil || !armed() || CompanionCombat.wakesLava(target)) return false;
+        if (target == null || c.meals.drinking.active() || !target.isAlive() || !(target instanceof Enemy) || c.tickCount < bladeUntil || !armed() || CompanionCombat.wakesLava(target)) return false;
         // An enderman teleports away from every arrow and takes none of it (EnderMan.hurt): the sword, however far off it is.
         if (target instanceof net.minecraft.world.entity.monster.EnderMan) return false;
         double range = c.distanceTo(target);
@@ -151,6 +151,7 @@ final class CompanionArchery {
 
     /** The bow drawn full in the main hand: the arrow may leave now. */
     private boolean drawn() {
+        if (c.meals.drinking.active()) return false;
         if (!c.isUsingItem()) {
             if (--pause <= 0) c.startUsingItem(InteractionHand.MAIN_HAND);
             return false;

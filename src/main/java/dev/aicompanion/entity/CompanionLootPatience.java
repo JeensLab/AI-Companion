@@ -5,6 +5,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.entity.item.ItemEntity;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -41,6 +43,13 @@ final class CompanionLootPatience {
     void took() { restart(); spared.clear(); }
     /** A cell broken on a way: the same cell broken again is no progress. */
     void broke(BlockPos cell) { if (broken.add(cell.immutable())) barren = 0; }
+    /**
+     * A drop still sinking or coming up in deep water: not yet a failed try, whether a way to it is found or not. At the surface it
+     * only bobs with air over it, and one pressed under a block does not move: both are waited for no longer than before.
+     */
+    static boolean underway(ItemEntity item) {
+        return item.isInWater() && Math.abs(item.getY() - item.yo) > .001 && item.level().getFluidState(item.blockPosition().above()).is(FluidTags.WATER);
+    }
     void tried(UUID id) { tried.add(id); }
     boolean wasTried(UUID id) { return tried.contains(id); }
     /** Whether the drop goes when the wait runs out: out of reach, stalled on, or passed over by the wait before. */

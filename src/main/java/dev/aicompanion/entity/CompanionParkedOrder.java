@@ -121,7 +121,7 @@ final class CompanionParkedOrder {
                     location, forPlan && digging);
             case DIRT -> rest(work.ground.isLoose() ? "gather_loose" : "gather_dirt", work.ground.id(),
                     digging ? owner.logsRemaining : work.phase == CompanionWork.Phase.SHOVEL ? work.requestedCount : 0, location, forPlan && digging);
-            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, SLEEP -> null;
+            case CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, COME, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, GUIDE, CAVE_EXIT, ROW, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, SLEEP -> null;
         };
     }
 
@@ -155,6 +155,10 @@ final class CompanionParkedOrder {
     private String dimension() { return owner.level().dimension().location().toString(); }
 
     void tick() {
+        if (owner.work.brewing.dueAfterLoad()) {
+            CompanionActionResult brew = resumeBrew();
+            if (brew != null && !brew.success()) owner.autonomySay(brew.message(), false);
+        }
         if (resumedTask != 0 && !owner.work.isActive()) tellEnd();
         // The rest of a dig belongs to the world it was made in: a summon, a portal or a save loaded elsewhere drops it, silently.
         if (parked != null && (!enabled || !parked.dimension().equals(dimension()))) parked = null;
@@ -176,7 +180,7 @@ final class CompanionParkedOrder {
     private boolean free() {
         return owner.level().getGameTime() - parkedAt >= PARK_GRACE_TICKS && owner.isFollowing() && !owner.isProtecting()
                 && !owner.hasActiveWorkOrder() && owner.canWorkNow() && !owner.isSelfRescuing() && owner.getTarget() == null
-                && owner.getOwnerPlayer() != null && !owner.deathTrip.active() && !owner.autonomy.running() && !goalHoldsHim()
+                && owner.getOwnerPlayer() != null && !owner.deathTrip.active() && !owner.newYear.active() && !owner.autonomy.running() && !goalHoldsHim()
                 && !CompanionAgenda.suppressesDeeds(owner);
     }
 
@@ -196,10 +200,24 @@ final class CompanionParkedOrder {
         return result;
     }
 
-    /** «Продолжай»: the rest put aside, or else the walk he led that was broken off. */
+    /** «Продолжай»: the rest put aside, or else the later broken off of the walk he led and the brew. */
     CompanionActionResult resumeOrWalk() {
         CompanionActionResult rest = resume();
-        return rest != null ? rest : owner.work.course.memory.resume();
+        if (rest != null) return rest;
+        boolean brewLast = owner.work.brewing.brokenAt() > owner.work.course.memory.brokenAt();
+        if (brewLast) rest = resumeBrew();
+        if (rest == null) rest = owner.work.course.memory.resume();
+        return rest != null || brewLast ? rest : resumeBrew();
+    }
+
+    /** A brew broken off by «стоп» or an urgent order: its end is said as of a resumed dig. */
+    private CompanionActionResult resumeBrew() {
+        CompanionActionResult result = owner.work.brewing.resume();
+        if (result == null || !result.success()) return result;
+        resumedTask = owner.activeWorkId();
+        owed = giving = null;
+        owner.autonomySay("Продолжаю варить зелья.", false);
+        return result;
     }
 
     /** Starts the rest as a new order, once: the record is consumed first, a second park stores what is then left. */
@@ -276,7 +294,7 @@ final class CompanionParkedOrder {
         return result;
     }
 
-    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; }
+    void drop() { parked = carried = null; plan = null; owed = giving = null; epoch++; owner.meals.drinking.drop(); }
 
     boolean hasRest() { return parked != null || plan != null; }
     boolean hasDig() { return parked != null; }

@@ -82,6 +82,12 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.IntValue FISHING_INVITE_MINUTES = BUILDER
             .comment("Minimum active minutes between fishing invitations. A random delay up to the same duration is added.")
             .defineInRange("fishingInviteMinutes", 20, 5, 60);
+    public static final ModConfigSpec.BooleanValue UNDERWATER_BET = BUILDER
+            .comment("Oleg may bet the player who stays under water longer: he times the dive from the bank.")
+            .define("underwaterBet", true);
+    public static final ModConfigSpec.IntValue UNDERWATER_BET_MINUTES = BUILDER
+            .comment("Minimum active minutes between his own offers of the underwater bet.")
+            .defineInRange("underwaterBetMinutes", 30, 5, 120);
     public static final ModConfigSpec.IntValue FISHING_LEISURE_MINUTES = BUILDER
             .comment("Minimum minutes between short fishing trips in autonomy mode. 0 disables trips.")
             .defineInRange("fishingLeisureMinutes", 20, 0, 60);
@@ -321,11 +327,26 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether he drinks a potion of his own when badly hurt in a fight or on fire. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue DRINK_POTIONS = BUILDER
+            .comment("Badly hurt with a foe about he drinks his healing potion, on fire with no water at hand his fire resistance; not on a mine trip. Off: only when asked.")
+            .translation("config.aicompanion.drink_potions")
+            .define("drinkPotions", true);
+    /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
+            .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
+            .translation("config.aicompanion.shield_cover")
+            .define("shieldCover", true);
     /** Whether a shield of his own goes into his left hand by itself and he makes himself one. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OWN_SHIELD = BUILDER
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
             .translation("config.aicompanion.own_shield")
             .define("ownShield", true);
+    /** Whether a third tool the player throws to him, no better than his own two, is thrown back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue RETURN_SPARE_TOOLS = BUILDER
+            .comment("A tool or sword you throw to him: better than his own is used, a second one is a spare, a third one no better is thrown back to you. Named and enchanted ones are never thrown. Off: he keeps everything without a word.")
+            .translation("config.aicompanion.return_spare_tools")
+            .define("returnSpareTools", true);
     /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
@@ -351,6 +372,11 @@ public final class OpenRouterConfig {
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
             .translation("config.aicompanion.plays_by_the_fire")
             .define("playsByTheFire", true);
+    /** The New Year's Oleg: the hat in season, the greeting, snowballs and the salute (entity/CompanionNewYear). On by default. */
+    public static final ModConfigSpec.BooleanValue NEW_YEAR = BUILDER
+            .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
+            .translation("config.aicompanion.new_year")
+            .define("newYear", true);
     /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
             .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
@@ -367,6 +393,12 @@ public final class OpenRouterConfig {
             .comment("Break a block with the tool from his bag that speeds it up most — a pickaxe for stone, an axe for wood, a shovel for earth, shears for leaves — and by hand when he has none. Off: he breaks with whatever is in his hand.")
             .translation("config.aicompanion.right_tool_for_block")
             .define("rightToolForBlock", true);
+
+    /** Whether he brews potions on order (issue 83). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BREWING = BUILDER
+            .comment("He brews healing, fire resistance and strength potions on order in a brewing stand, from his bag and the chests of the home. Off: he refuses such an order.")
+            .translation("config.aicompanion.brewing")
+            .define("brewing", true);
 
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER
@@ -498,6 +530,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.diamond_mine")
             .define("diamondMine", true);
 
+    /** Whether a walk to a place in the other dimension takes a portal (CompanionPortalLeg). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_ROAD = BUILDER
+            .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
+            .translation("config.aicompanion.portal_road")
+            .define("portalRoad", true);
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")

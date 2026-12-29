@@ -47,11 +47,18 @@ final class CompanionCourseMemory {
 
     /** «Продолжай»: the walk broken off, as ordered; null when there is none here. */
     CompanionActionResult resume() {
+        CompanionActionResult leg = w.owner.portals.leg.resume(); if (leg != null) return leg;
         CompanionActionResult crossing = w.course.water.resume(true);
         if (crossing != null) return crossing;
         if (item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT) return null;
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         return w.owner.startWork("walk_heading", item, left);
+    }
+
+    /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
+    long brokenAt() {
+        long leg = w.owner.portals.leg.brokenAt();
+        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? leg : Math.max(leg, at);
     }
 
     /**
