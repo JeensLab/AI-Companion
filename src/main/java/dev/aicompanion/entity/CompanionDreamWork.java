@@ -134,6 +134,8 @@ final class CompanionDreamWork {
         if (level.isOutsideBuildHeight(origin.above(5))) return false;
         if (next == DreamProject.CITY) {
             if (!new CompanionStandCells(owner).stands(level, base, origin.getY() - base.getY() + 1)) return false;
+            // A roof can meet every support check while being inaccessible from the ground.
+            if (!owner.blockPosition().equals(base) && owner.work.route.toCells(java.util.Set.of(base)) == null) return false;
         } else if (next != DreamProject.RESERVE) {
             for (int z = -r; z <= r; z++) {
                 var cell = base.offset(0, 0, z);

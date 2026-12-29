@@ -70,11 +70,15 @@ public final class CompanionDreamSurvivalTests {
         }
         if (project == DreamProject.CITY) {
             // GameTest seals the test volume with an invisible barrier. The scaffold needs open sky.
-            var roof = h.absolutePos(new BlockPos(12, 4, 12));
-            for (int y = roof.getY(); y <= 202; y++) {
-                var pos = roof.atY(y);
-                if (level.getBlockState(pos).is(Blocks.BARRIER)) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+            for (int z : new int[]{12, 16}) {
+                var roof = h.absolutePos(new BlockPos(12, 4, z));
+                for (int y = roof.getY(); y <= 202; y++) {
+                    var pos = roof.atY(y);
+                    if (level.getBlockState(pos).is(Blocks.BARRIER)) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 2);
+                }
             }
+            // The first open column starts on an inaccessible roof left by an earlier project.
+            for (var tile : BlockPos.betweenClosed(11, 7, 11, 13, 7, 13)) h.setBlock(tile, Blocks.OAK_PLANKS);
         }
         var oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 4, 16);
         var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
@@ -104,7 +108,14 @@ public final class CompanionDreamSurvivalTests {
             if (journal.gift() != null && level.getEntity(journal.gift()) instanceof net.minecraft.world.entity.item.ItemEntity gift) {
                 // An embedded connection sends no movement packets. Walk only the recipient to the landed gift.
                 var delta = gift.position().subtract(player.position()).multiply(1, 0, 1);
-                if (gift.onGround() && delta.length() > .3) player.move(net.minecraft.world.entity.MoverType.PLAYER, delta.normalize().scale(.15));
+                if (gift.onGround()) {
+                    // Soil for the pillar can leave a step down. An embedded player has no client gravity.
+                    double dy = player.onGround() && (player.horizontalCollision || gift.getY() > player.getY() + .7)
+                            ? .42 : (player.getDeltaMovement().y - .08) * .98;
+                    player.setDeltaMovement(0, dy, 0);
+                    player.move(net.minecraft.world.entity.MoverType.PLAYER,
+                            delta.normalize().scale(Math.min(.15, delta.length())).add(0, dy, 0));
+                }
                 if (player.getBoundingBox().inflate(1, .5, 1).intersects(gift.getBoundingBox())) gift.playerTouch(player);
             }
             if (h.getTick() == LIMIT - 2 && !journal.received().contains(project.dream))
