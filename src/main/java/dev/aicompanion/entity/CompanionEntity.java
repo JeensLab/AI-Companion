@@ -890,7 +890,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     boolean workWoodSpare() { return work.woodSpareForSupports() && !gatheringLogs; }
     BlockPos recoveryDestination() {
         // Sitting with the guitar he is where he means to be, however far the player stands (owner 09.11: he got up between tunes).
-        if (campfirePose() != CompanionCampfire.STANDING) return null;
+        if (autonomy.buildingDream() || campfirePose() != CompanionCampfire.STANDING) return null;
         // On a portal walk the way that may be blocked is the one to the portal (a pit his own tunnels dug), whoever he follows.
         if (portals.walking()) return portals.entryCell();
         var player = getOwnerPlayer();
