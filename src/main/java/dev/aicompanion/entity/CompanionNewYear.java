@@ -11,6 +11,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Snowball;
 import net.minecraft.world.item.DyeItem;
@@ -29,18 +30,21 @@ import java.time.Month;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.function.Supplier;
 
 /**
  * The New Year's Oleg, all under the player's one switch «Новогодний Олег»: the snowball game on request (with real snowballs
  * from his bag, gathered from real snow when he has none) and the salute of real rockets, crafted from his bag when he has
- * none. Asked by the local commands only, no model request. Nothing is
- * saved: a reload ends whatever he was at. The hat is the client's own (client/CompanionSantaHatLayer).
+ * none, both asked by the local commands only, no model request; and his greeting on the New Year, once a year in a world.
+ * Only the year of that greeting is saved, with the player: a reload ends whatever he was at. The hat is the client's own (client/CompanionSantaHatLayer).
  */
 public final class CompanionNewYear {
     /** The abilities' names of what may be asked (client/CompanionAbilities). */
     public static final String SNOWBALLS = "snowball_game", FIREWORKS = "fireworks";
     public static final int MOST_ROCKETS = 5;
-    private static final int ROCKET_PAUSE = 30;
+    private static final int ROCKET_PAUSE = 30, GREETING_ROCKETS = 3, SETTLED_TICKS = 100;
+    /** In the player's saved data: the year he was last greeted in this world. */
+    public static final String GREETED = "aicompanion:newyear_greeted";
     /** A game is about a minute long, or till one side has this many hits. */
     static final int GAME_TICKS = 20 * 60, WINNING = 5;
     private static final int GATHERED = 16, SNOW_RANGE = 12, MONSTER_RANGE = 12, GATHER_TICKS = 20 * 60 * 3;
@@ -56,6 +60,8 @@ public final class CompanionNewYear {
     private int startTick, mine, theirs;
     private float playerHealth;
     private int rockets;
+    /** Today, for the greeting: none until the client's settings arrive (client/CompanionPreferences), or a GameTest's own. */
+    private Supplier<LocalDate> today;
     /** How far his throw strays and how often it is meant to miss: a GameTest sets both to nothing. */
     private double spread = .05, missChance = .3;
 
@@ -71,6 +77,8 @@ public final class CompanionNewYear {
         this.on = on;
         if (!on) stop("switch_off");
     }
+
+    public void setToday(Supplier<LocalDate> today) { this.today = today; }
 
     public boolean active() { return state != State.IDLE; }
     public boolean playing() { return state == State.PLAYING; }
@@ -133,18 +141,44 @@ public final class CompanionNewYear {
                     "Пусто. Принеси бумагу, порох и краситель, и будет красиво. Без бумаги и пороха никак.");
             return;
         }
-        makeRoomFor("fireworks");
-        state = State.SALUTE;
-        rockets = Math.min(want, have);
-        nextThrow = level.getGameTime() + 15;
-        startTick = c.tickCount;
-        playerHealth = player.getHealth();
-        c.getNavigation().stop();
+        salute(level, player, Math.min(want, have));
         if (!bangs(c.getItem(rocketSlot(player))))
             say("Звезда не вышла, так что без взрыва: только свист. Нужны порох и краситель.", "Взрыва не будет, ракеты без звезды. Зато летят!",
                     "Эти без звёзд: фьють, и всё. Неси краситель и порох.");
         else say("Внимание, салют!", "Головы вверх, начинаем!", "С наступающим! Смотри на небо.", "Бахаем! Уши не закрывать.");
         CompanionDiagnostics.event(c.diagnosticTrace(), "salute_begin", "entity", c.getUUID(), "rockets", rockets);
+    }
+
+    private void salute(ServerLevel level, ServerPlayer player, int count) {
+        makeRoomFor("fireworks");
+        state = State.SALUTE;
+        rockets = count;
+        nextThrow = level.getGameTime() + 15;
+        startTick = c.tickCount;
+        playerHealth = player.getHealth();
+        c.getNavigation().stop();
+    }
+
+    /**
+     * On 1 or 2 January, once a year in this world: the first moment he is free and calm beside the player, so at midnight if they
+     * are playing then. With rockets of his bag and the sky open, up to three of them; none is crafted for it.
+     */
+    private void greet(ServerLevel level) {
+        LocalDate day = today.get();
+        if (day.getMonth() != Month.JANUARY || day.getDayOfMonth() > 2 || c.tickCount < SETTLED_TICKS || !c.talksOnOwn()) return;
+        ServerPlayer player = c.getOwnerPlayer();
+        if (player == null || !player.isAlive() || player.isSpectator()) return;
+        var kept = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
+        if (kept.getInt(GREETED) == day.getYear() || refusal(level, player) != null || c.campfire().active() || c.hasPendingLoot()
+                || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < CompanionAutonomy.COMBAT_TICKS) return;
+        kept.putInt(GREETED, day.getYear());
+        player.getPersistentData().put(Player.PERSISTED_NBT_TAG, kept);
+        say("С Новым годом! Желаю алмазов под ногами и ни одного крипера за спиной.", "С Новым годом! Пусть кирка не ломается, а сундуки не пустеют.",
+                "С наступившим! Обещаю в этом году почти не падать в лаву.", "С Новым годом, напарник! Мандаринов нет, зато есть я.",
+                "С Новым годом! Загадывай желание, только не «накопай ещё булыжника».");
+        CompanionDiagnostics.event(c.diagnosticTrace(), "new_year_greeting", "entity", c.getUUID(), "year", day.getYear());
+        int have = Math.min(GREETING_ROCKETS, usableRockets(player));
+        if (have > 0 && !level.dimensionType().hasCeiling() && launchCell(level) != null) salute(level, player, have);
     }
 
     /** A cell beside him with nothing at all above it, or null. */
@@ -319,7 +353,11 @@ public final class CompanionNewYear {
 
     /** Every tick on the server. */
     void tick() {
-        if (state == State.IDLE || !(c.level() instanceof ServerLevel level)) return;
+        if (!(c.level() instanceof ServerLevel level)) return;
+        if (state == State.IDLE) {
+            if (on && today != null && c.tickCount % 20 == 0) greet(level);
+            return;
+        }
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || player.isSpectator() || c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) {
             stop("player_left");

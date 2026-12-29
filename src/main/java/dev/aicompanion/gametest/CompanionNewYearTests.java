@@ -295,6 +295,57 @@ public final class CompanionNewYearTests {
         });
     }
 
+    /** 1 January, the clock given: a greeting and up to three rockets, once a year. */
+    @GameTest(template = "empty", batch = "newyear_greeting", timeoutTicks = 500, skyAccess = true)
+    public static void heGreetsOnceAYearAndSalutes(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setLifestyle(false, true);
+        c.setItem(0, rockets(8));
+        LocalDate[] today = {LocalDate.parse("2026-12-31")};
+        c.newYear().setToday(() -> today[0]);
+        h.runAfterDelay(140, () -> {
+            h.assertTrue(player.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG)
+                    .getInt(CompanionNewYear.GREETED) == 0, "Greeted on the 31st");
+            today[0] = LocalDate.parse("2027-01-01");
+        });
+        h.runAfterDelay(300, () -> {
+            h.assertTrue(count(c, Items.FIREWORK_ROCKET) == 5 && !c.newYear().active(), "Not three rockets: " + count(c, Items.FIREWORK_ROCKET));
+            h.assertTrue(player.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG)
+                    .getInt(CompanionNewYear.GREETED) == 2027, "The year was not kept");
+            today[0] = LocalDate.parse("2027-01-02");
+        });
+        h.runAfterDelay(450, () -> {
+            h.assertTrue(count(c, Items.FIREWORK_ROCKET) == 5, "Greeted twice in a year");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "newyear_greeting_off", timeoutTicks = 300, skyAccess = true)
+    public static void noGreetingSwitchedOffOrInAFight(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        ServerPlayer player = owner(h, c);
+        c.setLifestyle(false, true);
+        c.setItem(0, rockets(8));
+        c.newYear().setToday(() -> LocalDate.parse("2027-01-01"));
+        c.newYear().setOn(false);
+        var zombie = new net.minecraft.world.entity.monster.Zombie[1];
+        h.runAfterDelay(140, () -> {
+            zombie[0] = h.spawn(EntityType.ZOMBIE, 20, GROUND + 1, 20);
+            zombie[0].setNoAi(true);
+            zombie[0].setInvulnerable(true);
+            c.newYear().setOn(true);
+        });
+        h.runAfterDelay(200, () -> {
+            h.assertTrue(player.getPersistentData().getCompound(net.minecraft.world.entity.player.Player.PERSISTED_NBT_TAG)
+                    .getInt(CompanionNewYear.GREETED) == 0 && count(c, Items.FIREWORK_ROCKET) == 8, "Greeted switched off or in a fight");
+            zombie[0].discard();
+            h.succeed();
+        });
+    }
+
     private static ItemStack rockets(int count) {
         var stack = new ItemStack(Items.FIREWORK_ROCKET, count);
         stack.set(net.minecraft.core.component.DataComponents.FIREWORKS, new net.minecraft.world.item.component.Fireworks(1, java.util.List.of(
