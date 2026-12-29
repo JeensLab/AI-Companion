@@ -44,6 +44,8 @@ public final class CompanionResponsesTests {
         var first = OpenRouterClient.withHeaders(HttpRequest.newBuilder(endpoint), endpoint).GET().build();
         String session = first.headers().firstValue("x-opencode-session").orElse("");
         h.assertTrue(!session.isBlank(), "OpenCode session header is missing");
+        String version = net.neoforged.fml.ModList.get().getModContainerById(AICompanionMod.MOD_ID).orElseThrow().getModInfo().getVersion().toString();
+        h.assertTrue(OpenRouterClient.userAgent().equals("AI-Companion/" + version), "OpenCode user agent does not use the loaded mod version");
         h.assertTrue(first.headers().firstValue("User-Agent").orElse("").equals(OpenRouterClient.userAgent()), "OpenCode user agent is missing");
         var again = OpenRouterClient.withHeaders(HttpRequest.newBuilder(endpoint), endpoint).GET().build();
         h.assertTrue(again.headers().firstValue("x-opencode-session").orElse("").equals(session), "OpenCode session changed between requests");

@@ -33,7 +33,6 @@ import java.util.function.Supplier;
 public final class OpenRouterClient {
     private static final String OPENROUTER = "https://openrouter.ai/api/v1";
     /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
-    private static final String USER_AGENT = "AI-Companion/0.0.5";
     private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
@@ -86,11 +85,15 @@ public final class OpenRouterClient {
     private static boolean isOpenAi(URI endpoint) { return "api.openai.com".equalsIgnoreCase(endpoint.getHost()); }
     /** OpenCode Go and Zen live only on opencode.ai; no other host gets its session header. */
     public static boolean isOpenCode(URI endpoint) { return "opencode.ai".equalsIgnoreCase(endpoint.getHost()); }
-    public static String userAgent() { return USER_AGENT; }
+    public static String userAgent() {
+        String version = net.neoforged.fml.ModList.get().getModContainerById(dev.aicompanion.AICompanionMod.MOD_ID)
+                .map(container -> container.getModInfo().getVersion().toString()).orElse("dev");
+        return "AI-Companion/" + version;
+    }
     /** Identify the mod and give OpenCode the stable session id its relay asks for; other providers get neither. */
     public static HttpRequest.Builder withHeaders(HttpRequest.Builder builder, URI endpoint) {
         if (isOpenCode(endpoint)) {
-            builder.header("User-Agent", USER_AGENT).header("x-opencode-session", opencodeSession);
+            builder.header("User-Agent", userAgent()).header("x-opencode-session", opencodeSession);
         }
         return builder;
     }
