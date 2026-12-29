@@ -13,6 +13,9 @@ final class CompanionCraftStock {
         return "Взял из сундука: «" + CompanionDialogue.itemName(take.item()) + "» — " + take.count() + ".";
     }
 
+    /** What follows «Не хватает» in {@link #line}, for CompanionDialogue to say it with its numbers. */
+    static final String LIST = ": [^.\\n]+";
+
     /** «Не хватает: брёвна — 6, «Уголь» — 16.» */
     static String line(List<String> parts) { return "Не хватает: " + String.join(", ", parts) + "."; }
 

@@ -44,7 +44,15 @@ public final class CompanionCraftSupply {
         for (ItemStack stack : stock) if (stack.isEnchanted() || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) kept.add(stack.getItem());
         stock.removeIf(stack -> kept.contains(stack.getItem()));
         for (ItemStack stack : stock) stored.merge(stack.getItem(), stack.getCount(), Integer::sum);
-        if (stored.isEmpty()) return List.of();
+        // The planner copies its bag at every step of its search: it sees only what the order is made of, in as few stacks as can
+        // be, and no more of a thing than the largest order spends (64 crafts of 9).
+        var made = BuiltInRegistries.ITEM.getOptional(net.minecraft.resources.ResourceLocation.tryParse(item)).orElse(Items.AIR);
+        Set<Item> chain = CompanionCrafting.chainMaterials(level, made, Integer.MAX_VALUE);
+        stock.clear();
+        stored.forEach((kind, total) -> {
+            if (chain.contains(kind)) stacks(stock, kind, Math.min(total, 64 * 9));
+        });
+        if (stock.isEmpty()) return List.of();
         List<PlannedAction> takes = new ArrayList<>();
         beyondBag(c, level, bag, stock, item, count, bench(c)).forEach((needed, amount) -> {
             for (int left = Math.min(amount, stored.getOrDefault(needed, 0)); left > 0; left -= 64)
@@ -99,7 +107,32 @@ public final class CompanionCraftSupply {
         for (ItemStack stack : plan.inventory()) if (!stack.isEmpty()) spent.merge(stack.getItem(), -stack.getCount(), Integer::sum);
         for (ItemStack stack : bag) if (!stack.isEmpty()) spent.computeIfPresent(stack.getItem(), (key, left) -> left - stack.getCount());
         spent.values().removeIf(left -> left <= 0);
+        if (!stock.isEmpty()) trim(c, level, bag, spent, item, count, bench);
         return spent;
+    }
+
+    /**
+     * The planner takes a ready thing from the bag it is given before it saws its own log, and cannot tell the chest's from his:
+     * each thing is cut down to the least the order still goes through with.
+     */
+    private static void trim(CompanionEntity c, ServerLevel level, List<ItemStack> bag, Map<Item, Integer> spent, String item, int count, boolean bench) {
+        for (var entry : spent.entrySet()) {
+            int low = 0, high = entry.getValue();
+            while (low < high) {
+                entry.setValue((low + high) / 2);
+                List<ItemStack> with = new ArrayList<>(bag);
+                spent.forEach((kind, amount) -> stacks(with, kind, amount));
+                if (CompanionCrafting.plan(level, with, item, count, bench, cutter(c)).success()) high = entry.getValue();
+                else low = entry.getValue() + 1;
+            }
+            entry.setValue(high);
+        }
+        spent.values().removeIf(left -> left == 0);
+    }
+
+    private static void stacks(List<ItemStack> into, Item item, int amount) {
+        int most = item.getDefaultMaxStackSize();
+        for (int left = amount; left > 0; left -= most) into.add(new ItemStack(item, Math.min(left, most)));
     }
 
     /** The stacks of the chests a take order would open: round him, and of the home he knows. */

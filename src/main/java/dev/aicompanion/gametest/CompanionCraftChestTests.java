@@ -1,9 +1,11 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
+import dev.aicompanion.entity.CompanionCraftSupply;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -79,6 +81,9 @@ public final class CompanionCraftChestTests {
             String report = report(h, companion, run);
             h.assertTrue(count(chest, Items.COAL) + count(companion, Items.COAL) == 5, "coal lost | " + report);
             h.assertTrue(report.contains("«" + new ItemStack(Items.COAL).getHoverName().getString() + "» — 11") && report.contains("брёвна — 2"), report);
+            // What he says aloud keeps the things and their numbers too.
+            String spoken = CompanionDialogue.summarize(List.of(new PlannedAction("craft_item", 0, 64, "minecraft:torch")), run.join().report());
+            h.assertTrue(spoken.contains("— 11") && spoken.contains("брёвна — 2"), "spoken: " + spoken);
         });
     }
 
@@ -152,6 +157,96 @@ public final class CompanionCraftChestTests {
             String report = report(h, companion, run);
             h.assertTrue(count(companion, Items.MANGROVE_DOOR) == 3 && count(chest, Items.MANGROVE_PLANKS) == 24, report);
         });
+    }
+
+    /** The line in every shape it is said in: a stop, one thing only, and a part given up by a plan that goes on. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void shortageLineIsSpokenWithItsNumbers(GameTestHelper h) {
+        var craft = new PlannedAction("craft_item", 0, 4, "minecraft:chest");
+        String one = CompanionDialogue.summarize(List.of(craft), "План остановлен: Не хватает: «Доски» — 4. Не могу сделать «Сундук»: не хватает «Доски». Материалы сохранены.");
+        h.assertTrue(one.equals("Не хватает: «Доски» — 4."), "one: " + one);
+        String part = CompanionDialogue.summarize(List.of(craft, new PlannedAction("come", 0, 1)),
+                CompanionDialogue.PARTIAL_PREFIX + "«Факел»: Не хватает: «Уголь» — 11, брёвна — 2. Не нашёл руду.\nИду к тебе.");
+        h.assertTrue(part.contains("«Уголь» — 11, брёвна — 2"), "part: " + part);
+        h.succeed();
+    }
+
+    /** A take turned away while he finishes something is tried again, not dropped for the mine. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void busyTakeIsRetried(GameTestHelper h) {
+        List<String> ran = new java.util.ArrayList<>();
+        var port = new CompanionPlanRunner.Port() {
+            private boolean busy;
+            @Override public String trace() { return "gametest-craft-busy"; }
+            @Override public boolean cancelled() { return false; }
+            @Override public CompletableFuture<CompanionPlanRunner.State> state(PlannedAction action) {
+                var state = new CompanionPlanRunner.State(busy, -1);
+                busy = false;
+                return CompletableFuture.completedFuture(state);
+            }
+            @Override public CompletableFuture<Void> pause(int seconds) { return CompletableFuture.completedFuture(null); }
+            @Override public CompletableFuture<List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) {
+                return CompletableFuture.completedFuture(ran.isEmpty() ? List.of(new PlannedAction("take_items", 0, 6, "minecraft:oak_planks")) : List.of());
+            }
+            @Override public CompletableFuture<CompanionPlanRunner.Attempt> run(PlannedAction action) {
+                ran.add(action.type());
+                boolean turnedAway = ran.size() == 1;
+                busy = turnedAway;
+                return CompletableFuture.completedFuture(new CompanionPlanRunner.Attempt(turnedAway
+                        ? dev.aicompanion.entity.CompanionActionResult.failed("Занят.") : dev.aicompanion.entity.CompanionActionResult.ok("Готово."), !turnedAway));
+            }
+        };
+        CompanionPlanRunner.run(doors("oak"), port).join();
+        h.assertTrue(ran.equals(List.of("take_items", "take_items", "craft_item")), "ran " + ran);
+        h.succeed();
+    }
+
+    /** The bench the take counted on is not there when he comes to craft: the planks of a new one are taken too, no felling. */
+    @GameTest(template = "empty", timeoutTicks = 2400)
+    public static void benchLostAfterTheTakeIsMadeFromTheChest(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(8, 1, 10), Blocks.CRAFTING_TABLE);
+        Container chest = chest(h, STORE, new ItemStack(Items.DARK_OAK_PLANKS, 64));
+        var run = run(h, companion, List.of(new PlannedAction("craft_item", 0, 3, "minecraft:chest")), new AtomicBoolean());
+        h.onEachTick(() -> {
+            if (count(chest, Items.DARK_OAK_PLANKS) < 64) h.setBlock(new BlockPos(8, 1, 10), Blocks.AIR);
+        });
+        h.succeedWhen(() -> {
+            String report = report(h, companion, run);
+            h.assertTrue(count(companion, Items.CHEST) == 3 && count(chest, Items.DARK_OAK_PLANKS) == 36, "left " + count(chest, Items.DARK_OAK_PLANKS) + " | " + report);
+        });
+    }
+
+    /** A log in the bag is sawn: only what it does not cover comes out of the chest. */
+    @GameTest(template = "empty", timeoutTicks = 100)
+    public static void ownLogIsSawnBeforeChestPlanksAreTaken(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        h.setBlock(new BlockPos(8, 1, 10), Blocks.CRAFTING_TABLE);
+        companion.setItem(0, new ItemStack(Items.OAK_LOG, 1));
+        chest(h, STORE, new ItemStack(Items.BIRCH_PLANKS, 64));
+        var takes = CompanionCraftSupply.takes(companion, "minecraft:chest", 1, true);
+        h.assertTrue(takes.stream().mapToInt(PlannedAction::count).sum() == 4, "takes " + takes);
+        h.succeed();
+    }
+
+    /** A store room of a thousand stacks: the time the one server task takes is written down. */
+    @GameTest(template = "empty", timeoutTicks = 200)
+    public static void largeStoreRoomIsPlannedOnce(GameTestHelper h) {
+        CompanionEntity companion = spawn(h);
+        List<Item> kinds = List.of(Items.COBBLESTONE, Items.DIRT, Items.SAND, Items.GRAVEL, Items.OAK_PLANKS, Items.BIRCH_PLANKS,
+                Items.SPRUCE_PLANKS, Items.JUNGLE_PLANKS, Items.ACACIA_PLANKS);
+        for (int x = 1; x <= 13; x += 2) for (int z = 1; z <= 6; z += 1) {
+            h.setBlock(new BlockPos(x, 1, z), Blocks.CHEST);
+            Container chest = (Container) h.getBlockEntity(new BlockPos(x, 1, z));
+            for (int slot = 0; slot < 27; slot++) chest.setItem(slot, new ItemStack(kinds.get((slot + z) % kinds.size()), 20));
+        }
+        long start = System.nanoTime();
+        var takes = CompanionCraftSupply.takes(companion, "minecraft:chest", 64, true);
+        long first = System.nanoTime();
+        CompanionCraftSupply.takes(companion, "minecraft:piston", 64, true);
+        AICompanionMod.LOGGER.info("craft-supply timing: chests {} ms, pistons {} ms", (first - start) / 1_000_000, (System.nanoTime() - first) / 1_000_000);
+        h.assertTrue(takes.stream().mapToInt(PlannedAction::count).sum() == 516, "takes " + takes);
+        h.succeed();
     }
 
     /** A wood to each scene: the arenas stand side by side, and a door takes the planks of its own wood only. */

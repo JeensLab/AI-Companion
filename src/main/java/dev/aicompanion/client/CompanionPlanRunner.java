@@ -288,9 +288,12 @@ public final class CompanionPlanRunner {
             });
         }
         // A craft the bag cannot make first takes what it lacks from the chests; each step is asked once.
-        if ("craft_item".equals(action.type()) && action.count() > 0 && !retried && !(run.obtain != null && index < run.obtainEnd) && run.supply.add(action))
+        // Asked once more after a take: the craft runs at the chest, where the bench counted on beside him may be out of reach.
+        if ("craft_item".equals(action.type()) && action.count() > 0 && !retried && !(run.obtain != null && index < run.obtainEnd)
+                && run.asked.merge(action, 1, Integer::sum) <= 2)
             return port.craftTakes(action, run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))).thenCompose(takes -> {
                 run.supply.addAll(takes);
+                if (takes.isEmpty()) run.asked.put(action, 2);
                 run.plan.addAll(index, takes);
                 return step(run, index, run.plan.get(index), false);
             });
@@ -360,7 +363,9 @@ public final class CompanionPlanRunner {
             boolean noneOfOre = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
                     && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports);
             // A take for a craft that brought too little does not stop it: the craft gets the rest or says what it lacks.
-            boolean supplied = "take_items".equals(action.type()) && run.supply.contains(action) && !"cancelled".equals(judged.reason());
+            // One turned away while he finishes something is tried again, as any step is.
+            boolean supplied = "take_items".equals(action.type()) && run.supply.contains(action) && !"cancelled".equals(judged.reason())
+                    && !"companion_busy".equals(judged.reason());
             Verdict verdict = supplied ? new Verdict(Decision.CONTINUE, null, "chest_supply")
                     : noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
             if (verdict.decision() == Decision.PARK) {
@@ -465,6 +470,7 @@ public final class CompanionPlanRunner {
                 }
                 case RETRY -> {
                     run.recoveries++;
+                    if (run.supply.contains(action)) run.supply.add(verdict.retry());
                     run.reports.add("Повтор шага: " + retryNote(verdict));
                     yield step(run, index, verdict.retry(), true);
                 }
@@ -896,6 +902,7 @@ public final class CompanionPlanRunner {
          */
         /** The crafts already asked about the chests and the takes put before them, each by itself. */
         final Set<PlannedAction> supply = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.Map<PlannedAction, Integer> asked = new java.util.IdentityHashMap<>();
         String craftRequested;
         int craftCount;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }
