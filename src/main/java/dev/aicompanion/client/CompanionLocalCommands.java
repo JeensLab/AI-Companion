@@ -244,6 +244,8 @@ public final class CompanionLocalCommands {
         // Before the equipment: «сними чары с меча» is the grindstone, not «сними меч».
         String grind = CompanionWorkCommands.grind(text, companionName);
         if (grind != null) return grind;
+        String brew = CompanionBrewCommands.on() ? CompanionBrewCommands.route(text, companionName) : null;
+        if (brew != null) return brew;
         String compost = CompanionWorkCommands.compost(text, companionName);
         if (compost != null) return compost;
         if (CompanionWorkCommands.breakTarget(text, companionName)) return CompanionBlockOrder.COMMAND;
