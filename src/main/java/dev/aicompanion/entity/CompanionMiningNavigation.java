@@ -161,6 +161,9 @@ final class CompanionMiningNavigation {
      * feet or a step down, where he simply steps to take it.
      */
     static boolean dropCollectable(net.minecraft.world.level.Level level, BlockPos block, BlockPos stand) {
+        // Ice cut over water: the drop floats up into the hole and is taken from the ice beside it (a frozen pond has nothing else).
+        if (level.getBlockState(block).is(BlockTags.ICE) && level.getFluidState(block.below()).is(net.minecraft.tags.FluidTags.WATER))
+            return Math.abs(block.getX() - stand.getX()) <= 1 && Math.abs(block.getZ() - stand.getZ()) <= 1 && stand.getY() == block.getY() + 1;
         BlockPos rest = dropRest(level, block);
         if (rest == null) return false;
         int dy = rest.getY() - stand.getY();
