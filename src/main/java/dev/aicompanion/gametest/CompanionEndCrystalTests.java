@@ -52,6 +52,8 @@ public final class CompanionEndCrystalTests {
         for (var entity : level.getAllEntities()) if (entity instanceof EndCrystal crystal) crystals.add(crystal);
         crystals.forEach(EndCrystal::discard);
     }
+    @AfterBatch(batch = "crystal_beside") public static void afterBeside(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_inside") public static void afterInside(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blast") public static void afterBlast(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_caged") public static void afterCaged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
@@ -160,8 +162,9 @@ public final class CompanionEndCrystalTests {
     /**
      * The player stands nine blocks from the crystal on a low pillar, inside its blast (power 6 hurts out to 12): not one arrow until she
      * is away. On the ground beside it: up on a pillar she would set him climbing to her, an order that comes before the crystals.
+     * She stays longer than a crystal may cost him: the wait costs it nothing, and he says once why he does not shoot.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "crystal_blast")
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "crystal_blast")
     public static void notAnArrowWhileThePlayerStandsByTheCrystal(GameTestHelper h) {
         arena(h);
         EndCrystal crystal = onPillar(h, 1, GROUND + 3);
@@ -170,13 +173,48 @@ public final class CompanionEndCrystalTests {
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
         Vec3 beside = h.absoluteVec(new Vec3(24.5, GROUND + 1, 26.5));
         owner.teleportTo(beside.x, beside.y, beside.z);
-        h.runAtTickTime(200, () -> {
+        h.runAtTickTime(1000, () -> {
+            h.assertTrue(said(companion, "Не стреляю: у кристалла кто-то из своих, взрывом заденет.") == 1
+                    && CompanionEndCrystals.said(companion).stream().noneMatch(line -> line.contains("не достать")), "Said " + CompanionEndCrystals.said(companion));
             h.assertTrue(crystal.isAlive(), "Shot with the player nine blocks from it");
             h.assertTrue(count(companion, Items.ARROW) == 16, "Arrows sent while the player stood by it");
             Vec3 away = h.absoluteVec(new Vec3(13.5, GROUND + 1, 4.5));
             owner.teleportTo(away.x, away.y, away.z);
         });
-        h.runAfterDelay(201, () -> h.succeedWhen(() -> h.assertTrue(crystal.isRemoved(), "Not shot once the player was away")));
+        h.runAfterDelay(1001, () -> h.succeedWhen(() -> h.assertTrue(crystal.isRemoved(), "Not shot once the player was away")));
+    }
+
+    /** The player stands by the nearest crystal: he goes on to a free one instead of waiting under hers. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_beside")
+    public static void withThePlayerByTheNearestCrystalHeShootsAFreeOne(GameTestHelper h) {
+        arena(h);
+        EndCrystal free = onPillar(h, 1);
+        h.setBlock(new BlockPos(2, GROUND + 1, 14), Blocks.BEDROCK);
+        Vec3 at = h.absoluteVec(new Vec3(2.5, GROUND + 2, 14.5));
+        EndCrystal hers = new EndCrystal(h.getLevel(), at.x, at.y, at.z);
+        h.getLevel().addFreshEntity(hers);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 4);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        Vec3 beside = h.absoluteVec(new Vec3(2.5, GROUND + 1, 20.5));
+        owner.teleportTo(beside.x, beside.y, beside.z);
+        h.succeedWhen(() -> {
+            h.assertTrue(free.isRemoved(), "The free one still stands; " + CompanionEndCrystals.state(companion));
+            h.assertTrue(hers.isAlive(), "Shot the one the player stands by");
+        });
+    }
+
+    /** Only he is inside the blast of the crystal, the player well away: he steps off and shoots it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 700, batch = "crystal_inside")
+    public static void insideTheBlastHimselfHeStepsOffAndShoots(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1, GROUND + 3);
+        dragon(h);
+        CompanionEntity companion = archer(h, 16, 16);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        Vec3 away = h.absoluteVec(new Vec3(2.5, GROUND + 1, 2.5));
+        owner.teleportTo(away.x, away.y, away.z);
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved(), "Stands inside the blast; " + CompanionEndCrystals.state(companion)));
     }
 
     /** Iron bars round it, as the game guards two of the ten: no arrow gets in, so none is spent; he tells the player once. */
