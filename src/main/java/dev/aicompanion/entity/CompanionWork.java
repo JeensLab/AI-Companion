@@ -235,6 +235,7 @@ public final class CompanionWork {
     /** Cells of the own tunnel still to dig, in order; the top of its stairs is the way back out. */
     final java.util.Deque<BlockPos> oreTunnel = new java.util.ArrayDeque<>();
     BlockPos oreExit;
+    int oreWaitAnswers;
     /**
      * Iron for a tool, inside one work: ingots needed, the tool, and whether the running ore or furnace stage is only
      * this preparation. The ore the order itself is about waits in the saved fields until the tool is made.

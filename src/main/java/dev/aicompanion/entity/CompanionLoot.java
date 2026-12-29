@@ -38,6 +38,8 @@ final class CompanionLoot {
     private final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
+    private UUID stairLanding;
+    private int stairLandingTicks;
     private Path path;
     private Vec3 pickupPoint;
     private long lastProgress;
@@ -185,8 +187,9 @@ final class CompanionLoot {
         }
         if (owner.work.sample == null) collectLoose(level);
         if (owner.tickCount % 20 == 0) giveUpIfBarren(level);
-        // The stair stays while any drop is still waited for (a fight pauses the chase, not the wanted drop); when none is, it comes back at once (the review, 411).
-        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !waits(level, pending))
+        // The stair stays while a drop is still wanted: a fight or a trip to the foe pauses the chase, not the need for the drop;
+        // a drop with no room or given up is no longer wanted, and a lifted one gets its bounded wait to land (the reviews, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
             owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
@@ -200,7 +203,7 @@ final class CompanionLoot {
         boolean canChase = canChase();
         if (pending.isEmpty()) { patience.clear(); return; }
         // Kept while nothing is waited for: a drop given up from here and tried again four blocks on does not start the count over.
-        if (!canChase) return;
+        if (!canChase || owner.temporaryDescent.isActive() || owner.temporaryDescent.isRecovering()) return;
         double near = Double.MAX_VALUE;
         for (UUID id : pending) if (level.getEntity(id) instanceof ItemEntity item && waits(level, List.of(id))) near = Math.min(near, owner.distanceTo(item));
         if (!patience.runsOut(near)) return;
@@ -308,6 +311,24 @@ final class CompanionLoot {
                 && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
     }
     /**
+     * Whether the stair still has a drop worth waiting for, regardless of whether the chase can go for it this tick: a foe
+     * pausing the chase or a drop left to the foe keeps it wanted; a drop with no room or given up does not. A living drop
+     * lifted off the ground gets its bounded wait to land.
+     */
+    private boolean stairWanted(ServerLevel level) {
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
+            if (!hasRoomFor(item)) continue;
+            if (letLie(level, id) || chaseable(level, id) || settling(level, id, item)) return true;
+            if (!id.equals(stairLanding)) { stairLanding = id; stairLandingTicks = 0; }
+            if (++stairLandingTicks <= LANDING_WAIT) return true;
+        }
+        stairLanding = null; stairLandingTicks = 0;
+        return false;
+    }
+
+    /**
      * Whether a drop he is owed still lies in or beside this cell: the pickup has not taken it yet. A drop the pickup has given
      * up is no wait — it is not coming.
      */
@@ -326,6 +347,8 @@ final class CompanionLoot {
     }
     /** A drop has this long to come to rest before «no way to it» is believed. */
     private static final int SETTLE = 40;
+    /** How long a living current drop lifted off the ground may take to land before the stair is no longer held for it. */
+    private static final int LANDING_WAIT = 40;
     /**
      * The longest wait for a pickup delay to run out (it is ten ticks for a harvest drop, forty for a thrown one). A drop flushed into a
      * chunk nobody ticks hangs with its delay for ever (run m4b/lava: the work and the goal stood behind it for good); a drop let go here
@@ -431,15 +454,17 @@ final class CompanionLoot {
             dropLeaf();
         }
         if (target == null) {
-            // The drop the stair was built for is gone (picked on the way or touched): the stair comes back, never stays
-            // standing with him counted busy (the review, 411).
-            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) owner.temporaryDescent.requestCleanup();
+            // The drop the stair was built for is gone (picked, cancelled, or no longer wanted): the stair comes back; a drop
+            // only paused by a foe or lifted off the ground keeps it wanted (the review, 411).
+            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
+                owner.temporaryDescent.requestCleanup();
             return;
         }
         // A stair down is his way to this drop: while it stands and is not recovering, its own steps carry him down. The
         // chase's ordinary route would otherwise walk off the half-built stair onto a floor cell and skip the steps below
         // (the review, 411).
-        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()) {
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()
+                && owner.temporaryDescent.isFor(target.blockPosition())) {
             owner.workStatus("Спускаюсь к выпавшему.");
             owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
             if (touches(owner.position(), target)) { owner.work.route.stop(); return; }

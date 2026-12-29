@@ -121,6 +121,7 @@ final class CompanionOreMining {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
         homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null; opened = bagFull = false;
+        w.oreWaitAnswers = 0;
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
@@ -379,6 +380,7 @@ final class CompanionOreMining {
                 // A search still running is no answer yet: keep the order going, or use a walk already found for another ore.
                 if (way.way() == CompanionReach.Way.WAIT) {
                     w.oreNoTunnel.remove(candidate);
+                    w.oreWaitAnswers++;
                     if (walk != null) break;
                     w.oreChoosing = true;
                     return null;

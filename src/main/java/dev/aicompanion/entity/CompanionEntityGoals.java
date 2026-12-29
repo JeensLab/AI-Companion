@@ -18,8 +18,11 @@ final class CompanionEntityGoals {
     static final class RecoverSupportsGoal extends Goal {
         final CompanionEntity c;
         RecoverSupportsGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
-        @Override public boolean canUse() { return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight()) || c.temporaryBridge.isRecovering()
-                || c.temporaryDescent.isRecovering()) && c.inventoryViewers == 0; }
+        @Override public boolean canUse() {
+            return ((c.temporaryPillar.isRecovering() && !c.temporaryPillar.waitsForFight())
+                    || (c.temporaryBridge.isRecovering() && !c.temporaryBridge.waitsForFight())
+                    || (c.temporaryDescent.isRecovering() && !c.temporaryDescent.waitsForFight())) && c.inventoryViewers == 0;
+        }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.getNavigation().stop(); }
@@ -198,7 +201,8 @@ final class CompanionEntityGoals {
 
         @Override
         public boolean canUse() {
-            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)) {
+            if (companion.horse.isRiding() || companion.autonomy.staysAtWork() || (!companion.following && !companion.protecting) || companion.inventoryViewers > 0 || companion.ownerId == null || !(companion.level() instanceof ServerLevel serverLevel)
+                    || companion.temporaryBridge.isRecovering() || companion.temporaryDescent.isRecovering()) {
                 return false;
             }
             owner = serverLevel.getServer().getPlayerList().getPlayer(companion.ownerId);
@@ -223,6 +227,7 @@ final class CompanionEntityGoals {
         @Override
         public boolean canContinueToUse() {
             return !companion.autonomy.staysAtWork() && (companion.following || companion.protecting) && companion.inventoryViewers == 0 && owner != null && owner.isAlive()
+                    && !companion.temporaryBridge.isRecovering() && !companion.temporaryDescent.isRecovering()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner));

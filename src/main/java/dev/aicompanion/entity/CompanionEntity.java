@@ -751,6 +751,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             || temporaryBridge.isActive() || temporaryBridge.isRecovering() || temporaryDescent.isActive() || temporaryDescent.isRecovering(); }
     public void enableProtectionForWork() { protecting = true; entityData.set(DATA_PROTECTING, true); }
     public long activeWorkId() { return work.activeTaskId(); }
+    public int oreWaitAnswers() { return work.oreWaitAnswers; }
     public CompanionFurnaceBatches batches() { return batches; }
     /** Lets the long smelt of this work be handed to a furnace batch instead of standing at the furnaces. */
     public void markParkable(long workId) { batches.markParkable(workId); }

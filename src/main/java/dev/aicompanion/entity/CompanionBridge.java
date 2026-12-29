@@ -73,6 +73,8 @@ final class CompanionBridge {
     private int legs, waited, cooldown, ticks, cleanupTicks, cleanupBudget, stalledTicks;
     private double best;
     private boolean recovering;
+    private boolean fightNear;
+    private int fightLookedAt = -1, fightWaited;
     /** A cleanup asked while the drops the floor was the walk to are still not in his bag: it goes once they are. */
     private boolean held;
     /** Where the drop of the last cell taken back lies until the pickup has it: no next cell goes while it is there. */
@@ -197,6 +199,21 @@ final class CompanionBridge {
         owner.getNavigation().stop();
         cleanupTicks = 0;
         cleanupBudget = Math.max(CLEANUP_TICKS, CLEANUP_PER_CELL * Math.max(1, laid.size()));
+        fightLookedAt = -1; fightWaited = 0; fightNear = false;
+    }
+
+    /** The way back waits for a fight as a column's descent does: its floor is his way out of the crowd's reach. */
+    boolean waitsForFight() {
+        if (!recovering) return false;
+        if (fightLookedAt < 0 || owner.tickCount - fightLookedAt >= 20) {
+            int near = CompanionHighGround.nearby(owner);
+            if (near == 0 && owner.getTarget() instanceof net.minecraft.world.entity.monster.Monster foe && foe.isAlive()
+                    && owner.distanceToSqr(foe) < 49) near = 2;
+            if (near != 0 && fightLookedAt >= 0) fightWaited += Math.min(owner.tickCount - fightLookedAt, 40);
+            fightLookedAt = owner.tickCount;
+            fightNear = near != 0 && fightWaited <= (near == 2 ? 20 * 120 : 20 * 30);
+        }
+        return fightNear;
     }
 
     /** Called every tick: a floor held for the drops it was the walk to comes back as soon as the pickup has them. */
@@ -384,6 +401,7 @@ final class CompanionBridge {
         legs = waited = cooldown = ticks = cleanupTicks = cleanupBudget = stalledTicks = 0;
         best = 0;
         recovering = false;
+        fightNear = false; fightLookedAt = -1; fightWaited = 0;
         held = false;
         awaitingDrop = null;
         awaitingTicks = 0;
