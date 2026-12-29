@@ -338,7 +338,7 @@ final class CompanionExpedition {
             route.add(mine.entrance());
             route.addAll(mine.stands());
             routeIndex = CompanionExpeditionRecord.nearest(route, here);
-            if (routeIndex < 0 && CompanionExpeditionRecord.atTunnel(mine, here)) routeIndex = route.size() - 1;
+            if (routeIndex < 0) routeIndex = CompanionExpeditionRecord.atTunnel(mine, level, here, route);
             CompanionExpeditionIron.Way way = CompanionExpeditionIron.way(w, level, route, routeIndex);
             route = way.route(); routeIndex = way.index();
             boolean nearEntrance = here.distSqr(mine.entrance()) <= NEAR_ENTRANCE * NEAR_ENTRANCE;

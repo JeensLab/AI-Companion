@@ -34,17 +34,26 @@ public final class CompanionMineDeep {
         at = null;
     }
 
-    /** Cuts the mine's stairs after {@code count} stands and keeps the rest, with the tunnels off its foot. */
+    /**
+     * Cuts the mine's stairs after {@code count} stands and keeps the rest, with the tunnels off its foot. What is already aside and still hangs
+     * on the mine stays (a second trip after iron): the new cut drops what it cuts off, and a cut higher up takes the steps down to it along.
+     */
     void putAside(List<BlockPos> mine, List<CompanionMineSite.Tunnel> off, int count) {
         if (count < 1 || count >= mine.size()) return;
-        clear();
         List<BlockPos> below = mine.subList(count, mine.size());
-        stands.addAll(below);
-        tunnels.addAll(off);
+        if (!putBackFits(mine)) {
+            clear();
+            stands.addAll(below);
+            tunnels.addAll(off);
+            at = mine.get(count - 1);
+            kept = count;
+        } else if (count < kept) {
+            stands.addAll(0, mine.subList(count, kept));
+            at = mine.get(count - 1);
+            kept = count;
+        }
         below.clear();
         off.clear();
-        at = mine.get(count - 1);
-        kept = count;
     }
 
     /** The stairs and tunnels as they were, if the mine still goes through where it was cut (its base may have moved on since); either way nothing is kept after. */
@@ -60,10 +69,19 @@ public final class CompanionMineDeep {
         return fits;
     }
 
+    int kept() { return kept; }
+
     /** The floor under a step put aside: those stairs are still his, and the next trip after diamonds goes down them. */
     boolean carries(BlockPos floor) { return stands.contains(floor.above()); }
 
     void addFloors(Set<BlockPos> floors) { for (BlockPos stand : stands) floors.add(stand.below()); }
+
+    /** The air of the stairs and tunnels put aside: dug by him, and no cave to plug from a tunnel beside them. */
+    void addAir(Set<BlockPos> cells) {
+        if (at == null || stands.isEmpty()) return;
+        CompanionMineSite.addStands(cells, at, stands);
+        for (CompanionMineSite.Tunnel tunnel : tunnels) CompanionMineSite.addTunnel(cells, stands.get(stands.size() - 1), tunnel);
+    }
 
     /** The stairs put aside go on from {@code foot} this way: no tunnel is dug over them. */
     boolean stairsGo(BlockPos foot, Direction way) {

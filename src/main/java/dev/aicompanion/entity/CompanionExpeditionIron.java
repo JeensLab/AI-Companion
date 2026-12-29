@@ -53,8 +53,22 @@ final class CompanionExpeditionIron {
     /** The walk of the mine's way ends at iron's level: cut there from above, led up to it from below. */
     static Way way(CompanionWork w, ServerLevel level, List<BlockPos> route, int index) {
         int cut = cut(w, level);
-        if (cut < 0) return new Way(route, index);
-        int end = route.size() - w.mine.stands().size() + cut;
+        return cut < 0 ? new Way(route, index) : way(w.mine.stands(), cut, route, index);
+    }
+
+    /** As above, to the stand {@code cut}. In a tunnel left at an older base below it the route begins at that base: back along the tunnel, then up. */
+    static Way way(List<BlockPos> stands, int cut, List<BlockPos> route, int index) {
+        int end = route.lastIndexOf(stands.get(cut));
+        if (end < 0) {
+            List<BlockPos> back = new ArrayList<>();
+            int at = -1;
+            for (int i = index; i < route.size() && at < 0; i++) {
+                back.add(route.get(i));
+                at = stands.indexOf(route.get(i));
+            }
+            for (int i = at - 1; i >= cut; i--) back.add(stands.get(i));
+            return new Way(back, 0);
+        }
         if (index <= end) return new Way(new ArrayList<>(route.subList(0, end + 1)), index);
         List<BlockPos> up = new ArrayList<>(route.subList(end, index + 1));
         Collections.reverse(up);
