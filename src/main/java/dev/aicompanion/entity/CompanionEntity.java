@@ -934,9 +934,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 .addSaid(getOwnerId(), clean, at.dimension(), at.pos(), level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
-        String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
-        String line = added.moved() ? "Метка «" + added.marker().name() + "» теперь здесь: " + where + "."
-                : "Запомнил место «" + added.marker().name() + "»: " + where + ".";
+        // The brackets go with the coordinates where these are not said: «Запомнил место «дача»: в world.» was left of it (game 29.12).
+        String where = "(" + added.marker().pos().toShortString() + ")" + (added.marker().dimension().equals(level.dimension()) ? "" : " в другом мире");
+        String line = added.moved() ? "Метка «" + added.marker().name() + "» теперь здесь " + where + "."
+                : "Запомнил место «" + added.marker().name() + "» " + where + ".";
         if (owner == null && said == null) line += " Тебя нет рядом, поэтому это место, где стою я.";
         if (added.evicted() != null)
             line += " Меток было " + CompanionMarkers.MOST + ", самую старую «" + added.evicted().name() + "» забыл.";

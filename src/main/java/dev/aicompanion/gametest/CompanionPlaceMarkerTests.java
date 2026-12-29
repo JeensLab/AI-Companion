@@ -91,6 +91,8 @@ public final class CompanionPlaceMarkerTests {
         h.assertTrue(result.success(), "The marker was refused: " + result.message());
         h.assertTrue(result.message().contains("Запомнил место «колодец»"), "No honest answer: " + result.message());
         h.assertTrue(!result.message().contains("стою я"), "An online owner's point was called the companion's: " + result.message());
+        String heard = dev.aicompanion.client.CompanionDialogue.speakable(result.message());
+        h.assertTrue(heard.equals("Запомнил место «колодец»."), "The player hears: " + heard);
         var markers = CompanionMarkers.get(h.getLevel().getServer()).all(c.getOwnerId());
         h.assertTrue(markers.size() == 1, "Not saved: " + markers);
         var marker = markers.getFirst();
@@ -1508,7 +1510,7 @@ public final class CompanionPlaceMarkerTests {
         var result = c.rememberPlace("портал");
         h.assertTrue(result.success(), "The marker was refused: " + result.message());
         h.assertTrue(result.message().contains("стою я"), "The owner's point in another dimension was taken as his: " + result.message());
-        h.assertTrue(result.message().contains("в world") && !result.message().contains("в nether"),
+        h.assertTrue(!result.message().contains("в другом мире"),
                 "The marker was placed in the owner's dimension: " + result.message());
         var markers = CompanionMarkers.get(h.getLevel().getServer()).all(c.getOwnerId());
         h.assertTrue(markers.size() == 1, "Not saved: " + markers);
