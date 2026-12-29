@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFacts;
@@ -45,6 +46,27 @@ public final class CompanionPortalBegunTests {
             h.assertTrue(future.isDone(), "Running: " + c.getLastTaskResult());
             putOut(h);
         });
+    }
+
+    /** The corners of a player's frame are not obsidian to finish it with: two blocks short, the dragon goal gets exactly two (review #694). */
+    @GameTest(template = "tall_tree", batch = PORTALS + "_corners")
+    public static void theCornersOfAFrameBegunAreNotObsidianToFinishIt(GameTestHelper h) {
+        ground(h);
+        frameOnTheGrass(h, 2);
+        for (int x = 14; x <= 15; x++) h.setBlock(new BlockPos(x, GROUND + 5, 14), Blocks.AIR);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        var book = CompanionPlaybooks.of("defeat_ender_dragon", 0).milestones();
+        var obsidian = book.stream().filter(m -> m.label(false).equals("10 обсидиана")).findFirst().orElseThrow();
+        h.startSequence().thenIdle(5).thenExecute(() -> {
+            var begun = c.startWork("build_portal", "light", 1);
+            h.assertTrue(begun != null && begun.status() == CompanionActionResult.Status.SHORTAGE, "No shortage: " + begun);
+            var facts = CompanionFacts.of(c);
+            var steps = obsidian.method(facts, false, book);
+            h.assertTrue(!obsidian.satisfied(facts, false, book) && steps.get(steps.size() - 1).count() == 2, "Not two to get: " + steps);
+            c.setItem(1, new ItemStack(Items.OBSIDIAN, 2));
+            h.assertTrue(obsidian.satisfied(CompanionFacts.of(c), false, book), "Two carried are not enough");
+        }).thenSucceed();
     }
 
     /** «Зажги портал» with the flint and steel to be made, the player strolling off meanwhile: no second frame goes up. */
