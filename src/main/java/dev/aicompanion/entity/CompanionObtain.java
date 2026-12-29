@@ -611,9 +611,9 @@ public final class CompanionObtain {
         if ((item == Items.COD || item == Items.SALMON) && about(Items.FISHING_ROD))
             return (bag.getOrDefault(CompanionFishing.ROD, 0) > 0 || steps.stream().anyMatch(step -> step.type().equals("craft_item") && step.item().equals(CompanionFishing.ROD))
                     || need(CompanionFishing.ROD, 1, depth + 1)) && addSplit("fish", key, count, 64);
-        if (!CompanionPickable.sources(level, item).isEmpty()) { absent.add(name(item)); return refuse(ABSENT + ", где взять «" + name(item) + "»: отведи меня туда, где это есть."); }
+        if (!CompanionPickable.sources(level, item).isEmpty()) { absent.add(name(item)); return refuse(CompanionObtainRecipes.nowhere(this, item)); }
         if (!prey.isEmpty()) { absent.add(name(item) + " (" + String.join(", ", prey) + ")"); return refuse(ABSENT + ", с кого добыть «" + name(item) + "» (" + String.join(", ", prey) + ")."); }
-        return refuse(CompanionObtainRecipes.unknown(this, item));
+        return refuse("Не знаю, где взять «" + name(item) + "»: копать, охотиться, плавить и крафтить его я не умею" + (why == null ? "." : ". " + why));
     }
 
     /** A block that makes the item by the game's own recipe: the block and how much of the item one of it makes. */

@@ -233,11 +233,11 @@ final class CompanionObtainRecipes {
         return "Для «" + planner.name(item) + "» нужен инструмент с «Шёлковым касанием»: в сумке такого нет." + (ice(item) ? " Без него лёд растает или пропадёт." : "");
     }
 
-    /** The last refusal of a chain. Ice has no source for bare tools, yet it is no unknown thing: none is seen about him. */
-    static String unknown(CompanionObtain planner, Item item) {
-        if (ice(item)) return "Рядом не вижу льда" + (carriesSilk(planner, item) ? ": отведи меня к замёрзшей воде или в снежные горы."
+    /** Nothing about him gives it: ice by its own words, where it lies and what brings it. */
+    static String nowhere(CompanionObtain planner, Item item) {
+        if (!ice(item)) return CompanionObtain.ABSENT + ", где взять «" + planner.name(item) + "»: отведи меня туда, где это есть.";
+        return "Рядом не вижу льда" + (carriesSilk(planner, item) ? ": отведи меня к замёрзшей воде или в снежные горы."
                 : ", а без «Шёлкового касания» его и не взять: растает или пропадёт.");
-        return "Не знаю, где взять «" + planner.name(item) + "»: копать, охотиться, плавить и крафтить его я не умею" + (planner.why == null ? "." : ". " + planner.why);
     }
 
     private static boolean ice(Item item) {
