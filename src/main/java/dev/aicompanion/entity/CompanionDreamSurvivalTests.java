@@ -23,6 +23,30 @@ public final class CompanionDreamSurvivalTests {
     @GameTest(template = "tall_tree", batch = "dream_library", timeoutTicks = LIMIT)
     public static void buildsReadingRoomFromTrees(GameTestHelper h) { run(h, DreamProject.LIBRARY); }
 
+    @GameTest(template = "tall_tree", batch = "dream_clouds", timeoutTicks = LIMIT)
+    public static void buildsCloudsAndReturnsToGround(GameTestHelper h) { run(h, DreamProject.CITY); }
+
+    @GameTest(template = "empty")
+    public static void restoresTheWholeTowerAfterSavingAboveTheClouds(GameTestHelper h) {
+        var oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
+        var base = h.absolutePos(new BlockPos(2, 1, 2)).atY(62);
+        var saved = new net.minecraft.nbt.CompoundTag();
+        saved.putLong("PillarBase", base.asLong());
+        saved.putString("PillarDimension", h.getLevel().dimension().location().toString());
+        var blocks = new net.minecraft.nbt.ListTag();
+        for (int y = 62; y <= 200; y++) {
+            var block = new net.minecraft.nbt.CompoundTag();
+            block.putLong("Pos", base.atY(y).asLong());
+            block.putString("Block", "minecraft:dirt");
+            blocks.add(block);
+        }
+        saved.put("PillarSupports", blocks);
+        var pillar = new CompanionPillar(oleg);
+        pillar.load(saved);
+        h.assertTrue(pillar.supportCount() == 139 && pillar.isRecovering(), "Upper supports lost on reload");
+        h.succeed();
+    }
+
     /** Fresh survival inventory, no board or materials. Select only the project, never a block or a milestone. */
     private static void run(GameTestHelper h, DreamProject project) {
         var level = h.getLevel();
