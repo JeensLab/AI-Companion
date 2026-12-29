@@ -62,6 +62,15 @@ public final class CompanionPenComfort {
         return true;
     }
 
+    /** A hole or water sunk in the floor: the pen is begun though not a fence stands, and the hole would spoil the site for a new choice. */
+    boolean begun(ServerLevel level, BlockPos base) {
+        for (int x = 1; x <= CompanionPen.INSIDE; x++) for (int z = 1; z <= CompanionPen.INSIDE; z++) {
+            BlockPos at = base.offset(x, -1, z);
+            if (level.hasChunkAt(at) && (level.getFluidState(at).isSource() || level.getBlockState(at).isAir()) && holds(level, at)) return true;
+        }
+        return false;
+    }
+
     private void next() { spent = 0; path = null; }
 
     /** True once the cell is under his hand; {@code null} when he cannot get to it. */
@@ -140,7 +149,7 @@ public final class CompanionPenComfort {
     /** Earth, or the hole already in it, walled on all four sides and floored: the water stays where it is poured. */
     private boolean holds(ServerLevel level, BlockPos at) {
         BlockState state = level.getBlockState(at);
-        if (!state.isAir() && !state.is(BlockTags.DIRT) || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) return false;
+        if (!state.isAir() && !state.is(BlockTags.DIRT) && !state.is(Blocks.WATER) || !level.getBlockState(at.below()).isFaceSturdy(level, at.below(), Direction.UP)) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) {
             BlockPos wall = at.relative(side);
             if (!level.getBlockState(wall).isFaceSturdy(level, wall, side.getOpposite())) return false;

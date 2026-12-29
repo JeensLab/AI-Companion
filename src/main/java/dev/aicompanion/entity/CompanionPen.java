@@ -97,7 +97,7 @@ final class CompanionPen {
     }
 
     /** Something of it stands, as far as can be seen from here. With not a fence set the place is chosen again: the animals have moved on since. */
-    private boolean begun(ServerLevel level) { return ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
+    private boolean begun(ServerLevel level) { return comfort.begun(level, base) || ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
 
     /** Placed blocks belong to the world, not to the order: only the walk is dropped. */
     void cancel() { target = null; path = null; sites = null; cooldown = 0; waitingSince = 0; }
