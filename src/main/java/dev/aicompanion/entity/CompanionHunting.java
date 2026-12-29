@@ -42,6 +42,8 @@ final class CompanionHunting {
             else if (monster.distanceToSqr(w.placementAnchor.getCenter()) > 32 * 32) unavailable = true;
             else remaining.add(monster);
         }
+        int before = w.huntTargets.isEmpty() ? killedBefore(level) : 0;
+        if (before > 0) { w.finish(true, "Уже убил, пока ты говорил: " + before + ". Больше монстров рядом нет."); return; }
         if (w.huntTargets.isEmpty()) {
             // Not «закончил»: nothing was fought (stream 29.11, endermen stood by untouched).
             var near = new AABB(w.placementAnchor).inflate(18);
@@ -57,6 +59,7 @@ final class CompanionHunting {
                     : "С выбранными ближайшими монстрами закончил. Моих добивающих ударов: " + w.huntKills + "."); return;
         }
         if (retreat(level, remaining)) return;
+        if (cornered) remaining.removeIf(mob -> !onUs(mob));
         // A silverfish by lava is not struck (CompanionCombat.wakesLava): it would let the lava out. A creeper he is not fit to fight now
         // (CompanionCombat.fightsCreeper) is left: the guard leads him off it (CREEP); with a meal in the bag he eats and goes back to it.
         var fightable = remaining.stream().filter(mob -> !CompanionCombat.wakesLava(mob) && w.owner.combat.fightsCreeper(mob)).toList();
@@ -88,7 +91,35 @@ final class CompanionHunting {
     boolean retreating;
 
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
-    boolean retreats() { return w.job == CompanionWork.Job.HUNT && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+    boolean retreats() { return w.job == CompanionWork.Job.HUNT && !cornered && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
+
+    /**
+     * Badly hurt with nothing to eat, and a monster is on him or on the player: he fights that one off first. Without the order he would do the same,
+     * and an order ended here said «отступаю. Убил: 0» over the blows that killed them both (game 29.12).
+     */
+    private boolean cornered;
+    private static final int ON_US = 8;
+
+    private boolean onUs(net.minecraft.world.entity.Mob mob) {
+        return (mob.getTarget() == w.owner || mob.getTarget() != null && mob.getTarget() == w.owner.getOwnerPlayer()) && mob.distanceToSqr(w.owner) <= ON_US * ON_US;
+    }
+
+    boolean anyOnUs(ServerLevel level) {
+        return !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, w.owner.getBoundingBox().inflate(ON_US),
+                mob -> mob.isAlive() && CompanionCombat.hostile(mob) && onUs(mob)).isEmpty();
+    }
+
+    /** What he killed with no order to: an order that comes after it (the model answers in seconds) is told so, not «не нашёл». */
+    private int killed;
+    private long killedAt;
+    private static final int JUST_NOW = 200;
+
+    void killedUnasked(ServerLevel level) {
+        killed = killedBefore(level) + 1;
+        killedAt = level.getGameTime();
+    }
+
+    private int killedBefore(ServerLevel level) { return level.getGameTime() - killedAt <= JUST_NOW ? killed : 0; }
 
     /**
      * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
@@ -96,10 +127,14 @@ final class CompanionHunting {
      */
     boolean retreat(ServerLevel level, List<? extends net.minecraft.world.entity.Mob> remaining) {
         var c = w.owner;
+        cornered = false;
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
         if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
             if (retreating && c.getHealth() > RETREAT_BELOW) { retreating = false; return false; }
-            retreating = false; c.setTarget(null);
+            retreating = false;
+            cornered = w.isHunting() && remaining.stream().anyMatch(this::onUs);
+            if (cornered) return false;
+            c.setTarget(null);
             w.finish(false, "Меня сильно побили, отступаю: есть нечего. Убил: " + w.huntKills + ".");
             return true;
         }

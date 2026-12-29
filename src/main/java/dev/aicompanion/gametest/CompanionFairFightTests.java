@@ -242,6 +242,58 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** Game 29.12: at half health with nothing to eat the order ended with «отступаю. Убил: 0», and then he killed the two on him all the same. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void huntWithNoFoodStillFightsOffWhoIsOnHimAndCountsIt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        zombie.setTarget(companion);
+        companion.setHealth(9);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            h.assertTrue(!zombie.isAlive() && companion.getLastTaskResult().contains("ударов: 1"), "Zombie " + zombie.isAlive() + ": " + companion.getLastTaskResult());
+        });
+    }
+
+    /** Game 29.12: he killed the zombie by himself while the model was answering «убей зомби», and then said there was none near. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void anOrderThatComesAfterHisOwnKillIsToldOfIt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1).success(), "Refused");
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(companion.getLastTaskResult().contains("рядом не нашёл"), "With no kill: " + companion.getLastTaskResult());
+            var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+            zombie.setHealth(1);
+            companion.doHurtTarget(zombie);
+            h.assertTrue(!zombie.isAlive(), "Test setup: not killed");
+            CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+        });
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(companion.getLastTaskResult().startsWith("Уже убил, пока ты говорил: 1."), "Said: " + companion.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /** «Стой, не бей!»: he stands and says that he still defends himself; with nobody on them there is nothing to add. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void toldToWaitInAFightHeSaysHeStillDefends(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        int calm = companion.autonomyLineSerial();
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(companion.autonomyLineSerial() == calm, "Said with nobody near: " + companion.autonomyLine());
+        var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        zombie.setTarget(companion);
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(companion.autonomyLineSerial() != calm && companion.autonomyLine().contains("полезет"), "Said: " + companion.autonomyLine());
+        h.succeed();
+    }
+
     /** Game 03.12, the End: ten endermen killed, and the player heard «С этим пока не справился» for the hunt's own longer line. */
     @GameTest(template = "tall_tree", timeoutTicks = 20)
     public static void huntFailureIsSaidInItsOwnWords(GameTestHelper h) {

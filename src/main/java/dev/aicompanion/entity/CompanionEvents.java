@@ -530,7 +530,12 @@ public final class CompanionEvents {
             case "guide_death" -> companion.work.guideDeath(deathPlace);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
-            case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
+            case "wait" -> {
+                companion.setFollowing(false);
+                // «Стой, не бей!» in a fight: he stands, but whoever is on them is still struck, so he says it (game 29.12: «жду здесь» and three more blows).
+                if (companion.level() instanceof ServerLevel level && companion.work.hunting.anyOnUs(level)) companion.autonomySay("Стою. Но кто полезет, получит.");
+                yield CompanionActionResult.ok("Остановился и жду.");
+            }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
             case "open_end_portal" -> companion.startWork(action, item, count, location);
             case "enter_portal" -> companion.portals.enter((ServerLevel) companion.level(), player, item);
