@@ -1,0 +1,135 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.entity.CompanionActionResult;
+import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionPlayerDeaths;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.GlobalPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.Optional;
+
+/** The list of death places with what fell at each, and «веди к самой дорогой». */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionDeathPointTests {
+    @GameTest(template = "tall_tree")
+    public static void listsWhatFellAndLeadsToTheDearest(GameTestHelper h) {
+        for (int x = 12; x <= 23; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        var companion = h.spawn(AICompanionMod.COMPANION.get(), 14, 6, 12);
+        var player = h.makeMockServerPlayerInLevel();
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        // High above, so that no other scene's things are within reach of the check.
+        var rich = die(h, player, new BlockPos(20, 60, 12), new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.DIRT, 5));
+        die(h, player, new BlockPos(20, 90, 12), new ItemStack(Items.DIRT, 7));
+        die(h, player, new BlockPos(16, 120, 12));
+        player.teleportTo(companion.getX(), companion.getY(), companion.getZ() + 1);
+
+        var recall = CompanionPlayerDeaths.recall(player);
+        String list = recall.answer().message();
+        h.assertTrue(list.contains("Какой раз") && list.contains("№1 — вещей там не выпало")
+                && list.contains("№2 — выпало: Dirt ×7;") && list.contains("№3 — выпало: Diamond ×3, Dirt ×5."), list);
+
+        var shown = recall.choices();
+        String where = CompanionLocalCommands.route("Олег, где больше лута?", "Олег", shown);
+        h.assertTrue("companion work offer_death_guide 1 dearest".equals(where), "" + where);
+        var offer = CompanionPlayerDeaths.offerGuide(player, 1, "dearest");
+        h.assertTrue(offer.answer().message().contains("№3") && offer.destination().equals(shown.get(2))
+                && !companion.hasActiveWorkOrder(), offer.answer().message());
+        var empty = CompanionPlayerDeaths.offerGuide(player, 1, "");
+        h.assertTrue(empty.answer().message().contains("№1: вещей там не выпало"), empty.answer().message());
+        String second = CompanionLocalCommands.route("иди к точке 2", "Олег", shown);
+        h.assertTrue(second != null && second.startsWith("companion work guide_death 2 "), "" + second);
+
+        var walk = run(player, "Веди к самой дорогой точке", List.of());
+        h.assertTrue(walk.status() == CompanionActionResult.Status.ACCEPTED && walk.message().contains("Diamond ×3")
+                && companion.hasActiveWorkOrder(), walk.message());
+        CompanionEvents.executeAction(player, "stop", "", 1);
+
+        h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(rich.pos()).inflate(16)).forEach(ItemEntity::discard);
+        String gone = CompanionPlayerDeaths.recall(player).answer().message();
+        h.assertTrue(gone.contains("№3 — выпадало: Diamond ×3, Dirt ×5, но там уже ничего не лежит"), gone);
+        var none = CompanionPlayerDeaths.offerGuide(player, 1, "dearest");
+        h.assertTrue(none.destination() == null && none.answer().message().contains("Не знаю ни одного"), none.answer().message());
+
+        CompanionPlayerDeaths.setEnabled(player, false);
+        var off = run(player, "веди к самой дорогой точке", List.of());
+        h.assertTrue(off.status() == CompanionActionResult.Status.BLOCKED && !companion.hasActiveWorkOrder(), off.message());
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void dearestInAnotherDimensionAndAnOldDeathAreSaidAsTheyAre(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        // A death of an older version: the place alone.
+        player.setLastDeathLocation(Optional.of(GlobalPos.of(h.getLevel().dimension(), BlockPos.ZERO)));
+        String old = CompanionPlayerDeaths.recall(player).answer().message();
+        h.assertTrue(old.contains("№1 — что выпало, не записано"), old);
+
+        die(h, player, new BlockPos(14, 150, 12), new ItemStack(Items.DIAMOND));
+        var place = player.getLastDeathLocation().orElseThrow();
+        player.setLastDeathLocation(Optional.of(GlobalPos.of(Level.NETHER, place.pos())));
+        CompanionPlayerDeaths.recordDeath(player);
+        var list = CompanionPlayerDeaths.recall(player).answer().message();
+        // The second record consumed no drops: it says nothing of what fell, and the diamond stays with its own place.
+        h.assertTrue(list.contains("№1 в Незере — что выпало, не записано") && list.contains("№2 — выпало: Diamond ×1")
+                && list.contains("№3 — что выпало, не записано"), list);
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        player.teleportTo(nether, .5, 100, .5, 0, 0);
+        var away = CompanionPlayerDeaths.offerGuide(player, 1, "dearest");
+        h.assertTrue(away.destination() == null && away.answer().message().contains("№2")
+                && away.answer().message().contains("в обычном мире"), away.answer().message());
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void onlyWholePhrasesAskForTheDearest(GameTestHelper h) {
+        var shown = List.of(GlobalPos.of(Level.OVERWORLD, BlockPos.ZERO));
+        for (String phrase : new String[]{"Не веди к самой дорогой точке", "Я водил к самой дорогой точке",
+                "Веди к самой дорогой точке и копай", "Где больше лута в крепости?", "Не говори, где больше лута",
+                "Веди к самым дорогим вещам", "Иди к точке 2 и стой"}) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", shown);
+            h.assertTrue(route == null || !route.contains("_death"), phrase + " => " + route);
+        }
+        // Without the list shown these two speak of no death.
+        for (String phrase : new String[]{"Где больше лута?", "Иди к точке 2", "Веди туда, где больше лута"}) {
+            String route = CompanionLocalCommands.route(phrase, "Олег");
+            h.assertTrue(route == null || !route.contains("_death"), phrase + " => " + route);
+        }
+        for (String phrase : new String[]{"Веди меня к самой дорогой точке", "Олег, пойдём к самой ценной смерти, пожалуйста",
+                "иди на самую жирную точку"}) {
+            h.assertTrue("companion work guide_death 1 dearest".equals(CompanionLocalCommands.route(phrase, "Олег")), phrase);
+        }
+        h.assertTrue("companion work guide_death 1 dearest".equals(
+                CompanionLocalCommands.route("веди туда, где больше лута", "Олег", shown)), "Follow-up walk");
+        h.succeed();
+    }
+
+    private static GlobalPos die(GameTestHelper h, ServerPlayer player, BlockPos at, ItemStack... carried) {
+        var block = h.absolutePos(at);
+        player.teleportTo(block.getX() + .5, block.getY(), block.getZ() + .5);
+        player.getInventory().clearContent();
+        for (ItemStack stack : carried) player.getInventory().add(stack.copy());
+        player.die(h.getLevel().damageSources().generic());
+        return player.getLastDeathLocation().orElseThrow();
+    }
+
+    private static CompanionActionResult run(ServerPlayer player, String phrase, List<GlobalPos> shown) {
+        var action = CompanionLocalCommands.action(CompanionLocalCommands.route(phrase, "Олег", shown));
+        return CompanionEvents.executeAction(player, action.type(), action.item(), action.count());
+    }
+}

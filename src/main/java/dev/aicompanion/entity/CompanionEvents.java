@@ -345,11 +345,13 @@ public final class CompanionEvents {
         if (CompanionWhereGoing.ACTION.equals(action)) return CompanionWhereGoing.reply(resolveCanonical(player, false), player, item);
         if ("recall_death".equals(action)) return CompanionPlayerDeaths.recallOrder(player, count, item, slot, location);
         net.minecraft.core.GlobalPos deathPlace = null;
+        String deathNote = "";
         if ("guide_death".equals(action) || "offer_death_guide".equals(action)) {
             if (!"auto".equals(slot) || !"near_player".equals(location))
                 return CompanionActionResult.failed("Не понял просьбу проводить к месту смерти.");
             var offer = CompanionPlayerDeaths.offerGuide(player, count, item);
             deathPlace = offer.destination();
+            deathNote = offer.note();
             if (deathPlace == null || "offer_death_guide".equals(action)) return offer.answer();
         }
         if (CompanionBoatCrossing.TURN.equals(action)) return CompanionBoatCrossing.turn(player, item, count, slot, location);
@@ -521,7 +523,7 @@ public final class CompanionEvents {
             case "go_to_place" -> CompanionSites.goToPlace(companion, item, dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
             case "guide_landmark" -> companion.work.guideLandmark(landmark);
-            case "guide_death" -> companion.work.guideDeath(deathPlace);
+            case "guide_death" -> CompanionPlayerDeaths.noted(companion.work.guideDeath(deathPlace), deathNote);
             case "find_cave_exit" -> companion.startWork(action, item, count, location);
             case CompanionBoatCrossing.ACTION -> companion.work.course.memory.boatOrSwim(item, count, location, slot);
             case "wait" -> { companion.setFollowing(false); yield CompanionActionResult.ok("Остановился и жду."); }
@@ -619,6 +621,7 @@ public final class CompanionEvents {
         // What falls out of a dead player stays his, even when his own arrow killed him: it is not Oleg's harvest.
         if (event.getEntity() instanceof ServerPlayer) {
             for (net.minecraft.world.entity.item.ItemEntity drop : event.getDrops()) drop.getPersistentData().putBoolean(CompanionPlayersThings.MARK, true);
+            CompanionDeathLoot.dropped((ServerPlayer) event.getEntity(), event.getDrops());
             return;
         }
         if (event.getSource().getEntity() instanceof CompanionEntity companion) companion.claimDrops(event.getDrops());

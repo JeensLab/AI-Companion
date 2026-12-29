@@ -25,13 +25,16 @@ public final class CompanionPlayerDeaths {
     private static final String OLD_PLACES = "aicompanion:death_history";
     private static final String SWITCH = "aicompanion:death_places_enabled";
     public static final int LIMIT = 10;
+    /** The item of a guide order that names no number: the place with the most lying there. */
+    public static final String DEAREST = "dearest";
     private static final Codec<List<GlobalPos>> POSITIONS = GlobalPos.CODEC.listOf();
     static final String DISABLED = "Память о твоих местах смерти выключена в настройках.";
     static final String EMPTY = "У тебя пока нет сохранённых мест смерти.";
     public record Recall(CompanionActionResult answer, List<GlobalPos> choices) {
         public Recall { choices = List.copyOf(choices); }
     }
-    public record GuideOffer(CompanionActionResult answer, GlobalPos destination) { }
+    /** {@code note}: what is known of the place, to say with the walk there; empty when nothing is. */
+    public record GuideOffer(CompanionActionResult answer, GlobalPos destination, String note) { }
 
     private CompanionPlayerDeaths() { }
 
@@ -54,6 +57,7 @@ public final class CompanionPlayerDeaths {
         var persisted = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG);
         var places = new ArrayList<>(read(persisted.get(persisted.contains(HISTORY) ? HISTORY : OLD_PLACES)));
         player.getLastDeathLocation().ifPresent(place -> {
+            CompanionDeathLoot.record(player, persisted, places.size());
             places.addFirst(place);
             save(player, persisted, places.stream().limit(LIMIT).toList());
         });
@@ -95,7 +99,7 @@ public final class CompanionPlayerDeaths {
         if (places.isEmpty()) return new Recall(CompanionActionResult.ok(EMPTY), List.of());
         String line = explain ? "Я сохранил места твоих смертей. Скажи, какая тебя интересует, например «последний раз»."
                 : "Помню. Какой раз тебя интересует?";
-        return new Recall(CompanionActionResult.ok(line), places);
+        return new Recall(CompanionActionResult.ok(line + CompanionDeathLoot.list(player, places)), places);
     }
 
     /** Bind a conversation's choice to a saved position before the work order enters the queue. */
@@ -104,21 +108,33 @@ public final class CompanionPlayerDeaths {
     public static GuideOffer offerGuide(ServerPlayer player, int count, String item) {
         if (!enabled(player)) return blocked(DISABLED);
         if (count < 1 || item == null)
-            return new GuideOffer(CompanionActionResult.failed("Не понял просьбу о месте смерти."), null);
+            return new GuideOffer(CompanionActionResult.failed("Не понял просьбу о месте смерти."), null, "");
         var places = places(player);
         if (places.isEmpty()) return blocked(EMPTY);
         if ("unlisted".equals(item) || item.isEmpty() && count > places.size())
             return blocked("Места смерти с таким номером у тебя нет.");
-        GlobalPos destination = item.isEmpty() ? places.get(count - 1)
-                : places.stream().filter(place -> key(place).equals(item)).findFirst().orElse(null);
-        if (destination == null) return blocked("Я уже не помню эту смерть. Спроси ещё раз, где ты умер.");
+        boolean dearest = DEAREST.equals(item);
+        int index = dearest ? CompanionDeathLoot.dearest(player, places) : item.isEmpty() ? count - 1
+                : places.stream().map(CompanionPlayerDeaths::key).toList().indexOf(item);
+        if (dearest && index < 0)
+            return blocked("Не знаю ни одного места, где сейчас могло бы лежать что-то ценное." + CompanionDeathLoot.list(player, places));
+        if (index < 0) return blocked("Я уже не помню эту смерть. Спроси ещё раз, где ты умер.");
+        GlobalPos destination = places.get(index);
+        String about = CompanionDeathLoot.about(player, index, destination);
+        String which = (dearest ? "Больше всего ценного — №" + (index + 1) + ": " : about.isEmpty() ? "" : "№" + (index + 1) + ": ")
+                + (about.isEmpty() ? "" : about + ". ");
         if (!destination.dimension().equals(player.level().dimension()))
-            return blocked("Ты умер " + dimensionName(destination) + ". Сначала перейди в это измерение.");
-        return new GuideOffer(CompanionActionResult.ok("Помню. Хочешь, отведу тебя туда?"), destination);
+            return blocked(which + "Ты умер " + dimensionName(destination) + ". Сначала перейди в это измерение.");
+        return new GuideOffer(CompanionActionResult.ok("Помню. " + which + "Хочешь, отведу тебя туда?"), destination, which.strip());
     }
 
     private static GuideOffer blocked(String line) {
-        return new GuideOffer(CompanionActionResult.blocked(line), null);
+        return new GuideOffer(CompanionActionResult.blocked(line), null, "");
+    }
+
+    static CompanionActionResult noted(CompanionActionResult walk, String note) {
+        return note.isEmpty() || walk.status() != CompanionActionResult.Status.ACCEPTED ? walk
+                : CompanionActionResult.accepted(walk.message() + " " + note);
     }
 
     static String dimensionName(GlobalPos place) {
