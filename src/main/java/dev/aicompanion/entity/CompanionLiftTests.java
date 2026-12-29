@@ -128,9 +128,9 @@ public final class CompanionLiftTests {
 
         // A lane between walls too high to climb, the one low wall to the east and lava in the floor at its foot.
         box(h, 0, 2, 0, SIZE - 1, SKY, SIZE - 1, Blocks.AIR);
-        box(h, 0, 2, 6, SIZE - 1, SKY, 6, Blocks.STONE);
-        box(h, 0, 2, 10, SIZE - 1, SKY, 10, Blocks.STONE);
-        box(h, 8, 2, 7, SIZE - 1, 5, 9, Blocks.STONE);
+        box(h, 0, 2, 2, SIZE - 1, SKY, 2, Blocks.STONE);
+        box(h, 0, 2, 14, SIZE - 1, SKY, 14, Blocks.STONE);
+        box(h, 8, 2, 3, SIZE - 1, 5, 13, Blocks.STONE);
         box(h, 6, 1, 0, 6, 1, SIZE - 1, Blocks.LAVA);
         stand(h, player, new BlockPos(7, 2, 8), -90);
         CompanionActionResult lava = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
