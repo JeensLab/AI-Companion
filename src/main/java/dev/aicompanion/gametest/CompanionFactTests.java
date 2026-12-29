@@ -68,11 +68,8 @@ public final class CompanionFactTests {
         h.assertTrue(!told.contains(null) && new HashSet<>(told).size() == told.size(), "a repeat within the hour");
         h.assertTrue(facts.poll(CompanionFacts.HOUR - 1, Set.of(), false, random) == null, "a repeat within the hour once all are told");
         // Long after the hour the last twenty still wait.
-        var later = new HashSet<String>();
-        for (int i = 0; i < CompanionFacts.ALL.size() - CompanionFacts.RECENT; i++)
-            later.add(facts.poll(2 * CompanionFacts.HOUR, Set.of(), false, random));
-        for (String last : told.subList(told.size() - CompanionFacts.RECENT, told.size()))
-            h.assertTrue(!later.stream().limit(1).toList().contains(last), "one of the last twenty came first: " + last);
+        String next = facts.poll(2 * CompanionFacts.HOUR, Set.of(), false, random);
+        h.assertTrue(!told.subList(told.size() - CompanionFacts.RECENT, told.size()).contains(next), "one of the last twenty: " + next);
         var fresh = new CompanionFacts();
         List<String> order = new ArrayList<>();
         for (int i = 0; i < 300; i++) {
