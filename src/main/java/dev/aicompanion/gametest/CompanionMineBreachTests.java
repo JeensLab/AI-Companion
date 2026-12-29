@@ -22,6 +22,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
 import java.util.function.Consumer;
@@ -238,6 +239,116 @@ public final class CompanionMineBreachTests {
             h.assertTrue(!plugged[0], "His own mine was plugged: " + report(c));
             h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells() + " " + report(c));
         });
+    }
+
+    /** A breach left beside a step already dug, and an empty bag: passing it he cuts stone from the wall where he stands and plugs it. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void passingWithAnEmptyBagHeCutsStoneForIt(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos hole = carveMine(h, c, 0).get(4).west();
+        cave(h, hole, 2);
+        remember(c, hole);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
+        start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(!h.getLevel().getBlockState(hole).isAir(), "Still open: " + report(c));
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
+        });
+    }
+
+    /** A torch standing in the breach itself is broken and the plug laid, as for a cave met the first time. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aTorchInTheBreachIsTakenOut(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        BlockPos hole = carveMine(h, c, 0).get(4).west();
+        cave(h, hole, 2);
+        h.getLevel().setBlockAndUpdate(hole, Blocks.TORCH.defaultBlockState());
+        remember(c, hole);
+        start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getLevel().getBlockState(hole).is(Blocks.COBBLESTONE), "Not plugged: " + h.getLevel().getBlockState(hole) + " " + report(c));
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
+        });
+    }
+
+    /** Three blocks from his stairs is plugged in passing, four is not, though both are in reach and in sight. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void threeBlocksIsNearAndFourIsNot(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 0);
+        BlockPos near = stairs.get(8).west(3), far = stairs.get(3).west(4);
+        cave(h, stairs.get(8).west(), 3);
+        cave(h, stairs.get(3).west(), 4);
+        remember(c, near, far);
+        start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.blockPosition().getY() <= stairs.get(11).getY(), "Not past yet: " + report(c));
+            h.assertTrue(!h.getLevel().getBlockState(near).isAir(), "Three blocks off, left open: " + report(c));
+            h.assertTrue(h.getLevel().getBlockState(far).isAir() && c.mineSite().breaches.cells().contains(far), "Four blocks off: " + h.getLevel().getBlockState(far));
+        });
+    }
+
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aBreachBesideATunnelIsPlugged(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        carveMine(h, c, 6);
+        BlockPos hole = c.mineSite().foot().west(4).south();
+        cave(h, hole, 1);
+        remember(c, hole);
+        start(h, c, 1);
+        h.succeedWhen(() -> {
+            h.assertTrue(!h.getLevel().getBlockState(hole).isAir(), "Still open: " + report(c));
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
+        });
+    }
+
+    /** A cell left open that the mine took over since is air of his own: «стоп» tells of no breach there. */
+    @GameTest(batch = "mine_core", template = "marathon_cave")
+    public static void aCellOfHisOwnMineIsNotToldAsABreach(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        c.setNoAi(true);
+        List<BlockPos> stairs = carveMine(h, c, 2);
+        String said = told(c, stairs.get(4).above(), c.mineSite().foot().west());
+        h.assertTrue(said.isEmpty(), "His own mine told as a breach: " + said);
+        h.succeed();
+    }
+
+    /** With no block and none to be had the cave sends him up: a cave that drove him up is not come back to (#105, BRCH5). */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCaveThatDroveHimUpBareHandedIsNotComeBackTo(GameTestHelper h) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> {
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
+        });
+        h.succeedWhen(() -> {
+            Object expedition = field(field(c, "work"), "expedition");
+            String stage = (String) call(expedition, "stageName"), notes = field(field(expedition, "cave"), "notes").toString();
+            h.assertTrue(notes.contains("заделывать нечем") && c.expeditionCavePhase().equals("IDLE") && (stage.equals("BACKTRACK") || stage.equals("CLIMB") || stage.equals("RETREAT")), "Not yet: " + stage + " " + notes);
+            h.assertTrue(h.getBlockState(HOLE).isAir(), "SETUP: the breach was plugged");
+            c.stopGatheringForPlayer();
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "To be plugged later: " + c.workResult(id).message());
+        });
+    }
+
+    /** {@code length} cells of a cave going west from {@code from}, two high. */
+    private static void cave(GameTestHelper h, BlockPos from, int length) {
+        for (int i = 0; i < length; i++) for (int y = 0; y < 2; y++) h.getLevel().setBlockAndUpdate(from.west(i).above(y), Blocks.AIR.defaultBlockState());
+    }
+
+    /** Puts the cells into the mine's record as breaches, the way a save carries them. */
+    private static void remember(CompanionEntity c, BlockPos... cells) {
+        CompoundTag tag = new CompoundTag();
+        c.mineSite().save(tag);
+        tag.getCompound(CompanionMineSite.KEY).putLongArray("Breaches", Arrays.stream(cells).mapToLong(BlockPos::asLong).toArray());
+        c.mineSite().load(tag);
     }
 
     /** A cave met badly wounded is very dangerous and sends him up: its breach is not one to come back to. */
