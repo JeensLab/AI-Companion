@@ -132,14 +132,19 @@ public final class CompanionEvents {
                     if (companion != null) companion.breathBet().playerOrder();
                     Vec3 at = companion == null ? null : CompanionArrival.beside(player);
                     boolean apart = companion != null && companion.level() != player.level();
-                    if (at != null && companion.level() != player.level()) {
-                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
-                        // as with a vanilla /tp; the work of the world he leaves stops there, as on «иди за мной».
+                    if (at != null) {
+                        // A call is an order, «ко мне»: a dig of this world is put aside, and whatever else he is at stops as on
+                        // «иди за мной», or he appears and walks straight back to it (a chest, a furnace, a step of a goal).
+                        if (!apart) companion.parkWork();
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
+                    }
+                    if (at != null && apart) {
+                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
+                        // as with a vanilla /tp.
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
                     } else if (at != null) {
-                        companion.parkWork(); companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
                         // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
                         // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
                         // until a rejoin. Tracked anew, he is sent from where he stands now.

@@ -2,6 +2,8 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -132,6 +134,53 @@ public final class CompanionCallTests {
             h.assertTrue(one(h, owner) == 1, "Companions: " + one(h, owner));
             var back = (CompanionEntity) level.getEntity(id);
             h.assertTrue(back != null && back.carriedCount("minecraft:diamond") == 5, "The bag was not kept");
+        });
+    }
+
+    /** A walk to a chest far off cannot be put aside: it stops, or he appears by the player and walks straight back to it. */
+    @GameTest(template = "tall_tree", batch = "call_chest", timeoutTicks = 300)
+    public static void aSummonedOlegDoesNotWalkBackToHisWork(GameTestHelper h) {
+        floor(h);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 24, 1, 24);
+        var owner = owner(h, c, 3, 3);
+        h.setBlock(new BlockPos(29, 1, 29), Blocks.CHEST);
+        c.setItem(0, new ItemStack(Items.COBBLESTONE, 32));
+        var order = CompanionEvents.executeAction(owner, "store_items", "all", 1);
+        h.assertTrue(c.isWorking(), "No work to leave: " + order.message());
+        h.assertTrue(summon(h, owner) == 1, "Summon refused");
+        h.runAfterDelay(120, () -> {
+            h.assertTrue(!c.isWorking() && c.distanceToSqr(owner) < 8 * 8 && c.carriedCount("minecraft:cobblestone") == 32,
+                    "He went back to the chest: " + Math.sqrt(c.distanceToSqr(owner)) + " " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /** The phrase stops the queue as «ко мне» does (CompanionLocalAnswers): the later steps of the order wait for «продолжай». */
+    @GameTest(template = "tall_tree", batch = "call_plan", timeoutTicks = 600)
+    public static void aCallKeepsTheLaterStepsOfTheOrder(GameTestHelper h) {
+        floor(h);
+        var c = h.spawn(AICompanionMod.COMPANION.get(), 24, 1, 24);
+        var owner = owner(h, c, 3, 3);
+        c.setSearchRadius(16);
+        for (int x = 18; x < 22; x++) h.setBlock(new BlockPos(x, 1, 24), Blocks.DIRT);
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 2));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), owner.getUUID());
+        link.submit(List.of(new PlannedAction("gather_dirt", 0, 3), new PlannedAction("craft_item", 0, 4, "minecraft:oak_planks"),
+                new PlannedAction("give_items", 0, 4, "minecraft:oak_planks")), "gametest-call-plan", () -> false);
+        long[] called = {-1};
+        h.succeedWhen(() -> {
+            if (called[0] < 0) {
+                h.assertTrue(c.isWorking(), "Not digging yet: " + c.getLastTaskResult());
+                link.markUrgent();
+                link.cancelAll(false, false, true);
+                h.assertTrue(summon(h, owner) == 1, "Summon refused");
+                called[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() - called[0] >= 30, "The rest is on its way to him");
+            var rest = c.takeDeferredPlan().stream().map(PlannedAction::type).toList();
+            link.close();
+            h.assertTrue(rest.contains("craft_item") && rest.contains("give_items"), "Lost steps, kept: " + rest);
         });
     }
 

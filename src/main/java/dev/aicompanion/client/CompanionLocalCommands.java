@@ -693,7 +693,7 @@ public final class CompanionLocalCommands {
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
-        // As the typed /companion summon, which drops nothing of the queue.
+        // It has no step of its own for another dimension to refuse: the chat drops the queue itself (CompanionLocalAnswers).
         if (command.equals(CompanionCallPhrases.COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
