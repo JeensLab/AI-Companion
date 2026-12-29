@@ -10,17 +10,17 @@ import net.minecraft.client.Minecraft;
 
 /** A fact of his own in a quiet moment: rarer than murmurs, under «Олег заговаривает сам» and the facts switch, within earshot only. */
 final class CompanionFactClient {
-    private static Object world;
+    /** Game time of the next one, 0 before the first. Game time is shared by the dimensions: only leaving the game resets it. */
     private static long next;
 
-    static void reset() { world = null; }
+    static void reset() { next = 0; }
 
     /** {@code quiet}: the conversation's own conditions for a remark of his. */
     static boolean tell(CompanionEntity speaker, BooleanSupplier quiet) {
         var client = Minecraft.getInstance();
         long now = client.level.getGameTime();
-        if (client.level != world) {
-            world = client.level; next = now + gap();
+        if (next == 0) {
+            next = now + gap();
             return false;
         }
         if (now % 20 != 0 || now < next || !OpenRouterConfig.FACTS.get() || !CompanionVoiceAudio.audible(speaker)

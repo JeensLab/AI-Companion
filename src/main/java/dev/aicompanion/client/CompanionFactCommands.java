@@ -37,7 +37,12 @@ public final class CompanionFactCommands {
         return ASK.matcher(said).matches() ? COMMAND : null;
     }
 
-    public static String tell(Player player) {
+    /** The answer to the ask: in a fight a question of small talk is hushed like any other, and no fact is spent on it. */
+    public static String reply(Player player, String text, boolean fighting) {
+        return CompanionLocalCommands.hushed(fighting, text) ? CompanionLocalCommands.FIGHT_HUSH : tell(player);
+    }
+
+    private static String tell(Player player) {
         String fact = TOLD.poll(System.currentTimeMillis(), player == null ? Set.of() : around(player), false,
                 java.util.concurrent.ThreadLocalRandom.current());
         return fact == null ? NOTHING_NEW : fact;

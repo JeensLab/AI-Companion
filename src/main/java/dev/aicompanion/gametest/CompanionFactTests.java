@@ -112,6 +112,24 @@ public final class CompanionFactTests {
     }
 
     @GameTest(template = "empty")
+    public static void theFactsUseTheNamesOfTheRussianGame(GameTestHelper h) {
+        var foreign = java.util.regex.Pattern.compile("(?iu)(?<!\\p{L})(?:блейз|страйдер|бриз|варочн|бородавк|неловк|ферментиров|спавнер|знамени"
+                + "|ядро|стержень бриза|жител|зомби-жител|красн(?:ая|ой|ую) пыл|кра(?:й|я|е|ю)(?!\\p{L})|водоросл|шкаф|тропического дерева"
+                + "|комочк|стол[уа]? зачарован|ослизнен|оплетени|ветряного|медленное падение)");
+        List<String> wrong = CompanionFacts.ALL.stream().map(CompanionFacts.Fact::text).filter(text -> foreign.matcher(text).find()).toList();
+        h.assertTrue(wrong.isEmpty(), wrong.toString());
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void inAFightTheChattyAskIsHushed(GameTestHelper h) {
+        for (String phrase : new String[]{"а ты знал?", "расскажешь интересный факт?"})
+            h.assertTrue(CompanionLocalCommands.FIGHT_HUSH.equals(CompanionFactCommands.reply(null, phrase, true)), "chats in a fight: " + phrase);
+        h.assertTrue(!CompanionLocalCommands.FIGHT_HUSH.equals(CompanionFactCommands.reply(null, "расскажешь интересный факт?", false)), "hushed in peace");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void theFactFitsWhatStandsAround(GameTestHelper h) {
         var player = h.makeMockPlayer(GameType.SURVIVAL);
         BlockPos at = h.absolutePos(new BlockPos(1, 2, 1));
