@@ -39,6 +39,8 @@ public final class CompanionMineBreaches {
 
     void remove(BlockPos cell) { cells.remove(cell); }
 
+    void clear() { cells.clear(); }
+
     void save(CompoundTag mine) {
         if (!cells.isEmpty()) mine.putLongArray(KEY, cells.stream().mapToLong(BlockPos::asLong).toArray());
     }

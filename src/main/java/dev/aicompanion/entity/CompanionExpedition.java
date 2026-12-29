@@ -597,7 +597,7 @@ final class CompanionExpedition {
 
     private void restartAt(ServerLevel level, BlockPos at, Direction side, int index, boolean keepCaves) {
         dropPlan();
-        w.mine.restart(at, side, keepCaves);
+        cave.restarting(at); w.mine.restart(at, side, keepCaves);
         w.mine.buried(!CompanionExpeditionRecord.underSky(level, at.above()));
         route = new ArrayList<>(List.of(at));
         routeIndex = index;

@@ -5,6 +5,7 @@ import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionSeal;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -170,6 +171,46 @@ public final class CompanionMineBreachTests {
             h.assertTrue(!shut[0], "He plugged the breach from the cave side: " + report(c));
             h.assertTrue(stopped[0] && rel(h, c.blockPosition()).getY() <= FEET.getY() - 3 && !h.getBlockState(FIRST).isAir(), "Not past yet: " + report(c));
         });
+    }
+
+    /**
+     * The mine starts again where he stands in the cave, two blocks from the breach: that cell is then the new entrance, and a plug would
+     * shut him off from his old stairs. The breach is forgotten and left open.
+     */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aMineStartedAgainInTheCaveLeavesTheBreachOpen(GameTestHelper h) {
+        mountain(h, false);
+        for (int i = 0; i <= 9; i++) for (int y = 0; y < 2; y++) h.setBlock(FIRST.west(i).above(y), Blocks.AIR);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        int[] since = {-1};
+        h.onEachTick(() -> {
+            if (since[0] >= 0) { since[0]++; return; }
+            if (!c.expeditionCavePhase().equals("EXPLORE") || rel(h, c.blockPosition()).getX() != FIRST.getX() - 2) return;
+            since[0] = 0;
+            c.stopGatheringForPlayer();
+            h.assertTrue(c.mineSite().breaches.cells().contains(h.absolutePos(FIRST)), "SETUP: not remembered: " + c.mineSite().breaches.cells());
+            start(h, c, 1);
+            restart(c, h.getLevel());
+        });
+        h.succeedWhen(() -> {
+            // A few ticks: from the new entrance he is on his way down, where a remembered breach is plugged.
+            h.assertTrue(since[0] >= 5, "Not yet: " + report(c));
+            h.assertTrue(h.getBlockState(FIRST).isAir(), "He plugged the breach: " + report(c));
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
+        });
+    }
+
+    /** What the expedition does when its stairs are lost: the mine begins again at his feet. */
+    private static void restart(CompanionEntity c, ServerLevel level) {
+        Object expedition = field(field(c, "work"), "expedition");
+        try {
+            Method method = expedition.getClass().getDeclaredMethod("restartAt", ServerLevel.class, BlockPos.class, Direction.class, int.class);
+            method.setAccessible(true);
+            method.invoke(expedition, level, c.blockPosition(), Direction.NORTH, 0);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A remembered cell that has become his stairs or a tunnel since is no breach: it is dropped, not plugged. */

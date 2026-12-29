@@ -50,6 +50,9 @@ final class CompanionExpeditionCave {
     private String failure;
     private long until;
     private int seenBroken, idle, settle, taken, work, tries, scanFrom;
+    /** His mine's own air as {@link #reclose} saw it last, and when: thousands of cells, not gathered anew every tick. */
+    private Set<BlockPos> own;
+    private long ownAt;
     /** The cells of the advance whose open ones have been judged, and how far. */
     private List<BlockPos> scanned;
     /** Mobs were in the cave when it opened: what lives there comes for him, so the breach is plugged before it is opened wider. */
@@ -187,6 +190,7 @@ final class CompanionExpeditionCave {
     void reset() {
         given.clear();
         fled.clear();
+        own = null;
         phase = Phase.IDLE;
         cave = null;
         touch = new HashSet<>();
@@ -626,19 +630,30 @@ final class CompanionExpeditionCave {
     }
 
     /**
+     * The mine is about to start again at {@code at}. Off his own air that may be inside the very cave: the side of an old breach the
+     * mine is on is then unknown, and a plug could shut his way to the old stairs or to the new ones, so the breaches are forgotten.
+     */
+    void restarting(BlockPos at) {
+        own = null;
+        if (CompanionMineBreaches.own(w.mine).contains(at)) return;
+        given.clear();
+        w.mine.breaches.clear();
+    }
+
+    /**
      * The breaches of earlier orders: one within three blocks is plugged in passing, before it could be judged and looked over as a new
      * cave. He neither walks to one nor waits at it, so one out of reach or with no block for it just stays in the record. Only from a
      * cell of his own mine: from the cave side the plug would shut him off from it.
      */
     private void reclose(ServerLevel level, List<BlockPos> planCells) {
         if (level.dimension() != Level.OVERWORLD) return;
-        Set<BlockPos> own = null;
         for (BlockPos hole : List.copyOf(w.mine.breaches.cells())) {
             if (!level.isLoaded(hole)) continue;
             // Something solid stands there now, his or the player's.
             if (!level.getBlockState(hole).getCollisionShape(level, hole).isEmpty()) { w.mine.breaches.remove(hole); continue; }
             if (hole.distSqr(owner.blockPosition()) > RECLOSE_SQR) continue;
-            if (own == null) own = CompanionMineBreaches.own(w.mine);
+            long now = level.getGameTime();
+            if (own == null || now - ownAt >= WATCH_EVERY) { own = CompanionMineBreaches.own(w.mine); ownAt = now; }
             // His stairs or a tunnel took the cell over: no breach any more.
             if (own.contains(hole)) { w.mine.breaches.remove(hole); continue; }
             if (!own.contains(owner.blockPosition()) || planCells.contains(hole)) continue;
