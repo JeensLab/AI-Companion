@@ -201,6 +201,8 @@ public final class CompanionEndCrystalTests {
         h.succeedWhen(() -> {
             h.assertTrue(free.isRemoved(), "The free one still stands; " + CompanionEndCrystals.state(companion));
             h.assertTrue(hers.isAlive(), "Shot the one the player stands by");
+            // Not after giving hers up: that is the whole time a crystal may cost, stood under it.
+            h.assertTrue(CompanionEndCrystals.state(companion).contains("left=0"), "Waited under hers till it was given up; " + CompanionEndCrystals.state(companion));
         });
     }
 
