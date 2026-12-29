@@ -132,12 +132,12 @@ public final class CompanionMarkGuardTests {
             h.succeedWhen(() -> {
                 h.assertTrue(!zombie.isAlive(), "The zombie lives: target=" + s.c.getTarget() + " at " + s.fromPost());
                 h.assertTrue(s.c.isFollowing() && s.c.distanceTo(s.player) < 8, "Not back: " + s.c.distanceTo(s.player));
-                h.assertTrue(s.c.getLastTaskResult().equals("У метки «дача» разобрался, врагов убито: 1."), "Said: " + s.c.getLastTaskResult());
+                h.assertTrue(s.c.getLastTaskResult().equals("У метки «дача» убил врагов: 1."), "Said: " + s.c.getLastTaskResult());
             });
         });
     }
 
-    /** Nobody there: «чисто», told only when the player is beside him again. */
+    /** Nobody there: said without a claim that the place is clean, and only when the player is beside him again. */
     @GameTest(template = "large_search", timeoutTicks = 1600, batch = "mark_guard_sweep_far")
     public static void theSweepReportWaitsForThePlayer(GameTestHelper h) {
         scene(h, POST_X - 2, FAR, s -> {
@@ -147,9 +147,9 @@ public final class CompanionMarkGuardTests {
                 if (s.c.isFollowing() && early[0] == null && s.c.distanceTo(s.player) > 20) early[0] = s.c.getLastTaskResult();
             });
             h.succeedWhen(() -> {
-                h.assertTrue(s.c.getLastTaskResult().equals("У метки «дача» чисто."), "Said: " + s.c.getLastTaskResult());
+                h.assertTrue(s.c.getLastTaskResult().equals("Был у метки «дача», никого не бил."), "Said: " + s.c.getLastTaskResult());
                 h.assertTrue(s.c.distanceTo(s.player) <= 16, "Said from afar: " + s.c.distanceTo(s.player));
-                h.assertTrue(early[0] != null && !early[0].contains("чисто"), "The report did not wait: " + early[0]);
+                h.assertTrue(early[0] != null && !early[0].contains("никого"), "The report did not wait: " + early[0]);
             });
         });
     }
@@ -237,9 +237,11 @@ public final class CompanionMarkGuardTests {
     public static void anotherWorldAndSwitchedOffMarkersAreRefused(GameTestHelper h) {
         scene(h, POST_X - 2, POST_X - 2, s -> {
             var markers = CompanionMarkers.get(h.getLevel().getServer());
+            s.order("protect", CompanionPost.GUARD + "дача");
             markers.add(s.c.getOwnerId(), "крепость", Level.NETHER, BlockPos.ZERO, 2);
             var nether = s.order("protect", CompanionPost.GUARD + "крепость");
-            h.assertTrue(!nether.success() && nether.message().contains("другом измерении") && s.c.combat.post.doing() == null, "Nether: " + nether.message());
+            h.assertTrue(!nether.success() && nether.message().contains("другом измерении") && s.c.combat.post.doing() != null, "A refused order ended the post: " + nether.message());
+            s.order("stop_protect", "");
             s.c.setMarkersEnabled(false);
             var off = s.order("protect", CompanionPost.GUARD + "дача");
             h.assertTrue(!off.success() && off.message().contains("выключены"), "Markers off: " + off.message());
@@ -249,6 +251,131 @@ public final class CompanionMarkGuardTests {
             var frozen = s.order("protect", CompanionPost.GUARD + "дача");
             h.assertTrue(frozen.success() && frozen.message().contains("замру"), "No honest line: " + frozen.message());
             h.succeed();
+        });
+    }
+
+    /** A pickaxe order still outstanding is paused by the post, and nothing later ends the post for it. */
+    @GameTest(template = "large_search", timeoutTicks = 100, batch = "mark_guard_pickaxes")
+    public static void anOutstandingPickaxeOrderLeavesThePost(GameTestHelper h) {
+        scene(h, 40, 42, s -> {
+            s.order("goal_pickaxes", "");
+            h.assertTrue(s.c.goals().outstanding(), "No pickaxe order");
+            s.say("охраняй дачу");
+            s.order("verify_item", "minecraft:dirt");
+            h.assertTrue(s.c.combat.post.doing() != null, "A question ended the post");
+            s.order("stop", "");
+            s.order("goal_resume", "");
+            h.assertTrue(s.c.combat.post.doing() != null, "«продолжай» did not come back to the post");
+            s.order("goal_cancel", "");
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 400, batch = "mark_guard_road")
+    public static void aFoeOnTheRoadToThePostIsFought(GameTestHelper h) {
+        scene(h, 10, 12, s -> {
+            s.say("охраняй дачу");
+            var zombie = s.zombie(6, true);
+            h.runAfterDelay(5, () -> s.c.hurt(s.c.damageSources().mobAttack(zombie), 1));
+            h.succeedWhen(() -> h.assertTrue(zombie.getHealth() < zombie.getMaxHealth(), "Not struck back: " + s.c.getTarget() + " at " + s.fromPost()));
+        });
+    }
+
+    /** A spider in the dark is set on nobody while the player is away. */
+    @GameTest(template = "large_search", timeoutTicks = 600, batch = "mark_guard_spider")
+    public static void aSpiderInTheDarkAtThePostIsFought(GameTestHelper h) {
+        scene(h, POST_X - 2, FAR, s -> {
+            for (int x = POST_X - 14; x <= POST_X + 14; x++) for (int z = Z - 14; z <= Z + 14; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+            var spider = h.spawn(EntityType.SPIDER, POST_X + 6, 1, Z);
+            spider.setNoAi(true);
+            spider.setPersistenceRequired();
+            h.runAfterDelay(40, () -> s.say("охраняй дачу"));
+            h.succeedWhen(() -> h.assertTrue(spider.getHealth() < spider.getMaxHealth(), "The spider is left alone at " + s.fromPost()));
+        });
+    }
+
+    /** The long goal held for a sweep is only interrupted: he comes back to it without «продолжай». */
+    @GameTest(template = "large_search", timeoutTicks = 400, batch = "mark_guard_goal")
+    public static void aSweepInterruptsTheLongGoalAndHoldsNothing(GameTestHelper h) {
+        scene(h, POST_X - 30, POST_X - 30, s -> {
+            var data = CompanionAgendaData.get(h.getLevel().getServer());
+            s.order("pursue_goal", "gear_up");
+            s.say("отгони мобов от дачи");
+            h.assertTrue(data.active(s.player.getUUID()).state == CompanionAgenda.State.INTERRUPTED, "Goal: " + data.active(s.player.getUUID()).state);
+            h.assertTrue(!s.c.autonomy().playerStopped(), "His own work is stopped");
+            h.runAfterDelay(150, () -> {
+                h.assertTrue(data.active(s.player.getUUID()).state == CompanionAgenda.State.INTERRUPTED && s.c.combat.post.doing() != null,
+                        "The goal ran over the sweep: " + data.active(s.player.getUUID()).state);
+                s.order("goal_cancel", "");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 100, batch = "mark_guard_forget")
+    public static void theGoalNamedByResumeForgetsTheStoppedPost(GameTestHelper h) {
+        scene(h, 40, 42, s -> {
+            s.say("охраняй дачу");
+            s.order("stop", "");
+            s.order("goal_resume", "long");
+            s.order("stop", "");
+            s.order("goal_resume", "");
+            h.assertTrue(s.c.combat.post.doing() == null, "Back at a forgotten post: " + s.c.combat.post.doing());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "mark_guard_long_walk")
+    public static void aLongWalkToASweepIsNotCutShort(GameTestHelper h) {
+        scene(h, 10, 12, s -> {
+            s.say("отгони мобов от дачи");
+            s.c.combat.post.age(20 * 600);
+            h.runAfterDelay(60, () -> {
+                h.assertTrue(s.c.combat.post.doing() != null, "Called off on the way: " + s.c.getLastTaskResult());
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 600, batch = "mark_guard_bow")
+    public static void withABowHeBacksOffAtThePost(GameTestHelper h) {
+        scene(h, POST_X - 2, FAR, s -> {
+            s.c.companionInventory.set(0, new ItemStack(Items.BOW));
+            s.c.companionInventory.set(1, new ItemStack(Items.ARROW, 64));
+            s.say("охраняй дачу");
+            Zombie[] zombie = {null};
+            h.runAfterDelay(60, () -> zombie[0] = s.zombie(POST_X + 12, false));
+            h.onEachTick(() -> { if (zombie[0] != null && zombie[0].isAlive()) zombie[0].setTarget(s.c); });
+            h.succeedWhen(() -> h.assertTrue(s.c.archery.distance.stepping, "He never stepped back"));
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "mark_guard_off")
+    public static void markersSwitchedOffEndThePost(GameTestHelper h) {
+        scene(h, 40, 42, s -> {
+            s.say("охраняй дачу");
+            s.order("stop", "");
+            s.c.setMarkersEnabled(false);
+            s.order("goal_resume", "");
+            h.assertTrue(s.c.combat.post.doing() == null, "«продолжай» with the markers off");
+            s.c.setMarkersEnabled(true);
+            s.say("охраняй дачу");
+            s.c.setMarkersEnabled(false);
+            h.runAfterDelay(30, () -> {
+                h.assertTrue(s.c.combat.post.doing() == null && s.c.isFollowing(), "The post stands with the markers off");
+                h.succeed();
+            });
+        });
+    }
+
+    @GameTest(template = "large_search", timeoutTicks = 200, batch = "mark_guard_words")
+    public static void theShortWordsOfAGuardWorkAtThePost(GameTestHelper h) {
+        scene(h, POST_X - 2, POST_X - 4, s -> {
+            s.say("охраняй дачу");
+            h.runAfterDelay(60, () -> {
+                h.assertTrue(dev.aicompanion.client.CompanionWorkCommands.guards(h.getLevel(), s.player.position()), "«хватит» goes to the model: " + s.c.getActivityForAi());
+                h.succeed();
+            });
         });
     }
 

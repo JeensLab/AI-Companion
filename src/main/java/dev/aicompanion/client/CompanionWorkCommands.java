@@ -18,7 +18,8 @@ public final class CompanionWorkCommands {
     /** The look itself, the client's supplier and a GameTest alike. */
     public static boolean guards(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 player) {
         return !level.getEntitiesOfClass(dev.aicompanion.entity.CompanionEntity.class, net.minecraft.world.phys.AABB.ofSize(player, 128, 128, 128),
-                dev.aicompanion.entity.CompanionEntity::isProtecting).isEmpty();
+                companion -> companion.isProtecting()
+                        || companion.getActivityForAi().startsWith(dev.aicompanion.entity.CompanionPost.ON_POST)).isEmpty();
     }
     /** The switch «Прикрывать щитом по просьбе», on where the client's settings are not loaded; tests set their own. */
     public static volatile java.util.function.BooleanSupplier shieldCoverOn =

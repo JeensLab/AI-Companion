@@ -4,6 +4,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.world.entity.monster.Spider;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -48,7 +49,7 @@ final class CompanionGuardWatch extends Goal {
 
     /** The disengage rule of a fight for the player; a guard order widens it to the watch (a hunt keeps its own range). */
     static boolean strayed(CompanionEntity c, ServerPlayer owner, LivingEntity target) {
-        if (c.combat.post.active()) return c.combat.post.strayed(target);
+        if (c.combat.post.arrived()) return c.combat.post.strayed(target);
         boolean watching = watching(c);
         double self = watching ? GUARD_WATCH : STRAY_SELF, enemy = watching ? GUARD_WATCH : STRAY_ENEMY;
         return c.distanceToSqr(owner) > self * self && target.distanceToSqr(owner) > enemy * enemy;
@@ -144,7 +145,9 @@ final class CompanionGuardWatch extends Goal {
         double reach = !posted ? GUARD_WATCH : mob == c.getTarget() ? CompanionPost.LEASH : CompanionPost.WATCH;
         if (!CompanionCombat.hostile(mob) || mob.distanceToSqr(middle) > reach * reach || !c.canAttack(mob) || c.combat.shutOutBelow(mob)
                 || c.waterBucket.shooters.keptFrom(mob) || c.combat.givenUp(mob)) return false;
-        if (!(mob instanceof Creeper)) return c.combat.fairTarget(mob, c.combat.provokes(mob));
+        // At a post a spider in the dark is a monster: with the player away it is set on nobody.
+        if (!(mob instanceof Creeper)) return c.combat.fairTarget(mob, c.combat.provokes(mob)
+                || posted && mob instanceof Spider && mob.getLightLevelDependentMagicValue() < .5F);
         return posted ? c.combat.fightsCreeper(mob) && c.combat.fairTarget(mob, false) : c.combat.isThreateningOwner(mob);
     }
 

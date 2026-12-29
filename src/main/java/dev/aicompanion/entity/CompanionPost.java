@@ -21,6 +21,8 @@ import java.util.Set;
  */
 public final class CompanionPost {
     public static final String GUARD = "post:", SWEEP = "sweep:";
+    /** How his synced activity begins at a post: the client's bare «хватит» and «за мной» go by it. */
+    public static final String ON_POST = "на посту у метки";
     /** How far from the post a monster is watched, and how far one may get before he lets it go. */
     static final int WATCH = 16, LEASH = 20;
     private static final int ROUND = 4, NEAR = 6, PAUSE = 40, SWEEP_TICKS = 20 * 150, REPORT_NEAR = 16;
@@ -44,14 +46,22 @@ public final class CompanionPost {
 
     public static boolean is(String item) { return item != null && (item.startsWith(GUARD) || item.startsWith(SWEEP)); }
 
+    /** The step's type as the long goal hears it: a sweep is work it comes back from by itself, a guard holds it. */
+    public static String type(String action, String item) {
+        if (!"protect".equals(action) || !is(item)) return action;
+        return item.startsWith(SWEEP) ? "hunt_mobs" : "wait";
+    }
+
     boolean active() { return post != null && post.dimension.equals(c.level().dimension().location().toString()); }
 
     /** The middle of what he watches, or null when he has no post here. */
     Vec3 center() { return active() ? Vec3.atBottomCenterOf(post.pos) : null; }
 
+    boolean arrived() { return active() && arrived; }
+
     /** A foe too far from the post to be walked to; one already in his reach is still struck. */
     boolean strayed(LivingEntity foe) {
-        return active() && foe != null && foe.distanceToSqr(center()) > LEASH * LEASH && !c.isWithinMeleeAttackRange(foe);
+        return active() && arrived && foe != null && foe.distanceToSqr(center()) > LEASH * LEASH && !c.isWithinMeleeAttackRange(foe);
     }
 
     /** What he answers to «что ты делаешь», or null without a post. */
@@ -97,6 +107,12 @@ public final class CompanionPost {
         if (post != null) c.setFollowing(true);
     }
 
+    /** The player went on to something named: the stopped post is not come back to. */
+    void forget() { kept = null; }
+
+    /** For a test of a long walk. */
+    void age(long ticks) { since -= ticks; }
+
     /** «Стоп»: kept for «продолжай». */
     void halt() {
         if (post != null) kept = post;
@@ -109,6 +125,7 @@ public final class CompanionPost {
 
     /** «Продолжай» after «стоп», or null when no post was stopped. */
     CompanionActionResult resume() {
+        if (!c.markersEnabled()) kept = null;
         if (kept == null) return null;
         Post back = kept;
         if (!back.dimension.equals(c.level().dimension().location().toString()))
@@ -128,7 +145,11 @@ public final class CompanionPost {
         if (strayed(c.getTarget())) c.setTarget(null);
         if (active() && c.getTarget() != null) { met.add(c.getTarget()); quiet = 0; }
         if (c.tickCount % 20 != 0) return;
-        if (active() && post.sweep && c.level().getGameTime() - since > SWEEP_TICKS) finishSweep();
+        if (!c.markersEnabled()) {
+            kept = null;
+            if (post != null) c.setFollowing(true);
+        }
+        if (arrived() && post.sweep && c.level().getGameTime() - since > SWEEP_TICKS) finishSweep();
         var owner = c.getOwnerPlayer();
         if (!report.isEmpty() && owner != null && c.distanceToSqr(owner) <= REPORT_NEAR * REPORT_NEAR) {
             c.autonomySay(report);
@@ -142,7 +163,7 @@ public final class CompanionPost {
         String at = "У метки «" + post.name + "»";
         String line = !arrived ? "До метки «" + post.name + "» не добрался, мобов там не гонял."
                 : left ? at + " не всех достал: кто-то там ещё остался."
-                : killed > 0 ? at + " разобрался, врагов убито: " + killed + "." : at + " чисто.";
+                : killed > 0 ? at + " убил врагов: " + killed + "." : "Был у метки «" + post.name + "», никого не бил.";
         c.setFollowing(true);
         report = line;
     }

@@ -319,7 +319,8 @@ public final class CompanionEvents {
 
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
-        CompanionActionResult posted = named ? null : companion.combat.post.resume();
+        if (named) companion.combat.post.forget();
+        CompanionActionResult posted = companion.combat.post.resume();
         if (posted != null) return posted;
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
@@ -412,8 +413,8 @@ public final class CompanionEvents {
         // Naming the home is a word, not an order: whatever he is busy with goes on.
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place")) {
             // A post is no guard of the player: to a long goal and his own deeds it is «стой», or the goal would call him along.
-            String heard = "protect".equals(action) && CompanionPost.is(item) ? "wait" : action;
-            companion.combat.post.order(action);
+            String heard = CompanionPost.type(action, item);
+            if (!CompanionPost.is(item)) companion.combat.post.order(action); // a new post replaces the old one only when it is taken
             // The player's request comes before a long goal, the collection of his parked smelt too (the goal resumes by itself).
             CompanionAgenda.playerOrder(player, companion, heard);
             // Told what the order is, his road over the water sees by what it does whether it is off (CompanionWaterAnswer).

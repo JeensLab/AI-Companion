@@ -355,7 +355,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 return new Dispatch(CompanionActionResult.blocked(SHORT_FOR_DIG), 0, player.level().getGameTime());
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
-            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
+            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(step -> dev.aicompanion.entity.CompanionPost.type(step.type(), step.item())).toList());
             CompanionActionResult result;
             try {
                 // The moment the player asked, for the five seconds of a held attack order (CompanionDanger.holds).
@@ -755,7 +755,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if (refused != null) return;
         weighed = first;
         try {
-            dev.aicompanion.entity.CompanionAgenda.requestStarted(player, companion, plan.stream().map(PlannedAction::type).toList());
+            dev.aicompanion.entity.CompanionAgenda.requestStarted(player, companion, plan.stream().map(step -> dev.aicompanion.entity.CompanionPost.type(step.type(), step.item())).toList());
         } catch (RuntimeException exception) {
             // The goal's bookkeeping must never fail the first step of the player's own request.
             dev.aicompanion.AICompanionMod.LOGGER.warn("The long goal could not be paused for the player's request", exception);

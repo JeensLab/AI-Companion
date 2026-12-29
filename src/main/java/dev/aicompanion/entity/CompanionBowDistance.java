@@ -119,7 +119,7 @@ final class CompanionBowDistance {
         stopped.removeIf(mob -> !mob.isAlive() || mob.distanceTo(c) > FIGHT);
         if (!on || stopped.contains(foe) || c.tickCount < bladeUntil || c.work.expedition.active() || c.isInWater()) return false;
         // Told to stand: neither following, guarding nor at a job.
-        if (!c.isFollowing() && !c.isProtecting() && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt && !c.isRoaming()) return false;
+        if (!c.isFollowing() && !c.isProtecting() && !c.work.isActive() && !c.gatheringLogs && !c.gatheringDirt && !c.isRoaming() && !c.combat.post.active()) return false;
         if (!(foe instanceof Mob mob) || mob.getTarget() != c || !slowMelee(mob) || foe == c.combat.defended) return false;
         var player = c.getOwnerPlayer();
         // Guarding, the foe at the player's side is met there, not drawn off.
@@ -185,7 +185,7 @@ final class CompanionBowDistance {
         if (at.distanceTo(foe.position()) < from.distanceTo(foe.position()) + GAIN) return false;
         for (Mob other : round) if (at.distanceTo(other.position()) < from.distanceTo(other.position()) + GAIN) return false;
         var player = c.getOwnerPlayer();
-        if (player == null) return at.distanceTo(anchor) <= FARTHEST;
+        if (player == null || c.combat.post.active()) return at.distanceTo(anchor) <= FARTHEST;
         double now = from.distanceTo(player.position()), then = at.distanceTo(player.position());
         return (then <= (guarding() ? FARTHEST_GUARDING : FARTHEST) || then < now) && (then >= BY_PLAYER || then > now);
     }
