@@ -188,6 +188,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionRecovery recovery = new CompanionRecovery(this);
     final CompanionCreeperGuard creeperGuard = new CompanionCreeperGuard(this);
     final CompanionShieldDefense shieldDefense = new CompanionShieldDefense(this);
+    final CompanionBodyguard bodyguard = new CompanionBodyguard(this);
     final CompanionBreath breath = new CompanionBreath(this);
     final CompanionDragonBreath dragonBreath = new CompanionDragonBreath(this);
     final CompanionBoatRide boatRide = new CompanionBoatRide(this);
@@ -458,6 +459,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new CompanionEntityGoals.BreatheGoal(this));
         this.goalSelector.addGoal(0, new CompanionEntityGoals.DragonBreathGoal(this));
         this.goalSelector.addGoal(1, new CompanionWaterExit(this));
+        this.goalSelector.addGoal(2, bodyguard); // under every goal of priority 1: rescues, fire, making room
         this.goalSelector.addGoal(2, new CompanionArchery.BowAttackGoal(this));
         this.goalSelector.addGoal(2, new CompanionCombat.PlayerPaceAttackGoal(this));
         this.goalSelector.addGoal(2, new CompanionCombat.StepOffGoal(this));
@@ -673,6 +675,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         entityData.set(DATA_GATHERING_LOGS, temporaryPillar.isRecovering());
         entityData.set(DATA_LOGS_REMAINING, 0);
         protecting = false;
+        bodyguard.clear();
         entityData.set(DATA_PROTECTING, false);
         setTarget(null);
         getNavigation().stop();
@@ -693,6 +696,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.protecting = protecting;
+        bodyguard.clear();
         entityData.set(DATA_PROTECTING, protecting);
         if (protecting) {
             following = false;
@@ -920,8 +924,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         return startWork(action, item, count, "near_player");
     }
 
-    /** «Запомни это место, дача»: saves the point he stands on as a named marker of the player. The same name again */
-    public CompanionActionResult rememberPlace(String name) {
+    public CompanionActionResult rememberPlace(String name) { return rememberPlace(name, null); }
+    CompanionActionResult rememberPlace(String name, CompanionAskedPoint said) {
         if (!markersEnabled) return CompanionActionResult.failed("Метки на карте выключены.");
         if (!(level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для метки нужен загруженный мир.");
         if (getOwnerId() == null) return CompanionActionResult.failed("У меня нет хозяина, метку запоминать не для кого.");
@@ -932,17 +936,17 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 return CompanionActionResult.failed("Название метки — до " + CompanionMarkerNames.MAX + " символов.");
             return CompanionActionResult.failed("«" + clean + "» — это координаты, а не название. Скажи «запомни это место, название».");
         }
-        // The phrase promises the place the player stands on: his feet while he is here, mine only when he is away.
+        // The phrase promises the spot the player stood on when he said it; unknown, his feet while he is here, else mine.
         ServerPlayer owner = getOwnerPlayer();
-        BlockPos at = owner != null ? owner.blockPosition() : blockPosition();
+        var at = said != null ? said.place() : net.minecraft.core.GlobalPos.of(level.dimension(), owner != null ? owner.blockPosition() : blockPosition());
         CompanionMarkers.Added added = CompanionMarkers.get(level.getServer())
-                .addSaid(getOwnerId(), clean, level.dimension(), at, level.getGameTime());
+                .addSaid(getOwnerId(), clean, at.dimension(), at.pos(), level.getGameTime());
         if (added.refused()) return CompanionActionResult.failed(added.refusal());
         refreshPlaces();
         String where = added.marker().pos().toShortString() + " в " + CompanionMarkers.worldName(added.marker().dimension());
         String line = added.moved() ? "Метка «" + added.marker().name() + "» теперь здесь: " + where + "."
                 : "Запомнил место «" + added.marker().name() + "»: " + where + ".";
-        if (owner == null) line += " Тебя нет рядом, поэтому это место, где стою я.";
+        if (owner == null && said == null) line += " Тебя нет рядом, поэтому это место, где стою я.";
         if (added.evicted() != null)
             line += " Меток было " + CompanionMarkers.MOST + ", самую старую «" + added.evicted().name() + "» забыл.";
         return CompanionActionResult.ok(line);
@@ -960,8 +964,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     }
 
     /** Where a place order walks: the marker the name means, or the home for «дом», or the honest reason there is no walk. */
-    record PlaceTarget(BlockPos pos, String name, boolean home, String refusal) {
-        static PlaceTarget refused(String line) { return new PlaceTarget(null, "", false, line); }
+    record PlaceTarget(BlockPos pos, String name, boolean home, String refusal, net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> across) {
+        static PlaceTarget refused(String line) { return new PlaceTarget(null, "", false, line, null); }
     }
 
     PlaceTarget placeTarget(String name) {
@@ -975,19 +979,19 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             if (found.size() == 1) {
                 CompanionMarkers.Marker marker = found.getFirst();
                 if (!marker.dimension().equals(level.dimension()))
-                    return PlaceTarget.refused("Метка «" + marker.name() + "» в другом измерении ("
+                    return CompanionPortalLeg.across(this, marker.dimension(), marker.pos(), marker.name(), false, "Метка «" + marker.name() + "» в другом измерении ("
                             + CompanionMarkers.worldName(marker.dimension()) + "), пешком отсюда туда не дойти.");
-                return new PlaceTarget(marker.pos(), marker.name(), false, "");
+                return new PlaceTarget(marker.pos(), marker.name(), false, "", null);
             }
         } else if (!homeWord) return PlaceTarget.refused("Метки на карте выключены.");
         if (!homeWord) return PlaceTarget.refused(CompanionMarkers.unknown(name, CompanionMarkers.get(level.getServer()).all(getOwnerId())));
         // The player's word outranks what he worked out himself: a home named in another world is still the home, and the
         // walk home cannot cross. Said as it is, even when a build of the player's stands here (CompanionPlaces.home()).
-        String elsewhere = places.homeElsewhere();
-        if (!elsewhere.isEmpty())
-            return PlaceTarget.refused("Дом в другом измерении (" + elsewhere + "), пешком отсюда туда не дойти.");
+        var away = places.homeAway();
+        if (away != null)
+            return CompanionPortalLeg.across(this, away.dimension(), away.pos(), "дом", true, "Дом в другом измерении (" + places.homeElsewhere() + "), пешком отсюда туда не дойти.");
         CompanionPlaces.Home home = places.home();
-        if (home != null) return new PlaceTarget(home.pos(), "дом", true, "");
+        if (home != null) return new PlaceTarget(home.pos(), "дом", true, "", null);
         return PlaceTarget.refused("Я ещё не знаю, где наш дом. Скажи «это наш дом», и я запомню.");
     }
 
@@ -1008,7 +1012,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         CompanionActionResult result = work.start(action, item, count, location, cell);
         // An answer with no work begun («Рядом уже есть портал»): he follows on, and the order put aside stays.
         if (result.success() && work.isActive()) {
-            if (!sleep.preparingAutomatically()) parked.replacedBy(action);
+            if (!sleep.preparingAutomatically()) { parked.replacedBy(action); portals.leg.replacedBy(action); }
         } else finishFollowing();
         if (!sleep.preparingAutomatically()) recordActionResult(result);
         syncWorkState();
@@ -1285,6 +1289,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (getTarget() instanceof net.minecraft.world.entity.FlyingMob && !archery.armed() || combat.danger.letsGo(getTarget()) || work.escort.passes(getTarget())) setTarget(null);
         if (inventoryViewers == 0 && getTarget() != null && tickCount % 10 == 0) selectWeaponForCombat();
         if (inventoryViewers == 0 && tickCount % 20 == 0) equipment.wearOwnShield();
+        bodyguard.watch();
         shieldDefense.tick();
         if (inventoryViewers == 0 && !hasActiveWorkOrder() && !recovery.active() && !preferredWeapon.isEmpty() && tickCount % 20 == 0)
             selectWeaponForCombat();
@@ -1424,8 +1429,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
         gateGoal.removed();
-        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing();
-        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); }
+        boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing(); portals.leg.crossing(transition.newLevel());
+        try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); portals.leg.crossed(); }
     }
 
     ServerPlayer getOwnerPlayer() {
@@ -1460,7 +1465,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** A last guard: whatever goal picked them, the player, his pets and somebody's monster (splashed for a cure in the fight too) are never a target; none while he steps out of a hunt to eat. */
     @Override public void setTarget(LivingEntity target) {
         if (target != null && !level().isClientSide && (target instanceof Player || target instanceof CompanionEntity || work.hunting.retreats()
-                || combat.kept(target) || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
+                || combat.kept(target) || bodyguard.leaves(target) || CompanionPetBonds.belongsTo(this, target) || CompanionRoomEntry.keepsFrom(this, target)
                 || ownerId != null && target instanceof net.minecraft.world.entity.OwnableEntity pet && ownerId.equals(pet.getOwnerUUID()))) target = null;
         super.setTarget(target);
     }

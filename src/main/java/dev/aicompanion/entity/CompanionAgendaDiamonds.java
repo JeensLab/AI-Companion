@@ -4,6 +4,7 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
+import dev.aicompanion.entity.CompanionMilestones.Milestone;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
@@ -203,6 +204,16 @@ public final class CompanionAgendaDiamonds {
             goal.thrown(result);
             goal.record(CompanionAgenda.HAND_OVER, result.evidence().workId(), now, c.getUUID(), CHEST);
         }
+    }
+
+    /**
+     * The bag holds the diamonds for every missing piece at once: the gear settled for in iron is made of diamonds again, with no «продолжай»
+     * (191, 34). Fewer are left alone: the iron almost made would be dropped for another search. No loop: nothing is left to search for.
+     */
+    static void regain(CompanionAgendaData data, Goal goal, List<Milestone> all, CompanionFacts facts) {
+        if (!goal.fallback || !all.stream().filter(milestone -> milestone.concernsDiamonds(false)).allMatch(milestone -> milestone.coversAll(facts, all))) return;
+        goal.fallback = false;
+        data.setDirty();
     }
 
     /** A give_items of diamonds to the owner that the server confirmed: the drop was thrown. */

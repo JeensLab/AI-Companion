@@ -44,7 +44,7 @@ final class CompanionWorkResults {
             return new CompanionActionResult(last.success(), message, last.status(), last.evidence());
         }
         // A portal crossing is finished by the arriving entity on the next tick.
-        if (owner.errand.arriving(id)) return null;
+        if (owner.errand.arriving(id) || owner.portals.leg.arriving(id)) return null;
         CompanionActionResult parked = owner.batches().parkedResult(id);
         if (parked != null || current) return parked;
         return CompanionActionResult.cancelled("Работа была прервана другой командой.");

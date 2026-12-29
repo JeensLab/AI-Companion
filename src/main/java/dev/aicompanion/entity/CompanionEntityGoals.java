@@ -46,7 +46,7 @@ final class CompanionEntityGoals {
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
         PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.loot.chases(); }
+        @Override public boolean canUse() { return !c.bodyguard.holding() && c.loot.chases(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() { c.loot.tickChase(); }
@@ -216,7 +216,8 @@ final class CompanionEntityGoals {
             return distance > (companion.protecting ? 16 : 64) || companion.social.approachForJoke()
                     || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner)
-                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance;
+                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance
+                    || companion.equipment.gifts.holdsFor(owner);
         }
 
         @Override public void start() {
@@ -230,7 +231,7 @@ final class CompanionEntityGoals {
                     && !companion.temporaryBridge.isRecovering() && !companion.temporaryDescent.isRecovering()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnColumn(owner));
+                    || companion.treeDescent.abovePlayerOnColumn(owner) || companion.equipment.gifts.holdsFor(owner));
         }
 
         @Override
@@ -250,6 +251,12 @@ final class CompanionEntityGoals {
                     var ground = CompanionGaze.groundAhead(companion);
                     companion.getLookControl().setLookAt(ground.x, ground.y, ground.z);
                 }
+            }
+            // A tool to give back to a player a few steps off: that walk instead, plain and shorter than the following's (ticket 77).
+            if (companion.equipment.gifts.holdsFor(owner)) {
+                if (travelling) { companion.travel().reset(); travelling = false; }
+                companion.equipment.gifts.walkBack(owner);
+                return;
             }
             // Like a player who lost sight of a friend: on foot, in legs round walls and over ridges, as far as the way goes and with
             // no time limit while he is in this world; never a teleport (marathon 23.10). With no way, he says so once and waits

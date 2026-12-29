@@ -24,6 +24,8 @@ import java.util.regex.Pattern;
 public final class CompanionPickUpCommands {
     private CompanionPickUpCommands() { }
 
+    // The number parser also reports zero when no amount was given. Only the latter can default to a stack.
+    private static final Pattern ZERO = Pattern.compile("(?U)(?<!\\d)0+(?!\\d)|\\b(?:ноль|нуль)\\b");
     private static final Pattern VERB = Pattern.compile("(?U)^(?:подбери|подберите|подобрать|подними|поднимите|поднять|подхвати)(?:-?ка)?\\b\\s*(.*)$");
     /** The same verb at the end: «жареная свининка в воде кусок подбери» is the same order as «подбери свининку». */
     private static final Pattern VERB_TAIL = Pattern.compile("(?U)^(.*?)\\s+(?:подбери|подберите|подобрать|подними|поднимите|поднять|подхвати)(?:-?ка)?\\s*$");
@@ -178,6 +180,7 @@ public final class CompanionPickUpCommands {
         String value = plain(text, name);
         // Several things in one breath («подбери курицу и брёвна») are a plan, and plans are the model's.
         if (value.contains(" и ") || value.contains("потом") || value.contains("затем")) return null;
+        if (ZERO.matcher(value).find()) return null;
         var said = CompanionNumbers.parse(value);
         if (said.count() == CompanionNumbers.UNCLEAR) return null;
         String bare = said.rest().replaceAll("\\s+", " ").trim();
@@ -272,7 +275,7 @@ public final class CompanionPickUpCommands {
         if (parsed != null || allBut(text, name) != null) return parsed;
         String value = plain(text, name);
         if (!VERB.matcher(value).matches() && !VERB_TAIL.matcher(value).matches()) return null;
-        if (CONTAINER.matcher(value).matches()) return null;
+        if (ZERO.matcher(value).find() || CONTAINER.matcher(value).matches()) return null;
         return all(64);
     }
 
