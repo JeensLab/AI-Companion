@@ -57,6 +57,9 @@ final class CompanionCreeperWall {
     private static final int SEARCH_SPAN = 16, SEARCH_NODES = 256;
     /** A walk that ends this near his stand is near enough: the fuse is lit at three blocks, and he steps about his stand. */
     private static final double LIGHTS_WITHIN = 4;
+    /** A creeper lights under this, feet to feet (SwellGoal); one this far below him or farther never does. */
+    private static final double SWELLS_UNDER = 3, BELOW = 1;
+    private static final int REFUSED_TICKS = 20;
     /**
      * A blow this recent from a mob that is no creeper means it is at him, wherever it stands (a skeleton's arrows come up to sixty ticks apart);
      * one after him in his sight this near is at him with no blow yet (a zombie his blow threw back comes straight on).
@@ -66,6 +69,8 @@ final class CompanionCreeperWall {
     private static final String KEY = "CreeperWall";
 
     final CompanionEntity c;
+    private BlockPos refusedAt;
+    private long refusedUntil;
     private final CompanionBlockBreaking breaking;
     /** The cells of the wall he has set, and the cells of it still to set (a creeper in the cell, a block not in reach yet). */
     private final List<BlockPos> set = new ArrayList<>(), pending = new ArrayList<>();
@@ -92,6 +97,34 @@ final class CompanionCreeperWall {
     int at(ServerLevel level, List<BlockPos> way) {
         return level.canSeeSky(c.blockPosition()) ? -1 : indexOf(way, c.blockPosition(), ON_ROUTE_SQR);
     }
+
+    /**
+     * On top of his own column, with nowhere to walk to, a flight from an unlit creeper has no reason to hold his legs (ticket 171): with
+     * every creeper three blocks or more below his feet none lights at him there (a creeper lights under three blocks, feet to feet), unless
+     * he is waiting up there to mend; and a descent under way is not stopped by one still below him that could not light at him from the
+     * column's foot either. One that could is, once he is down in reach of its fuse (the last two blocks), the flight's as with no column.
+     * Never let go to with a charged one about.
+     */
+    boolean outOfReach(List<Creeper> threats) {
+        if (!c.temporaryPillar.onTop() || threats.stream().anyMatch(Creeper::isPowered)) return false;
+        if (threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= SWELLS_UNDER)) return !mending();
+        Vec3 foot = Vec3.atBottomCenterOf(c.temporaryPillar.foot());
+        return c.temporaryPillar.isRecovering() && threats.stream().allMatch(creeper -> c.getY() - creeper.getY() >= BELOW
+                && creeper.distanceToSqr(foot) >= SWELLS_UNDER * SWELLS_UNDER);
+    }
+
+    /** Too hurt to fight a creeper and with something to mend him ({@link CompanionAgendaBelongings} waits the same way). */
+    private boolean mending() {
+        return c.getHealth() <= CompanionCreeperGuard.FIGHT_HEALTH && (c.satiety > 0 || c.eatTicks > 0 || CompanionEating.hasFood(c));
+    }
+
+    /** True when the walk to the spot chosen can be made; a refusal is remembered for this cell, so the searches are not run again at once. */
+    boolean remember(boolean way) {
+        if (!way) { refusedAt = c.blockPosition(); refusedUntil = c.level().getGameTime() + REFUSED_TICKS; }
+        return way;
+    }
+
+    boolean refused() { return c.level().getGameTime() < refusedUntil && c.blockPosition().equals(refusedAt); }
 
     /**
      * Some block of the wall he set stands: the guard holds behind it, then takes it down ({@link #takeDown}). A cell that lost its block (a blast)
