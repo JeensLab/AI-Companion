@@ -331,6 +331,11 @@ public final class OpenRouterConfig {
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
             .translation("config.aicompanion.own_shield")
             .define("ownShield", true);
+    /** Whether a third tool the player throws to him, no better than his own two, is thrown back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue RETURN_SPARE_TOOLS = BUILDER
+            .comment("A tool or sword you throw to him: better than his own is used, a second one is a spare, a third one no better is thrown back to you. Named and enchanted ones are never thrown. Off: he keeps everything without a word.")
+            .translation("config.aicompanion.return_spare_tools")
+            .define("returnSpareTools", true);
     /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
@@ -372,6 +377,12 @@ public final class OpenRouterConfig {
             .comment("Break a block with the tool from his bag that speeds it up most — a pickaxe for stone, an axe for wood, a shovel for earth, shears for leaves — and by hand when he has none. Off: he breaks with whatever is in his hand.")
             .translation("config.aicompanion.right_tool_for_block")
             .define("rightToolForBlock", true);
+
+    /** Whether he brews potions on order (issue 83). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BREWING = BUILDER
+            .comment("He brews healing, fire resistance and strength potions on order in a brewing stand, from his bag and the chests of the home. Off: he refuses such an order.")
+            .translation("config.aicompanion.brewing")
+            .define("brewing", true);
 
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER

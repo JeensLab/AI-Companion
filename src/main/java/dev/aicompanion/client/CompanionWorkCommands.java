@@ -29,6 +29,8 @@ public final class CompanionWorkCommands {
     public static volatile java.util.function.BooleanSupplier outsideNether = () -> false;
     /** The same of a lit or open portal by the player, for «заходи первым». */
     public static volatile java.util.function.BooleanSupplier portalNear = () -> false;
+    /** A tool the player threw him waits to be judged or has just gone back, and the switch is on: «оставь себе» is about it. */
+    public static volatile java.util.function.BooleanSupplier giftOpen = () -> false;
 
     /** Said for politeness or haste, they change neither an order nor a ban. */
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
@@ -173,13 +175,12 @@ public final class CompanionWorkCommands {
                 yield kind == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(kind.drop).toString();
             }
             case "smelt_items" -> switch (item) {
-                case "minecraft:raw_iron" -> "minecraft:iron_ingot";
-                case "minecraft:raw_gold" -> "minecraft:gold_ingot";
-                case "minecraft:raw_copper" -> "minecraft:copper_ingot";
+                case "minecraft:raw_iron", "minecraft:raw_gold", "minecraft:raw_copper" -> item.replace("raw_", "") + "_ingot";
                 case "minecraft:sand" -> "minecraft:glass";
                 case "minecraft:cobblestone" -> "minecraft:stone";
                 default -> null;
             };
+            case "brew_potions" -> dev.aicompanion.entity.CompanionPotion.giftOf(item);
             default -> null;
         };
         return brought == null ? null : new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, brought);

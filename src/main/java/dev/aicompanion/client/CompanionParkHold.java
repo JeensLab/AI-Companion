@@ -95,7 +95,7 @@ public final class CompanionParkHold {
                  // to save, a crop taken by hand, a grindstone or a composter, a rod cast, the goal bookkeeping.
                  "harvest_crops", "farm_crops", "use_bone_meal", "pick_up", "break_block", "build_pen", "breed_animals", "scout_traders", "trade_items", "pursue_goal", "autonomy",
                  // The block or the place the player has pointed at, a bucket of water.
-                 CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "fill_bucket",
+                 CompanionBlockOrder.ACTION, CompanionFoundationOrder.ACTION, "fill_bucket", "brew_potions",
                  "goal_status", "goal_cancel", "goal_defer", "goal_resume",
                  "repair_item", "disenchant_item", "compost_items", "go_to_place", "remember_place", "fish", "sleep", "eat_food", "drop_items",
                  "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
