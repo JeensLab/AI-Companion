@@ -6,6 +6,7 @@ import net.minecraft.core.QuartPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 
 import java.util.ArrayDeque;
@@ -44,7 +45,7 @@ final class CompanionBiomeSearch implements CompanionSites.Search {
     private int ring, index;
     private BlockPos best, near;
     private double bestAway = Double.MAX_VALUE, nearAway = Double.MAX_VALUE;
-    private boolean here;
+    private boolean here, underfoot;
 
     /** {@code before}: places led to, whose patches are left out; {@code again}: the one underfoot is left out too («в другую»). */
     CompanionBiomeSearch(CompanionSites.Site site, CompanionSites.Site similar, BlockPos from, Collection<Long> before, boolean again,
@@ -52,7 +53,8 @@ final class CompanionBiomeSearch implements CompanionSites.Search {
         this.site = site; this.similar = similar; this.from = from.immutable(); this.biomes = biomes; this.bottom = bottom; this.top = top;
         for (long place : before) seed(BlockPos.of(place));
         boolean under = around(biomes, site, from.getX(), from.getZ());
-        if (again && under) seed(from);
+        underfoot = again && under;
+        if (underfoot) seed(from);
         here = under && !again && before.isEmpty();
     }
 
@@ -148,6 +150,34 @@ final class CompanionBiomeSearch implements CompanionSites.Search {
 
     private CompanionMapSearch.Found found(CompanionSites.Site kind, BlockPos at) {
         return new CompanionMapSearch.Found(at.atY(0).asLong(), kind, List.of(new BoundingBox(at.getX(), bottom, at.getZ(), at.getX(), top, at.getZ())));
+    }
+
+    /** «В другую» left out the patch underfoot. */
+    @Override public boolean leftUnderfoot() { return underfoot; }
+
+    /** No other biome on the straight way from {@code from} to {@code to}: the place is of the very patch he stands in. */
+    static boolean unbroken(At biomes, CompanionSites.Site site, BlockPos from, BlockPos to) {
+        double dx = to.getX() - from.getX(), dz = to.getZ() - from.getZ(), far = Math.hypot(dx, dz);
+        for (int on = 8; on < far; on += 8)
+            if (!site.biome.test(biomes.at(from.getX() + (int) (dx / far * on), from.getZ() + (int) (dz / far * on)))) return false;
+        return true;
+    }
+
+    /**
+     * The ocean is come to on dry ground with water just ahead on the way and the ocean's biome not far past it: the biome's border
+     * lies out in the water off a shallow coast, and a pond or a river on the way has no ocean behind it.
+     */
+    static boolean atShore(ServerLevel level, At biomes, CompanionSites.Site site, BlockPos feet, BlockPos to) {
+        double dx = to.getX() - feet.getX(), dz = to.getZ() - feet.getZ(), far = Math.hypot(dx, dz);
+        if (!ocean(site) || far < 1 || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.below()).isEmpty()) return false;
+        boolean water = false, sea = false;
+        for (int on = 1; on <= 4 && !water; on++) {
+            BlockPos column = feet.offset((int) Math.round(dx / far * on), 0, (int) Math.round(dz / far * on));
+            water = !level.getFluidState(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column).below()).isEmpty();
+        }
+        for (int on = 0; water && on <= 32 && !sea; on += 8)
+            sea = site.biome.test(biomes.at(feet.getX() + (int) (dx / far * on), feet.getZ() + (int) (dz / far * on)));
+        return sea;
     }
 
     /** It is the player's own feet: no walk to speak of. */

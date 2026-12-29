@@ -7,16 +7,17 @@ import static dev.aicompanion.client.CompanionBuildingCommands.noun;
 
 /**
  * The words for the kinds of biome he leads to («пойдём в пустыню», CompanionBuildingCommands): the whole noun after «в», «на», «к»,
- * as for the buildings. Caves under the ground are not promised: their words go to the model, as does a bare «лес».
+ * as for the buildings. Caves under the ground are not promised: their words go to the model, as does a bare «лес», as do words for
+ * one biome of a kind («мангры», «тундра») and «снега», which «найди снега» asks for to hold.
  */
 final class CompanionBiomeWords {
     private CompanionBiomeWords() { }
 
     static final List<Noun> NOUNS = List.of(
-            noun("to_biome_snowy", "снеж", "(?:(?:снежн|заснеженн|ледян)(?:ый|ому|ого) биом(?:а|у)?|зимн(?:ий|ему|его) биом(?:а|у)?|биом(?:а|у)? со снегом|(?:снежн|заснеженн)(?:ую|ой|ая) (?:тундр|равнин)(?:а|у|е|ы)|тундр(?:а|у|е|ы)|снега|снегам)"),
+            noun("to_biome_snowy", "снеж", "(?:(?:снежн|заснеженн|ледян)(?:ый|ому|ого) биом(?:а|у)?|зимн(?:ий|ему|его) биом(?:а|у)?|биом(?:а|у)? со снегом|снегам)"),
             noun("to_biome_jungle", "джунгл", "(?:джунгл(?:и|ям|ей)|джунглев(?:ый|ому|ого) биом(?:а|у)?|биом(?:а|у)? джунглей)"),
             noun("to_biome_desert", "пустын", "(?:пустын(?:я|ю|е|и|ей)|пустынн(?:ый|ому|ого) биом(?:а|у)?|биом(?:а|у)? пустыни)"),
-            noun("to_biome_swamp", "болот", "(?:болот(?:о|у|а|ам)|болотист(?:ый|ому|ого) биом(?:а|у)?|мангр(?:ы|ам)|мангров(?:ое болото|ые болота|ому болоту))"),
+            noun("to_biome_swamp", "болот", "(?:болот(?:о|у|а|ам)|болотист(?:ый|ому|ого) биом(?:а|у)?)"),
             noun("to_biome_savanna", "саванн", "(?:саванн(?:а|у|е|ы)|биом(?:а|у)? саванны)"),
             noun("to_biome_taiga", "тайг", "(?:тайг(?:а|у|е|и)|(?:таежн|холодн|елов|хвойн)(?:ый|ому|ого) (?:биом|лес)(?:а|у)?)"),
             noun("to_biome_mountains", "горы", "(?:горы|горам|горн(?:ый|ому|ого) биом(?:а|у)?|горную местность)"),

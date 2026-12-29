@@ -124,6 +124,8 @@ public final class CompanionBuildingCommands {
         if ((only || order.matches() && !MINING.matcher(rest).find()) && !OWN_MINE.matcher(rest).find()) {
             String words = (only ? question : order).group("noun");
             Noun noun = find(words);
+            // «Веди в джунгли» to «какой храм?» is the answer, not a walk into a biome: the question asked comes first.
+            if (noun != null && noun.item().startsWith("to_biome_") && answerTo(pending, rest) != null) return answerTo(pending, rest);
             // «Иди к жителям» is told to him about the people by here, «иди в горы» to go himself: no walk across the map.
             if (noun != null && (words.contains("жител") || noun.item().startsWith("to_biome_")) && GO_HIMSELF.matcher(rest).find()) return null;
             // The player's own place of that name comes first («иди к даче»).
@@ -137,6 +139,11 @@ public final class CompanionBuildingCommands {
                 return noun.item().startsWith("to_") ? WALK + noun.item() : null;
             }
         }
+        return answerTo(pending, rest);
+    }
+
+    /** The command a bare answer to the pending question gives, or null. */
+    private static String answerTo(String pending, String rest) {
         if (pending == null || System.currentTimeMillis() - askedAt > ASKED_FOR) return null;
         var answer = ANSWER.matcher(rest);
         String item = answer.matches() ? answered(pending, answer.group("word")) : null;
@@ -146,6 +153,9 @@ public final class CompanionBuildingCommands {
     /** The marker is about these words: it has the building's stem, or is the very word said in another case («село»). */
     private static boolean names(String marker, String stem, String words) {
         String name = marker.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        // «К хвойному лесу» names the marker «хвойный лес»; as many words as it has, so «лес» is not «тёмный лес».
+        if (name.split(" ").length == words.split(" ").length
+                && !dev.aicompanion.entity.CompanionMarkerNames.named(List.of(marker), words).isEmpty()) return true;
         return name.contains(stem) || Math.abs(words.length() - name.length()) <= 2
                 && words.startsWith(name.substring(0, Math.min(name.length(), Math.max(3, name.length() - 1))));
     }

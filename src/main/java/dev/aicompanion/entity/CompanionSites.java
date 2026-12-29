@@ -174,6 +174,7 @@ public final class CompanionSites {
         /** One tick of reading: null while not done; a result with no pieces when there is none. */
         CompanionMapSearch.Found step(ServerLevel level);
         default boolean here() { return false; }
+        default boolean leftUnderfoot() { return false; }
         default CompanionMapSearch.Found similar() { return null; }
     }
 
@@ -322,6 +323,8 @@ public final class CompanionSites {
         var player = course.w.owner.getOwnerPlayer();
         if (wanted.building() && player != null && player.level() == level) from = player.blockPosition();
         if (arena == null) map = look(level, wanted, from, skip, again);
+        // Left out for «стоп» and «продолжай» too, which know nothing of «в другую».
+        if (map != null && map.leftUnderfoot()) skip.add(from.asLong());
         site = last = wanted;
         return null;
     }
@@ -347,7 +350,7 @@ public final class CompanionSites {
     private Search look(ServerLevel level, Site wanted, BlockPos from, Set<Long> before, boolean again) {
         if (wanted.biome == null) return new CompanionMapSearch(Set.of(wanted), before, found).around(level, from);
         return new CompanionBiomeSearch(wanted, wanted.similar(), from, before, again,
-                biomes != null ? biomes : CompanionBiomeSearch.surface(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
+                biomes(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
     void end() { site = null; pieces = null; map = null; offer = null; portal = null; }
@@ -429,11 +432,16 @@ public final class CompanionSites {
         var owner = course.w.owner;
         double far = far(owner.getX(), owner.getZ());
         if (site.biome == null) return far <= (site.under ? OVER_IT : BESIDE);
-        return here || far <= OVER_IT || far <= reach() && CompanionBiomeSearch.deep(level, owner.blockPosition(), site);
+        return here || far <= OVER_IT || within(level, far) || CompanionBiomeSearch.atShore(level, biomes(level), site, owner.blockPosition(), nearest());
     }
 
-    /** «В другую» is come to close by the place: the patch he set out from may lie within a few dozen blocks of it. */
-    private int reach() { return skip.isEmpty() ? DEEP_IN : BESIDE; }
+    /** Well inside the very patch he leads to: another of the kind on the way, a gap between them, is not it. */
+    private boolean within(ServerLevel level, double far) {
+        var at = course.w.owner.blockPosition();
+        return far <= DEEP_IN && CompanionBiomeSearch.deep(level, at, site) && CompanionBiomeSearch.unbroken(biomes(level), site, at, nearest());
+    }
+
+    private CompanionBiomeSearch.At biomes(ServerLevel level) { return biomes != null ? biomes : CompanionBiomeSearch.surface(level); }
 
     /** Wider than WIDE on the straight way, as far as the ground is loaded: told at the start or when the shore comes into view. */
     boolean wideWater(ServerLevel level) {
@@ -705,8 +713,7 @@ public final class CompanionSites {
         var owner = course.w.owner;
         // Over the water or the rock he could not come right over it: from this near it he is there all the same.
         if (portal == null && (site.under || site.biome != null) && far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return; }
-        if (portal == null && site.biome != null && far(owner.getX(), owner.getZ()) <= reach()
-                && CompanionBiomeSearch.deep(level, owner.blockPosition(), site)) { arrive(); return; }
+        if (portal == null && site.biome != null && within(level, far(owner.getX(), owner.getZ()))) { arrive(); return; }
         int left = Math.max(10, (int) Math.round(course.line(nearest()) / 10) * 10);
         boolean lava = false;
         for (int at = 1; at <= AHEAD && !lava && ready(level, course.column(at, 0)); at++) {
