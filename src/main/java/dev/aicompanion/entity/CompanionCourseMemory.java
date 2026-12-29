@@ -68,7 +68,7 @@ final class CompanionCourseMemory {
         // A crossing broken off is that road too: its boat work has a number of its own, and any other work drops it.
         CompanionActionResult crossing = w.course.water.resume(true);
         if (crossing != null) return crossing;
-        return item != null && task == w.taskId && world == w.owner.level().dimension() && w.owner.level().getGameTime() - at <= KEPT ? resume() : null;
+        return item != null && task == w.taskId && w.brewing.brokenAt() <= brokenAt() && world == w.owner.level().dimension() && w.owner.level().getGameTime() - at <= KEPT ? resume() : null;
     }
 
     /** A long goal taken up by «продолжай»: a later word means the goal, not the walk or the crossing broken off before it. */
