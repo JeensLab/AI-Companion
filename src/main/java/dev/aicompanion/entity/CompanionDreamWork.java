@@ -30,6 +30,7 @@ final class CompanionDreamWork {
     private int cursor;
     private boolean stoneInstead;
     private String supply;
+    private DreamProject resupplying;
 
     CompanionDreamWork(CompanionEntity owner) { this.owner = owner; }
     boolean busy() { return project != null; }
@@ -41,7 +42,7 @@ final class CompanionDreamWork {
         var next = DreamProject.of(journal.active());
         if (next == null || journal.fulfilled() || Dreams.hasSite(player, next.dream)) return false;
         var site = DreamWorkshop.base(player, next);
-        return site != null && site.distSqr(owner.autonomy().center()) <= 24 * 24;
+        return resupplying == next || site != null && site.distSqr(owner.autonomy().center()) <= 24 * 24;
     }
 
     void pause() {
@@ -80,6 +81,7 @@ final class CompanionDreamWork {
         var next = DreamProject.of(journal.active());
         if (next == null || journal.gift() != null || Dreams.hasSite(player, next.dream)) return false;
         if (DreamWorkshop.plan(next).pieces().isEmpty()) return false;
+        resupplying = null;
         project = next;
         base = DreamWorkshop.base(player, next);
         if (base == null) base = survey(level, next, owner.autonomy().center());
@@ -184,6 +186,7 @@ final class CompanionDreamWork {
                     return waitFor(player, order.note());
                 }
                 if (order.action().equals("craft")) return true;
+                resupplying = project;
                 pause();
                 supply = stoneInstead && order.action().equals("gather_dirt") && CompanionPillarPlan.hasPickaxe(owner.temporaryPillar)
                         ? "gather_stone" : order.action();

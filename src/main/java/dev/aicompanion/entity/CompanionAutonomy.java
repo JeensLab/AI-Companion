@@ -126,6 +126,8 @@ public final class CompanionAutonomy {
     /** A deed of his own is running (or being started): searches keep to the workplace and his own places. */
     public boolean running() { return starting || deed != null || dream.busy(); }
     boolean buildingDream() { return dream.busy(); }
+    // Starting a second trip at the last stump would miss trees on the opposite edge of the same site.
+    BlockPos woodSearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
     boolean storesInPlayersChests() { return playersChests; }
     public void setStoresInPlayersChests(boolean on) { playersChests = on; }
     /** «Помогает рубить» in the settings. Not saved: the client gives it anew. */
