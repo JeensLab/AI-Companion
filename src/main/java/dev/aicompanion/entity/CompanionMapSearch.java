@@ -32,7 +32,7 @@ import java.util.Set;
  * the chunk it starts in, as /locate names it: its plan is not drawn (a village's took 64–800 ms of the server's thread). The Nether's
  * fortress is walked to by its nearest piece, so its plan is drawn (some 45 ms).
  */
-final class CompanionMapSearch {
+final class CompanionMapSearch implements CompanionSites.Search {
     /** A tick gives up to so long to places that turn out empty; a building found ends the tick at once. */
     private static final long TICK_NANOS = 4_000_000;
 
@@ -106,7 +106,7 @@ final class CompanionMapSearch {
     }
 
     /** One tick of reading: null while not done; a result with no pieces when there is none. */
-    Found step(ServerLevel level) {
+    public Found step(ServerLevel level) {
         if (arena != null)
             return arena.stream().filter(one -> wanted.contains(one.site) && !skip.contains(one.at)).findFirst().orElse(none());
         long until = System.nanoTime() + TICK_NANOS;

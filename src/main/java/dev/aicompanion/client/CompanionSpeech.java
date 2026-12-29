@@ -143,7 +143,7 @@ public final class CompanionSpeech {
         if (playing != null) playbackQueue = playing.handle((unused, error) -> null);
     }
 
-    private static SpeechEngine engine(SpeechProvider provider, String key) {
+    static SpeechEngine engine(SpeechProvider provider, String key) {
         boolean macos = MacOsVoice.macos();
         boolean localVoiceOn = macos ? OpenRouterConfig.MACOS_VOICE.get() : OpenRouterConfig.WINDOWS_VOICE.get();
         return SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
@@ -192,7 +192,7 @@ public final class CompanionSpeech {
                 // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
                 // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
                 // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
-                return CompanionVoiceAudio.play(() -> {
+                return CompanionVoiceAudio.playWarning(() -> {
                     VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
                     if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return pcm;
@@ -216,8 +216,9 @@ public final class CompanionSpeech {
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
-                    return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                    return CompanionVoiceAudio.playReply(() -> VoicePcm.decode(wav), speakerId, world, () -> {
                         CompanionSpeechBubble.sounding(trace, text);
+                        CompanionShoutClient.giveWay();
                         return true;
                     });
                 })).handle((unused, error) -> {
@@ -246,7 +247,7 @@ public final class CompanionSpeech {
                 Minecraft.getInstance().gui.getChat().addMessage(Component.literal(hint).withStyle(ChatFormatting.GRAY)));
     }
 
-    private static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+    static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
         // A local voice that hangs must not hold the queue: use the cloud request timeout.
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
