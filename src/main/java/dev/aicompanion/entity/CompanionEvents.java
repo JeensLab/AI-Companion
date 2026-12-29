@@ -433,7 +433,7 @@ public final class CompanionEvents {
         boolean wasWorking = companion.isGatheringTask();
         // A meal is no task of its own: the work he is on keeps its journal trace.
         if (!meal) companion.diagnosticBind(trace);
-        companion.diagnosticSnapshot("action_before");
+        companion.diagnosticSnapshot("action_before"); companion.portals.leg.ask(slot);
         CompanionActionResult dispatchResult = switch (action) {
             case "pursue_goal" -> CompanionAgenda.accept(player, companion, item, count);
             case "goal_pickaxes" -> CompanionAgenda.working(player)
@@ -469,7 +469,7 @@ public final class CompanionEvents {
             case dev.aicompanion.client.CompanionFoundationOrder.ACTION -> dev.aicompanion.client.CompanionFoundationOrder.start(player, count, item, slot, location);
             case "place_block" -> companion.startWork("place_block", item, count, location);
             case "store_items", "take_items" -> companion.startWork(action, item, count, location, slot);
-            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "compost_items",
+            case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "compost_items", CompanionBrewing.ACTION,
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
             // The slot carries what a model's plan left unsaid (CompanionGrinding).
             case "disenchant_item" -> companion.startWork(action, item, count, location, slot);
@@ -499,12 +499,17 @@ public final class CompanionEvents {
                 yield companion.unequipItem(slot);
             }
             case "set_home" -> {
-                companion.places.nameHome(player.blockPosition());
+                var said = CompanionAskedPoint.parse(slot); // the spot he stood on when he said it (CompanionServerPlanPort.askedAt)
+                var feet = net.minecraft.core.GlobalPos.of(player.level().dimension(), player.blockPosition());
+                var home = said != null ? said.place() : feet;
+                companion.places.nameHome(home);
                 companion.refreshPlaces();
-                yield CompanionActionResult.ok("Запомнил: наш дом здесь.");
+                // «Здесь» only while he stands there: else where it is, as a marker's answer says.
+                yield CompanionActionResult.ok(home.equals(feet) ? "Запомнил: наш дом здесь."
+                        : "Запомнил: наш дом — " + home.pos().toShortString() + " в " + CompanionMarkers.worldName(home.dimension()) + ".");
             }
-            // «Запомни это место, дача»: a named marker of this player, at the point the companion stands on.
-            case "remember_place" -> companion.rememberPlace(item);
+            // «Запомни это место, дача»: a named marker of this player, at the spot he stood on when he said it.
+            case "remember_place" -> companion.rememberPlace(item, CompanionAskedPoint.parse(slot));
             // «Иди к колодцу»: a real walk to the named marker by the normal path, or the honest reason it cannot happen.
             case "go_to_place" -> CompanionSites.goToPlace(companion, item, dev.aicompanion.client.PlannedAction.LEAD.equals(slot));
             case "follow" -> { companion.setFollowing(true); yield CompanionActionResult.ok("Следую за тобой."); }
@@ -530,7 +535,7 @@ public final class CompanionEvents {
             case "protect", "stop_protect" -> {
                 companion.setProtecting("protect".equals(action));
                 if ("protect".equals(action)) companion.selectWeaponForCombat();
-                yield CompanionActionResult.ok("protect".equals(action) ? "Защищаю тебя." : "Закончил охрану.");
+                yield CompanionBodyguard.SHIELD.equals(item) && "protect".equals(action) ? companion.bodyguard.order() : CompanionActionResult.ok("protect".equals(action) ? "Защищаю тебя." : "Закончил охрану.");
             }
             case "gather_wood" -> {
                 yield companion.startWork("gather_wood", item, count);
@@ -565,14 +570,16 @@ public final class CompanionEvents {
         };
         if (!autonomousDispatch) companion.freeCell.dispatched(goalDispatch, action, item, dispatchResult.success());
         // What he carries of a sorting this order has just ended is said once, in the answer of the order: the work's own cancel answer is read by nobody.
-        String carriedNote = autonomousDispatch || goalDispatch || meal ? "" : companion.takeSortNote();
+        // A named place is no task either: it takes no note of a sorting, and the trace goes back to the work below.
+        boolean word = action.equals("set_home") || action.equals("remember_place");
+        String carriedNote = autonomousDispatch || goalDispatch || meal || word ? "" : companion.takeSortNote();
         if (!carriedNote.isEmpty()) dispatchResult = new CompanionActionResult(dispatchResult.success(), dispatchResult.message() + carriedNote, dispatchResult.status(), dispatchResult.evidence());
         dev.aicompanion.CompanionDiagnostics.event(trace, "server_acknowledgement", "action", action,
                 "success", dispatchResult.success(), "status", dispatchResult.status(), "message", dispatchResult.message(), "workStillActive", companion.isGatheringTask(),
                 "workId", companion.activeWorkId());
         companion.diagnosticSnapshot("action_after");
         // Equipment queries and rejected requests do not take ownership of an older running job.
-        if (wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
+        if (word || wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
     }

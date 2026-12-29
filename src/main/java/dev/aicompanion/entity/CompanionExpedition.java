@@ -336,7 +336,7 @@ final class CompanionExpedition {
             route.add(mine.entrance());
             route.addAll(mine.stands());
             routeIndex = CompanionExpeditionRecord.nearest(route, here);
-            if (routeIndex < 0 && CompanionExpeditionRecord.atTunnel(mine, here)) routeIndex = route.size() - 1;
+            if (routeIndex < 0) routeIndex = CompanionExpeditionRecord.atTunnel(mine, level, here, route);
             boolean nearEntrance = here.distSqr(mine.entrance()) <= NEAR_ENTRANCE * NEAR_ENTRANCE;
             if (routeIndex < 0 && !nearEntrance && !mine.stands().isEmpty() && here.getY() < mine.entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH && !CompanionExpeditionRecord.underSky(level, here.above())) { joining = joinedBelow = true; stage = Stage.CHECK_NEAR; return; }
             if (routeIndex < 0 && onSurface) { stage = Stage.CHECK_NEAR; return; }
