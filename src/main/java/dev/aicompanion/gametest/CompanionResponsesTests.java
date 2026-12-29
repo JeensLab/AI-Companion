@@ -13,6 +13,8 @@ import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.net.http.HttpRequest;
+
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionResponsesTests {
@@ -31,6 +33,35 @@ public final class CompanionResponsesTests {
                 "https://api.openai.com.example/v1", "https://api.openai.com@other.example/v1"})
             h.assertTrue(OpenRouterClient.endpoint(base).getPath().endsWith("/chat/completions"), "Changed another provider");
         h.assertTrue(OpenRouterClient.endpoint("https://API.OPENAI.COM/v1").getPath().equals("/v1/responses"), "Host case matters");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void openCodeGoUsesChatCompletionsWithStableSessionHeader(GameTestHelper h) {
+        var endpoint = OpenRouterClient.endpoint("https://opencode.ai/zen/go/v1");
+        h.assertTrue(endpoint.toString().equals("https://opencode.ai/zen/go/v1/chat/completions"), "OpenCode endpoint was changed: " + endpoint);
+        h.assertTrue(OpenRouterClient.isOpenCode(endpoint), "OpenCode host was not recognised");
+        var first = OpenRouterClient.withHeaders(HttpRequest.newBuilder(endpoint), endpoint).GET().build();
+        String session = first.headers().firstValue("x-opencode-session").orElse("");
+        h.assertTrue(!session.isBlank(), "OpenCode session header is missing");
+        h.assertTrue(first.headers().firstValue("User-Agent").orElse("").equals(OpenRouterClient.userAgent()), "OpenCode user agent is missing");
+        var again = OpenRouterClient.withHeaders(HttpRequest.newBuilder(endpoint), endpoint).GET().build();
+        h.assertTrue(again.headers().firstValue("x-opencode-session").orElse("").equals(session), "OpenCode session changed between requests");
+        OpenRouterClient.resetSession();
+        var next = OpenRouterClient.withHeaders(HttpRequest.newBuilder(endpoint), endpoint).GET().build();
+        h.assertTrue(!next.headers().firstValue("x-opencode-session").orElse("").equals(session), "OpenCode session did not reset with a new conversation");
+        for (String other : new String[]{"https://openrouter.ai/api/v1", "https://api.openai.com/v1", "https://opencode.ai.example/v1", "https://other.example/v1"}) {
+            var uri = OpenRouterClient.endpoint(other);
+            var request = OpenRouterClient.withHeaders(HttpRequest.newBuilder(uri), uri).GET().build();
+            h.assertTrue(request.headers().firstValue("x-opencode-session").isEmpty(), "OpenCode session leaked to " + other);
+            h.assertTrue(request.headers().firstValue("User-Agent").isEmpty(), "OpenCode user agent leaked to " + other);
+        }
+        h.assertTrue(OpenRouterClient.endpoint("https://OPENCODE.AI/zen/go/v1").toString().endsWith("/chat/completions"), "OpenCode host case matters");
+        h.assertTrue(OpenRouterClient.modelNote(endpoint, "deepseek/deepseek-v4.1-flash").contains("deepseek-v4.1-flash"), "OpenCode model hint missing");
+        h.assertTrue(OpenRouterClient.modelNote(endpoint, "deepseek-v4.1-flash").isEmpty(), "A valid OpenCode model was warned about");
+        h.assertTrue(OpenRouterClient.sendsKey(endpoint, "opencode-key"), "An OpenCode key was withheld from its HTTPS endpoint");
+        h.assertTrue(OpenRouterClient.keyRequired(endpoint), "OpenCode allowed a keyless request");
+        h.assertTrue(OpenRouterClient.missingKeyNote(endpoint, " ").contains("OpenCode"), "Missing OpenCode key had no hint");
         h.succeed();
     }
 
