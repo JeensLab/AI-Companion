@@ -47,8 +47,8 @@ public final class CompanionRoadGuideTests {
                 // «Иди в край» may be the order to go in first, never a question about markers.
                 h.assertTrue(command == null || command.startsWith("companion enter_portal"), "«" + phrase + "» with " + markers + " went to " + command);
             }
-        h.assertTrue("companion place go шахта".equals(route("пошли в шахту", List.of("шахта"))), "His marker «шахта» is lost: " + route("пошли в шахту", List.of("шахта")));
-        h.assertTrue("companion place go Край".equals(route("пойдём в край", List.of("Край"))), "His marker «Край» is lost: " + route("пойдём в край", List.of("Край")));
+        h.assertTrue("companion place lead шахта".equals(route("пошли в шахту", List.of("шахта"))), "His marker «шахта» is lost: " + route("пошли в шахту", List.of("шахта")));
+        h.assertTrue("companion place lead Край".equals(route("пойдём в край", List.of("Край"))), "His marker «Край» is lost: " + route("пойдём в край", List.of("Край")));
         for (String phrase : List.of("иди к озеру", "пошли к крайнему столбу", "иди на остров дракона", "иди к шахте 3", "отнеси вещи в шахту")) {
             String command = route(phrase, List.of("дача"));
             h.assertTrue(command != null && command.startsWith(CompanionLocalCommands.PLACE_QUESTION), "«" + phrase + "» is asked about no more: " + command);

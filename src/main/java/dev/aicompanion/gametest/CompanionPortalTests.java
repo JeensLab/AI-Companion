@@ -837,7 +837,7 @@ public final class CompanionPortalTests {
     }
 
     /** Facing along z: the frame from x 14 to 17, the portal two wide at x 15 and 16, z 16. */
-    private static void netherPortal(GameTestHelper h) {
+    static void netherPortal(GameTestHelper h) {
         for (int x = 14; x <= 17; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
             if (x == 14 || x == 17 || y == GROUND + 1 || y == GROUND + 5) h.setBlock(new BlockPos(x, y, 16), Blocks.OBSIDIAN);
         for (int x = 15; x <= 16; x++) for (int y = GROUND + 2; y <= GROUND + 4; y++)
@@ -845,7 +845,7 @@ public final class CompanionPortalTests {
     }
 
     /** The same frame as a player leaves it, lit the way he lights it: fire in the frame makes the portal blocks and the game's record of them. */
-    private static void lightPortal(GameTestHelper h) {
+    static void lightPortal(GameTestHelper h) {
         for (int x = 14; x <= 17; x++) for (int y = GROUND + 1; y <= GROUND + 5; y++)
             if (x == 14 || x == 17 || y == GROUND + 1 || y == GROUND + 5) h.setBlock(new BlockPos(x, y, 16), Blocks.OBSIDIAN);
         h.setBlock(new BlockPos(15, GROUND + 2, 16), Blocks.FIRE);
@@ -856,7 +856,7 @@ public final class CompanionPortalTests {
      * A test server ticks far faster than a fresh Nether generates: he stood hidden in his new chunk for 5.4 s, and 2400 ticks can pass
      * in 4.7. Made here, the wait stops the ticks instead of spending them; the returned ticket, renewed each tick, outlives the game's 300.
      */
-    private static Runnable prepareLanding(GameTestHelper h, ServerLevel nether, BlockPos portalCell) {
+    static Runnable prepareLanding(GameTestHelper h, ServerLevel nether, BlockPos portalCell) {
         BlockPos portal = h.absolutePos(portalCell);
         net.minecraft.world.level.ChunkPos landing = new net.minecraft.world.level.ChunkPos(new BlockPos(portal.getX() / 8, 64, portal.getZ() / 8));
         for (int x = -LANDING_CHUNKS; x <= LANDING_CHUNKS; x++) for (int z = -LANDING_CHUNKS; z <= LANDING_CHUNKS; z++) nether.getChunk(landing.x + x, landing.z + z);

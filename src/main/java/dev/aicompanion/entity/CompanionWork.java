@@ -332,7 +332,7 @@ public final class CompanionWork {
     }
     public boolean isActive() { return job != null; }
     /** The errand's work walks to its portal itself: the goal that leads a walk to a portal on an order stays out of it. */
-    boolean leadsPortalWalk() { return job == Job.ERRAND; }
+    boolean leadsPortalWalk() { return job == Job.ERRAND || owner.portals.leg.walking(); }
         boolean swinging() { return CompanionWorkWay.swinging(this); }
         boolean allowsRouteRecovery() { return CompanionWorkWay.allowsRouteRecovery(this); }
     /** The sight he leads the player to, in the accusative; null when no such walk. */
@@ -484,7 +484,7 @@ public final class CompanionWork {
         if (chests.homeOnly) {
             // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            String refusal = home == null || home.guessed() ? CompanionPortalLeg.onFoot(owner.placeTarget("дом")) : "";
             if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
@@ -647,7 +647,7 @@ public final class CompanionWork {
             case "go_to_place" -> {
                 CompanionEntity.PlaceTarget target = owner.placeTarget(item);
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
-                placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
+                owner.portals.leg.started(target); placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
                 job = Job.PLACE; phase = Phase.PLACE;
                 escort.reset();
             }
@@ -742,7 +742,7 @@ public final class CompanionWork {
         releaseHeld();
         clearCracks();
         closeChest();
-        if (job == Job.ERRAND) owner.errand.cancelled();
+        if (job == Job.ERRAND) owner.errand.cancelled(); if (job == Job.PLACE) owner.portals.leg.cancelled();
         if (job == Job.SLEEP) owner.sleep.cancelApproach();
         foundation.cancel(); house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel(); dive.reset();
         // The chest he set down served this order only: a later store order goes the old way again.
@@ -886,11 +886,12 @@ public final class CompanionWork {
      * Arriving within a couple of blocks is the marker; no path at all is said as such.
      */
     void walkToPlace(ServerLevel level) {
+        if (owner.portals.leg.step(level)) return;
         if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
         if (escort.holds(level, placeGoal)) return;
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
-            finish(true, arrived);
+            owner.portals.leg.done(); finish(true, arrived);
             return;
         }
         owner.workStatus(placeHome ? "Иду домой." : "Иду к метке «" + placeName + "» на " + placeGoal.toShortString() + ".");
@@ -898,7 +899,7 @@ public final class CompanionWork {
         if (step == CompanionTravel.Step.WALKING) return;
         owner.travel().reset();
         if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
-            finish(true, arrived);
+            { owner.portals.leg.done(); finish(true, arrived); }
         else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
     }
 
