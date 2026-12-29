@@ -17,6 +17,9 @@ import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
+import java.util.ArrayList;
+import java.util.List;
+
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.count;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.report;
 import static dev.aicompanion.gametest.CompanionDiamondGoalTests.rig;
@@ -84,13 +87,25 @@ public final class CompanionGoalCharcoalTests {
      * for had neither sticks nor wood for them. Spare logs of the raw material's own kind are split into planks like any others.
      */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
-    public static void spareLogsOfTheRawKindAreSplitAndTheSticksAreKept(GameTestHelper h) {
-        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.OAK_PLANKS, 2), new ItemStack(Items.STICK, 3), new ItemStack(Items.FURNACE));
-        h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", 7).success(), "Smelt order not accepted");
+    public static void spareLogsOfTheRawKindAreSplitAndTheSticksAreKept(GameTestHelper h) { woodKept(h, 9, 2, 3, 7, 1, 1); }
+
+    /** One log's planks and four sticks looked like fire enough together, but the slot takes one kind: six whole logs went in. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void planksEnoughByThemselvesAreSawnBeforeWholeLogsBurn(GameTestHelper h) { woodKept(h, 16, 0, 4, 8, 6, 2); }
+
+    /** Sticks enough to burn by themselves are still kept while there is a spare log to saw. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void manySticksAreNotBurntWhileALogCanBeSawn(GameTestHelper h) { woodKept(h, 9, 2, 8, 7, 1, 1); }
+
+    private static void woodKept(GameTestHelper h, int logs, int planks, int sticks, int order, int logsLeft, int planksLeft) {
+        List<ItemStack> bag = new ArrayList<>(List.of(new ItemStack(Items.OAK_LOG, logs), new ItemStack(Items.STICK, sticks), new ItemStack(Items.FURNACE)));
+        if (planks > 0) bag.add(new ItemStack(Items.OAK_PLANKS, planks));
+        Rig r = rig(h, true, bag.toArray(ItemStack[]::new));
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", order).success(), "Smelt order not accepted");
         h.succeedWhen(() -> {
-            h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == 7, "Not all seven back: " + report(h, r));
-            h.assertTrue(count(r.c(), Items.STICK) == 3 && 4 * count(r.c(), Items.OAK_LOG) + count(r.c(), Items.OAK_PLANKS) >= 4,
-                    "The wood for the torches' sticks was burnt: " + report(h, r));
+            h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == order, "Not all back: " + report(h, r));
+            h.assertTrue(count(r.c(), Items.STICK) == sticks && count(r.c(), Items.OAK_LOG) == logsLeft && count(r.c(), Items.OAK_PLANKS) == planksLeft,
+                    "Wrong wood left: " + report(h, r));
         });
     }
 

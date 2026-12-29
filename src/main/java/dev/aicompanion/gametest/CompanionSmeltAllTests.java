@@ -580,7 +580,7 @@ public final class CompanionSmeltAllTests {
             String report = companion.getLastTaskResult();
             h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.OAK_LOG) == 0, report + " " + companion.getStoredItemsSummary());
             h.assertTrue(report.contains("Переплавил 116 «" + name(Items.OAK_LOG) + "»") && report.contains("12 ушло на растопку."), report);
-            // Some of the 116 went under later rounds as fuel: the report counts what came out of the furnaces.
+            // The seven missing are ready charcoal burnt under the second round: the report counts all that came out of the furnaces.
             h.assertTrue(count(companion, Items.CHARCOAL) == 109, companion.getStoredItemsSummary());
         });
     }

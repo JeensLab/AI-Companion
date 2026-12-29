@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -358,23 +359,21 @@ final class CompanionFurnaces {
     /**
      * Like a player short of fuel: logs into planks first. A log burns for one and a half items, its four planks for six
      * (marathon 23.10: three logs went under eight pieces of meat, and he walked off for more wood halfway).
+     * The slot takes one kind, so only coal or planks of one kind that last by themselves spare the saw: sticks and other fuel are not added up.
      * {@code raw} pieces of the raw material are still to be loaded; logs of its kind beyond them are fuel like any other (seed 7, 28.12: they burnt whole).
      */
     private void planksForFuel(int needTicks, int raw) {
         if (needTicks <= 0) return;
         int spare = Math.max(0, CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - raw);
-        long have = 0;
-        for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty() && !stack.is(w.smelt.input()) && CompanionSmelting.fuelRank(stack) >= 0) have += (long) stack.getCount() * CompanionSmelting.burnTicks(stack);
         for (ItemStack stack : w.items.carriedItems()) {
-            if (have >= needTicks) return;
+            if (w.items.carriedItems().stream().anyMatch(fuel -> (fuel.is(ItemTags.PLANKS) || CompanionSmelting.fuelRank(fuel) == 0)
+                    && (long) CompanionSmelting.count(w.items.carriedItems(), fuel.getItem()) * CompanionSmelting.burnTicks(fuel) >= needTicks)) return;
             if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN)) continue;
             boolean material = stack.is(w.smelt.input());
             String type = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
-            // The raw material's kind is not counted above: all four of its planks are fuel he did not have.
-            int burn = material ? 0 : CompanionSmelting.burnTicks(stack);
-            int logs = (int) Math.min(material ? Math.min(stack.getCount(), spare) : stack.getCount(), (needTicks - have + 4L * 300 - 1) / (4L * 300));
+            int have = CompanionSmelting.count(w.items.carriedItems(), BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(type + "_planks")));
+            int logs = Math.min(material ? Math.min(stack.getCount(), spare) : stack.getCount(), (needTicks - have * 300 + 4 * 300 - 1) / (4 * 300));
             if (logs <= 0 || !w.owner.craftFromBag("minecraft:" + type + "_planks", logs * 4).success()) continue;
-            have += (long) logs * (4 * 300 - burn);
             // Split, they are burnt raw material all the same: the report says so.
             if (material) { spare -= logs; w.burntEarlier += logs; }
         }
