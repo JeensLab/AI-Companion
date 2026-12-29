@@ -357,6 +357,8 @@ final class CompanionSwimming {
     static final class SwimmingMoveControl extends net.minecraft.world.entity.ai.control.MoveControl {
         final CompanionEntity c;
         private boolean steeringOnVine;
+        private boolean backing, backed;
+        private float backForward, backSideways;
 
         SwimmingMoveControl(CompanionEntity c) { super(c); this.c = c; }
         /**
@@ -392,7 +394,28 @@ final class CompanionSwimming {
             steeringOnVine = true;
         }
 
+        /**
+         * One tick of a step that does not turn him (CompanionBowDistance, which has looked at the cells). Not the game's strafe: off a cell it
+         * does not call walkable (a dirt path, soul sand, a slab, by water) it walks forward, and in a portal it asks an evaluator with no mob.
+         */
+        void back(float forward, float sideways) { backForward = forward; backSideways = sideways; backing = true; }
+        void stand() { backing = false; }
+
         @Override public void tick() {
+            if (backed) {
+                c.setXxa(0);
+                backed = false;
+            }
+            if (backing) {
+                backing = false;
+                backed = true;
+                operation = Operation.WAIT;
+                c.openGateUnder();
+                c.setSpeed((float)(CompanionBowDistance.BACKWARDS * c.getAttributeValue(Attributes.MOVEMENT_SPEED)));
+                c.setZza(backForward);
+                c.setXxa(backSideways);
+                return;
+            }
             if (steeringOnVine) {
                 c.setXxa(0);
                 steeringOnVine = false;

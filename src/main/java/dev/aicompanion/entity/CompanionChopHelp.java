@@ -123,7 +123,7 @@ public final class CompanionChopHelp {
             if (level.getGameTime() - lastBroken <= PAUSE_TICKS && total() < MAX_LOGS) return true;
         }
         // In a seat he waits: a work of his own would take him out of the player's boat.
-        if (c.isPassenger() || c.hasActiveWorkOrder() || c.isSelfRescuing() || !c.canWorkNow() || c.getTarget() != null || c.isSleeping() || c.campfire().active()) return true;
+        if (c.isPassenger() || c.hasActiveWorkOrder() || c.isSelfRescuing() || !c.canWorkNow() || c.getTarget() != null || c.isSleeping() || c.campfire().active() || c.newYear.active()) return true;
         if (next == HELP_GIVE && left(player)) { end(true); return false; }
         var deed = next;
         next = null;

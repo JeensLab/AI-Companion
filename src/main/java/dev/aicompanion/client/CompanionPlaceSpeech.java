@@ -55,6 +55,10 @@ public final class CompanionPlaceSpeech {
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
             + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
+    /** «Проводишь до дома?», «отведи домой», «пошли домой»: the walk home with the player, not his own («иди домой»). */
+    private static final Pattern HOME_LEAD = Pattern.compile("(?U)^(?:(?:ну|а|давай|слушай)\\b[\\s,]+)*(?:(?:можешь|сможешь)\\s+(?:(?:меня|нас)\\s+)?(?:проводить|отвести|довести|провести)"
+            + "|проводи(?:шь|ть|те)?|проведи(?:те)?|проведешь|отведи(?:те)?|отведешь|доведи(?:те)?|доведешь|веди(?:те)?|пошли|пойдем|идем)"
+            + "(?:\\s+(?:меня|нас))?\\s+(?:домой|(?:до|к)\\s+(?:дома|дому|дом))[\\s?.!]*$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -104,7 +108,18 @@ public final class CompanionPlaceSpeech {
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
     private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
+    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|пошли|пойдем|идем)\\b");
+
+    /** «Отведи меня домой», «проведи нас домой»: the led forms of the walk home that {@link #HOME_GO} does not read. */
+    private static final Pattern HOME_LED = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b"
+            + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
+    /** The slot of a go_to_place with more to do after it where the player is: no portal is taken (CompanionPortalLeg). */
+    public static final String SLOT_STAY = "stay";
+
     private CompanionPlaceSpeech() { }
+
+    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for, on the way (CompanionHomeEscort) and at a portal (CompanionPortalLeg). */
+    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */
     public static Result parse(String text, String companionName, List<String> knownNames, boolean enabled) {
@@ -117,6 +132,7 @@ public final class CompanionPlaceSpeech {
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);
+        if (!home.matches()) home = HOME_LED.matcher(said);
         if (home.matches()) return new Result(Kind.GO, HOME_NAME, null, CompanionMarkerNames.clean(home.group(1)));
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди
@@ -138,6 +154,11 @@ public final class CompanionPlaceSpeech {
         var went = GO.matcher(said);
         if (went.matches()) return place(Kind.GO, went.group(1), knownNames, said);
         return Result.none();
+    }
+
+    /** True when the whole phrase asks him to see the player home. A marker with a like name («до дома у реки») is no match. */
+    static boolean leadsHome(String text, String companionName) {
+        return text != null && HOME_LEAD.matcher(plain(text, companionName)).matches();
     }
 
     /** Only the remembering part of the phrase: used before the work grammar, so «запомни это дом2» keeps its digits. */

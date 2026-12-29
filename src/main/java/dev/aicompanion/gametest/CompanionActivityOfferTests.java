@@ -198,6 +198,27 @@ public final class CompanionActivityOfferTests {
         });
     }
 
+    /** A paused goal's eyes are not spare: no trip home is offered for them alone, the junk beside them is worth one (ticket 281). */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void noTripHomeIsOfferedForTheGoalsThings(GameTestHelper h) {
+        var scene = scene(h);
+        BlockPos homeChest = new BlockPos(22, FLOOR + 1, 16);
+        h.setBlock(homeChest, Blocks.CHEST);
+        mark(h, scene, "дом", h.absolutePos(homeChest));
+        var goal = dev.aicompanion.entity.CompanionAgenda.accept(scene.player(), scene.companion(), "defeat_ender_dragon", 0);
+        h.assertTrue(goal.success(), goal.message());
+        dev.aicompanion.entity.CompanionEvents.executeAction(scene.player(), "wait", "", 1);
+        scene.companion().setItem(0, new ItemStack(Items.ENDER_EYE, 12));
+        h.runAfterDelay(5, () -> {
+            var offer = pick(scene, null);
+            h.assertTrue(offer == null, "Offered to carry the goal's eyes: " + offer);
+            scene.companion().setItem(1, new ItemStack(Items.OAK_SAPLING, 3));
+            offer = pick(scene, null);
+            h.assertTrue(offer != null && offer.kind() == Kind.HOME, "The junk is worth no trip: " + offer);
+            h.succeed();
+        });
+    }
+
     /** The queue holds «сложи всё» until the smelt is collected, and an offer lives for a minute: the yes would come to nothing. */
     @GameTest(template = "tall_tree", timeoutTicks = 1800)
     public static void noTripHomeIsOfferedWhileHisSmeltWouldHoldIt(GameTestHelper h) {

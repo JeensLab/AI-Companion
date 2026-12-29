@@ -50,6 +50,7 @@ final class CompanionOreMining {
     private static final int MAX_PIT_STEPS = 24, PIT_DEPTH = 2, PLAYER_NEAR = 8;
     /** The refusal when no ore of the kind is in sight; the goal of diamonds reads it as «go down the mine» (CompanionAgendaWaits). */
     static final String NOT_SEEN = "Не вижу рядом руды";
+    static final String NO_MORE = "Больше доступной руды";
     /**
      * Blocks wanted by an order for «всё» (CompanionWork.ALL_CARRIED): a number never reached, so it ends with the reachable ore in sight
      * or with the room in the bag. Each block of it mined gives the order its ten minutes anew.
@@ -410,9 +411,9 @@ final class CompanionOreMining {
     }
 
     /** Breaks a block like a player: real drops for the tool in hand, wear, the drops fall into the world to be picked up. */
-    private boolean harvestOreCell(ServerLevel level, BlockPos pos) {
+    boolean harvestOreCell(ServerLevel level, BlockPos pos) {
         // Leave the step used to get back up, as in stone mining. A vein can contain that very step.
-        if (!safeOreSwing(level, pos)) return false;
+        if (!safeOreSwing(level, pos, true)) return false;
         BlockState state = level.getBlockState(pos);
         // The tool of the ore in his hand, not whatever the tunnel left there: its drop and its wear are the pickaxe's.
         w.owner.takeToolForBlock(state);
@@ -516,7 +517,9 @@ final class CompanionOreMining {
     }
 
     /** No cracks until a block is safe. A shared stair must not be swung at again for every ore behind it. */
-    private boolean safeOreSwing(ServerLevel level, BlockPos pos) {
+    private boolean safeOreSwing(ServerLevel level, BlockPos pos) { return safeOreSwing(level, pos, false); }
+    /** {@code blow}: the block breaks now, so the way back is looked for anew; between blows one look holds (keepsReturnWhileSwinging). */
+    private boolean safeOreSwing(ServerLevel level, BlockPos pos, boolean blow) {
         if (blockedOreCell(level, pos)) { unreachable(w.target); rejectOre(); return false; }
         if (CompanionLighting.supportsLight(level, pos)) { blockOreCell(level, pos, "path_light"); return false; }
         // A tunnel he came down by is his way up whoever gave the order: its steps are left in a player's or a goal's order too.
@@ -532,8 +535,9 @@ final class CompanionOreMining {
             if (w.path == null || !safeOreApproach(w.path)) { blockOreCell(level, pos, "occupied_support"); return false; }
             w.owner.movementIntent(pos); w.route.walk(w.path); return false;
         }
-        if (!CompanionMiningNavigation.preservesAutonomousReturn(w.owner, pos) || w.oreExit != null && w.owner.getY() < w.oreExit.getY() - .5
-                && !CompanionMiningNavigation.canWalkBackUp(w.owner, w.owner.blockPosition(), w.oreExit.getY(), pos)) {
+        if (blow ? !CompanionMiningNavigation.preservesAutonomousReturn(w.owner, pos) || w.oreExit != null && w.owner.getY() < w.oreExit.getY() - .5
+                && !CompanionMiningNavigation.canWalkBackUp(w.owner, w.owner.blockPosition(), w.oreExit.getY(), pos)
+                : !CompanionMiningNavigation.keepsReturnWhileSwinging(w.owner, pos, w.oreExit)) {
             blockOreCell(level, pos, "return_stair"); return false;
         }
         return true;
@@ -676,7 +680,7 @@ final class CompanionOreMining {
                 : noPickaxe ? " Кирки не осталось, новую сделать не получилось."
                 : bagLeft ? " В сумке больше нет места, остальную руду оставил."
                 : w.oreFound == 0 && w.oreMined == 0 ? " " + NOT_SEEN + " «" + w.ore.oreName + "»: в пределах " + radius + " блоков и до " + depth + " блоков вниз ни одной на виду, а в породе наугад не ищу."
-                : " Больше доступной руды «" + w.ore.oreName + "» рядом нет.";
+                : " " + NO_MORE + " «" + w.ore.oreName + "» рядом нет.";
         if (w.ore == CompanionOre.Kind.DIAMOND && why.contains(NOT_SEEN)) why += CompanionAgendaMine.hint(w.owner, w.oreWanted - w.oreMined);
         if (standing(overLava) > 0) why += " " + CompanionWorkItems.blocks(standing(overLava)) + " руды над лавой — не трогал, добыча сгорит.";
         if (standing(lavaFalls) > 0) why += " У " + CompanionWorkItems.blocks(standing(lavaFalls)) + " рядом лавопад — пробкой его не остановить, не трогал.";

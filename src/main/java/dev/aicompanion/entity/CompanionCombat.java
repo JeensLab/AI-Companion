@@ -33,7 +33,7 @@ final class CompanionCombat {
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
-    private LivingEntity defended;
+    LivingEntity defended;
 
     CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
 
@@ -54,18 +54,20 @@ final class CompanionCombat {
             // would pick its own again at once, every other tick.
             // A shooter he keeps from (CompanionShooters.keptFrom) is such a target too.
             boolean kept = c.waterBucket.shooters.keptFrom(target);
-            if (kept || c.combat.holdsBack(target)) {
+            boolean lost = c.combat.lostSight(target);
+            if (kept || lost || c.combat.holdsBack(target)) {
                 LivingEntity held = target;
-                target = (kept || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+                target = (kept || lost || !c.combat.guardWatch.holds(target)) && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
                 // Held by the plug alone he drops the target: kept, it counts as a fight (no sleep, no deeds, «Сражается») until the next trip.
-                if (target == null) { if (c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
+                // One lost from sight is dropped too: kept, it would read as a fight for as long as a target goal holds it.
+                if (target == null) { if (lost || c.combat.heldByPlugOnly(held)) c.setTarget(null); return false; }
                 c.setTarget(target);
             }
             if (c.archery.wants(target) || target == null || !target.isAlive() || c.work.hunting.retreats() || c.work.expedition.shuns(target) || c.combat.leavesAlone(target)) return false;
             return c.isWithinMeleeAttackRange(target) || c.work.expedition.fight.engages(target) || super.canUse();
         }
         @Override public boolean canContinueToUse() {
-            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
+            return !c.archery.wants(c.getTarget()) && !c.work.hunting.retreats() && super.canContinueToUse() && !c.work.expedition.shuns(c.getTarget()) && !c.combat.holdsBack(c.getTarget()) && !c.combat.lostSight(c.getTarget()) && !c.combat.leavesAlone(c.getTarget()) && !c.waterBucket.shooters.keptFrom(c.getTarget());
         }
         /** The best weapon before the first swing, not after the ten-tick check: otherwise the first blow goes with the digging pickaxe. */
         @Override public void start() { c.work.expedition.fight.fightBegan(); c.combat.footwork.begin(); super.start(); c.selectWeaponForCombat(); }
@@ -130,6 +132,66 @@ final class CompanionCombat {
         return hostile(target) && !c.work.expedition.active() && !c.work.expedition.fight.wounded() && shutOutByPlug(target);
     }
 
+    /** A short moment: this long without a sight of a foe, and with no way to it, it no longer holds his legs. */
+    private static final int UNSEEN_TICKS = 20;
+    /** The foe the melee goal was last asked about, when he last saw it and when it was asked; those given up ({@link #givenUp}). */
+    private LivingEntity sought;
+    private final java.util.Set<LivingEntity> gaveUp = new java.util.HashSet<>();
+    private int seenAt, askedAt;
+    /** The cell the way to an unseen foe is being searched to: the same one till the search answers, or a foe on the move would begin it anew each time. */
+    private net.minecraft.core.BlockPos asked;
+
+    /**
+     * A monster he neither sees nor has a way to (behind rock, in a pocket beside his stairs) is no fight: the melee goal held his legs by it for
+     * good, neither striking nor going on with the work (ticket 213). One round a corner that a walk leads to is still walked to, and one that comes
+     * out is met as ever. Not on a hunt, where the game is walked to over hills.
+     */
+    boolean lostSight(LivingEntity foe) {
+        if (foe == null || !hostile(foe) || c.work.isHunting()) return false;
+        // Not asked for a while (a goal above held his legs): the moment without sight is counted anew.
+        boolean anew = c.tickCount - askedAt > UNSEEN_TICKS / 4;
+        askedAt = c.tickCount;
+        if (givenUp(foe)) return true;
+        if (foe != sought || anew || c.getSensing().hasLineOfSight(foe)) {
+            sought = foe;
+            seenAt = c.tickCount;
+            asked = null;
+            return false;
+        }
+        if (c.tickCount - seenAt < UNSEEN_TICKS) return false;
+        // Standing his ground (a retreat, a wound) nothing takes him to the foe, a way to it or none.
+        if (!standsGround(foe)) {
+            // No answer is no proof of no way: no search can be made (in the air), there is no cell to start it from, or it is not done yet.
+            if (!(c.getNavigation() instanceof CompanionNavigation nav) || !nav.canSearch()) return false;
+            if (asked == null) asked = foe.blockPosition();
+            var path = nav.search(java.util.Set.of(asked), 0, nav.followRange(1));
+            if (path == null || path == CompanionNavigation.BUSY) return false;
+            asked = null;
+            if (path.canReach()) {
+                // Walked to at once: the melee goal's own next search may be a second off, and a step back from the foe has stopped the last one.
+                // Not to one he would not fight now (a bow on his retreat, a foe in the cave he is shutting off, a crowd he holds off from):
+                // nobody would own the walk, and it takes his legs from the retreat or from the plug.
+                if (!c.work.expedition.shuns(foe) && !leavesAlone(foe)) nav.moveTo(path, 1.15D);
+                seenAt = c.tickCount;
+                return false;
+            }
+            // A search that ran out of cells (lastSearchExhausted) proves nothing about a way farther round. He lets go all the same, not to be
+            // held for ever: the foe is taken again the moment he sees it.
+        }
+        gaveUp.removeIf(one -> !one.isAlive() || one.isRemoved());
+        gaveUp.add(foe);
+        return true;
+    }
+
+    /** The foe he has let go of from want of sight and way, and still does not see: the one answer for all who would take it up. Seen again, it is a foe as ever. */
+    boolean givenUp(LivingEntity foe) {
+        if (!gaveUp.contains(foe)) return false;
+        if (!c.getSensing().hasLineOfSight(foe)) return true;
+        gaveUp.remove(foe);
+        sought = null;
+        return false;
+    }
+
     /**
      * Not to be chosen as his target by the nearest-attackable and guard scans: below the plug and not near the player ({@link #shutOutByPlug}), and not a
      * creeper (it is met by its own rules). A hollow near the entrance, lower than a shallow plug, must not hide a mob coming at him. The player's defense and the hurt-by goal keep their picks: a foe that hits him or the
@@ -190,13 +252,42 @@ final class CompanionCombat {
 
     void strike(LivingEntity target, boolean seen, boolean mayJump) {
         // The jump for a crit goes from where the step back left him, out of reach: the goal carries him in during it and the fall meets the blade.
-        if (!seen || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
+        // Both hands are at the bottle while he drinks.
+        if (!seen || c.meals.drinking.active() || mayJump && crit.holds(target, ticksToSwing()) || !c.isWithinMeleeAttackRange(target) || !swingReady()) return;
         swung();
         footwork.struck(target);
         c.swing(InteractionHand.MAIN_HAND);
         if (!crit.strike(target)) return;
         if (target instanceof net.minecraft.world.entity.monster.Creeper) c.creeperGuard.landed();
         if (sweep) CompanionSweep.after(c, target);
+    }
+
+    /** A blow of a foe's this recent means it is on him: a skeleton beside him shoots every two seconds, the game keeps the damage source as long. */
+    private static final int STRUCK_TICKS = 40;
+
+    /**
+     * Asked each tick by a goal that holds his legs to save him and outranks the melee goal (steps cut out of a pit, the walk back to his water, the run out of a fire,
+     * the way out of falling water): a foe that struck him lately and stands in his reach and sight is struck, a plain blow at the pace of his weapon, the choice of foes
+     * that of the hit-back and melee goals. The rescue goes on: no step to the foe, and what was in his hand is back after the blow. With «Оценивать опасность» on as well,
+     * in a danger too, but not at a crowd twice his gear (CompanionDanger.tooManyToStrike). {@link #unarmedOnTask} is not asked: it keeps him from going into a fight,
+     * and this blow takes him nowhere, so with no sword or axe his pickaxe strikes on a mine trip and the diamond goal too.
+     */
+    void strikeWhileHeld() {
+        LivingEntity foe = c.getLastHurtByMob();
+        if (c.inventoryViewers != 0 || foe == null || c.tickCount - c.getLastHurtByMobTimestamp() >= STRUCK_TICKS || !swingReady() || c.work.hunting.retreats()
+                || foe instanceof net.minecraft.world.entity.monster.Creeper || !(foe instanceof net.minecraft.world.entity.monster.Enemy || provokes(foe))
+                || !fairTarget(foe, true) || c.waterBucket.shooters.keptFrom(foe) || c.work.expedition.shuns(foe)
+                || !c.isWithinMeleeAttackRange(foe) || !c.getSensing().hasLineOfSight(foe) || danger.tooManyToStrike(foe)) return;
+        c.getLookControl().setLookAt(foe);
+        c.equipment.blowWithWeapon(() -> {
+            swung();
+            c.swing(InteractionHand.MAIN_HAND);
+            // The game throws the foe the way the striker faces: towards it for the blow, then back to the way of the rescue.
+            float yaw = c.getYRot();
+            c.setYRot((float) (net.minecraft.util.Mth.atan2(foe.getZ() - c.getZ(), foe.getX() - c.getX()) * 180 / Math.PI) - 90);
+            c.doHurtTarget(foe);
+            c.setYRot(yaw);
+        });
     }
 
     /**
@@ -257,7 +348,8 @@ final class CompanionCombat {
 
     /** One pace for every blow he deals, the melee goal's and the creeper guard's: no second blow a tick after the first. */
     private int nextSwing;
-    boolean swingReady() { return ticksToSwing() == 0; }
+    /** No blow of any kind while both hands are at a bottle. */
+    boolean swingReady() { return ticksToSwing() == 0 && !c.meals.drinking.active(); }
     int ticksToSwing() { return Math.max(0, nextSwing - c.tickCount); }
     void swung() { nextSwing = c.tickCount + weaponCooldownTicks(); }
 
@@ -283,7 +375,7 @@ final class CompanionCombat {
         /** Vanilla goes on with its own pick when the target was cleared, and keeps the target flag, so no other target goal starts: let go of a foe he is held back from by the plug (ticket 159), and of somebody's. */
         @Override public boolean canContinueToUse() {
             LivingEntity foe = c.getTarget() != null ? c.getTarget() : targetMob;
-            return !(foe != null && (c.combat.kept(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
+            return !(foe != null && (c.combat.kept(foe) || c.combat.givenUp(foe) || c.combat.heldByPlugOnly(foe) && !c.isWithinMeleeAttackRange(foe) || playersComeFirst(foe))) && super.canContinueToUse();
         }
         /**
          * A shooter he keeps from stays his target, to be met when it comes within reach, till another strikes the player: this goal would

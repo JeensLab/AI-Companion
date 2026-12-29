@@ -40,7 +40,7 @@ final class CompanionEntityGoals {
     static final class PickupLootGoal extends Goal {
         final CompanionEntity c;
         PickupLootGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
-        @Override public boolean canUse() { return c.loot.chases(); }
+        @Override public boolean canUse() { return !c.bodyguard.holding() && c.loot.chases(); }
         @Override public boolean canContinueToUse() { return canUse(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void tick() { c.loot.tickChase(); }
@@ -51,11 +51,11 @@ final class CompanionEntityGoals {
         final CompanionEntity c;
         RecoverRouteGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
         @Override public boolean canUse() { return c.recovery.canStart() && !c.combat.danger.fights(); }
-        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps (CompanionDanger.fights) is answered, not left to strike. */
-        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.fights(); }
+        /** It holds his legs and outranks the melee goal: a foe that strikes him while he cuts steps gets a blow from where he is (strikeWhileHeld), the steps go on. In the open they let go of him when he would back off. */
+        @Override public boolean canContinueToUse() { return c.recovery.active() && c.canCollectItems() && !c.combat.danger.leavesTheSteps(); }
         @Override public boolean requiresUpdateEveryTick() { return true; }
         @Override public void start() { c.recovery.begin(); }
-        @Override public void tick() { c.recovery.tick(); }
+        @Override public void tick() { c.recovery.tick(); c.combat.strikeWhileHeld(); }
         // A rescue that ended by itself keeps its own wait: a cancel here cut the wait of a failed one to 40 ticks (ticket 272).
         @Override public void stop() { if (c.recovery.active()) c.recovery.cancel(); c.getNavigation().stop(); }
     }
@@ -209,7 +209,8 @@ final class CompanionEntityGoals {
             return distance > (companion.protecting ? 16 : 64) || companion.social.approachForJoke()
                     || companion.boatRide.boatToJoin(owner) != null
                     || companion.treeDescent.abovePlayerOnColumn(owner)
-                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance;
+                    || resumeAfterTreeDescent || companion.boatRide.catchingUp() && distance > stopDistance
+                    || companion.equipment.gifts.holdsFor(owner);
         }
 
         @Override public void start() {
@@ -222,12 +223,13 @@ final class CompanionEntityGoals {
             return !companion.autonomy.staysAtWork() && (companion.following || companion.protecting) && companion.inventoryViewers == 0 && owner != null && owner.isAlive()
                     && owner.level() == companion.level() && (companion.distanceToSqr(owner) > (companion.protecting ? 6.25 : 16.0D)
                     || companion.onClimbable() && !companion.onGround() || companion.boatRide.boatToJoin(owner) != null
-                    || companion.treeDescent.abovePlayerOnColumn(owner));
+                    || companion.treeDescent.abovePlayerOnColumn(owner) || companion.equipment.gifts.holdsFor(owner));
         }
 
         @Override
         public void tick() {
             if (owner == null) return;
+            companion.travel().watch(owner);
             // The eyes follow the bond (CompanionGaze, owner 29.10): on the player while it is warm, past his shoulder while he is
             // only wary, and left to themselves once it is bad.
             switch (CompanionGaze.eyesFor(companion.gazeBondScore())) {
@@ -241,6 +243,12 @@ final class CompanionEntityGoals {
                     var ground = CompanionGaze.groundAhead(companion);
                     companion.getLookControl().setLookAt(ground.x, ground.y, ground.z);
                 }
+            }
+            // A tool to give back to a player a few steps off: that walk instead, plain and shorter than the following's (ticket 77).
+            if (companion.equipment.gifts.holdsFor(owner)) {
+                if (travelling) { companion.travel().reset(); travelling = false; }
+                companion.equipment.gifts.walkBack(owner);
+                return;
             }
             // Like a player who lost sight of a friend: on foot, in legs round walls and over ridges, as far as the way goes and with
             // no time limit while he is in this world; never a teleport (marathon 23.10). With no way, he says so once and waits

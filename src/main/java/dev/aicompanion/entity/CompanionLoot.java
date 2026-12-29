@@ -27,9 +27,7 @@ import java.util.UUID;
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
-    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) {
-        return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID());
-    }
+    static boolean harvestedBy(ItemEntity item, CompanionEntity owner) { return item.getPersistentData().hasUUID(HARVESTER) && item.getPersistentData().getUUID(HARVESTER).equals(owner.getUUID()); }
     /** On a drop he gave up for good: not his pickup again (saved with the entity, so a reload does not restart it), only taken on contact. */
     private static final String GIVEN_UP = "aicompanion:given_up";
     final CompanionLootPatience patience = new CompanionLootPatience();
@@ -55,7 +53,6 @@ final class CompanionLoot {
     /** How many of each stack this companion itself moved into the bag: the ledger of a death walk, by entity. */
     private final Map<UUID, Integer> takenByMe = new HashMap<>();
     int takenByMe(UUID id) { return takenByMe.getOrDefault(id, 0); }
-
     private final int[] collectedLoose = new int[CompanionGround.values().length];
     private long rescanUntil;
     private boolean collecting;
@@ -79,7 +76,6 @@ final class CompanionLoot {
     private final CompanionBlockBreaking leafBreaking;
     private final Map<UUID, Integer> leavesCleared = new HashMap<>();
     CompanionLoot(CompanionEntity owner) { this.owner = owner; this.leafBreaking = new CompanionBlockBreaking(owner); }
-
     void drop(BlockPos pos, List<ItemStack> drops) {
         if (!(owner.level() instanceof ServerLevel level)) return;
         collecting = true;
@@ -141,14 +137,12 @@ final class CompanionLoot {
         born.put(id, owner.level().getGameTime());
         leftToFoes.remove(id); unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
     }
-
     void releaseSampleDrop(UUID id) {
         pending.remove(id); born.remove(id);
         unreachable.remove(id); unreachableFrom.remove(id); attempts.remove(id); retryAt.remove(id);
         if (target != null && target.getUUID().equals(id)) pause();
         patience.forget(id);
     }
-
     /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
     void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
 
@@ -429,12 +423,15 @@ final class CompanionLoot {
         // The column of loose blocks above a dug cell is still coming down: whoever walks in for the drop is buried in it,
         // and so is whoever cuts across that cell on his way to a drop pushed out beside it. He waits where he stands.
         if (holdForFall(level)) { owner.work.route.stop(); lastProgress = level.getGameTime(); return; }
-        owner.movementIntent(target.blockPosition());
+        // A drop in the water is waited for once, not again every four blocks; with no way to it no self-rescue takes that wait over.
+        // What he fetches by order or lost at death is waited for as ever.
+        boolean once = target.isInWater() && !CompanionLootRubble.ofDeath(target) && owner.work.job != CompanionWork.Job.PICK_UP;
+        owner.movementIntent(once && (path == null || !path.canReach()) ? null : target.blockPosition());
         if (leaf != null) { clearLeaf(level); return; }
         owner.workStatus("Подбираю добытые вещи.");
         owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
         double distance = owner.distanceToSqr(target);
-        if (distance + .05 < bestDistance) { bestDistance = distance; lastProgress = level.getGameTime(); }
+        if (distance + .05 < bestDistance || CompanionLootPatience.underway(target)) { bestDistance = Math.min(bestDistance, distance); lastProgress = level.getGameTime(); }
         // Along a route longer than one search the distance to the drop first grows: walking on is progress there.
         if (farRoute && path != null && level.getGameTime() < farUntil && (farMoved == null || owner.position().distanceToSqr(farMoved) > .7 * .7)) { farMoved = owner.position(); lastProgress = level.getGameTime(); }
         // A drop floating on the water rises to the surface and drifts with the current: while it is moving, the chase is
@@ -467,7 +464,7 @@ final class CompanionLoot {
         if (pickupPoint != null && path != null && path.getEndNode() != null
                 && owner.blockPosition().equals(path.getTarget()) && owner.position().distanceToSqr(pickupPoint) < 2.25) {
             owner.work.route.stop();
-            owner.getMoveControl().setWantedPosition(pickupPoint.x, pickupPoint.y, pickupPoint.z, .65);
+            owner.getMoveControl().setWantedPosition(pickupPoint.x, pickupPoint.y, pickupPoint.z, owner.isInWater() ? 1D : .65); // at .65 a current held him short of the drop
             return;
         }
         if ((path == null || owner.work.route.legOver()) && level.getGameTime() >= nextRoute) {
@@ -504,9 +501,7 @@ final class CompanionLoot {
             // from this spot at once; walking four blocks away gives it another chance.
             boolean atRest = (target.onGround() || target.isInWater()) && !target.hasPickUpDelay()
                     && level.getGameTime() - born.getOrDefault(target.getUUID(), 0L) >= SETTLE;
-            // A drop in the water may still be rising to the surface or drifting with the current: no cell to take it
-            // from now is no verdict on it yet — the attempts above give it up only if it really stays out of reach.
-            if (atRest && !target.isInWater() && (path == null || !path.canReach())) {
+            if (atRest && !CompanionLootPatience.underway(target) && (!target.isInWater() || once && patience.wasTried(target.getUUID())) && (path == null || !path.canReach())) {
                 // A drop in a pocket under the leaves of a bush or a crown: a player breaks a leaf or two and takes it (marathon
                 // 23.10, «долина»: a log fell into a dip under a bush, the leaves shut every cell he could take it from).
                 BlockPos blocking = leavesCleared.getOrDefault(target.getUUID(), 0) < LEAVES_PER_DROP ? leafInTheWay(level, target) : null;
@@ -519,7 +514,9 @@ final class CompanionLoot {
                 target = null; path = null; owner.work.route.stop(); return;
             }
             // The zombie he struck down from the end of his stairs: its flesh is no reason to jump after it into the hall under them.
-            if (owner.work.expedition.active() && path != null && path.canReach() && rubble(target.getItem()) && CompanionMiningNavigation.drops(owner, path)) {
+            // Nor is a way that first climbs so high that rubbleFarBelow drops the thing half way: he walked up and down one step.
+            if (owner.work.expedition.active() && path != null && path.canReach() && CompanionLootRubble.rubble(target.getItem())
+                    && (CompanionMiningNavigation.drops(owner, path) || !CompanionLootRubble.ofDeath(target) && CompanionLootRubble.climbsOutOfReach(path, target))) {
                 giveUpFromHere(level, target.getUUID());
                 target = null; path = null; owner.work.route.stop(); return;
             }
@@ -698,11 +695,9 @@ final class CompanionLoot {
         if (!target.getUUID().equals(heldTarget)) { heldTarget = target.getUUID(); heldTicks = 0; }
         return ++heldTicks <= FALL_HOLD_LIMIT;
     }
-
     private static boolean fallingOver(ServerLevel level, ItemEntity item) {
         return fallingInto(level, item.getBoundingBox().inflate(.5, 0, .5), item.blockPosition());
     }
-
     private boolean fallingNearby(ServerLevel level) {
         return !level.getEntitiesOfClass(FallingBlockEntity.class, owner.getBoundingBox().inflate(1.5, 0, 1.5).expandTowards(0, FALL_SCAN, 0)).isEmpty();
     }
@@ -739,7 +734,7 @@ final class CompanionLoot {
     boolean hasRoomFor(ItemEntity item) { return item.getPersistentData().getBoolean(CompanionPlayersThings.MARK) || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1))); }
     /** In the mine, a cobblestone, a lump of soil or what a zombie leaves that fell into a hole far below him is left: the way to it was once the stairs up and round (run w1a/void). */
     private boolean rubbleFarBelow(ItemEntity item) {
-        return owner.work.expedition.active() && item.getY() < owner.getY() - RUBBLE_DEPTH && rubble(item.getItem());
+        return owner.work.expedition.active() && CompanionLootRubble.farBelow(item, owner.getY()) && CompanionLootRubble.rubble(item.getItem());
     }
     /**
      * The trip ended by a retreat and the plug of it still stands over his stairs: a drop of his below the plug is left lying, whatever it is. The way to it
@@ -754,11 +749,8 @@ final class CompanionLoot {
     /** Below the standing plug and none of a death's things, whether or not he is on a trip. */
     private boolean underPlug(ItemEntity item) {
         if (!CompanionExpeditionRetreat.shutOut(owner, item.blockPosition())) return false;
-        CompoundTag data = item.getPersistentData();
-        return !data.hasUUID(CompanionBag.BELONGINGS) && !data.hasUUID(CompanionBag.BELONGINGS_SPOT) && !data.getBoolean(CompanionPlayersThings.MARK);
+        return !CompanionLootRubble.ofDeath(item);
     }
-    private static boolean rubble(ItemStack stack) { return CompanionTools.soilItem(stack) || stack.is(ItemTags.STONE_TOOL_MATERIALS) || CompanionExpeditionDig.spare(stack) && !stack.is(Items.RAW_COPPER) || stack.is(Items.CARROT) || stack.is(Items.POTATO); }
-    private static final int RUBBLE_DEPTH = 3;
     /**
      * Carrying things to the player he takes up only drops within this of him: run s7/void (r4a8), out of the mine with the diamond, his harvest left
      * down the shaft led the give back down it, round and round, until he stuck there. The drops stay pending, for after the give.

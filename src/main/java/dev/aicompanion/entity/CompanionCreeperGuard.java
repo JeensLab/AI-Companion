@@ -423,7 +423,7 @@ final class CompanionCreeperGuard {
         cells = List.of();
         flee = null;
         dashing = leading = false;
-        if (lit(creeper) && !burns(creeper)) return false;
+        if (lit(creeper) ? !burns(creeper) : wall.refused()) return false;
         // On his own way in the mine the way is shut first, before any fight or the wall of the open ground (CompanionCreeperWall#raise);
         // blocks of his bag, so only with the switch «Стенка от крипера» on (owner 02.12).
         List<BlockPos> way = wall.way(level);
@@ -445,20 +445,20 @@ final class CompanionCreeperGuard {
         if (at >= 0) {
             Vec3 target = wall.alongRoute(way, at, creeper, FLEE_CELLS), clear = retreatSpot(way, threats, target);
             flee = clear != null ? clear : target;
-            return flee != null;
+            return flee != null && (!wall.outOfReach(threats) || wall.remember(reachable(flee)));
         }
         // By the player a step away stays by him: a creeper that hunts him would else lead him off a step at a time (review of PR #95).
         var player = owner.getOwnerPlayer();
         if (player != null && player.level() == level && owner.distanceTo(player) <= LEASH_FROM) {
             flee = byThePlayer(threats, creeper, player.position());
-            return true;
+            return !wall.outOfReach(threats) || wall.remember(reachable(flee));
         }
         // Off his passage: to the nearest cell of it that is farther from the creeper than he is, else simply away from it.
         Vec3 target = wall.passageFrom(way, creeper);
         if (target == null) target = LandRandomPos.getPosAway(owner, FLEE_RANGE, FLEE_HEIGHT, creeper.position());
         Vec3 clear = retreatSpot(way, threats, target);
         flee = clear != null ? clear : target;
-        return flee != null;
+        return flee != null && (!wall.outOfReach(threats) || wall.remember(reachable(flee)));
     }
 
     /**
@@ -728,7 +728,7 @@ final class CompanionCreeperGuard {
      * of them (the blast gap is enough), and one he can walk to. Null when there is none.
      */
     private Vec3 retreatSpot(List<BlockPos> way, List<Creeper> threats, Vec3 preferred) {
-        if (preferred != null && clear(preferred, threats, GAP_SLACK)) return preferred;
+        if (preferred != null && clear(preferred, threats, GAP_SLACK) && (!wall.outOfReach(threats) || reachable(preferred))) return preferred;
         if (threats.isEmpty()) return null;
         List<Vec3> spots = ring();
         spots.addAll(wall.passage(way));
@@ -778,7 +778,7 @@ final class CompanionCreeperGuard {
     /** Both fuse goals, at priority 0 (the one line of them in the entity: its file is at its budget). */
     static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
         goals.addGoal(0, new GuardGoal(c));
-        goals.addGoal(0, new CompanionTntFlee.FleeGoal(c));
+        CompanionTntFlee.addGoals(c, goals);
     }
 
     /** The goal: priority 0 beats every goal that moves him, and a pickup or an order at a higher number cannot take the turn from it. */

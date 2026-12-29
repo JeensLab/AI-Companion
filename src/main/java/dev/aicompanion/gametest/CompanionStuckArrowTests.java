@@ -309,7 +309,8 @@ public final class CompanionStuckArrowTests {
             h.onEachTick(() -> {
                 if (dragon.getPhaseManager().getCurrentPhase().getPhase() != EnderDragonPhase.SITTING_SCANNING) dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
             });
-        }).thenWaitUntil(() -> h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow yet, arrows lie " + mine.stream().filter(one -> !one.isRemoved()).count()))
+        }).thenWaitUntil(() -> h.assertTrue(dragon.getHealth() < dragon.getMaxHealth(), "No blow yet, arrows lie " + mine.stream().filter(one -> !one.isRemoved()).count()
+                + "; he at " + c.position().subtract(h.absoluteVec(Vec3.ZERO)) + ", health " + c.getHealth() + ", " + c.getActivityForAi() + "; the dragon's yaw " + dragon.getYRot()))
                 .thenExecute(() -> {
                     long lie = mine.stream().filter(one -> !one.isRemoved()).count();
                     dragon.discard();
@@ -384,6 +385,8 @@ public final class CompanionStuckArrowTests {
         owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
         c.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        // With nothing to do beside the player he strolls up to eight blocks from them: out of reach of the arrows, or farther than a scene allows.
+        c.removeAllGoals(goal -> goal instanceof net.minecraft.world.entity.ai.goal.RandomStrollGoal);
         CompanionEvents.getOwnedCompanion(owner);
     }
 
