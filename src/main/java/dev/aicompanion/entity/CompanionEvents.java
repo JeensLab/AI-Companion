@@ -131,6 +131,7 @@ public final class CompanionEvents {
                     CompanionEntity companion = resolveCanonical(player, true);
                     if (companion != null) companion.breathBet().playerOrder();
                     Vec3 at = companion == null ? null : CompanionArrival.beside(player);
+                    boolean apart = companion != null && companion.level() != player.level();
                     if (at != null && companion.level() != player.level()) {
                         // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
                         // as with a vanilla /tp; the work of the world he leaves stops there, as on «иди за мной».
@@ -146,7 +147,7 @@ public final class CompanionEvents {
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
                             ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон сейчас выгружен из мира; он не создан повторно.")
-                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
+                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : apart ? "Компаньон перенёсся к тебе из другого измерения." : "Компаньон перенёсся к тебе."), false);
                     return at == null ? 0 : 1;
                 }))
                 .then(Commands.literal("follow").executes(context -> setFollowing(context.getSource().getPlayerOrException(), true)))

@@ -106,6 +106,11 @@ public final class CompanionLocalAnswers {
             newYear(command, trace);
             return true;
         }
+        if (CompanionCallPhrases.COMMAND.equals(command)) {
+            var player = net.minecraft.client.Minecraft.getInstance().player;
+            if (player != null) player.connection.sendCommand("companion summon");
+            return true;
+        }
         if (!CompanionLocalCommands.KEEP_GIFT_COMMAND.equals(command)) return false;
         keepGift(trace);
         return true;

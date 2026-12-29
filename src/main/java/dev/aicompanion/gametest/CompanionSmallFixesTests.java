@@ -83,6 +83,7 @@ public final class CompanionSmallFixesTests {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         CompanionEntity first = spawn(h, 1);
         first.setItem(0, new ItemStack(Items.DIAMOND, 5));
+        first.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         BlockPos house = h.absolutePos(new BlockPos(24, 1, 24)), chest = h.absolutePos(new BlockPos(20, 1, 20));
         CompoundTag saved = first.saveWithoutId(new CompoundTag()), smallHouse = new CompoundTag();
         smallHouse.putLong("Base", house.asLong()); smallHouse.putString("Wood", "oak"); smallHouse.putString("Dimension", "minecraft:overworld");
@@ -135,6 +136,8 @@ public final class CompanionSmallFixesTests {
                     && arrived[0].distanceToSqr(owner.position()) < 2.5, "Put over the pit beside the player: " + arrived[0]);
             h.assertTrue(carried(back, Items.DIAMOND) == 5, "The bag was not kept: carried=" + carried(back, Items.DIAMOND)
                     + ", " + back.getStoredItemsSummary());
+            h.assertTrue(back.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "The helmet was not kept");
+            System.out.println("PROBE cross-dim: result=" + back.getLastTaskResult() + " parked=" + back.saveWithoutId(new CompoundTag()).contains("ParkedAction"));
             // The abandoned work may drop a dirt it had just taken; only a spilled diamond means the bag was not kept.
             var spilled = nether.getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(room).inflate(4),
                     drop -> drop.getItem().is(Items.DIAMOND));
