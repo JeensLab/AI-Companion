@@ -98,6 +98,7 @@ public final class CompanionMemoryFlow {
 
     /** A line of the companion; {@code source} says where it came from. */
     public static void companionSaid(String source, String text) {
+        CompanionDangerAnswer.said(text);
         // His own topic, joke, remark or offer is talk too: «и что дальше?» after it goes on with it.
         if (source != null && TALK_SOURCES.contains(source)) CompanionRoadSpeech.modelSpoke();
         if (source != null && ANSWER_SOURCES.contains(source)) record(false, text);

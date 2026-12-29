@@ -41,6 +41,7 @@ final class CompanionHomeTrip {
     private boolean atHome;
     private int trips;
     private long giveUpAt;
+    private final CompanionTravel.Stood stood = new CompanionTravel.Stood();
     private String note = "";
 
     CompanionHomeTrip(CompanionWork work) { w = work; }
@@ -62,6 +63,7 @@ final class CompanionHomeTrip {
     /** One tick of the walk under way: true while it goes on, false once it is over or there is none. */
     boolean walk() {
         if (goal == null) return false;
+        giveUpAt += stood.since(w.owner);
         if (entering) return enter();
         var step = w.owner.level().getGameTime() > giveUpAt ? CompanionTravel.Step.FAILED
                 : w.owner.travel().toward(goal, homeward && !intoHouse ? NEAR_HOME : NEAR_STATION);
@@ -153,6 +155,7 @@ final class CompanionHomeTrip {
         if (now + budget >= w.deadline) { note = " На поход до " + to.toShortString() + " не хватило бы времени."; return false; }
         if (setOutFrom == null) setOutFrom = w.owner.blockPosition();
         goal = to; homeward = home; giveUpAt = now + budget; trips++;
+        stood.since(w.owner);
         w.owner.workStatus(status);
         return true;
     }

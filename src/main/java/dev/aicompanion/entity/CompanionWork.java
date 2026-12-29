@@ -52,6 +52,7 @@ public final class CompanionWork {
     final CompanionHandOver handOver = new CompanionHandOver(this);
     final CompanionExpedition expedition;
     final CompanionHomeTrip trip = new CompanionHomeTrip(this);
+    final CompanionHomeEscort escort = new CompanionHomeEscort(this);
     final CompanionPen pen = new CompanionPen(this); final CompanionBreeding breeding = new CompanionBreeding(this); final CompanionScouting scouting = new CompanionScouting(this); final CompanionTrading trading = new CompanionTrading(this);
     final CompanionCourse course = new CompanionCourse(this);
     final CompanionHouse house; final CompanionBuildPlans buildPlans; final CompanionFoundation foundation;
@@ -331,7 +332,7 @@ public final class CompanionWork {
     }
     public boolean isActive() { return job != null; }
     /** The errand's work walks to its portal itself: the goal that leads a walk to a portal on an order stays out of it. */
-    boolean leadsPortalWalk() { return job == Job.ERRAND; }
+    boolean leadsPortalWalk() { return job == Job.ERRAND || owner.portals.leg.walking(); }
         boolean swinging() { return CompanionWorkWay.swinging(this); }
         boolean allowsRouteRecovery() { return CompanionWorkWay.allowsRouteRecovery(this); }
     /** The sight he leads the player to, in the accusative; null when no such walk. */
@@ -483,7 +484,7 @@ public final class CompanionWork {
         if (chests.homeOnly) {
             // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            String refusal = home == null || home.guessed() ? CompanionPortalLeg.onFoot(owner.placeTarget("дом")) : "";
             if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
@@ -646,8 +647,9 @@ public final class CompanionWork {
             case "go_to_place" -> {
                 CompanionEntity.PlaceTarget target = owner.placeTarget(item);
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
-                placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
+                owner.portals.leg.started(target); placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
                 job = Job.PLACE; phase = Phase.PLACE;
+                escort.reset();
             }
             default -> { return CompanionActionResult.failed("Неизвестная работа."); }
         }
@@ -740,7 +742,7 @@ public final class CompanionWork {
         releaseHeld();
         clearCracks();
         closeChest();
-        if (job == Job.ERRAND) owner.errand.cancelled();
+        if (job == Job.ERRAND) owner.errand.cancelled(); if (job == Job.PLACE) owner.portals.leg.cancelled();
         if (job == Job.SLEEP) owner.sleep.cancelApproach();
         foundation.cancel(); house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel(); dive.reset();
         // The chest he set down served this order only: a later store order goes the old way again.
@@ -767,6 +769,7 @@ public final class CompanionWork {
         if (activeHouse != null && activeHouse.pauseIfDismantled(level)) return;
         if (roomEntry != null) { roomEntry.tick(level); return; }
         if (job == Job.ROW && owner.isPassenger()) return;
+        escort.keepTime(level);
         if (job != Job.ROW && level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
                 "Не успел довести тебя до знакомого места. Остановился." : "Не успел закончить работу. Остановился, вещи у меня.")); return; }
         if (phase != Phase.SURVEY && phase != Phase.GUIDE && phase != Phase.CAVE_EXIT && phase != Phase.SAMPLE_CONFIRM && phase != Phase.ROW && stalled()) return;
@@ -795,7 +798,7 @@ public final class CompanionWork {
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
-                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : ""))); return;
+                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : "") + owner.gathering.farNote())); return;
             }
             phase = afterWood; resetTarget();
         }
@@ -883,10 +886,12 @@ public final class CompanionWork {
      * Arriving within a couple of blocks is the marker; no path at all is said as such.
      */
     void walkToPlace(ServerLevel level) {
+        if (owner.portals.leg.step(level)) return;
         if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
+        if (escort.holds(level, placeGoal)) return;
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
-            finish(true, arrived);
+            owner.portals.leg.done(); finish(true, arrived);
             return;
         }
         owner.workStatus(placeHome ? "Иду домой." : "Иду к метке «" + placeName + "» на " + placeGoal.toShortString() + ".");
@@ -894,7 +899,7 @@ public final class CompanionWork {
         if (step == CompanionTravel.Step.WALKING) return;
         owner.travel().reset();
         if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
-            finish(true, arrived);
+            { owner.portals.leg.done(); finish(true, arrived); }
         else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
     }
 

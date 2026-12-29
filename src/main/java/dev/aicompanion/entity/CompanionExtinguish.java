@@ -77,6 +77,7 @@ final class CompanionExtinguish extends Goal {
     /** The last steps, and a cell a step off, are walked by the move control alone, which wants telling each tick (CompanionMiningNavigation.walk). */
     @Override public void tick() {
         if (c.work.route.legOver()) c.getMoveControl().setWantedPosition(end.getX() + .5, end.getY(), end.getZ() + .5, 1);
+        c.combat.strikeWhileHeld();
     }
 
     @Override public void stop() {
