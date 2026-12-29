@@ -165,19 +165,20 @@ final class CompanionBiomeSearch implements CompanionSites.Search {
 
     /**
      * The ocean is come to on dry ground with water just ahead on the way and the ocean's biome not far past it: the biome's border
-     * lies out in the water off a shallow coast, and a pond or a river on the way has no ocean behind it.
+     * lies out in the water off a shallow coast, and a pond or a river on the way has no ocean behind it. {@code to} is the shore of
+     * the patch the search chose, a few blocks short of it: an ocean met well before {@code to} is another patch («в другую»).
      */
     static boolean atShore(ServerLevel level, At biomes, CompanionSites.Site site, BlockPos feet, BlockPos to) {
         double dx = to.getX() - feet.getX(), dz = to.getZ() - feet.getZ(), far = Math.hypot(dx, dz);
         if (!ocean(site) || far < 1 || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.below()).isEmpty()) return false;
-        boolean water = false, sea = false;
+        boolean water = false;
         for (int on = 1; on <= 4 && !water; on++) {
             BlockPos column = feet.offset((int) Math.round(dx / far * on), 0, (int) Math.round(dz / far * on));
             water = !level.getFluidState(level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column).below()).isEmpty();
         }
-        for (int on = 0; water && on <= 32 && !sea; on += 8)
-            sea = site.biome.test(biomes.at(feet.getX() + (int) (dx / far * on), feet.getZ() + (int) (dz / far * on)));
-        return sea;
+        for (int on = 0; water && on <= 32; on += 8)
+            if (site.biome.test(biomes.at(feet.getX() + (int) (dx / far * on), feet.getZ() + (int) (dz / far * on)))) return on >= far - 8;
+        return false;
     }
 
     /** It is the player's own feet: no walk to speak of. */

@@ -337,6 +337,37 @@ public final class CompanionBiomeWalkTests {
         }).thenExecute(() -> fill(h, 76, 132, biome(h, Biomes.PLAINS))).thenSucceed();
     }
 
+    /** «В другую» from a shore: the water ahead is of the ocean left out, so he goes on to the shore of the one chosen. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 2400)
+    public static void theOtherOceanIsNotTheShoreHeStartsFrom(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = 22; x <= 126; x++) if (x <= 54 || x >= 94)
+            for (int z = 1; z <= 126; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        fill(h, 22, 54, biome(h, Biomes.OCEAN));
+        fill(h, 94, 132, biome(h, Biomes.OCEAN));
+        c.work.course.sites.biomes = sampler(h);
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_biome_ocean_other", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        int zero = h.absolutePos(BlockPos.ZERO).getX();
+        // A patch nearer than the sampling reaches is another one too.
+        Holder<Biome> plains = biome(h, Biomes.PLAINS), ocean = biome(h, Biomes.OCEAN);
+        CompanionBiomeSearch.At close = (x, z) -> x - zero >= 22 && x - zero < 40 || x - zero >= 56 ? ocean : plains;
+        BlockPos shore = c.blockPosition();
+        h.assertTrue(!CompanionBiomeSearch.atShore(h.getLevel(), close, CompanionSites.Site.BIOME_OCEAN, shore, shore.offset(32, 0, 0)),
+                "The patch before the chosen one taken for it, from " + (shore.getX() - zero));
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            h.assertTrue(c.getX() - zero > 54 || c.isWorking() && !c.getLastTaskResult().startsWith("Пришли"),
+                    "Done on the first shore, at " + (c.getX() - zero) + ": " + c.getLastTaskResult());
+        });
+        h.startSequence().thenWaitUntil(() -> {
+            CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
+            double x = c.getX() - zero;
+            h.assertTrue(result.success() && result.message().startsWith("Пришли: вот океан.") && x > 70 && x < 94 && !c.isInWater(), x + " " + result.message());
+        }).thenExecute(() -> { fill(h, 22, 54, plains); fill(h, 94, 132, plains); }).thenSucceed();
+    }
+
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
         String command = CompanionLocalCommands.route(text, "Олег");
         if (CompanionLocalCommands.cancelsPlans(command) || dev.aicompanion.client.CompanionHeadingCommands.leavesTheRound(command, c)) link.cancelAll(false, false, false);
