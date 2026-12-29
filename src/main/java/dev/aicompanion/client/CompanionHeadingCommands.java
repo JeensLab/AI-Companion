@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
-import java.util.Map;
+import dev.aicompanion.entity.CompanionMarkerNames;
+
 import java.util.regex.Pattern;
 
 /**
@@ -8,13 +9,16 @@ import java.util.regex.Pattern;
  * the order, so a request with more in it («…и добудь дерево») goes to the model. «Веди к крепости», «брось око» the same.
  */
 public final class CompanionHeadingCommands {
+    private static final String COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String DISTANCE = "(\\d{1,4})\\s*(?:блок\\p{L}*|шаг\\p{L}*|метр\\p{L}*)?";
+    private static final String UNTIL_STOP = "(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+стоп[.!]*[»\"'”’“]?";
+    private static final String ROW_UNTIL_STOP = "(?:[\\s,]+" + UNTIL_STOP + ")?";
     private static final Pattern ORDER = Pattern.compile("(?sU)(?:(?:ну|а|давай|пожалуйста)[\\s,]+)*"
             + "(?:веди|поведи|отведи|проведи|иди|пойди|пошли|пойдем|идем|двигай|двигаем|шагай|пройди|пройдем)(?:\\s+(?:нас|меня))?"
             + "(?:\\s+" + DISTANCE + ")?"
-            + "\\s+(?:на|в\\s+сторону|к)\\s+((?:северо|юго)[\\s-]?(?:запад|восток)\\p{L}*|(?:север|юг|запад|восток)\\p{L}*)"
+            + "\\s+(?:на|в\\s+сторону|к)\\s+(" + COMPASS + ")[ауе]?"
             + "(?:\\s+" + DISTANCE + ")?"
-            + "(?:[\\s,]+(?:пока|покуда)\\s+не\\s+(?:(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)|скажу\\s+стоп))?"
+            + "(?:[\\s,]+(?:" + UNTIL_STOP + "|(?:пока|покуда)\\s+не\\s+(?:найдем|найдешь|увидим|увидишь|встретим)\\s+(\\p{L}+)))?"
             + "[\\s,.!]*(?:пожалуйста)?[\\s.!]*");
     /**
      * «Веди к крепости», «найди адскую крепость»: the fortress of the Nether named so, the End's («крепость Края», «брось око»: where
@@ -41,11 +45,9 @@ public final class CompanionHeadingCommands {
     private static final String ROW_END = "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|друг))?[\\s,.!?]*(?:пожалуйста)?[\\s.!?]*";
     private static final String ROW_SIDE = "(?:(чуть|сильно)\\s+)?(левее|правее|на\\s*лево|на\\s*право)";
     private static final String ROW_VESSEL = "на\\s*(?:(?:этой|этом)\\s+)?(?:лодке|плоту|ней|нем)";
-    private static final String ROW_COMPASS = "(?:северо|юго)[\\s-]?(?:запад|восток)|север|юг|запад|восток";
     private static final String ROW_MOVE = "плыви|плыть|греби|грести|плывем|гребем|поплыли";
-    private static final String ROW_UNTIL_STOP = "(?:[\\s,]+пока\\s+(?:я\\s+)?не\\s+скажу\\s+стоп)?";
     private static final Pattern ROW = Pattern.compile("(?sU)" + ROW_POLITE + ROW_START
-            + "(?:\\s+(?:на\\s+(" + ROW_COMPASS + ")|" + ROW_SIDE + "))?" + ROW_END);
+            + "(?:\\s+(?:на\\s+(" + COMPASS + ")|" + ROW_SIDE + "))?" + ROW_END);
     private static final Pattern ROW_TURN = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:(?:греби|возьми|поверни|держи)\\s+)?" + ROW_SIDE + ROW_END);
     private static final Pattern ROW_LANDMARK = Pattern.compile("(?sU)" + ROW_POLITE + "(?:(" + ROW_START + ")\\s+|(" + ROW_MOVE + ")\\s+)?"
@@ -71,11 +73,11 @@ public final class CompanionHeadingCommands {
     private static final Pattern ROW_WAIT = Pattern.compile("(?sU)(?:нет|(?:я\\s+)?не\\s+готова?|подожди|погоди)" + ROW_END);
     private static final Pattern ROW_COURSE = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:" + ROW_MOVE + "|продолжай\\s+(?:плыть|грести))"
-            + "(?:\\s+" + ROW_VESSEL + ")?(?:\\s+(прямо|вперед|дальше|назад|обратно|(?:вон\\s+)?туда)|\\s+на\\s+(" + ROW_COMPASS + "))?"
+            + "(?:\\s+" + ROW_VESSEL + ")?(?:\\s+(прямо|вперед|дальше|назад|обратно|(?:вон\\s+)?туда)|\\s+на\\s+(" + COMPASS + "))?"
             + ROW_UNTIL_STOP + ROW_END);
     private static final String ROW_SEA = "(?:до|в)\\s+(?:моря|море|океана|океан)|к\\s+(?:морю|океану)";
     private static final String ROW_LAKE = "(?:до\\s+озера|в\\s+озеро|к\\s+озеру|на\\s+озеро)";
-    private static final Pattern ROW_COMPASS_REPLY = Pattern.compile("(?sU)" + ROW_POLITE + "на\\s+(" + ROW_COMPASS + ")" + ROW_END);
+    private static final Pattern ROW_COMPASS_REPLY = Pattern.compile("(?sU)" + ROW_POLITE + "на\\s+(" + COMPASS + ")" + ROW_END);
     private static final Pattern ROW_BACK = Pattern.compile("(?sU)" + ROW_POLITE
             + "(?:(" + ROW_MOVE + ")\\s+)?(?:(чуть|немного|немножко)\\s+)?(?:назад|обратно)" + ROW_END);
     private static final Pattern ROW_CHANNEL = Pattern.compile("(?sU)" + ROW_POLITE
@@ -134,25 +136,39 @@ public final class CompanionHeadingCommands {
             + "|(" + ROW_RIDE_TARGET + ")(?:\\s+" + ROW_VESSEL + ")?)"
             + "|можешь\\s+(?:меня|нас)\\s+(" + ROW_COAST_TARGET + ")\\s+(?:прокатить|покатать))"
             + "(?:[\\s,.!—]+(?:бро|брат(?:ан)?|поплыли|погнали|поехали))*" + ROW_END);
-    private static final Map<String, String> TARGETS = Map.ofEntries(Map.entry("деревн", "village"), Map.entry("вод", "water"),
-            Map.entry("озер", "water"), Map.entry("рек", "water"), Map.entry("мор", "water"), Map.entry("лес", "forest"),
-            Map.entry("деревь", "forest"), Map.entry("джунгл", "jungle"), Map.entry("животн", "animals"), Map.entry("коров", "cow"), Map.entry("свин", "pig"),
-            Map.entry("овц", "sheep"), Map.entry("овец", "sheep"), Map.entry("кур", "chicken"), Map.entry("кролик", "rabbit"));
 
     private CompanionHeadingCommands() { }
 
     static String markedPlace(String normalized, String companionName, java.util.List<String> markers) {
         String rest = withoutName(normalized, companionName);
         var point = AIMED_MARKER.matcher(rest);
-        if (point.matches()) return "companion place point " + dev.aicompanion.entity.CompanionMarkerNames.nameIn(point.group(1));
+        if (point.matches()) return "companion place point " + CompanionMarkerNames.nameIn(point.group(1));
         var course = ROW_MARKER.matcher(rest);
         if (!course.matches()) return null;
-        String name = dev.aicompanion.entity.CompanionMarkerNames.clean(course.group(2).replaceFirst("[.!?]+$", ""));
-        boolean pointed = POINTED.matcher(name).matches();
-        if (!dev.aicompanion.entity.CompanionMarkerNames.valid(name)
-                || course.group(1) == null && markers.stream().noneMatch(marker -> dev.aicompanion.entity.CompanionMarkerNames.matches(marker, name)
-                && (!pointed || dev.aicompanion.entity.CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0])))) return null;
+        String raw = course.group(2).replaceFirst("[.!?]+$", "");
+        // Strip the address before the name length check, but keep a marker literally called «порт Олег».
+        String target = markers.stream().anyMatch(raw::equalsIgnoreCase) ? raw
+                : withoutTrailingName(raw, companionName).replaceFirst("(?U)[\\s,]+пожалуйста$", "");
+        String name = CompanionMarkerNames.clean(target);
+        if (!CompanionMarkerNames.valid(name)) return null;
+        var matches = CompanionMarkerNames.named(markers, name);
+        if (matches.isEmpty()) {
+            // The server may already know an explicit marker missing from the client snapshot.
+            if (course.group(1) == null) return null;
+            boolean quoted = target.matches("[«\"'„“][^«»\"'„“”]+[»\"'”“]");
+            if (!quoted && (CompanionPlaceSpeech.hasSteps(name)
+                    || name.matches("(?sU).*(?:[.!?;…]|\\s+(?:стоп|остановись|отмена|отмени)\\b).*"))) return null;
+        } else {
+            if (course.group(1) == null && POINTED.matcher(name).matches()
+                    && matches.stream().noneMatch(marker -> CompanionMarkerNames.matches(marker.split(" ")[0], name.split(" ")[0]))) return null;
+            // «К саду и огороду» can be one marker. «К саду и причаль» gives a second order after its name.
+            if (matches.stream().noneMatch(marker -> CompanionLocalCommands.oneStep(CompanionMarkerNames.without(marker, name)))) return null;
+        }
         return "companion work row_boat 1 ride:marker:" + name;
+    }
+
+    static boolean rowsToPlace(String said) {
+        return ROW_MARKER.matcher(said).matches();
     }
 
     static String boardingAnswer(String text, String companionName) {
@@ -187,7 +203,7 @@ public final class CompanionHeadingCommands {
 
     /** "companion work walk_heading <blocks, 0 until «стоп»> <heading[:target]>", or null. {@code normalized}: lower case, ё as е. */
     static String parse(String normalized, String companionName) {
-        String rest = withoutName(normalized, companionName);
+        String rest = withoutTrailingName(withoutName(normalized, companionName), companionName);
         var passenger = ROW_PASSENGER.matcher(rest);
         if (passenger.matches()) {
             String target = passenger.group(1);
@@ -262,21 +278,28 @@ public final class CompanionHeadingCommands {
         String distance = matcher.group(1) != null ? matcher.group(1) : matcher.group(3);
         String target = matcher.group(4) == null ? "" : target(matcher.group(4));
         if (heading == null || target == null || matcher.group(1) != null && matcher.group(3) != null) return null;
-        return "companion work walk_heading " + (distance == null ? 0 : Integer.parseInt(distance)) + " " + heading + (target.isEmpty() ? "" : ":" + target);
+        int blocks = distance == null ? 0 : Integer.parseInt(distance);
+        if (distance != null && blocks == 0) return null; // Only an omitted distance means «until told to stop».
+        return "companion work walk_heading " + blocks + " " + heading + (target.isEmpty() ? "" : ":" + target);
     }
 
     /** The way round, while the companion's question about the water lives; null otherwise, and the model hears the phrase. */
     public static String roundAnswer(String text, String companionName, dev.aicompanion.entity.CompanionEntity speaker) {
         if (speaker == null || !dev.aicompanion.entity.CompanionBoatSeats.asksAboutWater(speaker)) return null;
         String normalized = text.strip().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
-        if (!name.isEmpty()) normalized = normalized.replaceFirst("(?sU)[\\s,]+" + Pattern.quote(name) + "(?=[\\s.!]*$)", "");
-        return ROUND.matcher(withoutName(normalized, companionName)).matches() ? "companion work walk_heading 0 round" : null;
+        String rest = withoutTrailingName(withoutName(normalized, companionName), companionName);
+        return ROUND.matcher(rest).matches() ? "companion work walk_heading 0 round" : null;
     }
 
     /** «Плывём» while he walks round the water: it takes that walk's place in the queue, not the turn after it. */
     public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
         return speaker != null && "companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker);
+    }
+
+    private static String withoutTrailingName(String text, String companionName) {
+        String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
+        if (name.isEmpty() || !text.contains(name)) return text;
+        return text.replaceFirst("(?sU)[\\s,]+" + Pattern.quote(name) + "(?=[\\s.!]*$)", "");
     }
 
     private static String withoutName(String text, String companionName) {
@@ -285,16 +308,18 @@ public final class CompanionHeadingCommands {
         return !name.isEmpty() && rest.startsWith(name) ? rest.substring(name.length()).replaceFirst("(?sU)^[\\s\\p{Punct}—]+", "") : rest;
     }
 
-    /** «северо-востока», «юго запад», «западу» → northeast, southwest, west. */
     private static String heading(String word) {
-        String w = word.replaceAll("[\\s-]", "");
-        String northSouth = w.startsWith("северо") ? "north" : w.startsWith("юго") ? "south" : "";
-        String rest = northSouth.isEmpty() ? w : w.substring(northSouth.equals("north") ? 6 : 3);
-        if (northSouth.isEmpty() && rest.startsWith("север")) return "north";
-        if (northSouth.isEmpty() && rest.startsWith("юг")) return "south";
-        if (rest.startsWith("запад")) return northSouth + "west";
-        if (rest.startsWith("восток")) return northSouth + "east";
-        return null;
+        return switch (word.replaceAll("[\\s-]", "")) {
+            case "север" -> "north";
+            case "северовосток" -> "northeast";
+            case "восток" -> "east";
+            case "юговосток" -> "southeast";
+            case "юг" -> "south";
+            case "югозапад" -> "southwest";
+            case "запад" -> "west";
+            case "северозапад" -> "northwest";
+            default -> null;
+        };
     }
 
     private static String rowSide(String strength, String word) {
@@ -303,7 +328,19 @@ public final class CompanionHeadingCommands {
     }
 
     private static String target(String word) {
-        for (var entry : TARGETS.entrySet()) if (word.startsWith(entry.getKey())) return entry.getValue();
-        return null;
+        // The whole noun matters: «морковь» starts like «море», «лестница» like «лес».
+        return switch (word) {
+            case "деревню", "деревни", "деревень", "деревушку", "деревеньку" -> "village";
+            case "воду", "воды", "озеро", "озера", "реку", "реки", "море", "моря" -> "water";
+            case "лес", "леса", "лесок", "деревья", "деревьев" -> "forest";
+            case "джунгли", "джунглей" -> "jungle";
+            case "животных", "животное", "животного" -> "animals";
+            case "корову", "коровы", "коров", "коровок", "коровку" -> "cow";
+            case "свинью", "свиньи", "свиней", "свинку", "свинок" -> "pig";
+            case "овцу", "овцы", "овец", "овечку", "овечек" -> "sheep";
+            case "курицу", "курицы", "куриц", "кур", "курочку", "курочек" -> "chicken";
+            case "кролика", "кроликов" -> "rabbit";
+            default -> null;
+        };
     }
 }
