@@ -717,7 +717,7 @@ public final class CompanionNewYearTests {
                 + ", off " + c.distanceTo(player) + ", player asleep " + player.isSleeping() + ", hurt " + c.getLastDamageSource();
     }
 
-    private static void snow(GameTestHelper h) {
+    static void snow(GameTestHelper h) {
         for (int x = 4; x < 8; x++) for (int z = 14; z < 19; z++) h.setBlock(new BlockPos(x, GROUND + 1, z), Blocks.SNOW_BLOCK);
     }
 
@@ -747,7 +747,7 @@ public final class CompanionNewYearTests {
     }
 
     /** Him at 9 16, the player seven blocks east of him. */
-    private static CompanionEntity spawn(GameTestHelper h) {
+    static CompanionEntity spawn(GameTestHelper h) {
         CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 9, GROUND + 1, 16);
         var owner = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(new BlockPos(16, GROUND + 1, 16));

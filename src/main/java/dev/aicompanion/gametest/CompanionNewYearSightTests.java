@@ -6,6 +6,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -13,8 +15,10 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import static dev.aicompanion.gametest.CompanionNewYearTests.game;
 import static dev.aicompanion.gametest.CompanionNewYearTests.ground;
 import static dev.aicompanion.gametest.CompanionNewYearTests.owner;
+import static dev.aicompanion.gametest.CompanionNewYearTests.snow;
+import static dev.aicompanion.gametest.CompanionNewYearTests.spawn;
 
-/** Which monsters call the fun off: the ones they see and that want a fight. */
+/** Which monsters call the fun off: the ones they see and that want a fight; and the ask repeated while he gathers snow. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionNewYearSightTests {
@@ -39,6 +43,38 @@ public final class CompanionNewYearSightTests {
                 zombie.discard();
                 h.succeed();
             });
+        });
+    }
+
+    /** His snowball past the player would raise the whole group: a calm zombified piglin is a reason against all the same. */
+    @GameTest(template = "empty", batch = "newyear_piglin", timeoutTicks = 200)
+    public static void aCalmZombifiedPiglinCallsTheGameOff(GameTestHelper h) {
+        ground(h);
+        var piglin = h.spawn(EntityType.ZOMBIFIED_PIGLIN, 20, GROUND + 1, 20);
+        piglin.setNoAi(true);
+        CompanionEntity c = game(h, 16);
+        h.assertTrue(!c.newYear().active(), "He throws snowballs beside a zombified piglin");
+        piglin.discard();
+        h.runAfterDelay(5, () -> {
+            c.newYear().snowballs(owner(h, c));
+            h.assertTrue(c.newYear().playing(), "No game with the piglin gone: " + c.autonomyLine());
+            h.succeed();
+        });
+    }
+
+    @GameTest(template = "empty", batch = "newyear_again", timeoutTicks = 200)
+    public static void askingAgainWhileHeGathersIsNoRefusal(GameTestHelper h) {
+        ground(h);
+        snow(h);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.IRON_SHOVEL));
+        c.newYear().snowballs(owner(h, c));
+        h.runAfterDelay(5, () -> {
+            h.assertTrue(c.newYear().active() && !c.newYear().playing(), "Not gathering: " + c.autonomyLine());
+            c.newYear().snowballs(owner(h, c));
+            h.assertTrue(!c.autonomyLine().contains("занят"), "Said while gathering for the game: " + c.autonomyLine());
+            h.assertTrue(c.newYear().active(), "The second ask ended the gathering");
+            h.succeed();
         });
     }
 
