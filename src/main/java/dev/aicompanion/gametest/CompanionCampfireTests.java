@@ -537,7 +537,10 @@ public final class CompanionCampfireTests {
         int[] played = {0};
         boolean[] guitar = {false};
         h.onEachTick(() -> {
+            // The world remembers 64 owners, the last seen ones: among many scenes at once this one's offence was dropped (review of #687).
+            bonds.markSeen(player.getUUID(), System.currentTimeMillis() + 3_600_000L);
             if (c.campfirePose() != CompanionCampfire.PLAYING) return;
+            h.assertTrue(!c.gazeMeetsEyes(), "Test setup: the offence is gone, score " + c.gazeBondScore() + ", owners " + bonds.ownerCount());
             // The fire stands between them: only a look raised to the player's face would be level.
             h.assertTrue(c.getXRot() > 5, "Looked up at the player while offended: " + c.getXRot());
             guitar[0] |= c.getXRot() > 37;
@@ -765,6 +768,41 @@ public final class CompanionCampfireTests {
             h.assertTrue(came[0] && !c.campfire().active() && "danger".equals(c.campfire().ended()),
                     "Played on with a creeper close: " + came[0] + " " + c.campfire().ended());
             creeper.discard();
+        });
+    }
+
+    /** The evening began in peace and the player walked off nine blocks: a creeper by the player, far from the fire and from him, ends it. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void aCreeperByThePlayerEndsAPeacefulEvening(GameTestHelper h) { creeperByThePlayer(h, false); }
+
+    /** The same creeper behind a wall cannot get at the player: he plays on. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void aCreeperBehindAWallByThePlayerLeavesAPeacefulEvening(GameTestHelper h) { creeperByThePlayer(h, true); }
+
+    private static void creeperByThePlayer(GameTestHelper h, boolean wall) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        if (wall) for (int x = 1; x <= 30; x++) for (int y = 1; y <= 6; y++) h.setBlock(new BlockPos(x, GROUND + y, FIRE.getZ() + 11), Blocks.STONE);
+        ServerPlayer player = owner(h, c);
+        var asked = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(asked.success() && c.campfire().active() && !asked.message().contains("Монстры"), "Not a peaceful start: " + asked.message());
+        long[] came = {-1};
+        net.minecraft.world.entity.monster.Creeper[] creeper = {null};
+        h.onEachTick(() -> {
+            if (came[0] >= 0 || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            came[0] = h.getTick();
+            var off = h.absoluteVec(new net.minecraft.world.phys.Vec3(FIRE.getX() + .5, GROUND + 1, FIRE.getZ() + 9.5));
+            player.teleportTo(off.x, off.y, off.z);
+            creeper[0] = h.spawn(EntityType.CREEPER, FIRE.getX(), GROUND + 1, FIRE.getZ() + 14);
+            creeper[0].setNoAi(true);
+            h.assertTrue(creeper[0].distanceTo(c) > 12 && creeper[0].distanceToSqr(h.absolutePos(FIRE).getCenter()) > 12 * 12, "Test setup: the creeper is by the fire");
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(came[0] >= 0 && h.getTick() - came[0] >= 40, "Not there yet");
+            if (wall) h.assertTrue(c.campfire().active(), "The creeper behind the wall ended it: " + c.campfire().ended());
+            else h.assertTrue(!c.campfire().active() && "danger".equals(c.campfire().ended()), "Played on with a creeper by the player: " + c.campfire().ended());
+            creeper[0].discard();
         });
     }
 

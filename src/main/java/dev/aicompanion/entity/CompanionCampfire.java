@@ -335,7 +335,8 @@ public final class CompanionCampfire {
                 : player.distanceToSqr(spot.getCenter()) > PLAYER_GONE * PLAYER_GONE ? "player_left"
                 : c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() ? "work"
                 // A blow on the player too: an insisted evening has no «monsters near» to catch a phantom or an arrow from afar.
-                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || (insisted ? creeperClose(level, player) : danger(level, spot))
+                // A creeper by the player ends any evening: they may have walked off further than the watch by the fire and by him reaches.
+                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || creeperClose(level, player) || !insisted && danger(level, spot)
                         || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < 20 ? "danger"
                 : c.isInWater() || c.isPassenger() || c.deathTrip.active() ? "moved"
                 : c.distanceToSqr(spot.getCenter()) > 40 * 40 ? "too_far" : null;
