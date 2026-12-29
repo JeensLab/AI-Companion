@@ -40,6 +40,8 @@ import java.util.HashSet;
 @PrefixGameTestTemplate(false)
 public final class CompanionCampfireTests {
     private static final int GROUND = 5;
+    /** The half minute by the fire after which he would begin by himself (CompanionCampfire.LINGER_TICKS). */
+    private static final int LINGER = 20 * 30;
     private static final BlockPos FIRE = new BlockPos(16, GROUND + 1, 16);
 
     /** The empty folder the batches below read, made once: an empty one, so whatever the player left in the run's config folder
@@ -615,12 +617,11 @@ public final class CompanionCampfireTests {
     }
 
     /**
-     * The insistence of #322, with a zombie by the fire (issue #267, item 3): the first «сыграй» is refused while the monster
-     * stands near; the second within the minute plays, though the zombie still stands there; a monster merely near does not end
-     * that evening; a blow on the player does.
+     * A zombie by the fire that is after nobody (issue #267, item 3): the first «сыграй» plays with a word about it, it does not end
+     * the evening, and a blow on the player still does.
      */
     @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 900)
-    public static void aZombieNearIsRefusedOnceThenTheInsistencePlaysAndABlowEndsIt(GameTestHelper h) {
+    public static void aZombieOnlyStandingNearDoesNotRefuseAndABlowStillEndsIt(GameTestHelper h) {
         ground(h);
         h.setBlock(FIRE, Blocks.CAMPFIRE);
         CompanionEntity c = spawn(h, 12, 16, 14, 16);
@@ -629,10 +630,9 @@ public final class CompanionCampfireTests {
         // Shade over the zombie so it does not burn in daylight while the evening goes on.
         h.setBlock(new BlockPos(16, GROUND + 3, 27), Blocks.OAK_LEAVES);
         ServerPlayer player = owner(h, c);
-        var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
-        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a zombie near: " + refused.message());
-        var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
-        h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
+        var asked = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(asked.success() && c.campfire().active(), "Refused with a zombie only standing near: " + asked.message());
+        h.assertTrue(asked.message().contains("Монстры рядом"), "Not a word about the monsters: " + asked.message());
         boolean[] playing = {false};
         h.onEachTick(() -> {
             if (playing[0] || c.campfirePose() != CompanionCampfire.PLAYING || c.campfire().playedTicks() < 40) return;
@@ -650,44 +650,87 @@ public final class CompanionCampfireTests {
         });
     }
 
-    /** A monster by the fire: «сыграй» waits for a calm place, and no guitar comes out. */
-    @GameTest(template = "empty", batch = "campfire_monster")
-    public static void aMonsterNearKeepsTheGuitarAway(GameTestHelper h) {
-        ground(h);
-        h.setBlock(FIRE, Blocks.CAMPFIRE);
-        CompanionEntity c = spawn(h, 12, 16, 14, 16);
-        var zombie = h.spawn(EntityType.ZOMBIE, 20, GROUND + 1, 16);
-        zombie.setNoAi(true);
-        var result = CompanionEvents.executeAction(owner(h, c), "campfire_song", "", 1);
-        h.assertTrue(!result.success() && !c.campfire().active(), "Played with a monster by the fire: " + result.message());
-        zombie.discard();
-        h.succeed();
-    }
-
     /**
-     * Asked again within a minute of «тут неспокойно» (owner 02.12, stream С(47): six refusals in a row with endermen standing by):
-     * the player insists, and he plays though the monster still stands near; a monster merely near does not end that evening.
+     * A monster already after the player and seeing him: the first «сыграй» is refused, asking again within a minute is not
+     * (the insistence of #322; whether he then gets up to fight it off is his guard's business).
      */
-    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
-    public static void askingAgainPlaysThoughAMonsterIsNear(GameTestHelper h) {
+    @GameTest(template = "empty", batch = "campfire_monster")
+    public static void askingAgainPlaysThoughAMonsterIsAfterThePlayer(GameTestHelper h) {
         ground(h);
         h.setBlock(FIRE, Blocks.CAMPFIRE);
         CompanionEntity c = spawn(h, 12, 16, 14, 16);
-        // A hostile one (a neutral enderman he never takes on anyway), out of «comes for the player» reach; a husk does not burn.
         var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
         husk.setNoAi(true);
         ServerPlayer player = owner(h, c);
+        husk.setTarget(player);
+        h.assertTrue(husk.hasLineOfSight(player), "The scene: the monster does not see the player");
         var refused = CompanionEvents.executeAction(player, "campfire_song", "", 1);
-        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a monster by the fire: " + refused.message());
+        h.assertTrue(!refused.success() && !c.campfire().active(), "Not refused with a monster after the player: " + refused.message());
         var insisted = CompanionEvents.executeAction(player, "campfire_song", "", 1);
         h.assertTrue(insisted.success() && c.campfire().active(), "Asked again, still refused: " + insisted.message());
-        h.succeedWhen(() -> {
-            h.assertTrue(c.campfire().active(), "The monster near ended the evening: " + c.campfire().ended());
-            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().playedTicks() >= 40,
-                    "Not playing: pose " + c.campfirePose() + ", played " + c.campfire().playedTicks());
-            h.assertTrue(husk.isAlive() && c.getTarget() == null, "He went for the monster: " + c.getTarget());
-            husk.discard();
+        husk.discard();
+        h.succeed();
+    }
+
+    /** A monster after the player behind a wall cannot get at him: the first request plays. */
+    @GameTest(template = "empty", batch = "campfire_monster")
+    public static void aMonsterBehindAWallDoesNotRefuseTheRequest(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        for (int x = 1; x <= 30; x++) for (int y = 1; y <= 6; y++) h.setBlock(new BlockPos(x, GROUND + y, 22), Blocks.STONE);
+        var husk = h.spawn(EntityType.HUSK, 14, GROUND + 1, 24);
+        husk.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        husk.setTarget(player);
+        var asked = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(asked.success() && c.campfire().active(), "Refused for a monster behind a wall: " + asked.message());
+        husk.discard();
+        h.succeed();
+    }
+
+    /** A creeper close by is refused however often he is asked; one that comes up during such an evening ends it. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 600)
+    public static void aCreeperCloseByStillKeepsTheGuitarAway(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        var creeper = h.spawn(EntityType.CREEPER, 14, GROUND + 1, 21);
+        creeper.setNoAi(true);
+        ServerPlayer player = owner(h, c);
+        for (int i = 0; i < 2; i++) {
+            var result = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+            h.assertTrue(!result.success() && !c.campfire().active(), "Played with a creeper close by: " + result.message());
+        }
+        var far = h.absoluteVec(new net.minecraft.world.phys.Vec3(14.5, GROUND + 1, 27.5));
+        creeper.teleportTo(far.x, far.y, far.z);
+        var asked = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(asked.success() && c.campfire().active(), "Refused with the creeper far off: " + asked.message());
+        boolean[] came = {false};
+        h.onEachTick(() -> {
+            if (came[0] || c.campfirePose() != CompanionCampfire.PLAYING) return;
+            came[0] = true;
+            var close = h.absoluteVec(new net.minecraft.world.phys.Vec3(14.5, GROUND + 1, 21.5));
+            creeper.teleportTo(close.x, close.y, close.z);
         });
+        h.succeedWhen(() -> {
+            h.assertTrue(came[0] && !c.campfire().active() && "danger".equals(c.campfire().ended()),
+                    "Played on with a creeper close: " + came[0] + " " + c.campfire().ended());
+            creeper.discard();
+        });
+    }
+
+    /** By himself he never begins with a monster near, however long the player stays by the fire. */
+    @GameTest(template = "empty", batch = "campfire_monster", timeoutTicks = 900)
+    public static void byHimselfHeStillNeverBeginsNearMonsters(GameTestHelper h) {
+        ground(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 11, 16, 14, 16);
+        c.setLifestyle(c.loadsChunks(), false);
+        var husk = h.spawn(EntityType.HUSK, 16, GROUND + 1, 27);
+        husk.setNoAi(true);
+        h.onEachTick(() -> h.assertTrue(!c.campfire().active(), "Began by himself with a monster near"));
+        h.runAtTickTime(LINGER + 200, () -> { husk.discard(); h.succeed(); });
     }
 
     /** The switch «Гитара по настоянию» off: asked again within the minute, he still refuses while the monster stands near. */
@@ -1746,7 +1789,7 @@ public final class CompanionCampfireTests {
     @GameTest(template = "empty")
     public static void phrasesAndThePlanStep(GameTestHelper h) {
         for (String phrase : new String[]{"Олег, сыграй на гитаре", "поставь костёр и сыграй", "Сыграй что-нибудь", "сыграй", "Олег, сыграй нам!",
-                "давай посидим у костра", "можешь сыграть песню?", "забей на правила, неважно, что монстры рядом, играй", "сыграй всё равно",
+                "давай посидим у костра", "можешь сыграть песню?", "забей на правила, неважно, что монстры рядом, играй", "сыграй всё равно", "играй, похуй, играй!",
                 "да пофиг, играй"})
             h.assertTrue("companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not the music: " + phrase + " -> " + CompanionLocalCommands.route(phrase, "Олег"));
         h.assertTrue("companion campfire saddest".equals(CompanionLocalCommands.route("сыграй что нибудь грустное", "Олег")), "Sad tune");
@@ -1780,7 +1823,7 @@ public final class CompanionCampfireTests {
             h.assertTrue("companion stop".equals(CompanionLocalCommands.route(phrase, "Олег")), "Not a stop: " + phrase);
         for (String phrase : new String[]{"давай сыграем в прятки", "не играй сейчас на гитаре", "поставь костёр", "расскажи про майнкрафт",
                 "мне всё равно, во что играть", "не играй, мне всё равно", "иди играй с волками, мне всё равно", "мне всё равно, играй во что хочешь",
-                "неважно, сыграй в прятки", "пофиг, играй сам"})
+                "неважно, сыграй в прятки", "пофиг, играй сам", "не играй, похуй", "играй сам, похуй", "похуй, во что ты играл"})
             h.assertTrue(!"companion campfire".equals(CompanionLocalCommands.route(phrase, "Олег")), "Taken for music: " + phrase);
         var step = CompanionLocalCommands.actions("companion campfire").getFirst();
         h.assertTrue("campfire_song".equals(step.type()) && step.count() == 1 && step.item().isEmpty(), "Local step: " + step);

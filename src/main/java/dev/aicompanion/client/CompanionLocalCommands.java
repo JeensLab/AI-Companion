@@ -538,7 +538,7 @@ public final class CompanionLocalCommands {
         // repeat itself is what the guitar takes for insistence, so it must reach it at once, not wait for the model.
         // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
         boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
-                && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
+                && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать|похуй|похер)\\b.*");
         boolean guitar = play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
                 || insist;
         if (unsupportedGuitarMood(normalized, companionName, guitar)) return GUITAR_MOOD_HELP;
