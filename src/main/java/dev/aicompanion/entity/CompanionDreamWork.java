@@ -85,7 +85,6 @@ final class CompanionDreamWork {
         var journal = Dreams.read(player);
         var next = DreamProject.of(journal.active());
         if (next == null || journal.gift() != null || Dreams.hasSite(player, next.dream)) return false;
-        if (DreamWorkshop.plan(next).pieces().isEmpty()) return false;
         resupplying = null;
         project = next;
         base = DreamWorkshop.base(player, next);
@@ -109,7 +108,8 @@ final class CompanionDreamWork {
 
     private BlockPos survey(ServerLevel level, DreamProject next, BlockPos anchor) {
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
-        if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
+        if ((next == DreamProject.RESERVE || next == DreamProject.KINGDOM)
+                && near(level, anchor) && fits(level, next, anchor)) return anchor;
         // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
         boolean meadow = next == DreamProject.RESERVE;
         int limit = meadow ? CompanionAutonomy.LEASH : 16;
@@ -159,6 +159,8 @@ final class CompanionDreamWork {
                     && !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
             // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
             if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
+            if (next == DreamProject.KINGDOM && cell.offset().getY() == 0
+                    && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), mob -> mob != owner).isEmpty()) return false;
         }
         return DreamWorkshop.suitable(level, next, origin);
     }
@@ -327,7 +329,7 @@ final class CompanionDreamWork {
     }
 
     private boolean reachable(ServerLevel level, Vec3 eye, BlockPos pos) {
-        if (!climbing) {
+        if (!climbing && project != DreamProject.KINGDOM) {
             var aim = pos.getCenter();
             if (eye.distanceToSqr(aim) > 4.5 * 4.5) return false;
             var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
