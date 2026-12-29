@@ -32,6 +32,7 @@ final class CompanionSocial {
     final CompanionFoeSight foeSight;
     final CompanionBuildingSight buildingSight;
     final CompanionGrumble grumble = new CompanionGrumble();
+    final CompanionShouts shouts = new CompanionShouts();
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); buildingSight = new CompanionBuildingSight(owner); }
 
     boolean approachForJoke() {
@@ -187,6 +188,7 @@ final class CompanionSocial {
     void tick() {
         tickUrgent();
         world.answerBlast(owner, this);
+        if (owner.tickCount % 5 == 0) shouts.tick(owner, this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }

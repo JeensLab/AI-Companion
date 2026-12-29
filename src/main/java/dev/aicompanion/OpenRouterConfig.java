@@ -139,6 +139,10 @@ public final class OpenRouterConfig {
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
+    public static final ModConfigSpec.BooleanValue BATTLE_SHOUTS = BUILDER
+            .comment("A very short ready exclamation, in chat and by voice, after a hostile mob he killed and when he gets into or out of real peril, with no model request. Off: none.")
+            .translation("config.aicompanion.battle_shouts")
+            .define("battleShouts", true);
     public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
             .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
             .translation("config.aicompanion.danger_sense")
@@ -450,9 +454,9 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
 
-    /** Whether he leads to a building of the overworld named in the chat («пойдём в деревню»). On unless the player turns it off. */
+    /** Whether he leads to a building or a kind of biome of the overworld named in the chat («пойдём в деревню», «веди в пустыню»). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LEAD_TO_BUILDINGS = BUILDER
-            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. Off: he does neither.")
+            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
 
