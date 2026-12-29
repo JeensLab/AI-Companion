@@ -320,10 +320,12 @@ public final class CompanionEvents {
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
         if (named) companion.combat.post.forget();
-        CompanionActionResult posted = companion.combat.post.resume();
+        CompanionActionResult posted = companion.combat.post.resume(false);
         if (posted != null) return posted;
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
+        posted = companion.combat.post.resume(true);
+        if (posted != null) return posted;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
         return back != null ? back : companion.goals().resume();
     }

@@ -42,6 +42,9 @@ final class CompanionCourseMemory {
 
     void begun() { item = null; w.course.water.walking(w.taskId); }
 
+    /** Other work was begun that is no order with a number (a guard's post): the walk is not gone on with after it. */
+    void forget() { item = null; }
+
     /** The walk just over was closed by wide water: «плывём» may answer it. */
     void askedToSwim(double dirX, double dirZ, int side) { if (item != null) w.course.water.asked(item, left, dirX, dirZ, side); }
 

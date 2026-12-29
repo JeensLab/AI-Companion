@@ -16,8 +16,8 @@ import java.util.Set;
  * «Охраняй дачу», «отгони мобов от дачи»: his post is a named place, not the player. He walks to it and round it, the guard watch
  * ({@link CompanionGuardWatch}) picks monsters by the post, and no foe farther than {@link #LEASH} from it is walked to. He stands
  * there as on «стой» (neither following nor protecting), so the caution of a free companion (CompanionDanger) is his own here.
- * A sweep ends after a quiet round and brings him back to the player; a guard stays until another order. «Стоп» keeps the post
- * for «продолжай».
+ * A sweep ends after a quiet round and brings him back to the player; a guard stays until another order. «Стоп» and «хватит» keep
+ * the post for «продолжай», after «хватит» behind a long goal.
  */
 public final class CompanionPost {
     public static final String GUARD = "post:", SWEEP = "sweep:";
@@ -34,6 +34,8 @@ public final class CompanionPost {
 
     private final CompanionEntity c;
     private Post post, kept;
+    /** The kept post was ended by «хватит», not held by «стоп». */
+    private boolean over;
     private boolean arrived;
     private long since;
     /** The end of a sweep, told when the player is beside him again. */
@@ -92,6 +94,8 @@ public final class CompanionPost {
         c.setFollowing(false); // ends the work and the guard, and the post before this one
         post = next;
         kept = null;
+        // Work of its own: «продолжай» after it is no walk broken off before (game 29.12: «хватит», «продолжай», and he led on to an old biome).
+        c.work.course.memory.forget();
         report = "";
         arrived = false;
         since = c.level().getGameTime();
@@ -102,7 +106,8 @@ public final class CompanionPost {
     /** Another order of the player: the post is over, and he follows until that order says otherwise. */
     void order(String action) {
         if (STAYS.contains(action)) return;
-        kept = null;
+        kept = action.equals("stop_protect") && post != null && !post.sweep ? post : null;
+        over = kept != null;
         report = "";
         if (post != null) c.setFollowing(true);
     }
@@ -115,7 +120,7 @@ public final class CompanionPost {
 
     /** «Стоп»: kept for «продолжай». */
     void halt() {
-        if (post != null) kept = post;
+        if (post != null) { kept = post; over = false; }
         post = null;
         report = "";
     }
@@ -123,10 +128,10 @@ public final class CompanionPost {
     /** Something else moved him on (a follow, a stay, a guard of the player). */
     void leave() { post = null; }
 
-    /** «Продолжай» after «стоп», or null when no post was stopped. */
-    CompanionActionResult resume() {
+    /** «Продолжай» after «стоп» ({@code ended} false) or after «хватит», or null when no post was left that way. */
+    CompanionActionResult resume(boolean ended) {
         if (!c.markersEnabled()) kept = null;
-        if (kept == null) return null;
+        if (kept == null || over != ended) return null;
         Post back = kept;
         if (!back.dimension.equals(c.level().dimension().location().toString()))
             return CompanionActionResult.failed("Пост у метки «" + back.name + "» в другом измерении, отсюда не вернусь.");
@@ -170,7 +175,7 @@ public final class CompanionPost {
 
     void save(CompoundTag tag) {
         if (post != null) tag.put("Post", write(post));
-        if (kept != null) tag.put("PostKept", write(kept));
+        if (kept != null) { tag.put("PostKept", write(kept)); tag.putBoolean("PostOver", over); }
         if (!report.isEmpty()) tag.putString("PostReport", report);
         tag.putBoolean("PostArrived", arrived);
     }
@@ -178,6 +183,7 @@ public final class CompanionPost {
     void load(CompoundTag tag) {
         post = tag.contains("Post") ? read(tag.getCompound("Post")) : null;
         kept = tag.contains("PostKept") ? read(tag.getCompound("PostKept")) : null;
+        over = tag.getBoolean("PostOver");
         report = tag.getString("PostReport");
         arrived = tag.getBoolean("PostArrived");
         since = c.level().getGameTime();

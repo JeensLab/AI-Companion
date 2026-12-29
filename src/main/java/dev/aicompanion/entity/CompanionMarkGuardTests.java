@@ -171,7 +171,7 @@ public final class CompanionMarkGuardTests {
                 s.order("stop", "");
                 s.order("goal_resume", "");
                 h.assertTrue(s.doing().contains("метку «дача»"), "«продолжай» at the post: " + s.doing());
-                for (String[] next : new String[][] {{"come", ""}, {"follow", ""}, {"wait", ""}, {"stop_protect", ""}, {"protect", ""},
+                for (String[] next : new String[][] {{"come", ""}, {"follow", ""}, {"wait", ""}, {"protect", ""},
                         {"hunt_mobs", ""}, {"gather_dirt", ""}, {"go_to_place", "дача"}}) {
                     s.order("protect", CompanionPost.GUARD + "дача");
                     s.order(next[0], next[1]);
@@ -180,6 +180,18 @@ public final class CompanionMarkGuardTests {
                     s.order("goal_resume", "");
                     h.assertTrue(s.c.combat.post.doing() == null, "«продолжай» came back to a post ended by «" + next[0] + "»");
                 }
+                // «Хватит» ends the guard, «продолжай» right after it is about that guard, not about a walk of an hour ago (game 29.12).
+                s.c.work.course.memory.over("east", 0);
+                s.order("protect", CompanionPost.GUARD + "дача");
+                s.order("stop_protect", "");
+                h.assertTrue(s.c.combat.post.doing() == null && s.c.isFollowing(), "«хватит»: " + s.c.combat.post.doing());
+                s.c.load(s.c.saveWithoutId(new CompoundTag()));
+                s.order("goal_resume", "");
+                h.assertTrue(s.c.combat.post.doing() != null && !s.c.isWorking(), "«продолжай» after «хватит»: " + s.c.getLastTaskResult());
+                s.order("stop_protect", "");
+                s.order("follow", "");
+                s.order("goal_resume", "");
+                h.assertTrue(s.c.combat.post.doing() == null && !s.c.isWorking(), "The old walk or the guard after «за мной»: " + s.c.getLastTaskResult());
                 // A word that orders nothing leaves him there.
                 s.order("protect", CompanionPost.GUARD + "дача");
                 s.order("verify_item", "minecraft:dirt");
