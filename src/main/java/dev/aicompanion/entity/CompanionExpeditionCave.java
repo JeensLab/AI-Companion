@@ -53,6 +53,9 @@ final class CompanionExpeditionCave {
     /** His mine's own air as {@link #reclose} saw it last, and when: thousands of cells, not gathered anew every tick. */
     private Set<BlockPos> own;
     private long ownAt;
+    /** The breach of an earlier order stone is being cut for, and those it was cut for once already in this expedition. */
+    private BlockPos quarry;
+    private final Set<BlockPos> quarried = new HashSet<>();
     /** The cells of the advance whose open ones have been judged, and how far. */
     private List<BlockPos> scanned;
     /** Mobs were in the cave when it opened: what lives there comes for him, so the breach is plugged before it is opened wider. */
@@ -117,8 +120,7 @@ final class CompanionExpeditionCave {
         // A second cave with nothing to plug it does not make a retreat from the monsters of the first one a mere turn aside.
         bareHanded = CompanionCaveSense.onlyBlocksLack(facts) && (bareHanded || !retreat);
         retreat = true;
-        if (bareHanded) w.mine.shun(cave.air());
-        else flee();
+        flee();
     }
 
     /** A cave that drives him off: no way is dug into it again, and he does not come back to plug it either. */
@@ -163,6 +165,8 @@ final class CompanionExpeditionCave {
         if (owner.level() instanceof ServerLevel level && level.dimension() == Level.OVERWORLD) {
             for (BlockPos hole : given) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) open.add(hole);
         }
+        // A cell his stairs or a tunnel have taken over since is no breach.
+        if (!open.isEmpty()) open.removeAll(CompanionMineBreaches.own(w.mine));
         if (open.isEmpty()) return "";
         return connected(open) ? " Пролом в пещеру остался открытым." : " Проломы в пещеру остались открытыми.";
     }
@@ -191,6 +195,8 @@ final class CompanionExpeditionCave {
         given.clear();
         fled.clear();
         own = null;
+        quarry = null;
+        quarried.clear();
         phase = Phase.IDLE;
         cave = null;
         touch = new HashSet<>();
@@ -219,7 +225,7 @@ final class CompanionExpeditionCave {
         if (failure != null) return true;
         if (phase == Phase.IDLE) {
             // Not on the way up: the last block of the bag may be what gets him out.
-            if (down) reclose(level, planCells);
+            if (down && reclose(level, planCells)) return true;
             if (mining && judgeOpen(level, planCells)) return true;
             if (dig.broken == seenBroken) return false;
             seenBroken = dig.broken;
@@ -616,8 +622,8 @@ final class CompanionExpeditionCave {
     private void keepOpen() { given.addAll(left()); }
 
     /**
-     * Puts the cells open now into the mine's record: at the end of the order and at a save. A cave that drove him off is left out;
-     * one that did only for want of a block is kept.
+     * Puts the cells open now into the mine's record: at the end of the order and at a save. A cave that drove him up is left out,
+     * for want of a block too.
      */
     void remember() {
         if (!(owner.level() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
@@ -642,11 +648,16 @@ final class CompanionExpeditionCave {
 
     /**
      * The breaches of earlier orders: one within three blocks is plugged in passing, before it could be judged and looked over as a new
-     * cave. He neither walks to one nor waits at it, so one out of reach or with no block for it just stays in the record. Only from a
-     * cell of his own mine: from the cave side the plug would shut him off from it.
+     * cave. He does not walk to one, so one out of reach just stays in the record. Only from a cell of his own mine: from the cave side
+     * the plug would shut him off from it. With no block, stone is cut where he stands, once for a breach. True while this tick is its.
      */
-    private void reclose(ServerLevel level, List<BlockPos> planCells) {
-        if (level.dimension() != Level.OVERWORLD) return;
+    private boolean reclose(ServerLevel level, List<BlockPos> planCells) {
+        if (level.dimension() != Level.OVERWORLD) return false;
+        if (quarry != null) {
+            if (stone.getAsBoolean()) return true;
+            quarry = null;
+            seenBroken = dig.broken;
+        }
         for (BlockPos hole : List.copyOf(w.mine.breaches.cells())) {
             if (!level.isLoaded(hole)) continue;
             // Something solid stands there now, his or the player's.
@@ -657,13 +668,23 @@ final class CompanionExpeditionCave {
             // His stairs or a tunnel took the cell over: no breach any more.
             if (own.contains(hole)) { w.mine.breaches.remove(hole); continue; }
             if (!own.contains(owner.blockPosition()) || planCells.contains(hole)) continue;
+            // A thing in the hole itself (a torch, a web) is broken first, as seal() does; once, one that comes back is left.
+            if (!CompanionSeal.replaceable(level, hole)) {
+                if (cleared.contains(hole) || !CompanionSeal.reachable(owner, hole)) continue;
+                if (w.breaking.tick(level, hole)) { level.destroyBlock(hole, true, owner); w.breaking.reset(); cleared.add(hole); }
+                return true;
+            }
             // Lava behind it goes first, the hole at the next tick.
-            if (sealLavaBehind(level, List.of(hole)) || !CompanionSeal.plug(owner, hole).placed()) continue;
+            if (sealLavaBehind(level, List.of(hole))) continue;
+            CompanionSeal.Result result = CompanionSeal.plug(owner, hole);
+            if (result == CompanionSeal.Result.NO_BLOCK && quarried.add(hole)) { quarry = hole; return true; }
+            if (!result.placed()) continue;
             w.mine.sealed(hole);
             w.mine.breaches.remove(hole);
             sealed.add(hole);
             work++;
         }
+        return false;
     }
 
     /** Open cells of the cave beside the mine (or beside the advance under way), nearest first. */

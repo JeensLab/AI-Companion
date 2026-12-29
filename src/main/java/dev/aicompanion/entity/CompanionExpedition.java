@@ -264,8 +264,8 @@ final class CompanionExpedition {
 
     /** Stone from the walls where he stands, for the plugs of a cave: true while it is being cut. */
     private boolean cutStone() {
-        Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir;
-        return stand != null && along != null && stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
+        Direction along = stage == Stage.BRANCH && tunnel != null ? tunnel : dir != null ? dir : w.mine.stairDirection();
+        return stock.tick((ServerLevel) owner.level(), owner.blockPosition(), along, plan == null ? List.of() : plan.cells());
     }
 
     /** The rest of the step is the climb and the rest at the entrance: the step's time and the order's deadline grow to hold them. */
