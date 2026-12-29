@@ -533,7 +533,7 @@ public final class CompanionEvents {
             case "wait" -> {
                 companion.setFollowing(false);
                 // «Стой, не бей!» in a fight: he stands, but whoever is on them is still struck, so he says it (game 29.12: «жду здесь» and three more blows).
-                if (companion.level() instanceof ServerLevel level && companion.work.hunting.anyOnUs(level)) companion.autonomySay("Стою. Но кто полезет, получит.");
+                if (companion.level() instanceof ServerLevel level && companion.work.hunting.pressed(level) && !companion.combat.danger.holdsOff()) companion.autonomySay("Стою. Но кто полезет, получит.");
                 yield CompanionActionResult.ok("Остановился и жду.");
             }
             case "wander" -> { companion.startRoaming(); yield CompanionActionResult.ok("Немного прогуляюсь."); }
