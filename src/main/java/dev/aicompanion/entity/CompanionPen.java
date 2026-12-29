@@ -53,6 +53,7 @@ final class CompanionPen {
     private static final int NEAR_BY = 64;
 
     final CompanionWork w;
+    final CompanionPenComfort comfort;
     private CompanionGame.Kind kind;
     private int wanted;
     /** North-west cell of the ring, at the height of the fences. */
@@ -78,12 +79,12 @@ final class CompanionPen {
     private double bestDistance;
     private final Set<BlockPos> unreachable = new HashSet<>();
 
-    CompanionPen(CompanionWork w) { this.w = w; }
+    CompanionPen(CompanionWork w) { this.w = w; comfort = new CompanionPenComfort(this); }
 
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
         CompanionGame.Kind requested = CompanionGame.Kind.of(item);
-        if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
+        if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Для кого загон: коровы, овцы, свиньи, куры или кролики?");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
@@ -91,6 +92,7 @@ final class CompanionPen {
                 && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
         if (!goesOn) { base = null; kind = requested; }
         wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
+        comfort.begin();
         return null;
     }
 
@@ -116,6 +118,7 @@ final class CompanionPen {
             w.owner.travel().reset();
             if (step == CompanionTravel.Step.FAILED) { w.finish(false, "Не смог дойти до места загона на " + base.toShortString() + ". Материалы сохранил."); return; }
         } else if (base.equals(w.owner.travel().goal())) w.owner.travel().arrived(); // handed over to the plain approach: told once
+        if (!comfort.tick(level, base)) return;
         List<BlockPos> missing = new ArrayList<>();
         for (BlockPos cell : ring()) {
             if (!level.hasChunkAt(cell)) { w.finish(false, "Место загона сейчас за пределами загруженной области. Вернёмся поближе и продолжим."); return; }
@@ -155,6 +158,7 @@ final class CompanionPen {
             else { base = site; elsewhere = null; }
         }
         sites = null;
+        if (base == null && comfort.loosen()) return false;
         if (base == null) {
             w.finish(false, around.isEmpty() ? "Не нашёл ровную свободную площадку 6×6 рядом. Давай выберем место попросторнее."
                     : playerInTheWay ? "Ты стоишь прямо среди животных: загон встал бы вокруг тебя. Отойди в сторону, и я его поставлю."
@@ -242,7 +246,7 @@ final class CompanionPen {
                     || !level.getFluidState(cell).isEmpty() || level.getBlockEntity(cell) != null) return false;
             boolean ring = i == 0 || j == 0 || i == OUTER - 1 || j == OUTER - 1;
             BlockState at = level.getBlockState(cell);
-            if (ring ? !at.canBeReplaced() && !at.is(BlockTags.FENCES) : !at.getCollisionShape(level, cell).isEmpty()
+            if (ring ? !at.canBeReplaced() && !at.is(BlockTags.FENCES) && !(comfort.tight() && CompanionPenComfort.plant(level, cell)) : !at.getCollisionShape(level, cell).isEmpty()
                     || !level.getBlockState(cell.above()).getCollisionShape(level, cell.above()).isEmpty()) return false;
         }
         // No door of the player's in the pen or right beside it, no gate of his just outside: the ring must not shut his way in or out.
@@ -272,7 +276,7 @@ final class CompanionPen {
     private BlockPos gateCell() { return gateCell(base, gateSide); }
 
     /** The cells of the ring, the gate last. */
-    private List<BlockPos> ring() {
+    List<BlockPos> ring() {
         List<BlockPos> cells = new ArrayList<>();
         for (int i = 0; i < OUTER; i++) for (int j = 0; j < OUTER; j++)
             if ((i == 0 || j == 0 || i == OUTER - 1 || j == OUTER - 1) && !base.offset(i, 0, j).equals(gateCell())) cells.add(base.offset(i, 0, j));
@@ -409,7 +413,7 @@ final class CompanionPen {
     private void select(ServerLevel level, BlockPos cell) { target = cell; path = null; progressTime = level.getGameTime(); bestDistance = Double.MAX_VALUE; }
 
     /** Within reach and in sight, and not from inside the ring: he would shut himself in. */
-    private boolean canPlaceFromHere(ServerLevel level, BlockPos cell) {
+    boolean canPlaceFromHere(ServerLevel level, BlockPos cell) {
         return w.owner.onGround() && !insideRing(w.owner.blockPosition()) && visible(level, w.owner.getEyePosition(), cell);
     }
 
@@ -454,7 +458,7 @@ final class CompanionPen {
     }
 
     /** The way to the cells outside the ring from which the cell can be reached with the hand; null also while the search goes on. */
-    private Path route(ServerLevel level, BlockPos cell) {
+    Path route(ServerLevel level, BlockPos cell) {
         Set<BlockPos> feet = new HashSet<>();
         for (int dy = -1; dy <= 1; dy++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos pos = cell.offset(dx, dy, dz);
@@ -477,7 +481,7 @@ final class CompanionPen {
         String said = !in.isEmpty() ? "Внутри " + describe(in) + (in.size() < wanted ? " (просили держать до " + wanted + ")." : ".")
                 : out.isEmpty() ? "Внутри пока никого: " + (kind == null ? "животных" : kind.many) + " рядом не нашёл." : "Внутри никого нет, животные остались снаружи.";
         w.finish(true, "Загон готов на " + base.toShortString() + ": ограда 6×6, внутри 4×4, калитка с " + side() + " стороны. " + made + ". " + said
-                + (in.isEmpty() || out.isEmpty() ? "" : " Снаружи рядом осталось ещё " + describe(out) + "."));
+                + (in.isEmpty() || out.isEmpty() ? "" : " Снаружи рядом осталось ещё " + describe(out) + ".") + comfort.said());
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "pen_finished", "entity", w.owner.getUUID(), "base", base,
                 "fences", fencesNow, "gate", gateNow, "inside", in.size(), "outside", out.size());
     }
