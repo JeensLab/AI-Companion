@@ -462,7 +462,8 @@ public final class CompanionEvents {
             case "goal_defer" -> CompanionAgenda.defer(player, companion);
             case "goal_status" -> {
                 CompanionActionResult status = CompanionAgenda.status(player, companion);
-                yield status != null ? status : CompanionActionResult.ok(companion.goals().status());
+                // Nothing saved at all: asked about a goal, pickaxes alone would be a strange answer.
+                yield status != null ? status : CompanionActionResult.ok(companion.goals().state() == null ? "Долгой цели нет, и заказа на кирки тоже." : companion.goals().status());
             }
             case "craft_item" -> {
                 boolean anew = dev.aicompanion.client.PlannedAction.FOR_PLAYER.equals(slot), more = dev.aicompanion.client.PlannedAction.FOR_PLAYER_MORE.equals(slot);
