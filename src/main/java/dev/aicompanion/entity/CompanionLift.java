@@ -16,6 +16,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
@@ -79,9 +80,12 @@ public final class CompanionLift {
         BlockPos floor = floorOf(level, player);
         if (floor == null) return CompanionActionResult.blocked("Встань на землю, тогда построю ступеньки.");
         Choice choice = choose(level, player, floor);
-        if (choice.plan() == null) return CompanionActionResult.blocked(choice.refusal());
-        c.stopGatheringForPlayer();
-        c.setFollowing(true);
+        if (choice.plan() == null) return CompanionActionResult.blocked(choice.refusal() + " Если мы в пещере, попроси вывести из пещеры.");
+        // Not stopGatheringForPlayer: the dig put aside for this order stays put aside.
+        c.newYear.stop("stop");
+        c.horse.dismount();
+        c.archery.distance.halt();
+        c.gathering.stopGathering();
         plan = choice.plan();
         dimension = level.dimension().location().toString();
         begin();
@@ -120,7 +124,8 @@ public final class CompanionLift {
         if (plan == null) return;
         if (done) { drop(); return; }
         switch (action) {
-            case "stop", "wait", "follow", "come", "enter_room", "protect", "stop_protect", "goal_resume" -> pause();
+            // What may bring him the missing blocks holds it too.
+            case "stop", "wait", "follow", "come", "enter_room", "protect", "stop_protect", "goal_resume", "pick_up", "take_items" -> pause();
             default -> drop();
         }
     }
@@ -159,12 +164,19 @@ public final class CompanionLift {
     }
 
     private void tick(ServerLevel level) {
+        // The goal is ticked every tick but asked only every other one: an order between may have held or dropped the stairs.
+        if (!running) return;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive()) { finish(null); return; }
         if (player.level() != level || !level.dimension().location().toString().equals(dimension)) { finish("Ты в другом мире, ступеньки бросаю."); return; }
         if (far(player)) { finish("Ты ушёл, так что ступеньки бросаю."); return; }
         if (done) { stepAside(level, player); return; }
         if (upThere(player)) { finish("Ты уже наверху, ступеньки больше не строю."); return; }
+        // A torch, a slab or a chest put where a step goes since it was planned: planned anew from the same floor.
+        if (cost(level, plan) == null) {
+            if (!replan(level, player)) finish("Дальше что-то мешает, ступеньки так и оставлю.");
+            return;
+        }
         if (cooldown > 0) { cooldown--; return; }
         // From a top with no way down to the foot of the stairs, they are laid from above.
         if (!asked && c.onGround()) {
@@ -196,6 +208,14 @@ public final class CompanionLift {
         else place(level, todo.cell());
     }
 
+    private boolean replan(ServerLevel level, ServerPlayer player) {
+        Choice again = choose(level, player, plan.floor());
+        if (again.plan() == null) return false;
+        plan = again.plan();
+        asked = false;
+        return true;
+    }
+
     /** Standing in the middle of the cell: at its edge his body is in the step beside, which then takes no block. */
     private boolean on(BlockPos cell) {
         return c.onGround() && c.blockPosition().equals(cell) && Math.abs(c.getX() - cell.getX() - .5) < .18 && Math.abs(c.getZ() - cell.getZ() - .5) < .18;
@@ -220,24 +240,28 @@ public final class CompanionLift {
     /** True once the bag holds all the blocks left to place; until then he digs them by the player, or says how many are missing. */
     private boolean supplied(ServerLevel level) {
         int blocks = cost(level, plan).blocks(), have = CompanionSeal.available(c);
-        if (have >= blocks) {
-            if (quarry != null) { quarry.stop(); quarry = null; }
+        ServerPlayer player = c.getOwnerPlayer();
+        if (have >= blocks && quarry == null) {
             started = true;
             return true;
         }
         // In the Nether what he would dig is no block he builds with.
-        if (level.dimension() != Level.NETHER) {
+        if (have < blocks && level.dimension() != Level.NETHER) {
             if (quarry == null) {
                 quarry = new CompanionBridgeStone(c);
                 quarry.start(level);
                 // Never under the floor the player stands on.
                 quarry.noLowerThan(plan.floor().getY());
             }
-            if (++gathering < GATHER_TICKS && quarry.tick(level)) return false;
-            // What he dug may have changed the walls: the staircase is planned anew from the same floor.
-            ServerPlayer player = c.getOwnerPlayer();
-            Choice again = choose(level, player, plan.floor());
-            if (again.plan() != null) plan = again.plan();
+            // What he dug and has not yet picked up is waited for: the arm may run out of blocks before they are in the bag.
+            if (++gathering < GATHER_TICKS && (quarry.tick(level) || c.loot.hasPending())) return false;
+        }
+        // What he dug may have been the wall or the very floor he was to build from: planned anew from the same floor of the player.
+        if (quarry != null) {
+            quarry.stop();
+            quarry = null;
+            replan(level, player);
+            if (cost(level, plan) == null) { finish("Дальше что-то мешает, ступеньки так и оставлю."); return false; }
             blocks = cost(level, plan).blocks();
             have = CompanionSeal.available(c);
             if (have >= blocks) return false;
@@ -323,6 +347,8 @@ public final class CompanionLift {
         CompanionDigging rules = new CompanionDigging(c, level, true);
         Direction look = player.getDirection();
         boolean wall = false, high = false, lava = false;
+        Plan lump = null;
+        double lumpScore = 0;
         for (Direction d : new Direction[]{look, look.getClockWise(), look.getCounterClockWise(), look.getOpposite()}) {
             Plan best = null;
             double score = 0;
@@ -330,8 +356,16 @@ public final class CompanionLift {
                 BlockPos end = floor.relative(d.getClockWise(), o);
                 for (int k = 0; k < WALL_WITHIN && clear(level, end.relative(d)); k++) end = end.relative(d);
                 if (!pit.contains(end) || clear(level, end.relative(d))) continue;
-                int rise = 0;
-                for (int h = 0; h <= MAX_RISE && rise == 0; h++) if (standable(level, end.relative(d).above(h))) rise = h;
+                // The first place to stand that leads on; a lump of two blocks or a niche serves only where nothing else does.
+                int rise = 0, dead = 0;
+                for (int h = 0; h <= MAX_RISE && rise == 0; h++) {
+                    BlockPos up = end.relative(d).above(h);
+                    if (!standable(level, up)) continue;
+                    if (leadsOn(level, up)) rise = h;
+                    else if (dead == 0) dead = h;
+                }
+                boolean real = rise != 0;
+                if (!real) rise = dead;
                 if (rise == 0) { high |= solid(level, end.relative(d).above(MAX_RISE)); continue; }
                 if (rise < 2) continue;
                 wall = true;
@@ -342,24 +376,63 @@ public final class CompanionLift {
                         BlockPos approach = first.relative(from);
                         if (!pit.contains(approach) || onStairs(bare, approach)) continue;
                         Plan tried = new Plan(floor, end, d, run, rise, approach);
+                        if (!reaches(pit, tried)) continue;
                         Cost cost = cost(level, tried);
                         if (cost == null) continue;
                         if (cost.digs() > 0 && !digsAllowed(level, rules, tried)) continue;
                         if (cost.digs() > MAX_DIGS) continue;
                         if (lavaBeside(level, tried)) { lava = true; continue; }
                         double s = cost.blocks() + cost.digs() + Math.sqrt(floor.distSqr(end)) + (onStairs(tried, floor) ? 50 : 0);
-                        if (best == null || s < score) { best = tried; score = s; }
+                        if (!real) {
+                            if (lump == null || s < lumpScore) { lump = tried; lumpScore = s; }
+                        } else if (best == null || s < score) { best = tried; score = s; }
                         break;
                     }
                 }
             }
             if (best != null) return new Choice(best, null);
         }
+        if (lump != null) return new Choice(lump, null);
         if (lava) return new Choice(null, LAVA);
         if (!wall && high) return new Choice(null, "Тут стены выше десяти блоков, такие ступеньки не построю.");
         if (!wall) return new Choice(null, "Рядом не вижу уступа, на который нельзя запрыгнуть: ступеньки тут не нужны.");
         if (pit.size() <= 2) return new Choice(null, "Тут узкий колодец, ступеньки не поместятся. Расширь яму хотя бы на несколько блоков и скажи ещё раз.");
         return new Choice(null, "Не нашёл места под ступеньки: мешают стены, потолок или чья-то постройка. Встань в другом месте и скажи ещё раз.");
+    }
+
+    /** The player gets from where they stand to the foot of the stairs round the two steps low enough to be in the way of a body. */
+    private static boolean reaches(Set<BlockPos> pit, Plan plan) {
+        Set<BlockPos> seen = new HashSet<>();
+        var queue = new ArrayDeque<BlockPos>();
+        seen.add(plan.floor());
+        queue.add(plan.floor());
+        while (!queue.isEmpty()) {
+            BlockPos at = queue.poll();
+            if (at.equals(plan.approach())) return true;
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                BlockPos beside = at.relative(side);
+                boolean barred = false;
+                for (int i = 1; i <= Math.min(2, plan.steps()); i++) barred |= plan.step(i).getX() == beside.getX() && plan.step(i).getZ() == beside.getZ();
+                if (!barred && pit.contains(beside) && seen.add(beside)) queue.add(beside);
+            }
+        }
+        return false;
+    }
+
+    /** From {@code top} a few cells can be walked, up or down one: somewhere to get to. */
+    private static boolean leadsOn(ServerLevel level, BlockPos top) {
+        Set<BlockPos> seen = new HashSet<>();
+        var queue = new ArrayDeque<BlockPos>();
+        seen.add(top);
+        queue.add(top);
+        while (!queue.isEmpty() && seen.size() < 8) {
+            BlockPos at = queue.poll();
+            for (Direction side : Direction.Plane.HORIZONTAL) for (int h = -1; h <= 1; h++) {
+                BlockPos beside = at.relative(side).above(h);
+                if (standable(level, beside) && seen.add(beside)) queue.add(beside);
+            }
+        }
+        return seen.size() >= 8;
     }
 
     private static boolean onStairs(Plan plan, BlockPos cell) {
@@ -412,9 +485,11 @@ public final class CompanionLift {
         return false;
     }
 
-    /** Air, a plant or water, and no door by it: a doorway stays a doorway. */
+    /** Air, a plant or water: not a waterlogged chest or fence, not on top of a chest or a furnace, and no door by it. */
     private static boolean takes(ServerLevel level, BlockPos cell) {
         if (!CompanionSeal.replaceable(level, cell) || level.getFluidState(cell).is(FluidTags.LAVA) || level.getBlockState(cell).getBlock() instanceof DoorBlock) return false;
+        BlockState state = level.getBlockState(cell);
+        if (state.hasProperty(BlockStateProperties.WATERLOGGED) && !state.canBeReplaced() || level.getBlockState(cell.below()).hasBlockEntity()) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) for (int h = -1; h <= 1; h++)
             if (level.getBlockState(cell.relative(side).above(h)).getBlock() instanceof DoorBlock) return false;
         return true;

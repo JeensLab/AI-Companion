@@ -343,7 +343,7 @@ public final class CompanionAbilitiesTests {
             for (String action : ability.actions()) {
                 h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
                         || CompanionAbilities.KEEP_GIFT_ACTION.equals(action) || CompanionAbilities.BREATH_BET_ACTION.equals(action) || dev.aicompanion.entity.CompanionWorldClock.ACTION.equals(action)
-                        || dev.aicompanion.entity.CompanionNewYear.SNOWBALLS.equals(action) || dev.aicompanion.entity.CompanionNewYear.FIREWORKS.equals(action),
+                        || dev.aicompanion.entity.CompanionNewYear.SNOWBALLS.equals(action) || dev.aicompanion.entity.CompanionNewYear.FIREWORKS.equals(action) || dev.aicompanion.entity.CompanionLift.ACTION.equals(action),
                         "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }

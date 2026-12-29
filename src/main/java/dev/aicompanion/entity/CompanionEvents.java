@@ -314,17 +314,23 @@ public final class CompanionEvents {
 
     /** An order that cannot wait puts the rest of the dig aside before the order stops it; he digs it once he is free (CompanionParkedOrder). */
     private static void parkForUrgentOrder(CompanionEntity companion, String action) {
-        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect")) companion.parkWork();
+        if (action.equals("come") || action.equals("enter_room") || action.equals("wait") || action.equals("protect") || action.equals(CompanionLift.ACTION)) companion.parkWork();
     }
 
     /** «Продолжай»: a long goal first (after the dig put aside, if it cannot go on and was not {@code named}), then the pickaxe order, then the dig. */
     private static CompanionActionResult resumeGoalOrParked(ServerPlayer player, CompanionEntity companion, boolean named) {
         // The staircase put aside by the last «стоп» is what «продолжай» means.
-        if (!named && companion.lift.active()) return companion.lift.resume(player);
+        CompanionActionResult stairs = null;
+        if (!named && companion.lift.active()) {
+            stairs = companion.lift.resume(player);
+            if (companion.lift.active()) return stairs;
+        }
+        // Stairs no longer wanted do not swallow the word: what else waits goes on, and their line is said only where nothing did.
         CompanionActionResult resumed = !named && companion.parked.hasDig() && CompanionAgenda.stuck(player, companion) ? null : CompanionAgenda.resume(player, companion);
         if (resumed != null) return resumed;
         CompanionActionResult back = named || companion.goals().outstanding() ? null : companion.parked.resumeOrWalk();
-        return back != null ? back : companion.goals().resume();
+        CompanionActionResult result = back != null ? back : companion.goals().resume();
+        return stairs != null && !result.success() ? stairs : result;
     }
 
     /** Called on the integrated server thread; the returned result reflects completed mutations. */
@@ -433,7 +439,7 @@ public final class CompanionEvents {
                 && companion.campfire().playerOrder(action);
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))
             companion.newYear.playerOrder(action);
-        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food", "drink_potion").contains(action))
+        if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food", "drink_potion", CompanionThrowOut.ACTION).contains(action))
             companion.lift.playerOrder(action);
         // Any order takes the underwater bet off; a word about a place, a goal or a meal does not.
         if (!autonomousDispatch && !goalDispatch && !java.util.Set.of("set_home", "remember_place", "goal_status", "verify_item", "eat_food").contains(action))

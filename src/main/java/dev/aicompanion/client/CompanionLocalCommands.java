@@ -686,7 +686,7 @@ public final class CompanionLocalCommands {
 
     /** The reason for an order that cannot wait for the dig to end («иди сюда», «стой», «защищай»): the dig is put aside for later, not stopped. */
     public static final String URGENT_ORDER = "urgent_order";
-    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion guard shield", "companion enter_room");
+    private static final java.util.Set<String> URGENT_COMMANDS = java.util.Set.of("companion summon", "companion stay", "companion guard", "companion guard shield", "companion enter_room", CompanionLiftCommands.COMMAND);
     private static final java.util.Set<String> URGENT_ACTIONS = java.util.Set.of("come", "wait", "protect", "enter_room");
 
     /** The reason a model's plan that starts with a priority order cancels the queue for. */

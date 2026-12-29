@@ -45,6 +45,7 @@ public final class CompanionLiftTests {
                 "подними камень", "построй 3 ступеньки", "построй мне дом", "помоги мне", "сделай мне лестницу", "сделай ступеньки из досок"};
         for (String said : no) h.assertTrue(CompanionLiftCommands.route(said, "Олег") == null
                 && !CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")), "Taken: «" + said + "»");
+        h.assertTrue(CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.cancelReason("подними меня", CompanionLiftCommands.COMMAND)), "The dig must be put aside");
         h.assertTrue("lift_player".equals(CompanionLocalCommands.action(CompanionLiftCommands.COMMAND).type()), "The step of the plan");
         h.succeed();
     }
@@ -252,6 +253,111 @@ public final class CompanionLiftTests {
                     h.assertTrue(!h.getLevel().getBlockState(in).is(Blocks.COBBLESTONE), "A block into the player");
                     stand(h, player, new BlockPos(8, 2, 8), 0);
                 }).thenWaitUntil(() -> built(h, c, plan)).thenSucceed();
+    }
+
+    /** A waterlogged chest where a step goes, and a chest under another: planned anew or ended in words, and both stay. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 1600)
+    public static void whatIsPutWhereAStepGoesIsLeftAlone(GameTestHelper h) {
+        CompanionEntity c = wall(h, 5, Blocks.STONE);
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan first = c.lift.plan();
+        BlockPos wet = first.step(1), chest = first.step(3).below();
+        h.getLevel().setBlockAndUpdate(wet, Blocks.CHEST.defaultBlockState().setValue(net.minecraft.world.level.block.ChestBlock.WATERLOGGED, true));
+        h.getLevel().setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
+        h.runAfterDelay(600, () -> {
+            h.assertTrue(h.getLevel().getBlockState(wet).is(Blocks.CHEST) && h.getLevel().getBlockState(chest).is(Blocks.CHEST), "Lost: " + h.getLevel().getBlockState(wet) + " " + h.getLevel().getBlockState(chest));
+            h.assertTrue(!h.getLevel().getBlockState(wet.above()).is(Blocks.COBBLESTONE) && !h.getLevel().getBlockState(chest.above()).is(Blocks.COBBLESTONE), "A step on a chest");
+            h.assertTrue(c.lift.plan() == null || !first.equals(c.lift.plan()), "The same plan: " + c.lift.plan());
+            h.succeed();
+        });
+    }
+
+    /** In a trench one wide the player still gets to the foot of the stairs from where they stand. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 900)
+    public static void aTrenchDoesNotWallThePlayerOff(GameTestHelper h) {
+        CompanionEntity c = arena(h, new BlockPos(8, 2, 5), new BlockPos(8, 2, 8));
+        box(h, 1, 2, 1, 14, 4, 14, Blocks.STONE);
+        box(h, 8, 2, 4, 8, 4, 12, Blocks.AIR);
+        BlockPos he = h.absolutePos(new BlockPos(8, 2, 5));
+        c.setPos(he.getX() + .5, he.getY(), he.getZ() + .5);
+        stand(h, owner(h, c), new BlockPos(8, 2, 8), -90);
+        give(c, 16);
+        order(h, c, true);
+        CompanionLift.Plan plan = c.lift.plan();
+        h.succeedWhen(() -> {
+            built(h, c, plan);
+            BlockPos at = h.absolutePos(new BlockPos(8, 2, 8));
+            int way = plan.approach().getZ() > at.getZ() ? 1 : -1;
+            for (int i = 0; i < 9 && !at.equals(plan.approach()); i++, at = at.offset(0, 0, way))
+                h.assertTrue(h.getLevel().getBlockState(at).isAir() && h.getLevel().getBlockState(at.above()).isAir(), "Walled off at " + h.relativePos(at));
+            h.assertTrue(at.equals(plan.approach()), "The foot of the stairs is elsewhere: " + plan);
+        });
+    }
+
+    /** A two-block lump by the player is not the way up. */
+    @GameTest(template = "empty", skyAccess = true)
+    public static void aLumpIsNotTheWayUp(GameTestHelper h) {
+        CompanionEntity c = pit(h, 5, new BlockPos(7, 2, 7));
+        box(h, 8, 2, 10, 8, 3, 10, Blocks.STONE);
+        give(c, 32);
+        order(h, c, true);
+        h.assertTrue(c.lift.plan().rise() == 5, "Rise " + c.lift.plan().rise());
+        h.succeed();
+    }
+
+    /** On a grass rim with no blocks he digs some and still builds: not from the hole he has just made. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 2400)
+    public static void blocksDugOnTheRimStillMakeStairs(GameTestHelper h) {
+        CompanionEntity c = pit(h, 5, new BlockPos(3, 7, 3));
+        for (int x = 1; x <= 14; x++) for (int z = 1; z <= 14; z++) if (x < 6 || x > 10 || z < 6 || z > 10) h.setBlock(new BlockPos(x, 6, z), Blocks.GRASS_BLOCK);
+        order(h, c, true);
+        h.succeedWhen(() -> {
+            h.assertTrue(c.lift.plan() != null, "Given up: " + c.getLastTaskResult());
+            built(h, c, c.lift.plan());
+        });
+    }
+
+    /** Throwing out rubbish keeps him building, picking blocks up keeps the stairs for «продолжай»; a long goal waits; stale stairs let the word by. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 600)
+    public static void otherOrdersAndAGoalLiveWithTheStairs(GameTestHelper h) {
+        CompanionEntity c = wall(h, 8, Blocks.STONE);
+        give(c, 64);
+        c.setItem(1, new ItemStack(Items.ROTTEN_FLESH, 3));
+        ServerPlayer player = owner(h, c);
+        CompanionEvents.executeAction(player, "pursue_goal", "gear_up", 1);
+        order(h, c, true);
+        CompanionEvents.executeAction(player, CompanionThrowOut.ACTION, "minecraft:rotten_flesh", 3);
+        h.assertTrue(c.lift.running(), "Throwing out ended it");
+        var goals = CompanionAgendaData.get(h.getLevel().getServer());
+        h.runAfterDelay(130, () -> {
+            h.assertTrue(c.lift.running(), "Ended: " + c.getLastTaskResult());
+            h.assertTrue(goals.active(player.getUUID()).state() != CompanionAgenda.State.ACTIVE && !CompanionAgenda.running(player.getUUID()), "The goal woke: " + goals.active(player.getUUID()).state());
+            CompanionEvents.executeAction(player, "pick_up", "minecraft:cobblestone", 1);
+            h.assertTrue(!c.lift.running() && c.lift.active(), "Picking up ended it");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            stand(h, player, new BlockPos(7, 2, 60), 0);
+            CompanionActionResult on = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(c.lift.plan() == null && goals.active(player.getUUID()).state() != CompanionAgenda.State.HELD, "The word swallowed: " + on.message());
+            CompanionEvents.executeAction(player, "goal_cancel", "", 1);
+            h.succeed();
+        });
+    }
+
+    /** A refused order leaves the dig put aside, not dropped. */
+    @GameTest(template = "empty", skyAccess = true, timeoutTicks = 200)
+    public static void aRefusedOrderKeepsTheDig(GameTestHelper h) {
+        CompanionEntity c = arena(h, new BlockPos(9, 2, 10), new BlockPos(10, 2, 10));
+        box(h, 7, 1, 7, 13, 1, 13, Blocks.DIRT);
+        ServerPlayer player = owner(h, c);
+        CompanionEvents.executeAction(player, "gather_dirt", "", 16);
+        h.runAfterDelay(5, () -> {
+            CompanionActionResult refused = CompanionEvents.executeAction(player, CompanionLift.ACTION, "", 1);
+            h.assertTrue(!refused.success() && refused.message().contains("попроси вывести из пещеры"), refused.message());
+            h.assertTrue(c.parked.hasDig() || c.work.isActive(), "The dig is gone");
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            h.succeed();
+        });
     }
 
     /** The stairs stand, and a player's box goes up every jump of them: from the foot to the top. */
