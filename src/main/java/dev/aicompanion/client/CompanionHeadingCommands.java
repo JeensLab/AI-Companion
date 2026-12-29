@@ -305,6 +305,9 @@ public final class CompanionHeadingCommands {
                 || command.startsWith("companion work walk_heading ") && dev.aicompanion.entity.CompanionSites.leading(speaker));
     }
 
+    /** The same with nothing besides the walk in the queue. */
+    public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) { return leavesTheRound(command, speaker, false); }
+
     private static String withoutTrailingName(String text, String companionName) {
         String name = companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').strip();
         if (name.isEmpty() || !text.contains(name)) return text;

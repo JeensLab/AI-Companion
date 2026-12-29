@@ -317,7 +317,7 @@ public final class CompanionBuildingWalkTests {
                 .thenExecute(() -> CompanionEvents.executeAction(player, "gather_stone", "", 8))
                 .thenIdle(5).thenExecute(() -> {
                     h.assertTrue(c.isWorking(), "Not gathering: " + c.getLastTaskResult());
-                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(WALK + "east", c, false), "A walk order drops a gathering");
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(WALK + "east", c), "A walk order drops a gathering");
                     say(link, c, "стоп");
                 }).thenSucceed();
     }
@@ -331,11 +331,11 @@ public final class CompanionBuildingWalkTests {
         c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 110));
         var link = new CompanionParkLink();
         link.bind(h.getLevel().getServer(), player.getUUID());
-        h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c, false), "No walk yet");
+        h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No walk yet");
         say(link, c, "веди в деревню");
         h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && c.work.course.sites.active(), "No walk"))
                 .thenIdle(15).thenExecute(() -> {
-                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c, false), "No boat anywhere: the walk stays");
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No boat anywhere: the walk stays");
                     h.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(27, 2, LINE));
                 })
                 .thenIdle(25).thenExecute(() -> say(link, c, "садись в лодку"))
@@ -423,11 +423,11 @@ public final class CompanionBuildingWalkTests {
         h.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(START_X + 2, 2, LINE + 2));
         h.assertTrue(CompanionEvents.executeAction((ServerPlayer) c.work.owner.getOwnerPlayer(), "walk_heading", "north", 0).success(), "No walk");
         h.startSequence().thenIdle(15).thenExecute(() -> {
-                    h.assertTrue(CompanionHeadingCommands.leavesTheRound(ride + "forward", c, false), "The boat is at hand");
-                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "landmark", c, false), "No place pointed at");
+                    h.assertTrue(CompanionHeadingCommands.leavesTheRound(ride + "forward", c), "The boat is at hand");
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "landmark", c), "No place pointed at");
                     c.setBoatCrossing(false);
                 }).thenIdle(15).thenExecute(() -> {
-                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "forward", c, false), "The crossing is switched off");
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "forward", c), "The crossing is switched off");
                     CompanionEvents.executeAction((ServerPlayer) c.work.owner.getOwnerPlayer(), "stop", "", 1);
                 }).thenSucceed();
     }
