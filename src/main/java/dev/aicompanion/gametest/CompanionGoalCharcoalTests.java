@@ -134,6 +134,32 @@ public final class CompanionGoalCharcoalTests {
         variantSawn(h, 14, 40, 34, new ItemStack(Items.OAK_LOG, 14), new ItemStack(Items.STRIPPED_OAK_WOOD, 2), new ItemStack(Items.FURNACE, 2));
     }
 
+    /** One spare log would not do for seven, and the block of coal burns after its planks all the same: the log stays whole. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void aLogIsNotSawnBesideABlockOfCoalThatBurnsAnyway(GameTestHelper h) { coalSpares(h, 7, 1, 0, 0, 0, new ItemStack(Items.OAK_LOG, 8), new ItemStack(Items.COAL_BLOCK)); }
+
+    /** Two spare logs do for seven: they are sawn, and the block of coal is saved. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void twoSpareLogsSaveTheBlockOfCoal(GameTestHelper h) { coalSpares(h, 7, 0, 3, 0, 1, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.COAL_BLOCK)); }
+
+    /** A coal and a charcoal last for ten one after the other: no log is sawn and no stick burnt. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void coalAndCharcoalTogetherSpareTheSaw(GameTestHelper h) {
+        coalSpares(h, 10, 1, 0, 30, 0, new ItemStack(Items.OAK_LOG, 11), new ItemStack(Items.COAL), new ItemStack(Items.CHARCOAL), new ItemStack(Items.STICK, 30));
+    }
+
+    private static void coalSpares(GameTestHelper h, int order, int logs, int planks, int sticks, int blocks, ItemStack... things) {
+        List<ItemStack> bag = new ArrayList<>(List.of(things));
+        bag.add(new ItemStack(Items.FURNACE));
+        Rig r = rig(h, true, bag.toArray(ItemStack[]::new));
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", order).success(), "Smelt order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == order, "Not all back: " + report(h, r));
+            h.assertTrue(count(r.c(), Items.OAK_LOG) == logs && count(r.c(), Items.OAK_PLANKS) == planks && count(r.c(), Items.STICK) == sticks
+                    && count(r.c(), Items.COAL_BLOCK) == blocks, "Wrong fuel left: " + report(h, r));
+        });
+    }
+
     private static void variantSawn(GameTestHelper h, int order, int sticks, int sticksLeft, ItemStack... wood) {
         List<ItemStack> bag = new ArrayList<>(List.of(wood));
         bag.add(new ItemStack(Items.STICK, sticks));

@@ -376,14 +376,16 @@ final class CompanionFurnaces {
     /**
      * Like a player short of fuel: logs into planks first. A log burns for one and a half items, its four planks for six
      * (marathon 23.10: three logs went under eight pieces of meat, and he walked off for more wood halfway).
-     * The slot takes one kind, so only coal or planks of one kind that last by themselves spare the saw: sticks and other fuel are not added up.
+     * The slot takes one kind, so only coal of both kinds or planks of one kind that last by themselves spare the saw: sticks and other fuel are not added up.
+     * A block of coal is saved by sawing, unless the spare logs are too few: it would burn after their planks all the same.
      * {@code raw} pieces of the raw material are still to be loaded; logs of its kind beyond them are fuel like any other (seed 7, 28.12: they burnt whole).
      */
     private void planksForFuel(ServerLevel level, int needTicks, int raw) {
         if (needTicks <= 0) return;
         int spare = Math.max(0, CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - raw);
+        if (blockBurnsAnyway(needTicks, raw)) return;
         for (ItemStack stack : w.items.carriedItems()) {
-            if (w.items.carriedItems().stream().anyMatch(fuel -> (fuel.is(ItemTags.PLANKS) || CompanionSmelting.fuelRank(fuel) == 0)
+            if (coalTicks() >= needTicks || w.items.carriedItems().stream().anyMatch(fuel -> fuel.is(ItemTags.PLANKS)
                     && (long) CompanionSmelting.count(w.items.carriedItems(), fuel.getItem()) * CompanionSmelting.burnTicks(fuel) >= needTicks)) return;
             if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN)) continue;
             boolean material = stack.is(w.smelt.input());
@@ -399,6 +401,22 @@ final class CompanionFurnaces {
         }
     }
 
+    /** What the coal and the charcoal of the bag burn together: one kind goes in after the other. */
+    private long coalTicks() {
+        return w.items.carriedItems().stream().filter(stack -> CompanionSmelting.fuelRank(stack) == 0).mapToLong(stack -> (long) stack.getCount() * CompanionSmelting.burnTicks(stack)).sum();
+    }
+
+    /** Nothing but a block of coal lasts, and all the spare logs sawn would not either. */
+    private boolean blockBurnsAnyway(int needTicks, int raw) {
+        var bag = w.items.carriedItems();
+        var fuel = CompanionSmelting.chooseFuel(bag, w.smelt.input(), raw, needTicks, ItemStack.EMPTY);
+        if (fuel == null || fuel.item() != Items.COAL_BLOCK) return false;
+        int logs = bag.stream().filter(stack -> stack.is(ItemTags.LOGS_THAT_BURN)).mapToInt(ItemStack::getCount).sum();
+        if (new ItemStack(w.smelt.input()).is(ItemTags.LOGS_THAT_BURN)) logs -= Math.min(raw, CompanionSmelting.count(bag, w.smelt.input()));
+        int planks = bag.stream().filter(stack -> stack.is(ItemTags.PLANKS)).mapToInt(ItemStack::getCount).sum();
+        return (logs * 4L + planks) * 300 < needTicks;
+    }
+
     /**
      * {@link CompanionSmelting#chooseFuel}, except that sticks or a block of coal are not burnt while planks sawn for this order lie in the bag:
      * short of the whole load, they burn first and the rest is added once the slot is empty (#675: fourteen sticks burnt beside four new planks).
@@ -407,7 +425,9 @@ final class CompanionFurnaces {
         List<ItemStack> bag = w.items.carriedItems();
         var fuel = CompanionSmelting.chooseFuel(bag, reserved, reservedCount, needTicks, slot);
         if (fuel == null || CompanionSmelting.fuelRank(new ItemStack(fuel.item())) <= 1) return fuel;
-        var planks = CompanionSmelting.chooseFuel(bag.stream().filter(stack -> sawn.contains(stack.getItem())).toList(), reserved, reservedCount, needTicks, slot);
+        // Coal and charcoal that last together go in one after the other, before sticks.
+        boolean coal = coalTicks() >= needTicks;
+        var planks = CompanionSmelting.chooseFuel(bag.stream().filter(stack -> coal ? CompanionSmelting.fuelRank(stack) == 0 : sawn.contains(stack.getItem())).toList(), reserved, reservedCount, needTicks, slot);
         return planks != null ? planks : fuel;
     }
 
