@@ -50,8 +50,7 @@ public final class CompanionIronLevelTests {
     /** In a tunnel left at an older base down there: back along it, then up the stairs. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void fromAnOldTunnelBelowHeGoesUpToIronsLevel(GameTestHelper h) {
-        // No diamond floor: he mined the whole of it from under these tunnels and could not walk out of the trench (CI, 29.12).
-        Scene s = deepMine(h, false);
+        Scene s = deepMine(h);
         iron(h, s.stairs);
         var site = s.c.mineSite();
         BlockPos foot = site.foot();
@@ -67,6 +66,25 @@ public final class CompanionIronLevelTests {
         BlockPos end = foot.east(6);
         s.c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
         start(h, s.c);
+        h.succeedWhen(() -> got(h, s.c));
+    }
+
+    /** One diamond under the foot of his stairs holds him up: it stays (CI, 29.12: dug out, no leg of the way up to iron was found). */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theDiamondUnderHisStairsStaysOnTheWayToIron(GameTestHelper h) {
+        Scene s = deepMine(h, false);
+        iron(h, s.stairs);
+        BlockPos foot = s.stairs.get(s.stairs.size() - 1), end = foot.west(4);
+        var site = s.c.mineSite();
+        site.openTunnel(net.minecraft.core.Direction.WEST);
+        for (int k = 1; k <= 4; k++) {
+            for (BlockPos cell : new BlockPos[]{foot.west(k), foot.west(k).above()}) h.getLevel().setBlock(cell, Blocks.AIR.defaultBlockState(), 2 | 16);
+            site.extendTunnel();
+        }
+        h.getLevel().setBlock(foot.below(), Blocks.DEEPSLATE_DIAMOND_ORE.defaultBlockState(), 2 | 16);
+        s.c.teleportTo(end.getX() + .5, end.getY(), end.getZ() + .5);
+        start(h, s.c);
+        h.onEachTick(() -> h.assertTrue(h.getLevel().getBlockState(foot.below()).is(Blocks.DEEPSLATE_DIAMOND_ORE), "The diamond under his stairs is dug"));
         h.succeedWhen(() -> got(h, s.c));
     }
 

@@ -349,7 +349,8 @@ final class CompanionExpeditionDig {
         BlockPos feet = owner.blockPosition();
         net.minecraft.world.phys.Vec3 eye = owner.getEyePosition();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
+            // One under a step of his stairs is left there, so it is no reason to wear the pickaxe.
+            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES) || w.mine.carriesStand(pos)) continue;
             for (Direction side : Direction.values()) {
                 if (CompanionShaftPlan.open(level, pos.relative(side))) {
                     if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
