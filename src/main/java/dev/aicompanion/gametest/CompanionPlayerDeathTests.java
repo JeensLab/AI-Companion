@@ -167,6 +167,33 @@ public final class CompanionPlayerDeathTests {
     @GameTest(template = "tall_tree")
     public static void aRespawnPutsADigAsideAndHeComes(GameTestHelper h) { respawnDuring(h, "gather_stone", false); }
 
+    /** The player wakes too far to hear him: the words come to the chat, or he would neither come nor say why. */
+    @GameTest(template = "tall_tree")
+    public static void aFarRespawnIsToldInTheChat(GameTestHelper h) {
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player"), false);
+        var player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        for (int x = 12; x <= 24; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        var companion = h.spawn(AICompanionMod.COMPANION.get(), 13, 6, 12);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.executeAction(player, "build_house", "", 1);
+        long work = companion.activeWorkId();
+        h.assertTrue(work > 0, "The order did not start");
+        player.teleportTo(companion.getX() + 400, companion.getY(), companion.getZ());
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(player, false));
+        h.runAfterDelay(2, () -> {
+            boolean told = channel.outboundMessages().stream().anyMatch(packet ->
+                    packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat && chat.content().getString().contains("Доделаю начатое"));
+            h.assertTrue(told, "Nothing reached the far player's chat");
+            companion.discard();
+            h.getLevel().getServer().getPlayerList().remove(player);
+            h.succeed();
+        });
+    }
+
     private static void respawnDuring(GameTestHelper h, String order, boolean goesOn) {
         for (int x = 12; x <= 24; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
         var companion = h.spawn(AICompanionMod.COMPANION.get(), 13, 6, 12);

@@ -20,12 +20,13 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 /**
  * A long goal and things left over a hundred blocks below the body that came back: farther than the pickup of the goal reaches, so he
- * walks there as after a death without a goal. Flights of stairs lead down from the landing he stands on.
+ * walks there as after a death without a goal. One straight flight of stairs leads down from the landing he stands on. Not flights
+ * turning back on each other: there the walk says «нет пути» once the things are near by the straight line and far by the steps.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionAgendaDeepThingsTests {
-    private static final int FLIGHTS = 5, DEPTH = 20;
+    private static final int DEPTH = 100, FOOT = 4, TOP = FOOT + DEPTH;
 
     private CompanionAgendaDeepThingsTests() { }
 
@@ -33,6 +34,8 @@ public final class CompanionAgendaDeepThingsTests {
     @AfterBatch(batch = "agenda_deep_reload") public static void afterReload(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_deep_stop") public static void afterStop(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_deep_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_deep_died") public static void afterDied(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "agenda_deep_boat") public static void afterBoat(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "agenda_deep_off") public static void afterOff(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
     @GameTest(template = "tall_tree", batch = "agenda_deep", timeoutTicks = 4000)
@@ -114,6 +117,44 @@ public final class CompanionAgendaDeepThingsTests {
         });
     }
 
+    /** Killed on the way with nothing picked up: that was the one try, so the body that comes back is not sent down the same way. */
+    @GameTest(template = "tall_tree", batch = "agenda_deep_died", timeoutTicks = 600)
+    public static void aDeathOnTheWayWasTheOneTry(GameTestHelper h) {
+        var s = scene(h, true);
+        CompanionEntity c = s.body[0];
+        h.succeedWhen(() -> {
+            h.assertTrue(c.deathTrip.active(), "He did not set out: " + c.autonomy().said());
+            c.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+            var goal = goal(h, s.player);
+            h.assertTrue(!c.isAlive() && goal != null && goal.deathPlace() == null, "The goal would send him there again");
+            clear(h);
+        });
+    }
+
+    /** In the player's boat the walk would never tick: he gets out and goes. */
+    @GameTest(template = "tall_tree", batch = "agenda_deep_boat", timeoutTicks = 4000)
+    public static void seatedInABoatHeGetsOutForHisThings(GameTestHelper h) {
+        var s = scene(h, true);
+        CompanionEntity c = s.body[0];
+        deck(h, Blocks.STONE);
+        var boat = new net.minecraft.world.entity.vehicle.Boat(h.getLevel(), c.getX(), c.getY(), c.getZ());
+        h.getLevel().addFreshEntity(boat);
+        h.assertTrue(s.player.startRiding(boat, true) && c.startRiding(boat, true), "Not seated");
+        h.succeedWhen(() -> {
+            h.assertTrue(!c.isPassenger() && CompanionAgendaTests.count(c, Items.IRON_PICKAXE) == 1 && CompanionAgendaTests.count(c, Items.DIAMOND) == 1,
+                    "Not taken: seated " + c.isPassenger() + ", walking " + c.deathTrip.active() + ", " + c.getStoredItemsSummary() + ", " + c.deathTrip.lastLine());
+            s.player.stopRiding();
+            boat.discard();
+            deck(h, Blocks.AIR);
+            clear(h);
+        });
+    }
+
+    /** Room round the top landing, so that getting out of a boat there is not a fall. */
+    private static void deck(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+        for (int x = TOP; x <= TOP + 5; x++) for (int z = 1; z <= 8; z++) h.setBlock(new BlockPos(x, DEPTH, z), block);
+    }
+
     @GameTest(template = "tall_tree", batch = "agenda_deep_off", timeoutTicks = 600)
     public static void withTheReturnSwitchedOffTheyStayTooFar(GameTestHelper h) {
         var s = scene(h, true);
@@ -140,12 +181,11 @@ public final class CompanionAgendaDeepThingsTests {
         var player = CompanionAgendaDeathTests.survivalPlayer(h);
         var c = CompanionAgendaDeathTests.body(h, player);
         c.setHealth(c.getMaxHealth());
-        int top = 1 + FLIGHTS * DEPTH;
         if (stairs) stairs(h, Blocks.STONE);
-        landing(h, top, 4 + 3 * (FLIGHTS - 1), 4 + 3 * (FLIGHTS - 1) + 1, 24, Blocks.STONE);
-        BlockPos stand = h.absolutePos(new BlockPos(24, top, 4 + 3 * (FLIGHTS - 1)));
+        landing(h, Blocks.STONE);
+        BlockPos stand = h.absolutePos(new BlockPos(TOP, 1 + DEPTH, 4));
         c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
-        player.teleportTo(stand.getX() + 1.5, stand.getY(), stand.getZ() + 1.5);
+        player.teleportTo(stand.getX() + 1.5, stand.getY(), stand.getZ() + .5);
         BlockPos place = h.absolutePos(new BlockPos(2, 1, 4));
         ItemEntity[] things = {thing(h, place, Items.IRON_PICKAXE), thing(h, h.absolutePos(new BlockPos(2, 1, 6)), Items.DIAMOND)};
         DeathTestKit.place(h, c, place, 100, things);
@@ -161,24 +201,18 @@ public final class CompanionAgendaDeepThingsTests {
         return item;
     }
 
-    /** Flights two wide, side by side, each {@link #DEPTH} steps up and turning back on a landing. */
+    /** Two wide, {@link #DEPTH} steps up eastwards from the floor. */
     private static void stairs(GameTestHelper h, net.minecraft.world.level.block.Block block) {
-        for (int flight = 0; flight < FLIGHTS; flight++) {
-            boolean east = flight % 2 == 0;
-            int z = 4 + 3 * flight;
-            for (int step = 0; step < DEPTH; step++) for (int dz = 0; dz < 2; dz++)
-                h.setBlock(new BlockPos(east ? 4 + step : 23 - step, 1 + DEPTH * flight + step, z + dz), block);
-            if (flight < FLIGHTS - 1) landing(h, 1 + DEPTH * (flight + 1), z, z + 4, east ? 24 : 2, block);
-        }
+        for (int step = 0; step < DEPTH; step++) for (int z = 4; z <= 5; z++) h.setBlock(new BlockPos(FOOT + step, 1 + step, z), block);
     }
 
-    private static void landing(GameTestHelper h, int stand, int fromZ, int toZ, int x, net.minecraft.world.level.block.Block block) {
-        for (int dx = 0; dx < 2; dx++) for (int z = fromZ; z <= toZ; z++) h.setBlock(new BlockPos(x + dx, stand - 1, z), block);
+    private static void landing(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+        for (int x = TOP; x <= TOP + 1; x++) for (int z = 4; z <= 5; z++) h.setBlock(new BlockPos(x, DEPTH, z), block);
     }
 
-    /** The stairs stand above the structure the game clears, so the test takes them down. */
+    /** The stairs stand outside the structure the game clears, so the test takes them down. */
     private static void clear(GameTestHelper h) {
         stairs(h, Blocks.AIR);
-        landing(h, 1 + FLIGHTS * DEPTH, 4 + 3 * (FLIGHTS - 1), 4 + 3 * (FLIGHTS - 1) + 1, 24, Blocks.AIR);
+        landing(h, Blocks.AIR);
     }
 }

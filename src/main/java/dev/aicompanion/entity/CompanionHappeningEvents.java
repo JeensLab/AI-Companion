@@ -145,7 +145,10 @@ public final class CompanionHappeningEvents {
         if (CompanionAgenda.working(player) || picks == CompanionGoals.State.ACTIVE || picks == CompanionGoals.State.PAUSED_COMBAT) return;
         // Nor does an order that cannot be put aside: «come» would end the building, the hunt or the craft for good.
         if (companion.busyForOrders() && !walksWithPlayer(companion.work) && !companion.parked.canPark()) {
-            companion.autonomySay("Доделаю начатое. Если нужен сейчас — скажи «иди ко мне».");
+            String line = "Доделаю начатое. Если нужен сейчас — скажи «иди ко мне».";
+            // Out of earshot his line never reaches the client: it goes to the chat, as the news of his death does.
+            if (companion.distanceToSqr(player) <= voiceBlocks() * voiceBlocks()) companion.autonomySay(line);
+            else player.sendSystemMessage(net.minecraft.network.chat.Component.literal(companion.getName().getString() + ": " + line));
             return;
         }
         CompanionEvents.executeAction(player, "come", "", 1);

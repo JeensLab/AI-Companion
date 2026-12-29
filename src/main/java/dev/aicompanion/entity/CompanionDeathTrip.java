@@ -700,7 +700,17 @@ public final class CompanionDeathTrip {
     /** A new fall at a place clears the wait that a previous walk there left behind. */
     public void freshPlace(net.minecraft.core.BlockPos pos) { triedAt.remove(pos); }
 
-    /** Stops the walk but keeps the place: he died on the way, and his things are still there. */
+    /** He fell on the way: the death is charged to the place, and a long goal has had its one try for it (the body that comes back would not know). */
+    void died() {
+        var server = c.level().getServer();
+        if (spot != null && c.getOwnerId() != null && server != null) {
+            CompanionDeathSpots.get(server).deathOnTheWay(c.getOwnerId(), spot.id());
+            CompanionAgendaBelongings.fetched(server, c.getOwnerId(), spot.dimension(), spot.pos());
+        }
+        stop();
+    }
+
+    /** Stops the walk but keeps the place: his things are still there. */
     void stop() {
         spot = null;
         original = List.of();
