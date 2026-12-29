@@ -149,7 +149,7 @@ public final class CompanionIceSearchTests {
             String report = future.join().report();
             h.assertTrue(report.contains("камень"), "No stone was seen, the scene proves nothing: " + report);
             String said = CompanionDialogue.summarize(order, report);
-            h.assertTrue(said.contains("Рядом не вижу, где взять") && !said.contains("камня"), "Said instead: " + said);
+            h.assertTrue(said.contains("рядом не вижу, где взять") && !said.contains("камня"), "Said instead: " + said);
         });
     }
 
