@@ -274,9 +274,13 @@ public final class CompanionHeadingCommands {
         return ROUND.matcher(withoutName(normalized, companionName)).matches() ? "companion work walk_heading 0 round" : null;
     }
 
-    /** «Плывём» while he walks round the water: it takes that walk's place in the queue, not the turn after it. */
+    /**
+     * «Плывём» while he walks round the water, and «в другую» or «пойдём в особняк» while he leads to a building: it takes that walk's
+     * place in the queue, not the turn after it.
+     */
     public static boolean leavesTheRound(String command, dev.aicompanion.entity.CompanionEntity speaker) {
-        return speaker != null && "companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker);
+        return speaker != null && ("companion work row_boat 1 ride:forward".equals(command) && dev.aicompanion.entity.CompanionBoatSeats.onWayRound(speaker)
+                || command.startsWith("companion work walk_heading 0 to_") && dev.aicompanion.entity.CompanionSites.leading(speaker));
     }
 
     private static String withoutName(String text, String companionName) {

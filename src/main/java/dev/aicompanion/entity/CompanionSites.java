@@ -7,6 +7,7 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
@@ -68,7 +69,7 @@ public final class CompanionSites {
                 "Улыбайся и не махай флагом."),
         MONUMENT("to_monument", "к океанскому монументу", "Океанский монумент", "монумента", key(BuiltinStructures.OCEAN_MONUMENT), 1600, "ним", true,
                 "Стражи рады гостям примерно никак."),
-        SHIPWRECK("to_shipwreck", "к затонувшему кораблю", "Затонувший корабль", "корабля", tag(StructureTags.SHIPWRECK), 1600, "ним", true,
+        SHIPWRECK("to_shipwreck", "к затонувшему кораблю", "Затонувший корабль", "корабля", tag(StructureTags.SHIPWRECK), 1600, "ним", false,
                 "Капитан, видимо, тоже шёл за мной."),
         OCEAN_RUIN("to_ocean_ruin", "к подводным руинам", "Подводные руины", "подводных руин", tag(StructureTags.OCEAN_RUIN), 1600, "ними", true,
                 "Утопленники уже накрывают на стол."),
@@ -139,6 +140,10 @@ public final class CompanionSites {
     private static final int LAST_STEPS = 24, SHORT_OF = 3;
     /** Come to: this near a piece of it across the ground. That much above or below him is told. */
     private static final int BESIDE = 8, LEVEL = 6;
+    /** To a place under ground or water he comes right over it: a chest of treasure is one block. */
+    private static final int OVER_IT = 2;
+    /** Water wider than this on the straight way is told of once; it is looked for so far. Lava deeper below him is not what stops him. */
+    private static final int WIDE = 32, SEEN = 128, DEEP = 8;
     /** The next point of the walk, {ahead, aside}: straight on, then round by the side he goes by, by the other, at last aside and back. Those of a line are asked together. */
     private static final int[][][] WAYS = {{{48, 0}, {44, 20}, {44, -20}}, {{24, 0}, {32, 40}, {20, 20}}, {{32, -40}, {20, -20}}, {{0, 48}, {-24, 40}}, {{0, -48}, {-24, -40}}};
     /** From this line of them on it is no way nearer: over what lies ahead first, if it can be (CompanionCrossing). */
@@ -184,7 +189,7 @@ public final class CompanionSites {
     private boolean met;
     private long waitingSince = -1, urged = -URGE_PAUSE, told;
     /** The way was said. */
-    private boolean said;
+    private boolean said, warned;
     /** The points of the walk since he last came nearer; the side he goes round by, 1 or -1. */
     private final List<BlockPos> been = new ArrayList<>();
     private int side = 1;
@@ -200,6 +205,9 @@ public final class CompanionSites {
     private long again;
 
     CompanionSites(CompanionCourse course) { this.course = course; }
+
+    /** A walk to a place is under way: a new order to a building takes its turn (CompanionHeadingCommands.leavesTheRound). */
+    public static boolean leading(CompanionEntity companion) { return companion.work.course.sites.active(); }
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.work.course.sites.on = on; }
 
@@ -238,7 +246,7 @@ public final class CompanionSites {
         boolean again = OTHER.equals(item) || item.endsWith(SUFFIX);
         Site wanted = OTHER.equals(item) ? last : Site.of(again ? item.substring(0, item.length() - SUFFIX.length()) : item);
         if (wanted == null) return "Мы ещё никуда не ходили: скажи, к чему вести.";
-        said = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = offer = null; portal = null; noWay = false;
+        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = offer = null; portal = null; noWay = false;
         waitingSince = -1; met = false; told = 0;
         if (wanted == Site.PORTAL) return beginPortal(level);
         String refused = refusal(level, wanted);
@@ -320,7 +328,7 @@ public final class CompanionSites {
         if (offer != null) { offerTick(level); return true; }
         if (pieces == null) { searchTick(level); return true; }
         if (pieces.isEmpty()) { none(level); return true; }
-        if (far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return true; }
+        if (far(owner.getX(), owner.getZ()) <= (site.under ? OVER_IT : BESIDE)) { arrive(); return true; }
         if (!met && site.building() && !owner.fighting() && fetch(level)) return true;
         if (!said) {
             said = true;
@@ -335,8 +343,28 @@ public final class CompanionSites {
             int far = (int) Math.round(course.line(nearest()));
             line("До " + site.none.toLowerCase(Locale.ROOT) + " ещё примерно " + CompanionWorkItems.blocks(rounded(far)) + ", идём на " + course.side() + ".");
         }
+        if (!warned && site.building() && level.getGameTime() % 20 == 0 && wideWater(level)) {
+            warned = true;
+            line("Впереди по прямой большая вода, держи лодку под рукой.");
+        }
         return false;
     }
+
+    /** Wider than WIDE on the straight way, as far as the ground is loaded: told at the start or when the shore comes into view. */
+    boolean wideWater(ServerLevel level) {
+        double far = Math.min(course.line(nearest()), SEEN);
+        for (int at = 4, run = 0; at <= far; at += 4) {
+            BlockPos column = course.column(at, 0);
+            if (!ready(level, column)) return false;
+            BlockPos top = level.getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, column);
+            run = level.getFluidState(top.below()).is(FluidTags.WATER) ? run + 4 : 0;
+            if (run > WIDE) return true;
+        }
+        return false;
+    }
+
+    /** The very place he is to come right over: not dropped from a few blocks off as a point on the way is (CompanionCourse). */
+    boolean overIt(BlockPos point) { return active() && site.under && far(point.getX() + .5, point.getZ() + .5) <= 1; }
 
     private void searchTick(ServerLevel level) {
         var result = map == null ? null : map.step(level);
@@ -358,7 +386,8 @@ public final class CompanionSites {
     /** None near: he says so, and of a building he looks for the nearest other one first. */
     private void none(ServerLevel level) {
         if (!site.building() || other || arena != null) {
-            course.w.finish(false, (other ? "Другой " + site.none.toLowerCase(Locale.ROOT) : site.none) + " поблизости нет: блоков на " + site.radius + " вокруг ни одной.");
+            String another = "ним".equals(site.over) ? "Другого " : "ними".equals(site.over) ? "Других " : "Другой ";
+            course.w.finish(false, (other ? another + site.none.toLowerCase(Locale.ROOT) : site.none) + nowhere(site));
             return;
         }
         var others = EnumSet.noneOf(Site.class);
@@ -378,7 +407,13 @@ public final class CompanionSites {
             instead = " Ближе всего другое: " + result.site().name.toLowerCase(Locale.ROOT) + " на " + course.side() + "е, примерно "
                     + CompanionWorkItems.blocks(rounded(far)) + ". Скажи «веди " + result.site().to + "».";
         }
-        course.w.finish(false, site.none + " поблизости нет: блоков на " + site.radius + " вокруг ни одной." + instead);
+        course.w.finish(false, site.none + nowhere(site) + instead);
+    }
+
+    /** «… поблизости нет», in the gender of the building. */
+    private static String nowhere(Site site) {
+        return " поблизости нет: блоков на " + site.radius + " вокруг "
+                + ("ним".equals(site.over) ? "ни одного." : "ними".equals(site.over) ? "ничего такого." : "ни одной.");
     }
 
     /** To the player before he leads them anywhere; true while on the way there. */
@@ -462,7 +497,7 @@ public final class CompanionSites {
         var result = question.step(level);
         if (result == null) return null;
         question = null;
-        if (result.pieces().isEmpty()) return askedSite.none + " поблизости нет: блоков на " + askedSite.radius + " вокруг ни одной.";
+        if (result.pieces().isEmpty()) return askedSite.none + nowhere(askedSite);
         BoundingBox box = result.pieces().stream().min(Comparator.comparingDouble(piece -> far(piece, player.getX(), player.getZ()))).orElseThrow();
         double dx = Mth.clamp(player.getX(), box.minX(), box.maxX() + 1) - player.getX(), dz = Mth.clamp(player.getZ(), box.minZ(), box.maxZ() + 1) - player.getZ();
         int far = (int) Math.round(Math.hypot(dx, dz));
@@ -560,11 +595,13 @@ public final class CompanionSites {
     /** No way is left: what is in the way, on which side it is and how far about. Not remembered: ordered again, he looks for a way anew. */
     void closed(ServerLevel level) {
         var owner = course.w.owner;
+        // Over the water or the rock he could not come right over it: from this near it he is there all the same.
+        if (portal == null && site.under && far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return; }
         int left = Math.max(10, (int) Math.round(course.line(nearest()) / 10) * 10);
         boolean lava = false;
         for (int at = 1; at <= AHEAD && !lava && ready(level, course.column(at, 0)); at++) {
             BlockPos pos = course.column(at, 0).atY(owner.blockPosition().getY() + 1);
-            while (pos.getY() > level.getMinBuildHeight() && level.getBlockState(pos).isAir()) pos = pos.below();
+            while (pos.getY() > owner.blockPosition().getY() - DEEP && level.getBlockState(pos).isAir()) pos = pos.below();
             lava = CompanionLava.at(level, pos);
         }
         course.w.route.stop();

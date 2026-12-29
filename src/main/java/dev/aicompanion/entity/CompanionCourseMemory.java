@@ -89,6 +89,9 @@ final class CompanionCourseMemory {
     /** Where the eye was thrown from that flew towards this place; null when none did. */
     BlockPos flewFrom(ServerLevel level, BlockPos to) { return to.equals(flewTo) && level.dimension() == flewWorld ? flewFrom : null; }
 
+    /** An eye has flown or shown a place in this world. */
+    boolean recalls(ServerLevel level) { return place != null && level.dimension() == placeWorld || flewTo != null && level.dimension() == flewWorld; }
+
     boolean knows(ServerLevel level, BlockPos found) { return found.equals(place) && level.dimension() == placeWorld; }
     boolean sunk(ServerLevel level, BlockPos found) { return sunk && knows(level, found); }
     /** The place an eye went into the ground over, in this world; null when none has. */

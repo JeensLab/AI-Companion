@@ -1,12 +1,22 @@
 package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.client.CompanionBuildingCommands;
+import dev.aicompanion.client.CompanionHeadingCommands;
 import dev.aicompanion.client.CompanionLocalCommands;
+import dev.aicompanion.client.CompanionParkLink;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSource;
+import net.minecraft.world.level.biome.MultiNoiseBiomeSourceParameterLists;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
+import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -114,7 +124,7 @@ public final class CompanionBuildingWalkTests {
                 .thenExecute(() -> CompanionEvents.executeAction(player, "walk_heading", "to_mansion", 0))
                 .thenWaitUntil(() -> {
                     String said = c.getLastTaskResult();
-                    h.assertTrue(!c.isWorking() && said.contains("Особняка поблизости нет") && said.contains("деревня") && said.contains("веди в деревню"), said);
+                    h.assertTrue(!c.isWorking() && said.contains("Особняка поблизости нет") && said.contains("деревня") && said.contains("веди в деревню") && said.contains("ни одного"), said);
                 }).thenSucceed();
     }
 
@@ -134,7 +144,10 @@ public final class CompanionBuildingWalkTests {
             if (serial[0] != c.autonomyLineSerial()) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); }
             if (follows[0]) player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
         });
+        boolean[] sprinted = {false};
+        h.onEachTick(() -> sprinted[0] |= !follows[0] && c.isSprinting());
         h.startSequence().thenExecuteAfter(200, () -> {
+            h.assertTrue(!sprinted[0], "Ran off ahead of a player who does not run");
             double ahead = c.getX() - start;
             h.assertTrue(ahead > 8 && ahead < 20 && c.isWorking(), "Ahead of a standing player by " + ahead + " after " + (h.getTick() - from));
             h.assertTrue(lines.stream().anyMatch(line -> line.startsWith("Деревня на востоке")) && lines.stream().anyMatch(line -> line.contains("Не отставай")), "Said: " + lines);
@@ -208,6 +221,168 @@ public final class CompanionBuildingWalkTests {
             AICompanionMod.LOGGER.info("Map search: places laid in {} ms, {} ticks, worst {} ms, found {}", laid, ticks[0], worst[0] / 1_000_000, result.site());
             h.assertTrue(result.site() != null && !result.pieces().isEmpty(), "Nothing found on the map of the flat world");
         });
+    }
+
+    /** Words that say nothing of buildings by themselves, the player's own mine, the villagers by here, the switch off. */
+    @GameTest(template = "empty")
+    public static void onlyAWalkJustOrderedIsTalkedAbout(GameTestHelper h) {
+        CompanionBuildingCommands.forget();
+        for (String bare : new String[]{"веди в другой", "к другому", "в следующий", "передумал"}) {
+            String routed = CompanionLocalCommands.route(bare, "Олег");
+            h.assertTrue(routed == null || !routed.contains(" to_") && !routed.equals("companion stop"), "«" + bare + "» with no walk: " + routed);
+        }
+        h.assertTrue((WALK + "to_village").equals(CompanionLocalCommands.route("веди в деревню", "Олег")), "The walk");
+        h.assertTrue((WALK + "to_other").equals(CompanionLocalCommands.route("веди в другой", "Олег")), "«В другой» after a walk");
+        h.assertTrue("companion stop".equals(CompanionLocalCommands.route("передумал", "Олег")), "«Передумал» after a walk");
+        for (String own : new String[]{"веди в нашу шахту", "веди в старую шахту", "пойдём к нашей старой шахте", "где наша шахта?", "иди к жителям"}) {
+            String routed = CompanionLocalCommands.route(own, "Олег");
+            h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "«" + own + "» routed as " + routed);
+        }
+        String where = CompanionLocalCommands.route("Где ближайшая крепость Края?", "Олег");
+        h.assertTrue((ASK + "stronghold").equals(where), "The question of the stronghold: " + where);
+        String walk = CompanionLocalCommands.route("веди к крепости Края", "Олег");
+        h.assertTrue((WALK + "stronghold").equals(walk), "The walk to the stronghold stays by the eye: " + walk);
+        var before = CompanionBuildingCommands.on;
+        try {
+            CompanionBuildingCommands.on = () -> false;
+            for (String said : new String[]{"веди в деревню", "где ближайшая деревня?", "веди в храм", "в другую"}) {
+                String routed = CompanionLocalCommands.route(said, "Олег");
+                h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "Switched off «" + said + "»: " + routed);
+            }
+        } finally { CompanionBuildingCommands.on = before; }
+        h.succeed();
+    }
+
+    /** Through the queue, as the client gives them: «в другую» takes the place of the walk going on; «продолжай» goes to the other one. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void aNewBuildingTakesTheWalkPlaceInTheQueue(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var sites = c.work.course.sites;
+        sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 90), found(h, CompanionSites.Site.VILLAGE, 110));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        int near = h.absolutePos(new BlockPos(90, 2, LINE)).getX(), far = h.absolutePos(new BlockPos(110, 2, LINE)).getX();
+        say(link, c, "веди в деревню");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(sites.pieces != null && sites.pieces.getFirst().minX() == near, "Not the near village"))
+                .thenExecute(() -> say(link, c, "в другую"))
+                .thenWaitUntil(() -> h.assertTrue(sites.pieces != null && sites.pieces.getFirst().minX() == far, "Still the walk before"))
+                .thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking(), "Not stopped"))
+                .thenExecute(() -> say(link, c, "продолжай"))
+                .thenWaitUntil(() -> h.assertTrue(c.isWorking() && sites.pieces != null && sites.pieces.getFirst().minX() == far, "«Продолжай» not to the other one"))
+                .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
+    }
+
+    /** CompanionChatScreen: what drops the plans before the order is queued. */
+    private static void say(CompanionParkLink link, CompanionEntity c, String text) {
+        String command = CompanionLocalCommands.route(text, "Олег");
+        if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, c)) link.cancelAll(false, false, false);
+        if (!"companion stop".equals(command)) link.submit(CompanionLocalCommands.actions(command), "gametest-building-walk", () -> false);
+        else CompanionEvents.executeAction(((net.minecraft.server.level.ServerLevel) c.level()).getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
+    }
+
+    /** Asked before the game's full check: it never turns away a place the game would take, and turns away most of the rest. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void aMonumentIsLookedForOnlyInOpenSea(GameTestHelper h) {
+        var access = h.getLevel().registryAccess();
+        var biomes = MultiNoiseBiomeSource.createFromPreset(access.lookupOrThrow(Registries.MULTI_NOISE_BIOME_SOURCE_PARAMETER_LIST)
+                .getOrThrow(MultiNoiseBiomeSourceParameterLists.OVERWORLD));
+        var sampler = RandomState.create(access.asGetterLookup(), NoiseGeneratorSettings.OVERWORLD, 105L).sampler();
+        int game = 0, asked = 0, all = 0;
+        for (int x = -200; x <= 200; x += 20) for (int z = -200; z <= 200; z += 20) {
+            ChunkPos at = new ChunkPos(x, z);
+            boolean takes = biomes.getBiomesWithin(at.getBlockX(9), 63, at.getBlockZ(9), 29, sampler).stream()
+                    .allMatch(biome -> biome.is(BiomeTags.REQUIRED_OCEAN_MONUMENT_SURROUNDING));
+            boolean open = CompanionMapSearch.openSea(at, 63, biomes, sampler);
+            h.assertTrue(open || !takes, "A monument of the game's turned away at " + at);
+            all++; if (takes) game++; if (open) asked++;
+        }
+        h.assertTrue(game > 0 && asked < all / 2 && asked <= game * 2, "Places " + all + ", the game takes " + game + ", asked in full " + asked);
+        h.succeed();
+    }
+
+    /** With no eye the stronghold is led to by the map, the game's own search (a stop of the server) not called. */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void withNoEyeTheGameSearchIsNotCalled(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.STRONGHOLD, 90));
+        var before = CompanionCourse.stronghold;
+        int[] called = {0};
+        try {
+            CompanionCourse.stronghold = (level, from) -> { called[0]++; return from.offset(1000, 0, 0); };
+            var order = CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0);
+            h.assertTrue(order.success() && c.work.course.sites.active() && called[0] == 0, "Called " + called[0] + ": " + order.message());
+        } finally { CompanionCourse.stronghold = before; }
+        CompanionEvents.executeAction(player, "stop", "", 1);
+        h.succeed();
+    }
+
+    /** Treasure is one block: he comes right over it. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 300)
+    public static void theTreasureIsComeRightOver(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        BlockPos chest = c.blockPosition().east(7);
+        c.work.course.sites.found = List.of(new CompanionMapSearch.Found(1, CompanionSites.Site.TREASURE,
+                List.of(new BoundingBox(chest.getX(), chest.getY() - 9, chest.getZ(), chest.getX(), chest.getY() + 9, chest.getZ()))));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_treasure", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        BoundingBox box = CompanionMapSearch.boxOf(CompanionSites.Site.TREASURE, new ChunkPos(3, 4), -64, 320);
+        h.assertTrue(box.minX() == 57 && box.maxX() == 57 && box.minZ() == 73 && box.maxZ() == 73, "The chest's block: " + box);
+        h.onEachTick(() -> player.teleportTo(c.getX() - 3, c.getY(), c.getZ()));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = CompanionFortressTests.finished(h, c, id);
+            double off = Math.hypot(c.getX() - chest.getX() - .5, c.getZ() - chest.getZ() - .5);
+            h.assertTrue(result.success() && off <= 3, "Stopped " + off + " short: " + result.message());
+        });
+    }
+
+    /** Wide water on the straight way is told of once; a wreck, which may lie on a beach, is not said to be under anything. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 200)
+    public static void wideWaterAheadIsToldOnce(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = 35; x <= 75; x++) for (int z = 40; z <= 90; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.SHIPWRECK, 110));
+        var lines = new ArrayList<String>();
+        int[] serial = {c.autonomyLineSerial()};
+        h.onEachTick(() -> { if (serial[0] != c.autonomyLineSerial()) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); } });
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_shipwreck", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        h.runAfterDelay(100, () -> {
+            h.assertTrue(lines.stream().filter(line -> line.contains("большая вода")).count() == 1, "Said: " + lines);
+            h.assertTrue(lines.stream().noneMatch(line -> line.contains("под землёй")), "Said: " + lines);
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            h.succeed();
+        });
+    }
+
+    /** Lava far down below the way is not what stopped him. */
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void lavaFarBelowIsNotTheObstacle(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = START_X + 3; x <= START_X + 20; x++) for (int z = LINE - 4; z <= LINE + 4; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.LAVA);
+        h.setBlock(new BlockPos(START_X, 14, LINE), Blocks.STONE);
+        BlockPos top = h.absolutePos(new BlockPos(START_X, 15, LINE));
+        c.setPos(top.getX() + .5, top.getY(), top.getZ() + .5);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 90));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_village", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        c.work.course.sites.pieces = c.work.course.sites.found.getFirst().pieces();
+        c.work.course.sites.closed(h.getLevel());
+        h.assertTrue(c.getLastTaskResult().contains("Дальше не пройти") && !c.getLastTaskResult().contains("лава"), c.getLastTaskResult());
+        h.succeed();
+    }
+
+    /** The cells of the map are a square: nothing farther than the radius told is laid to be read. */
+    @GameTest(template = "empty")
+    public static void noPlaceBeyondTheRadiusIsRead(GameTestHelper h) {
+        BlockPos from = h.absolutePos(BlockPos.ZERO);
+        var search = new CompanionMapSearch(java.util.Set.of(CompanionSites.Site.VILLAGE), java.util.Set.of(), null).around(h.getLevel(), from);
+        double farthest = search.farthest(from);
+        h.assertTrue(farthest > 0 && farthest <= 1600, "Read so far: " + farthest);
+        h.succeed();
     }
 
     private static CompanionMapSearch.Found found(GameTestHelper h, CompanionSites.Site site, int x) {

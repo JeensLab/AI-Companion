@@ -1,9 +1,13 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.QuartPos;
 import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.biome.BiomeSource;
+import net.minecraft.world.level.biome.Climate;
 import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
@@ -11,6 +15,7 @@ import net.minecraft.world.level.levelgen.structure.Structure;
 import net.minecraft.world.level.levelgen.structure.StructureCheckResult;
 import net.minecraft.world.level.levelgen.structure.StructurePiece;
 import net.minecraft.world.level.levelgen.structure.StructureSet;
+import net.minecraft.world.level.levelgen.structure.structures.OceanMonumentStructure;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 
@@ -62,12 +67,42 @@ final class CompanionMapSearch {
             } else if (set.placement() instanceof RandomSpreadStructurePlacement grid) {
                 int cells = (reach / 16 + grid.spacing() - 1) / grid.spacing();
                 for (int x = -cells; x <= cells; x++) for (int z = -cells; z <= cells; z++)
-                    left.add(new Place(grid.getPotentialStructureChunk(map.getLevelSeed(), SectionPos.blockToSectionCoord(from.getX()) + x * grid.spacing(),
-                            SectionPos.blockToSectionCoord(from.getZ()) + z * grid.spacing()), set));
+                {
+                    ChunkPos at = grid.getPotentialStructureChunk(map.getLevelSeed(), SectionPos.blockToSectionCoord(from.getX()) + x * grid.spacing(),
+                            SectionPos.blockToSectionCoord(from.getZ()) + z * grid.spacing());
+                    // The cells are a square and a place lies anywhere in its cell: no farther than told (an igloo was named 1990 off).
+                    if (away(at, from) <= reach) left.add(new Place(at, set));
+                }
             }
         }
-        left.sort(Comparator.comparingDouble(place -> Math.hypot(place.at.getMiddleBlockX() - from.getX(), place.at.getMiddleBlockZ() - from.getZ())));
+        left.sort(Comparator.comparingDouble(place -> away(place.at, from)));
         return this;
+    }
+
+    private static double away(ChunkPos at, BlockPos from) { return Math.hypot(at.getMiddleBlockX() - from.getX(), at.getMiddleBlockZ() - from.getZ()); }
+
+    /** How far the farthest place still to be read lies. */
+    double farthest(BlockPos from) { return left.stream().mapToDouble(place -> away(place.at, from)).max().orElse(0); }
+
+    /**
+     * The box of a building of the overworld: the middle of the chunk it starts in, the whole height. Buried treasure is one chest at
+     * block 9, 9 of its chunk (BuriedTreasurePieces).
+     */
+    static BoundingBox boxOf(CompanionSites.Site site, ChunkPos at, int bottom, int top) {
+        if (site == CompanionSites.Site.TREASURE) return new BoundingBox(at.getBlockX(9), bottom, at.getBlockZ(9), at.getBlockX(9), top, at.getBlockZ(9));
+        return new BoundingBox(at.getMinBlockX() + 4, bottom, at.getMinBlockZ() + 4, at.getMaxBlockX() - 4, top, at.getMaxBlockZ() - 4);
+    }
+
+    /**
+     * False when the game cannot have an ocean monument there: a biome of the sea or a river is wanted all round it (its
+     * findGenerationPoint). A few points of the same cube spare the full check, 30–40 ms of the server's thread a place; one point
+     * outside the tag is enough to say so, so none that stands is lost.
+     */
+    static boolean openSea(ChunkPos at, int sea, BiomeSource biomes, Climate.Sampler sampler) {
+        for (int x = -29; x <= 29; x += 29) for (int z = -29; z <= 29; z += 29)
+            if (!biomes.getNoiseBiome(QuartPos.fromBlock(at.getBlockX(9) + x), QuartPos.fromBlock(sea), QuartPos.fromBlock(at.getBlockZ(9) + z), sampler)
+                    .is(BiomeTags.REQUIRED_OCEAN_MONUMENT_SURROUNDING)) return false;
+        return true;
     }
 
     /** One tick of reading: null while not done; a result with no pieces when there is none. */
@@ -84,8 +119,7 @@ final class CompanionMapSearch {
                 if (structure != null) {
                     var holder = level.registryAccess().registryOrThrow(net.minecraft.core.registries.Registries.STRUCTURE).wrapAsHolder(structure);
                     var site = wanted.stream().filter(one -> one.match.test(holder)).findFirst().orElseThrow();
-                    if (site.building()) return new Found(place.at.toLong(), site, List.of(new BoundingBox(place.at.getMinBlockX() + 4, level.getMinBuildHeight(),
-                            place.at.getMinBlockZ() + 4, place.at.getMaxBlockX() - 4, level.getMaxBuildHeight(), place.at.getMaxBlockZ() - 4)));
+                    if (site.building()) return new Found(place.at.toLong(), site, List.of(boxOf(site, place.at, level.getMinBuildHeight(), level.getMaxBuildHeight())));
                     // Drawn up as ChunkGenerator.tryGenerateStructure does it, not read from its chunk: asked for a chunk while others are being
                     // generated round the player, the server stood till its turn came (ten seconds in the probe of ticket 69).
                     var chunks = level.getChunkSource();
@@ -115,6 +149,9 @@ final class CompanionMapSearch {
             int lot = lots.size() == 1 ? 0 : random.nextInt(lots.stream().mapToInt(StructureSet.StructureSelectionEntry::weight).sum()), i = 0;
             while (lots.size() > 1 && (lot -= lots.get(i).weight()) >= 0) i++;
             var one = lots.remove(i).structure();
+            var chunks = level.getChunkSource();
+            if (one.value() instanceof OceanMonumentStructure
+                    && !openSea(place.at, chunks.getGenerator().getSeaLevel(), chunks.getGenerator().getBiomeSource(), chunks.randomState().sampler())) continue;
             // Not in this biome, or the chunk is generated and has none: the next lot.
             if (level.structureManager().checkStructurePresence(place.at, one.value(), place.set.placement(), false) != StructureCheckResult.START_NOT_PRESENT)
                 return wanted.stream().anyMatch(site -> site.match.test(one)) ? one.value() : null;

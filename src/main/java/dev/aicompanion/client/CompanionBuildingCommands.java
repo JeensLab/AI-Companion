@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionWhereGoing;
 
 import java.util.List;
@@ -37,13 +38,15 @@ public final class CompanionBuildingCommands {
             noun("to_shipwreck", "корабл", "(?:(?:(?:затонувш|разбит|потопленн|выброшенн|брошенн)(?:ий|ему|ому|ого|ый) )?корабл(?:ь|я|ю|и|ик|ику)|обломк(?:ам|и) корабля)"),
             noun("to_ocean_ruin", "руин", "(?:(?:подводн|океанск|морск)(?:ые|ым|ых) руин(?:ы|ам)?|руин(?:ы|ам) (?:под водой|в океане|на дне))"),
             noun("to_treasure", "клад", "(?:(?:зарыт(?:ый|ому|ые|ым) )?(?:клад(?:у|а|ы)?|сокровищ(?:е|у|а|ам)))"),
-            noun("to_mineshaft", "шахт", "(?:(?:(?:заброшенн|стар)(?:ая|ую|ой) )?шахт(?:а|у|е|ы))"),
+            noun("to_mineshaft", "шахт", "(?:(?:заброшенн(?:ая|ую|ой) )?шахт(?:а|у|е|ы))"),
             noun("to_trial_chambers", "испытан", "(?:(?:камер|зал|комнат)(?:а|у|е|ы|ам)? (?:испытаний|триалов)|испытательн(?:ая|ую|ой|ые|ым|ый|ому) (?:камер|зал|комнат)(?:а|у|е|ы|ам)?|триал(?:ам|ы)?(?: камер(?:ам|ы)?)?)"),
             noun("to_ancient_city", "древн", "(?:древн(?:ий|ему|его) город(?:у|а)?|город(?:у)? вардена|вардену)"),
             noun("to_trail_ruins", "руин", "(?:троп(?:а|у|е|ы) руин|руин(?:ы|ам)? троп(?:ы)?|археологическ(?:ие|им) раскоп(?:ки|кам))"),
             noun("to_ruined_portal", "портал", "(?:(?:разрушенн|сломанн|разбит)(?:ый|ому|ого) портал(?:у|а)?|руин(?:ы|ам) портала)"),
             noun("to_stronghold", "крепост", "подземн(?:ая|ую|ой) крепост(?:ь|и)"),
             noun("to_end_city", "город", "(?:город(?:у|а)? (?:края|эндера)|энд[- ]?сити)"),
+            // Named whole it is still the walk by the eye (CompanionHeadingCommands); only the question is answered here.
+            noun("stronghold", "крепост", "крепост(?:ь|и) (?:края|эндера)"),
             // Bare «крепость» to walk to is the older order (CompanionHeadingCommands, by the eye of ender); only the question is here.
             noun("fortress_here", "крепост", "крепост(?:ь|и)"),
             // Several buildings by one word: one question.
@@ -74,33 +77,54 @@ public final class CompanionBuildingCommands {
     /** «Пошли в шахту» is going mining, the model's, as before; «найди шахту», «веди к шахте» are the walk to an abandoned one. */
     private static final Pattern MINING = Pattern.compile("(?U)(?:пошли|пошлите|пойдем|пойдемте|идем|идемте|иди|пойди|сходим|погнали|айда|двигаем|топаем)"
             + "(?:[- ]ка)?(?:\\s+(?:меня|нас))?\\s+в\\s+шахту\\b");
+    /** «Нашу шахту», «в старую шахту»: the player's own mine or an old one they know, not an abandoned one of the map. */
+    private static final Pattern OWN_MINE = Pattern.compile("(?U)\\b(?:наш|мо[юейя]|стар)\\p{L}*\\s+(?:стар\\p{L}+\\s+)?шахт");
+    /** «В другой», «к другому», «передумал» say nothing of buildings unless a walk goes on or has just been: so long after the order. */
+    private static final long WALKED_FOR = 20 * 60_000;
     /** The bare answer to «какой храм?»: word of the answer → building, by the question asked. */
     private static final Pattern ANSWER = Pattern.compile("(?U)" + POLITE + "(?:(?:" + GO + "|" + FIND + ")" + US + "\\s+)?(?:(?:в|во|к|ко|на|под) )?"
             + "(?<word>.+?)[\\s,.!]*");
 
     private static String asked, askedPrefix;
-    private static long askedAt;
+    private static long askedAt, walkedAt;
+
+    /** The switch «Водить к постройкам»; a GameTest, whose server loads no settings of the client, puts its own. */
+    public static java.util.function.BooleanSupplier on = () -> !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.LEAD_TO_BUILDINGS.get();
 
     private CompanionBuildingCommands() { }
 
+    /** A GameTest starts with no walk ordered and nothing asked. */
+    public static void forget() { asked = null; walkedAt = 0; }
+
     /** The command for the phrase, or null. {@code rest}: lower case, ё as е, without his name; {@code markers}: names the player gave. */
     static String parse(String rest, List<String> markers) {
+        // Switched off, the phrases are the model's, as before there was such a walk.
+        if (!on.getAsBoolean()) return null;
+        String command = match(rest, markers);
+        if (command != null && command.startsWith(WALK)) walkedAt = System.currentTimeMillis();
+        return command;
+    }
+
+    private static String match(String rest, List<String> markers) {
         String pending = asked;
+        boolean walked = System.currentTimeMillis() - walkedAt <= WALKED_FOR;
         asked = null;
-        if (STOP.matcher(rest).matches()) return "companion stop";
+        if (STOP.matcher(rest).matches() && (walked || !rest.contains("передумал"))) return "companion stop";
         var other = OTHER.matcher(rest);
         if (other.matches()) {
             String named = other.group("noun");
-            if (named == null) return WALK + "to_other";
+            if (named == null) return walked || rest.contains("другую") ? WALK + "to_other" : null;
             Noun noun = find(named);
             return noun == null || !noun.item().startsWith("to_") ? null : WALK + noun.item() + "_other";
         }
         var question = QUESTION.matcher(rest);
         var order = ORDER.matcher(rest);
         boolean only = question.matches();
-        if (only || order.matches() && !MINING.matcher(rest).find()) {
+        if ((only || order.matches() && !MINING.matcher(rest).find()) && !OWN_MINE.matcher(rest).find()) {
             String words = (only ? question : order).group("noun");
             Noun noun = find(words);
+            // «Иди к жителям» is told to him about the people by here, no walk across the map.
+            if (noun != null && words.contains("жител") && GO_HIMSELF.matcher(rest).find()) return null;
             // The player's own place of that name comes first («иди к даче»).
             if (noun != null && markers.stream().noneMatch(name -> names(name, noun.stem(), words))) {
                 if (noun.item().startsWith("which ")) {
@@ -109,7 +133,7 @@ public final class CompanionBuildingCommands {
                     return ASK + noun.item();
                 }
                 if (only) return ASK + noun.item();
-                return noun.item().equals("fortress_here") ? null : WALK + noun.item();
+                return noun.item().startsWith("to_") ? WALK + noun.item() : null;
             }
         }
         if (pending == null || System.currentTimeMillis() - askedAt > ASKED_FOR) return null;

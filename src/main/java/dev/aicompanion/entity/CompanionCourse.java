@@ -278,8 +278,8 @@ public final class CompanionCourse {
         if (!(w.owner.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Сейчас не могу.");
         // In it already: to the portal's room on foot, no eye thrown («брось око» there led back to where it begins).
         if (under.inside(level) || under.goOn(level)) { goal = w.owner.blockPosition(); heading = null; target = null; return null; }
-        // The Nether and the End have no stronghold: the game's search finds none there, and a player's eye does not fly either.
-        // Asked first: «веди к крепости» in the Nether is answered about the place, not about his bag.
+        // With no eye and no flight kept, the map leads with no call of the game's search, which stops the server while it looks.
+        if (under.place == null && !memory.recalls(level) && w.items.countCarried(Items.ENDER_EYE) == 0 && sites.canLead(level)) return beginSite("to_stronghold");
         BlockPos found = under.place != null ? under.place : stronghold.apply(level, w.owner.blockPosition());
         if (found == null) return CompanionActionResult.failed(level.dimension() == net.minecraft.world.level.Level.NETHER
                 ? "Око Края в Незере не летит. Нужна адская крепость — скажи «веди к адской крепости»."
@@ -371,7 +371,7 @@ public final class CompanionCourse {
         if (blocks > 0 && along >= blocks - .5) { w.finish(true, "Прошли " + blocks + " " + blocksWord(blocks) + " на " + heading.name + "."); return; }
         if (now - began >= LIMIT_SECONDS * 20L) {
             String to = sites.active() ? sites.site.to : "к крепости";
-            if (goal != null || sites.active()) w.finish(false, "Идём " + to + " уже двадцать минут, остановился передохнуть. Скажи «веди " + to + "» — пойдём дальше.");
+            if (goal != null || sites.active()) w.finish(false, "Идём " + to + " уже двадцать минут, остановился передохнуть. Скажи «продолжай» — пойдём дальше.");
             else w.finish(true, "Идём на " + heading.name + " уже двадцать минут, остановился передохнуть.");
             return;
         }
@@ -438,9 +438,9 @@ public final class CompanionCourse {
                 return;
             }
         }
-        var step = w.route.legs(point, 2);
+        var step = sites.beside() ? w.route.lead(point, 2, player != null && player.isSprinting()) : w.route.legs(point, 2);
         if (step == CompanionTravel.Step.FAILED) { w.route.legsEnd(false); sites.done(point); point = null; aside++; if (++failed <= ASIDE.length || sites.active()) lastAdvance = now; return; }
-        if (step == CompanionTravel.Step.NEAR || Math.hypot(point.getX() + .5 - owner.getX(), point.getZ() + .5 - owner.getZ()) <= NEXT_AT) {
+        if (step == CompanionTravel.Step.NEAR || !sites.overIt(point) && Math.hypot(point.getX() + .5 - owner.getX(), point.getZ() + .5 - owner.getZ()) <= NEXT_AT) {
             if (step == CompanionTravel.Step.NEAR) w.route.legsEnd(true);
             sites.done(point); if (sites.active() || round.sideways) lastAdvance = now;
             point = null; aside = 0; closed = null;
