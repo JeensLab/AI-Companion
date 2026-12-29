@@ -44,7 +44,10 @@ public final class CompanionOwnBuildingsTests {
             var read = CompanionTemplates.load(h.getLevel(), CompanionVillageBuildings.find("стена " + length), Rotation.NONE);
             h.assertTrue(read != null && read.sizeX() == length && read.sizeY() == 4 && read.sizeZ() == 1 && read.cells().size() == length * 4
                     && read.cells().stream().allMatch(cell -> cell.state().is(Blocks.COBBLESTONE)), "The wall of " + length + " is wrong: " + read);
+            // An ordered length is a row of the catalogue on screen: without one the ghost of the first house opens instead.
+            h.assertTrue(CompanionVillageBuildings.menu(false, "стена " + length).contains("стена " + length), "No row for the wall of " + length);
         }
+        h.assertTrue(CompanionVillageBuildings.menu(true, null).equals(CompanionVillageBuildings.menu(true)), "The menu changed with nothing asked");
         h.succeed();
     }
 
@@ -87,7 +90,7 @@ public final class CompanionOwnBuildingsTests {
             if (resumed[0] || s.companion.work.templateHouse.placed.cardinality() < read.cells().size() / 2) return;
             resumed[0] = true;
             s.companion.stopGathering();
-            var again = s.companion.startWork("build_house", "resume " + CompanionVillageBuildings.find(name).kind(), 1);
+            var again = s.companion.startWork("build_house", "resume " + name, 1);
             h.assertTrue(again.success(), "«Дострой» refused: " + again.message());
         });
         h.succeedWhen(() -> {

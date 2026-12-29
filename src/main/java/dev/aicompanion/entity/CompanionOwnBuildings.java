@@ -1,6 +1,8 @@
 package dev.aicompanion.entity;
 
+import java.util.List;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 
 /**
  * The mod's own simple buildings of the catalogue beside the shed: the watchtower and the wall of a given length (each a template of the
@@ -13,6 +15,10 @@ final class CompanionOwnBuildings {
     private static final Pattern TOWER = Pattern.compile("(?:(?:небольшую|маленькую|сторожевую|дозорную|смотровую) )*(?:башню|башенку|вышку)");
     private static final Pattern SHED = Pattern.compile("(?:небольшой|маленький) сарай");
 
+    /** One building per length: the catalogue tells buildings apart by identity («дострой стену 12», a repeated order). */
+    private static final List<CompanionVillageBuildings.Building> WALLS = IntStream.rangeClosed(2, 16).mapToObj(length ->
+            new CompanionVillageBuildings.Building("стена " + length, "стена", "aicompanion:plains/wall_" + length, length, 1, 4)).toList();
+
     private CompanionOwnBuildings() { }
 
     /** The wall named «стена N» for a length of 2 to 16, or null. */
@@ -21,7 +27,7 @@ final class CompanionOwnBuildings {
     }
 
     static CompanionVillageBuildings.Building wall(int length) {
-        return new CompanionVillageBuildings.Building("стена " + length, "стена", "aicompanion:plains/wall_" + length, length, 1, 4);
+        return WALLS.get(length - 2);
     }
 
     /** The catalogue's word for what the player said (lower case, one space); what is none of these comes back as it was. */

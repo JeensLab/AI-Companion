@@ -84,12 +84,17 @@ public final class CompanionVillageBuildings {
     public static List<Building> all() { return ALL; }
 
     /** Selectable rows, shared by the placement wheel and the catalogue with a cursor. */
-    public static List<String> menu(boolean foundation) {
+    public static List<String> menu(boolean foundation) { return menu(foundation, null); }
+
+    /** The same rows and, beside its kind, the building asked for that has none of its own (a wall of another length); else the screen opens the first house. */
+    public static List<String> menu(boolean foundation, String asked) {
+        Building extra = find(asked);
+        List<Building> listed = extra == null || ALL.contains(extra) ? VILLAGE : java.util.stream.Stream.concat(VILLAGE.stream(), java.util.stream.Stream.of(extra)).toList();
         List<String> names = new ArrayList<>();
         if (foundation) names.add(CompanionFoundation.NAME);
         for (Building home : HOMES) names.add(home.name());
         for (Kind kind : KINDS)
-            VILLAGE.stream().filter(b -> b.kind().equals(kind.label())).map(Building::name).sorted().forEach(names::add);
+            listed.stream().filter(b -> b.kind().equals(kind.label())).map(Building::name).sorted().forEach(names::add);
         return List.copyOf(names);
     }
 

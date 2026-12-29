@@ -34,9 +34,9 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
     private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "башня", "Башни", "стена", "Стены", "сарай", "Сараи", "мостик", "Мосты");
-    private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
-    private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
-    private final ListPane catalogue = new ListPane("Постройки", entries, true);
+    private final List<Line> entries;
+    private final List<String> buildings;
+    private final ListPane catalogue;
     private final ListPane materials = new ListPane("Материалы", List.of(), false);
     private String chosen;
     private boolean requesting;
@@ -45,6 +45,9 @@ final class CompanionBuildingsScreen extends Screen {
 
     CompanionBuildingsScreen(String name) {
         super(Component.literal("Стройка"));
+        entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get(), name);
+        buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
+        catalogue = new ListPane("Постройки", entries, true);
         chosen = name != null && buildings.contains(name) ? name : buildings.stream().filter(building -> !isFoundation(building)).findFirst().orElseThrow();
     }
 
@@ -247,10 +250,10 @@ final class CompanionBuildingsScreen extends Screen {
         static Line dimensionsHeading(String label) { return new Line(null, label, "Ш×Г×В", ItemStack.EMPTY, ACCENT, ""); }
     }
 
-    private static List<Line> catalogueLines(boolean foundationEnabled) {
+    private static List<Line> catalogueLines(boolean foundationEnabled, String asked) {
         List<Line> lines = new ArrayList<>();
         String group = "";
-        for (String name : CompanionVillageBuildings.menu(foundationEnabled)) {
+        for (String name : CompanionVillageBuildings.menu(foundationEnabled, asked)) {
             if (isFoundation(name)) {
                 lines.add(Line.heading("Конструкции", ACCENT));
                 lines.add(new Line(name, "Фундамент", "", ItemStack.EMPTY, INK, ""));
