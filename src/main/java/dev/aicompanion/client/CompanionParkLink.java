@@ -179,6 +179,9 @@ public final class CompanionParkLink implements CompanionTaskQueue.BatchOwner {
         // Throwing a thing out is done at once, beside whatever runs, like a meal (#271).
         if (!actions.isEmpty() && actions.stream().allMatch(action -> "drop_items".equals(action.type())) && binding.server() != null && binding.playerId() != null)
             return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
+        // «Как там цель?» is a question, not an order: answered at once, not behind the very work it is asked during.
+        if (!actions.isEmpty() && actions.stream().allMatch(action -> "goal_status".equals(action.type())) && binding.server() != null && binding.playerId() != null)
+            return CompanionPlanRunner.run(actions, new CompanionServerPlanPort(binding.server(), binding.playerId(), trace, stale)).thenApply(CompanionPlanRunner.Outcome::report);
         // Asked for a thing while at something else: it comes after, and he says so at once — once, whether the wait is in this queue
         // or at the companion, whose own work (a dig taken up by «продолжай») the queue does not hold.
         var said = new AtomicBoolean();

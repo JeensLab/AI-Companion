@@ -590,8 +590,8 @@ public final class CompanionEvents {
                 "success", dispatchResult.success(), "status", dispatchResult.status(), "message", dispatchResult.message(), "workStillActive", companion.isGatheringTask(),
                 "workId", companion.activeWorkId());
         companion.diagnosticSnapshot("action_after");
-        // Equipment queries and rejected requests do not take ownership of an older running job.
-        if (word || wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
+        // Equipment queries, questions about a goal and rejected requests do not take ownership of an older running job.
+        if (word || action.equals("goal_status") || wasWorking && companion.hasActiveWorkOrder() && (!dispatchResult.success() || action.equals("equip_item") || action.equals("unequip_item")))
             companion.diagnosticBind(previousTrace);
         return dispatchResult;
     }
