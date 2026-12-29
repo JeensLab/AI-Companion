@@ -147,6 +147,8 @@ final class CompanionDreamWork {
             if (!level.getWorldBorder().isWithinBounds(pos) || !empty(level, pos)
                     || next != DreamProject.CITY && cell.offset().getY() == 0
                     && !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
+            // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
+            if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
         }
         return DreamWorkshop.needs(level, next, origin) == null;
     }
@@ -243,6 +245,8 @@ final class CompanionDreamWork {
             return vantage(level, pos);
         }
         var box = new AABB(pos);
+        if (player.getBoundingBox().intersects(box))
+            return waitFor(player, "Отойди на пару шагов, пожалуйста. Мне нужно поставить блок на " + pos.toShortString() + ".");
         if (!level.getEntitiesOfClass(LivingEntity.class, box).isEmpty()) return true;
         int slot = CompanionDreamSupplies.slot(owner, piece.state().getBlock().asItem());
         if (slot < 0) { pause(); return true; }

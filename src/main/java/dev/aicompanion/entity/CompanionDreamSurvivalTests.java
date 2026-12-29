@@ -59,7 +59,8 @@ public final class CompanionDreamSurvivalTests {
         var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
         new io.netty.channel.embedded.EmbeddedChannel(connection);
         level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        var feet = h.absolutePos(new BlockPos(20, 4, 17));
+        // Stand in the right bookshelf of the first candidate and stay there until the gift lands.
+        var feet = h.absolutePos(project == DreamProject.LIBRARY ? new BlockPos(15, 4, 11) : new BlockPos(20, 4, 17));
         player.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
         player.setGameMode(GameType.SURVIVAL);
         oleg.setOwnerId(player.getUUID());
@@ -83,7 +84,9 @@ public final class CompanionDreamSurvivalTests {
                 if (player.getBoundingBox().inflate(1, .5, 1).intersects(gift.getBoundingBox())) gift.playerTouch(player);
             }
             if (h.getTick() == LIMIT - 2 && !journal.received().contains(project.dream))
-                h.fail("Incomplete " + project + ": " + Dreams.answer(player, Dreams.QUESTION) + " " + oleg.autonomy().taskPreview());
+                h.fail("Incomplete " + project + ": " + Dreams.answer(player, Dreams.QUESTION) + " " + oleg.autonomy().taskPreview()
+                        + ", feet " + h.relativePos(oleg.blockPosition()) + ", heading for " + oleg.getNavigation().getTargetPos()
+                        + ", bag " + oleg.getStoredItemsSummary());
             if (!journal.received().contains(project.dream)) return;
             h.assertTrue(DreamWorkshop.finished(player, project) && player.getMaxHealth() == 22, "Missing finished project or first heart");
             h.assertTrue(player.getInventory().countItem(DreamArtifacts.item(project.dream)) == 1, "Missing physical gift");
