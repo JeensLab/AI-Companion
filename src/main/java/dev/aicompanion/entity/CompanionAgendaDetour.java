@@ -9,6 +9,8 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -27,6 +29,8 @@ import java.util.regex.Pattern;
 final class CompanionAgendaDetour {
     /** The whole line that names what is lacking stays this short. */
     private static final int REASON_LIMIT = 200;
+    /** A sentence that asks something of the player. */
+    private static final Pattern ASK = Pattern.compile("^(Отведи |Открой |Принеси |Можно и так|Освободи |Забери |Покажи |Дай )");
     private static final Pattern COUNTS = Pattern.compile("^(Добыл|Никого не добыл|Алмазов в сумке|Железа в сумке|Ноги на высоте|Тоннел)");
 
     /** One stage put aside: why, what the bag held of what it takes, and whether it is being tried again or was. */
@@ -100,6 +104,20 @@ final class CompanionAgendaDetour {
         return food;
     }
 
+    /** Every mark off with its attempts, and what was put aside or put off named. */
+    static String takeBack(Goal goal) {
+        Set<String> names = new LinkedHashSet<>();
+        for (Milestone stage : goal.book().milestones()) {
+            Aside aside = goal.aside.get(stage.key());
+            if (aside == null) continue;
+            names.add(name(goal, stage, aside));
+            goal.counter(stage.key())[0] = 0;
+        }
+        if (goal.bowPutOff) names.add("лук");
+        goal.aside.clear();
+        return String.join(", ", names);
+    }
+
     /** The diamond gear turns to iron, or back to diamonds: what was put aside of it for want of the one is another thing now. */
     static void tierChanged(Goal goal) {
         goal.aside.keySet().removeIf(key -> goal.book().milestone(key).tier() == Tier.DIAMOND);
@@ -149,20 +167,31 @@ final class CompanionAgendaDetour {
 
     private static String lacking(Goal goal) {
         String head = "без тебя не выходит: ";
-        return head + listed(goal, REASON_LIMIT - head.length());
+        return head + listed(goal, REASON_LIMIT - head.length(), true);
     }
 
-    /** What is put aside and why, stages of one reason together, no longer than {@code limit}; empty when nothing is. */
-    static String listed(Goal goal, int limit) {
+    /** What is put aside and why, stages of one reason together, no longer than {@code limit}; empty when nothing is. What is being tried now is not. */
+    static String listed(Goal goal, int limit) { return listed(goal, limit, false); }
+
+    private static String listed(Goal goal, int limit, boolean tried) {
         Map<String, Set<String>> reasons = new LinkedHashMap<>();
         for (Milestone stage : goal.book().milestones()) {
             Aside aside = goal.aside.get(stage.key());
-            if (aside != null) reasons.computeIfAbsent(first(aside.why), unused -> new LinkedHashSet<>()).add(name(goal, stage, aside));
+            if (aside != null && (tried || !aside.retrying)) reasons.computeIfAbsent(first(aside.why), unused -> new LinkedHashSet<>()).add(name(goal, stage, aside));
         }
         if (reasons.isEmpty()) return "";
-        int room = limit / reasons.size() - 2;
-        List<String> parts = new ArrayList<>();
-        reasons.forEach((why, names) -> parts.add(cut(String.join(", ", names) + " — " + why, room)));
+        List<String> parts = new ArrayList<>(), asked = new ArrayList<>();
+        reasons.forEach((why, names) -> { parts.add(String.join(", ", names) + " — " + why); asked.add(asks(why)); });
+        // The shortest first: what they leave of their share goes to the longer ones.
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < parts.size(); i++) order.add(i);
+        order.sort(Comparator.comparingInt(i -> parts.get(i).length()));
+        int left = limit;
+        for (int at = 0; at < order.size(); at++) {
+            int i = order.get(at);
+            parts.set(i, cut(parts.get(i), asked.get(i), left / (order.size() - at) - 2));
+            left -= parts.get(i).length() + 2;
+        }
         String said = cut(String.join("; ", parts), limit - 1);
         return said.endsWith("…") ? said : said + ".";
     }
@@ -173,15 +202,30 @@ final class CompanionAgendaDetour {
         return text.length() <= room ? text : text.substring(0, Math.max(1, room - 1)).stripTrailing() + "…";
     }
 
-    /** The first sentence that says what is lacking, with the ask to lead him somewhere after it: a mechanics report opens with its counts, and ends with words about asking again. */
+    /** As {@link #cut(String, int)}, with what comes before the ask cut and the ask left whole, when there is room for both. */
+    private static String cut(String part, String ask, int room) {
+        if (part.length() <= room || ask.isEmpty() || ask.length() + 4 > room) return cut(part, room);
+        return cut(part.substring(0, part.length() - ask.length()).stripTrailing(), room - ask.length() - 1) + " " + ask;
+    }
+
+    /** The sentences of a {@link #first} reason from the first ask of the player on; empty when it asks nothing. */
+    private static String asks(String why) {
+        String[] sentences = why.split("(?<=\\.) ");
+        for (int at = 1; at < sentences.length; at++)
+            if (ASK.matcher(sentences[at]).find()) return String.join(" ", List.of(sentences).subList(at, sentences.length));
+        return "";
+    }
+
+    /** The first sentence that says what is lacking, with what is asked of the player after it: a mechanics report opens with its counts, and ends with words about asking again. */
     static String first(String why) {
         String[] sentences = why.replaceFirst("^Выпало \\d+ из \\d+ [^:]*: ", "").split("(?<=\\.) ");
         int at = 0;
         while (at < sentences.length && COUNTS.matcher(sentences[at]).find()) at++;
         if (at == sentences.length) at = 0;
         String sentence = sentences[at];
-        // Where to lead him is what the player can do about it: it goes with the reason.
-        if (at + 1 < sentences.length && sentences[at + 1].startsWith("Отведи меня туда")) sentence += " " + sentences[at + 1];
+        // What the player can do about it goes with the reason.
+        for (int next = at + 1; next < sentences.length; next++)
+            if (ASK.matcher(sentences[next]).find()) sentence += " " + sentences[next];
         return sentence.endsWith(".") ? sentence.substring(0, sentence.length() - 1) : sentence;
     }
 
@@ -190,6 +234,8 @@ final class CompanionAgendaDetour {
      * stops as it would without this. An empty trip for iron puts aside every stage that is still to be made of iron.
      */
     static boolean setAside(Goal goal, CompanionEntity c, Milestone milestone, String why) {
+        // A full bag is a wait for the player: the goal stops on it, and a freed cell takes it up (CompanionAgendaWaits.roomFreed).
+        if (CompanionAgendaWaits.fullBag(why)) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         List<Milestone> all = goal.book().milestones();
         List<Milestone> stages = CompanionAgendaMine.ironTrip(milestone)
@@ -223,6 +269,10 @@ final class CompanionAgendaDetour {
         }
         // The attempts spent are not held against the try to come.
         stages.forEach(stage -> goal.counter(stage.key())[0] = 0);
+        // A mine that stood for another stage (the diamonds wait for their pickaxe) starts anew with it.
+        if (stages.stream().noneMatch(stage -> stage.key().equals(milestone.key()))) Arrays.fill(goal.counter(milestone.key()), 0);
+        // With the mine put aside under the ground he goes up first: what is left is not to be had from a tunnel.
+        if (milestone.kind() == Kind.EXPEDITION && facts.belowMine()) goal.ascendForWood = true;
         if (!open(goal, facts)) {
             added.forEach(key -> goal.aside.get(key).retried = true);
             forget(goal);

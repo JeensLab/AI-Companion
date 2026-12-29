@@ -59,7 +59,16 @@ final class CompanionAgendaMine {
     private static int iron(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         Set<String> held = CompanionAgendaDetour.held(goal, facts);
-        return all.stream().filter(milestone -> !held.contains(milestone.key()) && !milestone.satisfied(facts, goal.fallback, all)).mapToInt(milestone -> milestone.iron(facts, goal.fallback)).sum();
+        int pieces = 0, material = 0, rest = 0;
+        for (Milestone milestone : all) {
+            if (held.contains(milestone.key()) || milestone.satisfied(facts, goal.fallback, all)) continue;
+            // The material counts every piece still to be made of it, the ones put aside too: it is not brought for them twice.
+            if (milestone.kind() == Kind.MATERIALS && CompanionMilestones.effective(milestone.tier(), goal.fallback) == Tier.IRON)
+                material = milestone.method(facts, goal.fallback, all).getFirst().count();
+            else if (milestone.kind() == Kind.PIECE) pieces += milestone.iron(facts, goal.fallback);
+            else rest += milestone.iron(facts, goal.fallback);
+        }
+        return Math.max(pieces, material) + rest;
     }
 
     static boolean ironTrip(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.item() == Items.RAW_IRON; }
@@ -125,7 +134,7 @@ final class CompanionAgendaMine {
             // The label is said by the detour itself.
             // A mine that gave up for good with him still down there stops the goal: he is stuck, and that is said at once.
             if (milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal() && CompanionFacts.of(c).belowMine()
-                    || !CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? goal.reason : why))
+                    || !CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? why.substring(milestone.label(goal.fallback).length() + 2) : why))
                 CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }

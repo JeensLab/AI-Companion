@@ -221,6 +221,8 @@ final class CompanionAgendaWaits {
         return report.contains("«железная руда»") && (report.contains(CompanionOreMining.NOT_SEEN) || report.contains(CompanionOreMining.NO_MORE) || report.contains("не нашёл безопасного хода"));
     }
 
+    static boolean fullBag(String reason) { return reason.matches("(?isu).*(?:сумка (?:полна|заполнена)|в сумке нет места).*"); }
+
     /**
      * The player had him throw things out (#271): a goal that stood for a full bag goes on once a cell is free; what is added to
      * the answer. After «стой» or «за мной» he only says there is room: the goal waits for «продолжай».
@@ -230,7 +232,7 @@ final class CompanionAgendaWaits {
         if (player == null || !cellFreed) return "";
         Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
         if (goal == null || goal.state != CompanionAgenda.State.BLOCKED
-                || !goal.reason.matches("(?is).*(?:сумка (?:полна|заполнена)|в сумке нет места).*")) return "";
+                || !fullBag(goal.reason)) return "";
         if (c.autonomy().held()) return " Место есть, скажи «продолжай».";
         var resumed = CompanionAgenda.resume(player, c);
         return resumed != null && resumed.success() ? " Продолжаю цель." : "";

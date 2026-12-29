@@ -210,7 +210,7 @@ public final class CompanionGoalDetourTests {
         String flint = CompanionAgendaDetour.first("Выпало 0 из 1 кремня: гравия поблизости нет. Отведи меня.");
         String iron = CompanionAgendaDetour.first("Железа в сумке: 0 сырого. Ноги на высоте 5, ступеней вниз 0. Рядом нет места для входа в шахту.");
         String hunt = CompanionAgendaDetour.first("Никого не добыл из 16. Животных больше не нашёл.");
-        h.assertTrue(flint.equals("гравия поблизости нет") && iron.equals("Рядом нет места для входа в шахту") && hunt.equals("Животных больше не нашёл"),
+        h.assertTrue(flint.equals("гравия поблизости нет. Отведи меня") && iron.equals("Рядом нет места для входа в шахту") && hunt.equals("Животных больше не нашёл"),
                 flint + " | " + iron + " | " + hunt);
         h.succeed();
     }
@@ -288,6 +288,134 @@ public final class CompanionGoalDetourTests {
             h.assertTrue(f.goal().aside.get("stock:obsidian").retrying, "Not taken up again with " + given);
         }
         h.succeed();
+    }
+
+    /** «Продолжай» at a goal that works on: the player has opened the gate or freed the bag, so what was put aside is tried now. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void goOnAtAWorkingGoalTakesBackWhatIsPutAside(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        h.assertTrue(aside(f, FLINT, "гравия поблизости нет."), "Not put aside");
+        f.goal().bowPutOff = true;
+        f.goal().counter(FLINT)[0] = CompanionAgenda.MAX_ATTEMPTS;
+        h.assertTrue(f.goal().state() == CompanionAgenda.State.ACTIVE, "Not working: " + f.state());
+        String said = CompanionEvents.executeAction(f.p, "goal_resume", "", 1).message();
+        h.assertTrue(said.startsWith("Пробую снова: ") && said.contains("огниво") && said.contains("лук"), "Answered: " + said);
+        h.assertTrue(f.goal().aside.isEmpty() && !f.goal().bowPutOff && f.goal().counter(FLINT)[0] == 0, "The marks stayed: " + f.goal().aside.keySet());
+        h.succeed();
+    }
+
+    /** What the player is asked to do reaches both the line of the status and the final reason, the food of a mine too. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theAskOfThePlayerIsKept(GameTestHelper h) {
+        String pen = CompanionAgendaDetour.first(PENNED);
+        String iron = CompanionAgendaDetour.first("сходил в шахту 5 раз, а железа не нашёл. Принеси железа или покажи, где руда.");
+        h.assertTrue(pen.contains("Открой калитку") && pen.contains("Принеси хотя бы 16") && iron.contains("покажи, где руда"), pen + " | " + iron);
+        var f = scene(h);
+        f.c.setItem(4, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var trip = ironTrip();
+        f.goal().reason = "Не смог.";
+        CompanionAgendaMine.giveUp(CompanionAgendaData.get(h.getLevel().getServer()), f.p.getUUID(), f.goal(), f.c, trip, null,
+                trip.label(false) + ": Не смог. Принеси хотя бы 2 порции: хлеб или жареное мясо.");
+        String listed = CompanionAgendaDetour.listed(f.goal(), 200);
+        h.assertTrue(listed.contains("Принеси хотя бы 2 порции"), "The food is not asked: " + listed);
+        h.succeed();
+    }
+
+    /** A short reason leaves its room to a long one, and what is cut of a long one is not the ask. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theAskIsNotTheFirstThingCut(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        h.assertTrue(aside(f, FLINT, PENNED) && aside(f, BUCKET, "Нет дерева рядом."), "Not put aside");
+        String listed = CompanionAgendaDetour.listed(f.goal(), 200);
+        h.assertTrue(listed.length() <= 200 && listed.contains("Открой калитку") && listed.contains("хлеб или жареное мясо"), "Cut: " + listed);
+        f.goal().aside.get(FLINT).why = "а".repeat(250) + ". Принеси гравия.";
+        listed = CompanionAgendaDetour.listed(f.goal(), 200);
+        h.assertTrue(listed.length() <= 200 && listed.contains("Принеси гравия") && listed.contains("Нет дерева"), "Cut: " + listed);
+        h.succeed();
+    }
+
+    /** A full bag is a wait for the player, as before: the goal stops on it, and a freed cell takes it up again. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void aFullBagPutsNothingAside(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        h.assertTrue(!aside(f, FLINT, "В сумке нет места для добычи. Освободи место.") && f.goal().aside.isEmpty(), "Put aside: " + f.goal().aside.keySet());
+        h.succeed();
+    }
+
+    /** What is being tried right now is not told as put aside. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void whatIsBeingTriedIsNotToldAsPutAside(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        h.assertTrue(aside(f, FLINT, "гравия поблизости нет."), "Not put aside");
+        f.goal().aside.get(FLINT).retrying = true;
+        String listed = CompanionAgendaDetour.listed(f.goal(), 200);
+        h.assertTrue(listed.isEmpty(), "Told: " + listed);
+        h.succeed();
+    }
+
+    /** The mine put aside from under the ground: up first, what is left is not looked for from a tunnel. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theMinePutAsideBelowGroundSendsHimUp(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(4, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        for (int x = 14; x <= 18; x++) for (int z = 14; z <= 18; z++) h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
+        f.c.mineSite().start(h.absolutePos(new BlockPos(8, 12, 8)), net.minecraft.core.Direction.NORTH);
+        h.assertTrue(CompanionFacts.of(f.c).belowMine(), "Not below the mine");
+        h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, ironTrip(), "железа не нашёл."), "Not put aside");
+        h.assertTrue(f.goal().ascendForWood, "Looks for gravel and water from the tunnel");
+        h.succeed();
+    }
+
+    /** The material tried again with the pieces still put aside: the trip for its iron is still made. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theMaterialTriedAgainStillGoesForItsIron(GameTestHelper h) {
+        var f = scene(h);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) f.c.setItemSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
+        f.start("gear_up", 1);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        for (var stage : f.goal().book().milestones()) {
+            var aside = new CompanionAgendaDetour.Aside();
+            aside.retrying = stage.kind() == CompanionMilestones.Kind.MATERIALS;
+            f.goal().aside.put(stage.key(), aside);
+        }
+        var trip = CompanionAgendaMine.trip(f.goal(), f.c, CompanionFacts.of(f.c));
+        h.assertTrue(trip != null && CompanionAgendaMine.ironTrip(trip), "No trip for the iron: " + trip);
+        h.succeed();
+    }
+
+    /** The diamonds of the gear put aside as their pickaxe: the attempts spent on them are not held against them later. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theAttemptsOfTheMineAreNotHeldAgainstIt(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(0, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var all = f.goal().book().milestones();
+        var mine = f.goal().book().milestone("materials:diamond").mined(CompanionFacts.of(f.c), false, all);
+        f.goal().counter("materials:diamond")[0] = CompanionAgenda.MAX_ATTEMPTS;
+        h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, mine, "Не смог."), "Not put aside");
+        h.assertTrue(f.goal().counter("materials:diamond")[0] == 0, "Attempts kept: " + f.goal().counter("materials:diamond")[0]);
+        h.succeed();
+    }
+
+    private static final String PENNED = "еды мало, а животные рядом заперты в загоне. Открой калитку, и я пойду вниз. Можно и так: Принеси хотя бы 16 порций: хлеб или жареное мясо.";
+
+    private static boolean aside(Scene f, String key, String why) { return CompanionAgendaDetour.setAside(f.goal(), f.c, f.goal().book().milestone(key), why); }
+
+    private static CompanionMilestones.Milestone ironTrip() {
+        return new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 4, "железо", true);
     }
 
     @AfterBatch(batch = "goal_detour_portal")
