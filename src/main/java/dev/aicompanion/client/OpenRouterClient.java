@@ -32,6 +32,8 @@ import java.util.function.Supplier;
 /** Model client with constrained tool calls for in-game plans. */
 public final class OpenRouterClient {
     private static final String OPENROUTER = "https://openrouter.ai/api/v1";
+    /** OpenCode Go asks clients to identify themselves and to keep one session id per conversation. */
+    private static volatile String opencodeSession = java.util.UUID.randomUUID().toString();
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build();
     private static final List<JsonObject> HISTORY = new ArrayList<>();
     private static final Set<String> ALLOWED_ACTIONS = CompanionPlanCodec.ACTIONS;
@@ -81,11 +83,26 @@ public final class OpenRouterClient {
     }
     private static boolean isOpenRouter(URI endpoint) { return "openrouter.ai".equalsIgnoreCase(endpoint.getHost()); }
     private static boolean isOpenAi(URI endpoint) { return "api.openai.com".equalsIgnoreCase(endpoint.getHost()); }
-    /** OpenRouter and direct OpenAI need a key; a local server (Ollama, LM Studio) runs without one. */
-    public static boolean keyRequired(URI endpoint) { return isOpenRouter(endpoint) || isOpenAi(endpoint); }
+    /** OpenCode Go and Zen live only on opencode.ai; no other host gets its session header. */
+    public static boolean isOpenCode(URI endpoint) { return "opencode.ai".equalsIgnoreCase(endpoint.getHost()); }
+    public static String userAgent() {
+        String version = net.neoforged.fml.ModList.get().getModContainerById(dev.aicompanion.AICompanionMod.MOD_ID)
+                .map(container -> container.getModInfo().getVersion().toString()).orElse("dev");
+        return "AI-Companion/" + version;
+    }
+    /** Identify the mod and give OpenCode the stable session id its relay asks for; other providers get neither. */
+    public static HttpRequest.Builder withHeaders(HttpRequest.Builder builder, URI endpoint) {
+        if (isOpenCode(endpoint)) {
+            builder.header("User-Agent", userAgent()).header("x-opencode-session", opencodeSession);
+        }
+        return builder;
+    }
+    /** OpenRouter, direct OpenAI and OpenCode need a key; a local server (Ollama, LM Studio) runs without one. */
+    public static boolean keyRequired(URI endpoint) { return isOpenRouter(endpoint) || isOpenAi(endpoint) || isOpenCode(endpoint); }
     public static String missingKeyNote(URI endpoint, String key) {
         if (!keyRequired(endpoint) || !key.isBlank()) return "";
         return isOpenAi(endpoint) ? "Добавь API-ключ OpenAI в настройках мода."
+                : isOpenCode(endpoint) ? "Добавь API-ключ OpenCode в настройках мода."
                 : "Добавь API-ключ OpenRouter в настройках мода или укажи адрес своего сервера модели.";
     }
     /**
@@ -109,8 +126,11 @@ public final class OpenRouterClient {
     /** The model field defaults to an OpenRouter model: an own server answers «model not found», which alone does not say what to change. */
     public static String modelNote(URI endpoint, String model) {
         String id = model == null ? "" : model.trim().toLowerCase(java.util.Locale.ROOT);
-        return !isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault()))
-                ? "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели." : "";
+        if (!isOpenRouter(endpoint) && (id.isEmpty() || id.startsWith("openrouter/") || id.equals(OpenRouterConfig.MODEL.getDefault())))
+            return isOpenCode(endpoint)
+                    ? "В поле «Модель» стоит модель OpenRouter: для OpenCode укажи ID из /models, например deepseek-v4.1-flash."
+                    : "В поле «Модель» стоит модель OpenRouter: для своего сервера впиши название загруженной в него модели.";
+        return "";
     }
     /** The server named in errors and diagnostics: host and port, never credentials written into the address. */
     public static String service(URI endpoint) {
@@ -131,6 +151,7 @@ public final class OpenRouterClient {
 
     /** A new world is a new conversation: history is dropped and every request begun earlier loses the right to write into it. */
     public static void resetSession() {
+        opencodeSession = java.util.UUID.randomUUID().toString();
         synchronized (HISTORY) { HISTORY.clear(); generation++; CompanionMemoryFlow.reset(); }
         CompanionWholeStockQuestion.forget();
         dropAsked();
@@ -1171,6 +1192,7 @@ public final class OpenRouterClient {
                 // with one message instead of whichever of two timers fired first.
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(sent.toString()));
+        withHeaders(builder, endpoint);
         if (!key.isEmpty() && sendsKey(endpoint, key)) {
             if (!(keyRequired(endpoint) ? ProviderKey.valid(key) : ProviderKey.validForOwnServer(key))) return CompletableFuture.failedFuture(ProviderKey.refused(service(endpoint)));
             builder.header("Authorization", "Bearer " + key);
