@@ -229,7 +229,7 @@ public final class CompanionCraftChestTests {
         h.succeed();
     }
 
-    /** A store room of a thousand stacks: the time the one server task takes is written down. */
+    /** A store room of a thousand stacks: the server thread only copies it, and the count that follows never looks at the world. */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void largeStoreRoomIsPlannedOnce(GameTestHelper h) {
         CompanionEntity companion = spawn(h);
@@ -241,10 +241,12 @@ public final class CompanionCraftChestTests {
             for (int slot = 0; slot < 27; slot++) chest.setItem(slot, new ItemStack(kinds.get((slot + z) % kinds.size()), 20));
         }
         long start = System.nanoTime();
-        var takes = CompanionCraftSupply.takes(companion, "minecraft:chest", 64, true);
-        long first = System.nanoTime();
-        CompanionCraftSupply.takes(companion, "minecraft:piston", 64, true);
-        AICompanionMod.LOGGER.info("craft-supply timing: chests {} ms, pistons {} ms", (first - start) / 1_000_000, (System.nanoTime() - first) / 1_000_000);
+        var count = CompanionCraftSupply.takesLater(companion, "minecraft:chest", 64, true);
+        long read = System.nanoTime();
+        for (int x = 1; x <= 13; x += 2) for (int z = 1; z <= 6; z += 1) ((Container) h.getBlockEntity(new BlockPos(x, 1, z))).clearContent();
+        long counting = System.nanoTime();
+        var takes = count.get();
+        AICompanionMod.LOGGER.info("craft-supply timing: server thread {} us, off it {} us", (read - start) / 1_000, (System.nanoTime() - counting) / 1_000);
         h.assertTrue(takes.stream().mapToInt(PlannedAction::count).sum() == 516, "takes " + takes);
         h.succeed();
     }

@@ -533,13 +533,13 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     @Override public CompletableFuture<java.util.List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) {
-        return onServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
-                ? dev.aicompanion.entity.CompanionCraftSupply.takes(companion, craft.item(), craft.count(), forPlayer) : java.util.List.of());
+        return offServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
+                ? dev.aicompanion.entity.CompanionCraftSupply.takesLater(companion, craft.item(), craft.count(), forPlayer) : java.util.List::of);
     }
 
     @Override public CompletableFuture<java.util.List<String>> craftLacking(String item, int count) {
-        return onServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
-                ? dev.aicompanion.entity.CompanionCraftSupply.lacking(companion, item, count) : java.util.List.of());
+        return offServer(player -> CompanionEvents.getOwnedCompanion(player) instanceof CompanionEntity companion
+                ? dev.aicompanion.entity.CompanionCraftSupply.lackingLater(companion, item, count) : java.util.List::of);
     }
 
     @Override public CompletableFuture<dev.aicompanion.entity.CompanionCrafting.Lack> craftLack(String requested, int count, java.util.List<PlannedAction> chain) {
@@ -779,6 +779,12 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             } catch (Exception exception) { result.completeExceptionally(exception); }
         });
         return result.orTimeout(15, TimeUnit.SECONDS);
+    }
+
+    /** The world is read on the server thread, the long count runs off it, and the plan goes on on the server thread. */
+    private <T> CompletableFuture<T> offServer(Function<ServerPlayer, java.util.function.Supplier<T>> read) {
+        return onServer(read).thenCompose(count -> CompletableFuture.supplyAsync(count, net.minecraft.Util.backgroundExecutor()))
+                .thenCompose(answer -> onServer(player -> answer));
     }
 
     private record Sleeper(MinecraftServer server, int wakeTick, CompletableFuture<Void> wake) { }

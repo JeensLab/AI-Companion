@@ -72,13 +72,13 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Integer> stock(String item) { return carried(item); }
         /** How many of the item made for the player he has now: those of the craft, or the growth over {@code stock} when it was no craft. */
         default CompletableFuture<Integer> made(String item, int stock) { return carried(item).thenApply(have -> have - stock); }
-        /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
         /** The take_items steps that bring from the chests what the craft lacks (CompanionCraftSupply); none for most. */
         default CompletableFuture<List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) { return CompletableFuture.completedFuture(List.of()); }
 
         /** «брёвна — 6»: each thing the bag lacks for the craft. */
         default CompletableFuture<List<String>> craftLacking(String item, int count) { return CompletableFuture.completedFuture(List.of()); }
 
+        /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
         default CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return CompletableFuture.completedFuture(null); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
         default CompletableFuture<Expansion> expand(PlannedAction action) {
@@ -907,14 +907,14 @@ public final class CompanionPlanRunner {
         String builtFor;
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
+        /** The crafts already asked about the chests and the takes put before them, each by itself. */
+        final Set<PlannedAction> supply = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.Map<PlannedAction, Integer> asked = new java.util.IdentityHashMap<>();
         /**
          * The craft that became the running obtain_item (its item and count): what it lacks is named, from the order planned afresh, if the obtain is given up.
          * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
          * to keep it, put the craft into the obtain_item that keepRest puts aside.
          */
-        /** The crafts already asked about the chests and the takes put before them, each by itself. */
-        final Set<PlannedAction> supply = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
-        final java.util.Map<PlannedAction, Integer> asked = new java.util.IdentityHashMap<>();
         String craftRequested;
         int craftCount;
         Run(List<PlannedAction> plan, Port port) { this.plan = new ArrayList<>(plan); this.port = port; }

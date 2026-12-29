@@ -19,10 +19,12 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * What a craft the bag cannot make takes from the chests, and what is still short of it: the craft's own planner asked about
- * a bag with the chests' stacks in it (never a second planner). Asked once for an order, never a tick.
+ * a bag with the chests' stacks in it (never a second planner). Asked once for an order, never a tick; and since a full store
+ * room costs tens of milliseconds, the server thread only copies the bag and the chests, and the planning runs off it.
  */
 public final class CompanionCraftSupply {
     private CompanionCraftSupply() { }
@@ -32,14 +34,23 @@ public final class CompanionCraftSupply {
      * his home. None with the switch about the player's chests off; a deed of his own takes from his own chests only.
      */
     public static List<PlannedAction> takes(CompanionEntity c, String item, int count, boolean forPlayer) {
-        if (!(c.level() instanceof ServerLevel level) || !c.autonomy.storesInPlayersChests()) return List.of();
+        return takesLater(c, item, count, forPlayer).get();
+    }
+
+    /** The same in two halves: the world is read here, on the server thread; the answer counts from the copies alone, on any thread. */
+    public static Supplier<List<PlannedAction>> takesLater(CompanionEntity c, String item, int count, boolean forPlayer) {
+        if (!(c.level() instanceof ServerLevel level) || !c.autonomy.storesInPlayersChests()) return List::of;
         // The order the craft would turn away takes nothing: the thing is made already.
-        if (forPlayer && c.owed(item) >= count || !forPlayer && count == 1 && c.alreadyMade(item) != null) return List.of();
-        List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
-        if (CompanionCrafting.plan(level, bag, item, count, bench(c), cutter(c)).success()) return List.of();
+        if (forPlayer && c.owed(item) >= count || !forPlayer && count == 1 && c.alreadyMade(item) != null) return List::of;
+        List<ItemStack> bag = bag(c), stock = stock(c, level);
+        boolean bench = bench(c), cutter = cutter(c);
+        return () -> takes(level, bag, stock, item, count, bench, cutter);
+    }
+
+    private static List<PlannedAction> takes(ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count, boolean bench, boolean cutter) {
+        if (stock.isEmpty() || CompanionCrafting.plan(level, bag, item, count, bench, cutter).success()) return List.of();
         Map<Item, Integer> stored = new LinkedHashMap<>();
         Set<Item> kept = new LinkedHashSet<>();
-        List<ItemStack> stock = stock(c, level);
         // A take goes by the id: of a thing with an enchanted or named one in a chest nothing is asked for.
         for (ItemStack stack : stock) if (stack.isEnchanted() || stack.has(net.minecraft.core.component.DataComponents.CUSTOM_NAME)) kept.add(stack.getItem());
         stock.removeIf(stack -> kept.contains(stack.getItem()));
@@ -54,7 +65,7 @@ public final class CompanionCraftSupply {
         });
         if (stock.isEmpty()) return List.of();
         List<PlannedAction> takes = new ArrayList<>();
-        beyondBag(c, level, bag, stock, item, count, bench(c)).forEach((needed, amount) -> {
+        beyondBag(level, bag, stock, item, count, bench, cutter).forEach((needed, amount) -> {
             for (int left = Math.min(amount, stored.getOrDefault(needed, 0)); left > 0; left -= 64)
                 takes.add(new PlannedAction("take_items", 0, Math.min(left, 64), BuiltInRegistries.ITEM.getKey(needed).toString()));
         });
@@ -62,24 +73,36 @@ public final class CompanionCraftSupply {
     }
 
     /** «брёвна — 2», «Уголь — 16»: what the bag lacks for the order, through every craft on the way. Empty when the bag makes it. */
-    public static List<String> lacking(CompanionEntity c, String item, int count) {
-        if (!(c.level() instanceof ServerLevel level)) return List.of();
-        List<ItemStack> bag = new CompanionBag(c).carriedForPlan();
+    public static Supplier<List<String>> lackingLater(CompanionEntity c, String item, int count) {
+        if (!(c.level() instanceof ServerLevel level)) return List::of;
+        List<ItemStack> bag = bag(c);
+        boolean near = bench(c), cutter = cutter(c);
+        return () -> lacking(level, bag, item, count, near, cutter);
+    }
+
+    private static List<String> lacking(ServerLevel level, List<ItemStack> bag, String item, int count, boolean near, boolean cutter) {
         List<String> parts = new ArrayList<>();
         // As CompanionCrafting.lack: with no bench by, an order short of its own material is judged as if one stood there.
-        boolean bench = bench(c) || !CompanionCrafting.plan(level, bag, item, count, true, cutter(c)).success();
-        Map<Item, Integer> lacked = beyondBag(c, level, bag, List.of(), item, count, bench);
+        boolean bench = near || !CompanionCrafting.plan(level, bag, item, count, true, cutter).success();
+        Map<Item, Integer> lacked = beyondBag(level, bag, List.of(), item, count, bench, cutter);
         lacked.forEach((needed, amount) -> {
             String name = "«" + new ItemStack(needed).getHoverName().getString() + "»";
             // Logs any wood serves are said as logs, not as the kind the planner happened to try.
             if (new ItemStack(needed).is(ItemTags.LOGS)) {
                 List<ItemStack> swapped = new ArrayList<>(bag);
                 lacked.forEach((other, more) -> swapped.add(new ItemStack(other != needed ? other : needed == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG, more)));
-                if (CompanionCrafting.plan(level, swapped, item, count, bench, cutter(c)).success()) name = "брёвна";
+                if (CompanionCrafting.plan(level, swapped, item, count, bench, cutter).success()) name = "брёвна";
             }
             parts.add(name + " — " + amount);
         });
         return parts;
+    }
+
+    /** Copies: the bag itself goes on changing while the answer is counted. */
+    private static List<ItemStack> bag(CompanionEntity c) {
+        List<ItemStack> bag = new ArrayList<>();
+        for (ItemStack stack : new CompanionBag(c).carriedForPlan()) bag.add(stack.copy());
+        return bag;
     }
 
     private static boolean bench(CompanionEntity c) {
@@ -92,14 +115,14 @@ public final class CompanionCraftSupply {
      * What the order spends of each thing beyond what the bag holds, with the stock at hand: each thing still lacked is stood
      * in for by plenty of it until the plan goes through. Empty when the bag makes it, or for a failure that is no shortage.
      */
-    private static Map<Item, Integer> beyondBag(CompanionEntity c, ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count, boolean bench) {
+    private static Map<Item, Integer> beyondBag(ServerLevel level, List<ItemStack> bag, List<ItemStack> stock, String item, int count, boolean bench, boolean cutter) {
         List<ItemStack> all = new ArrayList<>(bag);
         all.addAll(stock);
-        var plan = CompanionCrafting.plan(level, all, item, count, bench, cutter(c));
+        var plan = CompanionCrafting.plan(level, all, item, count, bench, cutter);
         Set<Item> stoodIn = new LinkedHashSet<>();
         while (!plan.success() && plan.shortage() && plan.missingItem() != null && stoodIn.size() < 8 && stoodIn.add(plan.missingItem())) {
             for (int stack = 0; stack < 12; stack++) all.add(new ItemStack(plan.missingItem(), plan.missingItem().getDefaultMaxStackSize()));
-            plan = CompanionCrafting.plan(level, all, item, count, bench, cutter(c));
+            plan = CompanionCrafting.plan(level, all, item, count, bench, cutter);
         }
         if (!plan.success()) return Map.of();
         Map<Item, Integer> spent = new LinkedHashMap<>();
@@ -107,7 +130,7 @@ public final class CompanionCraftSupply {
         for (ItemStack stack : plan.inventory()) if (!stack.isEmpty()) spent.merge(stack.getItem(), -stack.getCount(), Integer::sum);
         for (ItemStack stack : bag) if (!stack.isEmpty()) spent.computeIfPresent(stack.getItem(), (key, left) -> left - stack.getCount());
         spent.values().removeIf(left -> left <= 0);
-        if (!stock.isEmpty()) trim(c, level, bag, spent, item, count, bench);
+        if (!stock.isEmpty()) trim(level, bag, spent, item, count, bench, cutter);
         return spent;
     }
 
@@ -115,7 +138,7 @@ public final class CompanionCraftSupply {
      * The planner takes a ready thing from the bag it is given before it saws its own log, and cannot tell the chest's from his:
      * each thing is cut down to the least the order still goes through with.
      */
-    private static void trim(CompanionEntity c, ServerLevel level, List<ItemStack> bag, Map<Item, Integer> spent, String item, int count, boolean bench) {
+    private static void trim(ServerLevel level, List<ItemStack> bag, Map<Item, Integer> spent, String item, int count, boolean bench, boolean cutter) {
         for (var entry : spent.entrySet()) {
             int low = 0, high = entry.getValue();
             // One less first: a thing nothing of his stands in for costs one plan, not a search.
@@ -123,7 +146,7 @@ public final class CompanionCraftSupply {
                 entry.setValue(probe);
                 List<ItemStack> with = new ArrayList<>(bag);
                 spent.forEach((kind, amount) -> stacks(with, kind, amount));
-                if (CompanionCrafting.plan(level, with, item, count, bench, cutter(c)).success()) high = probe;
+                if (CompanionCrafting.plan(level, with, item, count, bench, cutter).success()) high = probe;
                 else low = probe + 1;
             }
             entry.setValue(high);
