@@ -74,7 +74,7 @@ public final class CompanionAbilities {
     private static final String ACTIVITY_OFFER_PHRASE = "предлагаю подходящие дела и берусь за них после твоего согласия";
     private static final String SHIELD_COVER_PHRASE = "прикрываю тебя щитом от стрел";
     private static final String BUILD_WAY_PHRASE = "строю себе столб к недоступному блоку";
-    private static final String PLAYER_STAIRS_PHRASE = "строю тебе ступеньки из ямы или на стену по словам «подними меня наверх»";
+    private static final String PLAYER_STAIRS_PHRASE = "строю тебе ступеньки из ямы или на стену";
     private static final String DANGER_PHRASE = "перед боем оцениваю силы: от толпы, которая мне не по силам, отхожу";
     private static final String BOW_DISTANCE_PHRASE = "с луком пячусь от медленного врага и стреляю, если сзади безопасно";
     private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
