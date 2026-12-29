@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
@@ -31,11 +32,32 @@ final class CompanionExpeditionOre {
 
     private static final int SCAN_RADIUS = 4, TUNNEL_BESIDE = 2, WALK_RADIUS = 12, SIGHT_RADIUS = 16, ORE_PATIENCE = 600;
 
+    /**
+     * The item of a long goal's dig step, followed by how many iron ingots and raw iron the stages ahead are made of: {@code IRON} takes the iron
+     * he sees on the way for diamonds, {@code IRON_ONLY} is a trip that ends with that much of it.
+     */
+    static final String IRON = "iron:", IRON_ONLY = "iron_only:";
+
+    static boolean ironShort(CompanionWork w) {
+        String item = w.requestedItem;
+        return (item.startsWith(IRON) || item.startsWith(IRON_ONLY))
+                && w.items.countCarried(Items.IRON_INGOT) + w.items.countCarried(Items.RAW_IRON) < Integer.parseInt(item.substring(item.indexOf(':') + 1));
+    }
+
+    /** The step has what it went for. */
+    static boolean enough(CompanionWork w, int diamondsGained) {
+        return w.requestedItem.startsWith(IRON_ONLY) ? !ironShort(w) : diamondsGained >= w.requestedCount;
+    }
+
     private final CompanionWork w;
     private final CompanionEntity owner;
     private final CompanionExpeditionDig dig;
     private final Set<BlockPos> skipped = new HashSet<>();
+    /** Ore beside the tunnel with no cell to stand at yet: looked at again once the tunnel or the stairs have gone on. */
+    private final Set<BlockPos> notYet = new HashSet<>();
     private BlockPos target;
+    private boolean beside;
+    private int openedAt;
     /** The target is walked to before it is mined. */
     private boolean walking;
     private Predicate<BlockPos> allowed = pos -> true;
@@ -61,6 +83,7 @@ final class CompanionExpeditionOre {
 
     void reset() {
         skipped.clear();
+        notYet.clear();
         target = null;
         walking = false;
         allowed = pos -> true;
@@ -71,12 +94,19 @@ final class CompanionExpeditionOre {
     /** One tick of mining the ore in sight. */
     Result step(ServerLevel level, Mode mode) {
         if (target == null) {
+            // The tunnel or the stairs have gone on: what had no cell to stand at may have one now.
+            if (w.mine.openedTotal() != openedAt) {
+                openedAt = w.mine.openedTotal();
+                skipped.removeAll(notYet);
+                notYet.clear();
+            }
             Mode looking = mode == Mode.TUNNEL ? Mode.NEAR : mode;
             target = find(level, looking);
             walking = looking != Mode.NEAR;
+            beside = false;
             if (target == null && mode == Mode.TUNNEL) {
                 target = findBesideTunnel(level);
-                walking = target != null;
+                walking = beside = target != null;
             }
             ticks = 0;
             if (target == null) {
@@ -88,7 +118,11 @@ final class CompanionExpeditionOre {
         if (++ticks > ORE_PATIENCE) { skip(); return Result.WORKING; }
         if (walking) {
             int reach = w.items.reachBlock(level, target, true);
-            if (reach < 0) skip();
+            if (reach < 0) {
+                // Refused at once, before any walk. A walk that failed took its seconds: it is not repeated at every step of the tunnel.
+                if (beside && ticks < 20) notYet.add(target);
+                skip();
+            }
             if (reach != 1) return Result.WORKING;
         }
         boolean diamond = level.getBlockState(target).is(BlockTags.DIAMOND_ORES);
@@ -97,7 +131,9 @@ final class CompanionExpeditionOre {
             case WORKING -> { }
             case DONE -> { dig.flush(); target = null; walking = false; tookDiamond = diamond; return Result.DONE; }
             case FULL -> {
-                if (level.getBlockState(target).is(BlockTags.DIAMOND_ORES)) return dig.makeRoom(level) ? Result.WORKING : Result.FULL;
+                // Room is made for what the trip went for: the diamond, or the iron of a trip after iron alone.
+                if (level.getBlockState(target).is(BlockTags.DIAMOND_ORES) || w.requestedItem.startsWith(IRON_ONLY) && ironShort(w) && level.getBlockState(target).is(BlockTags.IRON_ORES))
+                    return dig.makeRoom(level) ? Result.WORKING : Result.FULL;
                 skip();
             }
             case NO_TOOL, NO_HAND, STUCK -> skip();
@@ -127,9 +163,9 @@ final class CompanionExpeditionOre {
         if (CompanionOre.liquidNear(level, pos)) return "liquid";
         if (!allowed.test(pos)) return "outside";
         if (!dig.hasTool(level.getBlockState(pos))) return "no tool";
+        if (w.mine.carriesStand(pos)) return "under a step";
         if (mode == Mode.NEAR) {
             double distance = eye.distanceToSqr(pos.getCenter());
-            if (w.mine.carriesStand(pos)) return "under a step";
             if (underFeet(feet, pos) && !floorHolds(level, pos)) return "under feet";
             if (distance > CompanionSeal.REACH * CompanionSeal.REACH) return "out of reach";
             if (!CompanionMiningNavigation.visible(owner, eye, pos)) return "not visible";
@@ -153,16 +189,18 @@ final class CompanionExpeditionOre {
         BlockPos feet = owner.blockPosition();
         int radius = mode == Mode.NEAR ? SCAN_RADIUS : mode == Mode.WALK ? WALK_RADIUS : SIGHT_RADIUS;
         // Coal in the walls of the way down keeps the torch stock up without a climb: taken whenever the stock is short, in any mode (descent of seed 20261031: down with thirty-two torches, up for light at y -30, the coal on the way passed by).
-        boolean coal = w.items.countCarried(net.minecraft.world.item.Items.TORCH) < CompanionExpeditionSupply.TORCHES_STOCK;
+        boolean coal = w.items.countCarried(Items.TORCH) < CompanionExpeditionSupply.TORCHES_STOCK, iron = ironShort(w);
         Vec3 eye = owner.getEyePosition();
         List<BlockPos> candidates = new ArrayList<>();
         List<BlockPos> missed = new ArrayList<>();
-        Predicate<BlockState> wanted = state -> state.is(BlockTags.DIAMOND_ORES) || coal && state.is(BlockTags.COAL_ORES);
+        Predicate<BlockState> wanted = state -> state.is(BlockTags.DIAMOND_ORES) || coal && state.is(BlockTags.COAL_ORES) || iron && state.is(BlockTags.IRON_ORES);
         for (BlockPos pos : mode == Mode.NEAR ? cube(feet, radius) : about(level, feet, radius, wanted)) {
             looked++;
             if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
             BlockState state = level.getBlockState(pos);
             if (!wanted.test(state)) continue;
+            // Ore under a step of his own stairs stays, the diamond too: the look from afar would else take the stair from under itself.
+            if (w.mine.carriesStand(pos)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
             if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
             candidates.add(pos.immutable());
@@ -193,7 +231,7 @@ final class CompanionExpeditionOre {
     }
 
     /**
-     * A diamond the lane he walks does not reach (its drop rests two columns off, or the ceiling hides it) but that lies open on a cell
+     * A diamond (or iron he is short of) the lane he walks does not reach (its drop rests two columns off, or the ceiling hides it) but that lies open on a cell
      * of his own tunnel beside him: not through the rock (a line of sight to its open face, like any ore he picks out), and not into a cave
      * that is shut.
      */
@@ -201,10 +239,13 @@ final class CompanionExpeditionOre {
         BlockPos feet = owner.blockPosition();
         Vec3 eye = owner.getEyePosition();
         List<BlockPos> candidates = new ArrayList<>();
+        boolean iron = ironShort(w);
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-SCAN_RADIUS, -SCAN_RADIUS, -SCAN_RADIUS), feet.offset(SCAN_RADIUS, SCAN_RADIUS, SCAN_RADIUS))) {
-            if (!level.hasChunkAt(pos) || skipped.contains(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
+            if (!level.hasChunkAt(pos) || skipped.contains(pos)) continue;
+            BlockState state = level.getBlockState(pos);
+            if (!state.is(BlockTags.DIAMOND_ORES) && !(iron && state.is(BlockTags.IRON_ORES))) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
-            if (dig.hasTool(level.getBlockState(pos)) && opensOnTunnel(level, feet, pos)) candidates.add(pos.immutable());
+            if (dig.hasTool(state) && opensOnTunnel(level, feet, pos)) candidates.add(pos.immutable());
         }
         // The rays of the look go to the nearest first, like every other look for ore.
         return new CompanionOre.Look(level, eye).nearest(candidates);

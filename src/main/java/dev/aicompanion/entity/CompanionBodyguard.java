@@ -243,7 +243,7 @@ public final class CompanionBodyguard extends Goal {
 
     @Override public boolean canUse() {
         if (!active() || shooter == null || !shooter.isAlive() || c.getTarget() != null || c.inventoryViewers != 0 || c.isPassenger()
-                || c.isInWater() || c.tickCount < givenUpTill) return false;
+                || c.isInWater() || c.tickCount < givenUpTill || c.meals.drinking.active()) return false; // the shield is down while he drinks
         ServerPlayer owner = c.getOwnerPlayer();
         return owner != null && owner.isAlive() && !owner.isSpectator() && c.distanceToSqr(owner) <= COVERS * COVERS;
     }

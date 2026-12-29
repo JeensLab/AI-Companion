@@ -133,6 +133,37 @@ public final class CompanionAgendaTests {
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 3000)
     public static void dangerPausesAndResumesByItself(GameTestHelper h) {
         var f = fixture(h); ingots(f, h); f.start("gear_up", 1);
+        holdFight(h, f);
+        h.succeedWhen(() -> { f.completed(); ironSetWorn(h, f.c); });
+    }
+
+    @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 320)
+    public static void cancellingDuringDangerDoesNotRestartTheGoal(GameTestHelper h) {
+        interruptDuringDanger(h, "goal_cancel", CompanionAgenda.State.CANCELLED);
+    }
+
+    @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 320)
+    public static void stoppingDuringDangerKeepsTheGoalHeld(GameTestHelper h) {
+        interruptDuringDanger(h, "stop", CompanionAgenda.State.HELD);
+    }
+
+    private static void interruptDuringDanger(GameTestHelper h, String action, CompanionAgenda.State expected) {
+        var f = fixture(h); ingots(f, h); f.start("gear_up", 1);
+        holdFight(h, f);
+        h.runAfterDelay(60, () -> {
+            h.assertTrue(f.goal().state() == CompanionAgenda.State.PAUSED_DANGER, "Expected a combat pause before " + action);
+            h.assertTrue(f.order(action).success(), "The player order was refused: " + action);
+        });
+        h.onEachTick(() -> {
+            if (h.getTick() <= 60) return;
+            h.assertTrue(f.goal().state() == expected && !CompanionAgenda.running(f.p.getUUID()),
+                    action + " lost its effect after combat: " + f.goal().state());
+        });
+        // Leave more than the five safe seconds needed for automatic resumption.
+        h.runAfterDelay(220, h::succeed);
+    }
+
+    private static void holdFight(GameTestHelper h, Fixture f) {
         var enemy = h.spawn(EntityType.ZOMBIE, 25, 1, 25); enemy.setNoAi(true); enemy.setInvulnerable(true);
         // His own combat AI may drop a target it cannot hurt; the fight is held for the whole window and a pause seen at any second counts.
         boolean[] paused = {false};
@@ -144,7 +175,6 @@ public final class CompanionAgendaTests {
             h.assertTrue(paused[0], "The fight did not pause the goal: " + f.goal().state());
             enemy.discard(); f.c.setTarget(null);
         });
-        h.succeedWhen(() -> { f.completed(); ironSetWorn(h, f.c); });
     }
 
     @GameTest(template = "tall_tree", batch = "agenda", timeoutTicks = 200)

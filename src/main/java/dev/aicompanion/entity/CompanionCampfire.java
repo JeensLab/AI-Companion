@@ -228,7 +228,7 @@ public final class CompanionCampfire {
 
     /** The player gave an order: the guitar goes away at once. True if he was playing. */
     public boolean playerOrder(String action) {
-        if (!active()) return false;
+        if (!active() || action.equals("drink_potion")) return false;
         end("player_order:" + action);
         return true;
     }
@@ -261,7 +261,7 @@ public final class CompanionCampfire {
         return nearEnough && !c.isProtecting() && !c.isRoaming() && !recentFight && !c.roomShelter.holding()
                 && !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && !c.isSelfRescuing() && c.getTarget() == null
                 && c.canCollectItems() && !c.autonomy().running() && !c.goals().outstanding() && !CompanionAgenda.suppressesDeeds(c)
-                && !c.deathTrip.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10
+                && !c.deathTrip.active() && !c.breathBet.active() && !c.isInWater() && !c.isPassenger() && c.onGround() && c.tickCount - c.lastHurtTick > 20 * 10
                 && c.distanceToSqr(near.getCenter()) <= 32 * 32 && !danger(level, near);
     }
 
