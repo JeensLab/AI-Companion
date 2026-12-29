@@ -80,7 +80,9 @@ public final class CompanionCampfire {
     // The player's switch «Гитара по настоянию»: off, asking again is refused like the first time while monsters are near.
     private boolean playsOnInsist = true;
 
-    CompanionCampfire(CompanionEntity c) { this.c = c; }
+    private final CompanionSongGaze songGaze;
+
+    CompanionCampfire(CompanionEntity c) { this.c = c; songGaze = new CompanionSongGaze(c); }
 
     public void setPlaysOnInsist(boolean on) {
         playsOnInsist = on;
@@ -270,6 +272,7 @@ public final class CompanionCampfire {
         byFire = fire;
         seat = seat(level, spot, player);
         gaze = null;
+        songGaze.reset();
         phase = Phase.APPROACH;
         approachUntil = level.getGameTime() + APPROACH_TICKS;
         timer = 0;
@@ -407,6 +410,7 @@ public final class CompanionCampfire {
         silence();
         phase = Phase.REST;
         timer = REST_TICKS + c.getRandom().nextInt(REST_SPREAD);
+        songGaze.toPlayer(timer);
         pose(SITTING);
     }
 
@@ -437,10 +441,14 @@ public final class CompanionCampfire {
         return tune != null && tune.mood() >= 500 ? dev.aicompanion.CompanionExpression.PLEASED : dev.aicompanion.CompanionExpression.CALM;
     }
 
-    /** Sitting: he stays where he sat, his eyes on the fire (or the ground before him) and nowhere else (owner 09.11: not on the player). */
+    /**
+     * Sitting: he stays where he sat. While the song sounds and in the rest after it his eyes wander as a player's do
+     * (CompanionSongGaze); before the first song, and with «Живые повадки» off, they rest on the fire or the ground before him.
+     */
     private void hold() {
         c.getNavigation().stop();
-        face();
+        if (phase != Phase.SETTLE && c.attention.lively()) songGaze.tick(byFire ? gaze : null);
+        else face();
     }
 
     private void face() { if (gaze != null) c.getLookControl().setLookAt(gaze.x, gaze.y, gaze.z, 10, 30); }

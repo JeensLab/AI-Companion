@@ -76,6 +76,10 @@ public final class CompanionCampfireTests {
 
     // A set and a give-back per batch, one method each: the game itself always reads the player's folder, and a batch must not
     // leave the library pointed at the tests' empty one. A batch missing its pair fails at once in ground(), not silently later.
+    @BeforeBatch(batch = "campfire_gaze") public static void gazeReadsOneShortSong(ServerLevel level) throws java.io.IOException {
+        CompanionMusicLibrary.readFrom(oneSongFolder());
+    }
+    @AfterBatch(batch = "campfire_gaze") public static void gazeReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_request") public static void requestReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
     @AfterBatch(batch = "campfire_request") public static void requestReadsThePlayersFolder(ServerLevel level) { readThePlayersFolder(); }
     @BeforeBatch(batch = "campfire_seat") public static void seatReadsTheEmptyFolder(ServerLevel level) { readTheEmptyFolder(); }
@@ -394,6 +398,94 @@ public final class CompanionCampfireTests {
             h.assertTrue(!c.campfire().active() && c.campfirePose() == CompanionCampfire.STANDING && "player_left".equals(c.campfire().ended()),
                     "Still playing after the player left: " + c.campfire().ended());
         });
+    }
+
+    /**
+     * While the song sounds his head goes from the guitar to the player, the fire and a cow close by and back, a few degrees a
+     * tick, the body still facing where he sat down; when the song is over he looks at the player.
+     */
+    @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 1400)
+    public static void looksAroundWhileHePlaysAndAtThePlayerAfter(GameTestHelper h) {
+        gazeGround(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        var cow = h.spawn(EntityType.COW, 16, GROUND + 1, 18);
+        cow.setNoAi(true);
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
+        var fire = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(FIRE));
+        float[] last = new float[3];
+        boolean[] seen = new boolean[5];
+        int[] ticks = {0, 0};
+        h.onEachTick(() -> {
+            if (c.campfirePose() == CompanionCampfire.STANDING || c.campfire().tunesStarted() == 0) { ticks[0] = 0; return; }
+            float head = c.getYHeadRot(), pitch = c.getXRot(), body = c.getYRot();
+            if (ticks[0]++ > 0) {
+                h.assertTrue(Math.abs(net.minecraft.util.Mth.wrapDegrees(head - last[0])) <= 6.5F, "Head jerked: " + last[0] + " to " + head);
+                h.assertTrue(Math.abs(pitch - last[1]) <= 3.5F, "Head nodded sharply: " + last[1] + " to " + pitch);
+                h.assertTrue(body == last[2] && Math.abs(net.minecraft.util.Mth.wrapDegrees(c.yBodyRot - body)) < 1, "The body turned");
+            }
+            last[0] = head; last[1] = pitch; last[2] = body;
+            boolean resting = c.campfireTune().isEmpty();
+            if (!resting) {
+                if (heading(c, player.position()) < 6) seen[0] = true;
+                if (heading(c, fire) < 6) seen[1] = true;
+                if (heading(c, cow.position()) < 6) seen[2] = true;
+                if (pitch > 37 && heading(c, fire) > 6) seen[3] = true;
+            } else if (++ticks[1] > 30 && heading(c, player.position()) < 6) seen[4] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(seen[0] && seen[1] && seen[2] && seen[3], "While playing, seen player/fire/cow/guitar: " + java.util.Arrays.toString(seen));
+            h.assertTrue(seen[4], "Did not look at the player after the song: " + ticks[1]);
+            cow.discard();
+        });
+    }
+
+    /** «Живые повадки» off: his eyes stay on the fire while he plays. An offended companion never looks at the player. */
+    @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 900)
+    public static void theHeadStaysOnTheFireWithTheHabitsOff(GameTestHelper h) {
+        gazeGround(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        dev.aicompanion.entity.CompanionAttention.setOn(c, false);
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
+        var fire = net.minecraft.world.phys.Vec3.atBottomCenterOf(h.absolutePos(FIRE));
+        int[] played = {0};
+        h.onEachTick(() -> {
+            if (c.campfirePose() != CompanionCampfire.PLAYING) return;
+            h.assertTrue(heading(c, fire) < 8, "The eyes left the fire with the habits off: " + heading(c, fire));
+            played[0]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(played[0] > 300, "Played " + played[0]));
+    }
+
+    @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 900)
+    public static void anOffendedOneNeverLooksAtThePlayerOverTheGuitar(GameTestHelper h) {
+        gazeGround(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        var bonds = dev.aicompanion.entity.CompanionBonds.get(h.getLevel().getServer());
+        for (long day = 1; day <= 2; day++)
+            for (int i = 0; i < 2; i++) bonds.hitByPlayer(player.getUUID(), day, day * 10_000L + i * 700L, false);
+        h.assertTrue(!c.gazeMeetsEyes(), "The bond did not fall: " + c.gazeBondScore());
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
+        int[] played = {0};
+        boolean[] guitar = {false};
+        h.onEachTick(() -> {
+            if (c.campfirePose() != CompanionCampfire.PLAYING) return;
+            // The fire stands between them: only a look raised to the player's face would be level.
+            h.assertTrue(c.getXRot() > 5, "Looked up at the player while offended: " + c.getXRot());
+            guitar[0] |= c.getXRot() > 37;
+            played[0]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(played[0] > 300 && guitar[0], "Played " + played[0]));
+    }
+
+    /** How far, in degrees, his head is turned from a place. */
+    private static float heading(CompanionEntity c, net.minecraft.world.phys.Vec3 at) {
+        return Math.abs(net.minecraft.util.Mth.wrapDegrees(c.getYHeadRot() - dev.aicompanion.entity.CompanionGaze.yawTo(c.getX(), c.getZ(), at.x, at.z)));
     }
 
     /**
@@ -1687,11 +1779,20 @@ public final class CompanionCampfireTests {
         h.succeed();
     }
 
+    private static void gazeGround(GameTestHelper h) {
+        h.assertTrue(oneSong != null && oneSong.equals(CompanionMusicLibrary.folder()), "Not the one short song: " + CompanionMusicLibrary.folder());
+        lay(h);
+    }
+
     private static void ground(GameTestHelper h) {
         // Every batch that lays a ground points the library at the empty folder before its tests: a batch that forgot says so
         // here, instead of playing whatever the player left in the run's config folder.
         h.assertTrue(emptyFolder().equals(CompanionMusicLibrary.folder()),
                 "This batch did not point the guitar library at the empty folder: " + CompanionMusicLibrary.folder());
+        lay(h);
+    }
+
+    private static void lay(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y <= GROUND + 6; y++) {
             boolean border = x == 0 || x == 31 || z == 0 || z == 31;
             h.setBlock(new BlockPos(x, y, z), y <= GROUND || border ? Blocks.BEDROCK : Blocks.AIR);
