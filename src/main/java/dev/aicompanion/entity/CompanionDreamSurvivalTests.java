@@ -77,6 +77,9 @@ public final class CompanionDreamSurvivalTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree", batch = "dream_fort", timeoutTicks = LIMIT)
+    public static void buildsGatehouseNearVillagers(GameTestHelper h) { run(h, DreamProject.KINGDOM); }
+
     @GameTest(template = "empty")
     public static void restoresTheWholeTowerAfterSavingAboveTheClouds(GameTestHelper h) {
         var oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
