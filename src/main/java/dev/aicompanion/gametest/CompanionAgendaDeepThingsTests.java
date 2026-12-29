@@ -122,9 +122,10 @@ public final class CompanionAgendaDeepThingsTests {
     public static void aDeathOnTheWayWasTheOneTry(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
+        h.onEachTick(() -> {
+            if (c.isAlive() && c.deathTrip.active()) c.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
+        });
         h.succeedWhen(() -> {
-            h.assertTrue(c.deathTrip.active(), "He did not set out: " + c.autonomy().said());
-            c.hurt(h.getLevel().damageSources().genericKill(), Float.MAX_VALUE);
             var goal = goal(h, s.player);
             h.assertTrue(!c.isAlive() && goal != null && goal.deathPlace() == null, "The goal would send him there again");
             clear(h);
@@ -181,6 +182,8 @@ public final class CompanionAgendaDeepThingsTests {
         var player = CompanionAgendaDeathTests.survivalPlayer(h);
         var c = CompanionAgendaDeathTests.body(h, player);
         c.setHealth(c.getMaxHealth());
+        // The top is chunks away from the structure: unloaded there, he is «не загружен» and the goal is refused.
+        force(h, true);
         if (stairs) stairs(h, Blocks.STONE);
         landing(h, Blocks.STONE);
         BlockPos stand = h.absolutePos(new BlockPos(TOP, 1 + DEPTH, 4));
@@ -210,9 +213,17 @@ public final class CompanionAgendaDeepThingsTests {
         for (int x = TOP; x <= TOP + 1; x++) for (int z = 4; z <= 5; z++) h.setBlock(new BlockPos(x, DEPTH, z), block);
     }
 
+    private static void force(GameTestHelper h, boolean on) {
+        for (int x = 0; x <= TOP + 5; x++) for (int z = 1; z <= 8; z++) {
+            var chunk = new net.minecraft.world.level.ChunkPos(h.absolutePos(new BlockPos(x, 0, z)));
+            h.getLevel().setChunkForced(chunk.x, chunk.z, on);
+        }
+    }
+
     /** The stairs stand outside the structure the game clears, so the test takes them down. */
     private static void clear(GameTestHelper h) {
         stairs(h, Blocks.AIR);
         landing(h, Blocks.AIR);
+        force(h, false);
     }
 }
