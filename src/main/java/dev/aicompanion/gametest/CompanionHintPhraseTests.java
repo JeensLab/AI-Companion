@@ -39,19 +39,21 @@ public final class CompanionHintPhraseTests {
     /** Hints that are no direct command on purpose, each with its reason. */
     private static final Map<String, String> EXCEPTIONS = Map.of();
     /** What the code puts into a hint: each variable part of one, by its expression, with words it can hold. A new one fails the test. */
-    private static final Map<String, List<String>> PARTS = Map.of(
-            "count + \" \" + word", List.of("3 алмаза"),
-            "to", List.of("к крепости", "к адской крепости", "к порталу"),
-            "site.to", List.of("к адской крепости", "к порталу"),
-            "piece", List.of("шлем", "нагрудник", "поножи", "ботинки"),
-            "clean", List.of("дача"),
+    private static final Map<String, List<String>> PARTS = Map.ofEntries(
+            Map.entry("count + \" \" + word", List.of("3 алмаза")),
+            Map.entry("to", List.of("к крепости", "к адской крепости", "к порталу")),
+            Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("askedSite.to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("piece", List.of("шлем", "нагрудник", "поножи", "ботинки")),
+            Map.entry("clean", List.of("дача")),
             // CompanionGrinding: every item it can hold is walked in CompanionGrindingTests.
-            "phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов"),
-            "phrase(named)", List.of("сними чары с деревянной кирки"),
+            Map.entry("phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов")),
+            Map.entry("phrase(named)", List.of("сними чары с деревянной кирки")),
             // CompanionBrewing: the order said again when a long goal would take «продолжай».
-            "goOnWords(kind, most)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости"),
-            "goOnWords(potion, wanted)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости"),
-            "CompanionMarkerNames.clean(said)", List.of("дача"));
+            Map.entry("goOnWords(kind, most)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости")),
+            Map.entry("goOnWords(potion, wanted)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости")),
+            Map.entry("CompanionMarkerNames.clean(said)", List.of("дача")));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(
             "победи дракона", "defeat_ender_dragon", "убей дракона", "defeat_ender_dragon", "одолей дракона", "defeat_ender_dragon",

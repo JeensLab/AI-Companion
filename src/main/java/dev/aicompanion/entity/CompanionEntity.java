@@ -97,6 +97,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     private static final EntityDataAccessor<Long> DATA_SAY_TIME = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG);
     static final EntityDataAccessor<Integer> DATA_EXPRESSION = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
     static final EntityDataAccessor<Boolean> DATA_SOCIAL_SAFE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
+    /** He leads to a building or a portal (CompanionSites.leading). */
+    static final EntityDataAccessor<Boolean> DATA_LEADING = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     static final EntityDataAccessor<Boolean> DATA_FIGHTING = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.BOOLEAN);
     /** By the fire: standing, sitting with the guitar, or playing it (CompanionCampfire); drawn by CompanionRenderer. */
     static final EntityDataAccessor<Integer> DATA_CAMPFIRE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
@@ -574,7 +576,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         builder.define(DATA_DOG_PRESENT, false); builder.define(DATA_DOG_QUESTION, 0L);
         builder.define(DATA_PARROT_PRESENT, false); builder.define(DATA_PARROT_QUESTION, 0L);
         builder.define(DATA_PET_QUESTION_MODE, CompanionPet.Question.BAIT.ordinal());
-        builder.define(DATA_EXPRESSION, 0); builder.define(DATA_SOCIAL_SAFE, false); builder.define(DATA_FIGHTING, false);
+        builder.define(DATA_EXPRESSION, 0); builder.define(DATA_SOCIAL_SAFE, false); builder.define(DATA_FIGHTING, false); builder.define(DATA_LEADING, false);
         builder.define(DATA_CAMPFIRE, CompanionCampfire.STANDING); builder.define(DATA_CAMPFIRE_TUNE, "");
         builder.define(DATA_CAMPFIRE_TUNE_START, 0);
     }
@@ -1253,7 +1255,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         pushOutOfBlocks();
         meals.tickEating();
         // His eye of ender in the air, and the one that fell: every tick, whatever has his legs (CompanionCourse.watch).
-        work.course.eyes.watch();
+        work.course.eyes.watch(); work.course.sites.answerTick();
         loot.tickNearby();
         freeCell.tick();
         // A floor held for the drops it was the walk to comes back once they are in his bag; a column held for the drop it was

@@ -450,6 +450,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
 
+    /** Whether he leads to a building of the overworld named in the chat («пойдём в деревню»). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue LEAD_TO_BUILDINGS = BUILDER
+            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. Off: he does neither.")
+            .translation("config.aicompanion.lead_to_buildings")
+            .define("leadToBuildings", true);
+
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
             .comment("«Lead me to the fortress» in the Nether: he knows on which side the nearest one stands by the game's own map of its structures (as /locate) and leads there on foot. Off: he does not look for it.")
