@@ -152,6 +152,60 @@ public final class CompanionMineWayTests {
         h.succeed();
     }
 
+    /** Two trips after iron in a row, the second cut at the same stand, lower or higher: the stairs put aside by the first stay. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void aSecondTripAfterIronKeepsTheStairsBelow(GameTestHelper h) {
+        for (int second : new int[] {2, 3, 1}) {
+            CompanionMineSite mine = stairs(h);
+            List<BlockPos> whole = List.copyOf(mine.stands());
+            mine.putAside(2);
+            BlockPos landing = mine.foot().east();
+            mine.reached(landing);
+            mine.reached(landing.east().below());
+            java.util.Set<BlockPos> air = CompanionMineSite.mineCells(mine);
+            mine.putAside(second);
+            mine.takeBack();
+            h.assertTrue(mine.stands().equals(whole), "Second cut after " + second + " stands lost the stairs below: " + mine.stands());
+            air.removeAll(CompanionMineSite.mineCells(mine));
+            air.removeAll(mine.dug());
+            h.assertTrue(air.isEmpty(), "Second cut after " + second + ": his own air reads as a cave: " + air);
+        }
+        h.succeed();
+    }
+
+    /** Stairs and a tunnel put aside are his own air: while aside, after a restart, and when they can no longer be put back. */
+    @GameTest(template = "marathon_cave", timeoutTicks = 100)
+    public static void theStairsPutAsideStayHisOwnAir(GameTestHelper h) {
+        CompanionMineSite mine = stairs(h);
+        mine.openTunnel(Direction.EAST);
+        for (int k = 0; k < LENGTH; k++) mine.extendTunnel();
+        java.util.Set<BlockPos> air = CompanionMineSite.mineCells(mine);
+        mine.putAside(2);
+        h.assertTrue(CompanionMineSite.mineCells(mine).containsAll(air), "Put aside, his stairs read as a cave");
+        CompoundTag tag = new CompoundTag();
+        mine.save(tag);
+        mine.restart(mine.foot(), Direction.WEST);
+        h.assertTrue(mine.dug().containsAll(air), "After a restart the stairs put aside read as a cave");
+        mine.load(tag);
+        // Cut back above the stand he was cut at: that stand goes by the cut itself, only what was aside is judged here.
+        CompanionShaftPlan.column(mine.foot()).forEach(air::remove);
+        mine.truncate(1);
+        mine.takeBack();
+        java.util.Set<BlockPos> left = new java.util.HashSet<>(air);
+        left.removeAll(CompanionMineSite.mineCells(mine));
+        left.removeAll(mine.dug());
+        h.assertTrue(left.isEmpty(), "Not put back, the stairs read as a cave: " + left);
+        h.succeed();
+    }
+
+    private static CompanionMineSite stairs(GameTestHelper h) {
+        CompanionMineSite mine = new CompanionMineSite();
+        BlockPos entrance = h.absolutePos(new BlockPos(4, 9, 8));
+        mine.start(entrance, Direction.NORTH);
+        for (int k = 1; k <= 6; k++) mine.reached(entrance.north(k).below(k));
+        return mine;
+    }
+
     private static List<BlockPos> way(GameTestHelper h, CompanionMineSite mine, BlockPos here) {
         return CompanionMineWay.up(mine, h.getLevel(), here);
     }

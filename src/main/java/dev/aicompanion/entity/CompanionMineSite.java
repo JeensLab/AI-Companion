@@ -192,13 +192,20 @@ public final class CompanionMineSite {
         restarts = count;
     }
 
-    /** Every cell the mine owns: the columns of the entrance and the stands, and the cells of the tunnels. */
+    /** Every cell the mine owns: the columns of the entrance and the stands, and the cells of the tunnels, those put aside too. */
     static Set<BlockPos> mineCells(CompanionMineSite mine) {
         Set<BlockPos> cells = new HashSet<>();
         if (!mine.exists()) return cells;
         cells.addAll(CompanionShaftPlan.column(mine.entrance()));
-        BlockPos before = mine.entrance();
-        for (BlockPos stand : mine.stands()) {
+        addStands(cells, mine.entrance(), mine.stands());
+        mine.deep().addAir(cells);
+        for (CompanionMineWay.Left one : CompanionMineWay.all(mine)) addTunnel(cells, one.base(), one.tunnel());
+        return cells;
+    }
+
+    /** The columns of {@code stands}, the first reached from {@code before}. */
+    static void addStands(Set<BlockPos> cells, BlockPos before, List<BlockPos> stands) {
+        for (BlockPos stand : stands) {
             cells.addAll(CompanionShaftPlan.column(stand));
             // A flat stand is the base of a 2x2 tunnel (see CompanionMineSite#rebase): its second lane is mine too.
             if (before.getY() == stand.getY() && stand.distManhattan(before) == 1) {
@@ -209,11 +216,11 @@ public final class CompanionMineSite {
             }
             before = stand;
         }
-        for (CompanionMineWay.Left one : CompanionMineWay.all(mine)) {
-            Direction d = one.tunnel().direction();
-            for (int k = 1; k <= one.tunnel().length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(one.base().relative(d, k - 1), d));
-        }
-        return cells;
+    }
+
+    static void addTunnel(Set<BlockPos> cells, BlockPos base, Tunnel tunnel) {
+        Direction d = tunnel.direction();
+        for (int k = 1; k <= tunnel.length(); k++) cells.addAll(CompanionShaftPlan.tunnelCells(base.relative(d, k - 1), d));
     }
 
     /** The last tunnel's cells from its end, then the stands from the foot up, then the entrance. */
@@ -358,7 +365,12 @@ public final class CompanionMineSite {
 
     private final CompanionMineDeep deep = new CompanionMineDeep();
     public CompanionMineDeep deep() { return deep; }
-    void putAside(int count) { deep.putAside(stands, tunnels, count); }
+    void putAside(int count) {
+        Set<BlockPos> air = mineCells(this);
+        deep.putAside(stands, tunnels, count);
+        CompanionMineWay.forget(this);
+        keepAir(air);
+    }
     /** The tunnels dug meanwhile at the cut stay on the record as those of an older base; what the record has no place for is still air of his own. */
     void takeBack() {
         Set<BlockPos> air = mineCells(this);
@@ -368,6 +380,11 @@ public final class CompanionMineSite {
         }
         deep.putBack(stands, tunnels);
         CompanionMineWay.forget(this);
+        keepAir(air);
+    }
+
+    /** Of {@code air}, the cells the record has no place for any more: still air of his own, no cave. */
+    private void keepAir(Set<BlockPos> air) {
         air.removeAll(mineCells(this));
         for (BlockPos cell : air) remember(dug, cell, MAX_DUG);
     }

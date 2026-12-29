@@ -50,7 +50,8 @@ public final class CompanionIronLevelTests {
     /** In a tunnel left at an older base down there: back along it, then up the stairs. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void fromAnOldTunnelBelowHeGoesUpToIronsLevel(GameTestHelper h) {
-        Scene s = deepMine(h);
+        // No diamond floor: he mined the whole of it from under these tunnels and could not walk out of the trench (CI, 29.12).
+        Scene s = deepMine(h, false);
         iron(h, s.stairs);
         var site = s.c.mineSite();
         BlockPos foot = site.foot();
@@ -77,6 +78,11 @@ public final class CompanionIronLevelTests {
         start(h, s.c);
         int deep = s.stairs.size() - 1;
         boolean[] after = {false};
+        // Never plugged, so never dug again either: the columns below the cut stay as he first dug them, through both trips.
+        List<BlockPos> below = s.stairs.stream().filter(stand -> stand.getY() < absolute(h, IRON_AT))
+                .flatMap(stand -> java.util.Arrays.stream(new BlockPos[]{stand, stand.above(), stand.above(2)})).toList();
+        h.onEachTick(() -> below.forEach(cell -> h.assertTrue(!h.getLevel().getBlockState(cell).blocksMotion(),
+                "His own stairs are plugged at " + rel(h, cell).toShortString())));
         h.succeedWhen(() -> {
             if (!after[0]) {
                 got(h, s.c);
@@ -214,8 +220,10 @@ public final class CompanionIronLevelTests {
     private record Scene(CompanionEntity c, List<BlockPos> stairs) { }
 
     /** His stairs go all the way down to the diamonds; iron's level is put at {@link #IRON_AT}. */
-    private static Scene deepMine(GameTestHelper h) {
-        mountain(h);
+    private static Scene deepMine(GameTestHelper h) { return deepMine(h, true); }
+
+    private static Scene deepMine(GameTestHelper h, boolean diamonds) {
+        mountain(h, diamonds);
         CompanionEntity c = rig(h);
         List<BlockPos> stairs = carveMine(h, c, 0);
         c.mineSite().deep().ironFeet = absolute(h, IRON_AT);
