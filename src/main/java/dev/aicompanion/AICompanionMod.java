@@ -54,6 +54,7 @@ public final class AICompanionMod {
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
+        dev.aicompanion.dream.DreamArtifacts.register(modEventBus);
         ITEMS.register(modEventBus);
         modEventBus.addListener(CompanionEntity::createAttributes);
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
