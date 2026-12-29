@@ -581,6 +581,34 @@ public final class CompanionInstantLineTests {
         h.succeed();
     }
 
+    /**
+     * A reply ready while a warning sounds waits for its end and does not talk over it. A newer warning cuts the older one before it
+     * sounds itself: the reply still waits for the newer one. With no warning it starts at once.
+     */
+    @GameTest(template = "empty")
+    public static void aReplyReadyWhileAWarningSoundsStartsOnlyAfterIt(GameTestHelper h) {
+        var turns = new CompanionWarningTurns();
+        var client = new java.util.ArrayDeque<Runnable>();
+        var started = new java.util.concurrent.atomic.AtomicInteger();
+        Runnable reply = new Runnable() { @Override public void run() { if (!turns.holds(client::add, this)) started.incrementAndGet(); } };
+        reply.run();
+        h.assertTrue(started.get() == 1, "A reply waited with no warning sounding");
+        var older = new java.util.concurrent.CompletableFuture<Void>();
+        var newer = new java.util.concurrent.CompletableFuture<Void>();
+        turns.sounds(older);
+        reply.run();
+        h.assertTrue(started.get() == 1 && client.isEmpty(), "A reply started on top of a warning");
+        older.complete(null);
+        h.assertTrue(started.get() == 1, "The reply started before the warning that cut the older one could sound");
+        turns.sounds(newer);
+        client.remove().run();
+        h.assertTrue(started.get() == 1 && client.isEmpty(), "A reply started on top of the newer warning");
+        newer.complete(null);
+        client.remove().run();
+        h.assertTrue(started.get() == 2 && client.isEmpty(), "The reply did not start once after the warning");
+        h.succeed();
+    }
+
     /** A voice WAV of so many bytes of silent 16-bit samples; 0 gives a whole header with no samples. */
     private static byte[] voice(int bytes) throws java.io.IOException {
         var format = new javax.sound.sampled.AudioFormat(24000, 16, 1, true, false);
