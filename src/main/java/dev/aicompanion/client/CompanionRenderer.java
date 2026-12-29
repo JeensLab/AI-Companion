@@ -93,6 +93,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         addLayer(new HumanoidArmorLayer<>(this, new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)), context.getModelManager()));
         addLayer(new GuitarLayer(this, context.getItemRenderer()));
+        addLayer(new CompanionSantaHatLayer(this));
     }
 
     /** His guitar across his lap while he sits by the fire (CompanionCampfire); it exists only here, in his hands. */

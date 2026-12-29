@@ -361,6 +361,11 @@ public final class OpenRouterConfig {
             .comment("Oleg sits down with his guitar by a campfire the player lingers at, and plays on «сыграй». Off: no guitar at all, and «сыграй» says so.")
             .translation("config.aicompanion.plays_by_the_fire")
             .define("playsByTheFire", true);
+    /** The New Year's Oleg: the hat in season, the greeting, snowballs and the salute (entity/CompanionNewYear). On by default. */
+    public static final ModConfigSpec.BooleanValue NEW_YEAR = BUILDER
+            .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
+            .translation("config.aicompanion.new_year")
+            .define("newYear", true);
     /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
             .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
