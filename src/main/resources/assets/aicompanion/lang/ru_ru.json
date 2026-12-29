@@ -60,7 +60,9 @@
   "config.aicompanion.guard_nearest_to_player": "Охрана: монстр ближе к игроку",
   "config.aicompanion.lively_habits": "Живые повадки",
   "config.aicompanion.other_containers": "Контейнеры, кроме сундуков",
+  "config.aicompanion.clock_answers": "Отвечать про время и погоду без модели",
   "config.aicompanion.carry_home": "Относить добычу домой",
+  "config.aicompanion.portal_road": "Дорога через портал",
   "config.aicompanion.boat_clutch": "Лодка при падении",
   "config.aicompanion.diamond_mine": "Шахта за алмазами",
   "config.aicompanion.dive_dig": "Нырять и копать под водой",
@@ -69,6 +71,7 @@
   "config.aicompanion.top_p": "top_p",
   "config.aicompanion.replant_saplings": "Саженцы на месте срубленных деревьев",
   "config.aicompanion.right_tool_for_block": "Инструмент под блок при ломании",
+  "config.aicompanion.shield_cover": "Прикрывать щитом по просьбе",
   "config.aicompanion.build_way": "Строить себе путь к недоступному",
   "config.aicompanion.players_chests": "Класть в сундуки игрока",
   "config.aicompanion.thinking_sound": "«Хм», пока думает"
