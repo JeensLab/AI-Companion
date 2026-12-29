@@ -536,10 +536,11 @@ public final class CompanionCampfireTests {
         boolean[] guitar = {false};
         h.onEachTick(() -> {
             if (c.campfirePose() != CompanionCampfire.PLAYING) return;
+            // The first song may start with the head still level: it goes down four degrees a tick.
+            if (played[0]++ < 10) return;
             // The fire stands between them: only a look raised to the player's face would be level.
             h.assertTrue(c.getXRot() > 5, "Looked up at the player while offended: " + c.getXRot());
             guitar[0] |= c.getXRot() > 37;
-            played[0]++;
         });
         h.succeedWhen(() -> h.assertTrue(played[0] > 300 && guitar[0], "Played " + played[0]));
     }
