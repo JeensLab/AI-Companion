@@ -341,7 +341,8 @@ public final class CompanionAbilitiesTests {
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
             for (String action : ability.actions()) {
-                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action),
+                h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
+                        || CompanionAbilities.KEEP_GIFT_ACTION.equals(action) || dev.aicompanion.entity.CompanionWorldClock.ACTION.equals(action),
                         "«" + ability.phrase() + "» names an unknown action: " + action);
                 claimedActions.add(action);
             }

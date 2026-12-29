@@ -42,7 +42,7 @@ final class CompanionExpeditionShelter {
 
     /**
      * The index in the route of the stand he shuts himself in at, from {@code at} (where he is on it), or -1 when it is no plan: not a mine begun again with a gap
-     * in the way to the surface ({@link CompanionMineSite#wayOut} stops at the entrance, in the cave), a long mine or one with tunnels, him far from the route
+     * in the way to the surface ({@link CompanionMineWay#out} stops at the entrance, in the cave), a long mine or one with tunnels, him far from the route
      * or burning, no block to plug with (a plug of his own stands there already is one), or no stand that is shut in rock on every side and clear of mobs.
      * The third stair is the first tried (the first lies in the cave's own floor), then the ones below it.
      */
@@ -52,7 +52,7 @@ final class CompanionExpeditionShelter {
         int last = Math.min(route.size() - 1, DEEPEST);
         if (at < 0 || at > last || !mine.buried() || mine.stands().size() > MAX_STANDS || !mine.tunnels().isEmpty() || owner.isOnFire() || owner.isInLava()
                 || route.get(at).distSqr(owner.blockPosition()) > NEAR_SQR || !(owner.level() instanceof ServerLevel level)
-                || CompanionMineSite.wayOut(mine).size() != CompanionMineSite.wayUp(mine).size()) return -1;
+                || CompanionMineWay.out(mine, level, CompanionMineSite.wayUp(mine)).size() != CompanionMineSite.wayUp(mine).size()) return -1;
         boolean block = CompanionSeal.available(owner) > 0;
         for (int hold = Math.max(Math.max(at, 2), Math.min(last, FROM_STEP)); hold <= last; hold++) {
             BlockPos plug = route.get(hold - 1).above();

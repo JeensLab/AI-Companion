@@ -564,7 +564,7 @@ final class CompanionBag {
         int have = 0;
         // «logs» is the word of the gather and give orders for wood of any kind.
         // And «stone» for whatever the gathering of stone brings (CompanionGiftKind).
-        boolean kind = "logs".equals(item) || "stone".equals(item);
+        boolean kind = "logs".equals(item) || "stone".equals(item) || CompanionPotion.byGift(item) != null;
         if (wanted != null || kind) for (ItemStack stack : carriedForPlan()) if (kind ? CompanionGiftKind.matches(c, stack, item) : stack.is(wanted)) have += stack.getCount();
         return have;
     }

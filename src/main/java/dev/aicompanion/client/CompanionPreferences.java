@@ -58,6 +58,7 @@ public final class CompanionPreferences {
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
+            dev.aicompanion.entity.CompanionPortalLeg.setOn(player, OpenRouterConfig.PORTAL_ROAD.get());
             boolean markers = OpenRouterConfig.MARKERS.get();
             // The names the client may recognise without a model request; the settings screen reads the list itself.
             CompanionMarkerView.pull(player, markers, (names, on) -> client.execute(() -> {
@@ -99,10 +100,13 @@ public final class CompanionPreferences {
                 companion.setUrgentOrder(OpenRouterConfig.URGENT_ORDER.get());
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
+                dev.aicompanion.entity.CompanionBrewing.setOn(companion, OpenRouterConfig.BREWING.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
+                dev.aicompanion.entity.CompanionBodyguard.setOn(companion, OpenRouterConfig.SHIELD_COVER.get());
                 companion.setOwnShield(OpenRouterConfig.OWN_SHIELD.get());
+                dev.aicompanion.entity.CompanionToolGift.setOn(companion, OpenRouterConfig.RETURN_SPARE_TOOLS.get());
                 companion.setColumnDescent(OpenRouterConfig.COLUMN_DESCENT.get());
                 companion.setCritJump(OpenRouterConfig.CRIT_JUMP.get());
                 companion.setSwordSweep(OpenRouterConfig.SWORD_SWEEP.get());
