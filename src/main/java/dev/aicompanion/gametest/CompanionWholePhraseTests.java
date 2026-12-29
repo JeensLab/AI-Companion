@@ -172,6 +172,43 @@ public final class CompanionWholePhraseTests {
         h.succeed();
     }
 
+    /** Asking what a stop word means must not cancel work. A real «стоп» beside the question is still a pause. */
+    @GameTest(template = "empty")
+    public static void askingAboutCancellationLeavesWorkAlone(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Олег, что значит «отмена»?", null}, {"Олег, я не говорил „отмена“", null},
+                {"Если я скажу хватит, иди ко мне", null}, {"Если я скажу стоп, сразу иди ко мне", null},
+                {"Если я скажу отмена, защищай меня", null}, {"Если я скажу стой, иди за мной", null},
+                {"Если я тебе скажу стоп, сними шлем", null}, {"Что будет, если я тебе скажу стоп?", null},
+                {"Что значит „стоп“ и „отмена“?", null}, {"Как работает кнопка отмена?", null},
+                {"Что значит стоп, отмена и хватит?", null}, {"Что значит стоп и отмена?", null}, {"Олег, что значит стоп и отмена?", null},
+                {"Что значит стоп, иди ко мне", null}, {"Что значит отмена, иди ко мне", null},
+                {"Что значит стоп, защищай меня", null}, {"Что значит стоп, стой", null},
+                {"Что значит стоп, отмени цель", null},
+                {"Если я скажу тебе стоп, иди ко мне", null}, {"Когда я скажу стоп, иди ко мне", null},
+                {"Я этого не просил стоп", "companion stop"}, {"Если я скажу стоп, подожди. Стоп!", "companion stop"},
+                {"Что значит отмена?", null}, {"Олег, что означает слово стоп?", null},
+                {"Что такое команда «отмени задачу»?", null}, {"Как работает команда \"отмени цель\"?", null},
+                {"Олег, если я скажу стоп, что ты сделаешь?", null}, {"Олег, не отмени задачу", null},
+                {"Что будет, если сказать «отмена»?", null}, {"Что делает команда стоп?", null},
+                {"Не стоп", "companion stop"}, {"не не не стоп", "companion stop"}, {"нет не стоп", "companion stop"},
+                {"Не стоп там лава", "companion stop"}, {"не остановись там лава", "companion stop"},
+                {"Не хватит копать", "companion stop"}, {"не отмена", "companion stop"},
+                {"Стоп, ты что делаешь?", "companion stop"}, {"Я не говорил отмена. Стоп!", "companion stop"},
+                {"Стоп! Что значит «отмена»?", "companion stop"}, {"Олег, отмени задачу!", "companion stop"},
+                {"Отмена", "companion stop"}, {"Олег, отмени цель", "companion goal cancel"}});
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Стоп! Что значит «отмена»?", "companion stop")),
+                "A mention turned a pause into a cancellation");
+        h.assertTrue(CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Отмени задачу!", "companion stop")),
+                "Lost the explicit cancellation");
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Что значит стоп и отмена?", "companion stop")),
+                "A question about two words cancelled the order");
+        h.assertTrue(CompanionAfterStop.split("Что значит «стоп»? Добудь камень", "Олег") == null, "A question stopped the order");
+        var next = CompanionAfterStop.split("Отмена! Добудь камень", "Олег");
+        h.assertTrue(next != null && next.order().equals("Добудь камень"), "The next order was lost");
+        h.succeed();
+    }
+
     /** «Положи топор» is «stop chopping» while no place for the axe is named. */
     @GameTest(template = "empty")
     public static void theAxeIntoAChestIsNoStop(GameTestHelper h) {
