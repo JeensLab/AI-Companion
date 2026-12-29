@@ -324,7 +324,7 @@ final class CompanionFurnaces {
         int amount = Math.min(Math.min((remaining + unloaded - 1) / unloaded, w.smelt.input().getDefaultMaxStackSize()), Math.min(outputRoom(oven), carried));
         ItemStack fuelSlot = oven.getItem(1);
         int need = amount * w.smelt.cookTicks() - fuelSlot.getCount() * CompanionSmelting.burnTicks(fuelSlot);
-        planksForFuel(need);
+        planksForFuel(need, Math.min(remaining, carried));
         var fuel = CompanionSmelting.chooseFuel(w.items.carriedItems(), w.smelt.input(), Math.min(remaining, carried), need, fuelSlot);
         if (need > 0 && fuel == null && fuelSlot.isEmpty()) {
             // Nothing to burn: chop wood first, the raw material stays in the bag meanwhile.
@@ -358,19 +358,25 @@ final class CompanionFurnaces {
     /**
      * Like a player short of fuel: logs into planks first. A log burns for one and a half items, its four planks for six
      * (marathon 23.10: three logs went under eight pieces of meat, and he walked off for more wood halfway).
+     * {@code raw} pieces of the raw material are still to be loaded; logs of its kind beyond them are fuel like any other (seed 7, 28.12: they burnt whole).
      */
-    private void planksForFuel(int needTicks) {
+    private void planksForFuel(int needTicks, int raw) {
         if (needTicks <= 0) return;
+        int spare = Math.max(0, CompanionSmelting.count(w.items.carriedItems(), w.smelt.input()) - raw);
         long have = 0;
         for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty() && !stack.is(w.smelt.input()) && CompanionSmelting.fuelRank(stack) >= 0) have += (long) stack.getCount() * CompanionSmelting.burnTicks(stack);
         for (ItemStack stack : w.items.carriedItems()) {
             if (have >= needTicks) return;
-            if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN) || stack.is(w.smelt.input())) continue;
+            if (stack.isEmpty() || !stack.is(ItemTags.LOGS_THAT_BURN)) continue;
+            boolean material = stack.is(w.smelt.input());
             String type = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath().replaceFirst("^stripped_", "").replaceFirst("_(log|wood|stem|hyphae)$", "");
-            int burn = CompanionSmelting.burnTicks(stack);
-            int logs = (int) Math.min(stack.getCount(), (needTicks - have + 4L * 300 - 1) / (4L * 300));
+            // The raw material's kind is not counted above: all four of its planks are fuel he did not have.
+            int burn = material ? 0 : CompanionSmelting.burnTicks(stack);
+            int logs = (int) Math.min(material ? Math.min(stack.getCount(), spare) : stack.getCount(), (needTicks - have + 4L * 300 - 1) / (4L * 300));
             if (logs <= 0 || !w.owner.craftFromBag("minecraft:" + type + "_planks", logs * 4).success()) continue;
             have += (long) logs * (4 * 300 - burn);
+            // Split, they are burnt raw material all the same: the report says so.
+            if (material) { spare -= logs; w.burntEarlier += logs; }
         }
     }
 
@@ -401,7 +407,7 @@ final class CompanionFurnaces {
         boolean outOfFuel = !lit(level, lot) && oven.getItem(1).isEmpty();
         if (!outOfFuel && stalled(level, lot)) { emptyLot(level, lot, oven, "stalled"); return; }
         if (!outOfFuel) return;
-        planksForFuel(left * w.smelt.cookTicks());
+        planksForFuel(left * w.smelt.cookTicks(), Math.max(0, w.smeltCount - loadedTotal()));
         var fuel = CompanionSmelting.chooseFuel(w.items.carriedItems(), null, 0, left * w.smelt.cookTicks(), ItemStack.EMPTY);
         if (fuel == null && woodless && feed(lot, oven, left)) { lot.progressTick = level.getGameTime(); w.cooldown = 10; return; }
         if (fuel == null) {

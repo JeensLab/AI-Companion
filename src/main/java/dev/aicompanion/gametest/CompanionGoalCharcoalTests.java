@@ -58,10 +58,10 @@ public final class CompanionGoalCharcoalTests {
         });
     }
 
-    /** Ten logs and no tree: eight to cook, two under them, enough for three. The ready charcoal burns under the rest and the batch comes back, one short. */
+    /** Nine logs and no tree: eight to cook, the ninth as planks under six. The ready charcoal burns under the rest and the batch comes back, one short. */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void readyCharcoalFinishesABatchWithNoWoodLeft(GameTestHelper h) {
-        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 10), new ItemStack(Items.FURNACE));
+        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.FURNACE));
         h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", 8).success(), "Smelt order not accepted");
         h.succeedWhen(() -> {
             h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == 7, "Not seven of eight back: " + report(h, r));
@@ -69,20 +69,35 @@ public final class CompanionGoalCharcoalTests {
         });
     }
 
-    /** The same ten logs with a tree beside him: he fells it for the fire, and all eight come out. */
+    /** The same nine logs with a tree beside him: he fells it for the fire, and all eight come out. */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void withATreeBesideHimNoReadyCharcoalIsBurnt(GameTestHelper h) {
-        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 10), new ItemStack(Items.FURNACE));
+        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.FURNACE));
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) h.setBlock(new BlockPos(30 + x, 26, 24 + z), Blocks.OAK_LEAVES);
         for (int y = 22; y <= 25; y++) h.setBlock(new BlockPos(30, y, 24), Blocks.OAK_LOG);
         h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", 8).success(), "Smelt order not accepted");
         h.succeedWhen(() -> h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == 8 && !r.c().getLastTaskResult().contains("из готового"), "Not all eight back: " + report(h, r)));
     }
 
+    /**
+     * The bag of seed 7, mobs, 28.12, at the furnace: the spare logs went under the charcoal whole, then two of the sticks, and the torches it was made
+     * for had neither sticks nor wood for them. Spare logs of the raw material's own kind are split into planks like any others.
+     */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void spareLogsOfTheRawKindAreSplitAndTheSticksAreKept(GameTestHelper h) {
+        Rig r = rig(h, true, new ItemStack(Items.OAK_LOG, 9), new ItemStack(Items.OAK_PLANKS, 2), new ItemStack(Items.STICK, 3), new ItemStack(Items.FURNACE));
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", 7).success(), "Smelt order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == 7, "Not all seven back: " + report(h, r));
+            h.assertTrue(count(r.c(), Items.STICK) == 3 && 4 * count(r.c(), Items.OAK_LOG) + count(r.c(), Items.OAK_PLANKS) >= 4,
+                    "The wood for the torches' sticks was burnt: " + report(h, r));
+        });
+    }
+
     /** The goal's own batch left with too little fuel and no tree about, as in seed 7: the goal comes for it and brings seven back, nothing left in the furnace. */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void theGoalFinishesItsParkedBatchWithNoWoodLeft(GameTestHelper h) {
-        Rig r = rig(h, true, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.STONE_SWORD), new ItemStack(Items.BREAD, 8), new ItemStack(Items.OAK_LOG, 10),
+        Rig r = rig(h, true, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.STONE_SWORD), new ItemStack(Items.BREAD, 8), new ItemStack(Items.OAK_LOG, 9),
                 new ItemStack(Items.COBBLESTONE, 32), new ItemStack(Items.FURNACE));
         start(h, r, 1);
         boolean[] parked = {false}, back = {false};
