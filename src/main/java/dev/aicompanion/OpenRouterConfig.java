@@ -321,11 +321,21 @@ public final class OpenRouterConfig {
             .comment("On fire, he pours his water bucket about himself and scoops it back, or without one steps into water or the rain nearby. Off: he burns until the fire goes out, as before.")
             .translation("config.aicompanion.self_extinguish")
             .define("selfExtinguish", true);
+    /** Whether «прикрой меня щитом» puts him between the player and the shooter (CompanionBodyguard). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue SHIELD_COVER = BUILDER
+            .comment("Asked to cover with the shield, he keeps between the player and whoever shoots at them. Off: the same request is the ordinary guard.")
+            .translation("config.aicompanion.shield_cover")
+            .define("shieldCover", true);
     /** Whether a shield of his own goes into his left hand by itself and he makes himself one. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue OWN_SHIELD = BUILDER
             .comment("A shield of his own in his bag goes into his empty left hand by itself, and with spare iron he makes himself one. Off: a shield is worn only when the player says so, and he makes none himself.")
             .translation("config.aicompanion.own_shield")
             .define("ownShield", true);
+    /** Whether a third tool the player throws to him, no better than his own two, is thrown back. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue RETURN_SPARE_TOOLS = BUILDER
+            .comment("A tool or sword you throw to him: better than his own is used, a second one is a spare, a third one no better is thrown back to you. Named and enchanted ones are never thrown. Off: he keeps everything without a word.")
+            .translation("config.aicompanion.return_spare_tools")
+            .define("returnSpareTools", true);
     /** Whether a free-standing column of his own blocks is come down when no way leads to the player. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue COLUMN_DESCENT = BUILDER
             .comment("Stuck on a free-standing column of dirt, cobblestone or netherrack with no way to the player, he steps off it with a water bucket or into water at its foot, else breaks it under himself block by block. Off: he waits on top, as before; trees are come down as ever.")
@@ -498,6 +508,11 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.diamond_mine")
             .define("diamondMine", true);
 
+    /** Whether a walk to a place in the other dimension takes a portal (CompanionPortalLeg). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue PORTAL_ROAD = BUILDER
+            .comment("«Go home», «lead me to the marker» with the place in the other dimension (Overworld and Nether): walk through a known portal. Off: he does not go through and says so.")
+            .translation("config.aicompanion.portal_road")
+            .define("portalRoad", true);
     /** Named map markers: remembering places by name, walking to them and the settings list. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue MARKERS = BUILDER
             .comment("Named map markers: «запомни это место, дача» saves a place, «иди к даче» walks to it. Off: no recognition, no walks, the settings list stays readable.")

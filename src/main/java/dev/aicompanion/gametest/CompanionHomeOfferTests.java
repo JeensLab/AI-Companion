@@ -192,7 +192,7 @@ public final class CompanionHomeOfferTests {
         for (String phrase : List.of("домой", "иди домой", "вернись домой"))
             h.assertTrue("companion place go дом".equals(CompanionLocalCommands.route(phrase, "Олег", List.of(), true)),
                     "«" + phrase + "» is his own walk: " + CompanionLocalCommands.route(phrase, "Олег", List.of(), true));
-        h.assertTrue("companion place go дом у реки".equals(CompanionLocalCommands.route("проводи до дома у реки", "Олег", List.of("дом у реки"), true)),
+        h.assertTrue("companion place lead дом у реки".equals(CompanionLocalCommands.route("проводи до дома у реки", "Олег", List.of("дом у реки"), true)),
                 "A marker with a like name: " + CompanionLocalCommands.route("проводи до дома у реки", "Олег", List.of("дом у реки"), true));
         for (String phrase : List.of("не веди домой", "отведи домой и добудь дерево", "проводи меня до дачи"))
             h.assertFalse("companion place lead дом".equals(CompanionLocalCommands.route(phrase, "Олег", List.of("дача"), true)),
@@ -393,6 +393,44 @@ public final class CompanionHomeOfferTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(met[0] && c.getX() > start + 12, "Not led: met " + met[0] + " " + c.workPhase() + " " + c.getLastTaskResult());
+            c.discard();
+        });
+    }
+
+    /** A home in the Nether with a lit portal known: he can be sent there, but the question would name a side and a distance of the other world. */
+    @GameTest(template = "tall_tree", skyAccess = true, timeoutTicks = 100)
+    public static void notOfferedToAHomeBehindAPortal(GameTestHelper h) {
+        var scene = scene(h, 10, 8);
+        var gate = h.absolutePos(new BlockPos(20, FLOOR + 1, 24));
+        h.getLevel().setBlock(gate, Blocks.NETHER_PORTAL.defaultBlockState(), 18);
+        scene.companion().rememberPlaced(gate);
+        CompanionMarkers.get(h.getLevel().getServer()).add(scene.player().getUUID(), "дом", net.minecraft.world.level.Level.NETHER,
+                h.absolutePos(new BlockPos(108, FLOOR + 1, 16)), h.getLevel().getGameTime());
+        h.runAfterDelay(5, () -> {
+            no(h, scene, "home in the Nether");
+            h.succeed();
+        });
+    }
+
+    /** «Веди к даче» with a marker that is no home: he comes to the player first, says nothing of a home, and waits for one left behind. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void ledToAMarkerHeComesForThePlayerAndWaits(GameTestHelper h) {
+        var scene = scene(h, 28, 3);
+        CompanionMarkers.get(h.getLevel().getServer()).add(scene.player().getUUID(), "дача", h.getLevel().dimension(),
+                h.absolutePos(new BlockPos(124, FLOOR + 1, 16)), h.getLevel().getGameTime());
+        var c = scene.companion();
+        var player = scene.player();
+        String command = CompanionLocalCommands.route("веди к даче", "Олег", List.of("дача"), true);
+        h.assertTrue("companion place lead дача".equals(command), "«веди к даче»: " + command);
+        h.runAfterDelay(5, () -> queue(h, scene).submit(CompanionLocalCommands.actions(command), "gametest-led-marker", () -> false));
+        boolean[] said = {false};
+        h.onEachTick(() -> said[0] |= c.getLastTaskResult().contains("потом поведу"));
+        long[] met = {-1};
+        h.succeedWhen(() -> {
+            if (met[0] < 0 && c.distanceTo(player) <= 9) met[0] = h.getTick();
+            h.assertTrue(met[0] >= 0 && h.getTick() - met[0] > 200, "Not come to the player yet, or not long enough with him");
+            h.assertTrue(said[0], "Nothing said on the way to the player");
+            h.assertTrue(c.workPhase().startsWith("PLACE") && c.distanceTo(player) < 20, "He left the player behind: " + c.distanceTo(player) + " " + c.workPhase() + " " + c.getLastTaskResult());
             c.discard();
         });
     }
