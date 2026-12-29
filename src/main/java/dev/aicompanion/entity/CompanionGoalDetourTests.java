@@ -252,6 +252,44 @@ public final class CompanionGoalDetourTests {
         h.succeed();
     }
 
+    /** #672 gives the gear back its diamonds: what was put aside for want of iron is another thing now. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void theDiamondsRegainedTakeTheMarkOfTheIronOff(GameTestHelper h) {
+        var f = scene(h);
+        for (var slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) f.c.setItemSlot(slot, ItemStack.EMPTY);
+        for (int slot = 0; slot < f.c.getContainerSize(); slot++) f.c.setItem(slot, ItemStack.EMPTY);
+        f.start("gear_up", 2);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        f.goal().settleForIron();
+        var aside = new CompanionAgendaDetour.Aside();
+        aside.iron = true; aside.why = "железа не нашёл.";
+        f.goal().aside.put("piece:diamond:pickaxe", aside);
+        f.c.setItem(0, new ItemStack(Items.DIAMOND, 64));
+        CompanionAgendaDiamonds.regain(CompanionAgendaData.get(h.getLevel().getServer()), f.goal(), f.goal().book().milestones(), CompanionFacts.of(f.c));
+        h.assertTrue(!f.goal().fallback(), "Still of iron");
+        h.assertTrue(f.goal().aside.isEmpty(), "The mark of the iron stayed: " + CompanionAgendaDetour.listed(f.goal(), 200));
+        h.succeed();
+    }
+
+    /** Obsidian put aside for want of a diamond pickaxe comes back with the diamonds for one, or with the pickaxe itself. */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void diamondsInTheBagBringBackTheObsidian(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(0, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        CompanionEvents.executeAction(f.p, "stop", "", 1);
+        var data = CompanionAgendaData.get(h.getLevel().getServer());
+        for (var given : new ItemStack[]{new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.DIAMOND_PICKAXE)}) {
+            f.c.setItem(10, ItemStack.EMPTY);
+            f.goal().aside.clear();
+            h.assertTrue(CompanionAgendaDetour.setAside(f.goal(), f.c, f.goal().book().milestone("stock:obsidian"), "нет алмазной кирки."), "Not put aside");
+            f.c.setItem(10, given);
+            CompanionAgendaDetour.stopped(data, f.p.getUUID(), f.goal(), f.c, CompanionFacts.of(f.c));
+            h.assertTrue(f.goal().aside.get("stock:obsidian").retrying, "Not taken up again with " + given);
+        }
+        h.succeed();
+    }
+
     @AfterBatch(batch = "goal_detour_portal")
     public static void afterPortal(ServerLevel level) { after(level); }
 

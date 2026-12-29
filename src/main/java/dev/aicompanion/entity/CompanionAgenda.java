@@ -693,7 +693,7 @@ public final class CompanionAgenda {
         if (milestone.concernsDiamonds(goal.fallback) && !goal.fallback && CompanionAgendaBelongings.hasFreeSlot(c)) {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
-            CompanionAgendaDetour.fellBack(goal);
+            CompanionAgendaDetour.tierChanged(goal);
             goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;

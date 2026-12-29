@@ -129,7 +129,7 @@ final class CompanionAgendaMine {
                 CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }
-        CompanionAgendaDetour.fellBack(goal);
+        CompanionAgendaDetour.tierChanged(goal);
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
         // The trips spent on diamonds are not counted against the iron.

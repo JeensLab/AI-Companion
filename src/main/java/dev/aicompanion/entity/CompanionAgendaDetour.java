@@ -85,7 +85,7 @@ final class CompanionAgendaDetour {
             case PIECE, MATERIALS -> CompanionMilestones.effective(stage.tier(), fallback) == Tier.DIAMOND ? List.of(Items.DIAMOND) : List.of(Items.IRON_INGOT, Items.RAW_IRON);
             case STOCK -> stage.item() == Items.FLINT_AND_STEEL ? List.of(Items.FLINT, Items.GRAVEL, Items.IRON_INGOT, Items.RAW_IRON)
                     : stage.item() == Items.WATER_BUCKET ? List.of(Items.WATER_BUCKET, Items.BUCKET, Items.IRON_INGOT, Items.RAW_IRON)
-                    : stage.item() == Items.OBSIDIAN ? List.of(Items.OBSIDIAN, Items.LAVA_BUCKET) : List.of(stage.item());
+                    : stage.item() == Items.OBSIDIAN ? List.of(Items.OBSIDIAN, Items.LAVA_BUCKET, Items.DIAMOND, Items.DIAMOND_PICKAXE) : List.of(stage.item());
             case FOOD -> food();
             case EXPEDITION -> List.of(Items.DIAMOND, Items.IRON_PICKAXE);
             case PORTAL -> List.of(Items.OBSIDIAN, Items.FLINT_AND_STEEL);
@@ -100,8 +100,8 @@ final class CompanionAgendaDetour {
         return food;
     }
 
-    /** The diamond gear is made of iron from here on: what was put aside for want of diamonds is another thing now. */
-    static void fellBack(Goal goal) {
+    /** The diamond gear turns to iron, or back to diamonds: what was put aside of it for want of the one is another thing now. */
+    static void tierChanged(Goal goal) {
         goal.aside.keySet().removeIf(key -> goal.book().milestone(key).tier() == Tier.DIAMOND);
     }
 
