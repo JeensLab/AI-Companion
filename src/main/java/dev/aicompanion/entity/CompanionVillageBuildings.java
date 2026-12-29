@@ -38,6 +38,8 @@ public final class CompanionVillageBuildings {
             new Kind("дом", "дом", List.of()),
             new Kind("кузница", "кузн", List.of("кузница", "кузницу")),
             new Kind("храм", "храм", List.of("храм", "церковь")),
+            new Kind("башня", "башн", List.of("башня", "башню", "вышка", "вышку")),
+            new Kind("стена", "стен", List.of("стена", "стену")),
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
@@ -68,6 +70,10 @@ public final class CompanionVillageBuildings {
             new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5),
             new Building("компактный дом", "дом", "aicompanion:plains/cottage", 5, 4, 6),
             new Building("дом с двориком", "дом", "aicompanion:plains/courtyard", 9, 5, 6),
+            new Building("сторожевая башня", "башня", "aicompanion:plains/watchtower", 5, 5, 8),
+            // The two walls of the menu; any other length 2-16 is said or typed (CompanionOwnBuildings).
+            CompanionOwnBuildings.wall(8),
+            CompanionOwnBuildings.wall(16),
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
@@ -104,7 +110,7 @@ public final class CompanionVillageBuildings {
         for (Building building : ALL) {
             if (normalize(building.name()).equals(key) || building.englishName() != null && normalize(building.englishName()).equals(key)) return building;
         }
-        return null;
+        return CompanionOwnBuildings.wall(key);
     }
 
     /** The building is the one {@code said} names: by its name, by its kind, or by «дом» for any house of the catalogue. */
@@ -142,6 +148,7 @@ public final class CompanionVillageBuildings {
 
     /** The catalogue name or the kind label {@code said} names («кузницу» is the kind «кузница» when {@code spoken}), or null: then it is nothing of the catalogue. */
     public static String named(String said, boolean spoken) {
+        if (spoken && said != null) said = CompanionOwnBuildings.spoken(normalize(said));
         Building building = find(said);
         return building != null ? building.name() : kindLabel(said, spoken);
     }
@@ -202,7 +209,7 @@ public final class CompanionVillageBuildings {
 
     /** The part of the model's system prompt about buildings: how to ask for one, and the catalogue by kind with width x depth x height. */
     public static String modelText() {
-        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя постройки из списка (Ш×Г×В): " + modelList() + ". item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
+        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя постройки из списка (Ш×Г×В): " + modelList() + ". Стена любой длины 2–16: «стена N». item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
                 + "Просят то, чего нет в списке, — не выдумывай имя: скажи, что такого нет, и назови похожее, build_house не запускай. ";
     }
 }

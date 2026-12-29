@@ -33,7 +33,7 @@ final class CompanionBuildingsScreen extends Screen {
     private static final int HEADER = 19, MATERIAL_HEADER = 25, ROW = 14;
     private static final int BACKGROUND = FastColor.ARGB32.color(213, PANEL);
     private static final int PLAYER_MATERIAL = 0xffffca73;
-    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "сарай", "Сараи", "мостик", "Мосты");
+    private static final Map<String, String> KIND_NAMES = Map.of("дом", "Стандартные дома", "кузница", "Кузницы", "храм", "Храмы", "башня", "Башни", "стена", "Стены", "сарай", "Сараи", "мостик", "Мосты");
     private final List<Line> entries = catalogueLines(OpenRouterConfig.BUILD_FOUNDATION.get());
     private final List<String> buildings = entries.stream().map(Line::name).filter(Objects::nonNull).toList();
     private final ListPane catalogue = new ListPane("Постройки", entries, true);
