@@ -154,7 +154,10 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
             com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers,
             int light, float partialTick) {
         if (net.minecraft.client.Minecraft.getInstance().screen instanceof CompanionInventoryScreen) return;
+        pose.pushPose();
+        pose.translate(0, CompanionSantaHatLayer.rise(entity), 0);
         super.renderNameTag(entity, displayName, pose, buffers, light, partialTick);
+        pose.popPose();
     }
 
     /** The health block is drawn after the model, at the name-tag anchor, so it billboards like the name itself. */
@@ -169,7 +172,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         if (!aimedAt(entity)) return;
         var anchor = entity.getAttachments().get(net.minecraft.world.entity.EntityAttachment.NAME_TAG, 0, entity.getViewYRot(partialTick));
         pose.pushPose();
-        pose.translate(anchor.x, anchor.y + 0.85D, anchor.z);
+        pose.translate(anchor.x, anchor.y + 0.85D + CompanionSantaHatLayer.rise(entity), anchor.z);
         pose.mulPose(this.entityRenderDispatcher.cameraOrientation());
         // World geometry shrinks with distance like the model does; compensate so the block keeps a readable size
         // up close and stays visible far away.
@@ -237,7 +240,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         if (pops.isEmpty()) return;
         var anchor = entity.getAttachments().get(net.minecraft.world.entity.EntityAttachment.NAME_TAG, 0, entity.getViewYRot(partialTick));
         pose.pushPose();
-        pose.translate(anchor.x, anchor.y + 0.85D, anchor.z);
+        pose.translate(anchor.x, anchor.y + 0.85D + CompanionSantaHatLayer.rise(entity), anchor.z);
         pose.mulPose(this.entityRenderDispatcher.cameraOrientation());
         float scale = 0.025F * distanceFactor(entity);
         pose.scale(scale, -scale, scale);

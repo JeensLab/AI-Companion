@@ -27,8 +27,10 @@ import net.minecraft.world.entity.EquipmentSlot;
 final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerModel<CompanionEntity>> {
     private static final ResourceLocation TEXTURE = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "textures/entity/santa_hat.png");
     private final ModelPart hat = model();
-    private long checkedAt;
-    private boolean inSeason;
+    /** How much higher what is written over his head goes with the hat on, in blocks: the name stood in the hat (game 29.12). */
+    private static final double RISE = .25;
+    private static long checkedAt;
+    private static boolean inSeason;
 
     CompanionSantaHatLayer(RenderLayerParent<CompanionEntity, PlayerModel<CompanionEntity>> parent) { super(parent); }
 
@@ -44,11 +46,17 @@ final class CompanionSantaHatLayer extends RenderLayer<CompanionEntity, PlayerMo
         return LayerDefinition.create(mesh, 64, 32).bakeRoot();
     }
 
-    @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, CompanionEntity entity, float limbSwing, float limbAmount,
-            float partialTicks, float age, float yaw, float pitch) {
+    private static boolean worn(CompanionEntity entity) {
         long now = System.currentTimeMillis();
         if (now - checkedAt > 10_000) { checkedAt = now; inSeason = CompanionNewYear.hatSeason(java.time.LocalDate.now()); }
-        if (!inSeason || entity.isInvisible() || !entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty() || !OpenRouterConfig.NEW_YEAR.get()) return;
+        return inSeason && !entity.isInvisible() && entity.getItemBySlot(EquipmentSlot.HEAD).isEmpty() && OpenRouterConfig.NEW_YEAR.get();
+    }
+
+    static double rise(CompanionEntity entity) { return worn(entity) ? RISE : 0; }
+
+    @Override public void render(PoseStack pose, MultiBufferSource buffers, int light, CompanionEntity entity, float limbSwing, float limbAmount,
+            float partialTicks, float age, float yaw, float pitch) {
+        if (!worn(entity)) return;
         pose.pushPose();
         getParentModel().head.translateAndRotate(pose);
         hat.render(pose, buffers.getBuffer(RenderType.entityCutoutNoCull(TEXTURE)), light, OverlayTexture.NO_OVERLAY);

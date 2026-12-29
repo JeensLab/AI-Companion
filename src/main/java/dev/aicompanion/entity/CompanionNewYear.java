@@ -556,7 +556,15 @@ public final class CompanionNewYear {
         say(lines);
     }
 
-    private void say(String... lines) { c.autonomySay(lines[c.getRandom().nextInt(lines.length)], false); }
+    /** Not the same words twice in a row. */
+    private void say(String... lines) {
+        String line = lines[c.getRandom().nextInt(lines.length)];
+        if (line.equals(lastLine) && lines.length > 1) line = lines[(java.util.Arrays.asList(lines).indexOf(line) + 1) % lines.length];
+        lastLine = line;
+        c.autonomySay(line, false);
+    }
+
+    private String lastLine = "";
 
     private boolean monsterNear(ServerLevel level, ServerPlayer player) {
         return !level.getEntitiesOfClass(LivingEntity.class, c.getBoundingBox().minmax(player.getBoundingBox()).inflate(MONSTER_RANGE),
