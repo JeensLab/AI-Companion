@@ -57,12 +57,14 @@ public final class CompanionBuildingWalkTests {
             h.assertTrue("companion stop".equals(routed), "«" + stop + "» routed as " + routed);
         }
         for (String other : new String[]{"не пойдём в деревню", "не веди меня в деревню", "я был в деревне", "в деревне был житель", "построй деревню",
-                "где ты видел деревню?", "пойдём в деревню и накопай угля", "в деревню не хочу", "найди дерево", "веди в деревню?", "деревня красивая"}) {
+                "где ты видел деревню?", "пойдём со мной в деревню", "иди в город", "пойдём в деревню и накопай угля", "в деревню не хочу", "найди дерево", "веди в деревню?", "деревня красивая"}) {
             String routed = CompanionLocalCommands.route(other, "Олег");
             h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "«" + other + "» routed as " + routed);
         }
         String marked = CompanionLocalCommands.route("веди в деревню", "Олег", List.of("деревня у реки"), true);
         h.assertTrue(marked == null || !marked.contains("to_village"), "Past the marker of the player: " + marked);
+        String own = CompanionLocalCommands.route("веди в село", "Олег", List.of("село"), true);
+        h.assertTrue(own == null || !own.contains("to_village"), "Past the marker «село»: " + own);
         // One question for a word of several buildings; the bare answer is taken, and only right after it.
         String[][] ambiguous = {{"веди в храм", "temple", "в пустыне", "to_desert_pyramid"}, {"найди руины", "ruins", "тропа руин", "to_trail_ruins"},
                 {"пойдём в город", "city", "древний", "to_ancient_city"}};

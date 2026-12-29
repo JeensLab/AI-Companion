@@ -55,7 +55,10 @@ public final class CompanionBuildingCommands {
     private static final String POLITE = "(?:(?:ну|а|и|давай|давайте|пожалуйста|тогда|слушай|ты|сейчас|теперь)[\\s,]+)*";
     private static final String GO = "(?:пойдем|пойдемте|пошли|пошлите|идем|идемте|пойди|иди|веди|поведи|отведи|проведи|проводи|своди|сходим|погнали|айда|двигаем|топаем)(?:[- ]ка)?";
     private static final String FIND = "(?:найди|найдем|поищи|поищем|ищи|отыщи)(?:[- ]ка)?";
-    private static final String US = "(?:\\s+(?:меня|нас|мне|нам|со мной))?";
+    /** «Пойдём со мной в шахту» is no walk to a building: he is called along (CompanionLocalCommands follows). */
+    private static final String US = "(?:\\s+(?:меня|нас|мне|нам))?";
+    /** «Иди в город» is told to him about a place of the player's: a word of several buildings is not asked about then. */
+    private static final Pattern GO_HIMSELF = Pattern.compile("(?U)\\b(?:иди|пойди)\\b");
     private static final String WHICHEVER = "(?:(?:ближайш\\p{L}+|какую-нибудь|какую нибудь|какой-нибудь|какой нибудь|эту|тот|нашу)\\s+)*";
     private static final String NEARBY = "(?:\\s+(?:рядом|поблизости|тут|здесь|пожалуйста|бро|находится))*";
     private static final Pattern ORDER = Pattern.compile("(?U)" + POLITE + "(?:" + GO + US + "\\s+(?:в|во|к|ко|на|до)|" + FIND + US + ")\\s+"
@@ -92,10 +95,12 @@ public final class CompanionBuildingCommands {
         var order = ORDER.matcher(rest);
         boolean only = question.matches();
         if (only || order.matches()) {
-            Noun noun = find((only ? question : order).group("noun"));
+            String words = (only ? question : order).group("noun");
+            Noun noun = find(words);
             // The player's own place of that name comes first («иди к даче»).
-            if (noun != null && markers.stream().noneMatch(name -> name.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').contains(noun.stem()))) {
+            if (noun != null && markers.stream().noneMatch(name -> names(name, noun.stem(), words))) {
                 if (noun.item().startsWith("which ")) {
+                    if (GO_HIMSELF.matcher(rest).find()) return null;
                     asked = noun.item().substring(6); askedPrefix = only ? ASK : WALK; askedAt = System.currentTimeMillis();
                     return ASK + noun.item();
                 }
@@ -107,6 +112,13 @@ public final class CompanionBuildingCommands {
         var answer = ANSWER.matcher(rest);
         String item = answer.matches() ? answered(pending, answer.group("word")) : null;
         return item == null ? null : askedPrefix + item;
+    }
+
+    /** The marker is about these words: it has the building's stem, or is the very word said in another case («село»). */
+    private static boolean names(String marker, String stem, String words) {
+        String name = marker.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        return name.contains(stem) || Math.abs(words.length() - name.length()) <= 2
+                && words.startsWith(name.substring(0, Math.min(name.length(), Math.max(3, name.length() - 1))));
     }
 
     private static String answered(String question, String word) {
