@@ -32,7 +32,7 @@ import java.util.Map;
  */
 public final class CompanionBrewing {
     static final String ACTION = "brew_potions";
-    private static final String SAVED = "Brewing";
+    private static final String SAVED = "Brewing", FOR_PLAYER = "BrewedForPlayer";
     /** Ticks between two hand moves. */
     private static final int PACE = 6;
     /** An ingredient lying in a stand that does not brew for this long: it never will. */
@@ -63,6 +63,9 @@ public final class CompanionBrewing {
     private long ticked = -1;
     /** Loaded from a save in the middle of the work: taken up again by itself. */
     private boolean reloaded, resuming;
+
+    /** Potions brewed on the player's order and not handed over yet, by kind, whatever became of the order (issue 312). */
+    private final int[] forPlayer = new int[CompanionPotion.values().length];
 
     /** Of the work under way only. */
     private final Map<Item, Integer> fetch = new LinkedHashMap<>();
@@ -310,11 +313,34 @@ public final class CompanionBrewing {
 
     private void takeOut(ServerLevel level, BrewingStandBlockEntity brewer, int slot) {
         ItemStack shown = brewer.getItem(slot).copy();
+        brewedFor(shown);
         w.owner.storeLoot(brewer.removeItemNoUpdate(slot));
         brewer.setChanged();
         mine &= ~(1 << slot);
         w.owner.animateAction(3, stand, shown);
         sound(level, stand, SoundEvents.BOTTLE_FILL);
+    }
+
+    /** A potion out of his brew goes into the bag: the player's till it is handed over. */
+    private void brewedFor(ItemStack out) {
+        for (CompanionPotion kind : CompanionPotion.values()) if (kind.matches(out)) forPlayer[kind.ordinal()] += out.getCount();
+    }
+
+    void handedOver(ItemStack gift) {
+        for (CompanionPotion kind : CompanionPotion.values()) if (kind.matches(gift)) forPlayer[kind.ordinal()] = Math.max(0, forPlayer[kind.ordinal()] - gift.getCount());
+    }
+
+    /** How many of the kind he still holds for the player. Never more than he has: what left him another way is not his to hand over. */
+    int promised(CompanionPotion kind) {
+        return forPlayer[kind.ordinal()] = Math.min(forPlayer[kind.ordinal()], held(kind));
+    }
+
+    /** Of the kind, in the bag and the hands. */
+    int held(CompanionPotion kind) {
+        int held = 0;
+        for (ItemStack stack : w.owner.companionInventory) if (kind.matches(stack)) held += stack.getCount();
+        for (ItemStack stack : List.of(w.owner.getMainHandItem(), w.owner.getOffhandItem())) if (kind.matches(stack)) held += stack.getCount();
+        return held;
     }
 
     /** Walking goes every tick, hand moves every few; a walk taken up anew after a wait has its own time to get there. */
@@ -611,6 +637,7 @@ public final class CompanionBrewing {
             if (!his || !c.canStoreDrops(List.of(slot < 3 ? stack : stack.copyWithCount(1)))) continue;
             // Potions taken out this way are brewed all the same: «продолжай» must not brew them again.
             if (slot < 3 && potion.matches(stack)) done++;
+            if (slot < 3) brewedFor(stack);
             // Of a stack on top only the one he put is his.
             c.storeLoot(slot < 3 ? brewer.removeItemNoUpdate(slot) : stack.split(1));
             if (slot < 3) mine &= ~(1 << slot); else put = null;
@@ -681,6 +708,7 @@ public final class CompanionBrewing {
     }
 
     void save(CompoundTag tag) {
+        tag.putIntArray(FOR_PLAYER, forPlayer);
         if (potion == null) return;
         CompoundTag saved = new CompoundTag();
         saved.putString("Potion", potion.id);
@@ -701,6 +729,8 @@ public final class CompanionBrewing {
 
     void load(CompoundTag tag) {
         clear();
+        int[] held = tag.getIntArray(FOR_PLAYER);
+        for (int kind = 0; kind < forPlayer.length; kind++) forPlayer[kind] = kind < held.length ? held[kind] : 0;
         CompoundTag saved = tag.getCompound(SAVED);
         potion = CompanionPotion.byId(saved.getString("Potion"));
         if (potion == null) return;

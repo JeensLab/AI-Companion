@@ -235,7 +235,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public void setUrgentOrder(boolean on) { parked.enable(on); }
     final CompanionLighting lighting = new CompanionLighting(this);
     final CompanionCampfire campfire = new CompanionCampfire(this);
+    final CompanionNewYear newYear = new CompanionNewYear(this);
+    /** Snowballs and the rest of the New Year (CompanionNewYear). */
+    public CompanionNewYear newYear() { return newYear; }
     final CompanionSleep sleep = new CompanionSleep(this);
+    final CompanionBreathBet breathBet = new CompanionBreathBet(this);
+    public CompanionBreathBet breathBet() { return breathBet; }
     final CompanionMakeRoom makeRoom = new CompanionMakeRoom(this);
     final CompanionFreeCell freeCell = new CompanionFreeCell(this);
     /** An evening by the fire with the guitar (CompanionCampfire). */
@@ -283,7 +288,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** Whether his own work claims the eyes: the same busy set CompanionAutonomy.notNow uses for its deeds, plus a fight. */
     public boolean gazeBusy() {
-        return getTarget() != null || hasActiveWorkOrder() || hasPendingLoot() || isSelfRescuing() || !canCollectItems();
+        return getTarget() != null || hasActiveWorkOrder() || hasPendingLoot() || isSelfRescuing() || !canCollectItems() || breathBet.active();
     }
 
     /** Whether his idle gaze may settle on the player at all. */
@@ -443,6 +448,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(0, new net.minecraft.world.entity.ai.goal.OpenDoorGoal(this, true));
         this.goalSelector.addGoal(0, this.gateGoal);
         this.goalSelector.addGoal(1, makeRoom);
+        this.goalSelector.addGoal(1, new CompanionBreathBet.HoldGoal(this));
         CompanionCreeperGuard.addGoals(this, this.goalSelector);
         this.goalSelector.addGoal(1, roomShelter);
         this.goalSelector.addGoal(1, new CompanionEntityGoals.RecoverSupportsGoal(this));
@@ -468,6 +474,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
         this.goalSelector.addGoal(3, new CompanionWaterFill.RefillGoal(this));
         this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this));
+        this.goalSelector.addGoal(3, new CompanionNewYear.PlayGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.FollowPlayerGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.RoamGoal(this));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, ServerPlayer.class, 8.0F) {
@@ -1167,7 +1174,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             if (horizontal > .98) scale *= .98 / horizontal;
             input = new Vec3(input.x * scale, input.y, input.z * scale);
         }
-        super.travel(input);
+        super.travel(meals.drinking.slowed(input));
     }
 
     boolean thrown; // By a blow, till he stands again: no edge holds him (CompanionLava.heldAtEdge).
@@ -1214,7 +1221,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
-                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this)) deathTrip.begin();
+                && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this) && !newYear.active()) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
         if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt) && !horse.keepsSeat()
@@ -1244,6 +1251,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         social.tick();
         lighting.tick();
         campfire.tick();
+        newYear.tick();
+        breathBet.tick();
         if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
         parked.tick();
@@ -1275,6 +1284,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override public void die(net.minecraft.world.damagesource.DamageSource source) {
         if (!dead && !isRemoved() && level() instanceof ServerLevel) {
             sleep.wake();
+            newYear.stop("died");
             String where = blockPosition().toShortString();
             String cause = source.getLocalizedDeathMessage(this).getString();
             diagnostics.died(source);
@@ -1323,6 +1333,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override protected void hurtCurrentlyUsedShield(float damage) { equipment.wearShield(damage); }
 
     @Override public boolean hurt(net.minecraft.world.damagesource.DamageSource source, float amount) {
+        if (!level().isClientSide && newYear.struckBySnowball(source)) return false;
         boolean hurt = super.hurt(source, amount);
         if (hurt) {
             lastHurtTick = tickCount; combat.danger.landed(source);
@@ -1400,11 +1411,11 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void startGatheringDirtForWork(int count) { gathering.startGatheringDirtForWork(count); }
     void startGatheringDirtForWork(int count, CompanionGround ground) { gathering.startGatheringDirtForWork(count, ground); }
     public void stopGathering() { gathering.stopGathering(); }
-    public void stopGatheringForPlayer() { horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
+    public void stopGatheringForPlayer() { newYear.stop("stop"); horse.dismount(); parked.drop(); archery.distance.halt(); gathering.stopGathering(); }
 
     /** A portal takes him: the game saves him and makes the entity of the other world, and the errand's walk goes over with it. */
     @Override public Entity changeDimension(net.minecraft.world.level.portal.DimensionTransition transition) {
-        gateGoal.removed();
+        gateGoal.removed(); newYear.stop("portal");
         boolean marked = errand.crossing(transition.newLevel()); firstThrough.crossing(); portals.leg.crossing(transition.newLevel());
         try { return super.changeDimension(transition); } finally { errand.crossed(marked); firstThrough.crossed(); portals.leg.crossed(); }
     }

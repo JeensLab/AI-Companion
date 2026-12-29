@@ -4,6 +4,7 @@ import dev.aicompanion.client.AICompanionClient;
 import dev.aicompanion.client.CompanionAbilities;
 import dev.aicompanion.client.CompanionActivityClient;
 import dev.aicompanion.client.CompanionAmbientClient;
+import dev.aicompanion.client.CompanionBreathBetClient;
 import dev.aicompanion.client.CompanionDeathRecoveryScreen;
 import dev.aicompanion.client.CompanionJokeScreen;
 import dev.aicompanion.client.CompanionMarkersScreen;
@@ -262,6 +263,7 @@ final class CompanionSettingsPage extends CompanionMenuPage {
         else {
             // A changed switch or pause of the offers starts their timing afresh, as the old behaviour screen did.
             if (setting == ACTIVITY_OFFERS || setting == ACTIVITY_OFFER_MINUTES || setting == AUTONOMOUS_SPEECH) CompanionActivityClient.reset();
+            if (setting == UNDERWATER_BET || setting == UNDERWATER_BET_MINUTES) CompanionBreathBetClient.reset();
             CompanionPreferences.sync();
         }
     }

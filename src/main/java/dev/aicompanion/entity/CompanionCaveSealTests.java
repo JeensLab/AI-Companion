@@ -39,12 +39,12 @@ public final class CompanionCaveSealTests {
         CompanionExpeditionDig dig = new CompanionExpeditionDig(c.work);
         CompanionExpeditionCave cave = new CompanionExpeditionCave(c.work, dig, new CompanionExpeditionOre(c.work, dig), () -> false, () -> false);
         List<BlockPos> tunnel = List.of(stand, stand.above());
-        h.assertTrue(cave.tick(h.getLevel(), tunnel, true) && cave.busy(), "Setup: the breach was missed " + cave.phaseName() + " " + h.getBlockState(opening));
-        cave.tick(h.getLevel(), tunnel, true);
+        h.assertTrue(cave.tick(h.getLevel(), tunnel, true, true) && cave.busy(), "Setup: the breach was missed " + cave.phaseName() + " " + h.getBlockState(opening));
+        cave.tick(h.getLevel(), tunnel, true, true);
         h.assertTrue(c.getMoveControl().hasWanted() && c.getMoveControl().getWantedX() < c.getX(), "He did not step back from the opening");
         h.assertTrue(CompanionSeal.available(c) == 2, "He spent a block before stepping back");
         h.succeedWhen(() -> {
-            cave.tick(h.getLevel(), tunnel, true);
+            cave.tick(h.getLevel(), tunnel, true, true);
             h.assertTrue(!c.getBoundingBox().intersects(new AABB(plug)), "Still blocking the opening");
             h.assertTrue(h.getBlockState(opening).is(Blocks.COBBLESTONE) && h.getBlockState(opening.above()).is(Blocks.COBBLESTONE), "Breach still open: " + cave.notes());
             h.assertTrue(CompanionSeal.available(c) == 0 && c.work.mine.seals().containsAll(List.of(plug, plug.above())), "Expected two recorded plugs: " + c.work.mine.seals() + ", left " + CompanionSeal.available(c));

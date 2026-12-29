@@ -241,6 +241,8 @@ public final class CompanionChatScreen extends Screen {
         }
         // A bare «да» within five seconds of his «Опасно» asks the held attack order again (CompanionDangerAnswer).
         if (again != null || (again = CompanionHeadingCommands.roundAnswer(text, companionName(), speaker)) != null) return again;
+        String bet = CompanionBreathBetClient.answer(text);
+        if (bet != null) return bet;
         String command = switch (CompanionAmbientClient.fishingAnswer(text)) {
             case ACCEPT -> dev.aicompanion.CompanionFishingInvitation.ORDER;
             case DECLINE -> "companion fishing_decline";
@@ -289,6 +291,7 @@ public final class CompanionChatScreen extends Screen {
             return;
         }
         if (CompanionLocalAnswers.parsed(command, trace)) return;
+        if (CompanionBreathBetClient.run(command, trace)) return;
         if (CompanionLocalCommands.GUITAR_MOOD_HELP.equals(command)) {
             String answer = OpenRouterConfig.PLAYS_BY_THE_FIRE.get()
                     ? "Такого настроения в моём списке нет. Могу сыграть погрустнее, повеселее или что-нибудь из Майнкрафта."
@@ -878,6 +881,7 @@ public final class CompanionChatScreen extends Screen {
     /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
     static void warning(String text, String trace) {
         CompanionActivityClient.superseded();
+        CompanionBreathBetClient.cancel();
         OpenRouterClient.recordSpokenLine(text);
         CompanionDiagnostics.event(trace, "companion_reply", "source", "warning", "text", text);
         Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
