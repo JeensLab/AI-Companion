@@ -449,6 +449,7 @@ final class CompanionBridge {
     /** What the bridge holds, for the journal of a save and a reload. */
     void save(net.minecraft.nbt.CompoundTag tag) {
         if (plan == null && laid.isEmpty()) return;
+        tag.putString("BridgeDimension", owner.level().dimension().location().toString());
         if (plan != null) {
             tag.putLong("BridgeStart", plan.start().asLong());
             tag.putLong("BridgeEnd", plan.end().asLong());
@@ -472,6 +473,7 @@ final class CompanionBridge {
 
     void load(net.minecraft.nbt.CompoundTag tag) {
         clear();
+        if (!owner.level().dimension().location().toString().equals(tag.getString("BridgeDimension"))) return;
         List<BlockPos> cells = new ArrayList<>();
         var saved = tag.getList("BridgeCells", net.minecraft.nbt.Tag.TAG_LONG);
         for (int index = 0; index < saved.size(); index++) cells.add(BlockPos.of(((net.minecraft.nbt.LongTag) saved.get(index)).getAsLong()));

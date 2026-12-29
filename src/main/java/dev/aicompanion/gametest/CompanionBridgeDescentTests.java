@@ -10,6 +10,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.MoverType;
@@ -18,6 +19,8 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
@@ -431,6 +434,69 @@ public final class CompanionBridgeDescentTests {
             for (int x = SPAN_FROM; x <= SPAN_TO; x++)
                 h.assertTrue(h.getBlockState(new BlockPos(x, FLOOR, LANE_Z)).isAir(), "A cell of the floor is still standing at x=" + x);
             h.assertTrue(count(active[0], Items.DIRT) == 32, "The reloaded floor did not return the soil: " + report(active[0]));
+        });
+    }
+
+    /** Move the bridge part of a saved companion to the Nether test spot, keeping every other saved field as it was. */
+    private static void shiftBridge(CompoundTag tag, int dx, int dy, int dz) {
+        for (String key : java.util.List.of("BridgeStart", "BridgeEnd")) {
+            if (tag.contains(key)) tag.putLong(key, BlockPos.of(tag.getLong(key)).offset(dx, dy, dz).asLong());
+        }
+        for (String key : java.util.List.of("BridgeCells", "BridgeDealt")) {
+            var old = tag.getList(key, net.minecraft.nbt.Tag.TAG_LONG);
+            var moved = new net.minecraft.nbt.ListTag();
+            for (int index = 0; index < old.size(); index++)
+                moved.add(net.minecraft.nbt.LongTag.valueOf(BlockPos.of(((net.minecraft.nbt.LongTag) old.get(index)).getAsLong()).offset(dx, dy, dz).asLong()));
+            tag.put(key, moved);
+        }
+        var own = tag.getList("BridgeLaid", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int index = 0; index < own.size(); index++) {
+            CompoundTag one = (CompoundTag) own.get(index);
+            one.putLong("Pos", BlockPos.of(one.getLong("Pos")).offset(dx, dy, dz).asLong());
+        }
+    }
+
+    /**
+     * A bridge saved in the overworld must not take a same-kind block standing in the Nether at the same coordinates: the record
+     * keeps its dimension, and a companion loaded in another world leaves that floor standing.
+     */
+    @GameTest(template = "way_wide", timeoutTicks = 2400)
+    public static void aBridgeSavedInAnotherDimensionLeavesTheBlockStanding(GameTestHelper h) {
+        CompanionEntity c = islands(h, true);
+        h.assertTrue(c.startWork("break_block", "minecraft:lapis_ore", 1).success(), "Break order not accepted");
+        CompanionEntity[] active = {c};
+        ServerLevel[] nether = {null};
+        BlockPos[] cell = {null};
+        boolean[] moved = {false};
+        h.onEachTick(() -> {
+            if (moved[0] || active[0].isRecoveringBridge() || active[0].getTemporaryBridgeCount() < 2) return;
+            moved[0] = true;
+            CompoundTag saved = new CompoundTag();
+            active[0].saveWithoutId(saved);
+            BlockPos first = active[0].temporaryBridgeCells().get(0);
+            cell[0] = new BlockPos(3000, 40, 3000);
+            shiftBridge(saved, cell[0].getX() - first.getX(), cell[0].getY() - first.getY(), cell[0].getZ() - first.getZ());
+            nether[0] = h.getLevel().getServer().getLevel(Level.NETHER);
+            h.assertTrue(nether[0] != null, "No Nether to test with");
+            ChunkPos chunk = new ChunkPos(cell[0]);
+            nether[0].setChunkForced(chunk.x, chunk.z, true);
+            nether[0].getChunk(chunk.x, chunk.z);
+            nether[0].setBlockAndUpdate(cell[0], Blocks.DIRT.defaultBlockState());
+            double x = cell[0].getX() + .5, y = cell[0].getY() + 1, z = cell[0].getZ() + .5;
+            active[0].discard();
+            CompanionEntity replacement = AICompanionMod.COMPANION.get().create(nether[0]);
+            h.assertTrue(replacement != null, "Could not restore the companion");
+            replacement.load(saved);
+            replacement.setPos(x, y, z);
+            h.assertTrue(nether[0].addFreshEntity(replacement) && !replacement.isRemoved(), "Reloaded companion was rejected");
+            active[0] = replacement;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(moved[0], "The bridge never reached a reload: " + report(active[0]));
+            h.assertTrue(!active[0].isRecoveringBridge() && active[0].getTemporaryBridgeCount() == 0,
+                    "A bridge saved in another dimension was restored: " + report(active[0]));
+            h.assertTrue(nether[0].getBlockState(cell[0]).is(Blocks.DIRT),
+                    "The bridge saved in the overworld took the Nether's dirt: " + nether[0].getBlockState(cell[0]));
         });
     }
 
