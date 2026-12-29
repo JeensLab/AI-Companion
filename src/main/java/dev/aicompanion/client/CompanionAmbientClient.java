@@ -257,6 +257,15 @@ public final class CompanionAmbientClient {
             if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
             return;
         }
+        if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())) {
+            var shout = dev.aicompanion.CompanionShoutLines.parse(speaker.socialObservation());
+            // Taken at once, said or lost: a shout is never for later.
+            if (shout != null) {
+                conversation.trackObservation(speaker.socialSequence());
+                if (now() - speaker.socialTime() <= CompanionConversation.WARNING_FRESH && !busy()) CompanionShoutClient.say(speaker, shout);
+                return;
+            }
+        }
         // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
         if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
                 && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }
@@ -269,6 +278,7 @@ public final class CompanionAmbientClient {
             CompanionActivityClient.reset();
             companion = speaker.getUUID();
             String first = speaker.socialObservation();
+            if (dev.aicompanion.CompanionShoutLines.parse(first) != null) { conversation.trackObservation(speaker.socialSequence()); return; }
             // A warning is for the moment it is heard, never replayed on entering the world.
             boolean firstUrgent = CompanionConversation.isUrgent(first) && !CompanionConversation.isWarning(first);
             conversation.firstSight(speaker.socialSequence(), now() - speaker.socialTime(), now(), firstUrgent);
