@@ -11,6 +11,7 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -43,7 +44,9 @@ final class CompanionAgendaMine {
      */
     static Milestone trip(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
         for (Milestone milestone : all) {
+            if (held.contains(milestone.key())) continue;
             Milestone form = form(goal, c, milestone, facts);
             if (form.kind() == Kind.EXPEDITION && form.supported() && !form.satisfied(facts, goal.fallback, all)) return form;
         }
@@ -55,7 +58,17 @@ final class CompanionAgendaMine {
     /** Iron ingots the unmet milestones of the goal are still to be made of. */
     private static int iron(Goal goal, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
-        return all.stream().filter(milestone -> !milestone.satisfied(facts, goal.fallback, all)).mapToInt(milestone -> milestone.iron(facts, goal.fallback)).sum();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        int pieces = 0, material = 0, rest = 0;
+        for (Milestone milestone : all) {
+            if (held.contains(milestone.key()) || milestone.satisfied(facts, goal.fallback, all)) continue;
+            // The material counts every piece still to be made of it, the ones put aside too: it is not brought for them twice.
+            if (milestone.kind() == Kind.MATERIALS && CompanionMilestones.effective(milestone.tier(), goal.fallback) == Tier.IRON)
+                material = milestone.method(facts, goal.fallback, all).getFirst().count();
+            else if (milestone.kind() == Kind.PIECE) pieces += milestone.iron(facts, goal.fallback);
+            else rest += milestone.iron(facts, goal.fallback);
+        }
+        return Math.max(pieces, material) + rest;
     }
 
     static boolean ironTrip(Milestone milestone) { return milestone.kind() == Kind.EXPEDITION && milestone.item() == Items.RAW_IRON; }
@@ -86,6 +99,8 @@ final class CompanionAgendaMine {
     /** Such a trip starts the count of the empty ones anew, and iron brought starts the tries of the stages that wait for it anew. */
     static void brought(Goal goal, Milestone milestone, List<Integer> before, CompanionEntity c) {
         CompanionFacts facts = CompanionFacts.of(c);
+        // The third number of a mine step's progress is the cells the mine had opened as it began (Milestone.progress).
+        if (ironTrip(milestone)) goal.ironDug = before != null && c.mineSite().openedTotal() > before.get(2);
         if (!gained(milestone, before, facts)) return;
         goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
         if (ironTrip(milestone))
@@ -116,9 +131,14 @@ final class CompanionAgendaMine {
     static void giveUp(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone milestone, CompanionPlanRunner.Outcome outcome, String why) {
         boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
         if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
-            CompanionAgenda.block(data, owner, goal, c, why);
+            // The label is said by the detour itself.
+            // A mine that gave up for good with him still down there stops the goal: he is stuck, and that is said at once.
+            if (milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal() && CompanionFacts.of(c).belowMine()
+                    || !CompanionAgendaDetour.setAside(goal, c, milestone, why.startsWith(milestone.label(goal.fallback) + ": ") ? why.substring(milestone.label(goal.fallback).length() + 2) : why))
+                CompanionAgenda.block(data, owner, goal, c, why);
             return;
         }
+        CompanionAgendaDetour.tierChanged(goal);
         goal.fallback = true;
         goal.counter(milestone.key())[1] = 0;
         // The trips spent on diamonds are not counted against the iron.

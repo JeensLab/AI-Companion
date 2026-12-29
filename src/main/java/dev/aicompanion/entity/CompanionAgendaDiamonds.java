@@ -213,6 +213,7 @@ public final class CompanionAgendaDiamonds {
     static void regain(CompanionAgendaData data, Goal goal, List<Milestone> all, CompanionFacts facts) {
         if (!goal.fallback || !all.stream().filter(milestone -> milestone.concernsDiamonds(false)).allMatch(milestone -> milestone.coversAll(facts, all))) return;
         goal.fallback = false;
+        CompanionAgendaDetour.tierChanged(goal);
         data.setDirty();
     }
 
