@@ -55,11 +55,12 @@ def instrument(root):
         raise ValueError("В снимке уже есть PerformanceProbe.java")
     shutil.copyfile(HERE / probe.name, probe)
     work = src / "entity/CompanionWork.java"
-    code = once(work.read_text("utf-8"), "return CompanionWorkWay.stalled(this);",
-                "return PerformanceProbe.stalled(this);", work.name)
+    # Measure the call, whether the check is inline or delegated to CompanionWorkWay.
+    code = once(work.read_text("utf-8"), "&& stalled()) return;",
+                "&& PerformanceProbe.stalled(this)) return;", work.name)
     work.write_text(code, encoding="utf-8")
     for filename, method, scene, helper, anchor in (
-        # The house test orders a second house once the first is finished. Start before both.
+        # Start before the first order. The test checks the repeated request itself.
         ("CompanionHouseTests", HOUSE, "house", "helper", "long[] firstFinished = {-1};"),
         ("CompanionDiamondMineTests", MINE, "mine", "h", 'h.assertTrue(companion.startWork("dig_for_diamonds"'),
     ):
