@@ -122,4 +122,24 @@ public final class CompanionLeaves {
     public static boolean aboveAnyColumn(CompanionEntity c, ServerLevel level) {
         return CompanionMiningNavigation.oneLook(c, () -> CompanionPicking.aboveAnyColumn(c, level));
     }
+
+    /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
+    private static final String NO_LEAVES = "Рядом листвы не вижу.";
+    private static final String NO_SOIL_FOR_LEAVES = "До листвы не достану — дай земли.";
+    private static final String TOO_HIGH_FOR_A_COLUMN = "До листвы не достану даже со столбом.";
+
+    /**
+     * Why the leaves cannot be got, with the count he already holds: «У меня 15 из 16 — рядом листвы не вижу.» A leaf order short
+     * of its count names what it did bring — every kind of leaf in the bag counted together — never a flat refusal over a bag
+     * that already has most of it (the owner, 17.11).
+     */
+    public static String refusal(CompanionEntity companion, net.minecraft.server.level.ServerLevel level, int count) {
+        boolean soil = soilForACrown(companion, level);
+        boolean tooHigh = !soil && aboveAnyColumn(companion, level);
+        int have = carried(companion);
+        if (have <= 0) return soil ? NO_SOIL_FOR_LEAVES : tooHigh ? TOO_HIGH_FOR_A_COLUMN : NO_LEAVES;
+        String why = soil ? "до листвы не достану, дай земли."
+                : tooHigh ? "до листвы не достану даже со столбом." : "рядом листвы не вижу.";
+        return "У меня " + have + " из " + count + " — " + why;
+    }
 }

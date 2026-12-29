@@ -40,10 +40,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             "build_house", "craft_item", "place_block", "come", "enter_room", "hunt_mobs", "give_items", "give_wood", "smelt_items", "mine_ore", "brew_potions", "hunt_animals", "collect_smelt", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "dig_for_diamonds", "use_bone_meal", "compost_meal", "survey_terrain", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "walk_heading", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "go_to_place", "disenchant_item", "compost_items", "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back",
             "tame_cat", "find_cat", "sit_cat", "tame_dog", "find_dog", "sit_dog", "tame_parrot", "find_parrot", "sit_parrot", "tame_horse", "ride_horse");
     private static final Set<String> PARKABLE_WORK = Set.of("smelt_items", "collect_smelt");
-    /** A leaf order's refusals: no leaf of any tree he can come at, a crown above him that only soil would let him reach, or one too high for even a full column. */
-    private static final String NO_LEAVES = "Рядом листвы не вижу.";
-    private static final String NO_SOIL_FOR_LEAVES = "До листвы не достану — дай земли.";
-    private static final String TOO_HIGH_FOR_A_COLUMN = "До листвы не достану даже со столбом.";
     private static final Queue<Sleeper> SLEEPERS = new ConcurrentLinkedQueue<>();
     private final MinecraftServer server;
     private final UUID playerId;
@@ -483,7 +479,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             // («Рядом не вижу …»), as it did before the leaves of any kind were tried.
             if (item == null) item = dev.aicompanion.entity.CompanionLeaves.resolve(companion, level, action.item());
             // Nothing to take and not enough carried: the reason and the count he holds — never a flat refusal that hides the part he did bring.
-            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), leavesRefusal(companion, level, action.count()));
+            if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, action.count()));
             // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
             item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, action.count());
             // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
@@ -513,21 +509,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             steps.add(new PlannedAction("verify_item", 0, action.count(), check));
             return new CompanionPlanRunner.Expansion(java.util.List.copyOf(steps), null);
         });
-    }
-
-    /**
-     * Why the leaves cannot be got, with the count he already holds: «У меня 15 из 16 — рядом листвы не вижу.» A leaf order short
-     * of its count names what it did bring — every kind of leaf in the bag counted together — never a flat refusal over a bag
-     * that already has most of it (the owner, 17.11).
-     */
-    private static String leavesRefusal(CompanionEntity companion, net.minecraft.server.level.ServerLevel level, int count) {
-        boolean soil = dev.aicompanion.entity.CompanionLeaves.soilForACrown(companion, level);
-        boolean tooHigh = !soil && dev.aicompanion.entity.CompanionLeaves.aboveAnyColumn(companion, level);
-        int have = dev.aicompanion.entity.CompanionLeaves.carried(companion);
-        if (have <= 0) return soil ? NO_SOIL_FOR_LEAVES : tooHigh ? TOO_HIGH_FOR_A_COLUMN : NO_LEAVES;
-        String why = soil ? "до листвы не достану, дай земли."
-                : tooHigh ? "до листвы не достану даже со столбом." : "рядом листвы не вижу.";
-        return "У меня " + have + " из " + count + " — " + why;
     }
 
     @Override public CompletableFuture<Integer> carried(String item) {
