@@ -117,6 +117,34 @@ public final class CompanionGoalCharcoalTests {
         });
     }
 
+    /** The plank recipe takes any oak wood, first in the bag first: the log chosen to be sawn is sawn, not one set aside to cook (#675: five of six). */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void theStrippedLogIsSawnNotTheRawBeforeIt(GameTestHelper h) {
+        variantSawn(h, 6, 12, 12, new ItemStack(Items.OAK_LOG, 6), new ItemStack(Items.STRIPPED_OAK_LOG), new ItemStack(Items.FURNACE));
+    }
+
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void theStrippedLogBeforeTheRawIsSawnToo(GameTestHelper h) {
+        variantSawn(h, 6, 12, 12, new ItemStack(Items.STRIPPED_OAK_LOG), new ItemStack(Items.OAK_LOG, 6), new ItemStack(Items.FURNACE));
+    }
+
+    /** The same with wood for two furnaces: the second takes what is left of the planks, then the sticks. */
+    @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
+    public static void strippedWoodIsSawnForTwoFurnacesNotTheRawBeforeIt(GameTestHelper h) {
+        variantSawn(h, 14, 40, 34, new ItemStack(Items.OAK_LOG, 14), new ItemStack(Items.STRIPPED_OAK_WOOD, 2), new ItemStack(Items.FURNACE, 2));
+    }
+
+    private static void variantSawn(GameTestHelper h, int order, int sticks, int sticksLeft, ItemStack... wood) {
+        List<ItemStack> bag = new ArrayList<>(List.of(wood));
+        bag.add(new ItemStack(Items.STICK, sticks));
+        Rig r = rig(h, true, bag.toArray(ItemStack[]::new));
+        h.assertTrue(CompanionEvents.executeAction(r.p(), "smelt_items", "charcoal", order).success(), "Smelt order not accepted");
+        h.succeedWhen(() -> {
+            h.assertTrue(!r.c().hasActiveWorkOrder() && count(r.c(), Items.CHARCOAL) == order, "Not all back: " + report(h, r));
+            h.assertTrue(count(r.c(), Items.STICK) == sticksLeft && count(r.c(), Items.OAK_PLANKS) == 0, "Wrong wood left: " + report(h, r));
+        });
+    }
+
     private static void woodKept(GameTestHelper h, int logs, int planks, int sticks, int order, int logsLeft, int planksLeft, int sticksLeft) {
         List<ItemStack> bag = new ArrayList<>(List.of(new ItemStack(Items.OAK_LOG, logs), new ItemStack(Items.STICK, sticks), new ItemStack(Items.FURNACE, order > 8 ? 2 : 1)));
         if (planks > 0) bag.add(new ItemStack(Items.OAK_PLANKS, planks));
