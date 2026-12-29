@@ -102,9 +102,26 @@ public final class CompanionLocalAnswers {
     /** Notes the command the local parser read; true when it is answered here and nothing more is to be run. */
     static boolean parsed(String command, String trace) {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
+        if (command.startsWith(CompanionNewYearCommands.PREFIX)) {
+            newYear(command);
+            return true;
+        }
         if (!CompanionLocalCommands.KEEP_GIFT_COMMAND.equals(command)) return false;
         keepGift(trace);
         return true;
+    }
+
+    /** The festive orders are his own to answer, on the server thread (CompanionNewYear). */
+    private static void newYear(String command) {
+        var client = net.minecraft.client.Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        if (server == null || client.player == null) return;
+        var playerId = client.player.getUUID();
+        server.execute(() -> {
+            var player = server.getPlayerList().getPlayer(playerId);
+            var companion = player == null ? null : dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
+            if (companion != null) companion.newYear().snowballs(player);
+        });
     }
 
     /** «Это тебе»: said on the server thread, answered here. */

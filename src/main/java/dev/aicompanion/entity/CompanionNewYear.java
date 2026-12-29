@@ -1,14 +1,330 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionDiagnostics;
+import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.projectile.Snowball;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.EntityHitResult;
+import net.minecraft.world.phys.Vec3;
+
 import java.time.LocalDate;
 import java.time.Month;
+import java.util.EnumSet;
 
-/** The New Year's Oleg. */
+/**
+ * The New Year's Oleg, all under the player's one switch «Новогодний Олег»: the snowball game on request (with real snowballs
+ * from his bag, gathered from real snow when he has none). Asked by the local commands only, no model request. Nothing is
+ * saved: a reload ends whatever he was at. The hat is the client's own (client/CompanionSantaHatLayer).
+ */
 public final class CompanionNewYear {
-    private CompanionNewYear() { }
+    /** The abilities' names of what may be asked (client/CompanionAbilities). */
+    public static final String SNOWBALLS = "snowball_game";
+    /** A game is about a minute long, or till one side has this many hits. */
+    static final int GAME_TICKS = 20 * 60, WINNING = 5;
+    private static final int GATHERED = 16, SNOW_RANGE = 12, MONSTER_RANGE = 12, GATHER_TICKS = 20 * 60 * 3;
+    private static final double LEFT_BLOCKS = 24, THROW_BLOCKS = 16;
+
+    private enum State { IDLE, GATHERING, PLAYING }
+
+    private final CompanionEntity c;
+    private boolean on = true;
+    private State state = State.IDLE;
+    private final java.util.ArrayDeque<CompanionObtain.Step> steps = new java.util.ArrayDeque<>();
+    private long until, nextThrow, nextRemark, graceUntil, emptySince;
+    private int startTick, mine, theirs;
+    private float playerHealth;
+    /** How far his throw strays and how often it is meant to miss: a GameTest sets both to nothing. */
+    private double spread = .05, missChance = .3;
+
+    CompanionNewYear(CompanionEntity c) { this.c = c; }
 
     /** The hat is worn from 20 December to 10 January by the computer's clock. */
     public static boolean hatSeason(LocalDate day) {
         return day.getMonth() == Month.DECEMBER && day.getDayOfMonth() >= 20 || day.getMonth() == Month.JANUARY && day.getDayOfMonth() <= 10;
+    }
+
+    /** The player's switch: off ends whatever is going on. */
+    public void setOn(boolean on) {
+        this.on = on;
+        if (!on) stop("switch_off");
+    }
+
+    public boolean active() { return state != State.IDLE; }
+    public boolean playing() { return state == State.PLAYING; }
+    /** Hits of this or the last game: his on the player, then the player's on him. */
+    public int hitsOnPlayer() { return mine; }
+    public int hitsOnHim() { return theirs; }
+    public void aimExactly() { spread = 0; missChance = 0; }
+
+    /** «Давай в снежки»: the game, or first the snow for it, or an honest reason against. */
+    public void snowballs(ServerPlayer player) {
+        if (!(c.level() instanceof ServerLevel level)) return;
+        if (!on) { say("Новогодний режим выключен в настройках, так что без снежков."); return; }
+        if (state == State.PLAYING) { say("Да мы уже играем! Лови!", "Мы и так играем, не зевай!", "Уже идёт бой, ты где?"); return; }
+        String refusal = refusal(level, player);
+        if (refusal != null) { say(refusal); return; }
+        makeRoomFor("snowballs");
+        if (count(Items.SNOWBALL) > 0) { begin(player); return; }
+        if (!snowNear(level)) {
+            say("Снежков нет, и снега рядом нет. Из воздуха не слеплю.", "Лепить не из чего: в сумке пусто и вокруг ни снежинки.",
+                    "Ни снежка, ни сугроба. Веди меня туда, где снег.");
+            return;
+        }
+        // The same chain a model's «добудь снежки» unfolds to: a shovel first if he has none, then the snow itself.
+        var plan = c.obtainPlan("minecraft:snowball", GATHERED);
+        if (plan.refused()) { say(plan.refusal()); return; }
+        steps.clear();
+        steps.addAll(plan.steps());
+        state = State.GATHERING;
+        until = level.getGameTime() + GATHER_TICKS;
+        say("Сейчас налеплю боеприпасов, не уходи!", "Погоди, наскребу снежков лопатой.", "Минутку, вооружаюсь. Не подглядывай!");
+    }
+
+    /** The next step of the gathering, or the game once there is no step left. */
+    private void gather(ServerLevel level, ServerPlayer player) {
+        var step = steps.poll();
+        if (step != null) {
+            // The order of this game's own step must not end the game.
+            state = State.IDLE;
+            var result = CompanionEvents.executeAction(player, step.type(), step.item(), step.count());
+            if (result.success()) state = State.GATHERING;
+            else say(result.message());
+        } else if (count(Items.SNOWBALL) > 0 && refusal(level, player) == null) begin(player);
+        else { say("Не вышло набрать снежков, в другой раз."); stop("no_snowballs"); }
+    }
+
+    /** Why nothing festive can begin now, or null. */
+    private String refusal(ServerLevel level, ServerPlayer player) {
+        if (player.level() != c.level() || c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) return "Подойди поближе, отсюда не получится.";
+        if (c.getTarget() != null || monsterNear(level, player)) return "Какой праздник, монстры рядом!";
+        if (c.busyForOrders() || CompanionAgenda.suppressesDeeds(c)) return "Я занят делом. Скажи «стоп», и начнём.";
+        if (c.isInWater() || c.isPassenger() || c.isSleeping() || c.isSelfRescuing()) return "Не сейчас, дай на ноги встать.";
+        return null;
+    }
+
+    /** His own pastimes give way to what the player asked for. */
+    private void makeRoomFor(String why) {
+        c.campfire().playerOrder(why);
+        c.autonomy().dropDeed(why);
+    }
+
+    private void begin(ServerPlayer player) {
+        state = State.PLAYING;
+        long now = c.level().getGameTime();
+        until = now + GAME_TICKS;
+        nextThrow = now + 30;
+        nextRemark = 0;
+        emptySince = 0;
+        mine = theirs = 0;
+        startTick = c.tickCount;
+        playerHealth = player.getHealth();
+        c.getNavigation().stop();
+        say("Ну всё, берегись! Играем до пяти попаданий.", "Снежный бой объявляю открытым! До пяти.",
+                "Прячься, у меня разряд по метанию снежков. До пяти!", "Лепи свои снежки, а я начинаю. До пяти!");
+        CompanionDiagnostics.event(c.diagnosticTrace(), "snowball_game_begin", "entity", c.getUUID(), "snowballs", count(Items.SNOWBALL));
+    }
+
+    /** An order of the player ends it. True if something was going on. */
+    boolean playerOrder(String action) {
+        if (state == State.IDLE) return false;
+        if (state == State.PLAYING) say("Ладно, перемирие. " + score(), "Всё, бросаю. " + score(), "Как скажешь, складываю снежки. " + score());
+        stop("player_order:" + action);
+        return true;
+    }
+
+    /** Ends it without a word: death, a portal, a stop. */
+    void stop(String why) {
+        if (state == State.IDLE) return;
+        if (state == State.PLAYING) {
+            graceUntil = c.level().getGameTime() + 40; // what is still in the air is no attack either
+            c.getNavigation().stop();
+        }
+        state = State.IDLE;
+        CompanionDiagnostics.event(c.diagnosticTrace(), "new_year_end", "entity", c.getUUID(), "why", why, "mine", mine, "theirs", theirs);
+    }
+
+    /** Every tick on the server. */
+    void tick() {
+        if (state == State.IDLE || !(c.level() instanceof ServerLevel level)) return;
+        ServerPlayer player = c.getOwnerPlayer();
+        if (player == null || !player.isAlive() || player.isSpectator() || c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) {
+            stop("player_left");
+            return;
+        }
+        long now = level.getGameTime();
+        if (state == State.GATHERING) {
+            if (now > until) stop("gathering_too_long");
+            else if (!c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot()) gather(level, player);
+            return;
+        }
+        if (c.lastHurtTick > startTick || player.getHealth() < playerHealth - .01F) {
+            say("Стоп игра, тут уже по-настоящему бьют! " + score(), "Тайм-аут, кому-то досталось всерьёз. " + score(),
+                    "Всё, игрушки кончились. " + score());
+            stop("hurt");
+            return;
+        }
+        playerHealth = player.getHealth();
+        if (c.getTarget() != null || c.tickCount % 5 == 0 && monsterNear(level, player)) {
+            say("Стоп игра, монстр! " + score(), "Перерыв, у нас гости! " + score(), "Прячь снежки, тут нечисть! " + score());
+            stop("monster");
+            return;
+        }
+        if (c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() || c.isInWater() || c.isPassenger() || c.isSleeping()
+                || c.isSelfRescuing()) { stop("busy"); return; }
+        if (now >= until) { finish(); return; }
+        if (count(Items.SNOWBALL) == 0) {
+            // The last one is still in the air.
+            if (emptySince == 0) emptySince = now;
+            else if (now - emptySince > 30) finish();
+            return;
+        }
+        if (now >= nextThrow && c.distanceTo(player) <= THROW_BLOCKS && c.getSensing().hasLineOfSight(player) && throwAt(level, player))
+            nextThrow = now + 30 + c.getRandom().nextInt(20);
+    }
+
+    private void finish() {
+        if (mine > theirs) say("Моя взяла! " + score() + " Тренируйся.", "Победа за мной! " + score() + " Без обид, я просто гений.",
+                score() + " Чемпион по снежкам перед тобой, автографы потом.");
+        else if (mine < theirs) say("Твоя взяла. " + score() + " Мне снег в глаза попал!", "Сдаюсь! " + score() + " Это всё ветер.",
+                score() + " Ладно, поддавался я. Почти.");
+        else say("Ничья! " + score() + " Победила дружба и мокрые носки.", score() + " Поровну. Требую реванш!",
+                    "Ничья. " + score() + " Зато согрелись.");
+        stop("finished");
+    }
+
+    private String score() { return "Счёт: у меня " + mine + ", у тебя " + theirs + "."; }
+
+    /** One real snowball from his bag in an arc at the player, unless someone else stands in the way. */
+    private boolean throwAt(ServerLevel level, ServerPlayer player) {
+        Vec3 from = new Vec3(c.getX(), c.getEyeY() - .1, c.getZ());
+        Vec3 aim = player.position().add(0, player.getBbHeight() * .6, 0);
+        if (c.getRandom().nextDouble() < missChance) {
+            Vec3 side = new Vec3(from.z - aim.z, 0, aim.x - from.x).normalize();
+            aim = aim.add(side.scale(c.getRandom().nextBoolean() ? 1.4 : -1.4));
+        }
+        if (someoneBetween(level, player, from, aim)) return false;
+        int slot = slot(Items.SNOWBALL);
+        ItemStack held = c.getItem(slot);
+        var ball = new Thrown(level, c);
+        ball.setItem(held.copyWithCount(1));
+        // The game moves a snowball by its speed, keeps 0.99 of it and takes 0.03 off the climb each tick: solved for the flight's time.
+        double dx = aim.x - from.x, dy = aim.y - from.y, dz = aim.z - from.z;
+        double ticks = Math.max(5, Math.sqrt(dx * dx + dz * dz) / .7), sum = (1 - Math.pow(.99, ticks)) / .01;
+        ball.setDeltaMovement(new Vec3(dx / sum, (dy + 3 * (ticks - sum)) / sum, dz / sum).add(
+                c.getRandom().nextGaussian() * spread, c.getRandom().nextGaussian() * spread, c.getRandom().nextGaussian() * spread));
+        c.animateAction(1, BlockPos.containing(aim), held);
+        c.getLookControl().setLookAt(player, 30, 30);
+        held.shrink(1);
+        c.setChanged();
+        c.refreshInventorySummary();
+        level.addFreshEntity(ball);
+        c.playSound(SoundEvents.SNOWBALL_THROW, .5F, .4F / (c.getRandom().nextFloat() * .4F + .8F));
+        return true;
+    }
+
+    private boolean someoneBetween(ServerLevel level, ServerPlayer player, Vec3 from, Vec3 to) {
+        for (LivingEntity other : level.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(1.5),
+                other -> other != c && other != player && other.isAlive())) {
+            AABB body = other.getBoundingBox().inflate(.8);
+            if (body.contains(from) || body.clip(from, to).isPresent()) return true;
+        }
+        return false;
+    }
+
+    private static final class Thrown extends Snowball {
+        private final CompanionEntity by;
+        Thrown(ServerLevel level, CompanionEntity by) { super(level, by); this.by = by; }
+        @Override protected void onHitEntity(EntityHitResult result) {
+            super.onHitEntity(result);
+            if (result.getEntity() == by.getOwnerPlayer()) by.newYear.scored();
+        }
+    }
+
+    private void scored() {
+        if (state != State.PLAYING) return;
+        mine++;
+        if (mine >= WINNING) finish();
+        else remark("Есть! Прямо в цель.", "Попал! Снайпер, между прочим.", "Ха, получи!", "Это тебе с наступающим!", "Ой, прости. Нет, не прости!");
+    }
+
+    /**
+     * The player's snowball while they play (CompanionEntity.hurt): a point to the player, and no blow at all, so no grumble, no
+     * grudge and no end of the game.
+     */
+    boolean struckBySnowball(DamageSource source) {
+        if (!(source.getDirectEntity() instanceof Snowball) || !(source.getEntity() instanceof ServerPlayer player)
+                || !player.getUUID().equals(c.getOwnerId())) return false;
+        if (state != State.PLAYING) return c.level().getGameTime() < graceUntil;
+        theirs++;
+        if (theirs >= WINNING) finish();
+        else remark("Ай, холодно же!", "За шиворот! Ну ты даёшь.", "Засчитано. Случайно, конечно.", "Эй, в шапку-то за что?", "Метко. Запомню!");
+        return true;
+    }
+
+    private void remark(String... lines) {
+        long now = c.level().getGameTime();
+        if (now < nextRemark) return;
+        nextRemark = now + 60;
+        say(lines);
+    }
+
+    private void say(String... lines) { c.autonomySay(lines[c.getRandom().nextInt(lines.length)], false); }
+
+    private boolean monsterNear(ServerLevel level, ServerPlayer player) {
+        return !level.getEntitiesOfClass(LivingEntity.class, c.getBoundingBox().minmax(player.getBoundingBox()).inflate(MONSTER_RANGE),
+                one -> one.isAlive() && CompanionCombat.hostile(one)).isEmpty();
+    }
+
+    private boolean snowNear(ServerLevel level) {
+        BlockPos at = c.blockPosition();
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-SNOW_RANGE, -4, -SNOW_RANGE), at.offset(SNOW_RANGE, 4, SNOW_RANGE))) {
+            var block = level.getBlockState(pos);
+            if (block.is(Blocks.SNOW) || block.is(Blocks.SNOW_BLOCK)) return true;
+        }
+        return false;
+    }
+
+    private int slot(net.minecraft.world.item.Item item) {
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) return slot;
+        return -1;
+    }
+
+    private int count(net.minecraft.world.item.Item item) {
+        int count = 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+
+    /** While they play he keeps a few blocks off the player, steps about and looks at the player. */
+    static final class PlayGoal extends Goal {
+        private final CompanionEntity c;
+        private int wait;
+        PlayGoal(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK)); }
+        @Override public boolean canUse() { return c.newYear.state == State.PLAYING && c.getOwnerPlayer() != null; }
+        @Override public boolean requiresUpdateEveryTick() { return true; }
+        @Override public void start() { wait = 0; c.getNavigation().stop(); }
+        @Override public void stop() { c.getNavigation().stop(); }
+        @Override public void tick() {
+            ServerPlayer player = c.getOwnerPlayer();
+            if (player == null) return;
+            c.getLookControl().setLookAt(player, 30, 30);
+            if (--wait > 0) return;
+            wait = 20 + c.getRandom().nextInt(20);
+            double distance = c.distanceTo(player);
+            Vec3 to = distance < 5 ? DefaultRandomPos.getPosAway(c, 6, 2, player.position())
+                    : distance > 10 ? DefaultRandomPos.getPosTowards(c, 6, 2, player.position(), Math.PI / 2) : DefaultRandomPos.getPos(c, 3, 2);
+            if (to == null || distance >= 5 && distance <= 10 && (to.distanceTo(player.position()) < 5 || to.distanceTo(player.position()) > 10)) return;
+            c.getNavigation().moveTo(to.x, to.y, to.z, 1.2);
+        }
     }
 }
