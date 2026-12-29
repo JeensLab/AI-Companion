@@ -175,7 +175,7 @@ final class CompanionHunting {
         }
         var current = level.getEntity(w.gameTarget == null ? CompanionWork.NO_ID : w.gameTarget) instanceof net.minecraft.world.entity.animal.Animal animal && animal.isAlive() ? animal : null;
         // The cell its drops were to go to is taken since: another kind is chosen.
-        if (current != null && !w.owner.freeCell.fits(CompanionGame.Kind.of(current), w.gameForFood)) current = null;
+        if (current != null && (w.owner.combat.kept(current) || !w.owner.freeCell.fits(CompanionGame.Kind.of(current), w.gameForFood))) current = null;
         if (current == null) {
             if (w.owner.getTarget() instanceof net.minecraft.world.entity.animal.Animal animal && !CompanionCombat.hostile(animal)) w.owner.setTarget(null);
             // Vanilla builds no route at all while he is in the air: that is no evidence against any animal.

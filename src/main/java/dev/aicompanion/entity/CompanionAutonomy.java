@@ -367,7 +367,7 @@ public final class CompanionAutonomy {
         if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && owner.equipment.ownShieldOn && logs() >= 2 && hasIronPickaxe() && !carriesShield()
                 && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
         if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE
-                && animalsNear(level)) return Deed.HUNT;
+                && !dream.protectingHerd() && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
         if (stone && hasPickaxe() && stone() < STONE_STOCK) return Deed.STONE;
@@ -439,7 +439,7 @@ public final class CompanionAutonomy {
     private boolean animalsNear(ServerLevel level) {
         return !level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new net.minecraft.world.phys.AABB(center()).inflate(LEASH,12,LEASH),
                 animal -> CompanionGame.Kind.of(animal) != null && inArea(animal.blockPosition())
-                        && CompanionGame.huntable(animal, CompanionGame.Kind.of(animal))).isEmpty();
+                        && !owner.combat.kept(animal) && CompanionGame.huntable(animal, CompanionGame.Kind.of(animal))).isEmpty();
     }
     private int count(net.minecraft.world.item.Item item) { return carried().stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private boolean inArea(BlockPos pos) { return Math.hypot(pos.getX() - center().getX(), pos.getZ() - center().getZ()) <= LEASH; }

@@ -35,6 +35,11 @@ final class CompanionDreamWork {
     CompanionDreamWork(CompanionEntity owner) { this.owner = owner; }
     boolean busy() { return project != null; }
 
+    boolean protectingHerd() {
+        var player = owner.getOwnerPlayer();
+        return player != null && Dreams.enabled(player) && Dreams.read(player).active() == DreamProject.RESERVE.dream;
+    }
+
     // Between attempts, an unrelated autonomous dig could damage the pasture or the foundations.
     boolean waitingAtSite(ServerPlayer player) {
         if (player == null || !Dreams.enabled(player) || player.level().getGameTime() >= retry) return false;
@@ -152,7 +157,7 @@ final class CompanionDreamWork {
             // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
             if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
         }
-        return DreamWorkshop.needs(level, next, origin) == null;
+        return DreamWorkshop.suitable(level, next, origin);
     }
 
     private static boolean empty(ServerLevel level, BlockPos pos) {
@@ -240,6 +245,13 @@ final class CompanionDreamWork {
         }
         var piece = pieces.get(cursor);
         var pos = origin.offset(piece.offset());
+        if (project == DreamProject.RESERVE) {
+            if (now % 20 == 0) DreamWorkshop.invitePair(level, base);
+            if (border(pos) && !DreamWorkshop.herdInside(level, base)) {
+                DreamWorkshop.note(player, project, "Оставлю проход открытым, пока животные не зайдут на луг.");
+                return true;
+            }
+        }
         if (!empty(level, pos)) return waitFor(player, "На месте блока препятствие: " + pos.toShortString() + ".");
         if (!reachable(level, owner.getEyePosition(), pos) || owner.getBoundingBox().intersects(new AABB(pos))
                 || project == DreamProject.RESERVE && border(pos) && !outside(owner.blockPosition())) {
@@ -283,9 +295,10 @@ final class CompanionDreamWork {
     private boolean vantage(ServerLevel level, BlockPos target) {
         if (!owner.getNavigation().isDone() && owner.tickCount % 20 != 0) return true;
         var feet = new java.util.HashSet<BlockPos>();
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+        int slope = project == DreamProject.KINGDOM || project == DreamProject.RESERVE ? 1 : 0;
+        for (int y = -slope; y <= slope; y++) for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
             if (x == 0 && z == 0) continue;
-            var pos = target.atY(base.getY()).offset(x, 0, z);
+            var pos = target.atY(base.getY()).offset(x, y, z);
             if (pos.equals(owner.blockPosition()) || !CompanionMiningNavigation.standsAtCellBottom(owner, pos)
                     || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).expandTowards(0, 1, 0), e -> e != owner).isEmpty()) continue;
             if (project == DreamProject.RESERVE && border(target) && !outside(pos)) continue;
