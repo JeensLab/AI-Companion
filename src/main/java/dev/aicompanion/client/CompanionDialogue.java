@@ -110,7 +110,7 @@ public final class CompanionDialogue {
             case "gather_dirt" -> "Окей, накопаю земли.";
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";
             case "gather_stone" -> "Ладно, возьму кирку и пойду за камнем.";
-            case "store_items" -> actions.getFirst().location().startsWith(CompanionContainers.MARKER)
+            case "store_items" -> actions.getFirst().location().startsWith(CompanionContainers.MARKER) || CompanionMoveCommands.moves(actions.getFirst())
                     ? "" : "Сейчас сложу " + CompanionContainers.into(actions.getFirst().location()) + ".";
             case "build_portal" -> "Окей, займусь порталом в Незер.";
             case "open_end_portal" -> "Окей, вставлю очи в портал Края.";
@@ -270,7 +270,7 @@ public final class CompanionDialogue {
             case CompanionBlockOrder.ACTION -> "сломать указанный блок и подобрать дроп";
             case "equip_item" -> "взять «" + itemName(action.item()) + "»";
             case "unequip_item" -> "убрать предмет из руки";
-            case "store_items" -> "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location());
+            case "store_items" -> CompanionMoveCommands.moves(action) ? "перенести вещи" : "home".equals(action.location()) ? "отнести вещи домой" : "сложить вещи " + CompanionContainers.into(action.location());
             case "sort_chests" -> "разложить по сундукам";
             case "take_items" -> "забрать вещи " + CompanionContainers.from(action.location());
             case "build_house" -> "построить дом";
@@ -405,6 +405,7 @@ public final class CompanionDialogue {
         }
         if (actions.size() == 1 && "drink_potion".equals(actions.getFirst().type()) && report != null && !report.isBlank()) return report.replace("План остановлен: ", "").strip();
         if (report == null || report.isBlank()) return "";
+        if (!actions.isEmpty() && CompanionMoveCommands.moves(actions.getFirst())) return speakable(report.replace("План остановлен: ", ""));
         if (actions.size() == 1 && "store_items".equals(actions.getFirst().type())
                 && actions.getFirst().location().startsWith(CompanionContainers.MARKER))
             return speakable(report.replaceFirst("^План остановлен: ", ""));
