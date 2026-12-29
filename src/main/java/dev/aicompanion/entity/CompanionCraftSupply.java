@@ -60,13 +60,13 @@ public final class CompanionCraftSupply {
         List<String> parts = new ArrayList<>();
         // As CompanionCrafting.lack: with no bench by, an order short of its own material is judged as if one stood there.
         boolean bench = bench(c) || !CompanionCrafting.plan(level, bag, item, count, true, cutter(c)).success();
-        beyondBag(c, level, bag, List.of(), item, count, bench).forEach((needed, amount) -> {
+        Map<Item, Integer> lacked = beyondBag(c, level, bag, List.of(), item, count, bench);
+        lacked.forEach((needed, amount) -> {
             String name = "«" + new ItemStack(needed).getHoverName().getString() + "»";
             // Logs any wood serves are said as logs, not as the kind the planner happened to try.
             if (new ItemStack(needed).is(ItemTags.LOGS)) {
-                Item other = needed == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG;
                 List<ItemStack> swapped = new ArrayList<>(bag);
-                swapped.add(new ItemStack(other, amount));
+                lacked.forEach((other, more) -> swapped.add(new ItemStack(other != needed ? other : needed == Items.OAK_LOG ? Items.BIRCH_LOG : Items.OAK_LOG, more)));
                 if (CompanionCrafting.plan(level, swapped, item, count, bench, cutter(c)).success()) name = "брёвна";
             }
             parts.add(name + " — " + amount);
