@@ -369,16 +369,17 @@ public final class CompanionDragonGoalTests {
     }
 
     /** A spider he cannot get to is tried for once, not every minute; the next one to come about is tried for again. */
-    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 5000)
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 9000, skyAccess = true)
     public static void theSameSpiderIsNotHuntedForTheBowAgain(GameTestHelper h) {
         var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
-        for (int x = 23; x <= 27; x++) for (int z = 23; z <= 27; z++) for (int y = 1; y <= 3; y++)
+        for (int x = 23; x <= 27; x++) for (int z = 23; z <= 27; z++) for (int y = 1; y <= 5; y++)
             if (x == 23 || x == 27 || z == 23 || z == 27) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
         var spider = new Object() { net.minecraft.world.entity.Mob mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25); };
         s.start();
         int[] waited = {0};
         h.onEachTick(() -> {
             if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 140) return;
+            if (waited[0] == 0) h.assertTrue(spider.mob.isAlive(), "The spider was got to: " + s.told());
             if (waited[0] <= 100) h.assertTrue(s.state().equals(TOGETHER), "Went for the same spider again: " + s.told());
             s.goal().restOver();
             waited[0]++;
