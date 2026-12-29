@@ -28,6 +28,13 @@ public final class CompanionGoOn {
         return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
     }
 
+    /** Server thread: whether «продолжай» would take up a long goal on hold; the pickaxe order comes before it. */
+    public static boolean resumesLongGoal(ServerPlayer player, CompanionEntity c) {
+        if (c.goals().outstanding()) return false;
+        CompanionAgendaData.Goal goal = CompanionAgenda.standing(player);
+        return goal != null && CompanionAgenda.waitsForResume(goal, c);
+    }
+
     /**
      * Something stands still that the word sets going: he himself after «стой», the rest of a dig or a plan (it outlives «иди сюда»), a long goal or
      * the pickaxe order. A long goal that the order he does now has interrupted is not one: it comes back by itself after it. Nor is one that waits

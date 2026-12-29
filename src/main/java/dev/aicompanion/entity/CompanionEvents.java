@@ -452,7 +452,12 @@ public final class CompanionEvents {
             case "goal_pickaxes" -> CompanionAgenda.working(player)
                     ? CompanionActionResult.blocked("Сначала закончу долгую цель. Скажи «отмени цель», если кирки важнее.")
                     : companion.goals().accept(player);
-            case "goal_resume" -> resumeGoalOrParked(player, companion, item.equals("long"));
+            case "goal_resume" -> {
+                CompanionActionResult on = resumeGoalOrParked(player, companion, item.equals("long"));
+                // Said beside another order with nothing to go on: that order must not be skipped for it.
+                yield !on.success() && dev.aicompanion.client.PlannedAction.BESIDE.equals(slot) && !companion.goals().outstanding() && !companion.parked.hasRest()
+                        ? CompanionActionResult.ok("Прерванного дела не было.") : on;
+            }
             case "goal_cancel" -> {
                 CompanionActionResult cancelled = CompanionAgenda.cancel(player, companion);
                 if (cancelled != null) yield cancelled;
