@@ -8,6 +8,7 @@ import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionPlayerDeaths;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.GlobalPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.Tag;
@@ -30,7 +31,7 @@ import java.util.Optional;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDeathPointTests {
-    @GameTest(template = "tall_tree")
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
     public static void listsWhatFellAndLeadsToTheDearest(GameTestHelper h) {
         for (int x = 12; x <= 23; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
         var companion = h.spawn(AICompanionMod.COMPANION.get(), 14, 6, 12);
@@ -67,11 +68,12 @@ public final class CompanionDeathPointTests {
 
         h.getLevel().getEntitiesOfClass(ItemEntity.class, new AABB(rich.pos()).inflate(1)).forEach(ItemEntity::discard);
         force(h, rich.pos(), true);
-        h.runAfterDelay(40, () -> {
-            emptied(h, companion, player);
-            force(h, rich.pos(), false);
-            h.succeed();
-        });
+        // The server runs its ticks as fast as it can: how many the chunks take to start ticking is not fixed.
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(loot(player, 2).getBoolean("Gone"), "Not looked at yet: " + loot(player, 2)))
+                .thenExecute(() -> {
+                    emptied(h, companion, player);
+                    force(h, rich.pos(), false);
+                }).thenSucceed();
     }
 
     private static void emptied(GameTestHelper h, CompanionEntity companion, ServerPlayer player) {
@@ -85,7 +87,7 @@ public final class CompanionDeathPointTests {
         h.assertTrue(off.status() == CompanionActionResult.Status.BLOCKED && !companion.hasActiveWorkOrder(), off.message());
     }
 
-    @GameTest(template = "tall_tree")
+    @GameTest(template = "tall_tree", timeoutTicks = 6000)
     public static void anEmptiedPlaceIsRememberedAndFloatedThingsStillCount(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         var spot = h.absolutePos(new BlockPos(20, 60, 12));
@@ -97,23 +99,20 @@ public final class CompanionDeathPointTests {
         var floated = still(h, spot.south(3));
         var away = h.absolutePos(new BlockPos(2, 6, 2));
         player.teleportTo(away.getX(), away.getY(), away.getZ());
-        h.runAfterDelay(20, () -> {
+        h.startSequence().thenExecuteAfter(20, () -> {
             h.assertTrue(!emptied.isEmpty() && !floated.isEmpty(), "No drops to move");
             emptied.forEach(ItemEntity::discard);
             floated.forEach(item -> item.teleportTo(item.getX(), item.getY() + 40, item.getZ()));
-        });
-        h.runAfterDelay(70, () -> {
-            var loot = player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG).getList("aicompanion:player_death_loot", Tag.TAG_COMPOUND);
-            // Written down with nothing asked: after the chunks are left nobody can look again.
-            h.assertTrue(loot.getCompound(1).getBoolean("Gone") && !loot.getCompound(0).getBoolean("Gone"), "Recorded: " + loot);
+        // Written down with nothing asked: after the chunks are left nobody can look again.
+        }).thenWaitUntil(() -> h.assertTrue(loot(player, 1).getBoolean("Gone"), "Recorded: " + loot(player, 1))).thenExecuteAfter(40, () -> {
+            h.assertTrue(!loot(player, 0).getBoolean("Gone"), "Floated, not gone: " + loot(player, 0));
             String list = CompanionPlayerDeaths.recall(player).answer().message();
             h.assertTrue(list.contains("№1 — выпало: Iron Ingot ×7;") && list.contains("№2 — выпадало: Diamond ×3, но вещей там уже не видно."), list);
             var dearest = CompanionPlayerDeaths.offerGuide(player, 1, "dearest");
             h.assertTrue(dearest.answer().message().contains("№1: выпало: Iron Ingot ×7"), dearest.answer().message());
             floated.forEach(ItemEntity::discard);
             force(h, spot, false);
-            h.succeed();
-        });
+        }).thenSucceed();
     }
 
     @GameTest(template = "tall_tree")
@@ -175,6 +174,11 @@ public final class CompanionDeathPointTests {
         h.assertTrue("companion work guide_death 1 dearest".equals(
                 CompanionLocalCommands.route("веди туда, где больше лута", "Олег", shown)), "Follow-up walk");
         h.succeed();
+    }
+
+    private static CompoundTag loot(ServerPlayer player, int index) {
+        return player.getPersistentData().getCompound(Player.PERSISTED_NBT_TAG)
+                .getList("aicompanion:player_death_loot", Tag.TAG_COMPOUND).getCompound(index);
     }
 
     private static void force(GameTestHelper h, BlockPos around, boolean on) {
