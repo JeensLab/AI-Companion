@@ -55,6 +55,12 @@ final class CompanionCourseMemory {
         return w.owner.startWork("walk_heading", item, left);
     }
 
+    /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
+    long brokenAt() {
+        long leg = w.owner.portals.leg.brokenAt();
+        return item == null || world != w.owner.level().dimension() || w.owner.level().getGameTime() - at > KEPT ? leg : Math.max(leg, at);
+    }
+
     /**
      * «Плывём» to his own «Плывём или обходим?» is read as an order for the boat. With none anywhere about (in his bag, the player's, on the
      * water near by) he does not stand waiting for one: the walk the water closed is taken up, swimming.

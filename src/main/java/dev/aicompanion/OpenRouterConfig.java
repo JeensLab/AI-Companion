@@ -378,6 +378,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.right_tool_for_block")
             .define("rightToolForBlock", true);
 
+    /** Whether he brews potions on order (issue 83). On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue BREWING = BUILDER
+            .comment("He brews healing, fire resistance and strength potions on order in a brewing stand, from his bag and the chests of the home. Off: he refuses such an order.")
+            .translation("config.aicompanion.brewing")
+            .define("brewing", true);
+
     /** Whether a shut wooden fence gate on his route is opened, walked through and shut behind him, as a door. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FENCE_GATES = BUILDER
             .comment("A shut wooden fence gate on his route is opened, walked through and shut behind him, as a door; a gate a redstone signal decides is left alone. Off: a shut gate is a fence to him, as it was, and he goes round it.")
