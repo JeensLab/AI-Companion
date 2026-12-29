@@ -83,6 +83,7 @@ public final class CompanionMineSite {
     private BlockPos stopAt;
     private int stopEnding, stopRepeats;
     private BlockPos plug;
+    public final CompanionMineBreaches breaches = new CompanionMineBreaches();
     /**
      * Blocks he set down for a while and takes up again (a bench on a step): {@link #verify} reads the cell they stand in as open, so
      * a bench does not cut the staircase below it. Kept apart from {@link #seals}: a seal must cut the staircase, a temporary block must not.
@@ -666,6 +667,7 @@ public final class CompanionMineSite {
         mine.putLongArray("Stands", stands.stream().mapToLong(BlockPos::asLong).toArray());
         mine.putLongArray("Seals", seals.stream().mapToLong(BlockPos::asLong).toArray());
         if (plug != null) mine.putLong("Plug", plug.asLong());
+        breaches.save(mine);
         if (!temporary.isEmpty()) mine.putLongArray("Temporary", temporary.stream().mapToLong(BlockPos::asLong).toArray());
         if (!forbidden.isEmpty()) mine.putLongArray("Forbidden", forbidden.stream().mapToLong(BlockPos::asLong).toArray());
         if (!caves.isEmpty()) mine.putLongArray("Caves", caves.stream().mapToLong(Long::longValue).toArray());
@@ -752,7 +754,7 @@ public final class CompanionMineSite {
         loadHeld(tag);
         kitBenches.clear();
         for (long packed : tag.getLongArray(KIT_KEY)) if (kitBenches.size() < MAX_KIT_BENCHES) kitBenches.add(BlockPos.of(packed));
-        noCoalAbove = tag.getBoolean(NO_COAL_KEY);
+        noCoalAbove = tag.getBoolean(NO_COAL_KEY); breaches.load(tag.getCompound(KEY));
         if (!tag.contains(KEY, Tag.TAG_COMPOUND)) return;
         CompoundTag mine = tag.getCompound(KEY);
         if (!mine.contains("Entrance", Tag.TAG_LONG)) return;
