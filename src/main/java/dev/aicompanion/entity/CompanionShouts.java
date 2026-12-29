@@ -138,7 +138,7 @@ public final class CompanionShouts {
         double voice = CompanionHappeningEvents.voiceBlocks();
         // A warning still heard, a retreat among them, and any other word just put on the channel go first.
         boolean quiet = companion.isAlive() && companion.talksOnOwn() && !companion.isCrouching() && !companion.isSleeping()
-                && companion.campfirePose() != CompanionCampfire.PLAYING && !social.warningHeard() && now - social.socialTime() >= 60
+                && companion.campfirePose() != CompanionCampfire.PLAYING && !social.warningHeard() && (social.socialSequence() == 0 || now - social.socialTime() >= 60)
                 && player != null && player.isAlive() && player.level() == companion.level() && companion.distanceToSqr(player) <= voice * voice;
         Kind due = pace.step(now, peril && companion.isAlive(), quiet);
         if (due == null) return;
