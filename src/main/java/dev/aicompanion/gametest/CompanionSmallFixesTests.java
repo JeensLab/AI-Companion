@@ -137,7 +137,6 @@ public final class CompanionSmallFixesTests {
             h.assertTrue(carried(back, Items.DIAMOND) == 5, "The bag was not kept: carried=" + carried(back, Items.DIAMOND)
                     + ", " + back.getStoredItemsSummary());
             h.assertTrue(back.getItemBySlot(EquipmentSlot.HEAD).is(Items.IRON_HELMET), "The helmet was not kept");
-            System.out.println("PROBE cross-dim: result=" + back.getLastTaskResult() + " parked=" + back.saveWithoutId(new CompoundTag()).contains("ParkedAction"));
             // The abandoned work may drop a dirt it had just taken; only a spilled diamond means the bag was not kept.
             var spilled = nether.getEntitiesOfClass(ItemEntity.class, new net.minecraft.world.phys.AABB(room).inflate(4),
                     drop -> drop.getItem().is(Items.DIAMOND));

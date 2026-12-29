@@ -57,9 +57,12 @@ public final class CompanionCallTests {
         c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.IRON_HELMET));
         c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_SWORD));
         c.forPlayer.order("minecraft:torch", true);
-        c.forPlayer.crafted("minecraft:torch", List.of(), List.of(new ItemStack(Items.TORCH, 4)));
-        c.forPlayer.orderOver();
         c.setItem(0, new ItemStack(Items.TORCH, 4));
+        c.forPlayer.making(() -> {
+            c.forPlayer.crafted("minecraft:torch", List.of(), List.of(new ItemStack(Items.TORCH, 4)));
+            return CompanionActionResult.ok("");
+        });
+        c.forPlayer.orderOver();
         c.setItem(1, new ItemStack(Items.DIAMOND, 5));
         for (int x = 20; x < 24; x++) h.setBlock(new BlockPos(x, 1, 28), Blocks.DIRT);
         var order = CompanionEvents.executeAction(owner, "gather_dirt", "", 3);
@@ -119,7 +122,7 @@ public final class CompanionCallTests {
                 step[0] = 3;
             }
             if (step[0] == 3) {
-                h.assertTrue(!level.areEntitiesLoaded(chunk.toLong()) || h.getTick() - since[0] > 600, "The old place is still loaded");
+                h.assertTrue(!level.areEntitiesLoaded(chunk.toLong()), "The old place is still loaded");
                 level.setChunkForced(chunk.x, chunk.z, true);
                 since[0] = h.getTick();
                 step[0] = 4;
