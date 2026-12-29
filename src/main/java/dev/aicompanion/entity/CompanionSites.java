@@ -6,17 +6,22 @@ import net.minecraft.core.SectionPos;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.BiomeTags;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.tags.StructureTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.biome.Biome;
+import net.minecraft.world.level.biome.Biomes;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.level.levelgen.structure.BoundingBox;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
+
+import net.neoforged.neoforge.common.Tags;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,8 +35,8 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * A building of the world an order names («веди в деревню», «веди к адской крепости», CompanionCourse): where the nearest one stands
- * (CompanionMapSearch, one search an order), the walk there, and «где ближайшая деревня?» with no walk.
+ * A building or a biome an order names («веди в деревню», «веди в пустыню», CompanionCourse): where the nearest one is
+ * (CompanionMapSearch or CompanionBiomeSearch, one search an order), the walk there, and «где ближайшая деревня?» with no walk.
  */
 public final class CompanionSites {
     /**
@@ -87,6 +92,29 @@ public final class CompanionSites {
                 "Ремонт за чей счёт?"),
         STRONGHOLD("to_stronghold", "к крепости Края", "Крепость Края", "крепости Края", key(BuiltinStructures.STRONGHOLD), 1600, "ней", true,
                 "Дракон уже нервничает."),
+        // Biomes of the overworld («пойдём в пустыню»), not buildings: searched by CompanionBiomeSearch.
+        BIOME_SNOWY("to_biome_snowy", "в снежный биом", "Снежный биом", "снежного биома", "ним",
+                b -> b.is(Tags.Biomes.IS_SNOWY) && !b.is(BiomeTags.IS_BEACH), "Шапку не взял? Я тоже."),
+        BIOME_JUNGLE("to_biome_jungle", "в джунгли", "Джунгли", "джунглей", "ними", b -> b.is(BiomeTags.IS_JUNGLE), "Бананами пахнет, а бананов не завезли."),
+        BIOME_DESERT("to_biome_desert", "в пустыню", "Пустыня", "пустыни", "ней", b -> b.is(Tags.Biomes.IS_DESERT), "Песок, кактусы и ни одного шезлонга."),
+        BIOME_SWAMP("to_biome_swamp", "на болото", "Болото", "болота", "ним", b -> b.is(Tags.Biomes.IS_SWAMP), "Носки можно больше не сушить."),
+        BIOME_SAVANNA("to_biome_savanna", "в саванну", "Саванна", "саванны", "ней", b -> b.is(BiomeTags.IS_SAVANNA), "Акации растут боком, так и задумано."),
+        BIOME_TAIGA("to_biome_taiga", "в тайгу", "Тайга", "тайги", "ней", b -> b.is(BiomeTags.IS_TAIGA), "Ёлок хватит на все праздники."),
+        BIOME_MOUNTAINS("to_biome_mountains", "в горы", "Горы", "гор", "ними",
+                b -> b.is(BiomeTags.IS_HILL) || b.is(Tags.Biomes.IS_MOUNTAIN) && !b.is(Biomes.MEADOW) && !b.is(Biomes.CHERRY_GROVE),
+                "Вниз не смотри. Я уже посмотрел."),
+        BIOME_PLAINS("to_biome_plains", "на равнину", "Равнина", "равнины", "ней", b -> b.is(Tags.Biomes.IS_PLAINS), "Видно всё, даже то, чего не хотелось."),
+        BIOME_OCEAN("to_biome_ocean", "к океану", "Океан", "океана", "ним", b -> b.is(BiomeTags.IS_OCEAN), "Купаться в доспехах не советую."),
+        BIOME_MUSHROOM("to_biome_mushroom", "в грибной биом", "Грибной биом", "грибного биома", "ним", b -> b.is(Tags.Biomes.IS_MUSHROOM),
+                "Тут даже коровы в грибах. С земли ничего не ешь."),
+        BIOME_CHERRY("to_biome_cherry", "в вишнёвую рощу", "Вишнёвая роща", "вишнёвой рощи", "ней", b -> b.is(Biomes.CHERRY_GROVE),
+                "Лепестки падают бесплатно, пользуйся."),
+        BIOME_DARK_FOREST("to_biome_dark_forest", "в тёмный лес", "Тёмный лес", "тёмного леса", "ним", b -> b.is(Biomes.DARK_FOREST),
+                "Темно как в сундуке. Держись рядом."),
+        BIOME_BADLANDS("to_biome_badlands", "в бедлендс", "Бедлендс", "бедлендса", "ним", b -> b.is(BiomeTags.IS_BADLANDS),
+                "Горки в полоску: кто-то долго красил."),
+        BIOME_HOT("to_biome_hot", "в жаркое место", "Жаркое место", "жаркого места", "ним",
+                b -> b.is(Tags.Biomes.IS_DESERT) || b.is(BiomeTags.IS_SAVANNA) || b.is(BiomeTags.IS_BADLANDS), "Жарко. Мороженого не будет."),
         /** Never searched in its own world: the answer is about the portal. */
         END_CITY("to_end_city", "к городу Края", "Город Края", "города Края", key(BuiltinStructures.END_CITY), 0, "ним", false, "");
 
@@ -99,19 +127,34 @@ public final class CompanionSites {
         /** «Над ней», «над ним»; under ground or water, so he leads to the place over it; the word on arrival, null for the old ones. */
         final String over, joke;
         final boolean under;
+        /** Of a kind of biome, which biomes; null for a building. */
+        final Predicate<Holder<Biome>> biome;
 
         Site(String item, String to, String name, String none, ResourceKey<Level> world, Predicate<Holder<Structure>> match, int radius, String elsewhere) {
             this.item = item; this.to = to; this.name = name; this.none = none; this.world = world; this.match = match; this.radius = radius;
-            this.elsewhere = elsewhere; this.over = this.joke = null; this.under = false;
+            this.elsewhere = elsewhere; this.over = this.joke = null; this.under = false; this.biome = null;
         }
 
         Site(String item, String to, String name, String none, Predicate<Holder<Structure>> match, int radius, String over, boolean under, String joke) {
             this.item = item; this.to = to; this.name = name; this.none = Character.toUpperCase(none.charAt(0)) + none.substring(1);
             this.world = Level.OVERWORLD; this.match = match; this.radius = radius; this.over = over; this.under = under; this.joke = joke;
-            this.elsewhere = name + " — в верхнем мире: сначала вернись туда через портал.";
+            this.elsewhere = name + " — в верхнем мире: сначала вернись туда через портал."; this.biome = null;
         }
 
-        /** A building of the overworld, led to beside the player. */
+        Site(String item, String to, String name, String none, String over, Predicate<Holder<Biome>> biome, String joke) {
+            this.item = item; this.to = to; this.name = name; this.none = Character.toUpperCase(none.charAt(0)) + none.substring(1);
+            this.world = Level.OVERWORLD; this.match = structure -> false; this.radius = CompanionBiomeSearch.RADIUS; this.over = over;
+            this.under = false; this.joke = joke; this.biome = biome;
+            this.elsewhere = "Биомы я ищу в верхнем мире: сначала вернись туда через портал.";
+        }
+
+        /** The like biome offered when there is none of this one near; null when there is no like one. */
+        Site similar() {
+            return this == BIOME_SNOWY ? BIOME_TAIGA : this == BIOME_TAIGA ? BIOME_SNOWY : this == BIOME_DESERT ? BIOME_BADLANDS
+                    : this == BIOME_BADLANDS ? BIOME_DESERT : this == BIOME_SAVANNA ? BIOME_PLAINS : this == BIOME_PLAINS ? BIOME_SAVANNA : null;
+        }
+
+        /** A building or a biome of the overworld, led to beside the player. */
         boolean building() { return joke != null; }
 
         private static Predicate<Holder<Structure>> key(ResourceKey<Structure> key) { return structure -> structure.is(key); }
@@ -125,6 +168,15 @@ public final class CompanionSites {
 
     /** Every «веди …» a hint of his can name for a building: each has to be a direct command (CompanionHintPhraseTests). */
     public static List<String> ways() { return java.util.Arrays.stream(Site.values()).map(site -> site.to).toList(); }
+
+    /** The nearest one looked for over ticks: on the game's map of buildings, or on the biomes. */
+    interface Search {
+        /** One tick of reading: null while not done; a result with no pieces when there is none. */
+        CompanionMapSearch.Found step(ServerLevel level);
+        default boolean here() { return false; }
+        default boolean leftUnderfoot() { return false; }
+        default CompanionMapSearch.Found similar() { return null; }
+    }
 
     /** «В другую»: the same kind as the last one, not that one. With the kind named: «to_village_other». */
     private static final String OTHER = "to_other", SUFFIX = "_other";
@@ -142,6 +194,8 @@ public final class CompanionSites {
     private static final int BESIDE = 8, LEVEL = 6;
     /** To a place under ground or water he comes right over it: a chest of treasure is one block. */
     private static final int OVER_IT = 2;
+    /** In a biome he is come to from no farther off the place picked: a patch of it on the way is not the one led to. */
+    private static final int DEEP_IN = 64;
     /** Water wider than this on the straight way is told of once; it is looked for so far. Lava deeper below him is not what stops him. */
     private static final int WIDE = 32, SEEN = 128, DEEP = 8;
     /** The next point of the walk, {ahead, aside}: straight on, then round by the side he goes by, by the other, at last aside and back. Those of a line are asked together. */
@@ -172,10 +226,16 @@ public final class CompanionSites {
     Predicate<BlockPos> unloaded = at -> false;
     /** A GameTest puts the buildings of its arena here, the nearest first: the search that would read the map. */
     List<CompanionMapSearch.Found> found;
+    /** A GameTest, whose world is one biome, puts the biomes of its surface here. */
+    CompanionBiomeSearch.At biomes;
     /** The player's switch «Водить к постройкам», not saved. */
     private boolean leads = true;
     /** The map being read for the walk; the one read for an alternative when none of the kind is near. */
-    private CompanionMapSearch map, offer;
+    private Search map;
+    private CompanionMapSearch offer;
+    /** The biome asked for is all round the player at the order; the like one seen when there is none. */
+    private boolean here;
+    private CompanionMapSearch.Found like;
     /** The building last led to and the starts «в другую» skips; set while «продолжай» takes a walk up again. */
     private Site last;
     private long lastAt;
@@ -183,7 +243,7 @@ public final class CompanionSites {
     private boolean other;
     boolean resuming;
     /** The question «где деревня?» being read, and what it asked for. */
-    private CompanionMapSearch question;
+    private Search question;
     private Site askedSite;
     /** He has been beside the player since the order: from then on the walk leads. */
     private boolean met;
@@ -249,18 +309,22 @@ public final class CompanionSites {
         boolean again = OTHER.equals(item) || item.endsWith(SUFFIX);
         Site wanted = OTHER.equals(item) ? last : Site.of(again ? item.substring(0, item.length() - SUFFIX.length()) : item);
         if (wanted == null) return "Мы ещё никуда не ходили: скажи, к чему вести.";
-        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = offer = null; portal = null; noWay = false;
+        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = null; offer = null; here = false; like = null; portal = null; noWay = false;
         waitingSince = -1; met = false; told = 0;
         if (wanted == Site.PORTAL) return beginPortal(level);
         String refused = refusal(level, wanted);
         if (refused != null) return refused;
-        if (again && wanted == last) skip.add(lastAt);
-        else if (!again && !(resuming && wanted == last)) skip.clear();
+        // What was led to counts for its own kind alone; 0: nothing of it found yet.
+        if (wanted != last) lastAt = 0;
+        if (again && wanted == last) { if (lastAt != 0) skip.add(lastAt); }
+        else if (!(resuming && wanted == last)) skip.clear();
         other = again;
         BlockPos from = course.w.owner.blockPosition();
         var player = course.w.owner.getOwnerPlayer();
         if (wanted.building() && player != null && player.level() == level) from = player.blockPosition();
-        if (arena == null) map = search(level, Set.of(wanted), from);
+        if (arena == null) map = look(level, wanted, from, skip, again);
+        // Left out for «стоп» and «продолжай» too, which know nothing of «в другую».
+        if (map != null && map.leftUnderfoot()) skip.add(from.asLong());
         site = last = wanted;
         return null;
     }
@@ -272,7 +336,7 @@ public final class CompanionSites {
                 : "Город Края есть только в Краю — нужен портал. Скажи «веди к крепости Края»: там он и есть.";
         if (level.dimension() != wanted.world) return wanted.elsewhere;
         if (wanted.building() ? !leads : !on) return "Постройки не ищу: «" + (wanted.building() ? "Водить к постройкам" : "Находит постройки") + "» выключено в настройках.";
-        if (found == null && !level.getServer().getWorldData().worldGenOptions().generateStructures()) return "В этом мире построек нет: их отключили, когда его создавали.";
+        if (found == null && wanted.biome == null && !level.getServer().getWorldData().worldGenOptions().generateStructures()) return "В этом мире построек нет: их отключили, когда его создавали.";
         return null;
     }
 
@@ -283,7 +347,13 @@ public final class CompanionSites {
         return new CompanionMapSearch(wanted, skip, found).around(level, from);
     }
 
-    void end() { site = null; pieces = null; map = offer = null; portal = null; }
+    private Search look(ServerLevel level, Site wanted, BlockPos from, Set<Long> before, boolean again) {
+        if (wanted.biome == null) return new CompanionMapSearch(Set.of(wanted), before, found).around(level, from);
+        return new CompanionBiomeSearch(wanted, wanted.similar(), from, before, again,
+                biomes(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
+    }
+
+    void end() { site = null; pieces = null; map = null; offer = null; portal = null; }
 
     boolean beside() { return active() && site.building(); }
 
@@ -333,7 +403,7 @@ public final class CompanionSites {
         if (pieces.isEmpty()) { none(level); return true; }
         // The player first: called from afar, he may stand at the place already, and it is the player who is led there.
         if (!met && site.building() && !owner.fighting() && fetch(level)) return true;
-        if (far(owner.getX(), owner.getZ()) <= (site.under ? OVER_IT : BESIDE)) { if (met || !site.building()) arrive(); return true; } // else in a fight: after it
+        if (arrived(level)) { if (met || !site.building()) arrive(); return true; } // else in a fight: after it
         if (!said) {
             said = true;
             int far = (int) Math.round(course.line(nearest()));
@@ -354,6 +424,25 @@ public final class CompanionSites {
         return false;
     }
 
+    /**
+     * By the building; in a biome, well inside it near the place, or on the place itself (at once when the player already stands in
+     * the biome). The ocean is its shore.
+     */
+    private boolean arrived(ServerLevel level) {
+        var owner = course.w.owner;
+        double far = far(owner.getX(), owner.getZ());
+        if (site.biome == null) return far <= (site.under ? OVER_IT : BESIDE);
+        return here || far <= OVER_IT || within(level, far) || CompanionBiomeSearch.atShore(level, biomes(level), site, owner.blockPosition(), nearest());
+    }
+
+    /** Well inside the very patch he leads to: another of the kind on the way, a gap between them, is not it. */
+    private boolean within(ServerLevel level, double far) {
+        var at = course.w.owner.blockPosition();
+        return far <= DEEP_IN && CompanionBiomeSearch.deep(level, at, site) && CompanionBiomeSearch.unbroken(biomes(level), site, at, nearest());
+    }
+
+    private CompanionBiomeSearch.At biomes(ServerLevel level) { return biomes != null ? biomes : CompanionBiomeSearch.surface(level); }
+
     /** Wider than WIDE on the straight way, as far as the ground is loaded: told at the start or when the shore comes into view. */
     boolean wideWater(ServerLevel level) {
         double far = Math.min(course.line(nearest()), SEEN);
@@ -368,18 +457,25 @@ public final class CompanionSites {
     }
 
     /** The very place he is to come right over: not dropped from a few blocks off as a point on the way is (CompanionCourse). */
-    boolean overIt(BlockPos point) { return active() && site.under && far(point.getX() + .5, point.getZ() + .5) <= 1; }
+    boolean overIt(BlockPos point) { return active() && (site.under || site.biome != null) && far(point.getX() + .5, point.getZ() + .5) <= 1; }
 
     private void searchTick(ServerLevel level) {
         var result = map == null ? null : map.step(level);
         if (result == null) return;
-        map = null; lastAt = result.at(); pieces = result.pieces();
+        here = map.here(); like = map.similar();
+        map = null; pieces = result.pieces();
+        if (!pieces.isEmpty()) lastAt = result.at();
     }
 
     private void arrive() {
         var owner = course.w.owner;
         int up = nearest().getY() - owner.blockPosition().getY();
         course.w.route.stop();
+        if (site.biome != null) {
+            course.w.finish(true, here ? "Мы уже здесь: " + site.name.toLowerCase(Locale.ROOT) + " вокруг. Хочешь дальше — скажи «веди в другую»."
+                    : "Пришли: вот " + site.name.toLowerCase(Locale.ROOT) + ". " + site.joke);
+            return;
+        }
         String there = (Math.abs(up) < LEVEL ? "." : ", только " + (up > 0 ? "выше" : "ниже") + " на " + Math.abs(up) + " " + CompanionCourse.blocksWord(Math.abs(up)) + ".");
         // The map tells no depth: under ground or water is said of the kind (the box of a real building is the whole column).
         if (site.under) there = ": прямо под нами. Внутрь не поведу, копать — отдельный разговор.";
@@ -389,13 +485,15 @@ public final class CompanionSites {
 
     /** None near: he says so, and of a building he looks for the nearest other one first. */
     private void none(ServerLevel level) {
-        if (!site.building() || other || arena != null) {
+        if (!site.building() || other || arena != null || site.biome != null) {
             String another = "ним".equals(site.over) ? "Другого " : "ними".equals(site.over) ? "Других " : "Другой ";
-            course.w.finish(false, (other ? another + site.none.toLowerCase(Locale.ROOT) : site.none) + nowhere(site));
+            var owner = course.w.owner;
+            course.w.finish(false, (other ? another + site.none.toLowerCase(Locale.ROOT) : site.none) + nowhere(site)
+                    + instead(like, owner.getX(), owner.getZ()));
             return;
         }
         var others = EnumSet.noneOf(Site.class);
-        for (Site one : Site.values()) if (one.building() && one.radius > 0 && one != site && one != Site.MINESHAFT && one != Site.TREASURE
+        for (Site one : Site.values()) if (one.building() && one.radius > 0 && one.biome == null && one != site && one != Site.MINESHAFT && one != Site.TREASURE
                 && !(one.name().startsWith("VILLAGE_"))) others.add(one);
         offer = search(level, others, course.w.owner.blockPosition());
     }
@@ -490,7 +588,7 @@ public final class CompanionSites {
         String refused = sites.refusal(level, wanted);
         if (refused != null) return CompanionActionResult.failed(refused);
         sites.askedSite = wanted;
-        sites.question = new CompanionMapSearch(Set.of(wanted), Set.of(), sites.found).around(level, player.blockPosition());
+        sites.question = sites.look(level, wanted, player.blockPosition(), Set.of(), false);
         String answer = sites.answer(level, player);
         return CompanionActionResult.ok(answer == null ? "Сейчас гляну на карту." : answer);
     }
@@ -500,15 +598,29 @@ public final class CompanionSites {
     private String answer(ServerLevel level, ServerPlayer player) {
         var result = question.step(level);
         if (result == null) return null;
+        var similar = question.similar();
         question = null;
-        if (result.pieces().isEmpty()) return askedSite.none + nowhere(askedSite);
-        BoundingBox box = result.pieces().stream().min(Comparator.comparingDouble(piece -> far(piece, player.getX(), player.getZ()))).orElseThrow();
-        double dx = Mth.clamp(player.getX(), box.minX(), box.maxX() + 1) - player.getX(), dz = Mth.clamp(player.getZ(), box.minZ(), box.maxZ() + 1) - player.getZ();
+        if (result.pieces().isEmpty()) return askedSite.none + nowhere(askedSite) + instead(similar, player.getX(), player.getZ());
+        String bearing = bearing(result, player.getX(), player.getZ());
+        if (bearing == null) return "Да мы уже тут: " + askedSite.name.toLowerCase(Locale.ROOT) + " рядом.";
+        return askedSite.name + " " + bearing + "." + (askedSite.building() ? " Скажи «веди " + askedSite.to + "» — провожу." : "");
+    }
+
+    /** «на востоке, примерно 300 блоков» from a place to the nearest piece; null when it is right there. */
+    private static String bearing(CompanionMapSearch.Found result, double x, double z) {
+        BoundingBox box = result.pieces().stream().min(Comparator.comparingDouble(piece -> far(piece, x, z))).orElseThrow();
+        double dx = Mth.clamp(x, box.minX(), box.maxX() + 1) - x, dz = Mth.clamp(z, box.minZ(), box.maxZ() + 1) - z;
         int far = (int) Math.round(Math.hypot(dx, dz));
-        if (far <= BESIDE) return "Да мы уже тут: " + askedSite.name.toLowerCase(Locale.ROOT) + " рядом.";
+        if (far <= BESIDE) return null;
         String side = CompanionCourse.byVector((int) Math.round(dx / far), (int) Math.round(dz / far)).name();
-        return askedSite.name + " на " + side + "е, примерно " + CompanionWorkItems.blocks(rounded(far)) + "."
-                + (askedSite.building() ? " Скажи «веди " + askedSite.to + "» — провожу." : "");
+        return "на " + side + "е, примерно " + CompanionWorkItems.blocks(rounded(far));
+    }
+
+    /** The like biome seen when there is none of the one asked; empty when there is nothing to tell. */
+    private static String instead(CompanionMapSearch.Found like, double x, double z) {
+        String bearing = like == null ? null : bearing(like, x, z);
+        return bearing == null ? "" : " Ближе всего похожее: " + like.site().name.toLowerCase(Locale.ROOT) + " " + bearing
+                + ". Скажи «веди " + like.site().to + "».";
     }
 
     /** Each tick of his: the map read for a question, and the answer said when it is there. */
@@ -600,7 +712,8 @@ public final class CompanionSites {
     void closed(ServerLevel level) {
         var owner = course.w.owner;
         // Over the water or the rock he could not come right over it: from this near it he is there all the same.
-        if (portal == null && site.under && far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return; }
+        if (portal == null && (site.under || site.biome != null) && far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return; }
+        if (portal == null && site.biome != null && within(level, far(owner.getX(), owner.getZ()))) { arrive(); return; }
         int left = Math.max(10, (int) Math.round(course.line(nearest()) / 10) * 10);
         boolean lava = false;
         for (int at = 1; at <= AHEAD && !lava && ready(level, course.column(at, 0)); at++) {
