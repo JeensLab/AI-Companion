@@ -47,7 +47,7 @@ public final class CompanionAbilities {
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
     private static volatile boolean findsBuildings = true;
 
-    private static final String BUILDINGS_PHRASE = "веду к деревне, особняку и другим постройкам, «где они» тоже";
+    private static final String BUILDINGS_PHRASE = "веду к деревне или особняку, в пустыню или джунгли, говорю, где они";
     private static volatile boolean leadsToBuildings = true;
 
     /** The player's switch «Водить к постройкам», noted before an answer. */

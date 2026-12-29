@@ -44,6 +44,7 @@ public final class CompanionHintPhraseTests {
             Map.entry("to", List.of("к крепости", "к адской крепости", "к порталу")),
             Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("like.site().to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("askedSite.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("piece", List.of("шлем", "нагрудник", "поножи", "ботинки")),
             Map.entry("clean", List.of("дача")),
