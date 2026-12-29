@@ -17,9 +17,14 @@ public final class CompanionLocalCommands {
     /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
     private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
             "(?U)(?<!\\bне\\s{1,3})\\b(?:выброси|выбрось|выкинь|выкидывай|выбрасывай|выбросить|выкинуть)");
-    /** «Копай камень, пока не скажу стоп»: the word will end the order, it is no «стоп» now. */
-    private static final java.util.regex.Pattern UNTIL_I_SAY = java.util.regex.Pattern.compile(
-            "(?U)\\b(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b");
+    /** «Пока не скажу стоп», «что значит отмена?» and «я не говорил отмена» mention a stop without asking for one. */
+    private static final java.util.regex.Pattern MENTIONED_STOP = java.util.regex.Pattern.compile(
+            "(?U)\\b(?:(?:пока|покуда)\\s+(?:(?:я|тебе)\\s+)*не\\s+скажу(?:\\s+тебе)?|(?<condition>если|когда)\\s+(?:я\\s+)?(?:тебе\\s+)?(?:скажу|сказать)(?:\\s+тебе)?"
+            + "|(?<question>что\\s+(?:значит|означает|такое|делает)|как\\s+работает)(?:\\s+(?:слово|команда|кнопка))?"
+            + "|(?<!\\bэтого\\s)не\\s+(?:говорил|сказал|просил)[аи]?|не(?=\\s+отмени\\b))"
+            + "[\\s:«\"'“„]+(?:стоп|стой|хватит|остановись|отмена|отмени)\\b"
+            // More words asked about: «что значит стоп и отмена?». An unquoted «и отмени» is an order.
+            + "(?:[»\"'“”]?(?:\\s+(?:и|или)\\s+|,\\s*(?=[^.!?]*\\?))(?:[«\"'“„](?:стоп|стой|хватит|остановись|отмена|отмени)|(?:стоп|стой|хватит|остановись|отмена))\\b)*");
     /** An order said beside «займись делом» («…, накопай угля»); «не копай» is no order, and «сделай что-нибудь» is the deed of his choice. */
     private static final java.util.regex.Pattern ANOTHER_ORDER = java.util.regex.Pattern.compile("(?U)(?<!\\bне\\s{1,3})\\b(?:(?:добудь|накопай|копай|выкопай|принеси"
             + "|сруби|наруби|руби|собери|построй|дострой|поставь|посади|скрафти|переплавь|приготовь|почини|убей|отнеси|сложи)\\b|сделай\\b(?!\\s+(?:что|чего))"
@@ -119,9 +124,16 @@ public final class CompanionLocalCommands {
             if (resume) rest = RESUME_ASIDE.matcher(rest).replaceAll(" ");
             if (GOAL_CONDITION.matcher(rest).find()) command = PLAIN_STOP.matcher(text).find() ? "companion stop" : null;
         }
+        // A question and an order go to the model together. A separate stop still takes effect immediately.
+        if (command != null && !"companion stop".equals(command) && asksAboutStop(text)) command = null;
         // «Ещё» repeats only the pickup that was the last order; any other phrase ends that window.
         if (command == null || !command.startsWith("companion work pick_up ")) CompanionPickUpCommands.forget();
         return command;
+    }
+
+    private static boolean asksAboutStop(String text) {
+        return MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).results()
+                .anyMatch(mention -> mention.group("question") != null);
     }
 
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
@@ -190,7 +202,9 @@ public final class CompanionLocalCommands {
         if (normalized.matches("(?sU).*\\b(вернись|вернемся)\\s+к\\b(\\s+\\p{L}+){0,2}?\\s+цели\\b.*")) return "companion goal resume long";
         if (normalized.matches("(?sU).*\\bкак\\s+там\\b(\\s+\\p{L}+){0,2}?\\s+цель\\b.*")) return "companion goal status";
         // A cancel is terminal: only filler words may stand between the verb and the goal, and «не забудь про цель» is no cancel.
-        if (normalized.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
+        // Keep «если» so «если я скажу стоп, иди ко мне» cannot become an immediate summons.
+        String stopWords = MENTIONED_STOP.matcher(normalized).replaceAll("${condition} ");
+        if (stopWords.matches("(?sU).*(?<!\\bне\\s{1,3})\\b(отмени|отмена|забудь)\\b[\\s,]*(?:(?:эту|ту|мою|нашу|долгую|большую|всю|про|пожалуйста)\\b[\\s,]*)*(?:цель|цели|дракона)\\b.*"))
             return "companion goal cancel";
         // «Пойдём в деревню», «где ближайшая деревня?», «в другую», «больше не идём».
         String building = CompanionBuildingCommands.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName),
@@ -208,7 +222,7 @@ public final class CompanionLocalCommands {
                 && !(heading.endsWith(" portal") && normalized.contains("портал") && markersEnabled && markers.stream().anyMatch(name -> name.toLowerCase(java.util.Locale.ROOT).contains("портал")))
                 // «Веди к порталу» by a frame of the End is about that one; «выведи из незера» said outside it is no walk into a portal.
                 && !(heading.endsWith(" portal") && (normalized.contains("портал") ? CompanionWorkCommands.endFrameNear : CompanionWorkCommands.outsideNether).getAsBoolean())) return heading;
-        normalized = UNTIL_I_SAY.matcher(normalized).replaceAll(" ");
+        normalized = stopWords;
         if (normalized.matches("(?sU).*\\b(стоп|отмена|отмени|остановись)\\b.*")
                 || normalized.contains("перестань рубить") || normalized.contains("прекрати рубить")
                 || normalized.contains("хватит рубить") || normalized.contains("брось рубить")
@@ -734,7 +748,7 @@ public final class CompanionLocalCommands {
     private static String memoryCommand(String normalized, String companionName) {
         String rest = withoutAddress(normalized, companionName);
         if (rest.matches("(?sU)(забудь|забывай)\\s+(все|всю память|все обо мне|обо мне все)\\W*")
-                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return "companion memory forget";
+                || rest.matches("(?sU)(очисти|сотри|стери)\\s+(свою\\s+)?память\\W*")) return normalized.contains("?") ? null : "companion memory forget";
         if (rest.matches("(?sU)что ты (обо мне|про меня) (помнишь|знаешь)\\W*")
                 || rest.matches("(?sU)что ты (помнишь|знаешь) (обо мне|про меня)\\W*")
                 || rest.matches("(?sU)что ты помнишь\\W*")) return "companion memory show";
@@ -779,7 +793,8 @@ public final class CompanionLocalCommands {
      * «Иди сюда», «стой» and «защищай» give URGENT_ORDER: the dig that is running is put aside for later instead.
      */
     public static String cancelReason(String text, String action) {
-        boolean cancel = "companion stop".equals(action) && text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').matches("(?sU).*\\b(отмена|отмени)\\b.*");
+        boolean cancel = "companion stop".equals(action) && MENTIONED_STOP.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))
+                .replaceAll(" ").matches("(?sU).*\\b(отмена|отмени)\\b.*");
         // The «отмени» in «Стоп! Отмени цель, если что» belongs to the condition, not to the immediate pause.
         if (cancel && PLAIN_STOP.matcher(text).find() && GOAL_CONDITION.matcher(text).find()
                 && text.matches("(?isU).*\\b(?:отмени|отмена)\\b[^.!?]*\\b(?:цель|цели|дракона)\\b.*")) return "local_command";
