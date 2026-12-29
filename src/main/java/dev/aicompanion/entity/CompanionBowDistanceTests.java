@@ -266,9 +266,12 @@ public final class CompanionBowDistanceTests {
         var start = rig.c.position();
         double[] back = {0}, last = {start.z};
         int[] towards = {0};
+        boolean[] was = {false};
         rig.h.onEachTick(() -> {
             back[0] = Math.max(back[0], rig.backWithTheBow(start));
-            if (rig.c.archery.distance.stepping && husk.isAlive() && rig.c.getZ() - last[0] > .03) towards[0]++;
+            // The first tick back still carries the run with the blade before it: the frame of a portal hid the husk for a moment.
+            if (was[0] && rig.c.archery.distance.stepping && husk.isAlive() && rig.c.getZ() - last[0] > .03) towards[0]++;
+            was[0] = rig.c.archery.distance.stepping;
             last[0] = rig.c.getZ();
         });
         rig.hunt();
