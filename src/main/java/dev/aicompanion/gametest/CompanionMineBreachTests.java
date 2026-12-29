@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
 import static dev.aicompanion.gametest.CompanionMineArena.TIMEOUT;
+import static dev.aicompanion.gametest.CompanionMineArena.carveMine;
 import static dev.aicompanion.gametest.CompanionMineArena.mountain;
 import static dev.aicompanion.gametest.CompanionMineArena.rel;
 import static dev.aicompanion.gametest.CompanionMineArena.report;
@@ -134,22 +135,56 @@ public final class CompanionMineBreachTests {
         });
     }
 
-    /** With no block for it he goes on down, and the breach stays in the record. */
+    /** With an empty bag he takes stone from the wall for it, as for a cave met the first time, and still does not look into it. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void withNoBlockHeGoesOnAndKeepsTheBreach(GameTestHelper h) {
-        mountain(h, false);
-        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
-        CompanionEntity c = rig(h);
-        boolean[] second = {false};
-        stopAtBreach(h, c, () -> second[0] = true);
-        h.onEachTick(() -> {
-            if (!second[0]) return;
+    public static void withNoBlockHeCutsStoneForTheBreach(GameTestHelper h) {
+        nextDescent(h, c -> {
             for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
         });
+    }
+
+    /** The order is stopped while he looks over the cave, and the next one starts with him in it: the plug is not laid between him and his stairs. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void heDoesNotPlugHisWayOutOfTheCave(GameTestHelper h) {
+        mountain(h, false);
+        for (int i = 0; i <= 9; i++) for (int y = 0; y < 2; y++) h.setBlock(FIRST.west(i).above(y), Blocks.AIR);
+        CompanionEntity c = rig(h);
+        start(h, c, 1);
+        boolean[] stopped = {false}, shut = {false};
+        h.onEachTick(() -> {
+            if (!stopped[0]) {
+                if (!c.expeditionCavePhase().equals("EXPLORE") || rel(h, c.blockPosition()).getX() > FIRST.getX() - 1) return;
+                stopped[0] = true;
+                c.stopGatheringForPlayer();
+                h.assertTrue(c.mineSite().breaches.cells().contains(h.absolutePos(FIRST)), "SETUP: not remembered: " + c.mineSite().breaches.cells());
+                start(h, c, 1);
+            } else if (!h.getBlockState(FIRST).isAir() && rel(h, c.blockPosition()).getX() < FIRST.getX()) shut[0] = true;
+        });
         h.succeedWhen(() -> {
-            h.assertTrue(second[0] && rel(h, c.blockPosition()).getY() <= FEET.getY() - 3, "Not past yet: " + report(c));
-            h.assertTrue(h.getBlockState(HOLE).isAir(), "Plugged with no block: " + h.getBlockState(HOLE));
-            h.assertTrue(c.mineSite().breaches.cells().contains(h.absolutePos(HOLE)), "Forgotten: " + c.mineSite().breaches.cells());
+            h.assertTrue(!shut[0], "He plugged the breach from the cave side: " + report(c));
+            h.assertTrue(stopped[0] && rel(h, c.blockPosition()).getY() <= FEET.getY() - 3 && !h.getBlockState(FIRST).isAir(), "Not past yet: " + report(c));
+        });
+    }
+
+    /** A remembered cell that has become his stairs or a tunnel since is no breach: it is dropped, not plugged. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aCellHisMineTookOverIsNotPlugged(GameTestHelper h) {
+        mountain(h, false);
+        CompanionEntity c = rig(h);
+        List<BlockPos> stairs = carveMine(h, c, 2);
+        BlockPos step = stairs.get(4).above(), tunnel = c.mineSite().foot().west().above();
+        CompoundTag tag = new CompoundTag();
+        c.mineSite().save(tag);
+        tag.getCompound(CompanionMineSite.KEY).putLongArray("Breaches", new long[]{step.asLong(), tunnel.asLong()});
+        c.mineSite().load(tag);
+        start(h, c, 1);
+        boolean[] plugged = {false};
+        h.onEachTick(() -> {
+            if (!h.getLevel().getBlockState(step).isAir() || !h.getLevel().getBlockState(tunnel).isAir()) plugged[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(!plugged[0], "His own mine was plugged: " + report(c));
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells() + " " + report(c));
         });
     }
 

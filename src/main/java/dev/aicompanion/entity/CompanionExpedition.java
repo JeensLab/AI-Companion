@@ -220,7 +220,7 @@ final class CompanionExpedition {
         }
         // The cave looks at a breach a tick after it opens, so it must look before the timeout may end the step.
         if (expired) cave.hurry();
-        boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging);
+        boolean caveTurn = cave.tick(level, plan == null ? List.of() : plan.cells(), digging, digging || stage == Stage.WALK_DOWN);
         if (expired && (!cave.busy() || level.getGameTime() >= stepEnd + CAVE_RESERVE)) { end(Ending.TIMEOUT, "Время вылазки вышло, остановился на месте."); return; }
         BlockPos plugged = cave.takePlugged();
         if (plugged != null && plan != null && plan.needs(plugged)) { plan.why = "дальше пещера"; plan.lasting = true; w.mine.forbid(plugged); blocked(); }

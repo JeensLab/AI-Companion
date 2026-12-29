@@ -17,6 +17,17 @@ public final class CompanionMineBreaches {
 
     private final Set<BlockPos> cells = new LinkedHashSet<>();
 
+    /**
+     * The air of his own mine: the stairs and the way above (by their floors, so stairs the record only keeps the floors of count too),
+     * the tunnels old and new, and what a restart or a niche left.
+     */
+    static Set<BlockPos> own(CompanionMineSite mine) {
+        Set<BlockPos> air = CompanionMineSite.mineCells(mine);
+        air.addAll(mine.dug());
+        for (BlockPos floor : mine.stairFloors()) air.addAll(CompanionShaftPlan.column(floor.above()));
+        return air;
+    }
+
     public Set<BlockPos> cells() { return Collections.unmodifiableSet(cells); }
 
     /** Past the cap the oldest is forgotten. */

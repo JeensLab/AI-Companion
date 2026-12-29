@@ -66,6 +66,8 @@ final class CompanionExpeditionCave {
     private boolean stocked, resealing;
     /** The cave cells left open in this expedition: its report and a later «стоп» name the ones still open. */
     private final Set<BlockPos> given = new LinkedHashSet<>();
+    /** The air of the caves that drove him off in this expedition: never put into the mine's record. */
+    private final Set<BlockPos> fled = new HashSet<>();
 
     /** {@code stone}: cuts stone from the rock beside him for this tick, false once it has got what it can. */
     CompanionExpeditionCave(CompanionWork w, CompanionExpeditionDig dig, CompanionExpeditionOre ore, BooleanSupplier enough, BooleanSupplier stone) {
@@ -119,6 +121,7 @@ final class CompanionExpeditionCave {
     /** A cave that drives him off: no way is dug into it again, and he does not come back to plug it either. */
     private void flee() {
         w.mine.shun(cave.air());
+        fled.addAll(cave.air());
         for (BlockPos cell : cave.air()) w.mine.breaches.remove(cell);
     }
 
@@ -183,6 +186,7 @@ final class CompanionExpeditionCave {
 
     void reset() {
         given.clear();
+        fled.clear();
         phase = Phase.IDLE;
         cave = null;
         touch = new HashSet<>();
@@ -205,12 +209,13 @@ final class CompanionExpeditionCave {
 
     /**
      * True while the cave has this tick. {@code planCells}: the cells of the advance under way (none between advances);
-     * {@code mining}: he is digging his mine, not walking it or fetching ore from afar.
+     * {@code mining}: he is digging his mine, not walking it or fetching ore from afar; {@code down}: digging it or walking down it.
      */
-    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining) {
+    boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining, boolean down) {
         if (failure != null) return true;
         if (phase == Phase.IDLE) {
-            reclose(level, planCells);
+            // Not on the way up: the last block of the bag may be what gets him out.
+            if (down) reclose(level, planCells);
             if (mining && judgeOpen(level, planCells)) return true;
             if (dig.broken == seenBroken) return false;
             seenBroken = dig.broken;
@@ -251,7 +256,7 @@ final class CompanionExpeditionCave {
             BlockPos next = at.relative(side);
             if (!own.contains(next) && level.isLoaded(next) && CompanionShaftPlan.open(level, next)) mouth.add(next);
         }
-        if (mouth.isEmpty() || known(mouth) && CompanionSeal.available(owner) == 0) return false;
+        if (mouth.isEmpty()) return false;
         CompanionCaveSense.Cave found = CompanionCaveSense.fill(level, at, mouth, own);
         if (found.surface() && outside(at)) return false;
         cave = found.surface() ? belowTheOutside(found) : found;
@@ -264,7 +269,7 @@ final class CompanionExpeditionCave {
         return true;
     }
 
-    /** A breach he left open before: it is only plugged, not looked over again, and with no block for it he goes on. */
+    /** A breach he left open before: it is only plugged, not looked over again. */
     private boolean known(List<BlockPos> mouth) { return w.mine.breaches.cells().containsAll(mouth); }
 
     /**
@@ -608,28 +613,37 @@ final class CompanionExpeditionCave {
 
     /**
      * Puts the cells open now into the mine's record: at the end of the order and at a save. A cave that drove him off is left out;
-     * one that did only for want of a block is shunned but kept.
+     * one that did only for want of a block is kept.
      */
     void remember() {
         if (!(owner.level() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
         Set<BlockPos> open = left();
         open.addAll(given);
-        for (BlockPos hole : open) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole) && (bareHanded || !w.mine.shunned(hole))) w.mine.breaches.add(hole);
+        if (open.isEmpty()) return;
+        open.removeAll(fled);
+        open.removeAll(CompanionMineBreaches.own(w.mine));
+        for (BlockPos hole : open) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole)) w.mine.breaches.add(hole);
     }
 
     /**
      * The breaches of earlier orders: one within three blocks is plugged in passing, before it could be judged and looked over as a new
-     * cave. He neither walks to one nor waits at it, so one out of reach or with no block for it just stays in the record.
+     * cave. He neither walks to one nor waits at it, so one out of reach or with no block for it just stays in the record. Only from a
+     * cell of his own mine: from the cave side the plug would shut him off from it.
      */
     private void reclose(ServerLevel level, List<BlockPos> planCells) {
         if (level.dimension() != Level.OVERWORLD) return;
+        Set<BlockPos> own = null;
         for (BlockPos hole : List.copyOf(w.mine.breaches.cells())) {
             if (!level.isLoaded(hole)) continue;
             // Something solid stands there now, his or the player's.
             if (!level.getBlockState(hole).getCollisionShape(level, hole).isEmpty()) { w.mine.breaches.remove(hole); continue; }
-            if (hole.distSqr(owner.blockPosition()) > RECLOSE_SQR || planCells.contains(hole)) continue;
-            sealLavaBehind(level, List.of(hole));
-            if (!CompanionSeal.plug(owner, hole).placed()) continue;
+            if (hole.distSqr(owner.blockPosition()) > RECLOSE_SQR) continue;
+            if (own == null) own = CompanionMineBreaches.own(w.mine);
+            // His stairs or a tunnel took the cell over: no breach any more.
+            if (own.contains(hole)) { w.mine.breaches.remove(hole); continue; }
+            if (!own.contains(owner.blockPosition()) || planCells.contains(hole)) continue;
+            // Lava behind it goes first, the hole at the next tick.
+            if (sealLavaBehind(level, List.of(hole)) || !CompanionSeal.plug(owner, hole).placed()) continue;
             w.mine.sealed(hole);
             w.mine.breaches.remove(hole);
             sealed.add(hole);
