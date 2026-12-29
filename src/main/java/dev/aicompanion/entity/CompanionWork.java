@@ -601,7 +601,7 @@ public final class CompanionWork {
                 whole = count == WHOLE_STOCK;
                 smeltAll = whole || count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; lastRound = ownChain = false;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; furnaces.forgetSawn(); lastRound = ownChain = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);

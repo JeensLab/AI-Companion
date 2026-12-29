@@ -85,6 +85,8 @@ public final class CompanionAgendaData extends SavedData {
         int storing;
         /** The iron is out of the ore search's reach (too far down, or none seen): the next step digs down, then the search looks again. Not saved: a reload finds out again. */
         boolean descendForOre;
+        /** The last step of a trip for iron opened cells of the mine: only such a trip bars the next one. Not saved, as the stages put aside. */
+        boolean ironDug;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
         boolean shieldTrek;
         /** The last go to the chests of the home for food: the ready food he had then, and when he may go again with no more (CompanionAgendaFood). Not saved. */
@@ -103,9 +105,14 @@ public final class CompanionAgendaData extends SavedData {
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
         boolean bowPutOff;
+        /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
+        final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
         long restUntil;
+
+        /** Stages put aside for want of something, by key (CompanionAgendaDetour). Not saved: a reload tries each anew. */
+        final Map<String, CompanionAgendaDetour.Aside> aside = new LinkedHashMap<>();
 
         Goal(UUID id, String playbook, int tier) { this.id = id; this.playbook = playbook; this.tier = tier; }
 

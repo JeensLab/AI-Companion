@@ -43,6 +43,8 @@ public final class CompanionCrafting {
     private boolean usedCutter;
     /** Planks the order's chain asks for by name (an oak fence, the boat of a chest boat): «any planks» take any other wood first. */
     private final Set<Item> named = new HashSet<>();
+    /** The one ingredient allowed, when the caller has chosen it; null for any. */
+    private Item only;
 
     CompanionCrafting(ServerLevel level, boolean cutterNearby) { this.level = level; this.cutterNearby = cutterNearby; }
 
@@ -113,19 +115,28 @@ public final class CompanionCrafting {
         // A bench made and set down before the chain: its cell is free again for the planks and the product, while a full bag
         // has no second cell to spare for a bench made after them.
         boolean benchFirst = !tableNearby && needsBench(level, target) && !(cutterNearby && cuttable(level, target));
-        Plan plan = plan(level, inventory, target, count, tableNearby, cutterNearby, benchFirst);
+        Plan plan = plan(level, inventory, target, count, tableNearby, cutterNearby, benchFirst, null);
         if (!benchFirst || !plan.shortage()) return plan;
         // Short with the bench first: it may have eaten planks of the one wood the chain saws of (slabs), so once more with it last.
-        Plan benchLast = plan(level, inventory, target, count, tableNearby, cutterNearby, false);
+        Plan benchLast = plan(level, inventory, target, count, tableNearby, cutterNearby, false, null);
         return benchLast.success() ? benchLast : plan;
     }
 
+    /**
+     * Planks out of this very log. The recipe takes any log of its wood, the first in the bag first, and that one may be set aside
+     * as the raw material of a smelt (#675: the raw oak log was sawn in place of the spare stripped one).
+     */
+    static Plan saw(ServerLevel level, List<ItemStack> inventory, Item log, Item planks, int count) {
+        return plan(level, inventory, planks, count, true, false, false, log);
+    }
+
     private static Plan plan(ServerLevel level, List<ItemStack> inventory, Item target, int count, boolean tableNearby,
-                             boolean cutterNearby, boolean benchFirst) {
+                             boolean cutterNearby, boolean benchFirst, Item only) {
         NonNullList<ItemStack> bag = copy(inventory);
         CompanionCrafting planner = new CompanionCrafting(level, cutterNearby);
         int before = count(bag, target);
         planner.named.addAll(planner.namedPlanks(target));
+        planner.only = only;
         // Two half stacks of one thing take two cells: merging them is what a player does before crafting, and it gives the
         // chain the one cell it needs when the bag is otherwise full (the owner's five-step plan, 163 things carried).
         CompanionBag.mergePartialStacks(bag);
@@ -350,6 +361,7 @@ public final class CompanionCrafting {
         for (ItemStack choice : choices) order.computeIfAbsent(choice.getItem(), item -> count(bag, item) > 0 ? named.contains(item) ? 2 : 0
                 : !named.isEmpty() && choice.is(ItemTags.PLANKS) && !named.contains(item) && sawable(bag, item) ? 1 : 3);
         choices.sort(Comparator.comparingInt(choice -> order.get(choice.getItem())));
+        if (only != null) choices.removeIf(choice -> !choice.is(only));
         Item lackBefore = missingItem;
         for (ItemStack choice : choices) {
             NonNullList<ItemStack> trial = copy(bag);
