@@ -38,6 +38,7 @@ public final class CompanionVillageBuildings {
             new Kind("дом", "дом", List.of()),
             new Kind("кузница", "кузн", List.of("кузница", "кузницу")),
             new Kind("храм", "храм", List.of("храм", "церковь")),
+            new Kind("библиотека", "библиотек", List.of("библиотека", "библиотеку")),
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
@@ -68,6 +69,7 @@ public final class CompanionVillageBuildings {
             new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5),
             new Building("компактный дом", "дом", "aicompanion:plains/cottage", 5, 4, 6),
             new Building("дом с двориком", "дом", "aicompanion:plains/courtyard", 9, 5, 6),
+            new Building("библиотека", "библиотека", "aicompanion:plains/dream_library", 15, 13, 12, 1, "Dream Library"),
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
