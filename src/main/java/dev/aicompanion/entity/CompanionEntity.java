@@ -659,6 +659,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean isFollowing() {
         return entityData.get(DATA_FOLLOWING);
     }
+    void requestWayCleanup() { temporaryPillar.requestCleanup(); temporaryBridge.requestCleanup(); temporaryDescent.requestCleanup(); }
 
     public void setFollowing(boolean following) {
         // Following resumes pickup; «стой» still stops movement and pickup until the next real order.
@@ -674,9 +675,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         supportSoilTask = false;
         work.cancel(); // first: its end lets the held stone fall, and the pickup stopped below must not take it up again
         if (!keepHarvest) loot.cancel();
-        temporaryPillar.requestCleanup();
-        temporaryBridge.requestCleanup();
-        temporaryDescent.requestCleanup();
+        requestWayCleanup();
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.following = following;
@@ -702,9 +701,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         woodBreaking.reset(); dirtBreaking.reset(); loot.cancel(); recovery.cancel(); movementIntent = null;
         supportSoilTask = false;
         work.cancel();
-        temporaryPillar.requestCleanup();
-        temporaryBridge.requestCleanup();
-        temporaryDescent.requestCleanup();
+        requestWayCleanup();
         roaming = false;
         entityData.set(DATA_ROAMING, false);
         this.protecting = protecting;
