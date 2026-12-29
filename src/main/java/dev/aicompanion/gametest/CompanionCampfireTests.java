@@ -441,6 +441,38 @@ public final class CompanionCampfireTests {
         });
     }
 
+    /**
+     * A story due by the fire: not over a song; in the pause after it the next song waits until the story is told (without the
+     * wait the pause is 140 ticks at most, and the song would begin over his words).
+     */
+    @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 1600)
+    public static void theNextSongWaitsForAStoryToldInThePause(GameTestHelper h) {
+        gazeGround(h);
+        h.setBlock(FIRE, Blocks.CAMPFIRE);
+        CompanionEntity c = spawn(h, 12, 16, 14, 16);
+        ServerPlayer player = owner(h, c);
+        h.assertTrue(c.campfire().holdForStory(""), "No evening, yet the story is held back");
+        h.assertTrue(CompanionEvents.executeAction(player, "campfire_song", "", 1).success(), "Refused");
+        String story = "а".repeat(200);
+        long[] toldAt = {-1};
+        boolean[] refused = {false};
+        h.onEachTick(() -> {
+            if (c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().tunesStarted() == 1) {
+                h.assertTrue(!c.campfire().holdForStory(""), "A story over the song");
+                refused[0] = true;
+            }
+            if (toldAt[0] < 0 && refused[0] && c.campfireTune().isEmpty()) {
+                h.assertTrue(c.campfire().holdForStory(""), "No story in the pause");
+                c.campfire().holdForStory(story);
+                toldAt[0] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(toldAt[0] >= 0 && c.campfire().tunesStarted() == 2, "Tunes " + c.campfire().tunesStarted() + ", told " + toldAt[0]);
+            h.assertTrue(h.getTick() - toldAt[0] >= 430, "The song began over the story: " + (h.getTick() - toldAt[0]));
+        });
+    }
+
     /** «Живые повадки» off: his eyes stay on the fire while he plays. An offended companion never looks at the player. */
     @GameTest(template = "empty", batch = "campfire_gaze", timeoutTicks = 900)
     public static void theHeadStaysOnTheFireWithTheHabitsOff(GameTestHelper h) {

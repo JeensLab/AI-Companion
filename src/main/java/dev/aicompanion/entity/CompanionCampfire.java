@@ -235,6 +235,21 @@ public final class CompanionCampfire {
         return true;
     }
 
+    /** The wait for a story to be picked, before its length is known. */
+    private static final int STORY_PICK_TICKS = 40;
+
+    /**
+     * A story is due (the client's joke timer): false while a song sounds, or is about to as he sits down. In the pause between
+     * songs the next one waits for the story, about two ticks a letter, so he finishes first; no evening, nothing to hold.
+     * Asked with an empty story before one is picked, and with the story itself once he begins it.
+     */
+    public boolean holdForStory(String story) {
+        if (!active()) return true;
+        if (phase != Phase.REST) return false;
+        timer = Math.max(timer, STORY_PICK_TICKS + story.length() * 2);
+        return true;
+    }
+
     /** Every tick on the server: the evening's watch and, once a second, whether one should begin by itself. */
     void tick() {
         if (!(c.level() instanceof ServerLevel level)) return;
