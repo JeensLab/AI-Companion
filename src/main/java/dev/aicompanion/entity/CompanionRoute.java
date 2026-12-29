@@ -255,6 +255,9 @@ public final class CompanionRoute {
     /** A far goal in legs (CompanionTravel); NEAR once within {@code near} blocks of it. */
     CompanionTravel.Step legs(BlockPos target, double near) { return w.owner.travel().toward(target, near); }
 
+    /** {@link #legs} ahead of a player he leads: he runs only when they do. */
+    CompanionTravel.Step lead(BlockPos target, double near, boolean runs) { return w.owner.travel().lead(target, near, runs); }
+
     /** The same towards a goal that moves (the player): the legs and their progress are kept while it shifts by less than sixteen blocks. */
     CompanionTravel.Step follow(BlockPos target, double near) { return w.owner.travel().follow(target, near, false); }
 
