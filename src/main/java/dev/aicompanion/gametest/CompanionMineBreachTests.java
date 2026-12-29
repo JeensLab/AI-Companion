@@ -2,10 +2,12 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionSeal;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
@@ -21,6 +23,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Consumer;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
@@ -32,7 +35,7 @@ import static dev.aicompanion.gametest.CompanionMineArena.rig;
 import static dev.aicompanion.gametest.CompanionMineArena.start;
 
 /**
- * A breach the order ends on stays open, and the report and the answer to «стоп» say so (ticket 289). The two caves of
+ * A breach the order ends on stays open, the report and the answer to «стоп» say so, and the next descent plugs it (ticket 289). The two caves of
  * {@link CompanionMineTwoCavesTests}: step 8 of the stairs opens one on each side.
  */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -108,6 +111,108 @@ public final class CompanionMineBreachTests {
             String said = c.workResult(id).message();
             h.assertTrue(said.contains("Время вылазки вышло") && since[0] >= 1100 && h.getBlockState(FIRST).isAir(), "SETUP, ticks " + since[0] + ": " + said);
             h.assertTrue(said.contains(LEFT), "Nothing of the open breach: " + said);
+        });
+    }
+
+    /** The next descent plugs the breach the stopped order left, with a block of his bag and no look into the cave; a hole the player made stays. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void theNextDescentPlugsTheBreachLeftOpen(GameTestHelper h) {
+        nextDescent(h, c -> { });
+    }
+
+    /** The same through a save and a load; a save from before the list loads with none. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aSavedBreachIsPluggedAfterALoad(GameTestHelper h) {
+        nextDescent(h, c -> {
+            CompoundTag tag = new CompoundTag();
+            c.mineSite().save(tag);
+            CompoundTag old = tag.copy();
+            old.getCompound(CompanionMineSite.KEY).remove("Breaches");
+            c.mineSite().load(old);
+            h.assertTrue(c.mineSite().exists() && c.mineSite().breaches.cells().isEmpty(), "SETUP: the old save");
+            c.mineSite().load(tag);
+        });
+    }
+
+    /** With no block for it he goes on down, and the breach stays in the record. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void withNoBlockHeGoesOnAndKeepsTheBreach(GameTestHelper h) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
+        CompanionEntity c = rig(h);
+        boolean[] second = {false};
+        stopAtBreach(h, c, () -> second[0] = true);
+        h.onEachTick(() -> {
+            if (!second[0]) return;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (CompanionSeal.seals(c.getItem(slot))) c.setItem(slot, ItemStack.EMPTY);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(second[0] && rel(h, c.blockPosition()).getY() <= FEET.getY() - 3, "Not past yet: " + report(c));
+            h.assertTrue(h.getBlockState(HOLE).isAir(), "Plugged with no block: " + h.getBlockState(HOLE));
+            h.assertTrue(c.mineSite().breaches.cells().contains(h.absolutePos(HOLE)), "Forgotten: " + c.mineSite().breaches.cells());
+        });
+    }
+
+    /** A cave met badly wounded is very dangerous and sends him up: its breach is not one to come back to. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aDangerousCaveIsNotComeBackTo(GameTestHelper h) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
+        CompanionEntity c = rig(h);
+        long id = start(h, c, 1);
+        boolean[] hurt = {false};
+        // The step that opens the breach is broken: the cave is judged on the next tick.
+        h.onEachTick(() -> {
+            if (hurt[0] || !h.getBlockState(FEET).isAir()) return;
+            hurt[0] = true;
+            c.setHealth(4);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(hurt[0] && c.expeditionCavePhase().equals("IDLE"), "Not yet: " + report(c));
+            h.assertTrue(h.getBlockState(HOLE).isAir(), "SETUP: the breach was plugged");
+            c.stopGatheringForPlayer();
+            String said = c.workResult(id).message();
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "To be plugged later: " + said);
+        });
+    }
+
+    /** Stops the first order as the breach at step 8 is open, then starts the next one from the entrance. */
+    private static void stopAtBreach(GameTestHelper h, CompanionEntity c, Runnable between) {
+        var entrance = c.position();
+        start(h, c, 1);
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            if (stopped[0] || c.expeditionCavePhase().equals("IDLE") || !h.getBlockState(HOLE).isAir() || !h.getBlockState(FEET).isAir()) return;
+            stopped[0] = true;
+            c.stopGatheringForPlayer();
+            h.assertTrue(c.mineSite().breaches.cells().contains(h.absolutePos(HOLE)), "SETUP: not remembered: " + c.mineSite().breaches.cells());
+            c.moveTo(entrance.x, entrance.y, entrance.z);
+            between.run();
+            start(h, c, 1);
+        });
+    }
+
+    private static void nextDescent(GameTestHelper h, Consumer<CompanionEntity> between) {
+        mountain(h, false);
+        for (BlockPos cell : new BlockPos[]{HOLE, HOLE.west()}) h.setBlock(cell, Blocks.AIR);
+        CompanionEntity c = rig(h);
+        // A hole of the player's beside step 4 of the stairs.
+        BlockPos players = new BlockPos(CENTER - 1, GROUND - 3, CENTER - 4);
+        boolean[] second = {false}, looked = {false};
+        stopAtBreach(h, c, () -> {
+            h.setBlock(players, Blocks.AIR);
+            between.accept(c);
+            second[0] = true;
+        });
+        h.onEachTick(() -> {
+            if (second[0] && (c.expeditionCavePhase().equals("WAIT") || c.expeditionCavePhase().equals("EXPLORE"))) looked[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(second[0] && rel(h, c.blockPosition()).getY() <= FEET.getY() - 3, "Not past yet: " + report(c));
+            h.assertTrue(h.getBlockState(HOLE).is(Blocks.COBBLESTONE), "The breach is open: " + h.getBlockState(HOLE));
+            h.assertTrue(!looked[0], "He went to look into the cave");
+            h.assertTrue(c.mineSite().breaches.cells().isEmpty(), "Still listed: " + c.mineSite().breaches.cells());
+            h.assertTrue(h.getBlockState(players).isAir(), "The player's hole was closed: " + h.getBlockState(players));
         });
     }
 

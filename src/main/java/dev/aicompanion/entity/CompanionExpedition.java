@@ -42,7 +42,7 @@ final class CompanionExpedition {
     private final CompanionExpeditionClimb climb;
     private final CompanionExpeditionWalk lead;
     private final CompanionExpeditionOre ore;
-    private final CompanionExpeditionCave cave;
+    final CompanionExpeditionCave cave;
     private final CompanionExpeditionDanger hazard;
     final CompanionExpeditionRetreat retreat;
     private final CompanionExpeditionBacktrack backtrack;
@@ -175,7 +175,7 @@ final class CompanionExpedition {
     }
     String leftOpen() { return cave.leftOpen(); }
     void reset() {
-        dig.reset();
+        cave.remember(); dig.reset();
         climb.reset();
         lead.clear();
         CompanionChunkTicket.release(owner);

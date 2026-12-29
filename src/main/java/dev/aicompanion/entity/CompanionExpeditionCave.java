@@ -22,13 +22,14 @@ import java.util.function.BooleanSupplier;
 /**
  * What the expedition does when a block it broke opens onto a cave (CompanionCaveSense says which kind). A safe cave is looked
  * over for diamond within sixteen blocks of the breach and two minutes, with the way back to his tunnel in hand; any other is
- * not entered. Either way the cave air that touches his mine is plugged with real blocks before the dig goes on.
+ * not entered. Either way the cave air that touches his mine is plugged with real blocks before the dig goes on. What is left open
+ * is remembered in the mine's record and plugged when he is by it again.
  */
 final class CompanionExpeditionCave {
     private enum Phase { IDLE, WAIT, EXPLORE, BACK, SEAL, STOCK }
 
     private static final int EXPLORE_RANGE = 16, EXPLORE_TICKS = 20 * 120, SPACING = 5, SETTLE = 30, PIT_TRIES = 60, SEAL_PATIENCE = 200, WATCH_EVERY = 10, LOOK_EVERY = 5, NOTES = 6;
-    private static final double ARRIVED = 2.5, CONTACT_SQR = 9;
+    private static final double ARRIVED = 2.5, CONTACT_SQR = 9, RECLOSE_SQR = 9;
     /** How far under his entrance a breach into air open to the sky still opens onto the outside: the slope the first stairs go down. */
     private static final int OUTSIDE_DEPTH = 6;
 
@@ -111,14 +112,21 @@ final class CompanionExpeditionCave {
         // A second cave with nothing to plug it does not make a retreat from the monsters of the first one a mere turn aside.
         bareHanded = CompanionCaveSense.onlyBlocksLack(facts) && (bareHanded || !retreat);
         retreat = true;
+        if (bareHanded) w.mine.shun(cave.air());
+        else flee();
+    }
+
+    /** A cave that drives him off: no way is dug into it again, and he does not come back to plug it either. */
+    private void flee() {
         w.mine.shun(cave.air());
+        for (BlockPos cell : cave.air()) w.mine.breaches.remove(cell);
     }
 
     /** The cell of the advance under way a plug went into (once), or null; if the advance needs the cell, the expedition gives it up. */
     BlockPos takePlugged() { BlockPos now = plugged; plugged = null; return now; }
 
     /** Left before it was dealt with (a wound sends him up): its air is shunned as a very dangerous cave's is, so no way leads back into it. */
-    void abandon() { if (busy() && cave != null) w.mine.shun(cave.air()); }
+    void abandon() { if (busy() && cave != null) flee(); }
 
     /** He goes up now: the cave episode stops, nothing is explored during the retreat. */
     void close() {
@@ -202,6 +210,7 @@ final class CompanionExpeditionCave {
     boolean tick(ServerLevel level, List<BlockPos> planCells, boolean mining) {
         if (failure != null) return true;
         if (phase == Phase.IDLE) {
+            reclose(level, planCells);
             if (mining && judgeOpen(level, planCells)) return true;
             if (dig.broken == seenBroken) return false;
             seenBroken = dig.broken;
@@ -242,7 +251,7 @@ final class CompanionExpeditionCave {
             BlockPos next = at.relative(side);
             if (!own.contains(next) && level.isLoaded(next) && CompanionShaftPlan.open(level, next)) mouth.add(next);
         }
-        if (mouth.isEmpty()) return false;
+        if (mouth.isEmpty() || known(mouth) && CompanionSeal.available(owner) == 0) return false;
         CompanionCaveSense.Cave found = CompanionCaveSense.fill(level, at, mouth, own);
         if (found.surface() && outside(at)) return false;
         cave = found.surface() ? belowTheOutside(found) : found;
@@ -254,6 +263,9 @@ final class CompanionExpeditionCave {
         judged(facts);
         return true;
     }
+
+    /** A breach he left open before: it is only plugged, not looked over again, and with no block for it he goes on. */
+    private boolean known(List<BlockPos> mouth) { return w.mine.breaches.cells().containsAll(mouth); }
 
     /**
      * Air open to the sky is the outside only by his entrance: deeper down a ravine or a hall open above is a cave like any other, its side
@@ -279,7 +291,7 @@ final class CompanionExpeditionCave {
         note("Наткнулся на пещеру (" + CompanionCaveSense.describe(cave, facts) + ").");
         markRetreat(danger, facts, "found");
         // On his way up from the cave before it he only plugs this one.
-        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat ? Phase.WAIT : Phase.SEAL;
+        phase = danger == CompanionCaveSense.Danger.SAFE && !retreat && !known(cave.mouth()) ? Phase.WAIT : Phase.SEAL;
         idle = 0;
     }
 
@@ -593,6 +605,37 @@ final class CompanionExpeditionCave {
     }
 
     private void keepOpen() { given.addAll(left()); }
+
+    /**
+     * Puts the cells open now into the mine's record: at the end of the order and at a save. A cave that drove him off is left out;
+     * one that did only for want of a block is shunned but kept.
+     */
+    void remember() {
+        if (!(owner.level() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
+        Set<BlockPos> open = left();
+        open.addAll(given);
+        for (BlockPos hole : open) if (level.isLoaded(hole) && CompanionShaftPlan.open(level, hole) && (bareHanded || !w.mine.shunned(hole))) w.mine.breaches.add(hole);
+    }
+
+    /**
+     * The breaches of earlier orders: one within three blocks is plugged in passing, before it could be judged and looked over as a new
+     * cave. He neither walks to one nor waits at it, so one out of reach or with no block for it just stays in the record.
+     */
+    private void reclose(ServerLevel level, List<BlockPos> planCells) {
+        if (level.dimension() != Level.OVERWORLD) return;
+        for (BlockPos hole : List.copyOf(w.mine.breaches.cells())) {
+            if (!level.isLoaded(hole)) continue;
+            // Something solid stands there now, his or the player's.
+            if (!level.getBlockState(hole).getCollisionShape(level, hole).isEmpty()) { w.mine.breaches.remove(hole); continue; }
+            if (hole.distSqr(owner.blockPosition()) > RECLOSE_SQR || planCells.contains(hole)) continue;
+            sealLavaBehind(level, List.of(hole));
+            if (!CompanionSeal.plug(owner, hole).placed()) continue;
+            w.mine.sealed(hole);
+            w.mine.breaches.remove(hole);
+            sealed.add(hole);
+            work++;
+        }
+    }
 
     /** Open cells of the cave beside the mine (or beside the advance under way), nearest first. */
     private List<BlockPos> openTouching(ServerLevel level) {
