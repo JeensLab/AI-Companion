@@ -202,9 +202,15 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if (goal) return CompletableFuture.completedFuture(List.of());
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            List<PlannedAction> rest = companion == null ? List.<PlannedAction>of() : companion.takeDeferredPlan();
+            List<PlannedAction> rest = companion == null ? List.<PlannedAction>of() : companion.takeDeferredPlan(plan.size() > 1);
             resumedRest |= !rest.isEmpty();
             return rest;
+        });
+    }
+    @Override public CompletableFuture<Boolean> resumesLongGoal() {
+        return onServer(player -> {
+            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
+            return companion != null && dev.aicompanion.entity.CompanionGoOn.resumesLongGoal(player, companion);
         });
     }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
@@ -357,7 +363,10 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
             if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
             CompanionActionResult result;
+            // A «продолжай» of this plan is still to come: the order being given now does not replace what waits for it.
+            boolean keeps = before != null && plan.stream().anyMatch(step -> "goal_resume".equals(step.type()) && PlannedAction.BESIDE.equals(step.slot()));
             try {
+                if (keeps) before.keepPutAside(true);
                 // The moment the player asked, for the five seconds of a held attack order (CompanionDanger.holds).
                 dev.aicompanion.entity.CompanionDanger.sentAt(asked == null ? -1 : asked.tick());
                 if (action.equals(weighed)) dev.aicompanion.entity.CompanionDanger.alreadyWeighed();
@@ -366,6 +375,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 else if (goal) result = CompanionEvents.executeGoal(player, action.type(), action.item(), action.count(), action.slot(), trace, action.location());
                 else result = CompanionEvents.executeAction(player, action.type(), "sort_chests".equals(action.type()) ? sortItem(action) : action.item(), action.count(), slot(action), trace, action.location());
             } finally {
+                if (keeps) before.keepPutAside(false);
                 dev.aicompanion.entity.CompanionDanger.sentAt(-1);
                 if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, List.of());
             }

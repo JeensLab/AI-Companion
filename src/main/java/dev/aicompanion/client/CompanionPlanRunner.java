@@ -116,6 +116,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Boolean> checkpoint() { return CompletableFuture.completedFuture(false); }
         /** «Продолжай»: the rest of a plan an urgent order put aside, taken from the companion; empty when none waits. */
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
+        /** Whether «продолжай» would take up a long goal on hold. */
+        default CompletableFuture<Boolean> resumesLongGoal() { return CompletableFuture.completedFuture(false); }
         default void waitsBusy(String type) {} // a step turned away while he is at other work: it is tried again after that
         default void gaveUpPart() {} // an obtain_item was given up
     }
@@ -239,15 +241,25 @@ public final class CompanionPlanRunner {
         if (run.replan) return replan(run, index);
         // «Продолжай»: the rest of the plan an urgent order put aside takes the place of the step, as an obtain_item's chain does.
         // The words that name the goal are not about that plan: it stays aside.
-        if ("goal_resume".equals(action.type()) && !run.resumed && !"long".equals(action.item())) return port.resume().thenCompose(rest -> {
-            run.resumed = true;
-            if (rest.isEmpty()) return step(run, index, action, retried);
-            run.fromRest = true;
-            CompanionDiagnostics.event(port.trace(), "plan_resumed", "step", number, "steps", rest);
-            run.plan.remove(index);
-            run.plan.addAll(index, rest);
-            return step(run, index, run.plan.get(index), false);
-        });
+        boolean beside = "goal_resume".equals(action.type()) && PlannedAction.BESIDE.equals(action.slot());
+        if ("goal_resume".equals(action.type()) && !run.resumed && (beside || !"long".equals(action.item())))
+            return ("long".equals(action.item()) ? CompletableFuture.completedFuture(List.<PlannedAction>of()) : port.resume()).thenCompose(rest -> {
+                run.resumed = true;
+                if (!rest.isEmpty()) {
+                    run.fromRest = true;
+                    CompanionDiagnostics.event(port.trace(), "plan_resumed", "step", number, "steps", rest);
+                    run.plan.remove(index);
+                    run.plan.addAll(index, rest);
+                    return step(run, index, run.plan.get(index), false);
+                }
+                if (!beside || index + 1 >= run.plan.size()) return step(run, index, action, retried);
+                // Only a long goal is taken up first: the order beside it interrupts it, and it comes back by itself. Anything else
+                // would be paused again by that order (the pickaxes) or start work outside the plan and have it refused (a smelt).
+                return port.resumesLongGoal().thenCompose(goal -> {
+                    if (!goal) run.plan.add(run.plan.remove(index));
+                    return step(run, index, run.plan.get(index), false);
+                });
+            });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
