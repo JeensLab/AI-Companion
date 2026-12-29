@@ -137,7 +137,7 @@ public final class CompanionPlaceSpeech {
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди
         // там» never becomes a bare stay. With a marker of the name the boat ride is the heading grammar's, read before.
-        if (RIDE.matcher(said).find()) return Result.model();
+        if (RIDE.matcher(said).find() || CompanionHeadingCommands.rowsToPlace(said)) return Result.model();
         for (Pattern order : List.of(CARRY, GUARD, GO)) {
             var m = order.matcher(said);
             if (!m.matches()) continue;
@@ -296,7 +296,7 @@ public final class CompanionPlaceSpeech {
     }
 
     /** True when the phrase names more than one leg: a comma or a step word («и», «потом», «обратно», «ещё раз»). */
-    private static boolean hasSteps(String said) {
+    static boolean hasSteps(String said) {
         if (said.contains(",")) return true;
         for (String word : CompanionMarkerNames.tokens(said)) if (STEPS.contains(word)) return true;
         return false;
