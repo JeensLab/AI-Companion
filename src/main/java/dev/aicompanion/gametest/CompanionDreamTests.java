@@ -5,8 +5,18 @@ import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.dream.Dream;
 import dev.aicompanion.dream.Dreams;
+import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionEvents;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
+import dev.aicompanion.entity.CompanionBuildPlans;
+import java.util.Set;
+import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.neoforged.neoforge.gametest.GameTestHolder;
@@ -15,6 +25,94 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionDreamTests {
+    private static boolean awarded(ServerPlayer player, String path) {
+        var id = ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "dreams/" + path);
+        var holder = player.server.getAdvancements().get(id);
+        if (holder == null) throw new AssertionError("Missing advancement " + id);
+        return player.getAdvancements().getOrStartProgress(holder).isDone();
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void completingTheLibraryThroughTheConstructionBoardUpdatesItsOwner(GameTestHelper h) {
+        var level = h.getLevel();
+        var player = h.makeMockServerPlayerInLevel();
+        var companion = dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
+        if (companion == null) {
+            companion = h.spawn(AICompanionMod.COMPANION.get(), 8, 2, 3);
+            companion.setOwnerId(player.getUUID());
+            player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        }
+        var at = h.absolutePos(new BlockPos(8, 2, 3));
+        player.teleportTo(at.getX(), at.getY(), at.getZ());
+        companion.moveTo(at.getX() + 2, at.getY(), at.getZ());
+        Dreams.configure(player, true);
+        for (var pos : BlockPos.betweenClosed(1, 0, 1, 28, 14, 26)) {
+            h.setBlock(pos, pos.getY() < 2 ? Blocks.DIRT : Blocks.AIR);
+        }
+        var corner = h.absolutePos(new BlockPos(5, 1, 7));
+        var site = new CompanionBuildPlacement.Site("библиотека", corner, 0);
+        var result = CompanionBuildPlacement.settle(player, site.name(), site.rotation(), site.corner());
+        h.assertTrue(result.why() == null, "Refused library site: " + result.why());
+        h.assertTrue(!Dreams.read(player).fulfilled(), "A ghost is not a completed library");
+        var preview = CompanionBuildPlacement.preview(level, site.name(), site.rotation());
+        for (var block : preview.blocks()) {
+            var pos = corner.offset(block.rel());
+            var before = net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(), level, pos);
+            level.setBlock(pos, block.state(), 2);
+            CompanionBuildPlans.onBlockPlaced(new net.neoforged.neoforge.event.level.BlockEvent.EntityPlaceEvent(
+                    before, Blocks.AIR.defaultBlockState(), player));
+        }
+        var boards = CompanionBuildPlans.read(player, Set.of(site));
+        h.assertTrue(boards.isEmpty() && Dreams.read(player).fulfilled(), "Finished library did not reach the journal");
+        h.assertTrue(Dreams.helpCount(player, Dream.LIBRARIAN) > 0, "Lost player contribution");
+        h.assertTrue(!awarded(player, Dream.LIBRARIAN.id()), "The gift still needs to be delivered");
+        companion.setItem(0, new ItemStack(Items.AMETHYST_SHARD));
+        companion.setItem(1, new ItemStack(Items.BOOK));
+        h.succeedWhen(() -> {
+            var gift = Dreams.read(player).gift();
+            if (gift != null && level.getEntity(gift) instanceof ItemEntity drop && drop.distanceToSqr(player) < 5)
+                drop.playerTouch(player);
+            h.assertTrue(awarded(player, "librarian") && player.getMaxHealth() == 22
+                    && Dreams.read(player).active() == Dream.ARCHITECT, "No delivery after board completion");
+        });
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void dreamLibraryRequiresTheRealShelvesAndLectern(GameTestHelper h) {
+        var level = h.getLevel();
+        var player = h.makeMockServerPlayerInLevel();
+        Dreams.configure(player, true);
+        var corner = h.absolutePos(new BlockPos(4, 2, 4));
+        for (int turn = 0; turn < 4; turn++) {
+            var view = CompanionBuildPlacement.preview(level, "библиотека", turn);
+            h.assertTrue(view.sizeX() == (turn % 2 == 0 ? 15 : 13) && view.sizeZ() == (turn % 2 == 0 ? 13 : 15)
+                    && view.sizeY() == 12, "Rotated library " + turn);
+            h.assertTrue(view.blocks().stream().filter(b -> b.state().is(Blocks.BOOKSHELF)).count() == 66, "Missing books");
+        }
+        var view = CompanionBuildPlacement.preview(level, "библиотека", 1);
+        var site = new CompanionBuildPlacement.Site(view.name(), corner, 1);
+        for (var block : view.blocks()) level.setBlock(corner.offset(block.rel()), block.state(), 2);
+        var shelf = corner.offset(view.blocks().stream().filter(b -> b.state().is(Blocks.BOOKSHELF)).findFirst().orElseThrow().rel());
+        var desk = corner.offset(view.blocks().stream().filter(b -> b.state().is(Blocks.LECTERN)).findFirst().orElseThrow().rel());
+        level.setBlock(shelf, Blocks.DIRT.defaultBlockState(), 2);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "A substitute block counted as books");
+        level.setBlock(shelf, Blocks.BOOKSHELF.defaultBlockState(), 2);
+        level.setBlock(desk, Blocks.AIR.defaultBlockState(), 2);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "Missing desk");
+        level.setBlock(desk, Blocks.LECTERN.defaultBlockState(), 2);
+        Dreams.configure(player, false);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "Disabled dream progressed");
+        Dreams.configure(player, true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(Dreams.read(player).fulfilled() && Dreams.answer(player, Dreams.QUESTION).contains(corner.toShortString()),
+                "The finished library and its location were not remembered");
+        h.assertTrue(Dreams.read(player).hearts() == 0, "The gift is still pending");
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void dreamQuestionsAndSwitchRespectTheServerJournal(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
