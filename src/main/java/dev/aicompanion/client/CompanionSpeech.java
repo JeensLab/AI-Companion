@@ -217,6 +217,7 @@ public final class CompanionSpeech {
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
                     return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                        CompanionShoutClient.giveWay();
                         CompanionSpeechBubble.sounding(trace, text);
                         return true;
                     });

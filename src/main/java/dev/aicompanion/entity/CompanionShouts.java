@@ -1,9 +1,11 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.CompanionConversation;
 import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.CompanionShoutLines;
 import dev.aicompanion.CompanionShoutLines.Kind;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Creeper;
@@ -25,7 +27,7 @@ public final class CompanionShouts {
 
     /** The limits, without a world. Times are game ticks. */
     public static final class Pace {
-        /** Kills this close together are one shout; a fight is over after ten seconds without a kill. */
+        /** Kills this close together are one shout; a fight is over after ten seconds without a kill or a foe of his. */
         static final int SETTLE = 10, FIGHT_END = 200, LONG_FIGHT = 400, LONG_FIGHT_KILLS = 5, PLAIN_PER_FIGHT = 2;
         /** A word on the same turn of mood once a minute: fire that goes out and catches again is no news. */
         static final int MOOD_GAP = 1200, PERIL_LASTED = 40;
@@ -34,16 +36,16 @@ public final class CompanionShouts {
         private long lastShout = Long.MIN_VALUE / 2, lastAlarm = Long.MIN_VALUE / 2, lastRelief = Long.MIN_VALUE / 2;
         private Kind pending;
         private int pendingKills, fightKills, plainSaid;
-        private long pendingSince, firstKill, lastKill, perilSince = -1;
+        private long pendingSince, firstKill, lastKill, lastFight, perilSince = -1;
         private boolean mooded;
 
         public void setOn(boolean on) { this.on = on; }
 
         /** A kill of his own. */
         public void kill(long now, Kind kind) {
-            if (fightKills == 0 || now - lastKill > FIGHT_END) { fightKills = 0; plainSaid = 0; firstKill = now; }
+            if (fightKills == 0 || now - lastFight > FIGHT_END) { fightKills = 0; plainSaid = 0; firstKill = now; }
             fightKills++;
-            lastKill = now;
+            lastKill = lastFight = now;
             if (pending == null) pendingSince = now;
             pendingKills++;
             if (pending == null || rank(kind) > rank(pending)) pending = kind;
@@ -61,18 +63,19 @@ public final class CompanionShouts {
         }
 
         /**
-         * The shout due now, or null. {@code peril}: low health, fire or lava right now. {@code quiet}: nothing speaks against a
-         * shout. What is due while it cannot be said is lost, never kept for later.
+         * The shout due now, or null. {@code peril}: low health, fire or lava right now; {@code fighting}: he has a foe.
+         * {@code quiet}: nothing speaks against a shout. What is due while it cannot be said is lost, never kept for later.
          */
-        public Kind step(long now, boolean peril, boolean quiet) {
+        public Kind step(long now, boolean peril, boolean fighting, boolean quiet) {
             Kind mood = mood(now, peril);
+            if (fighting && fightKills > 0) lastFight = now;
             Kind due = null;
             if (pending != null && now - pendingSince >= SETTLE) {
                 Kind kill = pendingKills > 1 && rank(pending) < rank(Kind.MANY) ? Kind.MANY : pending;
                 pending = null;
                 pendingKills = 0;
                 if (rank(kill) > 1 || plainSaid < PLAIN_PER_FIGHT) due = kill;
-            } else if (pending == null && fightKills > 0 && now - lastKill >= FIGHT_END) {
+            } else if (pending == null && fightKills > 0 && now - lastFight >= FIGHT_END) {
                 if (fightKills >= LONG_FIGHT_KILLS && lastKill - firstKill >= LONG_FIGHT) due = Kind.FIGHT_OVER;
                 fightKills = 0;
                 plainSaid = 0;
@@ -133,14 +136,19 @@ public final class CompanionShouts {
     /** Every few ticks on the server thread (CompanionSocial.tick). */
     void tick(CompanionEntity companion, CompanionSocial social) {
         long now = companion.level().getGameTime();
-        boolean peril = companion.getHealth() <= companion.getMaxHealth() * .35F || companion.isOnFire() || companion.isInLava();
+        // Under fire resistance neither fire nor lava is any danger to him.
+        boolean peril = companion.getHealth() <= companion.getMaxHealth() * .35F
+                || (companion.isOnFire() || companion.isInLava()) && !companion.hasEffect(MobEffects.FIRE_RESISTANCE);
         var player = companion.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
-        // A warning still heard, a retreat among them, and any other word just put on the channel go first.
-        boolean quiet = companion.isAlive() && companion.talksOnOwn() && !companion.isCrouching() && !companion.isSleeping()
+        // A warning still heard, a retreat among them, and any other word just put on the channel go first. An important fact
+        // may wait there for a screen to close (CompanionAmbientClient): it is not written over while it can still be said.
+        String said = social.socialObservation();
+        boolean factWaits = CompanionConversation.isUrgent(said) && !CompanionConversation.isWarning(said) && now - social.socialTime() < CompanionConversation.URGENT_TTL;
+        boolean quiet = !factWaits && companion.isAlive() && companion.talksOnOwn() && !companion.isCrouching() && !companion.isSleeping()
                 && companion.campfirePose() != CompanionCampfire.PLAYING && !social.warningHeard() && (social.socialSequence() == 0 || now - social.socialTime() >= 60)
                 && player != null && player.isAlive() && player.level() == companion.level() && companion.distanceToSqr(player) <= voice * voice;
-        Kind due = pace.step(now, peril && companion.isAlive(), quiet);
+        Kind due = pace.step(now, peril && companion.isAlive(), companion.fighting(), quiet);
         if (due == null) return;
         // Straight on the channel, past the pacing of his remarks: a shout neither waits for it nor moves it.
         social.socialEvent(CompanionShoutLines.MARK + due.name());

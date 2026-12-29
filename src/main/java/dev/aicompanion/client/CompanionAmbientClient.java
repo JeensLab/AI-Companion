@@ -262,7 +262,7 @@ public final class CompanionAmbientClient {
             // Taken at once, said or lost: a shout is never for later.
             if (shout != null) {
                 conversation.trackObservation(speaker.socialSequence());
-                if (now() - speaker.socialTime() <= CompanionConversation.WARNING_FRESH && !busy() && !CompanionActionExecutor.hasPendingRequests()) CompanionShoutClient.say(speaker, shout);
+                if (now() - speaker.socialTime() <= CompanionConversation.WARNING_FRESH && !busy()) CompanionShoutClient.say(speaker, shout);
                 return;
             }
         }

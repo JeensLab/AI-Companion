@@ -42,14 +42,21 @@ final class CompanionShoutClient {
         var id = speaker.getUUID();
         Object world = speaker.level();
         // Not in the reply queue: an answer never waits for a shout, and a shout that comes late or into his phrase is dropped.
-        return audio.thenCompose(wav -> System.currentTimeMillis() - asked > 2000 ? none
-                : CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), id, world, () -> {
-                    if (CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return false;
-                    CompanionSpeechBubble.sounding(trace, line);
-                    return true;
-                })).exceptionally(error -> {
-                    CompanionDiagnostics.failure(trace, "shout_voice", error);
-                    return null;
-                });
+        return audio.thenCompose(wav -> {
+            if (System.currentTimeMillis() - asked > 2000) return none;
+            var playing = CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), id, world, () -> {
+                if (CompanionSpeech.isSpeaking() || CompanionVoiceAudio.speaking()) return false;
+                CompanionSpeechBubble.sounding(trace, line);
+                return true;
+            });
+            AUDIO.sounding(playing);
+            return playing;
+        }).exceptionally(error -> {
+            CompanionDiagnostics.failure(trace, "shout_voice", error);
+            return null;
+        });
     }
+
+    /** Asked where an ordinary reply starts to sound (CompanionSpeech). */
+    static void giveWay() { AUDIO.giveWay(); }
 }

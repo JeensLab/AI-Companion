@@ -1,4 +1,4 @@
-package dev.aicompanion.gametest;
+package dev.aicompanion.entity;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionShoutLines;
@@ -6,10 +6,6 @@ import dev.aicompanion.CompanionShoutLines.Kind;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.client.CompanionDecency;
 import dev.aicompanion.client.CompanionShoutAudio;
-import dev.aicompanion.entity.CompanionEntity;
-import dev.aicompanion.entity.CompanionEvents;
-import dev.aicompanion.entity.CompanionInstantLines;
-import dev.aicompanion.entity.CompanionShouts;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
@@ -33,7 +29,7 @@ public final class CompanionShoutTests {
     /** A pace whose first look, which only remembers the mood, is behind it. */
     private static CompanionShouts.Pace pace() {
         var pace = new CompanionShouts.Pace();
-        pace.step(0, false, true);
+        pace.step(0, false, false, true);
         return pace;
     }
 
@@ -41,14 +37,14 @@ public final class CompanionShoutTests {
     public static void atMostOneShoutInTenSecondsAndWhatCannotBeSaidIsLost(GameTestHelper h) {
         var pace = pace();
         pace.kill(1000, Kind.KILL);
-        h.assertTrue(pace.step(1005, false, true) == null, "A shout before the kills had settled");
-        h.assertTrue(pace.step(1010, false, true) == Kind.KILL, "No shout for a kill");
+        h.assertTrue(pace.step(1005, false, false, true) == null, "A shout before the kills had settled");
+        h.assertTrue(pace.step(1010, false, false, true) == Kind.KILL, "No shout for a kill");
         pace.kill(1100, Kind.CREEPER);
-        h.assertTrue(pace.step(1110, false, true) == null, "A second shout inside ten seconds");
-        h.assertTrue(pace.step(1210, false, true) == null, "The shout was kept for later");
+        h.assertTrue(pace.step(1110, false, false, true) == null, "A second shout inside ten seconds");
+        h.assertTrue(pace.step(1210, false, false, true) == null, "The shout was kept for later");
         pace.kill(1220, Kind.SKELETON);
-        h.assertTrue(pace.step(1230, false, false) == null, "A shout while something speaks against it");
-        h.assertTrue(pace.step(1235, false, true) == null, "The silenced shout came later");
+        h.assertTrue(pace.step(1230, false, false, false) == null, "A shout while something speaks against it");
+        h.assertTrue(pace.step(1235, false, false, true) == null, "The silenced shout came later");
         h.succeed();
     }
 
@@ -57,16 +53,16 @@ public final class CompanionShoutTests {
         var pace = pace();
         pace.kill(1000, Kind.KILL);
         pace.kill(1002, Kind.SPIDER);
-        h.assertTrue(pace.step(1010, false, true) == Kind.MANY, "Two at once were not «several»");
+        h.assertTrue(pace.step(1010, false, false, true) == Kind.MANY, "Two at once were not «several»");
         pace.kill(2000, Kind.KILL);
         pace.kill(2000, Kind.SAVED);
         pace.kill(2001, Kind.LOW_HEALTH);
-        h.assertTrue(pace.step(2010, false, true) == Kind.SAVED, "Saving the player did not come first");
+        h.assertTrue(pace.step(2010, false, false, true) == Kind.SAVED, "Saving the player did not come first");
         pace.kill(3000, Kind.CREEPER);
         pace.kill(3000, Kind.LOW_HEALTH);
-        h.assertTrue(pace.step(3010, false, true) == Kind.LOW_HEALTH, "A near death did not come over several");
+        h.assertTrue(pace.step(3010, false, false, true) == Kind.LOW_HEALTH, "A near death did not come over several");
         pace.kill(4000, Kind.KILL);
-        h.assertTrue(pace.step(4010, true, true) == Kind.ALARM, "The turn of mood did not go ahead of a plain kill");
+        h.assertTrue(pace.step(4010, true, false, true) == Kind.ALARM, "The turn of mood did not go ahead of a plain kill");
         h.succeed();
     }
 
@@ -76,28 +72,41 @@ public final class CompanionShoutTests {
         var said = new ArrayList<Kind>();
         for (long t = 1000; t <= 2000; t++) {
             if (t % 100 == 0 && t <= 1700) pace.kill(t, Kind.KILL);
-            var due = pace.step(t, false, true);
+            var due = pace.step(t, false, false, true);
             if (due != null) said.add(due);
         }
         h.assertTrue(said.equals(java.util.List.of(Kind.KILL, Kind.KILL, Kind.FIGHT_OVER)), "A long fight: " + said);
         // A short one of two kills has no word about the whole.
         pace.kill(5000, Kind.KILL);
-        h.assertTrue(pace.step(5010, false, true) == Kind.KILL, "A new fight did not begin afresh");
-        h.assertTrue(pace.step(5400, false, true) == null, "A word about a fight of one");
+        h.assertTrue(pace.step(5010, false, false, true) == Kind.KILL, "A new fight did not begin afresh");
+        h.assertTrue(pace.step(5400, false, false, true) == null, "A word about a fight of one");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aFightGoingOnWithoutHisKillsIsNotOver(GameTestHelper h) {
+        var pace = pace();
+        var said = new ArrayList<String>();
+        for (long t = 1000; t <= 3000; t++) {
+            if (t % 100 == 0 && t <= 1500) pace.kill(t, Kind.KILL);
+            var due = pace.step(t, false, t <= 2500, true);
+            if (due == Kind.FIGHT_OVER) said.add("" + t);
+        }
+        h.assertTrue(said.equals(java.util.List.of("2700")), "Over at " + said);
         h.succeed();
     }
 
     @GameTest(template = "empty")
     public static void perilIsShoutedOnceAndReliefOnlyAfterItHasLasted(GameTestHelper h) {
         var hurt = new CompanionShouts.Pace();
-        h.assertTrue(hurt.step(100, true, true) == null, "Entering the world hurt was a change of mood");
+        h.assertTrue(hurt.step(100, true, false, true) == null, "Entering the world hurt was a change of mood");
         var pace = pace();
-        h.assertTrue(pace.step(1000, true, true) == Kind.ALARM, "No shout at real peril");
-        h.assertTrue(pace.step(1005, true, true) == null, "The same peril shouted twice");
-        h.assertTrue(pace.step(1300, false, true) == Kind.RELIEF, "No relief after it");
-        h.assertTrue(pace.step(1600, true, true) == null, "A second alarm inside a minute");
-        h.assertTrue(pace.step(1610, false, true) == null, "Relief after a moment's flicker");
-        h.assertTrue(pace.step(3000, true, true) == Kind.ALARM, "No alarm a minute and more on");
+        h.assertTrue(pace.step(1000, true, false, true) == Kind.ALARM, "No shout at real peril");
+        h.assertTrue(pace.step(1005, true, false, true) == null, "The same peril shouted twice");
+        h.assertTrue(pace.step(1300, false, false, true) == Kind.RELIEF, "No relief after it");
+        h.assertTrue(pace.step(1600, true, false, true) == null, "A second alarm inside a minute");
+        h.assertTrue(pace.step(1610, false, false, true) == null, "Relief after a moment's flicker");
+        h.assertTrue(pace.step(3000, true, false, true) == Kind.ALARM, "No alarm a minute and more on");
         h.succeed();
     }
 
@@ -106,7 +115,7 @@ public final class CompanionShoutTests {
         var pace = pace();
         pace.setOn(false);
         pace.kill(1000, Kind.SAVED);
-        h.assertTrue(pace.step(1010, false, true) == null && pace.step(1020, true, true) == null, "A shout with the switch off");
+        h.assertTrue(pace.step(1010, false, false, true) == null && pace.step(1020, true, false, true) == null, "A shout with the switch off");
         h.assertTrue(OpenRouterConfig.BATTLE_SHOUTS.getDefault(), "The switch does not open on");
         h.succeed();
     }
@@ -125,7 +134,15 @@ public final class CompanionShoutTests {
             for (String line : both)
                 h.assertTrue(line.split("\\s+").length <= 4 && CompanionDecency.clean(line, true).equals(line), "Too long or not decent: " + line);
         }
+        for (String line : Kind.ALARM.clean()) h.assertTrue(!line.contains("горяч"), "An alarm speaks of heat: " + line);
+        for (String line : java.util.List.of("Готов!", "Лёг!", "Был и нет!", "Отписался!", "Уноси готовенького!"))
+            h.assertTrue(!Kind.KILL.clean().contains(line), "A word with a gender about any mob: " + line);
         h.assertTrue(all.size() >= 40, "Only " + all.size() + " lines");
+        var audio = new CompanionShoutAudio(() -> 0);
+        var playing = new CompletableFuture<Void>();
+        audio.sounding(playing);
+        audio.giveWay();
+        h.assertTrue(playing.isDone(), "A shout did not give way to a reply");
         var lines = new CompanionShoutLines();
         var random = new java.util.Random(7);
         var last = new ArrayList<String>();
@@ -220,6 +237,34 @@ public final class CompanionShoutTests {
         h.runAfterDelay(10, () -> {
             c.setHealth(c.getMaxHealth() * .2F);
             expect(h, c, Kind.ALARM);
+        });
+    }
+
+    @GameTest(template = "tall_tree", batch = "shout_fireproof", timeoutTicks = 100)
+    public static void fireHeIsProofAgainstIsNoAlarm(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        c.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE, 1000));
+        h.runAfterDelay(10, () -> {
+            c.setRemainingFireTicks(100);
+            silent(h, c);
+        });
+    }
+
+    /** A death told while a screen is open waits on the channel: a kill seconds later does not write over it. */
+    @GameTest(template = "tall_tree", batch = "shout_fact", timeoutTicks = 200)
+    public static void anImportantFactOnTheChannelIsNotWrittenOver(GameTestHelper h) {
+        var rig = rig(h); var c = rig.companion();
+        String fact = dev.aicompanion.CompanionConversation.URGENT_MARK + "Товарищ погиб.";
+        var data = c.getEntityData();
+        data.set(CompanionEntity.DATA_SOCIAL, fact);
+        data.set(CompanionEntity.DATA_SOCIAL_SERIAL, 1);
+        data.set(CompanionEntity.DATA_SOCIAL_TIME, h.getLevel().getGameTime());
+        h.runAfterDelay(70, () -> {
+            kill(c, mob(h, EntityType.ZOMBIE, c));
+            h.runAfterDelay(30, () -> {
+                h.assertTrue(c.socialObservation().equals(fact), "Written over: " + c.socialObservation());
+                h.succeed();
+            });
         });
     }
 

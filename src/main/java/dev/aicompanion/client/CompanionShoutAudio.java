@@ -13,8 +13,18 @@ public final class CompanionShoutAudio {
     private final Map<String, CompletableFuture<byte[]>> audio = new HashMap<>();
     private final LongSupplier clock;
     private long failedAt = -RETRY_MS;
+    private CompletableFuture<Void> sounding;
 
     public CompanionShoutAudio(LongSupplier millis) { this.clock = millis; }
+
+    /** The playback of the shout just started. */
+    public synchronized void sounding(CompletableFuture<Void> playing) { sounding = playing; }
+
+    /** A reply of his is about to sound: the shout ends, and only the shout, a warning is left alone. */
+    public synchronized void giveWay() {
+        if (sounding != null) sounding.complete(null);
+        sounding = null;
+    }
 
     /** The audio under this key, ordered when there is none; null while ordering is off after a failure. */
     public synchronized CompletableFuture<byte[]> get(String key, Supplier<CompletableFuture<byte[]>> synthesize) {
