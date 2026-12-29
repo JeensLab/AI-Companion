@@ -192,7 +192,7 @@ public final class CompanionSpeech {
                 // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
                 // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
                 // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
-                return CompanionVoiceAudio.play(() -> {
+                return CompanionVoiceAudio.playWarning(() -> {
                     VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
                     if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return pcm;
@@ -216,7 +216,7 @@ public final class CompanionSpeech {
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
-                    return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                    return CompanionVoiceAudio.playReply(() -> VoicePcm.decode(wav), speakerId, world, () -> {
                         CompanionSpeechBubble.sounding(trace, text);
                         CompanionShoutClient.giveWay();
                         return true;
