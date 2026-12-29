@@ -24,6 +24,15 @@ public final class Dreams {
     }
 
     public static void configure(ServerPlayer player, boolean on) {
+        configure(player, on, player.getPersistentData().contains("aicompanion:dream_interval") ? interval(player) / 20 : 60);
+    }
+
+    public static int interval(ServerPlayer player) {
+        return 20 * Math.clamp(player.getPersistentData().getInt("aicompanion:dream_interval"), 10, 600);
+    }
+
+    public static void configure(ServerPlayer player, boolean on, int seconds) {
+        player.getPersistentData().putInt("aicompanion:dream_interval", seconds);
         var data = player.getPersistentData();
         if (data.contains(ENABLED) && enabled(player) == on && (!on || data.contains(JOURNAL))) return;
         data.putBoolean(ENABLED, on);
@@ -59,6 +68,7 @@ public final class Dreams {
 
     public static boolean sheltered(ServerPlayer player, BlockPos pos) {
         if (player == null || !enabled(player)) return false;
+        if (DreamWorkshop.sheltered(player, pos)) return true;
         var data = player.getPersistentData().getCompound(key(Dream.NATURALIST));
         if (!player.level().dimension().location().toString().equals(data.getString("dimension"))) return false;
         var site = Site.parse(data.getString("site"));
@@ -79,7 +89,8 @@ public final class Dreams {
         var data = player.getPersistentData().getCompound(key(project.dream));
         var site = Site.parse(data.getString("site"));
         if (dev.aicompanion.entity.CompanionVillageBuildings.find(project.building) == null) return project.help;
-        if (site == null || !site.name().equals(project.building)) return "Скажи «" + project.command + "» и выбери место. " + project.help;
+        if (site == null || !site.name().equals(project.building)) return "Скажи «Будь самостоятельным», и я попробую сделать всё сам. "
+                + "Для большой совместной стройки скажи «" + project.command + "» и выбери место. " + project.help;
         if (!player.level().dimension().location().toString().equals(data.getString("dimension")))
             return "Вернёмся к стройке в " + data.getString("dimension") + ".";
         String missing = DreamSites.missing(player.serverLevel(), project, site);
@@ -121,10 +132,12 @@ public final class Dreams {
         }
         if (!journal.fulfilled()) {
             String report = building(player, project);
+            if (report == null) report = DreamWorkshop.report(player, project);
             if (report != null) return report;
             String hint = check(player, journal);
             if (!journal.fulfilled()) return (command.equals(QUESTION + " help") ? "" : "Хочу " + project.dream.wish() + ". ") + hint;
         }
+        if (DreamWorkshop.finished(player, project)) return "Мечта сбылась! Вырежу тебе подарок из дерева. Подойди и оставь свободную ячейку.";
         String where = site == null ? "" : " Место: " + site.corner().toShortString() + ".";
         return "Мечта сбылась!" + where + " Подойди ко мне. Для подарка положи мне в рюкзак осколок аметиста и "
                 + project.material + ". Оставь свободную ячейку у себя.";
