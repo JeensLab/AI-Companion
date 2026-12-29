@@ -31,6 +31,8 @@ public final class CompanionGearMineTests {
     @AfterBatch(batch = "gear_mine") public static void afterMine(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_shut") public static void afterShut(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_death") public static void afterDeath(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_firstkit") public static void afterFirstKit(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    @AfterBatch(batch = "gear_mine_findiron") public static void afterFindIron(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hint") public static void afterHint(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hungry") public static void afterHungry(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "gear_mine_hungry_diamond") public static void afterHungryDiamond(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
@@ -200,6 +202,47 @@ public final class CompanionGearMineTests {
             h.assertTrue(c.isAlive(), "Died | " + report(h, r));
             h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
             if (count(c, Items.IRON_PICKAXE) == 1) h.succeed();
+        });
+    }
+
+    /** The first way down for iron, from a bag with none of the kit: it is made up before the first cell is opened. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_firstkit", timeoutTicks = TIMEOUT)
+    public static void theFirstTripForIronHasItsKit(GameTestHelper h) {
+        mountain(h, false);
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++) h.setBlock(new BlockPos(x, ROCK_DEPTH, z), Blocks.IRON_ORE);
+        h.setDayTime(1000);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), CENTER, GROUND + 1, CENTER);
+        ItemStack[] bag = {new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.BREAD, 16), new ItemStack(Items.OAK_LOG, 16), new ItemStack(Items.COAL, 16),
+                new ItemStack(Items.COBBLESTONE, 40), new ItemStack(Items.CRAFTING_TABLE), new ItemStack(Items.FURNACE)};
+        for (int i = 0; i < bag.length; i++) c.setItem(i, bag[i]);
+        Rig r = bind(h, c, 3);
+        gear(h, r);
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("Never went down | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (c.mineSite().opened() == 0) return;
+            h.assertTrue(count(c, Items.STONE_SWORD) > 0 && count(c, Items.STONE_PICKAXE) >= 2 && count(c, Items.TORCH) > 0, "Went down without the kit | " + report(h, r));
+            h.succeed();
+        });
+    }
+
+    /** «Добудь алмазы» with no iron pickaxe and no iron in sight: down for iron first, not to the diamonds past it. */
+    @GameTest(template = "marathon_cave", batch = "gear_mine_findiron", timeoutTicks = TIMEOUT)
+    public static void diamondsWaitForTheirPickaxesIron(GameTestHelper h) {
+        mountain(h, false);
+        ironBesideTheStairs(h);
+        CompanionEntity c = miner(h, new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.COAL, 16));
+        Rig r = bind(h, c, 3);
+        var result = CompanionEvents.executeAction(r.p(), "pursue_goal", "find_diamonds", 3);
+        h.assertTrue(result.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + result.message());
+        h.runAtTickTime(TIMEOUT - 5, () -> h.fail("No iron pickaxe | " + mine(h, c) + " | " + report(h, r)));
+        h.onEachTick(() -> {
+            h.assertTrue(c.isAlive(), "Died | " + report(h, r));
+            h.assertTrue(state(h, r) != CompanionAgenda.State.BLOCKED, "The goal stopped: " + report(h, r));
+            if (count(c, Items.IRON_PICKAXE) == 1) { h.succeed(); return; }
+            // The ore beside the stairs ends well above this height; far below it he is after the diamonds.
+            h.assertTrue(rel(h, c.blockPosition()).getY() > 7 || count(c, Items.RAW_IRON) + count(c, Items.IRON_INGOT) >= 3,
+                    "Gone past the iron | " + mine(h, c) + " | " + report(h, r));
         });
     }
 

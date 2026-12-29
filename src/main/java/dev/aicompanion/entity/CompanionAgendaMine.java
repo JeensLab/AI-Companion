@@ -40,13 +40,15 @@ final class CompanionAgendaMine {
 
     /**
      * The mine that brings what this goal lacks under the ground: its diamonds, with the iron that lies down the same stairs; once they are in,
-     * a trip for the iron of the stages still ahead. Null when neither is wanted or he does not go down.
+     * a trip for the iron of the stages still ahead. While the diamonds wait for their iron pickaxe, the trip is for its iron alone. Null when
+     * neither is wanted or he does not go down.
      */
     static Milestone trip(Goal goal, CompanionEntity c, CompanionFacts facts) {
         List<Milestone> all = goal.book().milestones();
         Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        boolean pickaxeFirst = c.diamondMine() && c.level().dimension() == Level.OVERWORLD && pickaxeAwaited(goal, facts) != null;
         for (Milestone milestone : all) {
-            if (held.contains(milestone.key())) continue;
+            if (pickaxeFirst || held.contains(milestone.key())) continue;
             Milestone form = form(goal, c, milestone, facts);
             if (form.kind() == Kind.EXPEDITION && form.supported() && !form.satisfied(facts, goal.fallback, all)) return form;
         }
@@ -55,8 +57,20 @@ final class CompanionAgendaMine {
         return new Milestone("expedition:iron", Kind.EXPEDITION, null, null, Items.RAW_IRON, raw, "добыть железо: " + raw, true);
     }
 
-    /** Iron ingots the unmet milestones of the goal are still to be made of. */
+    /** The iron pickaxe still to be made while diamonds are still to be dug: no pickaxe he has takes them. Null otherwise, and when put aside. */
+    private static Milestone pickaxeAwaited(Goal goal, CompanionFacts facts) {
+        List<Milestone> all = goal.book().milestones();
+        Set<String> held = CompanionAgendaDetour.held(goal, facts);
+        if (all.stream().noneMatch(milestone -> (milestone.kind() == Kind.EXPEDITION || milestone.concernsDiamonds(goal.fallback))
+                && !milestone.satisfied(facts, goal.fallback, all))) return null;
+        return all.stream().filter(milestone -> milestone.key().equals("piece:iron:pickaxe") && !held.contains(milestone.key())
+                && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
+    }
+
+    /** Iron ingots the unmet milestones of the goal are still to be made of; while the diamonds wait for their pickaxe, the pickaxe's alone. */
     private static int iron(Goal goal, CompanionFacts facts) {
+        Milestone pickaxe = pickaxeAwaited(goal, facts);
+        if (pickaxe != null) return pickaxe.iron(facts, goal.fallback);
         List<Milestone> all = goal.book().milestones();
         Set<String> held = CompanionAgendaDetour.held(goal, facts);
         int pieces = 0, material = 0, rest = 0;
@@ -80,8 +94,8 @@ final class CompanionAgendaMine {
 
     /** The dig step of a goal's mine told how much iron to bring up with it ({@link CompanionExpeditionOre#IRON}); a shield wants an ingot too. */
     static List<PlannedAction> withIron(Goal goal, Milestone milestone, CompanionFacts facts, List<PlannedAction> plan) {
-        // «Добудь N алмазов» is an order for diamonds: nothing else is taken on the way.
-        if (milestone.kind() != Kind.EXPEDITION || goal.playbook().equals("find_diamonds")) return plan;
+        // «Добудь N алмазов» is an order for diamonds: nothing else is taken on the way to them. A trip for their pickaxe's iron is told as any other.
+        if (milestone.kind() != Kind.EXPEDITION || goal.playbook().equals("find_diamonds") && !ironTrip(milestone)) return plan;
         boolean shield = facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD;
         int iron = iron(goal, facts) + (shield && !ironTrip(milestone) ? 1 : 0);
         String item = (ironTrip(milestone) ? CompanionExpeditionOre.IRON_ONLY : CompanionExpeditionOre.IRON) + iron;
