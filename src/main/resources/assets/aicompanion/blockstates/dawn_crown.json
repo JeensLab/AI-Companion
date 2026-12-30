@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "aicompanion:block/dawn_crown",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "aicompanion:block/dawn_crown",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "aicompanion:block/dawn_crown",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "aicompanion:block/dawn_crown",
+      "y": 270
+    }
+  }
+}

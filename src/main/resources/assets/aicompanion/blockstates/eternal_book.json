@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "aicompanion:block/eternal_book",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "aicompanion:block/eternal_book",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "aicompanion:block/eternal_book",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "aicompanion:block/eternal_book",
+      "y": 270
+    }
+  }
+}

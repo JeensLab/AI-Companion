@@ -42,6 +42,9 @@ public final class CompanionAbilities {
     public static final String KEEP_GIFT_ACTION = "keep_gift";
     /** A bet the chat starts itself, never accepted from a model plan. */
     public static final String BREATH_BET_ACTION = "underwater_bet";
+    /** A fact the chat tells itself, never accepted from a model plan. */
+    public static final String FACT_ACTION = "tell_fact";
+    private static final String FACTS_PHRASE = "рассказываю факты о Minecraft: «расскажи факт»";
     private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
@@ -130,7 +133,7 @@ public final class CompanionAbilities {
             new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
-            new Ability("нахожу и приручаю дикую лошадь, седлаю её и еду за тобой", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
+            new Ability("приручаю лошадь, осла, мула или верблюда и еду за тобой, ламу веду", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
@@ -154,6 +157,7 @@ public final class CompanionAbilities {
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
+            new Ability(FACTS_PHRASE, List.of(FACT_ACTION), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
             new Ability("машу рукой, кланяюсь, танцую, прыгаю и сажусь рядом по просьбе", List.of(dev.aicompanion.entity.CompanionGestures.ACTION), List.of()),
             new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()),
@@ -268,6 +272,7 @@ public final class CompanionAbilities {
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
+                .filter(ability -> CompanionFactCommands.on.getAsBoolean() || !ability.phrase().equals(FACTS_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
@@ -349,7 +354,7 @@ public final class CompanionAbilities {
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
                         && !dev.aicompanion.dream.Dreams.QUESTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action)
+                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !FACT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action)
                         && !dev.aicompanion.entity.CompanionGestures.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);

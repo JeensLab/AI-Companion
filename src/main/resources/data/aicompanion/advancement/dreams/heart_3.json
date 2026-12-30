@@ -1,0 +1,29 @@
+{
+  "parent": "aicompanion:dreams/root",
+  "display": {
+    "icon": {
+      "id": "minecraft:golden_apple"
+    },
+    "title": {
+      "translate": "advancements.aicompanion.dreams.heart_3.title"
+    },
+    "description": {
+      "translate": "advancements.aicompanion.dreams.heart_3.description"
+    },
+    "frame": "challenge",
+    "show_toast": true,
+    "announce_to_chat": false,
+    "hidden": false
+  },
+  "criteria": {
+    "gift_1": {
+      "trigger": "minecraft:impossible"
+    },
+    "gift_2": {
+      "trigger": "minecraft:impossible"
+    },
+    "gift_3": {
+      "trigger": "minecraft:impossible"
+    }
+  }
+}
