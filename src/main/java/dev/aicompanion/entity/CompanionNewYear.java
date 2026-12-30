@@ -356,6 +356,7 @@ public final class CompanionNewYear {
     private void makeRoomFor(String why) {
         c.sleep.giveWayToOrder();
         c.campfire().playerOrder(why);
+        c.gestures.end();
         c.breathBet().playerOrder();
         c.autonomy().dropDeed(why);
     }
@@ -378,6 +379,7 @@ public final class CompanionNewYear {
 
     /** An order of the player ends it. True if something was going on. */
     boolean playerOrder(String action) {
+        c.gestures.end(); // every order passes here
         if (state == State.IDLE) return false;
         if (state == State.SALUTE) say("Ладно, сворачиваю салют.", "Как скажешь, гашу фитиль.", "Всё, салют окончен.");
         if (state == State.GATHERING) say("Ладно, снежки потом.", "Как скажешь, бросаю лепить.", "Отложим снежный бой.");
