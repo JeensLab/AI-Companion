@@ -78,6 +78,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                     net.minecraft.world.item.ItemDisplayContext display, net.minecraft.world.entity.HumanoidArm arm,
                     com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
                 if (living instanceof CompanionEntity companion && arm == companion.getMainArm() && !companion.actionItem().isEmpty()) stack = companion.actionItem();
+                if (living instanceof CompanionEntity companion && CompanionGestureModel.empties(companion, arm)) return;
                 super.renderArmWithItem(living, stack, display, arm, pose, buffers, light);
             }
             @Override public void render(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light,

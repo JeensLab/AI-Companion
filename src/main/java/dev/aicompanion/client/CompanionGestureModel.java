@@ -21,13 +21,10 @@ final class CompanionGestureModel {
         switch (kind) {
             case NONE, JUMP, SIT -> { }
             case WAVE -> {
-                // The free hand, so that what he holds is not thrown about.
-                boolean left = entity.getOffhandItem().isEmpty();
-                var arm = left ? model.leftArm : model.rightArm;
-                float out = (.25F + Mth.sin(age * .7F) * .35F) * (left ? 1 : -1);
-                arm.xRot = Mth.lerp(raised, arm.xRot, -Mth.PI);
-                arm.yRot = Mth.lerp(raised, arm.yRot, 0);
-                arm.zRot = Mth.lerp(raised, arm.zRot, -out);
+                // The left hand: the right one may be at work.
+                model.leftArm.xRot = Mth.lerp(raised, model.leftArm.xRot, -Mth.PI);
+                model.leftArm.yRot = Mth.lerp(raised, model.leftArm.yRot, 0);
+                model.leftArm.zRot = Mth.lerp(raised, model.leftArm.zRot, .55F + Mth.sin(age * .7F) * .35F);
             }
             case BOW -> {
                 float bend = Mth.sin(Mth.clamp(age / kind.ticks, 0, 1) * Mth.PI) * 1.05F;
@@ -45,8 +42,8 @@ final class CompanionGestureModel {
                 boolean up = (int) (age / 60) % 2 == 0;
                 model.rightArm.xRot = Mth.lerp(raised, model.rightArm.xRot, up ? -2.6F + quick * .35F : -1.4F + swing * .5F);
                 model.leftArm.xRot = Mth.lerp(raised, model.leftArm.xRot, up ? -2.6F - quick * .35F : -1.4F - swing * .5F);
-                model.rightArm.zRot = raised * (up ? .3F + swing * .3F : swing * 1.1F);
-                model.leftArm.zRot = raised * (up ? -.3F + swing * .3F : swing * 1.1F);
+                model.rightArm.zRot = raised * (up ? -.35F + swing * .3F : swing * 1.1F);
+                model.leftArm.zRot = raised * (up ? .35F + swing * .3F : swing * 1.1F);
                 model.rightArm.yRot = model.leftArm.yRot = 0;
                 model.rightLeg.xRot = raised * Math.max(0, swing) * -.7F;
                 model.leftLeg.xRot = raised * Math.max(0, -swing) * -.7F;
@@ -56,6 +53,15 @@ final class CompanionGestureModel {
         model.hat.copyFrom(model.head); model.jacket.copyFrom(model.body);
         model.rightSleeve.copyFrom(model.rightArm); model.leftSleeve.copyFrom(model.leftArm);
         model.rightPants.copyFrom(model.rightLeg); model.leftPants.copyFrom(model.leftLeg);
+    }
+
+    /** What is in this hand is put away for the while: a shield in the dance covers his face. */
+    static boolean empties(CompanionEntity entity, net.minecraft.world.entity.HumanoidArm arm) {
+        return switch (entity.gestures().kind()) {
+            case NONE, JUMP -> false;
+            case WAVE -> arm == net.minecraft.world.entity.HumanoidArm.LEFT;
+            case BOW, DANCE, SIT -> true;
+        };
     }
 
     /** The whole body in the dance: it bobs on the beat, sways, and makes a full turn between the figures. */
