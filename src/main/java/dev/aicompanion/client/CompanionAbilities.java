@@ -146,7 +146,7 @@ public final class CompanionAbilities {
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
             new Ability("могу показать тебе мир своими глазами по клавише камеры", List.of(CAMERA_ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
-            new Ability("рассказываю о своей мечте и о том, как мне помочь", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of()),
+            new Ability("рассказываю о мечте, сам собираю материалы и строю", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of("DREAM")),
             new Ability(FOUNDATION_PHRASE, List.of("build_house"), List.of()),
             new Ability(SITE_CHEST_PHRASE, List.of("build_house"), List.of()),
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
