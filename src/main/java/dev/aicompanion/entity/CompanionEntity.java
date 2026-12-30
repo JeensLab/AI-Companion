@@ -362,8 +362,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     List<BlockPos> placedByMe(String block) { return places.placed(block); }
     /** Blocks of this kind he set down or saw, as remembered, in this dimension. */
     List<BlockPos> knownPlaces(String block) { return places.known(block); }
-    /** While a deed of his own runs: only his own chests and furnaces, of the player's only an idle empty furnace. */
-    boolean ownPlacesOnly() { return autonomy.running(); }
+    /** While a deed of his own runs, or his goal puts away what fills the bag: only his own chests and furnaces, of the player's only an idle empty furnace. */
+    boolean ownPlacesOnly() { return autonomy.running() || CompanionAgendaStow.running(this); }
     /** Autonomous targets stay within the remembered work area. */
     boolean leashAllows(BlockPos pos) {
         if (!autonomy.running()) return true;
