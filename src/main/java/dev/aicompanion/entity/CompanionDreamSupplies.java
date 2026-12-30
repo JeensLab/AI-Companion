@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import dev.aicompanion.dream.DreamProject;
 import dev.aicompanion.dream.DreamWorkshop;
+import dev.aicompanion.dream.Dreams;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import net.minecraft.core.BlockPos;
@@ -13,7 +14,6 @@ import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.minecraft.world.level.block.Blocks;
 
 /** Recount the unfinished work on every trip. A recipe, a pickup or a player's repair changes the next trip. */
 final class CompanionDreamSupplies {
@@ -61,20 +61,46 @@ final class CompanionDreamSupplies {
 
     record Order(String action, int count, String note) { }
 
-    static Order prepare(CompanionEntity owner, ServerLevel level, DreamProject project, BlockPos base, boolean gift) {
+    private static Map<Item, Integer> remaining(ServerLevel level, DreamProject project, BlockPos base, boolean gift) {
         var needs = new LinkedHashMap<Item, Integer>();
-        int planks = 1; // One board and one log for the carved keepsake.
-        if (!gift) {
-            var origin = DreamWorkshop.origin(project, base);
-            for (var piece : DreamWorkshop.plan(project).pieces()) {
-                if (piece.matches(level.getBlockState(origin.offset(piece.offset())))) continue;
-                if (piece.state().is(Blocks.OAK_PLANKS)) planks++;
-                else needs.merge(piece.state().getBlock().asItem(), 1, Integer::sum);
+        needs.put(Items.OAK_PLANKS, 1); // The carved keepsake also needs one log, covered by the normal stock.
+        var origin = DreamWorkshop.origin(project, base);
+        if (!gift) for (var piece : DreamWorkshop.plan(project).pieces()) {
+            var pos = origin.offset(piece.offset());
+            if (level.hasChunkAt(pos) && piece.matches(level.getBlockState(pos))) continue;
+            needs.merge(piece.state().getBlock().asItem(), 1, Integer::sum);
+        }
+        return needs;
+    }
+
+    // The preview and the actual surplus delivery must set aside the same unfinished pieces.
+    static void keepForDream(CompanionEntity owner, int[] keeps) {
+        var player = owner.getOwnerPlayer();
+        if (player == null || !owner.autonomy().staysAtWork() || !Dreams.enabled(player)
+                || !(owner.level() instanceof ServerLevel level) || player.level() != level) return;
+        var journal = Dreams.read(player);
+        var project = DreamProject.of(journal.active());
+        if (project == null || journal.gift() != null || Dreams.hasSite(player, project.dream)) return;
+        var base = DreamWorkshop.base(player, project);
+        if (base == null) return;
+        var needs = remaining(level, project, base, journal.fulfilled());
+        for (int i = 0; i < keeps.length; i++) {
+            var stack = owner.getItem(i);
+            if (stack.isEmpty()) continue;
+            for (var need : needs.entrySet()) if (need.getValue() > 0 && matches(stack, need.getKey())) {
+                int count = Math.min(available(owner, stack), need.getValue());
+                keeps[i] = Math.max(keeps[i], count);
+                need.setValue(need.getValue() - count);
             }
-            if (project == DreamProject.CITY && planks > 1) {
-                int soil = origin.getY() - base.getY() + 1 - CompanionPillarPlan.soilCount(owner.temporaryPillar);
-                if (soil > 0) return new Order("gather_dirt", Math.min(32, soil), "Собираю землю для временной опоры.");
-            }
+        }
+    }
+
+    static Order prepare(CompanionEntity owner, ServerLevel level, DreamProject project, BlockPos base, boolean gift) {
+        var needs = remaining(level, project, base, gift);
+        int planks = needs.remove(Items.OAK_PLANKS);
+        if (project == DreamProject.CITY && planks > 1) {
+            int soil = DreamWorkshop.origin(project, base).getY() - base.getY() + 1 - CompanionPillarPlan.soilCount(owner.temporaryPillar);
+            if (soil > 0) return new Order("gather_dirt", Math.min(32, soil), "Собираю землю для временной опоры.");
         }
         return prepareTimber(owner, planks, needs);
     }
