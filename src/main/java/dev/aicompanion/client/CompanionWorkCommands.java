@@ -36,7 +36,7 @@ public final class CompanionWorkCommands {
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
 
     /** Fillers of an order of either work: how fast, how politely, and that it is all of it. */
-    private static final String MANNER = "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом|прямо сейчас|прямо|побыстрее|поскорее|дружище"
+    static final String MANNER = "не мешкая|не спеша|не торопясь|не торопись|будь добра?|будь другом|прямо сейчас|прямо|побыстрее|поскорее|дружище"
             + "|без остатка|целиком|полностью|подчистую|до конца|до последнего|" + POLITE + "|так|иди|пойди|сходи|быстро|быстренько|медленно|потихоньку|спокойно";
 
     /** What «сплавь всё железо» and «не плавь» are said with (CompanionWholeWork). */
