@@ -189,11 +189,11 @@ public final class CompanionGoalCharcoalTests {
         });
     }
 
-    /** The goal's own batch left with too little fuel and no tree about, as in seed 7: the goal comes for it and brings seven back, nothing left in the furnace. */
+    /** The goal's own batch left with too little fuel and no tree about, as in seed 7: the goal comes for it and brings seven back, nothing left in the furnace. The pickaxes are made already: they come before the charcoal. */
     @GameTest(template = "marathon_cave", batch = "goal_charcoal", timeoutTicks = 6000)
     public static void theGoalFinishesItsParkedBatchWithNoWoodLeft(GameTestHelper h) {
         Rig r = rig(h, true, new ItemStack(Items.IRON_PICKAXE), new ItemStack(Items.STONE_SWORD), new ItemStack(Items.BREAD, 8), new ItemStack(Items.OAK_LOG, 9),
-                new ItemStack(Items.COBBLESTONE, 32), new ItemStack(Items.FURNACE));
+                new ItemStack(Items.COBBLESTONE, 32), new ItemStack(Items.FURNACE), new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.STONE_PICKAXE));
         start(h, r, 1);
         boolean[] parked = {false}, back = {false};
         h.onEachTick(() -> {
