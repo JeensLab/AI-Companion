@@ -92,13 +92,26 @@ public final class CompanionFerryTests {
 
     /** «Стоп» in the middle of the water stops the boat; a loaded save and «продолжай» take it over to the end of the road. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
-    public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) {
+    public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) { stopOnTheWater(h, false); }
+
+    /** With a long goal on hold «продолжай» still takes up the crossing broken off, whose boat work is a later one than the walk. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void goOnTakesTheCrossingBeforeAGoal(GameTestHelper h) { stopOnTheWater(h, true); }
+
+    private static void stopOnTheWater(GameTestHelper h, boolean goal) {
         Scene s = new Scene(h);
         s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
         long[] stopped = {0};
         double[] at = {0};
         h.succeedWhen(() -> {
-            if (!s.asked) s.answer();
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                if (goal) {
+                    h.assertTrue(CompanionEvents.executeAction(s.player, "pursue_goal", "defeat_ender_dragon", 0).success(), "No goal");
+                    CompanionEvents.executeAction(s.player, "stop", "", 1);
+                }
+                s.answer();
+            }
             if (stopped[0] == 0) {
                 h.assertTrue(s.oleg.getVehicle() != null && s.x() > WEST + 10, "Not on the water: " + s.state());
                 h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
