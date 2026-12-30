@@ -61,7 +61,13 @@ public final class CompanionMineBenchTests {
 
     /** Two sticks are the next stone pickaxe: topping up the torches (which also take a stick each) must leave them alone, underground there is no wood. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
-    public static void topsUpTorchesWithoutEatingTheSticksOfTheNextPickaxe(GameTestHelper h) {
+    public static void topsUpTorchesWithoutEatingTheSticksOfTheNextPickaxe(GameTestHelper h) { keepsTwoSticks(h, 0); }
+
+    /** Seed 314159, 30.12: one board makes no sticks (that takes two), yet with it in the bag the last sticks went into torches and none were left for the iron pickaxe. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aSingleBoardIsNoWoodForSticks(GameTestHelper h) { keepsTwoSticks(h, 1); }
+
+    private static void keepsTwoSticks(GameTestHelper h, int boards) {
         mountain(h);
         CompanionEntity c = rig(h);
         List<BlockPos> stairs = carve(h, c);
@@ -70,6 +76,7 @@ public final class CompanionMineBenchTests {
         c.setItem(0, new ItemStack(Items.STONE_PICKAXE));
         c.setItem(5, new ItemStack(Items.STICK, 2));
         c.setItem(7, new ItemStack(Items.COAL, 8));
+        if (boards > 0) c.setItem(8, new ItemStack(Items.OAK_PLANKS, boards));
         start(h, c);
         int torches = count(c, Items.TORCH);
         h.runAfterDelay(TORCH_WINDOW, () -> {
