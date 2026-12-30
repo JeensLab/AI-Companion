@@ -147,7 +147,10 @@ public final class CompanionAmbientClient {
         pending = true;
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(owner);
-            var context = player == null ? null : dev.aicompanion.entity.CompanionJokeContext.capture(player, scene == CompanionConversation.Scene.TRAVEL);
+            // By the fire the story goes into the pause between songs, and the next song waits for it (holdForStory).
+            var teller = player != null && player.serverLevel().getEntity(capturedCompanion) instanceof dev.aicompanion.entity.CompanionEntity it ? it : null;
+            var context = teller == null || !teller.campfire().holdForStory("") ? null
+                    : dev.aicompanion.entity.CompanionJokeContext.capture(player, scene == CompanionConversation.Scene.TRAVEL);
             client.execute(() -> {
                 if (client.level != capturedWorld || world != capturedWorld) return;
                 pending = false;
@@ -158,6 +161,7 @@ public final class CompanionAmbientClient {
                 String joke = jokes.poll(now(), minutes, true, java.util.concurrent.ThreadLocalRandom.current().nextInt(),
                         context.surroundings(), context.recent(), java.util.concurrent.ThreadLocalRandom.current());
                 if (joke == null) return;
+                server.execute(() -> teller.campfire().holdForStory(joke));
                 CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
             });
         });
