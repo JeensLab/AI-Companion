@@ -46,6 +46,8 @@ final class CompanionWaterFill {
     private static final int LOOK = 40, RETRY = 3600;
     /** He says he goes for water at most this often (ticks). */
     private static final int TALK = 1200;
+    /** On the way to look for it water ends the walk this near. */
+    private static final int SIGHT = 32;
     /** Water above and below his feet that is looked at on an order and by himself (blocks). */
     private static final int DEPTH = 32, DEPTH_ASIDE = 8;
     /** The nearest cells of water walked to, the most of one body of water looked at (a sea), and the walks and looks one fill may take. */
@@ -100,6 +102,7 @@ final class CompanionWaterFill {
             if (c.waterBucket.hasPools()) return;
             wanted = Math.max(1, emptyBuckets());
         }
+        if (filled >= wanted && range().home()) return;
         if (filled >= wanted) { end(true, wanted == 1 ? "Набрал воды в ведро." : "Набрал воды в вёдра: " + wanted + " шт."); return; }
         // His own water from a fall is scooped back first: it wants an empty bucket of his.
         if (c.waterBucket.hasPools()) return;
@@ -111,7 +114,30 @@ final class CompanionWaterFill {
             if (scoop(level, cell, why)) { filled++; reset(); }
             return;
         }
-        if (!walk(level, c.getSearchRadius(), DEPTH, false)) end(false, (sawWater ? NO_WAY : NOT_FOUND) + done);
+        // A goal's bucket: with no water about he goes and looks farther off.
+        if (orderAnchor == null && (range().asking() ? range().farther(level)
+                : range().walking(level, () -> waterNear(level)))) {
+            stands = null; path = null; legs = 0;
+            return;
+        }
+        if (walk(level, c.getSearchRadius(), DEPTH, false) || orderAnchor == null && range().farther(level)) return;
+        end(false, (sawWater ? NO_WAY : NOT_FOUND) + range().farNote(level) + done);
+    }
+
+    /** On the way to look for water: some within the order's own search. Seen farther off than that, the walk turns to it. */
+    private boolean waterNear(ServerLevel level) {
+        if (level.getGameTime() % 40 != 0) return false;
+        var aimed = living(level, c.blockPosition(), SIGHT, DEPTH_ASIDE, passed).aimed();
+        if (aimed.isEmpty()) return false;
+        if (aimed.getFirst().closerThan(c.blockPosition(), c.getSearchRadius())) return true;
+        range().turn(aimed.getFirst());
+        return false;
+    }
+
+    private CompanionFarRange range;
+    CompanionFarRange range() {
+        if (range == null) range = CompanionFarRange.rare(c.work, "Воды", "Ищу воду подальше.", () -> true);
+        return range;
     }
 
     private void end(boolean success, String message) { reset(); c.work.finish(success, message); }
