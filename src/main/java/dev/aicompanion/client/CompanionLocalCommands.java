@@ -139,6 +139,7 @@ public final class CompanionLocalCommands {
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                      java.util.List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (CompanionCallPhrases.is(text, companionName)) return CompanionCallPhrases.COMMAND;
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
             String order = CompanionWorkCommands.plain(text, companionName);
@@ -774,6 +775,8 @@ public final class CompanionLocalCommands {
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
+        // It has no step of its own for another dimension to refuse: the chat drops the queue itself (CompanionLocalAnswers).
+        if (command.equals(CompanionCallPhrases.COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
         // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.
