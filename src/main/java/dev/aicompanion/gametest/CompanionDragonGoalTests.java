@@ -317,6 +317,50 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** A blaze just killed is still his target for a while: the word about the rods is not said then, or the goal's next words take its place in the same tick. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void theWordAboutTheRodsIsNotTalkedOverByTheNextStep(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        Scene[] made = {null};
+        Blaze[] blaze = {null};
+        long[] step = {0, 0};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
+                fortress(nether, base);
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            if (step[0] == 0) {
+                if (!s.state().equals(TOGETHER) || !s.mark("найти крепость Незера").equals("DONE")) return;
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD));
+                blaze[0] = EntityType.BLAZE.create(nether);
+                blaze[0].moveTo(base.getX() + 8.5, base.getY() + 1, base.getZ() + 8.5);
+                blaze[0].setHealth(0);
+                step[0] = 1; step[1] = h.getTick();
+            }
+            if (step[0] == 1 && h.getTick() >= step[1] + 60) {
+                blaze[0].setHealth(blaze[0].getMaxHealth());
+                step[0] = 2; step[1] = h.getTick();
+            }
+            s.c.setTarget(blaze[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2 && h.getTick() >= step[1] + 40, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            h.assertTrue(made[0].c.autonomyLine().startsWith("Стержней хватит"), "Not said: " + made[0].told() + " / " + made[0].c.autonomyLine());
+            made[0].leave(h);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
     /** What the goal of this player holds as reached once the world is saved and opened again. */
     private static List<String> reachedAfterReload(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
         var registries = h.getLevel().registryAccess();
