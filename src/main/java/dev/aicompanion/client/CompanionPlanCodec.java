@@ -315,7 +315,9 @@ public final class CompanionPlanCodec {
                     boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
                     if (count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
                 }
-                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1 || !item.isEmpty())) throw invalid();
+                // The kind of animal to tame or ride, or none: a horse to tame, his own to ride.
+                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1
+                        || !item.isEmpty() && (type.equals("dismount_horse") || dev.aicompanion.entity.CompanionMount.byItem(item) == null))) throw invalid();
                 if ("pet_location".equals(type) && (count != 1
                         || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
