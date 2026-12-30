@@ -64,6 +64,28 @@ public final class CompanionBowDistanceTests {
     @AfterBatch(batch = "bow_distance")
     public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
+    /**
+     * Game 30.12, the stair up to a blaze spawner, three blocks wide, with the player two steps before him: the bow for two seconds, the sword
+     * for three, and so on for two minutes with no arrow. A blaze he cannot get to and the player on the line: he steps out from behind the player and shoots.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600, batch = "bow_distance")
+    public static void heStepsOutFromBehindThePlayerToShoot(GameTestHelper h) {
+        var rig = rig(h);
+        for (int z = 1; z < 31; z++) for (int y = 1; y <= 4; y++) for (int side : new int[] {-2, 2}) h.setBlock(new BlockPos(X + side, GROUND + y, z), Blocks.BEDROCK);
+        var blaze = h.spawn(EntityType.BLAZE, X, GROUND + 5, Z + 12);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        var stand = h.absolutePos(new BlockPos(X, GROUND + 1, Z + 2));
+        rig.player.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        rig.c.setTarget(blaze);
+        // As after its first shots (CompanionCover): he does not walk up to it under fire.
+        h.onEachTick(() -> rig.c.waterBucket.shooters.outOfReach(blaze, 100));
+        h.succeedWhen(() -> {
+            h.assertTrue(rig.player.getHealth() == rig.player.getMaxHealth(), "The player was hurt");
+            h.assertTrue(blaze.getHealth() < blaze.getMaxHealth(), "Not one hit; he is at " + h.relativePos(rig.c.blockPosition()) + " with " + rig.c.getMainHandItem() + ", target " + rig.c.getTarget());
+        });
+    }
+
     /** Red on main: the husk came within the blade's distance and he changed to the sword. */
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
     public static void aZombieOnOpenGroundIsKeptOffAndShot(GameTestHelper h) {
