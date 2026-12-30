@@ -207,7 +207,7 @@ final class CompanionPickable {
         // What the block itself is: a grass block, a coral block give themselves to Silk Touch, the item no plain break gives
         // and no recipe makes (a snow layer is made of snow blocks, so its own item is the recipe's, not the layer's).
         Item own = block.asItem();
-        if (own == Items.AIR || made.contains(own) || gives(found, own, block)) return any;
+        if (own == Items.AIR || made.contains(own) && !state.is(BlockTags.ICE) || gives(found, own, block)) return any;
         ItemStack silked = sure(level, state, silkTool(level, state), breaker);
         if (!silked.isEmpty() && silked.getItem() == own) {
             found.computeIfAbsent(own, key -> new ArrayList<>()).add(new Source(block, silked.getCount(), false, true));
@@ -285,8 +285,8 @@ final class CompanionPickable {
     static boolean taken(BlockState state) {
         if (banned(state)) return false;
         // The mine has no coral: the block is mined here for the dead block it gives. Nor has it the Nether's own stone, which any pickaxe
-        // takes, nor the stone dug by name.
-        return !state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.CORAL_BLOCKS) || nether(state.getBlock()) || stone(state.getBlock());
+        // takes, nor the stone dug by name, nor ice: Silk Touch alone brings it, a plain pickaxe leaves nothing of it.
+        return !state.is(BlockTags.MINEABLE_WITH_PICKAXE) || state.is(BlockTags.CORAL_BLOCKS) || nether(state.getBlock()) || stone(state.getBlock()) || state.is(BlockTags.ICE);
     }
 
     /** The Nether's own stone: the only sources he takes there (CompanionPicking), the rest of this skill's kinds stay in the overworld. */

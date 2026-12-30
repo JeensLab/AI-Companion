@@ -279,7 +279,7 @@ public final class CompanionDangerTests {
             last[0] = now;
         });
         h.runAfterDelay(150, () -> {
-            long said = heard.stream().filter(line -> Event.BACK_OFF.lines().contains(line) || Event.DANGER_ARMOUR.lines().contains(line) || Event.DANGER_HEALTH.lines().contains(line)).count();
+            long said = heard.stream().filter(line -> isBackOffLine(line)).count();
             h.assertTrue(said == 1, "Not one word as he backs off: " + heard);
             h.succeed();
         });
@@ -321,7 +321,7 @@ public final class CompanionDangerTests {
         });
         h.runAfterDelay(200, () -> {
             h.assertTrue(heard.stream().filter(line -> Event.FLEE_ASK.lines().contains(line)).count() == 1, "Not one proposal to leave in the fight: " + heard);
-            h.assertTrue(heard.stream().noneMatch(line -> Event.BACK_OFF.lines().contains(line) || isDangerLine(line)), "A back-off or a danger line while guarding: " + heard);
+            h.assertTrue(heard.stream().noneMatch(line -> isBackOffLine(line) || isDangerLine(line)), "A back-off or a danger line while guarding: " + heard);
             h.assertTrue(c.isProtecting(), "The guard ended with no word from the player");
             h.assertTrue(!CompanionDanger.dangerous(c), "He held off while guarding");
             h.assertTrue(hurt(zombies), "He did not fight the crowd he guards against");
@@ -489,7 +489,7 @@ public final class CompanionDangerTests {
         });
         h.runAfterDelay(100, () -> {
             h.assertTrue(askedAt[0] >= 0, "He did not ask: " + heard);
-            h.assertTrue(heard.stream().noneMatch(line -> Event.BACK_OFF.lines().contains(line) || isDangerLine(line)), "A back-off line over his question: " + heard);
+            h.assertTrue(heard.stream().noneMatch(line -> isBackOffLine(line) || isDangerLine(line)), "A back-off line over his question: " + heard);
             h.succeed();
         });
     }
@@ -657,6 +657,10 @@ public final class CompanionDangerTests {
             h.assertTrue(CompanionEvents.executeAction(rig.player(), "hunt_drop", "minecraft:rotten_flesh", 1).success(), "The drop asked again was held");
             h.succeed();
         });
+    }
+
+    private static boolean isBackOffLine(String line) {
+        return Event.BACK_OFF.lines().contains(line) || Event.BACK_OFF_ARMOUR.lines().contains(line) || Event.BACK_OFF_HEALTH.lines().contains(line);
     }
 
     private static boolean isDangerLine(String message) {

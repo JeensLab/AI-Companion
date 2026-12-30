@@ -49,7 +49,9 @@ final class CompanionHunting {
                     && mob.distanceToSqr(w.placementAnchor.getCenter()) <= 18 * 18).isEmpty();
             boolean piglins = !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, near,
                     mob -> mob.isAlive() && (mob instanceof net.minecraft.world.entity.monster.piglin.AbstractPiglin || mob instanceof net.minecraft.world.entity.monster.ZombifiedPiglin)).isEmpty();
-            w.finish(true, (kept ? "Рядом только монстры, которых не трогаю: с биркой, в лодке, в вагонетке или на лечении." : "Монстров рядом не нашёл.") + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
+            int before = killedBefore(level);
+            kills.clear();
+            w.finish(true, (before > 0 ? "Уже убил, пока ты говорил: " + before + "." : kept ? "Рядом только монстры, которых не трогаю: с биркой, в лодке, в вагонетке или на лечении." : "Монстров рядом не нашёл.") + (piglins ? " Пиглинов не трогаю, пока не нападут: один удар поднимет всю стаю." : "")); return;
         }
         if (remaining.isEmpty()) {
             // Removed entities may have died or unloaded; only our hits give an exact kill count.
@@ -90,6 +92,24 @@ final class CompanionHunting {
     /** Also before the work's tick has looked: a target goal picks a foe the tick the order starts. */
     boolean retreats() { return w.job == CompanionWork.Job.HUNT && (retreating || w.owner.getHealth() <= RETREAT_BELOW); }
 
+    /** A monster he strikes with no order to goes for him or the player from this near: what he says as he leaves a fight must not deny the blows that follow. */
+    boolean pressed(ServerLevel level) {
+        var c = w.owner;
+        return !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class, c.getBoundingBox().inflate(8), mob -> mob.isAlive() && CompanionCombat.hostile(mob)
+                && c.provokes(mob) && c.fairTarget(mob, true) && c.combat.fightsCreeper(mob)).isEmpty();
+    }
+
+    /** The game times of what he killed with no order to: an order that comes after it (the model answers in seconds) is told so once, not «не нашёл». */
+    private final java.util.ArrayDeque<Long> kills = new java.util.ArrayDeque<>();
+    private static final int JUST_NOW = 200;
+
+    void killedUnasked(ServerLevel level) { killedBefore(level); kills.add(level.getGameTime()); }
+
+    private int killedBefore(ServerLevel level) {
+        kills.removeIf(at -> level.getGameTime() - at > JUST_NOW);
+        return kills.size();
+    }
+
     /**
      * True while he keeps out of the fight this tick. The melee and bow goals let go of their target meanwhile (retreats), so the work's
      * tick gets here mid-fight too. With nothing to eat the order ends and he goes back to the player.
@@ -99,8 +119,12 @@ final class CompanionHunting {
         if (!retreating && c.getHealth() > RETREAT_BELOW) return false;
         if (c.eatTicks == 0 && !CompanionEating.hasMeal(c)) {
             if (retreating && c.getHealth() > RETREAT_BELOW) { retreating = false; return false; }
-            retreating = false; c.setTarget(null);
-            w.finish(false, "Меня сильно побили, отступаю: есть нечего. Убил: " + w.huntKills + ".");
+            retreating = false;
+            c.setTarget(null);
+            // The order ends, not the fight: whoever is on him he strikes with no order too, right after «отступаю. Убил: 0» (game 29.12).
+            boolean pressed = pressed(level);
+            w.finish(false, "Меня сильно побили, " + (pressed ? "есть нечего: отхожу, а кто полезет за мной, получит." : "отступаю: есть нечего.")
+                    + (pressed && w.huntKills == 0 ? "" : " Убил: " + w.huntKills + "."));
             return true;
         }
         if (c.getHealth() >= FIGHT_AGAIN) { retreating = false; return false; }
