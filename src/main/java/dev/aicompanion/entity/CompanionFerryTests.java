@@ -51,6 +51,48 @@ public final class CompanionFerryTests {
         });
     }
 
+    /** «Стоп» on the way and «продолжай»: at the water he asks aloud, though no order of the queue waits for the end of this walk. */
+    @GameTest(template = "large_search", timeoutTicks = 1200, skyAccess = true)
+    public static void theWalkTakenUpAgainAsksAloudAtTheWater(GameTestHelper h) {
+        Scene s = new Scene(h);
+        boolean[] on = {false};
+        h.succeedWhen(() -> {
+            if (!on[0]) {
+                h.assertTrue(s.x() > START + 4, "Not on the way: " + s.state());
+                h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
+                CompanionActionResult again = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                h.assertTrue(again.success(), "«Продолжай» refused: " + again.message());
+                on[0] = true;
+                h.fail("going on");
+            }
+            h.assertTrue(s.heard.stream().filter(line -> line.contains("большая вода")).count() == 1, "Not asked aloud once: " + s.heard + " " + s.state());
+        });
+    }
+
+    /** The shore is a slope six blocks high and he asks from up there: the water is looked for down below, and he goes down to it. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAnsweredOnASlopeOverTheWaterHeGoesDownAndCrosses(GameTestHelper h) {
+        Scene s = new Scene(h, 40, 70, 109, "east", 80);
+        s.hill(6);
+        // The craft of a boat answers «плывём» without its recipe chain and the whole bag.
+        String said = dev.aicompanion.client.CompanionDialogue.summarize(java.util.List.of(new dev.aicompanion.client.PlannedAction("row_boat", 0, 1, "ride:forward")),
+                "Скрафтил 1 «Лодка из тёмного дуба». Цепочка: 4 Доски из тёмного дуба; 1 Лодка из тёмного дуба. В сумке: 39 Булыжник, 30 Стейк.");
+        h.assertTrue(said.equals("Скрафтил 1 «Лодка из тёмного дуба»."), "Read out: " + said);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        h.succeedWhen(() -> {
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                // Where the walk stops on a slope is a matter of its last step: the question counts from its top here.
+                var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(63.5, s.ground(63), LINE + .5));
+                s.oleg.teleportTo(at.x, at.y, at.z);
+                s.oleg.work.course.water.asked("east", 57, 1, 0, 0);
+                h.assertFalse(CompanionBoatRoute.launches(s.oleg, h.getLevel(), new net.minecraft.world.phys.Vec3(1, 0, 0)).isEmpty(), "No water seen from the slope: " + s.state());
+                s.answer();
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
     /**
      * «Плывём» said well back from the water (ticket 306): near enough to answer his question, too far to see a bank from. He goes
      * back to the shore and crosses.
@@ -92,13 +134,26 @@ public final class CompanionFerryTests {
 
     /** «Стоп» in the middle of the water stops the boat; a loaded save and «продолжай» take it over to the end of the road. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
-    public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) {
+    public static void stopOnTheWaterStopsAndGoOnFinishesTheRoad(GameTestHelper h) { stopOnTheWater(h, false); }
+
+    /** With a long goal on hold «продолжай» still takes up the crossing broken off, whose boat work is a later one than the walk. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void goOnTakesTheCrossingBeforeAGoal(GameTestHelper h) { stopOnTheWater(h, true); }
+
+    private static void stopOnTheWater(GameTestHelper h, boolean goal) {
         Scene s = new Scene(h);
         s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
         long[] stopped = {0};
         double[] at = {0};
         h.succeedWhen(() -> {
-            if (!s.asked) s.answer();
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                if (goal) {
+                    h.assertTrue(CompanionEvents.executeAction(s.player, "pursue_goal", "defeat_ender_dragon", 0).success(), "No goal");
+                    CompanionEvents.executeAction(s.player, "stop", "", 1);
+                }
+                s.answer();
+            }
             if (stopped[0] == 0) {
                 h.assertTrue(s.oleg.getVehicle() != null && s.x() > WEST + 10, "Not on the water: " + s.state());
                 h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
@@ -362,7 +417,7 @@ public final class CompanionFerryTests {
         float look = -90;
         /** What he has said aloud. */
         final java.util.List<String> heard = new java.util.ArrayList<>();
-        private int line;
+        private int line, rise;
         private final long walk;
 
         Scene(GameTestHelper h) { this(h, START, WEST, EAST, "east", BLOCKS); }
@@ -428,8 +483,19 @@ public final class CompanionFerryTests {
             test.assertTrue(test.getLevel().getEntitiesOfClass(Boat.class, oleg.getBoundingBox().inflate(128)).isEmpty(), "A boat left behind");
         }
 
+        /** The west bank rises to so many blocks over the water, a block a step from the edge; the two of them stand on it. */
+        void hill(int blocks) {
+            rise = blocks;
+            for (int x = 1; x < west; x++) for (int z = 1; z < 127; z++) for (int y = 3; y < ground(x); y++) test.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(start + .5, ground(start), LINE + .5));
+            oleg.teleportTo(at.x, at.y, at.z);
+            put(start - 3, LINE);
+        }
+
+        double ground(double x) { return 3 + Math.clamp(west - 1 - (int) Math.floor(x), 0, rise); }
+
         private void put(double x, double z) {
-            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, 3, z + .5));
+            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, ground(x), z + .5));
             player.teleportTo(at.x, at.y, at.z);
         }
 

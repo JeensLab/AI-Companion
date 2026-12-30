@@ -4,6 +4,7 @@ import dev.aicompanion.dream.DreamArtifacts;
 import dev.aicompanion.dream.DreamJournal;
 import dev.aicompanion.dream.DreamProject;
 import dev.aicompanion.dream.Dreams;
+import dev.aicompanion.dream.DreamWorkshop;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.sounds.SoundEvents;
@@ -29,6 +30,7 @@ final class CompanionDreamGift {
         if (project == null || journal.gift() != null) return;
         if (!journal.fulfilled()) {
             String hint = Dreams.check(player, journal);
+            if (!journal.fulfilled() && owner.autonomy().staysAtWork() && !Dreams.hasSite(player, project.dream)) return;
             if (!journal.fulfilled()) {
                 String stage = Dreams.hasSite(player, project.dream) ? "built" : "wish";
                 say(owner, player, journal, stage, "Хочу " + project.dream.wish() + ". " + hint);
@@ -39,9 +41,11 @@ final class CompanionDreamGift {
             say(owner, player, journal, "ready", "Мечта сбылась! Подойди ко мне поближе и оставь место в рюкзаке для подарка.");
             return;
         }
-        int stone = ingredient(owner, Items.AMETHYST_SHARD);
-        int token = ingredient(owner, project.ingredient);
+        boolean carved = DreamWorkshop.finished(player, project);
+        int stone = carved ? CompanionDreamSupplies.log(owner) : ingredient(owner, Items.AMETHYST_SHARD);
+        int token = carved ? CompanionDreamSupplies.plank(owner) : ingredient(owner, project.ingredient);
         if (stone < 0 || token < 0) {
+            if (carved) return;
             say(owner, player, journal, "materials", "Хочу сделать тебе подарок! Положи мне в рюкзак "
                     + (stone < 0 ? "осколок аметиста" : "") + (stone < 0 && token < 0 ? " и " : "")
                     + (token < 0 ? project.material : "") + ".");

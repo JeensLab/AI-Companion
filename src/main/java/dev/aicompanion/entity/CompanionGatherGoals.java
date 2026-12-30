@@ -2,7 +2,6 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.ai.goal.Goal;
@@ -128,7 +127,7 @@ final class CompanionGatherGoals {
             c.gathering.noTreeFound = c.gathering.treesHeld = false;
             heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
-            searchOrigin = c.blockPosition();
+            searchOrigin = c.autonomy.supplySearchOrigin();
             searchCandidates = null; searchedByPlayer = false;
         }
 

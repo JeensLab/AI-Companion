@@ -23,6 +23,7 @@
   "advancements.aicompanion.dreams.heart_1.description": "Receive 1 gift from Oleg to gain one extra heart permanently.",
   "advancements.aicompanion.dreams.heart_3.title": "Second heart",
   "advancements.aicompanion.dreams.heart_3.description": "Receive 3 different gifts from Oleg to gain one extra heart permanently.",
+  "config.aicompanion.dream_interval": "Dream retry interval (seconds)",
   "config.aicompanion.dreams": "Oleg's dreams",
   "item.aicompanion.guitar": "Oleg's guitar",
   "subtitles.aicompanion.guitar": "Oleg plays the guitar",

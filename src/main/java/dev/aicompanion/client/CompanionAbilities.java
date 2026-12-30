@@ -85,6 +85,7 @@ public final class CompanionAbilities {
     private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
+    private static final String MOVE_PHRASE = "переношу вещи из сундуков в одном месте в сундуки в другом";
     private static final String CLOCK_PHRASE = "говорю, сколько до рассвета, какая луна, идёт ли дождь и про сон";
     private static final String SNOWBALLS_PHRASE = "играю с тобой в снежки настоящими снежками";
     private static final List<Ability> DECLARED = List.of(
@@ -95,15 +96,17 @@ public final class CompanionAbilities {
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
             new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
-            new Ability("строю дом, загон для животных и деревенские постройки", List.of("build_house", "build_pen"), List.of()),
+            new Ability("строю дом, деревенские постройки, башню, стену и загон", List.of("build_house", "build_pen"), List.of()),
             new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
             new Ability(CARRY_HOME_PHRASE, List.of("store_items", "come"), List.of()),
+            new Ability(MOVE_PHRASE, List.of("store_items", "come"), List.of()),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
+            new Ability("заманиваю животных кормом в загон", List.of("build_pen"), List.of()),
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
-            new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
+            new Ability("бьюсь с монстрами, охраняю тебя и метки", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
             new Ability(SHIELD_COVER_PHRASE, List.of("protect"), List.of()),
             new Ability(DRAGON_BLADE_PHRASE, List.of("hunt_mobs"), List.of()),
             new Ability("хожу за тобой, жду, гуляю, прихожу на зов и по «тп ко мне»", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
@@ -130,7 +133,7 @@ public final class CompanionAbilities {
             new Ability(CLOCK_PHRASE, List.of(CompanionWorldClock.ACTION), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере, руде или лаве", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
-            new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
+            new Ability("помню твои смерти и что там выпало, вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
             new Ability("приручаю лошадь, осла, мула или верблюда и еду за тобой, ламу веду", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
@@ -138,6 +141,7 @@ public final class CompanionAbilities {
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
             new Ability("беру подаренный инструмент в дело или в запас", List.of(KEEP_GIFT_ACTION), List.of()),
+            new Ability("подаренную броню получше сразу надеваю", List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(RETURN_SPARE_PHRASE, List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),
             new Ability("выбрасываю на землю лишнее и то, что скажешь", List.of("drop_items"), List.of()),
@@ -146,7 +150,7 @@ public final class CompanionAbilities {
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
             new Ability("могу показать тебе мир своими глазами по клавише камеры", List.of(CAMERA_ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
-            new Ability("рассказываю о своей мечте и о том, как мне помочь", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of()),
+            new Ability("рассказываю о мечте, сам собираю материалы и строю", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of("DREAM")),
             new Ability(FOUNDATION_PHRASE, List.of("build_house"), List.of()),
             new Ability(SITE_CHEST_PHRASE, List.of("build_house"), List.of()),
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
@@ -283,6 +287,7 @@ public final class CompanionAbilities {
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
+                .filter(ability -> CompanionMoveCommands.on() || !ability.phrase().equals(MOVE_PHRASE))
                 .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
                 .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();

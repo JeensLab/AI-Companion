@@ -267,10 +267,11 @@ public final class CompanionSites {
     CompanionSites(CompanionCourse course) { this.course = course; }
 
     /**
-     * A walk to a place is under way: a new order to a building takes its turn (CompanionHeadingCommands.leavesTheRound). The client
+     * A walk he leads is under way: a new walk order takes its place (CompanionHeadingCommands.leavesTheRound). The client
      * asks, and its copy of him has no walk of its own: only the synched flag is true there.
      */
-    public static boolean leading(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_LEADING); }
+    public static boolean leading(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_LEADING) > 0; }
+    public static boolean leadingByBoats(CompanionEntity companion) { return companion.getEntityData().get(CompanionEntity.DATA_LEADING) == 2; }
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.work.course.sites.on = on; }
 
