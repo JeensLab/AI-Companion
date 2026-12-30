@@ -56,6 +56,10 @@ public final class CompanionFerryTests {
     public static void swimAnsweredOnASlopeOverTheWaterHeGoesDownAndCrosses(GameTestHelper h) {
         Scene s = new Scene(h, 40, 70, 109, "east", 80);
         s.hill(6);
+        // The craft of a boat answers «плывём» without its recipe chain and the whole bag.
+        String said = dev.aicompanion.client.CompanionDialogue.summarize(java.util.List.of(new dev.aicompanion.client.PlannedAction("row_boat", 0, 1, "ride:forward")),
+                "Скрафтил 1 «Лодка из тёмного дуба». Цепочка: 4 Доски из тёмного дуба; 1 Лодка из тёмного дуба. В сумке: 39 Булыжник, 30 Стейк.");
+        h.assertTrue(said.equals("Скрафтил 1 «Лодка из тёмного дуба»."), "Read out: " + said);
         s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
         h.succeedWhen(() -> {
             if (!s.asked) {
