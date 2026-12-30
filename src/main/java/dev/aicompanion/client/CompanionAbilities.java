@@ -42,6 +42,9 @@ public final class CompanionAbilities {
     public static final String KEEP_GIFT_ACTION = "keep_gift";
     /** A bet the chat starts itself, never accepted from a model plan. */
     public static final String BREATH_BET_ACTION = "underwater_bet";
+    /** A fact the chat tells itself, never accepted from a model plan. */
+    public static final String FACT_ACTION = "tell_fact";
+    private static final String FACTS_PHRASE = "рассказываю факты о Minecraft: «расскажи факт»";
     private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
@@ -92,7 +95,7 @@ public final class CompanionAbilities {
             new Ability("делаю вещи и плавлю руду в печи, себе — меч и щит", List.of("craft_item", "smelt_items"),
                     List.of("PICK", "COOK", "SMELT_IRON", "IRON_PICK", "SWORD", "SHIELD", "COLLECT")),
             new Ability("варю на зельеварке зелья лечения, огнестойкости и силы", List.of("brew_potions"), List.of()),
-            new Ability("строю дом, загон для животных и деревенские постройки", List.of("build_house", "build_pen"), List.of()),
+            new Ability("строю дом, деревенские постройки, башню, стену и загон", List.of("build_house", "build_pen"), List.of()),
             new Ability("делаю грядки, удобряю их костной мукой, собираю урожай и компост", List.of("farm_crops", "harvest_crops", "use_bone_meal", "compost_items"), List.of()),
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
@@ -130,7 +133,7 @@ public final class CompanionAbilities {
             new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
-            new Ability("нахожу и приручаю дикую лошадь, седлаю её и еду за тобой", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
+            new Ability("приручаю лошадь, осла, мула или верблюда и еду за тобой, ламу веду", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
@@ -143,7 +146,7 @@ public final class CompanionAbilities {
             new Ability("ломаю один блок под твоим прицелом и подбираю добычу", List.of(CompanionBlockOrder.ACTION), List.of()),
             new Ability("могу показать тебе мир своими глазами по клавише камеры", List.of(CAMERA_ACTION), List.of()),
             new Ability("ищу торговцев и торгую с ними", List.of("scout_traders", "trade_items"), List.of()),
-            new Ability("рассказываю о своей мечте и о том, как мне помочь", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of()),
+            new Ability("рассказываю о мечте, сам собираю материалы и строю", List.of(dev.aicompanion.dream.Dreams.QUESTION), List.of("DREAM")),
             new Ability(FOUNDATION_PHRASE, List.of("build_house"), List.of()),
             new Ability(SITE_CHEST_PHRASE, List.of("build_house"), List.of()),
             new Ability(PLAYER_BLOCKS_PHRASE, List.of("build_house"), List.of()),
@@ -154,7 +157,9 @@ public final class CompanionAbilities {
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
+            new Ability(FACTS_PHRASE, List.of(FACT_ACTION), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
+            new Ability("машу рукой, кланяюсь, танцую, прыгаю и сажусь рядом по просьбе", List.of(dev.aicompanion.entity.CompanionGestures.ACTION), List.of()),
             new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()),
             new Ability("запускаю салют настоящими ракетами и сам их делаю", List.of(CompanionNewYear.FIREWORKS), List.of()));
 
@@ -253,6 +258,7 @@ public final class CompanionAbilities {
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()
                         || Collections.disjoint(ability.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)))
+                .filter(ability -> CompanionGestureCommands.on.getAsBoolean() || !ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION))
                 .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
@@ -266,6 +272,7 @@ public final class CompanionAbilities {
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
+                .filter(ability -> CompanionFactCommands.on.getAsBoolean() || !ability.phrase().equals(FACTS_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
@@ -347,7 +354,8 @@ public final class CompanionAbilities {
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
                         && !dev.aicompanion.dream.Dreams.QUESTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !FACT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action)
+                        && !dev.aicompanion.entity.CompanionGestures.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }

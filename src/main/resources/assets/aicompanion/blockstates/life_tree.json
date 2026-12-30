@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "aicompanion:block/life_tree",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "aicompanion:block/life_tree",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "aicompanion:block/life_tree",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "aicompanion:block/life_tree",
+      "y": 270
+    }
+  }
+}
