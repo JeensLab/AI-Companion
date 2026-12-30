@@ -320,7 +320,7 @@ final class CompanionBreeding {
         return String.join(" ", why);
     }
 
-    private static String foodList(Animal sample) {
+    static String foodList(Animal sample) {
         List<String> names = new ArrayList<>();
         for (var entry : FOODS.entrySet()) if (sample.isFood(new ItemStack(entry.getKey()))) names.add(entry.getValue());
         return names.isEmpty() ? "подходящий корм" : String.join(" или ", names);
