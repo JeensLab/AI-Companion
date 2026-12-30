@@ -53,6 +53,89 @@ public final class CompanionDreamGiftTests {
     }
 
     @GameTest(template = "tall_tree")
+    public static void onlyThePaidForThrowCountsOnceEvenWithAPause(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        var oleg = nearby(h, player);
+        Dreams.configure(player, false);
+        h.assertTrue(!awarded(player, "root"), "Disabled before first sync");
+        Dreams.configure(player, true);
+        var site = place(h, DreamProject.LIBRARY, h.absolutePos(new BlockPos(5, 2, 7)), 0);
+        oleg.setItem(0, new ItemStack(Items.BOOK, 2));
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).gift() == null, "A building without a board earned a gift");
+        Dreams.built(player, site, 6);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).gift() == null && oleg.getItem(0).getCount() == 2, "Consumed a partial recipe");
+        oleg.setItem(1, new ItemStack(Items.AMETHYST_SHARD, 2));
+        for (int i = 0; i < 36; i++) player.getInventory().setItem(i, new ItemStack(Items.DIRT, 64));
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).gift() == null, "Threw the gift at a full inventory");
+        player.getInventory().clearContent();
+        Dreams.configure(player, false);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).gift() == null, "Crafted while paused");
+        Dreams.configure(player, true);
+        CompanionDreamGift.tick(oleg);
+        var id = Dreams.read(player).gift();
+        h.assertTrue(id != null && oleg.getItem(0).getCount() == 1 && oleg.getItem(1).getCount() == 1, "No paid throw");
+        var drop = (ItemEntity) h.getLevel().getEntity(id);
+        var fake = CompanionHandOver.toss(h.getLevel(), oleg, player, drop.getItem().copy());
+        h.getLevel().addFreshEntity(fake);
+        fake.setNoPickUpDelay();
+        fake.playerTouch(player);
+        h.assertTrue(!awarded(player, "librarian") && player.getMaxHealth() == 20, "A different drop counted");
+        Dreams.configure(player, false);
+        drop.setNoPickUpDelay();
+        drop.playerTouch(player);
+        h.assertTrue(drop.isAlive() && !awarded(player, "librarian"), "Gift lost on pause");
+        Dreams.configure(player, true);
+        DreamRewards.login(new PlayerEvent.PlayerLoggedInEvent(player));
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(id.equals(Dreams.read(player).gift()) && oleg.getItem(0).getCount() == 1, "Second craft on reload");
+        drop.playerTouch(player);
+        h.assertTrue(awarded(player, "librarian") && awarded(player, "heart_1") && !awarded(player, "heart_3")
+                && player.getMaxHealth() == 22 && Dreams.read(player).active() == Dream.ARCHITECT, "Missing first heart");
+        Dreams.configure(player, false);
+        var clone = h.makeMockServerPlayerInLevel();
+        CompanionEvents.onClone(new PlayerEvent.Clone(clone, player, true));
+        DreamRewards.respawn(new PlayerEvent.PlayerRespawnEvent(clone, false));
+        h.assertTrue(clone.getMaxHealth() == 22 && Dreams.read(clone).active() == Dream.ARCHITECT
+                && !Dreams.enabled(clone), "Death lost the progress or switch");
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void aWorkingCompanionWaitsForTheBoardAndKeepsTheOwnersShare(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        var oleg = nearby(h, player);
+        Dreams.configure(player, true);
+        oleg.setLifestyle(false, true);
+        oleg.autonomy().setEnabled(true);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).announce("wish"), "Interrupted independent work to ask for a board");
+        oleg.autonomy().setEnabled(false);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(!Dreams.read(player).announce("wish"), "Never offered help outside independent work");
+
+        var project = DreamProject.LIBRARY;
+        var corner = h.absolutePos(new BlockPos(5, 2, 7));
+        var site = new CompanionBuildPlacement.Site(project.building, corner, 0);
+        Dreams.built(player, new CompanionBuildPlacement.Site("сарай", corner, 0), 9);
+        Dreams.configure(player, false);
+        Dreams.built(player, site, 5);
+        h.assertTrue(!Dreams.hasSite(player, project.dream), "An unrelated or disabled board advanced the dream");
+        Dreams.configure(player, true);
+        Dreams.built(player, site, 3);
+        oleg.autonomy().setEnabled(true);
+        CompanionDreamGift.tick(oleg);
+        var journal = Dreams.read(player);
+        h.assertTrue(!journal.announce("built") && Dreams.helpCount(player, project.dream) == 3,
+                "Ignored an existing board or lost the owner's contribution");
+        h.assertTrue(!journal.fulfilled() && journal.gift() == null, "A site without shelves earned a gift");
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
     public static void fourDreamGiftsAdvanceInOrderWithTwoPermanentHearts(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         var oleg = nearby(h, player);
