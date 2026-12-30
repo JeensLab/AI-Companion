@@ -121,6 +121,8 @@ public final class CompanionCatalogueTests {
         var said = CompanionWorkCommands.parse("Олег, построй кузницу", "Олег");
         h.assertTrue(said != null && "build_house".equals(said.type()) && "кузница".equals(said.item()), "«построй кузницу» is not the kind smithy");
         h.assertTrue(CompanionWorkCommands.parse("построй храм", "Олег") != null, "«построй храм» was not understood");
+        var library = CompanionWorkCommands.parse("построй библиотеку", "Олег");
+        h.assertTrue(library != null && "библиотека".equals(library.item()), "Library not in the building catalogue");
         var plains = CompanionVillageBuildings.resolve("кузница", biome(h, Biomes.PLAINS));
         var savanna = CompanionVillageBuildings.resolve("кузница", biome(h, Biomes.SAVANNA));
         var taiga = CompanionVillageBuildings.resolve("кузница", biome(h, Biomes.TAIGA));
@@ -133,7 +135,7 @@ public final class CompanionCatalogueTests {
         h.assertTrue(CompanionVillageBuildings.resolve("пустынный дом", biome(h, Biomes.TAIGA)).name().equals("пустынный дом"), "A name was changed to suit the place");
         h.assertTrue(CompanionVillageBuildings.resolve("замок", biome(h, Biomes.PLAINS)) == null, "A castle resolved to something");
         // What the catalogue does not have is not swallowed: it stays the model's, as before.
-        for (String other : new String[]{"построй замок", "построй кузницу для эльфов", "построй огромную башню", "построй кузницу из золота", "построй библиотеку"})
+        for (String other : new String[]{"построй замок", "построй кузницу для эльфов", "построй огромную башню", "построй кузницу из золота", "построй обсерваторию"})
             h.assertTrue(CompanionWorkCommands.parse(other, "Олег") == null, "«" + other + "» was taken by the direct command");
         h.succeed();
     }

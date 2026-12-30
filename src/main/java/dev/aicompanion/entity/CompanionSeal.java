@@ -81,7 +81,10 @@ public final class CompanionSeal {
         return false;
     }
 
-    public static Result place(CompanionEntity owner, BlockPos cell) { return place(owner, cell, false); }
+    public static Result place(CompanionEntity owner, BlockPos cell) { return set(owner, cell, reachable(owner, cell)); }
+
+    /** Onto the underside of the block over the cell, from beside it: a swimmer ducks for it, so only the reach of his hand counts, not his sight from above. */
+    static Result hang(CompanionEntity owner, BlockPos cell) { return set(owner, cell, owner.getEyePosition().distanceTo(cell.getCenter()) <= REACH); }
 
     /** For the journal: lava shut behind his block, and how much of it lies in the cells beside. Whether such places are worth coming back to for obsidian is judged by it. */
     static void lavaShut(CompanionEntity owner, ServerLevel level, BlockPos cell, FluidState shut) {
@@ -95,12 +98,12 @@ public final class CompanionSeal {
     }
 
     /** The same, also onto a face of the cell in sight when its centre is hidden: the hole he has just made is plugged at once. */
-    public static Result plug(CompanionEntity owner, BlockPos cell) { return place(owner, cell, true); }
+    public static Result plug(CompanionEntity owner, BlockPos cell) { return set(owner, cell, inReach(owner, cell)); }
 
-    private static Result place(CompanionEntity owner, BlockPos cell, boolean byFace) {
+    private static Result set(CompanionEntity owner, BlockPos cell, boolean inReach) {
         if (!(owner.level() instanceof ServerLevel level) || !level.hasChunkAt(cell)) return Result.OCCUPIED;
         if (!replaceable(level, cell) || owner.getBoundingBox().intersects(new AABB(cell))) return Result.OCCUPIED;
-        if (!reachable(owner, cell) && !(byFace && faceReachable(owner, cell))) return Result.OUT_OF_REACH;
+        if (!inReach) return Result.OUT_OF_REACH;
         int slot = slot(owner);
         if (slot < 0) return Result.NO_BLOCK;
         ItemStack stack = owner.getItem(slot);

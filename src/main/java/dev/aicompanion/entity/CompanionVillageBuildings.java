@@ -40,6 +40,10 @@ public final class CompanionVillageBuildings {
             new Kind("храм", "храм", List.of("храм", "церковь")),
             new Kind("башня", "башн", List.of("башня", "башню", "вышка", "вышку")),
             new Kind("стена", "стен", List.of("стена", "стену")),
+            new Kind("небесный город", "небесн", List.of("небесный город", "летающий город", "город над облаками")),
+            new Kind("заповедник", "заповедник", List.of("заповедник")),
+            new Kind("королевство", "королевств", List.of("королевство")),
+            new Kind("библиотека", "библиотек", List.of("библиотека", "библиотеку")),
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
@@ -74,6 +78,10 @@ public final class CompanionVillageBuildings {
             // The two walls of the menu; any other length 2-16 is said or typed (CompanionOwnBuildings).
             CompanionOwnBuildings.wall(8),
             CompanionOwnBuildings.wall(16),
+            new Building("небесный город", "небесный город", "aicompanion:plains/dream_sky", 25, 22, 13, 1, "Sky City"),
+            new Building("заповедник", "заповедник", "aicompanion:plains/dream_reserve", 25, 21, 7, 1, "Sanctuary"),
+            new Building("королевство", "королевство", "aicompanion:plains/dream_kingdom", 23, 21, 12, 1, "Kingdom"),
+            new Building("библиотека", "библиотека", "aicompanion:plains/dream_library", 15, 13, 12, 1, "Dream Library"),
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 

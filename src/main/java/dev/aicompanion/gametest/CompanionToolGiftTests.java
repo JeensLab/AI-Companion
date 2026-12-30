@@ -503,6 +503,26 @@ public final class CompanionToolGiftTests {
         }).thenIdle(30).thenExecute(() -> h.assertTrue(!CompanionToolGift.open(c.getOwnerId()), "Open with the switch off")).thenSucceed();
     }
 
+    /** Game 30.12: a diamond set lay in his bag while he said «брони нет, держусь подальше». A thrown set goes on with one line for all of it; what he wore goes into the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 800)
+    public static void thrownArmorGoesOnAtOnce(GameTestHelper h) {
+        CompanionEntity c = setup(h);
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.IRON_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        List<String> lines = said(h, c);
+        for (Item item : List.of(Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.IRON_LEGGINGS, Items.DIAMOND_HORSE_ARMOR)) gift(h, c, owner(h, c), new ItemStack(item));
+        // Boots nobody threw are only kept.
+        gift(h, c, null, new ItemStack(Items.DIAMOND_BOOTS));
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(List.of(Items.DIAMOND_HELMET, Items.DIAMOND_CHESTPLATE, Items.IRON_LEGGINGS, Items.DIAMOND_HORSE_ARMOR, Items.DIAMOND_BOOTS)
+                .stream().noneMatch(item -> lying(h, c, item) > 0), "Still lying")).thenIdle(JUDGED).thenExecute(() -> {
+            h.assertTrue(c.getItemBySlot(EquipmentSlot.HEAD).is(Items.DIAMOND_HELMET) && c.getItemBySlot(EquipmentSlot.CHEST).is(Items.DIAMOND_CHESTPLATE), "Not put on: " + c.getEquipmentForAi());
+            h.assertTrue(c.getItemBySlot(EquipmentSlot.LEGS).is(Items.DIAMOND_LEGGINGS) && c.getItemBySlot(EquipmentSlot.FEET).isEmpty(), "Put on what he should not: " + c.getEquipmentForAi());
+            h.assertTrue(his(c, Items.IRON_CHESTPLATE) == 1 && his(c, Items.IRON_LEGGINGS) == 1 && his(c, Items.DIAMOND_CHESTPLATE) == 0, "The bag: " + c.getStoredItemsSummary());
+            gift(h, c, owner(h, c), new ItemStack(Items.IRON_BOOTS));
+        }).thenWaitUntil(() -> h.assertTrue(c.getItemBySlot(EquipmentSlot.FEET).is(Items.IRON_BOOTS), "The last piece of the set not put on: " + c.getEquipmentForAi())).thenIdle(JUDGED).thenExecute(() ->
+                h.assertTrue(lines.stream().filter(line -> line.contains("Уже на мне")).count() == 1, "Said: " + lines)).thenSucceed();
+    }
+
     /** The switch off: as before, everything is simply kept. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void switchedOffHeOnlyKeeps(GameTestHelper h) {

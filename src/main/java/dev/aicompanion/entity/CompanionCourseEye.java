@@ -160,4 +160,10 @@ final class CompanionCourseEye {
         String where = up > 1 ? "наверху, блоков на " + up + " выше меня" : up < -1 ? "внизу, блоков на " + -up + " ниже меня" : "вон там";
         owner.autonomySay("Моё око упало " + where + ": мне не достать. Подбери, пригодится.", false);
     }
+
+    /** «В 21 блоке», «в 1578 блоках». */
+    static String within(int blocks) { return blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блоке" : " блоках"); }
+
+    /** «Около 21 блока», «около 62 блоков». */
+    static String about(int blocks) { return "около " + blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блока" : " блоков"); }
 }

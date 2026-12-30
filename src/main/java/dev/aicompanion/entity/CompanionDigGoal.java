@@ -64,7 +64,7 @@ final class CompanionDigGoal extends Goal {
         approachPath = null;
         if (resume && taskVersion == c.dirtTaskVersion) { resume = false; return; }
         resume = false; taskVersion = c.dirtTaskVersion;
-        dirtOrigin = c.blockPosition();
+        dirtOrigin = c.autonomy().supplySearchOrigin();
         retryDelay = noDirtTicks = elapsedTicks = pathFailTicks = 0;
         gathered = Math.max(0, c.requestedLogs - c.logsRemaining);
         inventoryTarget = ground().count(c) + c.logsRemaining;
