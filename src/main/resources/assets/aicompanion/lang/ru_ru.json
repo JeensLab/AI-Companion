@@ -23,6 +23,7 @@
   "advancements.aicompanion.dreams.heart_1.description": "Получи 1 подарок от Олега. Награда — ещё одно постоянное сердце.",
   "advancements.aicompanion.dreams.heart_3.title": "Второе сердце",
   "advancements.aicompanion.dreams.heart_3.description": "Получи 3 разных подарка от Олега. Награда — ещё одно постоянное сердце.",
+  "config.aicompanion.dream_interval": "Пауза между попытками исполнить мечту, с",
   "config.aicompanion.dreams": "Мечты Олега",
   "item.aicompanion.guitar": "Гитара Олега",
   "subtitles.aicompanion.guitar": "Олег играет на гитаре",

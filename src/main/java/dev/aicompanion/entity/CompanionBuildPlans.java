@@ -190,6 +190,11 @@ public final class CompanionBuildPlans {
 
     private void finish(Site site) {
         var plan = detach(site);
+        if (plan != null && owner.getOwnerId() != null) {
+            var player = owner.getOwnerPlayer();
+            if (player != null && player.level() == owner.level())
+                dev.aicompanion.dream.Dreams.built(player, site, plan.edits.steps().cardinality());
+        }
         if (plan == null || plan.chest == null) return;
         plan.chest.stopWalking();
         if (plan.chest.isEmpty()) plan.chest.release((ServerLevel) owner.level());
