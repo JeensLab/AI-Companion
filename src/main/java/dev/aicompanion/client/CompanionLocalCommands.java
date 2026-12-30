@@ -169,6 +169,7 @@ public final class CompanionLocalCommands {
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
             return CompanionBreathBetClient.COMMAND;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        if (wakeCommand(normalized, companionName)) return "companion follow";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
         String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
@@ -451,6 +452,12 @@ public final class CompanionLocalCommands {
         return text.matches("(?U)\\s*(?:" + name + "[\\s,]+)?(?:пожалуйста[\\s,]+)?"
                 + "(?:иди(?:\\s+ложись)?|ложись|отправляйся|пора|давай)\\s+(?:уже\\s+)?(?:спать|в\\s+кровать)"
                 + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
+    }
+
+    /** Game 30.12: «вставай» went to the model, which said «уже поднимаюсь» and left him asleep. Up and to the player, as «иди ко мне». */
+    private static boolean wakeCommand(String text, String companionName) {
+        return withoutTrailingAddress(withoutAddress(text, companionName), companionName).matches("(?U)\\s*(?:(?:давай|ну|так|все|эй)[\\s,]+)*"
+                + "(?:вставай|проснись|просыпайся|подъем|хватит\\s+(?:спать|дрыхнуть|валяться))(?:[\\s,]+(?:давай|уже|пожалуйста|соня|утро|пора))*[\\s.!]*");
     }
 
     /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
