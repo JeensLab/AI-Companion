@@ -301,6 +301,19 @@ public final class CompanionDiamondGoalTests {
         h.succeed();
     }
 
+    /** The charcoal for the torches took all the wood, and the second pickaxe was one board short: with no coal in the bag the pickaxes come first. */
+    @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
+    public static void withNoCoalThePickaxesOfTheKitComeBeforeTheTorches(GameTestHelper h) {
+        CompanionEntity c = bare(h).c();
+        c.setItem(0, new ItemStack(Items.OAK_LOG, 11));
+        List<String> kit = mineSteps(c).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(kit.indexOf("minecraft:stone_pickaxe") == 0 && kit.indexOf("minecraft:torch") == 1, "With no coal: " + kit);
+        c.setItem(1, new ItemStack(Items.COAL, 8));
+        kit = mineSteps(c).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(kit.indexOf("minecraft:torch") == 0 && kit.indexOf("minecraft:stone_pickaxe") == 1, "With coal: " + kit);
+        h.succeed();
+    }
+
     /** After a death he comes back to his things down in the mine with nothing in the bag: the mine step makes the sword before the dig, as on the surface. */
     @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
     public static void afterADeathDownInTheMineTheStepMakesTheSwordBeforeTheDig(GameTestHelper h) {
