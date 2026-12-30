@@ -444,6 +444,7 @@ final class CompanionCombat {
      * player all the same, so a target is no attack: only a named one that has struck him or the player is answered.
      */
     boolean kept(LivingEntity entity) {
+        if (entity instanceof net.minecraft.world.entity.animal.Animal && dev.aicompanion.dream.Dreams.sheltered(c.getOwnerPlayer(), entity.blockPosition())) return true;
         if (entity instanceof net.minecraft.world.entity.monster.ZombieVillager villager && (villager.isConverting() || villager.hasEffect(net.minecraft.world.effect.MobEffects.WEAKNESS)
                 || villager.getVehicle() instanceof net.minecraft.world.entity.vehicle.VehicleEntity)) return true;
         if (!entity.hasCustomName() || entity == c.getLastHurtByMob()) return false;
