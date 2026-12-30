@@ -389,6 +389,26 @@ public final class CompanionPlayerDeathTests {
         h.succeed();
     }
 
+    /** Game 30.12: «веди к последней смерти» was answered «Не знаю метки «последней смерти»». */
+    @GameTest(template = "tall_tree")
+    public static void theWayToTheDeathIsAskedInShortWords(GameTestHelper h) {
+        var marks = List.of("дача", "ферма");
+        for (String phrase : List.of("Олег, веди к последней смерти", "веди меня к моей смерти", "отведи меня к моей последней смерти", "проведи до точки смерти",
+                "веди на точку моей гибели", "Олег, отведи меня где я умер", "веди меня где я только что сдох", "Олег, веди к моим вещам", "отведи меня к моему луту",
+                "доведи до моих шмоток, пожалуйста")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", marks, true);
+            h.assertTrue("companion work guide_death 1".equals(route), phrase + " => " + route);
+        }
+        String before = CompanionLocalCommands.route("веди к предпоследней смерти", "Олег", marks, true);
+        h.assertTrue("companion work guide_death 2".equals(before), "The death before the last => " + before);
+        for (String phrase : List.of("не веди к последней смерти", "веди к последней смерти и копай уголь", "веди к смерти дракона", "отведи меня где ты умер",
+                "веди к моим вещам в сундуке", "веди к вещам", "веди к моей даче", "веди к твоей смерти", "отведи меня где я умер?  а потом домой")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", marks, true);
+            h.assertTrue(route == null || !route.contains("_death"), phrase + " => " + route);
+        }
+        h.succeed();
+    }
+
     @GameTest(template = "tall_tree")
     public static void deathQuestionsUseOnlyWholeLocalRequests(GameTestHelper h) {
         for (String phrase : new String[]{"Где я умирал?", "Олег, где я погибла?", "а ты помнишь где я сдох",
