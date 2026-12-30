@@ -32,6 +32,7 @@ public final class CompanionPreferences {
         boolean chunks = OpenRouterConfig.CHUNK_LOADING.get(), speech = OpenRouterConfig.AUTONOMOUS_SPEECH.get();
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
         boolean caveExit = OpenRouterConfig.CAVE_EXIT.get(), deathPlaces = OpenRouterConfig.PLAYER_DEATH_PLACES.get();
+        boolean dreams = OpenRouterConfig.DREAMS.get();
         boolean activityOffers = CompanionActivityClient.enabled();
         boolean playerBlocks = OpenRouterConfig.BUILD_PLAYER_BLOCKS.get();
         boolean siteChest = OpenRouterConfig.BUILD_SITE_CHEST.get();
@@ -56,6 +57,7 @@ public final class CompanionPreferences {
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
+            dev.aicompanion.dream.Dreams.configure(player, dreams);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
             dev.aicompanion.entity.CompanionPortalLeg.setOn(player, OpenRouterConfig.PORTAL_ROAD.get());
@@ -134,6 +136,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());
+                dev.aicompanion.entity.CompanionShouts.configure(companion, OpenRouterConfig.BATTLE_SHOUTS.get());
                 dev.aicompanion.entity.CompanionDanger.configure(companion, OpenRouterConfig.DANGER_SENSE.get());
                 dev.aicompanion.entity.CompanionBuildingSight.configure(companion, OpenRouterConfig.BUILDING_CALL.get());
                 dev.aicompanion.entity.CompanionSites.setOn(companion, OpenRouterConfig.FIND_BUILDINGS.get());

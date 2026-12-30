@@ -2,6 +2,7 @@
   "mod.aicompanion.title": "ИИ-компаньон",
   "entity.aicompanion.companion": "Компаньон",
   "entity.aicompanion.seat": "Сиденье",
+  "config.aicompanion.dreams": "Мечты Олега",
   "item.aicompanion.guitar": "Гитара Олега",
   "subtitles.aicompanion.guitar": "Олег играет на гитаре",
   "key.aicompanion.open_chat": "Открыть историю и чат компаньона (C)",
