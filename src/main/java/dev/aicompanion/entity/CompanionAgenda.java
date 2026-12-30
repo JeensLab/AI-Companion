@@ -619,9 +619,7 @@ public final class CompanionAgenda {
             boolean woodless = !minimum && !left.belowMine() && outcome.report().contains(CompanionPlanRunner.NO_TREE)
                     && milestone.woodlessKit(left) && c.work.expedition.dig.hasRockTool();
             if (woodless) c.autonomySay("Дерева рядом нет, спускаюсь с тем, что есть.");
-            // A top-up for iron with no tree for it: fed, next he goes as he is. Short of food still, he waits and hunts as for any trip.
-            boolean treeless = CompanionAgendaMine.ironTrip(milestone) && !left.belowMine() && !milestone.foodShort(left) && outcome.report().contains(CompanionPlanRunner.NO_TREE);
-            if (minimum || woodless || treeless) {
+            if (minimum || woodless) {
                 goal.mineAsIs = true; goal.reason = reason(outcome.report());
                 data.setDirty();
                 return;
@@ -646,7 +644,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts, outcome)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, CompanionAgendaMine.tooMany(milestone, why));
             return;
         }

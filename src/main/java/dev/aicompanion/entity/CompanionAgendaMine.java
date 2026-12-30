@@ -130,11 +130,18 @@ final class CompanionAgendaMine {
     /**
      * Counts a mine step that left the milestone unmet; true once there were too many. For gear and iron it is the trips in a row that brought
      * none that count: twenty-nine diamonds take more steps than one. The diamond goal keeps counting every step, as before.
+     * A trip for iron that ended at the top, short of its kit, is not one: he is not to say that he went down.
      */
-    static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts) {
+    static boolean capped(Goal goal, Milestone milestone, List<Integer> before, CompanionFacts facts, CompanionPlanRunner.Outcome outcome) {
+        if (ironTrip(milestone) && stayedUp(outcome)) return false;
         int[] steps = goal.counter(ironTrip(milestone) ? CompanionAgenda.MINE_IRON : CompanionAgenda.MINE_STEPS);
         if (!gained(milestone, before, facts)) steps[0]++;
         return steps[0] >= (ironTrip(milestone) ? IRON_TRIPS : CompanionAgenda.MAX_MINE_STEPS);
+    }
+
+    /** The plan stopped before its dig. */
+    private static boolean stayedUp(CompanionPlanRunner.Outcome outcome) {
+        return outcome != null && outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()));
     }
 
     /** Why the goal stops once {@link #capped}. */
@@ -150,7 +157,7 @@ final class CompanionAgendaMine {
      */
     static void giveUp(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Milestone milestone, CompanionPlanRunner.Outcome outcome, String why) {
         boolean spent = c.mineSite().stopFinal() || goal.counter(CompanionAgenda.MINE_STEPS)[0] >= CompanionAgenda.MAX_MINE_STEPS;
-        if (!gear(milestone) || !spent || outcome == null || outcome.skipped().stream().anyMatch(step -> "dig_for_diamonds".equals(step.type()))) {
+        if (!gear(milestone) || !spent || outcome == null || stayedUp(outcome)) {
             // The label is said by the detour itself.
             // A mine that gave up for good with him still down there stops the goal: he is stuck, and that is said at once.
             if (milestone.kind() == Kind.EXPEDITION && c.mineSite().stopFinal() && CompanionFacts.of(c).belowMine()
