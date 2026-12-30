@@ -614,7 +614,7 @@ public final class CompanionCourse {
             see(level, along);
             // The way round answers «обходим» even where the question does not name it (the second water).
             if (seenRound != 0) offered = shift + seenRound - (int) Math.round(lateral(w.owner.getX(), w.owner.getZ()));
-            reason = "большая вода, " + (seenWidth > 0 ? "около " + seenWidth + " " + blocksWord(seenWidth) : "другого берега не видать") + ".";
+            reason = "большая вода, " + (seenWidth > 0 ? CompanionCourseEye.about(seenWidth) : "другого берега не видать") + ".";
         }
         // No blocks for the bridge is no way closed for good: with more of them the same order goes over.
         if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();
