@@ -101,6 +101,10 @@ public final class OpenRouterConfig {
             .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
             .translation("config.aicompanion.lively_habits")
             .define("livelyHabits", true);
+    public static final ModConfigSpec.BooleanValue GESTURES = BUILDER
+            .comment("Oleg waves, bows, dances, jumps and sits down when asked («помаши», «станцуй», «сядь»), without the model. Off: such words go to the model.")
+            .translation("config.aicompanion.gestures")
+            .define("gestures", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -109,6 +113,11 @@ public final class OpenRouterConfig {
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,
                     CompanionPet.MIN_SEARCH_RADIUS, CompanionPet.MAX_SEARCH_RADIUS);
+    /** Whether he tells facts about Minecraft: asked, and rarely on his own. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FACTS = BUILDER
+            .comment("Facts about Minecraft without a model request: «tell me a fact», and rarely one of his own in a quiet moment. Off: the phrase goes to the model and he tells none of his own.")
+            .translation("config.aicompanion.facts")
+            .define("facts", true);
     public static final ModConfigSpec.BooleanValue JOKES = BUILDER
             .comment("Occasional short local jokes in quiet moments, without a model request.")
             .define("jokes", true);
