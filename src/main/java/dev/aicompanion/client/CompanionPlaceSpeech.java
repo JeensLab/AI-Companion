@@ -377,7 +377,7 @@ public final class CompanionPlaceSpeech {
     }
 
     /** Lower case, ё as е, without «пожалуйста», his name in front or at the end and the full stop or «!» at the end. */
-    private static String plain(String text, String companionName) {
+    static String plain(String text, String companionName) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').strip();
         String name = companionName == null || companionName.isBlank() ? null : Pattern.quote(companionName.toLowerCase(Locale.ROOT).replace('ё', 'е'));
         if (name != null) value = value.replaceFirst("^" + name + "[,! ]+", "");
