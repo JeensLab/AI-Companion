@@ -402,6 +402,49 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** String in the bag and no wood: once the bow is put off the same bag is no reason to go for it again; sticks given are. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 4000)
+    public static void theBowPutOffForWantOfWoodWaitsForWood(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        s.c.setItem(11, new ItemStack(Items.STRING, 3)); s.start();
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 100) return;
+            h.assertTrue(s.state().equals(TOGETHER), "Went for the bow with nothing new: " + s.told());
+            s.goal().restOver();
+            if (++waited[0] > 100) s.c.setItem(12, new ItemStack(Items.STICK, 8));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0] > 100 && s.count(Items.BOW) == 1, "No bow: " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** A spider he cannot get to is tried for once, not every minute; the next one to come about is tried for again. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 9000, skyAccess = true)
+    public static void theSameSpiderIsNotHuntedForTheBowAgain(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        for (int x = 23; x <= 27; x++) for (int z = 23; z <= 27; z++) for (int y = 1; y <= 5; y++)
+            if (x == 23 || x == 27 || z == 23 || z == 27) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        var spider = new Object() { net.minecraft.world.entity.Mob mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25); };
+        s.start();
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 140) return;
+            if (waited[0] == 0) h.assertTrue(spider.mob.isAlive(), "The spider was got to: " + s.told());
+            if (waited[0] <= 100) h.assertTrue(s.state().equals(TOGETHER), "Went for the same spider again: " + s.told());
+            s.goal().restOver();
+            waited[0]++;
+            if (waited[0] == 101) spider.mob.discard();
+            if (waited[0] == 141) spider.mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0] > 140 && !s.state().equals(TOGETHER), "The new spider is not gone for: " + s.told());
+            spider.mob.discard();
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
     /** The bow put off, some food eaten, the string there: he goes back for the bow alone, and «за мной» does not hold the goal. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2600)
     public static void onTheRoadStringSendsHimForTheBowOnly(GameTestHelper h) {
