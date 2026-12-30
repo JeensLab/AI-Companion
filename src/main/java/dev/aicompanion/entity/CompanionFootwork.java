@@ -23,6 +23,7 @@ import java.util.List;
  * Where he stands in a melee, as a player does it: a sword reaches farther than a zombie's arm, so between two swings he steps back out of
  * the arm's reach and the zombie spends its time catching up instead of striking. And what is on him is met before what is not: a zombie
  * in reach is the target while he is after a skeleton across the cave, and a drop is not picked up with a zombie at his back.
+ * With lava or a deep drop behind him he goes round the foe first: a blow throws him straight from it (Oleg, 30.12).
  * Nothing here moves him while the sword is ready (he closes in and strikes), while the shield is up, or away from a creeper (that is
  * {@link CompanionCreeperGuard}'s turn, at a higher priority).
  */
@@ -41,8 +42,18 @@ final class CompanionFootwork {
     /** The courses tried for the step: straight away from the foe, then turned off it. */
     private static final double[] TURNS = {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2};
 
+    /** How far a blow throws him: a husk's three blocks, a hoglin's eight (measured in game tests); looked over in steps of a stride. */
+    private static final double THROW = 3, TOSS = 6, STRIDE = .8, CLEARER = .4, FOES_ROUND = 8;
+    /** A fall from this high costs him half his health. */
+    private static final int DROP = 12, ROUND_SAMPLES = 5, SIDE_TICKS = 20;
+    /** The courses round a foe: off to a side and past it. */
+    private static final double[] ROUND = {Math.PI * 3 / 4, -Math.PI * 3 / 4, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4};
+
     private final CompanionEntity owner;
     private Vec3 anchor;
+    /** The side he went round a foe by last and when: kept for a while, or he would sway between the two on the edge. */
+    private double side;
+    private int sideAt;
     /** The target the anchor was set for, and whether he has been in its reach since. */
     private LivingEntity anchoredTo;
     private boolean engaged;
@@ -63,9 +74,71 @@ final class CompanionFootwork {
 
     void struck(LivingEntity target) { struck = target; struckAt = owner.tickCount; }
 
-    /** True when he stepped back this tick. Only between two swings, and only from a foe that is within its arm's reach of him. */
+    /** True when he stepped back this tick. Only between two swings, and only from a foe that is within its arm's reach of him; off a brink at once. */
     boolean keepOut(ServerLevel level, boolean swordReady) {
-        return !swordReady && stepBack(level, CLOSE);
+        LivingEntity target = owner.getTarget();
+        boolean strikes = swordReady && target != null && owner.isWithinMeleeAttackRange(target);
+        return !strikes && offTheBrink(level) || !swordReady && stepBack(level, CLOSE);
+    }
+
+    /** True when he went round a foe this tick, from a place where its blow would throw him into lava or down a deep drop. */
+    private boolean offTheBrink(ServerLevel level) {
+        if (owner.isBlocking()) return false;
+        List<Mob> foes = level.getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(FOES_ROUND), foe -> foe.isAlive() && !(foe instanceof Creeper)
+                && (foe == owner.getTarget() ? CompanionCombat.hostile(foe) || foe.getTarget() == owner : CompanionCombat.hostile(foe) && !foe.isNoAi() && foe.getTarget() == owner));
+        if (foes.isEmpty()) return false;
+        double most = shortage(level, owner.position(), foes);
+        if (most <= 0) return false;
+        most -= CLEARER;
+        Mob nearest = foes.stream().min(java.util.Comparator.comparingDouble(owner::distanceToSqr)).orElseThrow();
+        double awayX = owner.getX() - nearest.getX(), awayZ = owner.getZ() - nearest.getZ(), length = Math.hypot(awayX, awayZ);
+        if (length < 1.0E-3) return false;
+        Vec3 best = null;
+        double turned = 0;
+        for (double turn : ROUND) {
+            double dx = (awayX * Math.cos(turn) - awayZ * Math.sin(turn)) / length, dz = (awayX * Math.sin(turn) + awayZ * Math.cos(turn)) / length;
+            Vec3 end = runTo(owner, level, dx, dz, ROUND_SAMPLES, STEP_LENGTH, true);
+            if (end == null) continue;
+            double shortage = shortage(level, end, foes) - (owner.tickCount - sideAt <= SIDE_TICKS && turn * side > 0 ? CLEARER : 0);
+            if (shortage < most) { best = end; most = shortage; turned = turn; }
+        }
+        if (best == null) return false;
+        side = turned;
+        sideAt = owner.tickCount;
+        go(best);
+        return true;
+    }
+
+    /** By how many blocks the floor behind him is too short for the blow of any of these: past it lie lava or a deep drop. 0 when it is long enough. */
+    private static double shortage(ServerLevel level, Vec3 at, List<? extends Mob> foes) {
+        double most = 0;
+        for (Mob foe : foes) {
+            double dx = at.x - foe.getX(), dz = at.z - foe.getZ(), length = Math.hypot(dx, dz);
+            double thrown = THROW + TOSS * (foe.getAttributes().hasAttribute(Attributes.ATTACK_KNOCKBACK) ? foe.getAttributeValue(Attributes.ATTACK_KNOCKBACK) : 0);
+            for (double far = STRIDE; length > 1.0E-3 && far < thrown - most; far += STRIDE) {
+                BlockPos cell = BlockPos.containing(at.x + dx / length * far, at.y + SETTLED, at.z + dz / length * far);
+                // A wall stops him.
+                if (!level.hasChunkAt(cell) || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) break;
+                if (bottomless(level, cell)) most = thrown - far;
+            }
+        }
+        return most;
+    }
+
+    private static boolean bottomless(ServerLevel level, BlockPos cell) {
+        for (int down = 0; down <= DROP; down++) {
+            BlockPos under = cell.below(down);
+            var fluid = level.getFluidState(under);
+            if (!fluid.isEmpty()) return fluid.is(FluidTags.LAVA);
+            if (!level.getBlockState(under).getCollisionShape(level, under).isEmpty()) return false;
+        }
+        return true;
+    }
+
+    private void go(Vec3 to) {
+        owner.getNavigation().stop();
+        CompanionCreeperGuard.faceTowards(owner, to);
+        owner.getMoveControl().setWantedPosition(to.x, to.y, to.z, SPEED);
     }
 
     /** True when he stepped back this tick from a foe within {@link #SAFE}: with no blade the foe is left behind, not fought. */
@@ -95,19 +168,18 @@ final class CompanionFootwork {
         double awayX = owner.getX() - nearest.getX(), awayZ = owner.getZ() - nearest.getZ();
         double length = Math.hypot(awayX, awayZ);
         if (length < 1.0E-3) return false;
-        double bestGap = gap(owner.position(), foes) + GAIN;
+        double bestGap = gap(owner.position(), foes) + GAIN, brink = shortage(level, owner.position(), foes);
         Vec3 best = null;
         for (double turn : TURNS) {
             double dx = (awayX * Math.cos(turn) - awayZ * Math.sin(turn)) / length, dz = (awayX * Math.sin(turn) + awayZ * Math.cos(turn)) / length;
             Vec3 end = runTo(owner, level, dx, dz, STEP_SAMPLES, STEP_LENGTH);
             if (end == null || end.distanceToSqr(anchor.x, end.y, anchor.z) > LEASH * LEASH) continue;
             double gap = gap(end, foes);
-            if (gap > bestGap) { best = end; bestGap = gap; }
+            // Not toward lava or a drop behind him: he would only go round the foe from there.
+            if (gap > bestGap && shortage(level, end, foes) <= brink) { best = end; bestGap = gap; }
         }
         if (best == null) return false;
-        owner.getNavigation().stop();
-        CompanionCreeperGuard.faceTowards(owner, best);
-        owner.getMoveControl().setWantedPosition(best.x, best.y, best.z, SPEED);
+        go(best);
         return true;
     }
 
@@ -179,12 +251,16 @@ final class CompanionFootwork {
 
     /** Where a run along the heading ends, or null where the floor fails him, a wall stops him or a fluid lies in the way. */
     private static Vec3 runTo(CompanionEntity owner, ServerLevel level, double dx, double dz, int samples, double step) {
+        return runTo(owner, level, dx, dz, samples, step, false);
+    }
+
+    private static Vec3 runTo(CompanionEntity owner, ServerLevel level, double dx, double dz, int samples, double step, boolean brink) {
         Vec3 from = owner.position(), at = from;
         for (int i = 1; i <= samples; i++) {
             double x = from.x + dx * i * step, z = from.z + dz * i * step;
             Vec3 next = null;
             for (double rise : RISES) {
-                if (stands(owner, level, x, at.y + rise, z)) { next = new Vec3(x, at.y + rise, z); break; }
+                if (stands(owner, level, x, at.y + rise, z, brink)) { next = new Vec3(x, at.y + rise, z); break; }
             }
             if (next == null || next.y < from.y - 1 || next.y > from.y + 1) return null;
             at = next;
@@ -193,23 +269,30 @@ final class CompanionFootwork {
     }
 
     /** He can stand with his feet at this point: his body fits there, no fluid is in it and some part of his footprint rests on a solid floor. */
-    static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
+    static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) { return stands(owner, level, x, y, z, false); }
+
+    /** The same on the way off a brink: the lava beside his path is what he gets away from, but his whole footprint keeps to the floor. */
+    private static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z, boolean brink) {
         BlockPos feet = BlockPos.containing(x, y + SETTLED, z);
         if (!level.hasChunkAt(feet) || !level.getFluidState(feet).isEmpty() || !level.getFluidState(feet.above()).isEmpty()) return false;
         var body = owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED);
         if (level.getBlockCollisions(owner, body).iterator().hasNext()) return false;
         // A portal is a wall, as to his own ways (CompanionNodeEvaluator), but for the cells he stands in already.
-        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ)))
+        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ))) {
             if (level.getBlockState(cell).is(BlockTags.PORTALS) && !owner.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell))) return false;
-        if (!harmless(level, feet)) return false;
+            // Lava spilled over the floor lies on a solid one: his side is not to touch it either.
+            if (brink && (level.getFluidState(cell).is(FluidTags.LAVA) || hurts(level.getBlockState(cell)))) return false;
+        }
+        if (brink ? level.getBlockState(feet.below()).is(Blocks.MAGMA_BLOCK) : !harmless(level, feet)) return false;
         double half = owner.getBbWidth() / 2 - EDGE;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sz = -1; sz <= 1; sz += 2) {
                 BlockPos under = new BlockPos(Mth.floor(x + sx * half), feet.getY() - 1, Mth.floor(z + sz * half));
-                if (!level.hasChunkAt(under) || level.getBlockState(under).isFaceSturdy(level, under, Direction.UP)) return true;
+                boolean floor = !level.hasChunkAt(under) || level.getBlockState(under).isFaceSturdy(level, under, Direction.UP);
+                if (floor != brink) return floor;
             }
         }
-        return false;
+        return brink;
     }
 
     /** Nothing about the cell (his footprint and the cells round it) burns, pricks or poisons him: no lava under, beside or in it, no fire, magma, berry bush, wither rose, powder snow or cactus. */
