@@ -76,6 +76,12 @@ final class CompanionDreamSupplies {
                 if (soil > 0) return new Order("gather_dirt", Math.min(32, soil), "Собираю землю для временной опоры.");
             }
         }
+        return prepareTimber(owner, planks, needs);
+    }
+
+    /** Count ingredients for the remaining pieces, including the board and log reserved for the gift. */
+    static Order prepareTimber(CompanionEntity owner, int planks, Map<Item, Integer> pieces) {
+        var needs = new LinkedHashMap<>(pieces);
         int logs = 0, sticks = 0;
         var woodStock = new LinkedHashMap<Item, Integer>();
         for (var stack : owner.companionInventory) {

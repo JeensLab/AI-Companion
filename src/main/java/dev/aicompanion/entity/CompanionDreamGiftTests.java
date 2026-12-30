@@ -105,6 +105,37 @@ public final class CompanionDreamGiftTests {
     }
 
     @GameTest(template = "tall_tree")
+    public static void aWorkingCompanionWaitsForTheBoardAndKeepsTheOwnersShare(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        var oleg = nearby(h, player);
+        Dreams.configure(player, true);
+        oleg.setLifestyle(false, true);
+        oleg.autonomy().setEnabled(true);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).announce("wish"), "Interrupted independent work to ask for a board");
+        oleg.autonomy().setEnabled(false);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(!Dreams.read(player).announce("wish"), "Never offered help outside independent work");
+
+        var project = DreamProject.LIBRARY;
+        var corner = h.absolutePos(new BlockPos(5, 2, 7));
+        var site = new CompanionBuildPlacement.Site(project.building, corner, 0);
+        Dreams.built(player, new CompanionBuildPlacement.Site("сарай", corner, 0), 9);
+        Dreams.configure(player, false);
+        Dreams.built(player, site, 5);
+        h.assertTrue(!Dreams.hasSite(player, project.dream), "An unrelated or disabled board advanced the dream");
+        Dreams.configure(player, true);
+        Dreams.built(player, site, 3);
+        oleg.autonomy().setEnabled(true);
+        CompanionDreamGift.tick(oleg);
+        var journal = Dreams.read(player);
+        h.assertTrue(!journal.announce("built") && Dreams.helpCount(player, project.dream) == 3,
+                "Ignored an existing board or lost the owner's contribution");
+        h.assertTrue(!journal.fulfilled() && journal.gift() == null, "A site without shelves earned a gift");
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
     public static void fourDreamGiftsAdvanceInOrderWithTwoPermanentHearts(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         var oleg = nearby(h, player);
