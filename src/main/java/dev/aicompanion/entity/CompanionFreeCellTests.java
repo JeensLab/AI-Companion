@@ -74,6 +74,37 @@ public final class CompanionFreeCellTests {
         h.succeed();
     }
 
+    /**
+     * The full run of 30.12: twenty-seven cells with a bit of everything, the rubble in five of them 66 blocks in all, and the hunt stopped the goal.
+     * Seeds and gunpowder go first, then the smallest heaps of rock, half the seal reserve stays; in the mine all of it does.
+     */
+    @GameTest(template = "large_search", timeoutTicks = 100)
+    public static void bitsOfRockAndSeedsGoBeforeAnOrderStops(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.IRON_AXE));
+        List<ItemStack> rock = List.of(new ItemStack(Items.DIRT, 25), new ItemStack(Items.DIORITE, 5), new ItemStack(Items.ANDESITE, 15),
+                new ItemStack(Items.COBBLED_DEEPSLATE, 12), new ItemStack(Items.TUFF, 9));
+        for (int i = 0; i < rock.size(); i++) c.setItem(i, rock.get(i));
+        c.setItem(5, new ItemStack(Items.GUNPOWDER, 5));
+        c.setItem(6, new ItemStack(Items.WHEAT_SEEDS));
+        List<ItemStack> meat = List.of(new ItemStack(Items.PORKCHOP));
+        java.util.function.Predicate<net.minecraft.world.item.Item> has = kind -> c.companionInventory.stream().anyMatch(stack -> stack.is(kind));
+        java.util.function.Consumer<net.minecraft.world.item.Item> goes = kind -> {
+            h.assertTrue(c.freeCell.forDrops(meat) && !has.test(kind), "No cell for the meat, or something other than " + kind + " went: " + c.companionInventory);
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isEmpty()) c.setItem(slot, new ItemStack(Items.IRON_AXE));
+        };
+        goes.accept(Items.GUNPOWDER);
+        goes.accept(Items.WHEAT_SEEDS);
+        c.work.job = CompanionWork.Job.EXPEDITION;
+        h.assertTrue(!c.freeCell.forDrops(meat), "The mine lost its seals: " + c.companionInventory);
+        c.work.job = null;
+        goes.accept(Items.DIORITE);
+        goes.accept(Items.TUFF);
+        goes.accept(Items.COBBLED_DEEPSLATE);
+        h.assertTrue(!c.freeCell.forDrops(meat) && has.test(Items.DIRT) && has.test(Items.ANDESITE), "The last seals went: " + c.companionInventory);
+        h.succeed();
+    }
+
     private static CompanionEntity spawn(GameTestHelper h) {
         h.setBlock(new BlockPos(8, 0, 8), Blocks.BEDROCK);
         return h.spawn(AICompanionMod.COMPANION.get(), 8, 1, 8);

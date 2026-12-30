@@ -242,6 +242,90 @@ public final class CompanionFairFightTests {
         });
     }
 
+    /** Game 29.12: at half health with nothing to eat he said «отступаю. Убил: 0», and then killed the two on him: the order ends, the words own up to the blows. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void huntWithNoFoodSaysHeStillStrikesWhoIsOnHim(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        zombie.setTarget(companion);
+        companion.setHealth(9);
+        h.assertTrue(companion.startWork("hunt_mobs", "", 1).success(), "Hunt refused");
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still hunting: " + companion.getLastTaskResult());
+            String said = companion.getLastTaskResult();
+            h.assertTrue(said.contains("есть нечего") && said.contains("кто полезет за мной, получит") && !said.contains("Убил: 0"), "Said: " + said);
+            h.assertTrue(!zombie.isAlive(), "The zombie on him was not struck");
+        });
+    }
+
+    /** Game 29.12: he killed the zombie by himself while the model was answering «убей зомби», and then said there was none near. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void anOrderThatComesAfterHisOwnKillIsToldOfIt(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_SWORD));
+        // The orders' own results: picking up what the zombie dropped writes over the last status.
+        long[] order = {0};
+        h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1).success(), "Refused");
+        order[0] = companion.activeWorkId();
+        h.runAfterDelay(10, () -> {
+            h.assertTrue(companion.workResult(order[0]).message().contains("рядом не нашёл"), "With no kill: " + companion.workResult(order[0]).message());
+            var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+            zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+            zombie.setHealth(1);
+            companion.doHurtTarget(zombie);
+            h.assertTrue(!zombie.isAlive(), "Test setup: not killed");
+            CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
+        });
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(companion.workResult(order[0]).message().equals("Уже убил, пока ты говорил: 1."), "Said: " + companion.workResult(order[0]).message());
+            // Told once; and who stands by untouched is still named.
+            var second = h.spawn(EntityType.ZOMBIE, 18, 1, 16); second.setNoAi(true);
+            second.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+            second.setHealth(1);
+            companion.doHurtTarget(second);
+            h.spawn(EntityType.ZOMBIFIED_PIGLIN, 20, 1, 16).setNoAi(true);
+            CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
+        });
+        h.runAfterDelay(30, () -> {
+            String said = companion.workResult(order[0]).message();
+            h.assertTrue(said.startsWith("Уже убил, пока ты говорил: 1.") && said.contains("Пиглинов не трогаю"), "By the piglin: " + said);
+            CompanionEvents.executeAction(owner(h, companion), "hunt_mobs", "", 1);
+            order[0] = companion.activeWorkId();
+        });
+        h.runAfterDelay(40, () -> {
+            h.assertTrue(companion.workResult(order[0]).message().startsWith("Монстров рядом не нашёл."), "Told again: " + companion.workResult(order[0]).message());
+            h.succeed();
+        });
+    }
+
+    /** «Стой, не бей!»: he stands and says that he still defends himself; with nobody on them there is nothing to add. */
+    @GameTest(template = "tall_tree", timeoutTicks = 100)
+    public static void toldToWaitInAFightHeSaysHeStillDefends(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        int calm = companion.autonomyLineSerial();
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(companion.autonomyLineSerial() == calm, "Said with nobody near: " + companion.autonomyLine());
+        // One he never strikes, and a creeper he is too hurt for: no promise.
+        var named = h.spawn(EntityType.ZOMBIE, 14, 1, 16); named.setNoAi(true); named.setCustomName(net.minecraft.network.chat.Component.literal("Гоша"));
+        named.setTarget(companion);
+        var creeper = h.spawn(EntityType.CREEPER, 16, 1, 21); creeper.setNoAi(true); creeper.setTarget(companion);
+        companion.setHealth(10);
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(companion.autonomyLineSerial() == calm, "Promised a blow to one he does not strike: " + companion.autonomyLine());
+        companion.setHealth(20);
+        creeper.discard();
+        var zombie = h.spawn(EntityType.ZOMBIE, 18, 1, 16); zombie.setNoAi(true);
+        zombie.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.LEATHER_HELMET));
+        zombie.setTarget(companion);
+        CompanionEvents.executeAction(owner(h, companion), "wait", "", 1);
+        h.assertTrue(companion.autonomyLineSerial() != calm && companion.autonomyLine().contains("полезет"), "Said: " + companion.autonomyLine());
+        h.succeed();
+    }
+
     /** Game 03.12, the End: ten endermen killed, and the player heard «С этим пока не справился» for the hunt's own longer line. */
     @GameTest(template = "tall_tree", timeoutTicks = 20)
     public static void huntFailureIsSaidInItsOwnWords(GameTestHelper h) {
@@ -251,6 +335,8 @@ public final class CompanionFairFightTests {
         h.assertTrue(gone.contains("ударов: 10"), "The hunt's own words were lost: " + gone);
         String hungry = dev.aicompanion.client.CompanionDialogue.summarize(hunt, "План остановлен: Меня сильно побили, отступаю: есть нечего. Убил: 3.");
         h.assertTrue(hungry.contains("есть нечего"), "The retreat was not said: " + hungry);
+        String pressed = dev.aicompanion.client.CompanionDialogue.summarize(hunt, "План остановлен: Меня сильно побили, есть нечего: отхожу, а кто полезет за мной, получит.");
+        h.assertTrue(pressed.contains("кто полезет за мной"), "The words of who is on him were lost: " + pressed);
         h.succeed();
     }
 

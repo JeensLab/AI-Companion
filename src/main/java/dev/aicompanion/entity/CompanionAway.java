@@ -76,6 +76,12 @@ public final class CompanionAway {
         return owner != null && owner.level() != c.level();
     }
 
+    /** Farther from the player than he may fall behind on a walk he is led on: down in the mine, across the field. */
+    public static boolean apart(ServerPlayer player) {
+        CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
+        return c != null && c.level() == player.level() && c.distanceTo(player) > CompanionCourse.LAG;
+    }
+
     private static ServerPlayer online(CompanionEntity c) {
         var server = c.level().getServer();
         return server == null || c.getOwnerId() == null ? null : server.getPlayerList().getPlayer(c.getOwnerId());

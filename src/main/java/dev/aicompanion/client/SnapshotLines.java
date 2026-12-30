@@ -9,6 +9,7 @@ import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -22,6 +23,13 @@ public final class SnapshotLines {
     private static final double WALKERS = 18, FLIERS = 32;
 
     private SnapshotLines() { }
+
+    /** The hour and the rain for his remarks; where there is neither, the place. The Nether and the End keep the clock of the Overworld and the rain the world was loaded in. */
+    public static String sky(Level level) {
+        if (level.dimensionType().hasSkyLight())
+            return "Время=" + dev.aicompanion.entity.CompanionWorldClock.timeOfDay(level.getDayTime()) + "; дождь=" + level.isRaining();
+        return "Мы оба " + (level.dimension() == Level.END ? "в Крае" : level.dimension() == Level.NETHER ? "в Незере" : "под землёй без неба") + "; дня, ночи и дождя тут нет";
+    }
 
     /** All that the player carries, by kind with totals. Nothing is left out: the model takes the list for the whole and says «нет» of the rest. */
     public static String playerItems(Player player) {

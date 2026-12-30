@@ -156,6 +156,67 @@ public final class CompanionPlayerDeathTests {
                 .thenSucceed();
     }
 
+    /** A house, a hunt or a craft cannot be put aside, so a respawn does not call him off it: «come» would end it for good. */
+    @GameTest(template = "tall_tree")
+    public static void aRespawnDoesNotEndABuilding(GameTestHelper h) { respawnDuring(h, "build_house", true); }
+
+    @GameTest(template = "tall_tree")
+    public static void aRespawnDoesNotEndAHunt(GameTestHelper h) { respawnDuring(h, "hunt_animals", true); }
+
+    /** The dig is put aside and the walk to the respawned player starts, as before. */
+    @GameTest(template = "tall_tree")
+    public static void aRespawnPutsADigAsideAndHeComes(GameTestHelper h) { respawnDuring(h, "gather_stone", false); }
+
+    /** The player wakes too far to hear him: the words come to the chat, or he would neither come nor say why. */
+    @GameTest(template = "tall_tree")
+    public static void aFarRespawnIsToldInTheChat(GameTestHelper h) {
+        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player"), false);
+        var player = new ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        var channel = new io.netty.channel.embedded.EmbeddedChannel(connection);
+        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        for (int x = 12; x <= 24; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        var companion = h.spawn(AICompanionMod.COMPANION.get(), 13, 6, 12);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        CompanionEvents.executeAction(player, "build_house", "", 1);
+        long work = companion.activeWorkId();
+        h.assertTrue(work > 0, "The order did not start");
+        player.teleportTo(companion.getX() + 400, companion.getY(), companion.getZ());
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(player, false));
+        h.runAfterDelay(2, () -> {
+            boolean told = channel.outboundMessages().stream().anyMatch(packet ->
+                    packet instanceof net.minecraft.network.protocol.game.ClientboundSystemChatPacket chat && chat.content().getString().contains("Доделаю начатое"));
+            h.assertTrue(told, "Nothing reached the far player's chat");
+            companion.discard();
+            h.getLevel().getServer().getPlayerList().remove(player);
+            h.succeed();
+        });
+    }
+
+    private static void respawnDuring(GameTestHelper h, String order, boolean goesOn) {
+        for (int x = 12; x <= 24; x++) for (int z = 9; z <= 15; z++) h.setBlock(new BlockPos(x, 5, z), Blocks.STONE);
+        var companion = h.spawn(AICompanionMod.COMPANION.get(), 13, 6, 12);
+        var player = h.makeMockServerPlayerInLevel();
+        var at = h.absoluteVec(new Vec3(23.5, 6, 12.5));
+        player.teleportTo(at.x, at.y, at.z);
+        companion.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        companion.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.STONE_PICKAXE));
+        var result = CompanionEvents.executeAction(player, order, "", order.equals("gather_stone") ? 8 : 1);
+        long work = companion.activeWorkId();
+        h.assertTrue(companion.hasActiveWorkOrder() && work > 0, "The order did not start: " + result.message());
+        NeoForge.EVENT_BUS.post(new PlayerEvent.PlayerRespawnEvent(player, false));
+        if (goesOn) h.assertTrue(companion.hasActiveWorkOrder() && companion.activeWorkId() == work,
+                order + " was ended by the respawn: " + companion.workResult(work));
+        else {
+            h.assertTrue(companion.activeWorkId() != work, "He did not come to the respawned player");
+            h.assertTrue(companion.getDeedsForAi().contains("Отложил"), "The dig was not put aside: " + companion.getDeedsForAi());
+        }
+        companion.discard();
+        h.succeed();
+    }
+
     /**
      * The switch «Места смерти игрока» off: «где я умирал» and «веди к месту смерти» are refused and no guide starts; on again, the
      * kept places are there. Without the check of the switch he answers and leads as if it were on.
@@ -325,6 +386,26 @@ public final class CompanionPlayerDeathTests {
                 "олег отведи меня туда где я умер последний разх", "Олег")), "The typo escaped local guidance");
         h.assertTrue("companion work guide_death 1".equals(CompanionLocalCommands.route(
                 "слушай, отведи меня на место последней смерти, пожалуйста", "Олег")), "Direct last death request did not start guidance");
+        h.succeed();
+    }
+
+    /** Game 30.12: «веди к последней смерти» was answered «Не знаю метки «последней смерти»». */
+    @GameTest(template = "tall_tree")
+    public static void theWayToTheDeathIsAskedInShortWords(GameTestHelper h) {
+        var marks = List.of("дача", "ферма");
+        for (String phrase : List.of("Олег, веди к последней смерти", "веди меня к моей смерти", "отведи меня к моей последней смерти", "проведи до точки смерти",
+                "веди на точку моей гибели", "Олег, отведи меня где я умер", "веди меня где я только что сдох", "Олег, веди к моим вещам", "отведи меня к моему луту",
+                "доведи до моих шмоток, пожалуйста")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", marks, true);
+            h.assertTrue("companion work guide_death 1".equals(route), phrase + " => " + route);
+        }
+        String before = CompanionLocalCommands.route("веди к предпоследней смерти", "Олег", marks, true);
+        h.assertTrue("companion work guide_death 2".equals(before), "The death before the last => " + before);
+        for (String phrase : List.of("не веди к последней смерти", "веди к последней смерти и копай уголь", "веди к смерти дракона", "отведи меня где ты умер",
+                "веди к моим вещам в сундуке", "веди к вещам", "веди к моей даче", "веди к твоей смерти", "отведи меня где я умер?  а потом домой")) {
+            String route = CompanionLocalCommands.route(phrase, "Олег", marks, true);
+            h.assertTrue(route == null || !route.contains("_death"), phrase + " => " + route);
+        }
         h.succeed();
     }
 
