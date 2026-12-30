@@ -105,11 +105,19 @@ final class CompanionAgendaWaits {
         return dig.foodShort(facts) && c.level() instanceof ServerLevel level && c.batches().cookingOutputs(level).stream().anyMatch(output -> dig.dependsOn(output, facts, false));
     }
 
+    /** In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it. */
+    static boolean shutFromGame(CompanionEntity c) {
+        return !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
+    }
+
+    /** The hunt and the cooking before the rest of a trip's kit: its torches would take the coal the meat is cooked on. */
+    static List<PlannedAction> foodFirst(List<PlannedAction> plan) {
+        return plan.stream().sorted(java.util.Comparator.comparing(step -> !"hunt_animals".equals(step.type()) && !"smelt_items".equals(step.type()))).toList();
+    }
+
     /** The mine without the rest of its kit, but never without food (runs 8f6339b1 and h2c: down for iron with an empty bag, hurt there with nothing to mend). */
     static List<PlannedAction> asIs(CompanionEntity c, Milestone pick, CompanionFacts facts, List<PlannedAction> plan) {
-        // In a cave with no mine of his yet there is no way up to take, and the hunt sees no animal from it: the dig alone, as before.
-        boolean shutFromGame = !c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above());
-        if (!pick.foodShort(facts) || shutFromGame) return List.of(plan.getLast());
+        if (!pick.foodShort(facts) || shutFromGame(c)) return List.of(plan.getLast());
         return plan.stream().filter(step -> step == plan.getLast() || "hunt_animals".equals(step.type()) || "smelt_items".equals(step.type())).toList();
     }
 

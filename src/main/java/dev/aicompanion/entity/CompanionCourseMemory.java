@@ -25,6 +25,8 @@ final class CompanionCourseMemory {
     private int left;
     private ResourceKey<Level> world, placeWorld;
     private long at;
+    /** The work number of the walk remembered. */
+    private long task;
     private BlockPos place;
     private boolean sunk;
     /** One eye's flight: thrown from here towards that place, in this world. */
@@ -36,11 +38,14 @@ final class CompanionCourseMemory {
     /** A walk is over: kept unless it came to its end. {@code left}: blocks still to walk, 0 for no count. */
     void over(String item, int left) {
         var result = w.results.lastId() == w.taskId ? w.results.last() : null;
-        if (result != null && result.success()) return;
-        this.item = item; this.left = left; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
+        if (result != null && result.success()) { this.item = null; return; } // a save on the way had noted it
+        this.item = item; this.left = left; task = w.taskId; world = w.owner.level().dimension(); at = w.owner.level().getGameTime();
     }
 
     void begun() { item = null; w.course.water.walking(w.taskId); }
+
+    /** Other work was begun that is no order with a number (a guard's post): the walk is not gone on with after it. */
+    void forget() { item = null; }
 
     /** The walk just over was closed by wide water: «плывём» may answer it. */
     void askedToSwim(double dirX, double dirZ, int side) { if (item != null) w.course.water.asked(item, left, dirX, dirZ, side); }
@@ -54,7 +59,31 @@ final class CompanionCourseMemory {
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         // «Продолжай» after «в другую» goes on to that other one, not back to the nearest.
         w.course.sites.resuming = true;
-        try { return w.owner.startWork("walk_heading", item, left); } finally { w.course.sites.resuming = false; }
+        try {
+            CompanionActionResult on = w.owner.startWork("walk_heading", item, left);
+            // The queue is done with «продолжай» as the walk begins: how it ends, «плывём?» at the sea among it, is his own to say.
+            w.course.water.mine(on);
+            return on;
+        } finally { w.course.sites.resuming = false; }
+    }
+
+    /**
+     * The walk broken off with no other work since: «продолжай» means it, before a long goal (his own line promises «пойдём дальше»).
+     * Null otherwise.
+     */
+    CompanionActionResult resumeLatest() {
+        if (w.owner.hasActiveWorkOrder()) return null;
+        // A crossing broken off is that road too: its boat work has a number of its own, and any other work drops it.
+        CompanionActionResult crossing = w.course.water.resume(true);
+        if (crossing != null) return crossing;
+        return item != null && task == w.taskId && w.brewing.brokenAt() <= brokenAt() && world == w.owner.level().dimension() && w.owner.level().getGameTime() - at <= KEPT ? resume() : null;
+    }
+
+    /** A long goal taken up by «продолжай»: a later word means the goal, not the walk or the crossing broken off before it. */
+    void passedOver() {
+        if (w.owner.hasActiveWorkOrder()) return;
+        task = -1;
+        w.course.water.drop();
     }
 
     /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */
@@ -76,7 +105,10 @@ final class CompanionCourseMemory {
         if (walk != null && item.equals(walk) && player != null && CompanionBoatClutch.boatSlot(owner) < 0 && !player.getInventory().contains(stack -> stack.getItem() instanceof BoatItem && !stack.is(net.minecraft.tags.ItemTags.CHEST_BOATS))
                 && !(player.getVehicle() instanceof Boat) && CompanionBoatRoute.nearbyBoats(owner, player.serverLevel(), player, boat -> true).isEmpty())
             return owner.startWork("walk_heading", walk, left);
-        return owner.startWork(CompanionBoatCrossing.ACTION, aim, count, location, cell);
+        long before = w.taskId;
+        CompanionActionResult rowed = owner.startWork(CompanionBoatCrossing.ACTION, aim, count, location, cell);
+        if (task == before) task = w.taskId; // a ride is part of the road: «продолжай» still means the walk (resumeLatest)
+        return rowed;
     }
 
     /** Two eyes have shown the place; {@code sunk}: one went into the ground over it. */
@@ -102,7 +134,7 @@ final class CompanionCourseMemory {
         w.course.keep();
         CompoundTag kept = new CompoundTag();
         if (flewTo != null) { kept.putLong("FlewFrom", flewFrom.asLong()); kept.putLong("FlewTo", flewTo.asLong()); kept.putString("FlewWorld", flewWorld.location().toString()); }
-        if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); }
+        if (item != null) { kept.putString("Item", item); kept.putInt("Left", left); kept.putString("World", world.location().toString()); kept.putLong("At", at); kept.putLong("Task", task); }
         if (place != null) { kept.putLong("Place", place.asLong()); kept.putString("PlaceWorld", placeWorld.location().toString()); kept.putBoolean("Sunk", sunk); }
         w.course.water.save(kept);
         if (!kept.isEmpty()) tag.put(KEY, kept);
@@ -114,7 +146,7 @@ final class CompanionCourseMemory {
         flewTo = flewFrom == null ? null : BlockPos.of(kept.getLong("FlewTo"));
         flewWorld = flewFrom == null ? null : dimension(kept.getString("FlewWorld"));
         item = kept.contains("Item") ? kept.getString("Item") : null;
-        left = kept.getInt("Left"); at = kept.getLong("At"); world = item == null ? null : dimension(kept.getString("World"));
+        left = kept.getInt("Left"); at = kept.getLong("At"); task = kept.getLong("Task"); world = item == null ? null : dimension(kept.getString("World"));
         place = kept.contains("Place") ? BlockPos.of(kept.getLong("Place")) : null;
         placeWorld = place == null ? null : dimension(kept.getString("PlaceWorld"));
         sunk = kept.getBoolean("Sunk");

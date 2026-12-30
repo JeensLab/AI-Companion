@@ -5,7 +5,9 @@ import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.item.Items;
 
 import java.util.UUID;
 
@@ -25,7 +27,23 @@ final class CompanionAgendaDanger {
     /** Danger stops in a row with no milestone met that still end by themselves: a foe he sees and cannot reach must not turn him round for ever. */
     private static final int MAX_STOPS = 5;
 
+    /** Kept with the goal: he has said once that the rods are enough and it is time to leave the blazes. */
+    static final String RODS_SAID = "rods_said";
+
     private CompanionAgendaDanger() { }
+
+    /**
+     * Fighting blazes with the rods for the eyes in the two bags already: a spawner makes them without end, and in the fight the goal never comes to
+     * its next step (game 30.12: thirteen rods of eight, wave after wave till the arrows were gone). He says it once; true when he has.
+     */
+    static boolean enoughRods(Goal goal, CompanionEntity c, CompanionFacts facts) {
+        if (!(c.getTarget() instanceof Blaze) || goal.reached.contains(RODS_SAID)) return false;
+        var all = goal.book().milestones();
+        if (all.stream().noneMatch(step -> step.kind() == CompanionMilestones.Kind.PREY && step.item() == Items.BLAZE_ROD && step.satisfied(facts, goal.fallback, all))) return false;
+        goal.reached.add(RODS_SAID);
+        c.autonomySay("Стержней хватит, а ифриты тут не кончатся. Уходим, я за тобой!");
+        return true;
+    }
 
     /** What is dangerous now, for the journal; null for nothing. */
     static String sign(CompanionEntity c, ServerPlayer player) {
