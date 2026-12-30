@@ -190,4 +190,27 @@ public final class CompanionDreamGiftTests {
         return player;
     }
 
+    @GameTest(template = "tall_tree")
+    public static void skyIslandsRequireAltitudeAndAirUnderTheBridges(GameTestHelper h) {
+        var player = active(h, Dream.ARCHITECT);
+        var corner = h.absolutePos(new BlockPos(3, 1, 3));
+        Dreams.built(player, place(h, DreamProject.CITY, corner, 1), 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "Grounded city counted");
+        var high = corner.atY(200);
+        try {
+            var site = place(h, DreamProject.CITY, high, 1);
+            var support = high.offset(16, -1, 12);
+            h.getLevel().setBlock(support, Blocks.DIRT.defaultBlockState(), 2);
+            Dreams.built(player, site, 4);
+            h.assertTrue(!Dreams.read(player).fulfilled(), "Still on its platform");
+            h.getLevel().removeBlock(support, false);
+            Dreams.check(player, Dreams.read(player));
+            h.assertTrue(Dreams.read(player).fulfilled(), "Clear rotated islands did not count");
+        } finally {
+            var view = CompanionBuildPlacement.preview(h.getLevel(), DreamProject.CITY.building, 1);
+            for (var block : view.blocks()) h.getLevel().removeBlock(high.offset(block.rel()), false);
+        }
+        h.succeed();
+    }
+
 }
