@@ -274,13 +274,50 @@ public final class CompanionPenHerdingTests {
         });
     }
 
+    /**
+     * The player's own pen of spruce, not square, with a cow of his in it: «загони коров» brings the three from outside into it, and
+     * nothing is built. «Построй загон» would be a new one all the same.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "pen_herding")
+    public static void intoThePenThePlayerBuilt(GameTestHelper h) {
+        ground(h);
+        // Seven by six inside but for the corner cut out of the north-east; the gate in the south side.
+        for (int x = 17; x <= 25; x++) for (int z = 5; z <= 12; z++) {
+            boolean in = x > 17 && x < 25 && z > 5 && z < 12 && !(x > 21 && z < 9);
+            boolean near = false;
+            for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
+                int nx = x + dx, nz = z + dz;
+                near |= nx > 17 && nx < 25 && nz > 5 && nz < 12 && !(nx > 21 && nz < 9);
+            }
+            if (!in && near) h.setBlock(new BlockPos(x, GROUND + 1, z), x == 20 && z == 12
+                    ? Blocks.SPRUCE_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH) : Blocks.SPRUCE_FENCE.defaultBlockState());
+        }
+        int fences = blocks(h, Blocks.SPRUCE_FENCE);
+        herd(h, EntityType.COW, false, 19, 8);
+        List<Animal> cows = herd(h, EntityType.COW, false, 8, 18, 9, 20, 11, 19);
+        CompanionEntity companion = spawn(h, 14, 18);
+        companion.setItem(0, new ItemStack(Items.WHEAT, 16));
+        companion.setItem(1, new ItemStack(Items.OAK_FENCE, 19));
+        companion.setItem(2, new ItemStack(Items.OAK_FENCE_GATE));
+        var plan = CompanionWorkCommands.parse("загони коров", "Олег");
+        long id = order(h, companion, plan.type(), plan.item(), plan.count());
+        AABB pen = new AABB(h.absolutePos(new BlockPos(18, GROUND + 1, 6))).minmax(new AABB(h.absolutePos(new BlockPos(24, GROUND + 2, 11))));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && result.message().contains("Готовый загон") && result.message().contains("Загнал 3 коровы"), result.message());
+            h.assertTrue(cows.stream().allMatch(cow -> pen.contains(cow.position())), "A cow is outside: " + result.message());
+            h.assertTrue(blocks(h, Blocks.OAK_FENCE) == 0 && blocks(h, Blocks.SPRUCE_FENCE) == fences, "Something was built: " + result.message());
+            h.assertTrue(!h.getBlockState(new BlockPos(20, GROUND + 1, 12)).getValue(FenceGateBlock.OPEN) && count(companion, Items.WHEAT) == 16, "The gate or the wheat");
+        });
+    }
+
     /** The words of herding, and the ones that only look like them. */
     @GameTest(template = "empty")
     public static void theWordsOfHerding(GameTestHelper h) {
-        String[][] taken = {{"загони коров в загон", "minecraft:cow"}, {"загони коров", "minecraft:cow"}, {"Олег, загони овец в загон", "minecraft:sheep"}, {"заведи свиней в загон", "minecraft:pig"},
-                {"замани кур в загон", "minecraft:chicken"}, {"загони кроликов в загон", "minecraft:rabbit"}, {"загони животных в загон", "any"}, {"замани коров в загон", "minecraft:cow"},
-                {"загони всех коров", "minecraft:cow"}, {"загони всех коров в загон", "minecraft:cow"}, {"загони коров обратно", "minecraft:cow"}, {"загони кур обратно в загон", "minecraft:chicken"},
-                {"загони всех в загон", "any"}, {"построй загон для кур", "minecraft:chicken"}, {"построй ещё один загон", "another any"}, {"построй второй загон для овец", "another minecraft:sheep"}};
+        String[][] taken = {{"загони коров в загон", "into minecraft:cow"}, {"загони коров", "into minecraft:cow"}, {"Олег, загони овец в загон", "into minecraft:sheep"}, {"заведи свиней в загон", "into minecraft:pig"},
+                {"замани кур в загон", "into minecraft:chicken"}, {"загони кроликов в загон", "into minecraft:rabbit"}, {"загони животных в загон", "into any"}, {"замани коров в загон", "into minecraft:cow"},
+                {"загони всех коров", "into minecraft:cow"}, {"загони всех коров в загон", "into minecraft:cow"}, {"загони коров обратно", "into minecraft:cow"}, {"загони кур обратно в загон", "into minecraft:chicken"},
+                {"загони всех в загон", "into any"}, {"построй загон для кур", "minecraft:chicken"}, {"построй ещё один загон", "another any"}, {"построй второй загон для овец", "another minecraft:sheep"}};
         for (String[] phrase : taken) {
             var plan = CompanionWorkCommands.parse(phrase[0], "Олег");
             h.assertTrue(plan != null && plan.type().equals("build_pen") && plan.item().equals(phrase[1]), phrase[0] + ": " + plan);
