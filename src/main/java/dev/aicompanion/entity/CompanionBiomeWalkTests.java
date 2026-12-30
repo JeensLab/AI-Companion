@@ -25,7 +25,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.List;
-import java.util.Set;
 
 /**
  * «Пойдём в пустыню» (walk_heading to_biome_…): the phrases, the search over a sampler of biomes (the world of a GameTest is one

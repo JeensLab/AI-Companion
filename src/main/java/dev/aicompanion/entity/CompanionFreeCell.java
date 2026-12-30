@@ -283,19 +283,6 @@ public final class CompanionFreeCell {
         marked.values().removeIf(count -> count <= 0);
     }
 
-    /** Every kind {@link #spare} may ever pick. */
-    private static List<Item> throwable() {
-        List<Item> all = new ArrayList<>(CompanionExpeditionDig.SPARE.get(0));
-        all.addAll(CompanionExpeditionDig.SPARE.get(1));
-        // The mine alone throws raw copper.
-        all.addAll(CompanionExpeditionDig.SPARE.get(2));
-        all.addAll(CompanionExpeditionDig.SEALING_ROCK);
-        all.add(Items.COBBLED_DEEPSLATE);
-        for (String tier : List.of("wooden", "stone"))
-            for (String tool : TOOLS) all.add(BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(tier + tool)));
-        return all;
-    }
-
     private Set<Item> kinds() {
         Set<Item> kinds = new LinkedHashSet<>(marked.keySet());
         for (ItemStack stack : c.companionInventory) if (!stack.isEmpty()) kinds.add(stack.getItem());
