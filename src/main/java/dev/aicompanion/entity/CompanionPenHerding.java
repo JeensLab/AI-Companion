@@ -31,10 +31,10 @@ import java.util.UUID;
  * grain of the food is spent. After two trips in a row that brought nobody what came of it is said.
  */
 public final class CompanionPenHerding {
-    /** Before the kind in a build_pen order: one more pen, though a finished one stands. */
-    public static final String ANOTHER = "another ";
+    /** Before the kind in a build_pen order: one more pen, though a finished one stands. One word with it: the order goes by the command line, where the next word is a place. */
+    public static final String ANOTHER = "another:";
     /** Before the kind in one: «загони», into any pen that stands ready, the player's too; one of his own is built only when there is none. */
-    public static final String INTO = "into ";
+    public static final String INTO = "into:";
     /** The food is seen from TEMPT; one farther than NEAR is waited for until it is CLOSE again. */
     private static final double TEMPT = 10, NEAR = 7.5, CLOSE = 5;
     /** So far in from the gate he goes. */

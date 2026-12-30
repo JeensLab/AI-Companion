@@ -311,13 +311,27 @@ public final class CompanionPenHerdingTests {
         });
     }
 
+    /** Said in the chat, the order goes by the command line: it comes to the pen whole, and not with the animal taken for a place. */
+    @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "pen_herding")
+    public static void theWordsComeThroughTheCommandLine(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 14, 18);
+        for (String said : new String[]{"загони коров", "построй ещё один загон", "построй загон для овец"}) {
+            var step = dev.aicompanion.client.CompanionLocalCommands.action(dev.aicompanion.client.CompanionLocalCommands.route(said, "Олег", List.of(), false));
+            var answer = companion.startWork(step.type(), step.item(), step.count(), step.location(), step.slot());
+            h.assertTrue(!answer.message().contains("Неизвестн") && "near_player".equals(step.location()), said + " → " + step + ": " + answer.message());
+            companion.stopGathering();
+        }
+        h.succeed();
+    }
+
     /** The words of herding, and the ones that only look like them. */
     @GameTest(template = "empty")
     public static void theWordsOfHerding(GameTestHelper h) {
-        String[][] taken = {{"загони коров в загон", "into minecraft:cow"}, {"загони коров", "into minecraft:cow"}, {"Олег, загони овец в загон", "into minecraft:sheep"}, {"заведи свиней в загон", "into minecraft:pig"},
-                {"замани кур в загон", "into minecraft:chicken"}, {"загони кроликов в загон", "into minecraft:rabbit"}, {"загони животных в загон", "into any"}, {"замани коров в загон", "into minecraft:cow"},
-                {"загони всех коров", "into minecraft:cow"}, {"загони всех коров в загон", "into minecraft:cow"}, {"загони коров обратно", "into minecraft:cow"}, {"загони кур обратно в загон", "into minecraft:chicken"},
-                {"загони всех в загон", "into any"}, {"построй загон для кур", "minecraft:chicken"}, {"построй ещё один загон", "another any"}, {"построй второй загон для овец", "another minecraft:sheep"}};
+        String[][] taken = {{"загони коров в загон", "into:minecraft:cow"}, {"загони коров", "into:minecraft:cow"}, {"Олег, загони овец в загон", "into:minecraft:sheep"}, {"заведи свиней в загон", "into:minecraft:pig"},
+                {"замани кур в загон", "into:minecraft:chicken"}, {"загони кроликов в загон", "into:minecraft:rabbit"}, {"загони животных в загон", "into:any"}, {"замани коров в загон", "into:minecraft:cow"},
+                {"загони всех коров", "into:minecraft:cow"}, {"загони всех коров в загон", "into:minecraft:cow"}, {"загони коров обратно", "into:minecraft:cow"}, {"загони кур обратно в загон", "into:minecraft:chicken"},
+                {"загони всех в загон", "into:any"}, {"построй загон для кур", "minecraft:chicken"}, {"построй ещё один загон", "another:any"}, {"построй второй загон для овец", "another:minecraft:sheep"}};
         for (String[] phrase : taken) {
             var plan = CompanionWorkCommands.parse(phrase[0], "Олег");
             h.assertTrue(plan != null && plan.type().equals("build_pen") && plan.item().equals(phrase[1]), phrase[0] + ": " + plan);
