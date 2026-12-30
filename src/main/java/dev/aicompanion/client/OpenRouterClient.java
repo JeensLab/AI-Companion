@@ -491,7 +491,8 @@ public final class OpenRouterClient {
     /** The quiet retry goes only after a quick first answer: two full answers would wait past the 90 s the player is promised. */
     private static final java.time.Duration PROMISE_RETRY_WITHIN = java.time.Duration.ofSeconds(30);
     /** He says he goes or does it now: first person, not after «не». Present tense of work («рублю») is a report, not a promise. */
-    static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пошел|пошли|бегу|побегу|"
+    static final java.util.regex.Pattern PROMISE = java.util.regex.Pattern.compile("(?<![а-я])(?<!не\\s)(?:иду|идем|пойду|пойдем|пошел|пошли|бегу|побегу|"
+            + "поведу|проведу|захожу|зайду|подкреплюсь|перекушу|"
             + "схожу|сбегаю|отхожу|отойду|отошел|подойду|отдам|принесу|притащу|заберу|возьму|достану|сделаю|сделаем|доделаю|скрафчу|создам|построю|дострою|"
             + "поставлю|добуду|накопаю|нарублю|срублю|наберу|соберу|сложу|положу|разложу|выполняю|выполню|займусь|берусь|приступаю|сыграю|переплавлю|"
             + "пожарю|убью|надену|отведу|будет сделано)(?![а-я])");
