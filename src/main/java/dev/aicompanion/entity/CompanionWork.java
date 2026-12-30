@@ -492,6 +492,10 @@ public final class CompanionWork {
             var refusal = chests.marker.select(this, level, location.substring(CompanionContainers.MARKER.length()));
             if (refusal != null) return refusal;
         }
+        if ("store_items".equals(action) && location.startsWith(CompanionMoving.PREFIX)) {
+            var refusal = chests.moving.begin(level, item, location);
+            if (refusal != null) return refusal;
+        } else if ("store_items".equals(action) || "give_items".equals(action)) chests.moving.forget();
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = chests.raw.begin(cell) || aimedBlock ? "auto" : cell;
         if (!CompanionContainers.cellOk(chests.kind, containerCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
@@ -1104,7 +1108,7 @@ public final class CompanionWork {
         tag.putBoolean("WorkActive", isActive()); course.memory.save(tag);
         tag.putLong("WorkSequence", taskId);
         results.save(tag);
-        house.save(tag); templateHouse.save(tag); buildPlans.save(tag, templateHouse); pen.save(tag); brewing.save(tag);
+        house.save(tag); templateHouse.save(tag); buildPlans.save(tag, templateHouse); pen.save(tag); brewing.save(tag); chests.moving.save(tag);
         // A stack held in a hand is the work's, not equipment: the save carries it, so the reload can return it.
         items.save(tag);
         if (rememberedChest != null) {
@@ -1118,7 +1122,7 @@ public final class CompanionWork {
         cancel(); rememberedChest = null; storageElsewhere = null;
         taskId = Math.max(taskId, tag.getLong("WorkSequence"));
         results.load(tag);
-        house.load(tag); templateHouse.load(tag); buildPlans.load(tag, templateHouse); pen.load(tag); course.memory.load(tag); brewing.load(tag);
+        house.load(tag); templateHouse.load(tag); buildPlans.load(tag, templateHouse); pen.load(tag); course.memory.load(tag); brewing.load(tag); chests.moving.load(tag);
         if (tag.contains("StorageChest") && owner.level().dimension().location().toString().equals(tag.getString("StorageDimension"))) rememberedChest = BlockPos.of(tag.getLong("StorageChest"));
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());

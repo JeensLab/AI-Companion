@@ -85,6 +85,7 @@ public final class CompanionAbilities {
     private static final String PORTAL_ROAD_PHRASE = "вожу в Незер и обратно через портал";
     private static final String IRON_DOORS_PHRASE = "прохожу железные двери по кнопке, рычагу или плите";
     private static final String CARRY_HOME_PHRASE = "отношу добычу в домашние сундуки и возвращаюсь";
+    private static final String MOVE_PHRASE = "переношу вещи из сундуков в одном месте в сундуки в другом";
     private static final String CLOCK_PHRASE = "говорю, сколько до рассвета, какая луна, идёт ли дождь и про сон";
     private static final String SNOWBALLS_PHRASE = "играю с тобой в снежки настоящими снежками";
     private static final List<Ability> DECLARED = List.of(
@@ -100,6 +101,7 @@ public final class CompanionAbilities {
             new Ability("раскладываю вещи в сундуки, бочки, печи и воронки, забираю их оттуда", List.of("store_items", "take_items", "sort_chests"),
                     List.of("STORE", "TAKE_WOOD", "TAKE_STONE")),
             new Ability(CARRY_HOME_PHRASE, List.of("store_items", "come"), List.of()),
+            new Ability(MOVE_PHRASE, List.of("store_items", "come"), List.of()),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
@@ -283,6 +285,7 @@ public final class CompanionAbilities {
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))
+                .filter(ability -> CompanionMoveCommands.on() || !ability.phrase().equals(MOVE_PHRASE))
                 .filter(ability -> CompanionWorkCommands.shieldCoverOn.getAsBoolean() || !ability.phrase().equals(SHIELD_COVER_PHRASE))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.BOW_DISTANCE.get() || !ability.phrase().equals(BOW_DISTANCE_PHRASE))
                 .filter(ability -> dangerSenseEnabled || !ability.phrase().equals(DANGER_PHRASE)).toList();

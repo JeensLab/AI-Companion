@@ -560,7 +560,7 @@ public final class CompanionPlanRunner {
         // The takes for a craft are asked anew by «продолжай», from the bag as it is then: kept, they would take twice.
         tail.removeIf(step -> "take_items".equals(step.type()) && run.supply.contains(step));
         // The interrupted step as it ran: a retry asks only for what is left of it.
-        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, CompanionMoveCommands.kept(run.running));
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
         if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
             PlannedAction next = tail.getFirst();

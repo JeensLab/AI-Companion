@@ -309,6 +309,11 @@ public final class OpenRouterConfig {
             .comment("«Carry the loot home»: store it into the chests of the home, keeping his own gear and a stock, and come back. Off: the phrase goes to the model.")
             .translation("config.aicompanion.carry_home")
             .define("carryHome", true);
+    /** Whether «перенеси всё из этого сундука на дачу» is taken here: there and back until done. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MOVE_THINGS = BUILDER
+            .comment("«Move everything from this chest to the dacha»: carry it trip by trip until the source is empty or the target full. Off: the phrase goes to the model.")
+            .translation("config.aicompanion.move_things")
+            .define("moveThings", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
             .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
