@@ -13,6 +13,9 @@ public final class CompanionWorkCommands {
     /** Whether the player is in the fight with the End's dragon: the client goes by the dragon's bar; tests set their own. */
     public static volatile java.util.function.BooleanSupplier dragonFight = () -> false;
 
+    /** Whether the long goal under way, or else the one put aside, is the dragon's; set the same way. */
+    public static volatile java.util.function.BooleanSupplier dragonGoal = () -> false;
+
     /** Whether a companion near the player stands guard, set the same way: a bare «хватит» ends a guard and nothing else. */
     public static volatile java.util.function.BooleanSupplier guardingNear = () -> false;
     /** The look itself, the client's supplier and a GameTest alike. */
