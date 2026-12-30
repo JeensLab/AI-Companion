@@ -339,9 +339,9 @@ public final class CompanionSleepTests {
         h.assertTrue("companion sleep".equals(CompanionLocalCommands.route("Ложись в кровать, пожалуйста.", "Олег")), "Polite order did not route locally");
         h.assertTrue(CompanionLocalCommands.route("Не ложись спать", "Олег") == null, "Negation dispatched a sleep order");
         h.assertTrue(CompanionLocalCommands.route("Ложись спать потом поешь", "Олег") == null, "Local sleep swallowed a compound plan");
-        for (String phrase : new String[]{"Олег, вставай", "Вставай, Олег!", "ну вставай уже", "Олег, проснись", "Подъём!", "Олег, хватит спать", "просыпайся, пожалуйста"})
+        for (String phrase : new String[]{"Олег, вставай", "Вставай, Олег!", "ну вставай уже", "Олег, проснись", "Подъём!", "Олег, хватит спать", "просыпайся, пожалуйста", "Олег, за мной", "за мной!", "давай за мной"})
             h.assertTrue("companion follow".equals(CompanionLocalCommands.route(phrase, "Олег")), phrase + " => " + CompanionLocalCommands.route(phrase, "Олег"));
-        for (String phrase : new String[]{"Не вставай", "Вставай на стену", "Вставай и иди копать", "Когда вставать?", "Он проснись не скажет"})
+        for (String phrase : new String[]{"Не вставай", "Вставай на стену", "Вставай и иди копать", "Когда вставать?", "Он проснись не скажет", "За мной гонится крипер", "Не за мной", "За мной кто-то идёт?"})
             h.assertTrue(!"companion follow".equals(CompanionLocalCommands.route(phrase, "Олег")), phrase + " got him up");
         var actions = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"sleep\",\"count\":1}]"));
         h.assertTrue(actions.size() == 1 && "sleep".equals(actions.getFirst().type()), "Valid sleep plan rejected");

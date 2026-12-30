@@ -432,7 +432,7 @@ public final class CompanionLocalCommands {
         if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
         if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
                 || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
-        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion follow";
+        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail)) return "companion follow";
         return null;
     }
 
