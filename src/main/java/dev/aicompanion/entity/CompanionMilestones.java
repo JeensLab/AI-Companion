@@ -200,7 +200,7 @@ public final class CompanionMilestones {
                 case BOW -> {
                     least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
-                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
+                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
                 }
                 case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {

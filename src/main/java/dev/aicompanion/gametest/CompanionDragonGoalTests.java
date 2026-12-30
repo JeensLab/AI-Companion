@@ -153,6 +153,60 @@ public final class CompanionDragonGoalTests {
         h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
     }
 
+    /** A full bag with a bow and 64 arrows: the hunt for feathers has nowhere to put its drop; the rest of the arrows waits, the goal does not stop. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
+    public static void aFullBagPutsOffTheRestOfTheArrows(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FLINT, 8));
+        for (int slot = 0; slot < s.c.getContainerSize(); slot++) if (s.c.getItem(slot).isEmpty()) s.c.setItem(slot, new ItemStack(Items.COAL, 64));
+        h.spawn(EntityType.CHICKEN, 20, 1, 16).setNoAi(true);
+        s.start();
+        h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
+        h.succeedWhen(() -> h.assertTrue(s.saved().getBoolean("BowPutOff") && s.c.autonomyLine().startsWith("Стрел у меня 64, а сумка полна. "),
+                "Said: " + s.c.autonomyLine() + " | " + s.told()));
+    }
+
+    /** An hour with no headway while the arrows are the step: they are put off, and the steps after them are not stopped by the same hour. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void anHourOverTheArrowsPutsThemOff(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW));
+        s.c.setItem(8, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 16));
+        s.start();
+        // The steps already made count as seen: a higher count than before would start the hour anew.
+        set(s, "done", 99); set(s, "workTicks", 20L * 60 * 60);
+        boolean[] told = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (told[0] || !s.saved().getBoolean("BowPutOff")) return;
+            h.assertTrue(s.c.autonomyLine().startsWith("Стрел у меня 80, больше пока не набрать. "), "Said: " + s.c.autonomyLine());
+            told[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(told[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 80, "Not past the arrows: " + s.count(Items.ARROW) + " " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** At the End's door the arrows put off are not made after all while he has some to shoot. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void atTheEndsDoorArrowsPutOffWaitWhileHeCanShoot(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FEATHER, 8)); s.c.setItem(12, new ItemStack(Items.FLINT, 8));
+        s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
+        set(s, "bowPutOff", true);
+        h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
+    }
+
+    private static void set(Scene s, String name, Object value) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(s.goal(), value);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
     /** The places the two have come to, put into the goal as its record keeps them. */
     @SuppressWarnings("unchecked")
     private static void come(Scene s, String... keys) {

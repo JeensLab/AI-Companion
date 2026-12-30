@@ -164,12 +164,17 @@ final class CompanionAgendaTogether {
         goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);
         // With a bow and some arrows he is not without a bow: only the rest of the arrows waits.
         int arrows = facts.carried(Items.BOW) > 0 ? facts.carried(Items.ARROW) : 0;
-        if (!why.equals(goal.said)) c.autonomySay((arrows > 0 ? "Стрел у меня " + arrows + ", больше пока не набрать." : "Лук пока отложу: " + why) + " Займусь остальным.");
+        if (!why.equals(goal.said)) c.autonomySay((arrows > 0 ? "Стрел у меня " + arrows + (CompanionAgendaWaits.fullBag(why) ? ", а сумка полна." : ", больше пока не набрать.") : "Лук пока отложу: " + why) + " Займусь остальным.");
         goal.said = why;
         // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
         Milestone next = CompanionAgenda.next(goal, facts);
         if (next != null && next.supported()) goal.announced = next.key();
         return true;
+    }
+
+    /** With a bow and some arrows the rest of them never stops the goal, whatever keeps him from them: true when they are put off. */
+    static boolean arrowsWait(Goal goal, Milestone milestone, CompanionEntity c, String why) {
+        return milestone.kind() == Kind.BOW && lack(CompanionFacts.of(c)) == null && rests(goal, milestone, c, false, why);
     }
 
     /** What a bow is made of and he carries: string and wood. */
@@ -179,12 +184,12 @@ final class CompanionAgendaTogether {
     }
 
     /**
-     * Before they set out through the portal, and at the End's door, the bow put off (at the door, nothing to shoot with) is tried once more:
-     * a full bag or bare ground is often behind him by then. True when the bow is the goal's next step.
+     * Before they set out through the portal the bow put off, and at the End's door with nothing to shoot with, is tried once more: a full bag
+     * or bare ground is often behind him by then. True when the bow is the goal's next step.
      */
     static boolean bowOnceMore(Goal goal, Milestone next, CompanionFacts facts) {
         boolean end = next.key().equals(END);
-        if (!facts.home() || !end && !next.key().equals(NETHER) || !(goal.bowPutOff || end && lack(facts) != null) || !goal.bowTried.add(next.key())) return false;
+        if (!facts.home() || !end && !next.key().equals(NETHER) || !(end ? lack(facts) != null : goal.bowPutOff) || !goal.bowTried.add(next.key())) return false;
         goal.bowPutOff = false; goal.reached.add(BOW_AGAIN);
         return true;
     }
