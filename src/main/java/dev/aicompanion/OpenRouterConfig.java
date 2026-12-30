@@ -65,7 +65,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
     public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
-            .comment("Let Oleg answer questions about his dream. Turning this off keeps the saved dream.")
+            .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
@@ -468,6 +468,10 @@ public final class OpenRouterConfig {
             .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
+    public static final ModConfigSpec.BooleanValue PEN_COMFORT = BUILDER
+            .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
+            .translation("config.aicompanion.pen_comfort")
+            .define("penComfort", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
