@@ -108,6 +108,8 @@ final class CompanionDreamWork {
     }
 
     private BlockPos survey(ServerLevel level, DreamProject next, BlockPos anchor) {
+        // An unreachable roof can spend the tick's pathfinding budget. Try level ground first for the scaffold.
+        var slopes = new java.util.ArrayList<BlockPos>();
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
         if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
         // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
@@ -126,9 +128,11 @@ final class CompanionDreamWork {
                 var base = column.atY(y);
                 if (Math.abs(y - anchor.getY()) > 5 || !level.canSeeSky(base)
                         || !level.getBlockState(base.below()).isFaceSturdy(level, base.below(), Direction.UP)) continue;
-                if (fits(level, next, base)) return base;
+                if (next == DreamProject.CITY) slopes.add(base);
+                else if (fits(level, next, base)) return base;
             }
         }
+        for (var site : slopes) if (fits(level, next, site)) return site;
         return null;
     }
 
