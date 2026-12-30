@@ -457,12 +457,9 @@ public final class CompanionAgenda {
                 block(data, owner, goal, c, pick.label(goal.fallback) + " — попытки исчерпаны. " + goal.reason);
             return;
         }
-        if (goal.workTicks >= STALL_TICKS) {
-            // The arrows put off, the steps after them have an hour of their own.
-            if (CompanionAgendaTogether.arrowsWait(goal, pick, c, "давно нет продвижения.")) { goal.workTicks = 0; data.setDirty(); }
-            else block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + ".");
-            return;
-        }
+        // The arrows put off, the steps after them have an hour of their own.
+        if (goal.workTicks >= STALL_TICKS && CompanionAgendaTogether.arrowsWait(goal, pick, c, "давно нет продвижения.")) { goal.workTicks = 0; data.setDirty(); return; }
+        if (goal.workTicks >= STALL_TICKS) { block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + "."); return; }
         // Dusk on the surface with the least the mine needs: the rest of the top-up waits for the day, and the night is spent below, as a miner
         // does, not hunting or felling on the surface among the monsters (runs of 07.11: deaths on the top-up at night, void and water).
         // The coal in the bag becomes torches first: that takes seconds and needs nothing from outside.
