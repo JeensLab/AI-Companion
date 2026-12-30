@@ -80,6 +80,7 @@ public final class CompanionHappeningEvents {
         else if (event.getEntity() instanceof CompanionEntity companion) companionDied(companion, event.getSource());
         else {
             rescue(event);
+            CompanionShouts.fell(event);
             CompanionAgendaFoes.fell(event.getEntity(), event.getSource().getEntity());
         }
     }
@@ -112,10 +113,15 @@ public final class CompanionHappeningEvents {
         MinecraftServer server = killer.level().getServer();
         ServerPlayer owner = server == null ? null : server.getPlayerList().getPlayer(killer.getOwnerId());
         var victim = event.getEntity();
-        if (owner == null || owner.getLastHurtByMob() != victim || owner.tickCount - owner.getLastHurtByMobTimestamp() > RESCUE_WINDOW_TICKS) return;
+        if (owner == null || !defended(owner, victim)) return;
         long now = now(owner);
         bonds(server).rescued(owner.getUUID(), CompanionBond.dayOf(now));
         tell(owner, "rescue", "Я убил " + victim.getType().getDescription().getString() + ", который бил товарища.", null, Importance.NORMAL);
+    }
+
+    /** The mob had just struck the owner. */
+    static boolean defended(ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
+        return owner.getLastHurtByMob() == victim && owner.tickCount - owner.getLastHurtByMobTimestamp() <= RESCUE_WINDOW_TICKS;
     }
 
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {

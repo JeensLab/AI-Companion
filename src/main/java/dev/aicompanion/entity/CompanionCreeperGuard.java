@@ -598,7 +598,7 @@ final class CompanionCreeperGuard {
      * it stands {@link #HOUSE_CLEAR} from the house; then the fight. A lit fuse on the way, or nowhere to walk, ends the walk.
      */
     private void lead(ServerLevel level, Creeper creeper, long now) {
-        if (lit(creeper)) { finished = true; return; }
+        if (lit(creeper) || creeper.getTarget() instanceof net.minecraft.world.entity.player.Player) { finished = true; return; }
         if (creeper.position().distanceTo(house) >= HOUSE_CLEAR) { event("led_away", creeper, -1); finished = true; return; }
         if (owner.distanceTo(creeper) > LEAD_WAIT) { owner.getNavigation().stop(); return; }
         // Off the ground (a jump, a step down, a teleport) no way is searched at all: that is no proof there is nowhere to go.
@@ -616,10 +616,10 @@ final class CompanionCreeperGuard {
         owner.getNavigation().moveTo(flee.x, flee.y, flee.z, FLEE_SPEED);
     }
 
-    /** The middle of his home when this creeper stands near enough to it for a blast to take its walls; else null. */
+    /** The middle of his home when a creeper stands near enough to take its walls; null too for one after a player, which would not follow him. */
     private Vec3 houseNear(Creeper creeper) {
         CompanionPlaces.Home home = owner.places.home();
-        if (home == null) return null;
+        if (home == null || creeper.getTarget() instanceof net.minecraft.world.entity.player.Player) return null;
         Vec3 middle = Vec3.atBottomCenterOf(home.pos());
         return creeper.position().distanceTo(middle) < HOUSE_NEAR ? middle : null;
     }
