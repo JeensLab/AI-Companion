@@ -55,6 +55,7 @@ public final class CompanionAutonomy {
     public static final int BAG_FREE_SLOTS = 4;
 
     enum Deed {
+        DREAM("dream", "собрать материалы для мечты"),
         STORE("store_items", "сложить лишнее в сундук"),
         WOOD("gather_wood", "нарубить дров"),
         PICK("craft_item", "сделать кирку"),
@@ -114,14 +115,20 @@ public final class CompanionAutonomy {
     /** What he said on his own, newest last (for the journal and the GameTests). */
     private final List<String> said = new ArrayList<>();
 
-    CompanionAutonomy(CompanionEntity owner) { this.owner = owner; this.chopHelp = new CompanionChopHelp(owner); }
+    private final CompanionDreamWork dream;
+
+    CompanionAutonomy(CompanionEntity owner) { this.owner = owner; this.dream = new CompanionDreamWork(owner); this.chopHelp = new CompanionChopHelp(owner); }
 
     public boolean enabled() { return enabled; }
     public boolean held() { return held; }
     public boolean halted() { return held && halted; }
     public boolean playerStopped() { return held && stopped; }
     /** A deed of his own is running (or being started): searches keep to the workplace and his own places. */
-    public boolean running() { return starting || deed != null; }
+    public boolean running() { return starting || deed != null || dream.busy(); }
+    boolean buildingDream() { return dream.busy(); }
+    java.util.function.Predicate<BlockPos> outsideReadingRoom() { return dream.outsideReadingRoom(); }
+    // Starting a second trip at the last stump would miss trees on the opposite edge of the same site.
+    BlockPos woodSearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
     boolean storesInPlayersChests() { return playersChests; }
     public void setStoresInPlayersChests(boolean on) { playersChests = on; }
     /** «Помогает рубить» in the settings. Not saved: the client gives it anew. */
@@ -129,11 +136,12 @@ public final class CompanionAutonomy {
         chopHelp.setEnabled(on);
         if (!on) endHelp("help_off");
     }
-    public String deedName() { return deed == null ? "" : deed.what; }
+    public String deedName() { return dream.busy() ? "работаю над мечтой" : deed == null ? "" : deed.what; }
     /** Explain only the next eligible deed. Conditions are checked again when it actually starts. */
     public String taskPreview() {
         if (!enabled) return "Самостоятельные дела выключены";
         if (held) return "На паузе по твоей команде";
+        if (dream.busy()) return "Работаю над мечтой";
         if (deed != null) return "Сейчас: " + deed.what;
         if (!(owner.level() instanceof ServerLevel level)) return "";
         var player = owner.getOwnerPlayer();
@@ -141,7 +149,7 @@ public final class CompanionAutonomy {
         if (owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner)) return "После сохранённой цели — проверить запасы и порядок";
         String why = notNow(level, player);
         if (why != null) return REASONS.getOrDefault(why, "Ожидает окончания текущей работы");
-        Deed next = choose(level);
+        Deed next = choose(level, player);
         return next == null ? "Запасы в порядке; следующего дела пока нет" : "Далее: " + next.what + " (если условия сохранятся)";
     }
     public List<String> said() { return List.copyOf(said); }
@@ -178,6 +186,7 @@ public final class CompanionAutonomy {
             // Resume a paused workplace in the same area; a pit floor reached during an order is not a new surface.
             if (!was || workArea == null || !here() || held && !inArea(owner.blockPosition())) rememberArea();
             held = false;
+            dream.retryNow();
             // Asked in words to find something to do: the first deed comes in a few seconds, not after a minute of waiting, and a
             // repeated «займись» does not start the wait anew (game 23.10: asked twice, he only ran about).
             idleTicks = Math.max(was ? idleTicks : 0, IDLE_TICKS - FIRST_DEED_TICKS);
@@ -190,6 +199,7 @@ public final class CompanionAutonomy {
             return CompanionActionResult.ok(blocked == null ? "Понял, ищу полезное дело здесь. Если понадоблюсь — позови." : REASONS.get(blocked));
         }
         idleTicks = 0;
+        dream.pause();
         boolean dropped = deed != null;
         owner.batches().endOwnChains();
         if (dropped) drop("autonomy_disabled");
@@ -204,6 +214,7 @@ public final class CompanionAutonomy {
     void playerOrder(String action) {
         idleTicks = 0;
         if ("verify_item".equals(action) || "autonomy".equals(action) || owner.firstThrough.keeps(action)) return;
+        dream.pause();
         owner.sleep.giveWayToOrder();
         owner.portals.stop(); owner.firstThrough.stop();
         owner.endCrystals.playerOrder(action); owner.stuckArrows.playerOrder(action);
@@ -245,7 +256,9 @@ public final class CompanionAutonomy {
 
     /** Once a second on the server. */
     void tick() {
-        if (owner.tickCount % 20 != 0 || !(owner.level() instanceof ServerLevel level)) return;
+        if (!(owner.level() instanceof ServerLevel level)) return;
+        if (dream.busy() && dream.tick(level, owner.getOwnerPlayer())) return;
+        if (owner.tickCount % 20 != 0) return;
         if (owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner)) return;
         if (deed != null) { watchDeed(level); return; }
         if (chopHelp.tick(level)) return;
@@ -264,12 +277,17 @@ public final class CompanionAutonomy {
         }
         // His own drops still lying near: the pickup comes first (the ordinary pickup of his harvest, no order of its own).
         if (owner.reclaimOwnDrops(center(), LEASH) > 0) { idleTicks = Math.min(idleTicks, IDLE_TICKS - FIRST_DEED_TICKS); return; }
+        if (available(Deed.DREAM, level.getGameTime()) && dream.start(level, player)) {
+            idleTicks = 0;
+            explain = false;
+            return;
+        }
         idleTicks += 20;
         if (idleTicks < IDLE_TICKS) return;
         // His own cooked batch comes before anything new: the rule of a plan's smelt holds for his deeds too.
         if (owner.batches().ownReadyWaiting(level)) return;
         idleTicks = 0;
-        Deed next = choose(level);
+        Deed next = choose(level, player);
         if (next == null && fishingReady(level, level.getGameTime())) next = Deed.FISH;
         if (next == null && explain) say(nothingToDo());
         explain = false;
@@ -326,18 +344,21 @@ public final class CompanionAutonomy {
     }
 
     /** A session of small jobs, with tools and deliveries between batches. No unbounded gathering to fill every chest. */
-    private Deed choose(ServerLevel level) {
+    private Deed choose(ServerLevel level, ServerPlayer player) {
         long now = level.getGameTime();
-        boolean wood = reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
-        boolean stone = reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
+        boolean dig = !dream.protectsSite(player);
+        // With materials already set aside, do not turn the last boards into an axe and a bench.
+        boolean wood = (dig || carried().stream().anyMatch(stack -> stack.is(ItemTags.AXES)))
+                && !dream.waitingForWood(player) && reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
+        boolean stone = dig && reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
         boolean store = available(Deed.STORE, now) && CompanionWork.surplusCount(owner) > 0;
         if (store && freeSlots() <= BAG_FREE_SLOTS) return Deed.STORE;
         // An explicit delivery can empty the working bag. Use his own stored supplies before looking for another tree.
         if (logs() < 4 && reserve(ItemTags.LOGS) > logs() && available(Deed.TAKE_WOOD, now)) return Deed.TAKE_WOOD;
         if (stone() < 8 && reserve(ItemTags.STONE_TOOL_MATERIALS) > stone() && available(Deed.TAKE_STONE, now)) return Deed.TAKE_STONE;
         if (wood && logs() < WOOD_STOCK) return Deed.WOOD;
-        boolean coal = available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
-        boolean iron = available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
+        boolean coal = dig && available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
+        boolean iron = dig && available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
         if (!hasPickaxe() && (stone || coal || iron) && available(Deed.PICK, now)) return Deed.PICK;
         if (available(Deed.COOK, now) && rawMeat() > 0 && !owner.batches().smelting(level, CompanionAutonomy::isMeat)
                 && (stone() >= CompanionCraftCosts.stoneCost("minecraft:furnace") || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.COOK;
@@ -457,6 +478,7 @@ public final class CompanionAutonomy {
 
     private void begin(ServerPlayer player, Deed next, String forcedItem) {
         int count = switch (next) {
+            case DREAM -> throw new IllegalArgumentException("Dream supplies need an explicit order");
             case STORE, COLLECT, HELP_CHOP -> 1; // one log asked for: the whole tree comes down
             case HELP_GIVE -> chopHelp.giftCount();
             case PICK -> 1;
@@ -487,15 +509,23 @@ public final class CompanionAutonomy {
             case FISH -> CompanionFishing.ANY;
             case COOK -> CompanionGame.ANY_MEAT;
             case HELP_GIVE -> chopHelp.giftItem();
-            case WOOD, STONE, COLLECT, HELP_CHOP -> "";
+            case WOOD, STONE, COLLECT, HELP_CHOP, DREAM -> "";
         };
+        dispatch(player, next, next.action, item, count);
+    }
+
+    void dreamSupply(ServerPlayer player, String action, int count) {
+        dispatch(player, Deed.DREAM, action, "", count);
+    }
+
+    private void dispatch(ServerPlayer player, Deed next, String action, String item, int count) {
         starting = true;
         CompanionActionResult result;
         try {
-            result = CompanionEvents.executeAutonomous(player, next.action, item, count);
+            result = CompanionEvents.executeAutonomous(player, action, item, count);
         } finally { starting = false; }
         long id = owner.activeWorkId();
-        event("autonomy_deed_started", "deed", next.action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
+        event("autonomy_deed_started", "deed", action, "item", item, "count", count, "accepted", result.success(), "workId", id, "message", result.message());
         if (!result.success() || id == 0) { if (next != Deed.COLLECT) finished(next, result); return; }
         deed = next; deedWorkId = id;
         if (next == Deed.COOK || next == Deed.SMELT_IRON) { owner.markDeedParkable(id); owner.work.ownChain = true; }
@@ -509,7 +539,7 @@ public final class CompanionAutonomy {
             drop("player_unavailable");
             return;
         }
-        if (!enabled && !own) { drop("disabled"); return; }
+        if (!enabled && !own || deed == Deed.DREAM && !dev.aicompanion.dream.Dreams.enabled(player)) { drop("disabled"); return; }
         if (deed == Deed.HELP_GIVE && chopHelp.left(player)) { drop("player_left"); return; }
         if (deed == Deed.FISH && (fishingMinutes == 0 || owner.distanceToSqr(player) > 16 * 16)) {
             drop("fishing_break_over");
@@ -528,6 +558,11 @@ public final class CompanionAutonomy {
         idleTicks = IDLE_TICKS - FIRST_DEED_TICKS;
         // Only an explicit request asks for an explanation. Automatic retries must not restart the monologue.
         explain = false;
+        if (was == Deed.DREAM) {
+            dream.supplied(result);
+            owner.syncAutonomy();
+            return;
+        }
         if (was == Deed.WOOD) woodNext = false;
         if (was == Deed.STONE) woodNext = true;
         owner.syncAutonomy();
@@ -651,6 +686,7 @@ public final class CompanionAutonomy {
         workArea = tag.contains("AutonomyArea") ? BlockPos.of(tag.getLong("AutonomyArea")) : null;
         workDimension = tag.getString("AutonomyDimension");
         nextSpeech = owner.level().getGameTime() + Math.clamp(tag.getInt("AutonomySpeechDelay"), 0, 20 * 60 * 3);
+        dream.pause();
         deed = null; deedWorkId = 0; idleTicks = 0; starting = false;
         breakUntil.clear(); reportedFailures.clear(); oreSearches.clear(); knownOre.clear(); nextOreScan.clear();
         CompoundTag backoff = tag.getCompound("AutonomyBackoff");
