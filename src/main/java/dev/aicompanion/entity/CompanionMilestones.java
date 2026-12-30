@@ -355,7 +355,9 @@ public final class CompanionMilestones {
                 stockSticks = (TORCHES_STOCK - torches + 3) / 4;
             }
             if (facts.carried(Items.STONE_PICKAXE) < STONE_PICKAXES_MIN) {
-                steps.add(obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
+                // With no coal the torches are made of charcoal, which takes all the wood there is: the pickaxes come first (seed 20261031, 30.12: one board short of the second one).
+                boolean charcoal = facts.carried(Items.COAL) + facts.carried(Items.CHARCOAL) == 0;
+                steps.add(charcoal ? 0 : steps.size(), obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
                 sticksLeft -= STICKS_PER_PICKAXE * (STONE_PICKAXES_STOCK - facts.carried(Items.STONE_PICKAXE));
             }
             steps.addAll(swordSteps(facts));

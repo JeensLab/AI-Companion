@@ -157,6 +157,31 @@ public final class CompanionMineSupplyTests {
         });
     }
 
+    /** The mine begins under a ledge (seed 7, 30.12): no coal found at its mouth is no coal above, or he goes down and up for torches for ever. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void noCoalAtTheMouthUnderALedgeIsRemembered(GameTestHelper h) { looksForCoal(h, false); }
+
+    /** Looked for at the foot of the stairs, it says nothing of the surface. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void noCoalDownInTheMineSaysNothingOfTheSurface(GameTestHelper h) { looksForCoal(h, true); }
+
+    private static void looksForCoal(GameTestHelper h, boolean below) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        carveMine(h, c, 0);
+        for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) h.setBlock(CENTER + x, GROUND + 4, CENTER + z, Blocks.STONE);
+        BlockPos at = below ? c.mineSite().foot() : c.mineSite().origin();
+        c.teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        // Seeing none he looks from where the player is as well.
+        h.getLevel().getPlayerByUUID(c.getOwnerId()).teleportTo(at.getX() + .5, at.getY(), at.getZ() + .5);
+        h.assertTrue(c.startWork("mine_ore", "minecraft:coal_ore", 1).success(), "Coal order not accepted: " + c.getLastTaskResult());
+        long id = c.activeWorkId();
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.COAL) == 0 && c.mineSite().noCoalAbove() != below, "No coal above: " + c.mineSite().noCoalAbove() + ", he said «" + result.message() + "» | " + report(c));
+        });
+    }
+
     /** A mine on record, and the order finds him in a cave far below with no pickaxe and nothing to make one of: the order ends short of supplies at once, and no mine is begun bare-handed down there. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = CAVE_TIMEOUT)
     public static void doesNotStartAMineWithoutAPickaxeFromACave(GameTestHelper h) {
