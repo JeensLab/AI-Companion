@@ -356,6 +356,7 @@ public final class CompanionNewYear {
     private void makeRoomFor(String why) {
         c.sleep.giveWayToOrder();
         c.campfire().playerOrder(why);
+        c.gestures.end();
         c.breathBet().playerOrder();
         c.autonomy().dropDeed(why);
     }

@@ -11,14 +11,14 @@ import java.util.EnumSet;
 /**
  * What the player asks him to show: a wave, a bow, a dance, a few jumps, or to sit down on the ground. The server keeps which one and since
  * when, one synced number; the body is drawn from it (client/CompanionGestureModel). The wave is drawn over whatever he does, the others hold
- * him in place, so they are for a companion with nothing to do, and end at once for an order, a fight or a blow. Nothing is saved: after a
- * reload he simply stands.
+ * him in place, so they are for a companion with nothing to do, and end at once for an order, a fight or a blow. Sitting is kept apart from
+ * the rest: he waves from the ground too. Nothing is saved: after a reload he simply stands.
  */
 public final class CompanionGestures {
     public enum Kind {
-        NONE(0), WAVE(50), BOW(40), DANCE(20 * 12), JUMP(45), SIT(Integer.MAX_VALUE);
+        NONE(0), WAVE(50), BOW(40), DANCE(20 * 12), JUMP(45), SIT(0);
 
-        /** How long it is shown. */
+        /** How long it is shown; he sits till something gets him up. */
         public final int ticks;
         Kind(int ticks) { this.ticks = ticks; }
     }
@@ -32,24 +32,33 @@ public final class CompanionGestures {
 
     CompanionGestures(CompanionEntity c) { this.c = c; }
 
-    /** Client and server: what he shows now. */
+    /** The tick it began, whether he sits, and what he shows: {@code tick << 4 | sits << 3 | kind}. */
+    private long state() { return c.getEntityData().get(CompanionEntity.DATA_GESTURE); }
+
+    /** Client and server: what he shows now, sitting or standing; never SIT itself ({@link #sits}). */
     public Kind kind() {
-        Kind kind = KINDS[(int) (c.getEntityData().get(CompanionEntity.DATA_GESTURE) & 7)];
+        Kind kind = KINDS[(int) (state() & 7)];
         return age() < kind.ticks ? kind : Kind.NONE;
     }
 
+    /** Client and server: asked to sit down, he sits. */
+    public boolean sits() { return (state() & 8) != 0; }
+
     /** Client and server: for how many ticks he has been showing it. */
-    public long age() { return Math.max(0, c.level().getGameTime() - (c.getEntityData().get(CompanionEntity.DATA_GESTURE) >> 3)); }
+    public long age() { return Math.max(0, c.level().getGameTime() - (state() >> 4)); }
 
     /** He stays where he is for it. */
-    boolean holding() { return kind() != Kind.NONE && kind() != Kind.WAVE; }
+    boolean holding() { return sits() || kind() != Kind.NONE && kind() != Kind.WAVE; }
 
-    private void show(Kind kind) { c.getEntityData().set(CompanionEntity.DATA_GESTURE, c.level().getGameTime() << 3 | kind.ordinal()); }
+    private void show(Kind kind, boolean sits) {
+        c.getEntityData().set(CompanionEntity.DATA_GESTURE, c.level().getGameTime() << 4 | (sits ? 8 : 0) | (kind == Kind.SIT ? Kind.NONE : kind).ordinal());
+    }
 
     /** «Помаши», «станцуй», «сядь»; NONE is «встань». Shown at once, or an honest reason why not. */
     public void ask(ServerPlayer player, Kind kind) {
         String refusal = refusal(player, kind);
         if (refusal != null) { say(refusal); return; }
+        boolean down = c.sitsOnTheGround() || c.isSleeping();
         if (kind != Kind.WAVE) {
             c.sleep.giveWayToOrder();
             c.campfire().playerOrder(ACTION);
@@ -57,10 +66,9 @@ public final class CompanionGestures {
             c.newYear.playerOrder(ACTION);
             c.autonomy().dropDeed(ACTION);
         }
-        boolean sat = kind() == Kind.SIT;
-        show(kind);
+        show(kind, kind == Kind.SIT || kind == Kind.WAVE && sits());
         switch (kind) {
-            case NONE -> { if (sat) say("Встал.", "Всё, на ногах.", "Встаю, встаю."); else say("Да я и так стою.", "Уже стою."); }
+            case NONE -> { if (down) say("Встал.", "Всё, на ногах.", "Встаю, встаю."); else say("Да я и так стою.", "Уже стою."); }
             case WAVE -> say("Привет-привет!", "Машу, машу!", "Эй, я тут!");
             case BOW -> say("К вашим услугам.", "Кланяюсь.", "Низкий поклон.");
             case DANCE -> say("Смотри и учись!", "Дайте круг!", "Эх, раз, ещё раз!");
@@ -83,14 +91,14 @@ public final class CompanionGestures {
     private void say(String... lines) { c.autonomySay(lines[c.getRandom().nextInt(lines.length)], false); }
 
     /** An order of the player, or something more urgent, ends what holds him in place. */
-    void end() { if (holding()) show(Kind.NONE); }
+    void end() { if (holding()) show(Kind.NONE, false); }
 
-    /** Every server tick: whatever claims him ends it; sitting, he gets up for a player who leaves, if he goes with the player. */
+    /** Every server tick: whatever claims him ends it; for a player gone from this world too, and for one who walks off, if he goes with the player. */
     void tick() {
         if (!holding()) return;
         ServerPlayer player = c.getOwnerPlayer();
-        if (danger() || c.isInWater() || c.isPassenger() || c.isSleeping() || c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running()
-                || c.deathTrip.active() || (c.isFollowing() || c.isProtecting()) && player != null && c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) { end(); return; }
+        if (player == null || danger() || c.isInWater() || c.isPassenger() || c.isSleeping() || c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running()
+                || c.deathTrip.active() || (c.isFollowing() || c.isProtecting()) && c.distanceToSqr(player) > LEFT_BLOCKS * LEFT_BLOCKS) { end(); return; }
         if (kind() == Kind.DANCE && age() % 8 == 0 && c.level() instanceof ServerLevel level)
             level.sendParticles(ParticleTypes.NOTE, c.getX(), c.getY() + 2.2, c.getZ(), 1, .35, .1, .35, 1);
     }

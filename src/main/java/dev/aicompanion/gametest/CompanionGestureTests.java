@@ -28,18 +28,24 @@ public final class CompanionGestureTests {
                 Kind.DANCE, new String[]{"Олег, станцуй", "потанцуй со мной", "давай танцевать", "станцуй для зрителей", "спляши-ка", "танцуй, пожалуйста", "станцуй что-нибудь"},
                 Kind.JUMP, new String[]{"Олег, прыгни", "попрыгай", "подпрыгни пару раз", "прыгай от радости"},
                 Kind.SIT, new String[]{"Олег, сядь", "садись", "присядь рядом", "посиди со мной", "сядь на землю", "сядь, пожалуйста", "посиди отдохни"},
-                Kind.NONE, new String[]{"Олег, встань", "встань на ноги", "поднимись с земли"});
+                Kind.NONE, new String[]{"Олег, встань", "встань на ноги", "поднимись с земли", "хватит сидеть"});
         asked.forEach((kind, phrases) -> {
             for (String phrase : phrases) h.assertTrue((CompanionGestureCommands.PREFIX + kind).equals(CompanionLocalCommands.route(phrase, "Олег")),
                     phrase + " -> " + CompanionLocalCommands.route(phrase, "Олег"));
             h.assertTrue(!CompanionLocalCommands.cancelsPlans(CompanionGestureCommands.PREFIX + kind), kind + " drops the player's plans");
         });
         for (String phrase : new String[]{"садись в лодку", "сядь на лошадь", "сядь у костра и сыграй", "не садись", "не танцуй", "прыгни в воду", "прыгни с горы", "помаши мечом",
-                "ты умеешь танцевать?", "встань здесь", "встань у двери", "поднимись ко мне", "поднимись на гору", "сядь и жди", "станцуй и принеси дров", "помаши, когда увидишь дракона",
+                "ты умеешь танцевать?", "встань здесь", "встань у двери", "поднимись ко мне", "поднимись на гору", "сядь и жди", "станцуй и принеси дров", "помаши, когда увидишь дракона", "поднимись",
                 "почему ты сел", "махни топором", "хватит прыгать", "прыгни через яму"}) {
             String route = CompanionLocalCommands.route(phrase, "Олег");
             h.assertTrue(route == null || !route.startsWith(CompanionGestureCommands.PREFIX), "Taken for a gesture: " + phrase + " -> " + route);
         }
+        var boat = CompanionGestureCommands.playerInBoat;
+        CompanionGestureCommands.playerInBoat = () -> true;
+        try {
+            String fromTheBoat = CompanionLocalCommands.route("садись", "Олег");
+            h.assertTrue(fromTheBoat == null || !fromTheBoat.startsWith(CompanionGestureCommands.PREFIX), "\"Sit down\" from a boat is the ground: " + fromTheBoat);
+        } finally { CompanionGestureCommands.playerInBoat = boat; }
         h.succeed();
     }
 
@@ -146,6 +152,46 @@ public final class CompanionGestureTests {
             h.assertTrue(c.gestures().kind() == Kind.WAVE && c.busyForOrders(), "No wave at work: " + c.gestures().kind());
         });
         h.runAfterDelay(80, () -> { h.assertTrue(c.gestures().kind() == Kind.NONE, "The wave has no end"); h.succeed(); });
+    }
+
+    /** «Помаши» to one who sits: he waves from the ground and sits on. */
+    @GameTest(template = "empty", batch = "gesture_wave_sitting", timeoutTicks = 200)
+    public static void heWavesWithoutGettingUp(GameTestHelper h) {
+        CompanionNewYearTests.ground(h);
+        CompanionEntity c = CompanionNewYearTests.spawn(h);
+        var player = CompanionNewYearTests.owner(h, c);
+        h.runAfterDelay(20, () -> { c.gestures().ask(player, Kind.SIT); c.gestures().ask(player, Kind.WAVE); });
+        h.runAfterDelay(30, () -> h.assertTrue(c.sitsOnTheGround() && c.gestures().kind() == Kind.WAVE, "Sits " + c.sitsOnTheGround() + ", shows " + c.gestures().kind()));
+        h.runAfterDelay(100, () -> { h.assertTrue(c.sitsOnTheGround() && c.gestures().kind() == Kind.NONE, "After the wave: sits " + c.sitsOnTheGround() + ", shows " + c.gestures().kind()); h.succeed(); });
+    }
+
+    /** The snowball game gets him up, and so does a player who is gone from this world: he must be free to go after them. */
+    @GameTest(template = "empty", batch = "gesture_gone", timeoutTicks = 200)
+    public static void theGameAndAGonePlayerGetHimUp(GameTestHelper h) {
+        CompanionNewYearTests.ground(h);
+        CompanionEntity c = CompanionNewYearTests.spawn(h);
+        c.setItem(0, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.SNOWBALL, 16));
+        var player = CompanionNewYearTests.owner(h, c);
+        h.runAfterDelay(20, () -> {
+            c.gestures().ask(player, Kind.SIT);
+            c.newYear().snowballs(player);
+            h.assertTrue(c.newYear().playing() && !c.sitsOnTheGround(), "He throws sitting: " + c.autonomyLine());
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            c.gestures().ask(player, Kind.SIT);
+            h.assertTrue(c.sitsOnTheGround(), "Not sitting again: " + c.autonomyLine());
+            c.setOwnerId(java.util.UUID.randomUUID());
+        });
+        h.runAfterDelay(25, () -> { h.assertTrue(!c.sitsOnTheGround(), "He sits on with the player gone"); h.succeed(); });
+    }
+
+    /** Asked to sit by a lit fire, he does not begin an evening with the guitar he cannot play sitting so. */
+    @GameTest(template = "empty", batch = "gesture_fire", timeoutTicks = 900)
+    public static void noGuitarEveningWhileHeSits(GameTestHelper h) {
+        CompanionNewYearTests.ground(h);
+        CompanionEntity c = CompanionNewYearTests.spawn(h);
+        h.setBlock(new BlockPos(14, 3, 16), net.minecraft.world.level.block.Blocks.CAMPFIRE);
+        h.runAfterDelay(20, () -> c.gestures().ask(CompanionNewYearTests.owner(h, c), Kind.SIT));
+        h.runAfterDelay(800, () -> { h.assertTrue(c.gestures().sits() && !c.campfire().active(), "Sits " + c.gestures().sits() + ", evening " + c.campfire().active()); h.succeed(); });
     }
 
     private CompanionGestureTests() { }

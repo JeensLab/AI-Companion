@@ -57,10 +57,10 @@ final class CompanionGestureModel {
 
     /** What is in this hand is put away for the while: a shield in the dance covers his face. */
     static boolean empties(CompanionEntity entity, net.minecraft.world.entity.HumanoidArm arm) {
-        return switch (entity.gestures().kind()) {
-            case NONE, JUMP -> false;
+        return entity.gestures().sits() || switch (entity.gestures().kind()) {
+            case NONE, JUMP, SIT -> false;
             case WAVE -> arm == net.minecraft.world.entity.HumanoidArm.LEFT;
-            case BOW, DANCE, SIT -> true;
+            case BOW, DANCE -> true;
         };
     }
 

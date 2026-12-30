@@ -247,7 +247,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionGestures gestures = new CompanionGestures(this);
     public CompanionGestures gestures() { return gestures; }
     /** Client and server: with the guitar, or asked to sit down. */
-    public boolean sitsOnTheGround() { return campfirePose() != CompanionCampfire.STANDING || gestures.kind() == CompanionGestures.Kind.SIT; }
+    public boolean sitsOnTheGround() { return campfirePose() != CompanionCampfire.STANDING || gestures.sits(); }
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionBreathBet breathBet = new CompanionBreathBet(this);
     public CompanionBreathBet breathBet() { return breathBet; }
