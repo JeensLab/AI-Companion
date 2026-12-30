@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionSmithing;
 
 import java.util.Map;
@@ -24,6 +25,9 @@ final class CompanionSmithOrder {
             Map.entry("лопату", "shovel"), Map.entry("мотыгу", "hoe"), Map.entry("тяпку", "hoe"));
 
     private CompanionSmithOrder() { }
+
+    /** Whether upgrading is on in the settings; on where the client's settings are not loaded (a test server). */
+    static boolean on() { return !OpenRouterConfig.SPEC.isLoaded() || OpenRouterConfig.NETHERITE_UPGRADE.get(); }
 
     static String route(String text, String name) {
         String said = CompanionWorkCommands.plain(text, name).replaceAll("\\s+", " ");

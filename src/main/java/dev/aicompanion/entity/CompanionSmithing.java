@@ -44,6 +44,8 @@ public final class CompanionSmithing {
     private boolean forPlayer;
     private BlockPos table;
     private boolean ownTried;
+    /** The player's switch, sent by the client (CompanionPreferences). */
+    private boolean on = true;
 
     /** Made with the work, before its owner is set: the owner is read when used. */
     CompanionSmithing(CompanionWork w) { this.w = w; }
@@ -82,6 +84,8 @@ public final class CompanionSmithing {
             default -> CompanionGrinding.matches(w.owner, stack, kind) || id(made(level, recipe)).equals(kind);
         };
     }
+
+    public static void setOn(CompanionEntity companion, boolean on) { companion.work.smithing.on = on; }
 
     private Plan plan(ServerLevel level) {
         CompanionEntity c = w.owner;
@@ -138,6 +142,7 @@ public final class CompanionSmithing {
         this.count = ARMOR.equals(kind) || ALL.equals(kind) ? Integer.MAX_VALUE : Math.max(1, count);
         forPlayer = CRAFT.equals(action) && c.forPlayer.ordered(kind);
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
+        if (!on) return CompanionActionResult.failed("Улучшение на кузнечном столе у меня выключено в настройках.");
         Plan plan = plan(level);
         if (plan.now.isEmpty()) return CompanionActionResult.failed(plan.rest.isEmpty() ? nothing(level) : lacks(plan.lacking));
         table = c.placement.nearest(Blocks.SMITHING_TABLE, CompanionToolSense.BENCH_WALK);

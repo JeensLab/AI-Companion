@@ -285,6 +285,7 @@ public final class CompanionAbilities {
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.UNDERWATER_BET.get() || !ability.actions().contains(BREATH_BET_ACTION))
                 .filter(ability -> horseEnabled || !ability.actions().contains("tame_horse"))
                 .filter(ability -> CompanionBrewCommands.on() || !ability.actions().contains("brew_potions"))
+                .filter(ability -> CompanionSmithOrder.on() || !ability.actions().contains(dev.aicompanion.entity.CompanionSmithing.ACTION))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() || !ability.phrase().equals(RETURN_SPARE_PHRASE))
                 .filter(ability -> boatCrossingEnabled || !ability.actions().contains("row_boat"))
                 .filter(ability -> CompanionHaulCommands.on() || !ability.phrase().equals(CARRY_HOME_PHRASE))

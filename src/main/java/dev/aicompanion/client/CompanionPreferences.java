@@ -104,6 +104,7 @@ public final class CompanionPreferences {
                 companion.setBoatClutch(OpenRouterConfig.BOAT_CLUTCH.get());
                 dev.aicompanion.entity.CompanionDiveDig.setEnabled(companion, OpenRouterConfig.DIVE_DIG.get());
                 dev.aicompanion.entity.CompanionBrewing.setOn(companion, OpenRouterConfig.BREWING.get());
+                dev.aicompanion.entity.CompanionSmithing.setOn(companion, OpenRouterConfig.NETHERITE_UPGRADE.get());
                 companion.setDiamondMine(OpenRouterConfig.DIAMOND_MINE.get());
                 dev.aicompanion.entity.CompanionFarRange.setOn(companion, OpenRouterConfig.HUNT_FARTHER.get());
                 companion.setExtinguish(OpenRouterConfig.SELF_EXTINGUISH.get());
