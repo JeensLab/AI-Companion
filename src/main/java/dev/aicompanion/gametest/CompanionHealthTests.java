@@ -31,4 +31,18 @@ public final class CompanionHealthTests {
         h.assertTrue(CompanionHealth.health(5.0F, 0.0F).equals("0/0"), "A missing maximum still reads: " + CompanionHealth.health(5.0F, 0.0F));
         h.succeed();
     }
+
+    /** The hearts never show him dead while he lives, and the bar changes its colour as his health runs out. */
+    @GameTest(template = "empty")
+    public static void theHeartsAndTheColourFollowHisHealth(GameTestHelper h) {
+        float[] health = {20, 19, 12.4F, 1, 0.2F, 0};
+        int[] halves = {20, 19, 13, 1, 1, 0};
+        for (int i = 0; i < health.length; i++) {
+            int shown = CompanionHealth.halves(CompanionHealth.share(health[i], 20.0F));
+            h.assertTrue(shown == halves[i], health[i] + " of health shows " + shown + " halves of a heart");
+        }
+        int well = CompanionHealth.colour(1.0F), hurt = CompanionHealth.colour(0.5F), dying = CompanionHealth.colour(0.25F);
+        h.assertTrue(well != hurt && hurt != dying && well != dying, "The bar keeps its colour as his health runs out");
+        h.succeed();
+    }
 }
