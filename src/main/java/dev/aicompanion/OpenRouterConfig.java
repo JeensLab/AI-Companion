@@ -113,6 +113,11 @@ public final class OpenRouterConfig {
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,
                     CompanionPet.MIN_SEARCH_RADIUS, CompanionPet.MAX_SEARCH_RADIUS);
+    /** Whether he tells facts about Minecraft: asked, and rarely on his own. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FACTS = BUILDER
+            .comment("Facts about Minecraft without a model request: «tell me a fact», and rarely one of his own in a quiet moment. Off: the phrase goes to the model and he tells none of his own.")
+            .translation("config.aicompanion.facts")
+            .define("facts", true);
     public static final ModConfigSpec.BooleanValue JOKES = BUILDER
             .comment("Occasional short local jokes in quiet moments, without a model request.")
             .define("jokes", true);
