@@ -359,7 +359,8 @@ public final class CompanionDanger {
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
         if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
         // With a shield to hand the shield order is no attack and is not held off; without one it is the full guard.
-        if (weighed || !ATTACKS.contains(kind) || CompanionBodyguard.SHIELD.equals(item) && c.bodyguard.canShield()) return null;
+        // A post is a walk to a place, not an attack where he stands, and his caution stays on there: never held (a «да» could not repeat it either).
+        if (weighed || !ATTACKS.contains(kind) || CompanionPost.is(item) || CompanionBodyguard.SHIELD.equals(item) && c.bodyguard.canShield()) return null;
         long now = c.level().getGameTime();
         // On a mine trip an order is obeyed as with the setting off, also when it has ended the trip.
         if (c.work.expedition.active()) { obeying = true; lastFoe = now; return null; }

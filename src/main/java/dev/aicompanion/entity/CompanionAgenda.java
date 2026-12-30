@@ -740,7 +740,7 @@ public final class CompanionAgenda {
 
     private static boolean free(CompanionEntity c) {
         return !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && c.canWorkNow() && !c.isSelfRescuing()
-                && c.actionAnimation() == 0 && !c.autonomy().running();
+                && c.actionAnimation() == 0 && !c.autonomy().running() && !c.combat.post.active();
     }
 
     /** Nothing of the player's and nothing of his own is under way, and nobody is after him. */

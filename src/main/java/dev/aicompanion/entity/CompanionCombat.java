@@ -30,12 +30,13 @@ final class CompanionCombat {
     final CompanionGuardWatch guardWatch;
     final CompanionCrit crit;
     final CompanionDanger danger;
+    final CompanionPost post;
     /** The player's switch «Олег бьёт мечом с размахом»: off, his sword blow takes the target alone. */
     boolean sweep = true;
     /** The attacker of the player that the owner-defense goal has made his target: like the guard's pick, not swapped for a foe on him. */
     LivingEntity defended;
 
-    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); }
+    CompanionCombat(CompanionEntity c) { this.c = c; footwork = new CompanionFootwork(c); guardWatch = new CompanionGuardWatch(c); crit = new CompanionCrit(c); danger = new CompanionDanger(c); post = new CompanionPost(c); }
 
     /**
      * Swings as often as the weapon in hand lets a player (a stone sword 1.6 a second, an axe 0.8), not the mob's once a second
@@ -434,7 +435,7 @@ final class CompanionCombat {
         if (entity instanceof net.minecraft.world.entity.monster.warden.Warden) return false;
         // Nobody but a player hurts the dragon (EnderDragon.hurt): a blade of his is spent for nothing. His arrows and its crystals are CompanionEndCrystals.
         if (entity instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) return false;
-        if (wakesLava(entity) || kept(entity)) return false;
+        if (wakesLava(entity) || kept(entity) || post.strayed(entity)) return false;
         return !neutral(entity) || provoked;
     }
 
