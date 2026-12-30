@@ -19,7 +19,23 @@ public final class CompanionGoOn {
     /** His answer, or null when he is idle or something was put aside. {@code queued}: a plan is in the client's queue: running (maybe between two steps), at its furnace or next. */
     public static String answer(ServerPlayer player, boolean queued) {
         CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
-        if (c == null || waits(player, c)) return null;
+        return c == null || waits(player, c) ? null : atWork(player, c, queued);
+    }
+
+    /**
+     * The same for words that name the dragon («дальше к дракону»): what is put aside beside the goal is not asked about. Null unless the
+     * dragon's goal is under way; the command then takes it up, or tells how it stands.
+     */
+    public static String onward(ServerPlayer player, boolean queued) {
+        CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
+        if (c == null || c.autonomy().halted() || c.goals().outstanding()) return null;
+        CompanionAgendaData.Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
+        boolean under = goal != null && "defeat_ender_dragon".equals(goal.playbook())
+                && (goal.state() == CompanionAgenda.State.ACTIVE || goal.state() == CompanionAgenda.State.PAUSED_DANGER);
+        return under ? atWork(player, c, queued) : null;
+    }
+
+    private static String atWork(ServerPlayer player, CompanionEntity c, boolean queued) {
         // The player's order, not a deed of his own or his walk to bed.
         if (!c.busyForOrders()) return queued ? NEVER_STOPPED : null;
         // An interrupted long goal would be named instead of the order he does now.

@@ -112,21 +112,22 @@ public final class CompanionHintPhraseTests {
         var before = CompanionWorkCommands.dragonGoal;
         try {
             for (String phrase : new String[] {"Давай дальше к дракону", "идём дальше к дракону", "дальше к дракону", "продолжаем поход к дракону",
-                    "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону."}) {
+                    "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону.", "продолжай поход к дракону", "продолжай путь к дракону",
+                    "продолжим поход к дракону", "продолжим путь к дракону", "давай продолжим путь к дракону", "дальше к дракону…", "Олег… дальше к дракону, Олег…"}) {
                 CompanionWorkCommands.dragonGoal = () -> true;
                 String routed = routed(phrase);
-                if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type())) wrong.add("«" + phrase + "» → " + routed);
+                if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type()) || !"long".equals(CompanionLocalCommands.action(routed).item())) wrong.add("«" + phrase + "» → " + routed);
                 CompanionWorkCommands.dragonGoal = () -> false;
-                if ("companion goal resume".equals(routed(phrase))) wrong.add("«" + phrase + "» resumed with no dragon goal");
+                if (String.valueOf(routed(phrase)).startsWith("companion goal resume")) wrong.add("«" + phrase + "» resumed with no dragon goal");
             }
             for (String phrase : new String[] {"не идём дальше к дракону", "что дальше с драконом?", "дальше к дракону?", "дальше к дракону, Олег?",
                     "давай дальше ко мне", "дальше к деревне", "дальше к 2 драконам", "идём к дракону", "дальше к дракону и накопай угля",
-                    "если что, дальше к дракону", "Боря, дальше к дракону"}) {
+                    "если что, дальше к дракону", "Боря, дальше к дракону", "не продолжай путь к дракону", "продолжим путь к дракону?", "продолжим путь к дракону и накопай угля"}) {
                 CompanionWorkCommands.dragonGoal = () -> false;
                 String main = routed(phrase);
                 CompanionWorkCommands.dragonGoal = () -> true;
                 String routed = routed(phrase);
-                if (!java.util.Objects.equals(main, routed) || "companion goal resume".equals(routed)) wrong.add("«" + phrase + "» → " + routed);
+                if (!java.util.Objects.equals(main, routed) || String.valueOf(routed).startsWith("companion goal resume")) wrong.add("«" + phrase + "» → " + routed);
             }
         } finally { CompanionWorkCommands.dragonGoal = before; }
         h.assertTrue(wrong.isEmpty(), "wrongly routed: " + wrong);
@@ -165,6 +166,16 @@ public final class CompanionHintPhraseTests {
         data.setDirty();
         CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
         h.assertTrue(!CompanionAgenda.dragonGoal(id), "a cancelled goal is still seen");
+        // The diamonds under way and the dragon put aside: «продолжай цель» is about the diamonds, so the words are not for him to take.
+        CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(data.deferred(id) != null && "defeat_ender_dragon".equals(data.deferred(id).playbook()), "the dragon was not put aside");
+        var before = CompanionWorkCommands.dragonGoal;
+        try {
+            CompanionWorkCommands.dragonGoal = () -> CompanionAgenda.dragonGoal(id);
+            h.assertTrue(routed("дальше к дракону") == null, "taken with the diamonds under way: " + routed("дальше к дракону"));
+        } finally { CompanionWorkCommands.dragonGoal = before; }
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
         h.succeed();
     }
 

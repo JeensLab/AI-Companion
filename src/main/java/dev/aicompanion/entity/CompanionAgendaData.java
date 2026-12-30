@@ -259,7 +259,7 @@ public final class CompanionAgendaData extends SavedData {
     private final Map<UUID, Goal> active = new LinkedHashMap<>();
     private final Map<UUID, Goal> deferred = new LinkedHashMap<>();
 
-    /** Owners whose goal «продолжай» speaks of is the dragon's, for the client's thread: republished at every change and load, gone with the world. */
+    /** Owners whose long goal under way, or else the one put aside, is the dragon's; for the client's thread: republished at every change and load, gone with the world. */
     static final Set<UUID> DRAGON = ConcurrentHashMap.newKeySet();
 
     CompanionAgendaData() { DRAGON.clear(); }
