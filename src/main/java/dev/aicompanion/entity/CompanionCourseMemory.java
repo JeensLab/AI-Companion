@@ -54,7 +54,12 @@ final class CompanionCourseMemory {
         if (w.owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
         // «Продолжай» after «в другую» goes on to that other one, not back to the nearest.
         w.course.sites.resuming = true;
-        try { return w.owner.startWork("walk_heading", item, left); } finally { w.course.sites.resuming = false; }
+        try {
+            CompanionActionResult on = w.owner.startWork("walk_heading", item, left);
+            // The queue is done with «продолжай» as the walk begins: how it ends, «плывём?» at the sea among it, is his own to say.
+            w.course.water.mine(on);
+            return on;
+        } finally { w.course.sites.resuming = false; }
     }
 
     /** When the walk «продолжай» would take up was broken off; {@code Long.MIN_VALUE} when there is none here. */

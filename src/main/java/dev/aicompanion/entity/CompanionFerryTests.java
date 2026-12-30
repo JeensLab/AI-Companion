@@ -51,6 +51,24 @@ public final class CompanionFerryTests {
         });
     }
 
+    /** «Стоп» on the way and «продолжай»: at the water he asks aloud, though no order of the queue waits for the end of this walk. */
+    @GameTest(template = "large_search", timeoutTicks = 1200, skyAccess = true)
+    public static void theWalkTakenUpAgainAsksAloudAtTheWater(GameTestHelper h) {
+        Scene s = new Scene(h);
+        boolean[] on = {false};
+        h.succeedWhen(() -> {
+            if (!on[0]) {
+                h.assertTrue(s.x() > START + 4, "Not on the way: " + s.state());
+                h.assertTrue(CompanionEvents.executeAction(s.player, "stop", "", 1).success(), "«Стоп» refused");
+                CompanionActionResult again = CompanionEvents.executeAction(s.player, "goal_resume", "", 1);
+                h.assertTrue(again.success(), "«Продолжай» refused: " + again.message());
+                on[0] = true;
+                h.fail("going on");
+            }
+            h.assertTrue(s.heard.stream().filter(line -> line.contains("большая вода")).count() == 1, "Not asked aloud once: " + s.heard + " " + s.state());
+        });
+    }
+
     /** The shore is a slope six blocks high and he asks from up there: the water is looked for down below, and he goes down to it. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
     public static void swimAnsweredOnASlopeOverTheWaterHeGoesDownAndCrosses(GameTestHelper h) {
