@@ -192,10 +192,12 @@ final class CompanionExpeditionDig {
     /** In the order of {@link CompanionSeal}'s preference, the best first. */
     static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
 
-    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones. */
+    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones, gunpowder and what grass and caves leave. */
     static final List<Set<Item>> SPARE = List.of(
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
-            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
+            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL),
+            Set.of(Items.GUNPOWDER, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.POISONOUS_POTATO, Items.BIG_DRIPLEAF, Items.SMALL_DRIPLEAF,
+                    Items.HANGING_ROOTS, Items.MOSS_CARPET));
 
     static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
 
