@@ -42,6 +42,9 @@ public final class CompanionAbilities {
     public static final String KEEP_GIFT_ACTION = "keep_gift";
     /** A bet the chat starts itself, never accepted from a model plan. */
     public static final String BREATH_BET_ACTION = "underwater_bet";
+    /** A fact the chat tells itself, never accepted from a model plan. */
+    public static final String FACT_ACTION = "tell_fact";
+    private static final String FACTS_PHRASE = "рассказываю факты о Minecraft: «расскажи факт»";
     private static final String RETURN_SPARE_PHRASE = "лишний подаренный инструмент бросаю тебе обратно";
     private static final String DRAGON_BLADE_PHRASE = "рублю севшего на портал дракона, когда все кристаллы разбиты";
     private static final String FORTRESS_PHRASE = "нахожу в Незере адскую крепость и веду к ней";
@@ -156,6 +159,7 @@ public final class CompanionAbilities {
             new Ability("сбиваю из лука кристаллы, которые лечат дракона Края", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
+            new Ability(FACTS_PHRASE, List.of(FACT_ACTION), List.of()),
             new Ability("играю на гитаре у костра", List.of("campfire_song"), List.of()),
             new Ability(SNOWBALLS_PHRASE, List.of(CompanionNewYear.SNOWBALLS), List.of()),
             new Ability("запускаю салют настоящими ракетами и сам их делаю", List.of(CompanionNewYear.FIREWORKS), List.of()));
@@ -269,6 +273,7 @@ public final class CompanionAbilities {
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
+                .filter(ability -> CompanionFactCommands.on.getAsBoolean() || !ability.phrase().equals(FACTS_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))
                 .filter(ability -> deathPlacesEnabled || Collections.disjoint(ability.actions(), CompanionDeathCommands.ACTIONS))
@@ -352,7 +357,7 @@ public final class CompanionAbilities {
                 if (dev.aicompanion.entity.CompanionLift.ACTION.equals(action)) { claimedActions.add(action); continue; }
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
                         && !dev.aicompanion.dream.Dreams.QUESTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !FACT_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }
