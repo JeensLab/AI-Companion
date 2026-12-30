@@ -4,6 +4,7 @@ import dev.aicompanion.entity.CompanionBuildPlacement;
 import dev.aicompanion.entity.CompanionContainers;
 
 import java.util.List;
+import java.util.function.ToIntFunction;
 import java.util.regex.Pattern;
 
 /** Player-facing language. Raw plans and exact inventory results remain engine data. */
@@ -45,12 +46,40 @@ public final class CompanionDialogue {
     // A model can start the next sentence in lowercase or put each step on a separate line.
     private static final Pattern VOICE_END = Pattern.compile("(?U)[.!?…]+[»”\")]*+(?=\\s|$)|\\R|\\z");
 
+    private static final int BATTLE_REPLY_ROWS = 3;
+    private static final Pattern DRAGON = Pattern.compile("(?U)\\bдракон(?:а|ом|у|е)?\\b");
+    private static final Pattern BATTLE_PLAN = Pattern.compile("(?U)\\b(?:план боя|план на бой|план битвы|бой с драконом|тактика|стратегия|кто что делает|"
+            + "как (?:мы |нам |будем |лучше ){0,3}(?:драться|биться|сражаться|победить|победим|убить|убьем|бить|воевать))\\b");
+    private static final Pattern DETAIL = Pattern.compile("(?U)\\b(?:подробн\\p{L}*|детальн\\p{L}*|по шагам|пошагов\\p{L}*|истори\\p{L}*)\\b");
+
+    /** A quick battle briefing fits in the chat as well as in speech. Explicit requests for detail stay whole. */
+    public static String chatModelReply(String request, String text, ToIntFunction<String> rows) {
+        String question = request.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е').replaceAll("\\s+", " ");
+        if (!DRAGON.matcher(question).find() || !BATTLE_PLAN.matcher(question).find() || DETAIL.matcher(question).find()) return text;
+        String brief = spokenModelReply(text);
+        if (rows.applyAsInt(brief) <= BATTLE_REPLY_ROWS) return brief;
+
+        // Measure the actual chat font, including his name. Keep room for an ellipsis on a very long first sentence.
+        int low = 0, high = brief.codePointCount(0, brief.length());
+        while (low + 1 < high) {
+            int mid = (low + high) / 2;
+            if (rows.applyAsInt(brief.substring(0, brief.offsetByCodePoints(0, mid)) + "…") <= BATTLE_REPLY_ROWS) low = mid;
+            else high = mid;
+        }
+        int limit = Math.min(brief.length() - 1, brief.offsetByCodePoints(0, low) + 1);
+        return limit < 2 ? "…" : shortModelReply(brief, limit);
+    }
+
     public static String spokenModelReply(String text) {
+        return shortModelReply(text, MODEL_VOICE_CHARACTERS);
+    }
+
+    private static String shortModelReply(String text, int characters) {
         String reply = text.strip();
         if (reply.isEmpty()) return "";
-        var boundaries = VOICE_END.matcher(reply).region(0, Math.min(reply.length(), MODEL_VOICE_CHARACTERS + 1));
+        var boundaries = VOICE_END.matcher(reply).region(0, Math.min(reply.length(), characters + 1));
         int end = 0, count = 0;
-        while (boundaries.find() && boundaries.end() <= MODEL_VOICE_CHARACTERS) {
+        while (boundaries.find() && boundaries.end() <= characters) {
             String phrase = reply.substring(end, boundaries.end()).strip();
             // Keep a numbered list marker with the instruction that follows it.
             if (phrase.isEmpty() || phrase.matches("\\d+\\.")) continue;
@@ -58,10 +87,10 @@ public final class CompanionDialogue {
             if (++count == MODEL_VOICE_SENTENCES || end == reply.length()) break;
         }
         if (end > 0) return reply.substring(0, end).stripTrailing();
-        if (reply.length() <= MODEL_VOICE_CHARACTERS) return reply;
+        if (reply.length() <= characters) return reply;
 
         // A single very long sentence still needs a limit. Keep the final word whole when possible.
-        int limit = MODEL_VOICE_CHARACTERS - 1;
+        int limit = characters - 1;
         int cut = limit;
         while (cut > 0 && !Character.isWhitespace(reply.charAt(cut))) cut--;
         if (cut == 0) cut = Character.isLowSurrogate(reply.charAt(limit)) ? limit - 1 : limit;

@@ -52,7 +52,7 @@ public final class CompanionChatScreen extends Screen {
     @Override
     protected void init() {
         rows = new CompanionChatRows(); // a resize or reloaded resources (another font) wraps it anew
-        int panelWidth = Math.min(420, this.width - 32);
+        int panelWidth = chatWidth(this.width);
         int left = (this.width - panelWidth) / 2;
         int inputY = this.height - 42;
         String previousInput = input == null ? "" : input.getValue();
@@ -133,7 +133,7 @@ public final class CompanionChatScreen extends Screen {
                     dropThinkingLine();
                     return;
                 }
-                String replyText = CompanionAcknowledgement.saidAtOnce(reply, modelText(reply));
+                String replyText = firstModelLine(text, reply);
                 CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
                 if (replyText.isBlank()) dropThinkingLine();
                 else replaceThinkingLine(Component.literal(companionName() + ": " + replyText).withStyle(ChatFormatting.AQUA));
@@ -727,7 +727,7 @@ public final class CompanionChatScreen extends Screen {
             }
             if (runDeathModelAction(reply, trace, deathTurn)) return;
             if (runModelBoatOrder(reply, trace, viewYaw, picture, pauseGeneration)) return;
-            String replyText = CompanionAcknowledgement.saidAtOnce(reply, modelText(reply));
+            String replyText = firstModelLine(text, reply);
             CompanionWholeStockQuestion.delivered(replyText, companionName(), System.nanoTime());
             if (!replyText.isBlank()) addVoiceReply(replyText, trace, "model");
             if (!reply.actions().isEmpty() && !refusedAway(reply.actions(), sent, trace)) {
@@ -909,6 +909,21 @@ public final class CompanionChatScreen extends Screen {
         addVoiceReply(text, trace, "topic", voiced);
     }
 
+    private static int chatWidth(int screenWidth) {
+        return Math.min(420, screenWidth - 32);
+    }
+
+    private static String firstModelLine(String request, CompanionReply reply) {
+        if (!reply.actions().isEmpty()) return CompanionAcknowledgement.saidAtOnce(reply, modelText(reply));
+        Minecraft client = Minecraft.getInstance();
+        int panelWidth = chatWidth(client.getWindow().getGuiScaledWidth());
+        var chat = client.gui.getChat();
+        int lineWidth = Math.min(panelWidth, (int) (chat.getWidth() / chat.getScale()));
+        String prefix = companionName() + ": ";
+        return CompanionDialogue.chatModelReply(request, reply.text(), line ->
+                client.font.split(Component.literal(prefix + line), lineWidth).size());
+    }
+
     /**
      * The model's own words for a guitar request. The code names the recording that really started (the server's answer, built from
      * the pick), so the model's sentence is dropped when it names a recording the folder does not hold — a «Lullaby» or a «Sunrise»
@@ -1004,7 +1019,7 @@ public final class CompanionChatScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         graphics.fill(0, 0, this.width, this.height, 0x50000000);
-        int panelWidth = Math.min(420, this.width - 32);
+        int panelWidth = chatWidth(this.width);
         int left = (this.width - panelWidth) / 2;
         int top = 62;
         int bottom = this.height - 52;
@@ -1026,7 +1041,7 @@ public final class CompanionChatScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        int wrappedRows = rows.of(conversation, Math.min(420, width - 32), font::split).size();
+        int wrappedRows = rows.of(conversation, chatWidth(width), font::split).size();
         int visibleRows = Math.max(1, (height - 122) / font.lineHeight);
         int maximum = Math.max(0, wrappedRows - visibleRows);
         scrollOffset = Math.max(0, Math.min(maximum, scrollOffset + (int) Math.signum(scrollY) * 3));

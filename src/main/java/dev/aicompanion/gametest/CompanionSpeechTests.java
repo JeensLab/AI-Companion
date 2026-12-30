@@ -51,6 +51,28 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void dragonBattleAdviceInChatStaysShortUnlessAskedForDetail(GameTestHelper h) {
+        String roles = "Ты разбей кристаллы. Я прикрою. Берегись дыхания.";
+        String full = roles + " А потом дракон сядет на портал. Бей сбоку.";
+        for (String question : List.of("Как будем драться с драконом, кто что делает?", "Олег, какой план боя с драконом?",
+                "Как победить дракона Края?"))
+            h.assertTrue(CompanionDialogue.chatModelReply(question, full, line -> 1).equals(roles), "Long combat answer: " + question);
+        for (String question : List.of("Расскажи подробно, как победить дракона", "Как строить дом?",
+                "Как получить яйцо дракона?", "Расскажи историю про бой с драконом"))
+            h.assertTrue(CompanionDialogue.chatModelReply(question, full, line -> 5).equals(full), "Lost requested details: " + question);
+        String prompt = "Как будем биться с драконом?";
+        String narrow = CompanionDialogue.chatModelReply(prompt, full, line -> (line.length() + 9) / 10);
+        h.assertTrue(narrow.equals("Ты разбей кристаллы."), "Wrapped past three rows: " + narrow);
+        String longLine = "Сначала сбей кристаллы на башнях, пока я отвлекаю дракона";
+        String cut = CompanionDialogue.chatModelReply(prompt, longLine, line -> (line.length() + 9) / 10);
+        h.assertTrue(cut.equals("Сначала сбей кристаллы на…"), "Cut through a word: " + cut);
+        String steps = "1. Сбей кристаллы.\n2. Бей сбоку.\n3. Отойди от дыхания.";
+        String numbered = CompanionDialogue.chatModelReply(prompt, steps + "\n4. Держись рядом.", line -> (int) line.lines().count());
+        h.assertTrue(numbered.equals(steps), "Lost a step or kept its number alone: " + numbered);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
