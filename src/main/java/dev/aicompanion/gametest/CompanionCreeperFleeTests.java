@@ -31,7 +31,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class CompanionCreeperFleeTests {
     private static final double SEES_WITHIN = 9, RUN_GAP = 4, HOUSE_NEAR = 10;
-    private static final int RUN_TICKS = 20, WATCH_TICKS = 60, STRIKE_TICKS = 400, BLOW_TICKS = 10, KILL_TICKS = 1000, FIST_KILL_TICKS = 3600;
+    private static final int RUN_TICKS = 20, WATCH_TICKS = 60, STRIKE_TICKS = 400, BLOW_TICKS = 10, KILL_TICKS = 1000, MEET_TICKS = 120, FIST_KILL_TICKS = 3600;
     /** Below the health at which he fights a creeper. */
     private static final float HURT = 10;
     /** Half a minute of a hunt (mnimar's 69 blocks took 30 s), and how far from the player he may be: the guard's leash plus a dash. */
@@ -214,6 +214,56 @@ public final class CompanionCreeperFleeTests {
             }
             h.assertTrue(creeper.isAlive(), "The creeper blew up" + trace);
             h.assertTrue(h.getTick() - begun < KILL_TICKS, "The creeper was not struck in time" + trace);
+        });
+    }
+
+    /**
+     * The same creeper after the player, who is nearer to it: it will not follow him off, so he meets it by the house (29.12: he stood eight
+     * blocks off, saying he was leading it away, while it walked to the player). The player stays out of the blast and can be targeted.
+     */
+    @GameTest(template = "tall_tree", batch = "creeper_flee_goal", timeoutTicks = 400)
+    public static void byTheHouseACreeperAfterThePlayerIsStruckNotLedOff(GameTestHelper h) { afterThePlayerByTheHouse(h, 0); }
+
+    /** It turns to the player when he is already leading it: the lead is over. */
+    @GameTest(template = "tall_tree", batch = "creeper_flee_goal", timeoutTicks = 400)
+    public static void byTheHouseACreeperThatTurnsToThePlayerEndsTheLead(GameTestHelper h) { afterThePlayerByTheHouse(h, 30); }
+
+    /**
+     * The creeper is after the player from tick {@code turnsAt}, and after nobody before it. Its own target goals are taken off: the game's
+     * goal for players and the one for both (CompanionHostiles) each pick in their own tick, and the second may re-pick Oleg as he comes up.
+     */
+    private static void afterThePlayerByTheHouse(GameTestHelper h, int turnsAt) {
+        CompanionEntity c = setup(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        player.setInvulnerable(true);
+        BlockPos home = h.absolutePos(new BlockPos(4, 1, 16));
+        player.teleportTo(home.getX() + .5, home.getY(), home.getZ() + .5);
+        CompanionActionResult named = CompanionEvents.executeAction(player, "set_home", "", 1);
+        h.assertTrue(named.status() != CompanionActionResult.Status.FAILED, "Home not named: " + named.message());
+        BlockPos by = h.absolutePos(new BlockPos(3, 1, 16));
+        player.teleportTo(by.getX() + .5, by.getY(), by.getZ() + .5);
+        Creeper creeper = creeper(h, new Vec3(8.5, 1, 16.5));
+        float full = creeper.getHealth();
+        creeper.targetSelector.removeAllGoals(goal -> true);
+        Runnable turn = () -> {
+            h.assertTrue(creeper.getHealth() >= full, "Struck before it turned to the player");
+            player.setInvulnerable(false);
+            creeper.setTarget(player);
+        };
+        if (turnsAt == 0) turn.run();
+        else h.runAfterDelay(turnsAt, turn);
+        long begun = h.getTick();
+        h.onEachTick(() -> {
+            long elapsed = h.getTick() - begun;
+            String trace = " | tick " + elapsed + ", gap " + String.format("%.1f", c.distanceTo(creeper)) + ", health " + c.getHealth();
+            h.assertTrue(c.isAlive(), "Died" + trace);
+            if (creeper.getHealth() < full) {
+                h.assertTrue(elapsed >= turnsAt, "Struck before it turned to the player" + trace);
+                h.succeed();
+                return;
+            }
+            h.assertTrue(creeper.isAlive(), "The creeper blew up" + trace);
+            h.assertTrue(elapsed < turnsAt + MEET_TICKS, "He did not go for the creeper that was after the player" + trace);
         });
     }
 
