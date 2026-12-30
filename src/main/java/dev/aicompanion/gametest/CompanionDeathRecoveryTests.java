@@ -899,6 +899,28 @@ public final class CompanionDeathRecoveryTests {
                 "Let go, he did not fetch his things: " + c.deathTrip.lastLine()));
     }
 
+    /** Out of a fight at nine health he does not turn round for his things at once; healed, he goes. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void halfDeadHeGetsHisBreathBackFirst(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        var zombie = net.minecraft.world.entity.EntityType.ZOMBIE.create(h.getLevel());
+        zombie.moveTo(c.getX() + 1, c.getY(), c.getZ());
+        c.setHealth(9);
+        c.hurt(h.getLevel().damageSources().mobAttack(zombie), 1);
+        zombie.discard();
+        boolean[] healed = {false};
+        h.onEachTick(() -> {
+            if (healed[0]) return;
+            c.setHealth(8);
+            h.assertTrue(!c.deathTrip.active(), "At " + c.getHealth() + " health, just hit, he went for his things");
+        });
+        h.runAfterDelay(200, () -> { healed[0] = true; c.setHealth(c.getMaxHealth()); });
+        h.succeedWhen(() -> h.assertTrue(healed[0] && c.deathTrip.lastLine().equals("Забрал свои вещи."), "Healed, he did not fetch his things: " + c.deathTrip.lastLine()));
+    }
+
     /** The typed command reaches him past the plan's way in: it stops the walk under way as well, and the place and its try are kept. */
     @GameTest(template = "empty", timeoutTicks = 200)
     public static void theTypedStayStopsTheWalkForHisThings(GameTestHelper h) {

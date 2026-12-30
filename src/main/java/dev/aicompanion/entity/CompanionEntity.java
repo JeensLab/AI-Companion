@@ -1223,7 +1223,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         super.customServerAiStep();
         if (level() instanceof ServerLevel serverLevel && sleep.tick(serverLevel)) return;
         // Back on his feet and with nothing ordered: his own things are the first work (death recovery).
-        if (!deathTrip.active() && tickCount % 20 == 0 && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
+        if (!deathTrip.active() && tickCount % 20 == 0 && !deathTrip.notYet() && !work.isActive() && !gatheringLogs && !gatheringDirt && !roomShelter.holding()
                 && getTarget() == null && inventoryViewers == 0 && !isPassenger() && !hasPendingLoot()
                 && !temporaryPillar.isActive() && !temporaryPillar.isRecovering()
                 && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this) && !newYear.active()) deathTrip.begin();

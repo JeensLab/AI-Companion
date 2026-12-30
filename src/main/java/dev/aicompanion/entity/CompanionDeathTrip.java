@@ -58,6 +58,8 @@ public final class CompanionDeathTrip {
     private static final int REPATH = 5;
     /** After an order of the player took the walk away, it waits this long before he sets out again. */
     private static final long ORDER_HOLD_TICKS = 20 * 120;
+    /** Hurt by somebody this lately and down to half his health, he gets his breath back before he goes; no longer, or with nothing to eat he would never go. */
+    private static final int BREATHER_TICKS = 20 * 30;
     /** A place that keeps something behind is not tried again for this long (his bag may be full). */
     private static final int RETRY_TICKS = 20 * 30;
     /** A stack is struck off the manifest only after this many looks in a row that found nothing. */
@@ -145,6 +147,16 @@ public final class CompanionDeathTrip {
             if (verdict == null || verdict.fate() == Fate.PENDING) left++;
         }
         return "Иду за вещами №" + number() + (left > 0 ? ", осталось " + left + "." : ".");
+    }
+
+    /**
+     * Not the moment to set out: he burns, or has just come out of a fight half dead. The full run of 30.12: hit by the blazes that had killed
+     * him, on fire, unarmoured, at nine health, he turned back to them for his armour and died there, three times in ten minutes. Once under way he
+     * grabs and runs as before.
+     */
+    boolean notYet() {
+        int since = c.tickCount - c.getLastHurtByMobTimestamp();
+        return c.isOnFire() || c.getHealth() <= c.getMaxHealth() / 2 && c.getLastHurtByMobTimestamp() > 0 && since >= 0 && since < BREATHER_TICKS;
     }
 
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
