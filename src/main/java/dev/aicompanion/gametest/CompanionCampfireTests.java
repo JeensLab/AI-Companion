@@ -616,6 +616,44 @@ public final class CompanionCampfireTests {
         }).thenSucceed();
     }
 
+    /** A steep bank separates two nearby listeners. There is room to play at his feet, but no path up. */
+    @GameTest(template = "empty", batch = "campfire_slope", timeoutTicks = 520)
+    public static void playsFromTheFootOfASteepBankWithoutAFire(GameTestHelper h) {
+        steepBank(h, 3);
+    }
+
+    @GameTest(template = "empty", batch = "campfire_slope", timeoutTicks = 520)
+    public static void explainsWhenTheBankIsTooHighToPlayBesideThePlayer(GameTestHelper h) {
+        steepBank(h, 5);
+    }
+
+    private static void steepBank(GameTestHelper h, int height) {
+        ground(h);
+        for (int x = 17; x <= 21; x++) for (int z = 13; z <= 19; z++)
+            for (int y = 1; y <= height; y++) h.setBlock(new BlockPos(x, GROUND + y, z), Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h, 15, 16, 16, 16);
+        ServerPlayer player = owner(h, c);
+        var top = h.absoluteVec(new net.minecraft.world.phys.Vec3(17.5, GROUND + height + 1, 16.5));
+        player.teleportTo(top.x, top.y, top.z);
+        h.spawn(EntityType.ENDERMAN, 15, GROUND + 1, 27).setNoAi(true);
+        var result = CompanionEvents.executeAction(player, "campfire_song", "", 1);
+        h.assertTrue(result.success() && c.campfire().fire() == null, "No request: " + result.message());
+        int serial = c.autonomyLineSerial();
+        h.succeedWhen(() -> {
+            if (height > 4) {
+                if (c.campfire().tunesStarted() != 0) h.fail("Played out of reach");
+                h.assertTrue(!c.campfire().active() && "no_way".equals(c.campfire().ended())
+                        && c.autonomyLineSerial() == serial + 1 && c.autonomyLine().contains("Не смог подойти"),
+                        "No explanation after accepting: " + c.autonomyLine());
+                return;
+            }
+            if (!c.campfire().active()) h.fail("Silent after accepting: " + c.campfire().ended());
+            h.assertTrue(c.campfirePose() == CompanionCampfire.PLAYING && c.campfire().tunesStarted() == 1
+                    && !c.campfireTune().isEmpty(), "No music beside the player");
+            h.assertTrue(c.distanceToSqr(player) <= 16 && c.onGround() && h.getTick() < 20 * 15, "Left the bank or started late");
+        });
+    }
+
     private static void playOnSlope(GameTestHelper h, boolean passingEnderman) {
         ground(h);
         // A grass slope rising east, with a leaf canopy over it: the slope of the stream, no fire.

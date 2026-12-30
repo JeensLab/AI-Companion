@@ -321,6 +321,8 @@ public final class CompanionCampfire {
         ended = why;
         if (phase == Phase.APPROACH) { c.travel().reset(); c.getNavigation().stop(); }
         if (phase == Phase.PLAY) silence();
+        if (!byFire && tunesStarted == 0 && "no_way".equals(why))
+            c.autonomySay("Не смог подойти, чтобы сыграть. Давай сядем поближе.", false);
         spot = seat = null;
         gaze = null;
         phase = null;
@@ -374,7 +376,11 @@ public final class CompanionCampfire {
         Vec3 at = seat == null ? null : Vec3.atBottomCenterOf(seat);
         boolean arrived = seat != null && (c.blockPosition().equals(seat)
                 || Math.pow(c.getX() - at.x, 2) + Math.pow(c.getZ() - at.z, 2) <= .5 * .5 && Math.abs(c.getY() - at.y) < .6);
-        if (arrived || late && near) { c.travel().reset(); sitDown(); return; }
+        if (arrived || late && near || besideSteepBank(level)) {
+            c.travel().reset();
+            sitDown();
+            return;
+        }
         if (late) { end("no_way"); return; }
         if (seat == null || !lastSteps && c.distanceToSqr(at) > 3 * 3) {
             var walk = c.travel().toward(seat == null ? spot : seat, 2.5);
@@ -388,6 +394,14 @@ public final class CompanionCampfire {
         var path = c.work.route.toCells(java.util.Set.of(seat));
         if (path != null && path.getNodeCount() > 1) { c.work.route.walk(path, 1); lastSteps = true; }
         else if (c.work.route.busyAnswers() == busy) { if (near) sitDown(); else end("no_way"); }
+    }
+
+    /** On a steep bank a seat level with the player may be unreachable even when he is within earshot. */
+    private boolean besideSteepBank(ServerLevel level) {
+        if (byFire || Math.abs(spot.getY() - c.getBlockY()) <= 1) return false;
+        ServerPlayer player = c.getOwnerPlayer();
+        return player != null && player.level() == level && player.isAlive()
+                && c.distanceToSqr(player) <= NEAR_FIRE * NEAR_FIRE && c.onGround() && standable(level, c.blockPosition());
     }
 
     private void sitDown() {
