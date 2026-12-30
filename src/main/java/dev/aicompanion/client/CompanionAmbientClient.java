@@ -62,7 +62,7 @@ public final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionBreathBetClient.reset(); CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionBreathBetClient.reset(); CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); CompanionFactClient.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -304,6 +304,7 @@ public final class CompanionAmbientClient {
             if (CompanionBreathBetClient.invite(speaker, () -> conversation.ready(now()) && conversation.canAskQuestion() && !busy()
                     && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             if (tellJoke(speaker, scene)) return;
+            if (CompanionFactClient.tell(speaker, () -> conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             // A topic needs the model to go on talking, and the memory of the player to know which topics he has raised.
             if (conversation.topicReady(now(), scene) && !busy() && safe(speaker) && OpenRouterConfig.LONG_TERM_MEMORY.get()
                     && OpenRouterClient.modelConfigured()) raiseTopic(scene);
