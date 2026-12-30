@@ -105,6 +105,10 @@ public final class OpenRouterConfig {
             .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
             .translation("config.aicompanion.lively_habits")
             .define("livelyHabits", true);
+    public static final ModConfigSpec.BooleanValue GESTURES = BUILDER
+            .comment("Oleg waves, bows, dances, jumps and sits down when asked («помаши», «станцуй», «сядь»), without the model. Off: such words go to the model.")
+            .translation("config.aicompanion.gestures")
+            .define("gestures", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
