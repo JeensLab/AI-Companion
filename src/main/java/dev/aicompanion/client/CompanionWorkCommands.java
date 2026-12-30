@@ -547,22 +547,6 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static PlannedAction horse(String text) {
-        String animal = "(?:лошадь|лошадку|коня)";
-        if (text.matches("(?:приручи|найди и приручи|найди|поищи|заведи|давай заведем) (?:свою |своего |себе )?" + animal
-                + "|(?:пойдем|пошли) искать " + animal))
-            return new PlannedAction("tame_horse", 0, 1);
-        if (text.matches("(?:садись|сядь|запрыгни) (?:на (?:свою )?" + animal + "|верхом)"
-                + "|(?:поезжай|езжай|прокатись|поехали) (?:за мной )?(?:на лошади|на коне|верхом)(?: за мной)?"))
-            return new PlannedAction("ride_horse", 0, 1);
-        if (text.matches("(?:слезь|слезай|спешься)(?: с (?:лошади|коня))?"))
-            return new PlannedAction("dismount_horse", 0, 1);
-        if (text.matches("где (?:(?:твоя|наша|ваша) )?(?:лошадь|лошадка)|где (?:(?:твой|наш) )?конь"
-                + "|у тебя есть (?:своя )?лошадь"))
-            return new PlannedAction("pet_location", 0, 1, "horse");
-        return null;
-    }
-
     public static PlannedAction parse(String text, String name) {
         String value = plain(text, name);
         String petRequest = plain(value.replaceFirst("^(?:привет|здорово|здравствуй)[,.! ]+", "")
@@ -570,7 +554,7 @@ public final class CompanionWorkCommands {
                 .replaceAll("[?!]+$", "").replaceAll(", *", " ").strip();
         if (petRequest.matches("где (?:(?:наш|мой|твой) )?питомец|где (?:(?:наши|мои|твои) )?питомцы"))
             return new PlannedAction("pet_location", 0, 1, "all");
-        var horseOrder = horse(petRequest);
+        var horseOrder = CompanionMountCommands.parse(petRequest, value.endsWith("?"));
         if (horseOrder != null) return horseOrder;
         for (var kind : CompanionPet.values()) {
             var order = pet(petRequest, kind);
@@ -710,14 +694,15 @@ public final class CompanionWorkCommands {
             return count >= 1 && count <= max ? new PlannedAction("mine_ore", 0, count, "minecraft:" + kind + "_ore") : null;
         }
         // «Сделай загон для коров», «загони овец», «разведи свиней»: the kind in any case, none for any kind.
-        String animals = "(?:\\s+(коров|корову|коровы|овец|овцу|овцы|свиней|свинью|свиньи|куриц|курицу|курицы|кур))?";
+        String animals = "(?:\\s+(коров|корову|коровы|коровок|овец|овцу|овцы|овечек|свиней|свинью|свиньи|свинок|куриц|курицу|курицы|курочек|курей|кур|кроликов|кролика|кролей))?";
         var pen = Pattern.compile("^(?:(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?|загони)" + animals + "$").matcher(bare);
         var breed = Pattern.compile("^разведи" + animals + "$").matcher(bare);
         if (pen.matches() || breed.matches() && said.count() == 0) {
             String word = pen.matches() ? pen.group(1) : breed.group(1);
-            String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : "chicken");
+            String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
+        if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
         if (smelt.matches()) {
             String raw = switch (smelt.group(1)) {

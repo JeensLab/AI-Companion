@@ -421,7 +421,7 @@ final class CompanionExpedition {
     private void descend() {
         if (plan == null && drift > 0) plan = CompanionExpeditionStep.landing(w, dig, stand, dir);
         if (plan == null) {
-            plan = CompanionExpeditionDetour.next(w, dig, (ServerLevel) owner.level(), stand, dir, turns < MAX_TURNS);
+            plan = CompanionExpeditionDetour.next(w, dig, cave, (ServerLevel) owner.level(), stand, dir, turns < MAX_TURNS, turns < MAX_TURNS / 2);
             if (plan == null) { startBacktrack("Дальше лестницу не прокопать: некуда свернуть"); return; }
         }
         advance();
@@ -741,6 +741,7 @@ final class CompanionExpedition {
                 if (failed.lost) { restartHere("Потерял свою лестницу: " + failed.why + "."); return; }
                 if (!failed.lasting) { startBacktrack("Свернуть в сторону тоже не вышло: " + failed.why); return; }
                 w.mine.refuse(failed.from, failed.turn);
+                if (!w.mine.refused(failed.from, dir)) return;
                 Direction side = turns >= MAX_TURNS ? null : CompanionShaftPlan.chooseTurn((ServerLevel) owner.level(), failed.from, dir, w.mine.seals(), w.mine.avoid());
                 if (side == null) startBacktrack("Свернуть в сторону тоже не вышло: " + failed.why);
                 else plan = CompanionExpeditionStep.landing(w, dig, failed.from, side);

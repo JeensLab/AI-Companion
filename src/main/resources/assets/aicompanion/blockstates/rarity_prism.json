@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "aicompanion:block/rarity_prism",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "aicompanion:block/rarity_prism",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "aicompanion:block/rarity_prism",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "aicompanion:block/rarity_prism",
+      "y": 270
+    }
+  }
+}
