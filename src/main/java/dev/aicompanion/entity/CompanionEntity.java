@@ -1377,12 +1377,12 @@ public final class CompanionEntity extends PathfinderMob implements Container {
 
     /** Not back into a vehicle right after getting out, as a player; switched on, into a boat only with the player (CompanionBoatRide). */
     @Override protected boolean canRide(Entity vehicle) {
-        return super.canRide(vehicle) && (vehicle instanceof net.minecraft.world.entity.animal.horse.Horse mount
+        return super.canRide(vehicle) && (vehicle instanceof net.minecraft.world.entity.animal.horse.AbstractHorse mount
                 ? horse.mounting(mount) : boatRide.mayRide(vehicle));
     }
     /** A horse uses its own routes while the companion keeps his on-foot navigation. */
     @Override public Entity getControlledVehicle() {
-        return getVehicle() instanceof net.minecraft.world.entity.animal.horse.Horse ? null : super.getControlledVehicle();
+        return getVehicle() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse ? null : super.getControlledVehicle();
     }
     boolean justGotOut() { return boardingCooldown > 0; }
 
