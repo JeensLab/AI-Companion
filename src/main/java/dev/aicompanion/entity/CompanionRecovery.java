@@ -22,6 +22,7 @@ import net.minecraft.world.phys.Vec3;
 final class CompanionRecovery {
     private final CompanionEntity owner;
     private final CompanionBlockBreaking breaking;
+    private final CompanionSpan span;
     private Vec3 observed;
     private BlockPos destination;
     private BlockPos jumpCell;
@@ -62,7 +63,7 @@ final class CompanionRecovery {
     private final double[] playerHeights = new double[20];
     { java.util.Arrays.fill(playerHeights, Double.NaN); }
     private boolean playerFell;
-    CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); }
+    CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); span = new CompanionSpan(owner); }
     boolean active() { return active; }
     /** The cell he stands in: on soul sand, a path or farmland, a little lower than a block, his position is that block itself. */
     private BlockPos feet() { return BlockPos.containing(owner.getX(), owner.getY() + .13, owner.getZ()); }
@@ -155,6 +156,7 @@ final class CompanionRecovery {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
         active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear();
         destination = owner.recoveryDestination(); start = owner.position();
+        span.begin();
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
@@ -173,6 +175,8 @@ final class CompanionRecovery {
         if (++elapsed > (climbing ? 1800 : 600) || placed >= 8 || dug >= (climbing ? 60 : 12) || destination == null) { stop(false); return; }
         if (jumpCell != null) { jump(level); return; }
         if (stepUp != null) { stepUp(); return; }
+        // On his bridge to the player its own watch is the bound, not the time the climb before it took.
+        if (span.walking() && span.tick(level, destination)) { elapsed = 0; return; }
         if (!owner.onGround()) return;
         int busy = owner.work.route.busyAnswers();
         Path exit = owner.work.route.toCells(java.util.Set.of(destination), 1);
@@ -189,11 +193,13 @@ final class CompanionRecovery {
             if (dx * dx + dz * dz > 2.25 || owner.distanceToSqr(destination.getCenter()) < 9) stop(true);
             return;
         }
+        if (exitingToPlayer && !climbing && placed == 0 && span.aside(level, destination)) return;
         if (digTarget != null) {
             if (!safeTarget(level, digTarget)) { digTarget = null; breaking.reset(); }
             else { dig(level); return; }
         }
         if (aside != null && goAside(level)) return;
+        if (exitingToPlayer && !climbing && span.tick(level, destination)) return;
         // Down like a player (a pillar, a ledge with no way off): the block under the feet is dug where ground is seen at most
         // three blocks lower — a drop that does not hurt (marathon 23.10: on a pillar of soil seven high, «иди ко мне» ended in
         // «застрял» while every block under him was soil).
@@ -205,7 +211,7 @@ final class CompanionRecovery {
         }
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
-        if (destination.getY() > owner.getY() + 1.5 && stairStep(level)) return;
+        if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
         if (destination.getY() > owner.getY() + .5 && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
