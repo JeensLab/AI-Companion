@@ -162,7 +162,9 @@ final class CompanionAgendaTogether {
         goal.bowPutOff = true;
         CompanionFacts facts = CompanionFacts.of(c);
         goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);
-        if (!why.equals(goal.said)) c.autonomySay("Лук пока отложу: " + why + " Займусь остальным.");
+        // With a bow and some arrows he is not without a bow: only the rest of the arrows waits.
+        int arrows = facts.carried(Items.BOW) > 0 ? facts.carried(Items.ARROW) : 0;
+        if (!why.equals(goal.said)) c.autonomySay((arrows > 0 ? "Стрел у меня " + arrows + ", больше пока не набрать." : "Лук пока отложу: " + why) + " Займусь остальным.");
         goal.said = why;
         // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
         Milestone next = CompanionAgenda.next(goal, facts);

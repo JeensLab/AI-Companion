@@ -124,12 +124,21 @@ public final class CompanionDragonGoalTests {
     /** With no feather to be had the 64 of an old save do not stop the goal: the rest is put off and the portal is passed. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
     public static void sixtyFourArrowsAndNoFeathersDoNotStopTheGoal(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
-        CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        // Ground he can dig, and no portal yet: with one lit the next step is the player's, and its words take the place of these in the same tick.
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FLINT, 8));
         s.start();
-        h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
+        boolean[] told = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (told[0] || !s.saved().getBoolean("BowPutOff")) return;
+            // He has a bow and arrows: what he says is how many, not that he puts the bow off.
+            h.assertTrue(s.c.autonomyLine().startsWith("Стрел у меня 64, больше пока не набрать"), "Said: " + s.c.autonomyLine());
+            told[0] = true;
+        });
         h.succeedWhen(() -> {
-            h.assertTrue(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff") && s.count(Items.ARROW) == 64, "Not past the arrows: " + s.told());
+            h.assertTrue(told[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Not past the arrows: " + s.told());
             CompanionPortalBuildTests.putOut(h);
         });
     }
