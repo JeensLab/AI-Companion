@@ -108,7 +108,8 @@ public final class CompanionGoals {
         reason = action.equals("stop") ? "Остановлен по твоей команде. Скажи «продолжай работу»." : "Выполняю другую команду игрока. Скажи «продолжай работу».";
         playerBehavior = action;
         workId = 0; skill = "";
-        owner.stopGathering();
+        // A post has no work to stop, and stopping would send him after the player.
+        if (!owner.combat.post.active() || owner.hasActiveWorkOrder()) owner.stopGathering();
     }
 
     /** A come order interrupted by logout keeps trying to follow the owner; stay keeps standing. */

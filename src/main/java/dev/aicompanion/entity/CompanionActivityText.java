@@ -57,7 +57,7 @@ final class CompanionActivityText {
         if (c.level().isClientSide) return c.getEntityData().get(CompanionEntity.DATA_ACTIVITY);
         return (c.recovery.active() ? "пытается выбраться" : c.temporaryPillar.isRecovering() ? "спускается с опоры" : c.getNavigation() instanceof CompanionNavigation nav && nav.digging() ? "пробивает проход"
                 : c.work.isActive() ? c.work.currentDescription() : c.gatheringLogs ? "собирает дерево" : c.gatheringDirt ? "собирает " + c.gathering.ground.accusative()
-                : c.endCrystals.doing() != null ? c.endCrystals.doing() : c.protecting ? "режим охраны" : c.following ? "режим следования" : c.roaming ? "гуляет" : "ожидает")
+                : c.endCrystals.doing() != null ? c.endCrystals.doing() : c.combat.post.active() ? CompanionPost.ON_POST : c.protecting ? "режим охраны" : c.following ? "режим следования" : c.roaming ? "гуляет" : "ожидает")
                 + "; позиция=" + c.blockPosition().toShortString() + "; за последнюю секунду=" + (c.activityMoved ? "перемещался" : "стоял")
                 + "; маршрут=" + (c.getNavigation().isDone() ? "сейчас не выполняется" : "выполняется")
                 + "; добыча=" + (c.isMiningAnimation() ? "есть анимация" : "нет анимации")
@@ -77,6 +77,6 @@ final class CompanionActivityText {
         if (c.work.isActive()) return c.work.taskDescription();
         return c.gatheringLogs ? "Собирает дерево · осталось " + c.logsRemaining
                 : c.gatheringDirt ? "Собирает " + c.gathering.ground.accusative() + " · осталось " + c.logsRemaining
-                : c.protecting ? "Охраняет тебя" : c.roaming ? "Осматривается" : c.following ? "Следует за тобой" : "Ожидает";
+                : c.combat.post.active() ? "Сторожит метку" : c.protecting ? "Охраняет тебя" : c.roaming ? "Осматривается" : c.following ? "Следует за тобой" : "Ожидает";
     }
 }
