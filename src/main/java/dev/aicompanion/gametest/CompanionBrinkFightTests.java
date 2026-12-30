@@ -49,8 +49,21 @@ public final class CompanionBrinkFightTests {
         goesRound(h, foe(h, EntityType.HOGLIN, 2, MIDDLE), 8);
     }
 
-    private static void goesRound(GameTestHelper h, Mob foe, int thrown) {
-        CompanionEntity c = onTheShore(h);
+    /** Lava spilled over the floor lies level with his feet, with a solid floor under it: going round, his side does not touch it. */
+    @GameTest(template = "empty", timeoutTicks = FIGHT_TICKS + 140)
+    public static void goingRoundHeDoesNotTouchLavaSpilledOnTheFloor(GameTestHelper h) {
+        for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) {
+            h.setBlock(new BlockPos(x, 0, z), Blocks.STONE);
+            int from = SHORE - 3 - x;
+            if (x > 2 && z > 2 && z < SIZE - 3) h.setBlock(new BlockPos(x, 1, z), from >= 0 ? Blocks.LAVA.defaultBlockState() : x <= SHORE
+                    ? Blocks.LAVA.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL, -from * 2) : Blocks.AIR.defaultBlockState());
+        }
+        goesRound(h, foe(h, EntityType.HUSK, 2, MIDDLE), 3, companion(h));
+    }
+
+    private static void goesRound(GameTestHelper h, Mob foe, int thrown) { goesRound(h, foe, thrown, onTheShore(h)); }
+
+    private static void goesRound(GameTestHelper h, Mob foe, int thrown, CompanionEntity c) {
         foe.setNoAi(true);
         int[] behind = {0};
         h.onEachTick(() -> {
@@ -69,12 +82,16 @@ public final class CompanionBrinkFightTests {
     private static boolean lavaBehind(GameTestHelper h, CompanionEntity c, Mob foe, int thrown) {
         var away = c.position().subtract(foe.position()).multiply(1, 0, 1).normalize();
         for (double far = 0; far <= thrown; far += .5)
-            if (h.getLevel().getFluidState(BlockPos.containing(c.position().add(away.scale(far)).add(0, -.5, 0))).is(FluidTags.LAVA)) return true;
+            for (double y = -.5; y <= .5; y++) if (h.getLevel().getFluidState(BlockPos.containing(c.position().add(away.scale(far)).add(0, y, 0))).is(FluidTags.LAVA)) return true;
         return false;
     }
 
     private static CompanionEntity onTheShore(GameTestHelper h) {
         for (int x = 0; x < SIZE; x++) for (int z = 0; z < SIZE; z++) h.setBlock(new BlockPos(x, 0, z), x <= SHORE && x > 2 && z > 2 && z < SIZE - 3 ? Blocks.LAVA : Blocks.STONE);
+        return companion(h);
+    }
+
+    private static CompanionEntity companion(GameTestHelper h) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), MIDDLE, 1, MIDDLE);
         var player = h.makeMockServerPlayerInLevel();
         player.setGameMode(GameType.SURVIVAL);

@@ -84,8 +84,8 @@ final class CompanionFootwork {
     /** True when he went round a foe this tick, from a place where its blow would throw him into lava or down a deep drop. */
     private boolean offTheBrink(ServerLevel level) {
         if (owner.isBlocking()) return false;
-        List<Mob> foes = level.getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(FOES_ROUND), foe -> foe == owner.getTarget()
-                || CompanionCombat.hostile(foe) && foe.isAlive() && !foe.isNoAi() && !(foe instanceof Creeper) && foe.getTarget() == owner);
+        List<Mob> foes = level.getEntitiesOfClass(Mob.class, owner.getBoundingBox().inflate(FOES_ROUND), foe -> foe.isAlive() && !(foe instanceof Creeper)
+                && (foe == owner.getTarget() ? CompanionCombat.hostile(foe) || foe.getTarget() == owner : CompanionCombat.hostile(foe) && !foe.isNoAi() && foe.getTarget() == owner));
         if (foes.isEmpty()) return false;
         double most = shortage(level, owner.position(), foes);
         if (most <= 0) return false;
@@ -110,7 +110,7 @@ final class CompanionFootwork {
     }
 
     /** By how many blocks the floor behind him is too short for the blow of any of these: past it lie lava or a deep drop. 0 when it is long enough. */
-    private static double shortage(ServerLevel level, Vec3 at, List<Mob> foes) {
+    private static double shortage(ServerLevel level, Vec3 at, List<? extends Mob> foes) {
         double most = 0;
         for (Mob foe : foes) {
             double dx = at.x - foe.getX(), dz = at.z - foe.getZ(), length = Math.hypot(dx, dz);
@@ -168,14 +168,15 @@ final class CompanionFootwork {
         double awayX = owner.getX() - nearest.getX(), awayZ = owner.getZ() - nearest.getZ();
         double length = Math.hypot(awayX, awayZ);
         if (length < 1.0E-3) return false;
-        double bestGap = gap(owner.position(), foes) + GAIN;
+        double bestGap = gap(owner.position(), foes) + GAIN, brink = shortage(level, owner.position(), foes);
         Vec3 best = null;
         for (double turn : TURNS) {
             double dx = (awayX * Math.cos(turn) - awayZ * Math.sin(turn)) / length, dz = (awayX * Math.sin(turn) + awayZ * Math.cos(turn)) / length;
             Vec3 end = runTo(owner, level, dx, dz, STEP_SAMPLES, STEP_LENGTH);
             if (end == null || end.distanceToSqr(anchor.x, end.y, anchor.z) > LEASH * LEASH) continue;
             double gap = gap(end, foes);
-            if (gap > bestGap) { best = end; bestGap = gap; }
+            // Not toward lava or a drop behind him: he would only go round the foe from there.
+            if (gap > bestGap && shortage(level, end, foes) <= brink) { best = end; bestGap = gap; }
         }
         if (best == null) return false;
         go(best);
@@ -277,9 +278,12 @@ final class CompanionFootwork {
         var body = owner.getBoundingBox().move(x - owner.getX(), y - owner.getY(), z - owner.getZ()).deflate(SETTLED);
         if (level.getBlockCollisions(owner, body).iterator().hasNext()) return false;
         // A portal is a wall, as to his own ways (CompanionNodeEvaluator), but for the cells he stands in already.
-        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ)))
+        for (BlockPos cell : BlockPos.betweenClosed(BlockPos.containing(body.minX, body.minY, body.minZ), BlockPos.containing(body.maxX, body.maxY, body.maxZ))) {
             if (level.getBlockState(cell).is(BlockTags.PORTALS) && !owner.getBoundingBox().intersects(new net.minecraft.world.phys.AABB(cell))) return false;
-        if (brink ? hurts(level.getBlockState(feet)) || level.getBlockState(feet.below()).is(Blocks.MAGMA_BLOCK) : !harmless(level, feet)) return false;
+            // Lava spilled over the floor lies on a solid one: his side is not to touch it either.
+            if (brink && (level.getFluidState(cell).is(FluidTags.LAVA) || hurts(level.getBlockState(cell)))) return false;
+        }
+        if (brink ? level.getBlockState(feet.below()).is(Blocks.MAGMA_BLOCK) : !harmless(level, feet)) return false;
         double half = owner.getBbWidth() / 2 - EDGE;
         for (int sx = -1; sx <= 1; sx += 2) {
             for (int sz = -1; sz <= 1; sz += 2) {
