@@ -832,7 +832,7 @@ public final class CompanionDragonGoalTests {
         chunk.addReferenceForStructure(structure, chunk.getPos().toLong());
     }
 
-    private static Scene in(GameTestHelper h, ServerLevel level, BlockPos base) {
+    static Scene in(GameTestHelper h, ServerLevel level, BlockPos base) {
         level.getEntities((Entity) null, new AABB(base).inflate(16, 0, 16).expandTowards(0, 12, 0), e -> !(e instanceof Player)).forEach(Entity::discard);
         var c = new CompanionEntity(AICompanionMod.COMPANION.get(), level);
         c.moveTo(base.getX() + 4.5, base.getY() + 1, base.getZ() + 8.5, 0, 0);
@@ -869,7 +869,7 @@ public final class CompanionDragonGoalTests {
         return p;
     }
 
-    private record Scene(GameTestHelper h, CompanionEntity c, ServerPlayer p) {
+    record Scene(GameTestHelper h, CompanionEntity c, ServerPlayer p) {
         /** Diamond gear in hand and on him: everything of the goal before the food. */
         void gear() {
             c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE)); c.setItem(1, new ItemStack(Items.DIAMOND_SWORD));

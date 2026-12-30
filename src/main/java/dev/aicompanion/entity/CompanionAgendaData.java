@@ -45,6 +45,8 @@ public final class CompanionAgendaData extends SavedData {
         int deaths;
         UUID companion;
         String announced = "";
+        /** What he has said of the blazes over him (CompanionAgendaTogether), as bits. Not saved: after a reload it is said again. */
+        int blazesSaid;
         int done;
         /** Where the companion died with things on him, until the one try to fetch them is made (CompanionAgendaBelongings.recover); null otherwise. */
         BlockPos deathPlace;
