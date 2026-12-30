@@ -40,7 +40,7 @@ public final class DreamWorkshop {
             case LIBRARY -> DreamReadingRoom.plan(pieces);
             case CITY -> DreamClouds.plan(pieces);
             case RESERVE -> DreamMeadow.plan(pieces);
-            case KINGDOM -> 0;
+            case KINGDOM -> DreamFort.plan(pieces);
         };
         return new Design(radius, List.copyOf(pieces));
     }
@@ -75,7 +75,7 @@ public final class DreamWorkshop {
             case LIBRARY -> null;
             case CITY -> DreamClouds.check(level, origin);
             case RESERVE -> DreamMeadow.check(level, origin);
-            case KINGDOM -> null;
+            case KINGDOM -> DreamFort.check(level, origin);
         };
     }
 

@@ -104,7 +104,6 @@ final class CompanionDreamWork {
         var journal = Dreams.read(player);
         var next = DreamProject.of(journal.active());
         if (next == null || journal.gift() != null || Dreams.hasSite(player, next.dream)) return false;
-        if (DreamWorkshop.plan(next).pieces().isEmpty()) return false;
         if (journal.fulfilled() && (owner.distanceToSqr(player) > 24 * 24 || player.getInventory().getFreeSlot() < 0)) return false;
         supply = null;
         project = next;
@@ -136,7 +135,8 @@ final class CompanionDreamWork {
         // An unreachable roof can spend the tick's pathfinding budget. Try level ground first for the scaffold.
         var slopes = new java.util.ArrayList<BlockPos>();
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
-        if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
+        if ((next == DreamProject.RESERVE || next == DreamProject.KINGDOM)
+                && near(level, anchor) && fits(level, next, anchor)) return anchor;
         // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
         boolean meadow = next == DreamProject.RESERVE;
         int limit = meadow ? CompanionAutonomy.LEASH : 16;
@@ -215,6 +215,8 @@ final class CompanionDreamWork {
                     && !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
             // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
             if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
+            if (next == DreamProject.KINGDOM && cell.offset().getY() == 0
+                    && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), mob -> mob != owner).isEmpty()) return false;
         }
         return DreamWorkshop.suitable(level, next, origin);
     }
@@ -265,7 +267,9 @@ final class CompanionDreamWork {
                 return true;
             }
             if (journal.fulfilled()) {
-                if (owner.distanceToSqr(player) > 12 && owner.distanceToSqr(player) <= 24 * 24) {
+                // The finished gate can separate Oleg from the player. Walk around it before tossing the gift.
+                double distance = owner.distanceToSqr(player);
+                if (distance <= 24 * 24 && (distance > 12 || !owner.hasLineOfSight(player))) {
                     if (now % 20 == 0) owner.getNavigation().moveTo(player, 1);
                     return true;
                 }
@@ -386,7 +390,7 @@ final class CompanionDreamWork {
     }
 
     private boolean reachable(ServerLevel level, Vec3 eye, BlockPos pos) {
-        if (!climbing) {
+        if (!climbing && project != DreamProject.KINGDOM) {
             var aim = pos.getCenter();
             if (eye.distanceToSqr(aim) > 4.5 * 4.5) return false;
             var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
