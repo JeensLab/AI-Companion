@@ -270,6 +270,63 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** Among blazes with a rod too few he fights on without a word; with the rods enough he says once that it is time to leave. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void withRodsEnoughHeCallsThePlayerAwayFromTheBlazes(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        Scene[] made = {null};
+        long[] step = {0, 0, 0, -1};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
+                fortress(nether, base);
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            boolean said = s.c.autonomyLine().startsWith("Стержней хватит");
+            if (said && s.c.autonomyLineSerial() != step[3]) { step[2]++; step[3] = s.c.autonomyLineSerial(); }
+            // The spawner: one falls, another comes.
+            if (h.getTick() % 20 == 0 && nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).size() < 3) {
+                blaze(nether, base, (int) (h.getTick() / 20 % 6));
+                nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16)).forEach(blaze -> blaze.setHealth(blaze.getMaxHealth()));
+            }
+            // His own kills drop rods too: till the player hands some over the two have too few.
+            if (step[0] == 0) {
+                nether.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(base).inflate(16)).forEach(Entity::discard);
+                if (!(s.c.getTarget() instanceof Blaze) || h.getTick() < 200) return;
+                h.assertTrue(step[2] == 0 && s.count(Items.BLAZE_ROD) <= 7, "Called away with seven rods of eight: " + s.told());
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD, 6));
+                step[0] = 1; step[1] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 1 && h.getTick() >= step[1] + 400, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            h.assertTrue(step[2] == 1, "Said " + step[2] + " times: " + made[0].told() + " / " + made[0].c.autonomyLine());
+            h.assertTrue(made[0].state().equals(TOGETHER) || made[0].state().equals("ACTIVE"), "The goal stopped: " + made[0].told());
+            h.assertTrue(reachedAfterReload(h, made[0].p).contains("rods_said"), "Said once a goal: after the world is opened again he would say it once more");
+            made[0].leave(h);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
+    /** What the goal of this player holds as reached once the world is saved and opened again. */
+    private static List<String> reachedAfterReload(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var registries = h.getLevel().registryAccess();
+        var saved = CompanionAgendaData.get(h.getLevel().getServer()).save(new net.minecraft.nbt.CompoundTag(), registries);
+        var goals = CompanionAgendaData.load(saved, registries).save(new net.minecraft.nbt.CompoundTag(), registries).getList("Active", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < goals.size(); i++) if (goals.getCompound(i).getUUID("Owner").equals(player.getUUID()))
+            return goals.getCompound(i).getList("Reached", net.minecraft.nbt.Tag.TAG_STRING).stream().map(net.minecraft.nbt.Tag::getAsString).toList();
+        throw new IllegalStateException("The goal was not loaded");
+    }
+
     /** Rods with him and pearls with the player: the two bags are enough, the Nether is not asked for, he makes no eye of another's pearls and says what to give him. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
     public static void theEyesAreMadeOfBothBagsAndWhatIsMissingIsNamed(GameTestHelper h) {
