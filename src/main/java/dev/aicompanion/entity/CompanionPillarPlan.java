@@ -9,23 +9,16 @@ import java.util.Set;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.nbt.CompoundTag;
-import net.minecraft.nbt.ListTag;
-import net.minecraft.nbt.Tag;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -43,14 +36,6 @@ public final class CompanionPillarPlan {
      * to» because every foot searched was within two of his feet, and every ground foot was four below them).
      */
     static int feetBelow(CompanionPillar pillar) { return pillar.waySpan() + 2; }
-
-    /**
-     * The cells a short column could be built from to reach this block: ground under the crown, room over the feet for the
-     * body and the supports, and at least one step up — a cell he is already within a swing from is no column's cell — no more
-     * than his soil and {@link #LEAF_SUPPORTS} allow. Empty when he cannot build up to it: no soil in the bag, a ceiling over
-     * the column, or a crown too high for a short column.
-     */
-    static Set<BlockPos> buildCells(CompanionPillar pillar, BlockPos block) { return CompanionPillarPlan.buildCells(pillar, block, CompanionPillarPlan.soilCount(pillar)); }
 
     /**
      * The longest column this block asks of him, in steps of soil: the most steps among the cells a column could stand at, so
@@ -104,31 +89,6 @@ public final class CompanionPillarPlan {
         return cells;
     }
 
-    /**
-     * The fewest steps of a column whose foot he can walk to reaches this block, at most {@code limit}: the same feet the climb
-     * itself plans from (beside the block, level with him, within the way's own span), so the answer is no promise the climb
-     * cannot keep. 0 when no such column reaches it.
-     */
-    static int leastStepsNear(CompanionPillar pillar, BlockPos block, int limit) {
-        return CompanionPillarPlan.feetFor(pillar, block, limit).values().stream().mapToInt(Integer::intValue).min().orElse(0);
-    }
-
-    /**
-     * The fewest steps of a column to a drop's cell, at most {@code limit}: a drop is taken from a cell his body touches it
-     * from, so the feet end level with the cell and the foot may stand anywhere under it within the way's own span. 0 when
-     * no column reaches it.
-     */
-    static int leastStepsNearCell(CompanionPillar pillar, BlockPos cell, int limit) {
-        if (!(pillar.owner.level() instanceof ServerLevel level) || !level.hasChunkAt(cell)) return 0;
-        BlockPos origin = pillar.owner.blockPosition();
-        int least = 0;
-        for (var column : CompanionPillarPlan.columnsForCell(pillar, cell, Math.clamp(limit, 1, pillar.waySpan())).entrySet()) {
-            if (column.getKey().distSqr(origin) > (double) pillar.waySpan() * pillar.waySpan()) continue;
-            if (least == 0 || column.getValue() < least) least = column.getValue();
-        }
-        return least;
-    }
-
     /** The steps a column from these feet asks to reach the block — or, for a drop's cell, to stand level with it and touch it. */
     static int stepsTo(CompanionPillar pillar, BlockPos targetPos, BlockPos footCell) { return pillar.cellWay ? CompanionPillarPlan.stepsToCell(pillar, targetPos, footCell) : CompanionPillarPlan.requiredSteps(pillar, targetPos, footCell); }
 
@@ -170,13 +130,6 @@ public final class CompanionPillarPlan {
         Set<BlockPos> cells = new HashSet<>();
         for (var column : CompanionPillarPlan.columns(pillar, block, Math.clamp(limit, 1, pillar.waySpan())).entrySet())
             if (column.getValue() > 0 && column.getValue() <= limit && column.getValue() <= supply) cells.add(column.getKey());
-        return cells;
-    }
-
-    static Set<BlockPos> buildCells(CompanionPillar pillar, BlockPos block, int supply) {
-        Set<BlockPos> cells = new HashSet<>();
-        for (var column : CompanionPillarPlan.columns(pillar, block, LEAF_SUPPORTS).entrySet())
-            if (column.getValue() > 0 && column.getValue() <= LEAF_SUPPORTS && column.getValue() <= supply) cells.add(column.getKey());
         return cells;
     }
 

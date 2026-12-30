@@ -19,7 +19,6 @@ import net.minecraft.world.phys.AABB;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-import java.util.List;
 
 /**
  * «Забери еду из сундука, пожарь и дай мне» (issue 258): the model sees where the chests stand, not what lies in them, so «еда» is a
