@@ -111,7 +111,10 @@ final class CompanionCourseEye {
         long now = level.getGameTime();
         if (flying != null && !flying.isAlive()) {
             // The one born this tick where his hung: not a player's own eye that lies by.
-            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2), item -> item.getItem().is(Items.ENDER_EYE) && item.getAge() <= 2).stream().findFirst().orElse(null);
+            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2),
+                    item -> item.isAlive() && item.getAge() <= 2 && item.getOwner() == null && item.getTarget() == null
+                            && ItemStack.isSameItemSameComponents(item.getItem(), flying.getItem()))
+                    .stream().min(java.util.Comparator.comparingDouble(flying::distanceToSqr)).orElse(null);
             flying = null; broke = lying == null; picking = !broke; claimed = false; fell = now;
         }
         if (lying == null) return;
