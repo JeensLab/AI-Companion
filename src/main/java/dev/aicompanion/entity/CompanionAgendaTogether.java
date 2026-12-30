@@ -258,8 +258,8 @@ final class CompanionAgendaTogether {
         return switch (next.kind()) {
             case TRIP -> (next.key().equals(END) && lack(facts) != null ? "Кристаллы в Краю сбивать нечем, " + lack(facts) + ": дай или скажи «продолжай», поищу. " : "")
                     + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
-                case NETHER -> " Как соберёшься, веди меня в портал.";
-                case FORTRESS -> " Веди, я с тобой.";
+                case NETHER -> " Как соберёшься, заходи в портал, я следом. Или скажи «веди к порталу» — поведу сам.";
+                case FORTRESS -> " Скажи «веди к крепости» — поищу её и поведу сам.";
                 // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
                 case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
                 case END -> " Веди меня к порталу Края и скажи «вставь очи».";
