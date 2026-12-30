@@ -35,6 +35,11 @@ final class CompanionDreamWork {
     CompanionDreamWork(CompanionEntity owner) { this.owner = owner; }
     boolean busy() { return project != null; }
 
+    boolean protectingHerd() {
+        var player = owner.getOwnerPlayer();
+        return player != null && Dreams.enabled(player) && Dreams.read(player).active() == DreamProject.RESERVE.dream;
+    }
+
     void retryNow() { retry = 0; }
 
     // Do not repeat a failed logging trip for ordinary stock during the same cooldown.
@@ -132,8 +137,11 @@ final class CompanionDreamWork {
         var slopes = new java.util.ArrayList<BlockPos>();
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
         if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
-        for (int step : new int[]{4, 2}) {
-            for (int r = 4; r <= 16; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
+        // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
+        boolean meadow = next == DreamProject.RESERVE;
+        int limit = meadow ? CompanionAutonomy.LEASH : 16;
+        for (int step : meadow ? new int[]{1} : new int[]{4, 2}) {
+            for (int r = meadow ? 1 : 4; r <= limit; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
                 if (Math.max(Math.abs(x), Math.abs(z)) != r || step == 2 && x % 4 == 0 && z % 4 == 0) continue;
                 var column = anchor.offset(x, 0, z);
                 if (!near(level, column)) continue;
@@ -208,7 +216,7 @@ final class CompanionDreamWork {
             // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
             if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
         }
-        return DreamWorkshop.needs(level, next, origin) == null;
+        return DreamWorkshop.suitable(level, next, origin);
     }
 
     private static boolean empty(ServerLevel level, BlockPos pos) {
@@ -299,6 +307,13 @@ final class CompanionDreamWork {
         }
         var piece = pieces.get(cursor);
         var pos = origin.offset(piece.offset());
+        if (project == DreamProject.RESERVE) {
+            if (now % 20 == 0) DreamWorkshop.invitePair(level, base);
+            if (border(pos) && !DreamWorkshop.herdInside(level, base)) {
+                DreamWorkshop.note(player, project, "Оставлю проход открытым, пока животные не зайдут на луг.");
+                return true;
+            }
+        }
         if (!empty(level, pos)) return waitFor(player, "На месте блока препятствие: " + pos.toShortString() + ".");
         if (!reachable(level, owner.getEyePosition(), pos) || owner.getBoundingBox().intersects(new AABB(pos))
                 || project == DreamProject.RESERVE && border(pos) && !outside(owner.blockPosition())) {
@@ -341,10 +356,23 @@ final class CompanionDreamWork {
 
     private boolean vantage(ServerLevel level, BlockPos target) {
         if (!owner.getNavigation().isDone() && owner.tickCount % 20 != 0) return true;
+        // Approach the shelter along the edge. Cutting across the herd can pin him against a resting cow.
+        if (project == DreamProject.RESERVE && cursor == 0 && owner.getBlockZ() < base.getZ() + 2) {
+            int side = owner.getBlockX() < base.getX() ? -5 : 5;
+            var corner = base.offset(side, 0, 5);
+            if (CompanionMiningNavigation.standsAtCellBottom(owner, corner)) {
+                var path = owner.work.route.toCells(java.util.Set.of(corner));
+                if (path != null) {
+                    owner.getNavigation().moveTo(path, .95);
+                    return true;
+                }
+            }
+        }
         var feet = new java.util.HashSet<BlockPos>();
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+        int slope = project == DreamProject.KINGDOM || project == DreamProject.RESERVE ? 1 : 0;
+        for (int y = -slope; y <= slope; y++) for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
             if (x == 0 && z == 0) continue;
-            var pos = target.atY(base.getY()).offset(x, 0, z);
+            var pos = target.atY(base.getY()).offset(x, y, z);
             if (pos.equals(owner.blockPosition()) || !CompanionMiningNavigation.standsAtCellBottom(owner, pos)
                     || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).expandTowards(0, 1, 0), e -> e != owner).isEmpty()) continue;
             if (project == DreamProject.RESERVE && border(target) && !outside(pos)) continue;
