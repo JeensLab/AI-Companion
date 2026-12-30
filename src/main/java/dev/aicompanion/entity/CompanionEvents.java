@@ -133,14 +133,20 @@ public final class CompanionEvents {
                     CompanionEntity companion = resolveCanonical(player, true);
                     if (companion != null) companion.breathBet().playerOrder();
                     Vec3 at = companion == null ? null : CompanionArrival.beside(player);
-                    if (at != null && companion.level() != player.level()) {
-                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
-                        // as with a vanilla /tp; the work of the world he leaves stops there, as on «иди за мной».
+                    boolean apart = companion != null && companion.level() != player.level();
+                    if (at != null) {
+                        // A call is an order, «ко мне»: a dig of this world is put aside, and whatever else he is at stops as on
+                        // «иди за мной», or he appears and walks straight back to it (a chest, a furnace, a step of a goal).
+                        if (!apart) companion.parkWork();
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
+                    }
+                    if (at != null && apart) {
+                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
+                        // as with a vanilla /tp.
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
                     } else if (at != null) {
-                        companion.parkWork(); companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
                         // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
                         // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
                         // until a rejoin. Tracked anew, he is sent from where he stands now.
@@ -148,7 +154,7 @@ public final class CompanionEvents {
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
                             ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон сейчас выгружен из мира; он не создан повторно.")
-                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
+                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : apart ? "Компаньон перенёсся к тебе из другого измерения." : "Компаньон перенёсся к тебе."), false);
                     return at == null ? 0 : 1;
                 }))
                 .then(Commands.literal("follow").executes(context -> setFollowing(context.getSource().getPlayerOrException(), true)))
