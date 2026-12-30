@@ -12,6 +12,8 @@ import net.minecraft.client.Minecraft;
 final class CompanionFactClient {
     /** Game time of the next one, 0 before the first. Game time is shared by the dimensions: only leaving the game resets it. */
     private static long next;
+    /** So long after the last blow he only talks of the fight, in ticks. */
+    private static final int CALM = 20 * 20;
 
     static void reset() { next = 0; }
 
@@ -23,6 +25,8 @@ final class CompanionFactClient {
             next = now + gap();
             return false;
         }
+        // A lull between two monsters is no quiet moment (game 30.12: a fact about boats between the creeper and the skeleton).
+        if (speaker.fighting()) next = Math.max(next, now + CALM);
         if (now % 20 != 0 || now < next || !OpenRouterConfig.FACTS.get() || !CompanionVoiceAudio.audible(speaker)
                 || speaker.isGatheringTask() || speaker.isVisiblyBusy() || speaker.fighting()
                 || speaker.campfirePose() == CompanionCampfire.PLAYING
