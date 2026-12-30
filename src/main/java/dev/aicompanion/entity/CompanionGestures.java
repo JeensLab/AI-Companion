@@ -54,6 +54,12 @@ public final class CompanionGestures {
         c.getEntityData().set(CompanionEntity.DATA_GESTURE, c.level().getGameTime() << 4 | (sits ? 8 : 0) | (kind == Kind.SIT ? Kind.NONE : kind).ordinal());
     }
 
+    /** Why the ask cannot even reach him: he is dead, gone or in another world. Null when he is here. */
+    public static String away(ServerPlayer player, CompanionEntity companion) {
+        if (companion != null && companion.isAlive()) return companion.level() == player.level() ? null : "Я сейчас в другом мире, тебе не видно.";
+        return CompanionMemorial.get(player.getServer()).whyAway(player, "Меня сейчас нет рядом. Позови, и покажу.");
+    }
+
     /** «Помаши», «станцуй», «сядь»; NONE is «встань». Shown at once, or an honest reason why not. */
     public void ask(ServerPlayer player, Kind kind) {
         String refusal = refusal(player, kind);

@@ -254,7 +254,7 @@ public final class CompanionAbilities {
                 .filter(ability -> cameraEnabled || !ability.actions().contains(CAMERA_ACTION))
                 .filter(ability -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.NEW_YEAR.get()
                         || Collections.disjoint(ability.actions(), List.of(CompanionNewYear.SNOWBALLS, CompanionNewYear.FIREWORKS)))
-                .filter(ability -> CompanionGestureCommands.on() || !ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION))
+                .filter(ability -> CompanionGestureCommands.on.getAsBoolean() || !ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION))
                 .filter(ability -> CompanionClockCommands.on() || !ability.phrase().equals(CLOCK_PHRASE))
                 .filter(ability -> chopHelpEnabled || !ability.deeds().contains("HELP_CHOP"))
                 .filter(ability -> ironDoorsEnabled || !ability.phrase().equals(IRON_DOORS_PHRASE))
@@ -346,11 +346,11 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: not a short phrase: «" + ability.phrase() + "»");
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
-            if (ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION)) continue; // asked by its own phrases, not by a plan
             for (String action : ability.actions()) {
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
                         && !dev.aicompanion.dream.Dreams.QUESTION.equals(action)
-                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))
+                        && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action)
+                        && !dev.aicompanion.entity.CompanionGestures.ACTION.equals(action))
                     throw new IllegalStateException("CompanionAbilities: «" + ability.phrase() + "» names an action the codec refuses: " + action);
                 claimedActions.add(action);
             }

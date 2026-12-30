@@ -49,6 +49,24 @@ public final class CompanionGestureTests {
         h.succeed();
     }
 
+    /** «Жесты по просьбе» off: the phrase goes to the model as before, and he does not boast of the gestures. */
+    @GameTest(template = "empty")
+    public static void theSwitchOffLeavesThePhraseToTheModel(GameTestHelper h) {
+        var on = CompanionGestureCommands.on;
+        for (boolean enabled : new boolean[]{false, true}) {
+            CompanionGestureCommands.on = () -> enabled;
+            try {
+                for (String phrase : new String[]{"помаши зрителям", "поклонись", "станцуй", "попрыгай", "сядь", "встань"}) {
+                    String route = CompanionLocalCommands.route(phrase, "Олег");
+                    h.assertTrue(enabled == (route != null && route.startsWith(CompanionGestureCommands.PREFIX)), phrase + " with the switch " + enabled + " -> " + route);
+                }
+                String can = dev.aicompanion.client.CompanionAbilities.answer("companion abilities 999");
+                h.assertTrue(enabled == can.contains("танцую"), "With the switch " + enabled + " he says: " + can);
+            } finally { CompanionGestureCommands.on = on; }
+        }
+        h.succeed();
+    }
+
     /** The dance holds him in place, faces the player and is over by itself. */
     @GameTest(template = "empty", batch = "gesture_dance", timeoutTicks = 400)
     public static void theDanceIsOnTheSpotAndEndsByItself(GameTestHelper h) {
@@ -95,6 +113,10 @@ public final class CompanionGestureTests {
                 CompanionEvents.executeAction(player, order, "", 1);
                 h.assertTrue(!c.sitsOnTheGround(), order + " left him sitting");
             }
+            c.gestures().ask(player, Kind.SIT);
+            h.assertTrue(c.sitsOnTheGround(), "Not sitting before the summon: " + c.autonomyLine());
+            player.getServer().getCommands().performPrefixedCommand(player.createCommandSourceStack(), "companion summon");
+            h.assertTrue(!c.sitsOnTheGround(), "«Олег, тп!» left him sitting");
             h.succeed();
         });
     }

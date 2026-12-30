@@ -129,16 +129,17 @@ public final class CompanionLocalAnswers {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null) return;
             var companion = dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
-            String away = dev.aicompanion.entity.CompanionNewYear.away(player, companion);
+            boolean gesture = command.startsWith(CompanionGestureCommands.PREFIX);
+            String away = gesture ? dev.aicompanion.entity.CompanionGestures.away(player, companion) : dev.aicompanion.entity.CompanionNewYear.away(player, companion);
             if (away != null) {
                 client.execute(() -> {
                     if (client.level != world) return;
                     OpenRouterClient.recordSpokenLine(away);
-                    CompanionChatScreen.addVoiceReply(away, trace, "new_year");
+                    CompanionChatScreen.addVoiceReply(away, trace, gesture ? "gesture" : "new_year");
                 });
                 return;
             }
-            if (command.startsWith(CompanionGestureCommands.PREFIX))
+            if (gesture)
                 companion.gestures().ask(player, dev.aicompanion.entity.CompanionGestures.Kind.valueOf(command.substring(CompanionGestureCommands.PREFIX.length())));
             else if (command.startsWith(CompanionNewYearCommands.FIREWORKS))
                 companion.newYear().fireworks(player, Integer.parseInt(command.substring(CompanionNewYearCommands.FIREWORKS.length())));

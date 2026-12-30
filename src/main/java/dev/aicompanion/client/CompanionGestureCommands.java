@@ -22,11 +22,12 @@ public final class CompanionGestureCommands {
     /** The player is in a boat: «садись» means the seat beside him, not the ground. Set by the client. */
     public static volatile java.util.function.BooleanSupplier playerInBoat = () -> false;
 
-    /** GameTests, whose server has no client settings, read it as on. */
-    static boolean on() { return !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.GESTURES.get(); }
+    /** The switch «Жесты по просьбе». GameTests, whose server has no client settings, read it as on or set their own. */
+    public static volatile java.util.function.BooleanSupplier on =
+            () -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.GESTURES.get();
 
     static String route(String text, String companionName) {
-        if (!on()) return null;
+        if (!on.getAsBoolean()) return null;
         String said = CompanionWorkCommands.plain(text, companionName);
         Kind kind = WAVE.matcher(said).matches() ? Kind.WAVE : BOW.matcher(said).matches() ? Kind.BOW : DANCE.matcher(said).matches() ? Kind.DANCE
                 : JUMP.matcher(said).matches() ? Kind.JUMP : SIT.matcher(said).matches() ? playerInBoat.getAsBoolean() ? null : Kind.SIT : STAND.matcher(said).matches() ? Kind.NONE : null;
