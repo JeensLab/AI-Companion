@@ -132,7 +132,7 @@ public final class CompanionAbilities {
             new Ability(CLOCK_PHRASE, List.of(CompanionWorldClock.ACTION), List.of()),
             new Ability("осматриваю местность и веду к замеченной пещере, руде или лаве", List.of("survey_terrain", "recall_landmark", "guide_landmark"), List.of()),
             new Ability("помню наш спуск и вывожу из пещеры", List.of("find_cave_exit"), List.of()),
-            new Ability("помню места твоей смерти и вожу к ним", List.of("recall_death", "guide_death"), List.of()),
+            new Ability("помню твои смерти и что там выпало, вожу к ним", List.of("recall_death", "guide_death"), List.of()),
             new Ability("ищу и приручаю кота, пса или попугая", List.of("tame_cat", "tame_dog", "tame_parrot"), List.of()),
             new Ability("рассказываю о питомцах и где их видел", List.of("cat_status", "dog_status", "parrot_status", "pet_location"), List.of()),
             new Ability("приручаю лошадь, осла, мула или верблюда и еду за тобой, ламу веду", List.of("tame_horse", "ride_horse", "dismount_horse"), List.of()),
