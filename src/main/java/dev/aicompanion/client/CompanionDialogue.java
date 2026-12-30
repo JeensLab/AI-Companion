@@ -559,7 +559,7 @@ public final class CompanionDialogue {
         List<String> names = new java.util.ArrayList<>(), whys = new java.util.ArrayList<>();
         for (String line : report.split("\n")) {
             if (!line.startsWith(PARTIAL_PREFIX)) continue;
-            String rest = line.substring(PARTIAL_PREFIX.length());
+            String rest = dev.aicompanion.entity.CompanionLookAround.without(line.substring(PARTIAL_PREFIX.length()));
             int end = rest.startsWith("«") ? rest.indexOf("»: ") : -1;
             if (end > 0) { String name = rest.substring(0, end + 1); if (!names.contains(name)) names.add(name); rest = rest.substring(end + 3); }
             // Only ore digging speaks of ore: an unsafe route to it is said as ore out of reach, not as a lost way (game 27.10).
@@ -685,6 +685,7 @@ public final class CompanionDialogue {
             if (CompanionOreReport.toldByKind(actions, report) && failure.startsWith("Добыл 0 блоков «")) return CompanionOreReport.ofAll(report);
             String partial = partialGather(actions, report, failure);
             if (partial != null) return partial;
+            if (failure.contains(dev.aicompanion.entity.CompanionLookAround.SEARCHED) || failure.contains("лёд растает")) return speakable(failure);
             if (failure.contains("Для подъёма не хватает земли")) return "До верхушки без опоры не достану. Дай мне немного земли.";
             if (failure.contains("сумке нет места") || failure.contains("сумка заполнена")) return "Бля, сумка забита. Нужно освободить место.";
             // A place that would not take a thing («…безопасное место…», «…не хватает свободного места»): said as the place,
