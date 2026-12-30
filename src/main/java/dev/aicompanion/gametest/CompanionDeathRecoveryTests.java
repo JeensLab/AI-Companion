@@ -10,6 +10,7 @@ import dev.aicompanion.entity.CompanionDeathSpots;
 import dev.aicompanion.entity.CompanionDeathTrip;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionPickUp;
 import dev.aicompanion.entity.CompanionTaskBoard;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
@@ -1188,7 +1189,36 @@ public final class CompanionDeathRecoveryTests {
         h.assertTrue(!none.success() && none.message().startsWith("Рядом нет") && !c.deathTrip.active(), "For an emerald: " + none.message());
         var sent = CompanionEvents.executeAction(owner, "pick_up", "minecraft:diamond", 64);
         h.assertTrue(c.deathTrip.active() && sent.message().contains("Иду за вещами №1"), "For the diamonds: " + sent.message());
+        var again = CompanionEvents.executeAction(owner, "pick_up", CompanionPickUp.OWN_THINGS, 64);
+        h.assertTrue(c.deathTrip.active() && again.message().equals("Уже иду за ними."), "Asked on the way: " + again.message());
         h.succeedWhen(() -> h.assertTrue(c.deathTrip.lastLine().equals("Забрал свои вещи."), "He did not fetch them: " + c.deathTrip.lastLine()));
+    }
+
+    /** The very phrase is understood without the model; what lies at his feet is not his things while some lie where he fell, and with none there it is taken. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void hisOwnThingsAreThoseWhereHeFell(GameTestHelper h) {
+        String order = "companion work pick_up 64 " + CompanionPickUp.OWN_THINGS;
+        for (String phrase : new String[] {"Олег, забери свои вещи", "забери все свои вещи обратно", "Олег, подбери своё!", "иди забери свой шмот", "сходи за своими вещами",
+                "ну вернись за своим лутом, пожалуйста", "сходи подбери свое барахло"})
+            h.assertTrue(order.equals(dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег")), phrase + " → " + dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег"));
+        for (String phrase : new String[] {"не забирай свои вещи", "забери мои вещи", "забери свои вещи из сундука", "забрал свои вещи?", "забери свои вещи?", "забери 2 свои вещи",
+                "забери свои вещи и сложи в сундук", "сходи за моими вещами", "отдай свои вещи", "забери вещи у него", "забери свои слова обратно"})
+            h.assertTrue(!order.equals(dev.aicompanion.client.CompanionLocalCommands.route(phrase, "Олег")), phrase + " is no order for his own things");
+        CompanionEntity c = spawn(h);
+        settle(c);
+        c.setPickUpNearby(true, 4);
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        var near = stack(h, c.blockPosition().offset(3, 0, 0), new ItemStack(Items.EMERALD));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        var sent = CompanionEvents.executeAction(owner, "pick_up", CompanionPickUp.OWN_THINGS, 64);
+        h.assertTrue(c.deathTrip.active(), "With his things where he fell: " + sent.message());
+        order(h, owner, "follow", "");
+        var fallen = CompanionDeathSpots.get(h.getLevel().getServer());
+        for (var spot : fallen.ranked(c.getOwnerId())) fallen.taken(c.getOwnerId(), spot.id());
+        var taken = CompanionEvents.executeAction(owner, "pick_up", CompanionPickUp.OWN_THINGS, 64);
+        h.assertTrue(taken.success() && !c.deathTrip.active(), "With none left there: " + taken.message());
+        h.succeedWhen(() -> h.assertTrue(near.isRemoved(), "He did not take what lies beside him: " + c.deathTrip.lastLine()));
     }
 
     /** A stack of another fall taken on the way is not a claim of this walk. */

@@ -316,7 +316,7 @@ public final class CompanionEvents {
         // An order of his own (a goal step, a deed), naming the home and asking about a goal are not orders.
         meal |= "drink_potion".equals(action);
         if (!autonomousDispatch && !goalDispatch && !meal && !action.equals("set_home") && !action.equals("remember_place") && !action.equals("goal_status")
-                && !action.equals("goal_cancel") && !action.equals("goal_defer") && companion.deathTrip.active()) {
+                && !action.equals("goal_cancel") && !action.equals("goal_defer") && !CompanionPickUp.OWN_THINGS.equals(item) && companion.deathTrip.active()) {
             companion.deathTrip.giveWay();
             dev.aicompanion.CompanionDiagnostics.event(trace, "death_recovery_gave_way", "action", action);
         }

@@ -363,6 +363,7 @@ public final class CompanionDialogue {
         if ("food".equals(id) || "logs".equals(id)) return "food".equals(id) ? "еда" : "дрова";
         // «Всё, что лежит» has no item of its own in the registry: its name is the word, not the raw id.
         if (dev.aicompanion.entity.CompanionPickUp.ANY_ITEM.equals(id)) return "вещи";
+        if (dev.aicompanion.entity.CompanionPickUp.OWN_THINGS.equals(id)) return "свои вещи";
         if (dev.aicompanion.entity.CompanionPickUp.EMPTY_BUCKET.equals(id)) return "пустое ведро";
         // «Всё, кроме …»: the things left lying are named as the game names them.
         String allBut = dev.aicompanion.entity.CompanionPickUp.ANY_ITEM + dev.aicompanion.entity.CompanionPickUp.EXCEPT;
