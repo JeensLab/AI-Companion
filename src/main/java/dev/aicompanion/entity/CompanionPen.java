@@ -89,12 +89,15 @@ final class CompanionPen {
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
         boolean another = item != null && item.startsWith(CompanionPenHerding.ANOTHER);
-        if (another) item = item.substring(CompanionPenHerding.ANOTHER.length());
+        boolean into = item != null && item.startsWith(CompanionPenHerding.INTO);
+        if (another || into) item = item.substring(another ? CompanionPenHerding.ANOTHER.length() : CompanionPenHerding.INTO.length());
         CompanionGame.Kind requested = CompanionGame.Kind.of(item);
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
-        if (herding.on() && !another && recall((ServerLevel) w.owner.level(), requested)) { wanted = count; fencesNow = 0; gateNow = false; herding.begin(requested); return null; }
+        if (herding.on() && !another && recall((ServerLevel) w.owner.level(), requested)) { wanted = count; fencesNow = 0; gateNow = false; herding.begin(requested, yard()); return null; }
+        CompanionPenYard ready = herding.on() && into ? CompanionPenYard.find((ServerLevel) w.owner.level(), lookFrom(), requested, gates()) : null;
+        if (ready != null) { wanted = count; herding.begin(requested, ready); return null; }
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
         boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
                 && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
@@ -328,9 +331,20 @@ final class CompanionPen {
         return cells;
     }
 
-    AABB interior() { return interior(base); }
+    CompanionPenYard yard() { return CompanionPenYard.his(base, gateCell(), gateSide); }
+    /** The gates of his own pens here, the finished and the unfinished. */
+    private Set<BlockPos> gates() {
+        Set<BlockPos> gates = new HashSet<>();
+        if (base != null) gates.add(gateCell());
+        for (CompoundTag pen : older) if (here(pen)) gates.add(gateCell(BlockPos.of(pen.getLong("Base")), Direction.from2DDataValue(pen.getInt("Gate"))));
+        return gates;
+    }
+    /** The pen that is meant is by the player who asks, unless he is far off. */
+    private BlockPos lookFrom() {
+        var player = w.owner.getOwnerPlayer();
+        return player != null && player.level() == w.owner.level() && player.distanceToSqr(w.owner) < HOME_PEN * HOME_PEN ? player.blockPosition() : w.owner.blockPosition();
+    }
     BlockPos base() { return base; }
-    Direction gateSide() { return gateSide; }
     int wanted() { return wanted; }
     CompanionGame.Kind kind() { return kind; }
     private static AABB interior(BlockPos corner) {
