@@ -76,7 +76,9 @@ final class CompanionSpan {
         if (triedAside || !c.buildWay() || high < 2 || high > HIGH || open(level, feet, to.getY() + 1) || CompanionLava.plugsCarried(c) < high) return false;
         Set<BlockPos> cells = new HashSet<>();
         for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ASIDE, -1, -ASIDE), feet.offset(ASIDE, 1, ASIDE)))
-            if (!CompanionBridge.missing(level, cell.below()) && open(level, cell, to.getY() + 1)) cells.add(cell.immutable());
+            // Not the very next cell: the walk of one step counted as done before he had left the floor over him.
+            if (Math.max(Math.abs(cell.getX() - feet.getX()), Math.abs(cell.getZ() - feet.getZ())) >= 2
+                    && !CompanionBridge.missing(level, cell.below()) && open(level, cell, to.getY() + 1)) cells.add(cell.immutable());
         int busy = c.work.route.busyAnswers();
         Path way = cells.isEmpty() ? null : c.work.route.toCells(cells);
         if (way == null && c.work.route.busyAnswers() != busy) return true;
@@ -89,7 +91,7 @@ final class CompanionSpan {
     }
 
     /** Air from this cell up to that height. */
-    private static boolean open(ServerLevel level, BlockPos from, int top) {
+    static boolean open(ServerLevel level, BlockPos from, int top) {
         for (BlockPos cell = from; cell.getY() <= top; cell = cell.above()) if (!level.getBlockState(cell).isAir()) return false;
         return true;
     }

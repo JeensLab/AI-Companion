@@ -44,6 +44,8 @@ final class CompanionAgendaTogether {
     private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
     /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
+    /** A fortress that begins this far over his feet is one he has to climb to. */
+    private static final int UP = 4;
     /** Orders by which the player takes him along: on the common road they are the goal's own way and do not hold it. */
     private static final Set<String> ALONG = Set.of("follow", "come", "enter_room", "enter_portal", "walk_heading", "protect", "stop_protect");
 
@@ -267,7 +269,7 @@ final class CompanionAgendaTogether {
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
                     : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
-                    + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
+                    + (next.item() == Items.BLAZE_ROD ? blazes(facts.companion()) : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
             case EYES -> {
                 int eyes = next.count() - facts.ours(Items.ENDER_EYE), pearls = eyes - facts.carried(Items.ENDER_PEARL);
                 int rods = (eyes - facts.carried(Items.BLAZE_POWDER) + 1) / 2 - facts.carried(Items.BLAZE_ROD);
@@ -281,6 +283,33 @@ final class CompanionAgendaTogether {
             case DRAGON -> "Остался дракон Края: бьём его вместе.";
             case PIECE, MATERIALS, FOOD, STOCK, BOW, PORTAL, EXPEDITION -> next.label(false);
         };
+    }
+
+    /**
+     * What he says of the blazes still to be had. At the foot of the fortress none comes down to him (game 30.12: fifteen blocks under it he
+     * waited in silence): he says they are up there, and follows the player up on blocks of his own ({@link CompanionRecovery}), or asks for them.
+     */
+    private static String blazes(CompanionEntity c) {
+        int up = under(c);
+        if (up == 0) return ". Увижу рядом ифрита — возьмусь.";
+        // A bridge piece begins five cells under the floor one walks on.
+        return ". Ифриты наверху, в крепости" + (c.recovery.blocksCarried() >= up + 5 ? ": залезай, я следом."
+                : ", а блоков на такую высоту у меня мало: дай блоков, и залезу за тобой.");
+    }
+
+    /**
+     * How far over his feet the lowest piece of the fortress about him begins, the same height as «крепость рядом, только выше на N»; 0 with
+     * a piece down at his height, or none about.
+     */
+    private static int under(CompanionEntity c) {
+        if (!(c.level() instanceof ServerLevel level) || level.dimension() != Level.NETHER) return 0;
+        Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(BuiltinStructures.FORTRESS);
+        if (structure == null) return 0;
+        BlockPos at = c.blockPosition();
+        int lowest = level.structureManager().startsForStructure(SectionPos.of(at), structure).stream().flatMap(start -> start.getPieces().stream())
+                .map(piece -> piece.getBoundingBox()).filter(box -> box.inflatedBy(NEAR).isInside(at.getX(), box.minY(), at.getZ()))
+                .mapToInt(box -> box.minY() - at.getY()).min().orElse(0);
+        return lowest >= UP ? lowest : 0;
     }
 
     private static String spare(String lack, CompanionFacts facts) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи " + toStronghold(facts) + "."; }

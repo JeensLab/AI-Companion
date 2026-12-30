@@ -1,0 +1,162 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
+import net.minecraft.world.level.levelgen.structure.StructureStart;
+import net.minecraft.world.level.levelgen.structure.pieces.PiecesContainer;
+import net.minecraft.world.level.levelgen.structure.structures.BuriedTreasurePieces;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
+
+/**
+ * In game 30.12 he brought the player to the foot of a Nether fortress, fifteen blocks under its floor, and waited there in silence for a blaze
+ * that could not come to him. Now he says the blazes are up there, and goes up after the player.
+ */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionFortressFootTests {
+    private static final String BATCH = "fortress_foot", UP = "Ифриты наверху, в крепости", FOLLOW = "залезай, я следом", WAIT = "Увижу рядом ифрита";
+    /** The fortress' one piece this many blocks over his feet. */
+    private static final int ABOVE = 10;
+    private static final AtomicInteger BOXES = new AtomicInteger();
+
+    private CompanionFortressFootTests() { }
+
+    @AfterBatch(batch = BATCH) public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /** Said once, lava beside the foot; the player goes up and he comes after on blocks of his own, unhurt. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void atTheFootHeSaysTheBlazesAreUpAndFollowsUp(GameTestHelper h) { followsUp(h, 0); }
+
+    /** A step from under the ledge: the rescue's first step towards the player takes him under it, and he still comes out to climb. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void fromTheEdgeOfTheLedgeHeClimbsOutsideIt(GameTestHelper h) { followsUp(h, 10.5); }
+
+    /** Just under the edge of the ledge: he comes out from under it first. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void fromJustUnderTheLedgeHeComesOutAndClimbs(GameTestHelper h) { followsUp(h, 11.5); }
+
+    /** {@code from}: moved there, by the ledge (x 11 to 14), as the player goes up; 0 to leave him where he stands. */
+    private static void followsUp(GameTestHelper h, double from) {
+        var f = new Foot(h, ABOVE, 64);
+        long[] said = {0, -1};
+        f.run(s -> {
+            for (int x = 3; x <= 6; x++) f.nether.setBlockAndUpdate(f.base.offset(x, 0, 11), Blocks.LAVA.defaultBlockState());
+        }, s -> {
+            if (said[1] < 0) {
+                if (!s.c().autonomyLine().contains(UP)) return;
+                h.assertTrue(s.c().autonomyLine().contains(FOLLOW) && s.c().autonomyLine().contains("стержней — 8"), "Said: " + s.c().autonomyLine());
+                said[0] = s.c().autonomyLineSerial(); said[1] = h.getTick();
+            } else if (h.getTick() == said[1] + 200) {
+                h.assertTrue(s.c().autonomyLineSerial() == said[0], "Said again: " + s.c().autonomyLine());
+                h.assertTrue(s.order("goal_status").message().contains(UP), "Not in «как там цель»: " + s.order("goal_status").message());
+                for (int x = 11; x <= 14; x++) for (int z = 6; z <= 10; z++) f.nether.setBlockAndUpdate(f.base.offset(x, ABOVE, z), Blocks.NETHER_BRICKS.defaultBlockState());
+                s.p().teleportTo(f.nether, f.base.getX() + 12.5, f.base.getY() + ABOVE + 1, f.base.getZ() + 8.5, 0, 0);
+                s.p().setOnGround(true);
+                if (from > 0) s.c().moveTo(f.base.getX() + from, f.base.getY() + 1, f.base.getZ() + 8.5, 0, 0);
+            } else if (h.getTick() > said[1] + 200 && s.c().getY() > f.base.getY() + ABOVE && s.c().distanceToSqr(s.p()) <= 16) {
+                h.assertTrue(s.c().getHealth() == s.c().getMaxHealth(), "Hurt on the way up: " + s.c().getHealth());
+                f.done = true;
+            }
+        });
+    }
+
+    /** Nothing to build with: he does not promise to come, he asks for blocks. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    public static void withNoBlocksHeAsksForThem(GameTestHelper h) {
+        var f = new Foot(h, ABOVE, 0);
+        f.run(s -> { }, s -> {
+            if (!s.c().autonomyLine().contains(UP)) return;
+            h.assertTrue(s.c().autonomyLine().contains("дай блоков") && !s.c().autonomyLine().contains(FOLLOW), "Said: " + s.c().autonomyLine());
+            f.done = true;
+        });
+    }
+
+    /** On the floor of the fortress already: the old words and nothing about going up. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    public static void onTheFortressFloorNothingIsSaidOfGoingUp(GameTestHelper h) {
+        var f = new Foot(h, 0, 64);
+        f.run(s -> { }, s -> {
+            if (!s.c().autonomyLine().contains(WAIT)) return;
+            h.assertTrue(!s.c().autonomyLine().contains(UP), "Said: " + s.c().autonomyLine());
+            f.done = true;
+        });
+    }
+
+    /** «Стоп» before he has spoken: he says nothing of the blazes. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    public static void stoppedAtTheFootHeSaysNothing(GameTestHelper h) {
+        var f = new Foot(h, ABOVE, 64);
+        long[] since = {0};
+        f.run(s -> s.order("stop"), s -> {
+            h.assertTrue(!s.c().autonomyLine().contains(UP), "Said after «стоп»: " + s.c().autonomyLine());
+            if (++since[0] > 200) f.done = true;
+        });
+    }
+
+    /** A box of the Nether's own, open high enough to climb in, and a fortress whose one piece hangs {@code above} over his feet. */
+    private static final class Foot {
+        final GameTestHelper h;
+        final ServerLevel nether;
+        final BlockPos base;
+        private final int above, blocks;
+        private CompanionDragonGoalTests.Scene scene;
+        boolean done;
+
+        Foot(GameTestHelper h, int above, int blocks) {
+            this.h = h; this.above = above; this.blocks = blocks;
+            nether = h.getLevel().getServer().getLevel(Level.NETHER);
+            base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3616);
+            var home = new ChunkPos(base);
+            nether.setChunkForced(home.x, home.z, true);
+            for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+            nether.getChunkAt(base).setAllStarts(java.util.Map.of()); nether.getChunkAt(base).setAllReferences(java.util.Map.of());
+            for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y <= 18; y++) {
+                boolean shell = x == 0 || x == 15 || z == 0 || z == 15 || y == 0 || y == 18;
+                nether.setBlockAndUpdate(base.offset(x, y, z), (shell ? Blocks.BEDROCK : Blocks.AIR).defaultBlockState());
+            }
+        }
+
+        /** The goal is taken where he stands; {@code first} once it is, {@code each} every tick until {@link #done}. */
+        void run(java.util.function.Consumer<CompanionDragonGoalTests.Scene> first, java.util.function.Consumer<CompanionDragonGoalTests.Scene> each) {
+            var home = new ChunkPos(base);
+            h.onEachTick(() -> {
+                if (scene == null) {
+                    if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                    scene = CompanionDragonGoalTests.in(h, nether, base);
+                    scene.gear();
+                    scene.c().setItem(5, new ItemStack(Items.ENDER_PEARL, 15));
+                    if (blocks > 0) scene.c().setItem(6, new ItemStack(Items.NETHERRACK, blocks));
+                    var structure = nether.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.FORTRESS);
+                    var chunk = nether.getChunkAt(base);
+                    chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0,
+                            new PiecesContainer(List.of(new BuriedTreasurePieces.BuriedTreasurePiece(base.offset(6, 1 + above, 8))))));
+                    chunk.addReferenceForStructure(structure, chunk.getPos().toLong());
+                    scene.start();
+                    first.accept(scene);
+                    return;
+                }
+                if (!done) each.accept(scene);
+            });
+            h.succeedWhen(() -> {
+                h.assertTrue(done, scene == null ? "Not loaded" : "At " + scene.c().position() + ", line «" + scene.c().autonomyLine() + "» | " + scene.told());
+                scene.leave(h);
+                nether.setChunkForced(home.x, home.z, false);
+            });
+        }
+    }
+}
