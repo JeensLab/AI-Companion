@@ -138,7 +138,7 @@ public final class CompanionGestureTests {
         var player = CompanionNewYearTests.owner(h, c);
         for (int x = 4; x < 9; x++) h.setBlock(new BlockPos(x, 2, 16), net.minecraft.world.level.block.Blocks.DIRT);
         h.runAfterDelay(20, () -> {
-            CompanionEvents.executeAction(player, "obtain_item", "minecraft:dirt", 4);
+            CompanionEvents.executeAction(player, "gather_dirt", "", 4);
             h.assertTrue(c.busyForOrders(), "No work to test by: " + c.getLastTaskResult());
             c.gestures().ask(player, Kind.SIT);
             h.assertTrue(!c.sitsOnTheGround() && c.autonomyLine().contains("занят"), "He left his work to sit: " + c.autonomyLine());
