@@ -214,6 +214,22 @@ public final class CompanionDreamGiftTests {
     }
 
     @GameTest(template = "tall_tree")
+    public static void firstTwoResidentsSettleInTheKingdom(GameTestHelper h) {
+        var player = active(h, Dream.KING);
+        var corner = h.absolutePos(new BlockPos(4, 1, 4));
+        var site = place(h, DreamProject.KINGDOM, corner, 2);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "A vacant castle counted");
+        h.spawn(EntityType.VILLAGER, 15, 2, 15).setNoAi(true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(!Dreams.read(player).fulfilled(), "One resident counted");
+        h.spawn(EntityType.VILLAGER, 16, 2, 15).setNoAi(true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(Dreams.read(player).fulfilled(), Dreams.answer(player, Dreams.QUESTION));
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
     public static void sanctuaryNeedsFreeRoamingPairsAndTwoSafeMeadows(GameTestHelper h) {
         var player = active(h, Dream.NATURALIST);
         var oleg = nearby(h, player);
