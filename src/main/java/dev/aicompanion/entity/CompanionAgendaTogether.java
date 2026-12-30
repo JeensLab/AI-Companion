@@ -267,4 +267,14 @@ final class CompanionAgendaTogether {
     private static String recount(Milestone next) { return next.count() <= CompanionMilestones.FRAMES ? " Вставил сам — скажи «вставь очи», пересчитаю." : ""; }
 
     private static String left(Item item, int count) { return (item == Items.BLAZE_ROD ? "огненных стержней — " : "жемчужин Края — ") + count; }
+
+    /** Rods or pearls the player picked up count here as in the step's own count: with enough in the two bags the running hunt is over. */
+    static boolean huntedEnough(Goal goal, String milestone, long work, CompanionEntity c) {
+        if (c.work.job != CompanionWork.Job.HUNT || c.work.phase != CompanionWork.Phase.DROPS || c.activeWorkId() != work) return false;
+        var book = goal.book();
+        Milestone step = book.milestone(milestone);
+        if (step == null || step.kind() != Kind.PREY || !step.satisfied(CompanionFacts.of(c), goal.fallback, book.milestones())) return false;
+        c.work.drops.enough();
+        return true;
+    }
 }

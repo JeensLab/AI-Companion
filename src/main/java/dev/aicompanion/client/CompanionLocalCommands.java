@@ -657,6 +657,9 @@ public final class CompanionLocalCommands {
         // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
         boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
                 && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
+        // «Играй, похуй» counts only as the whole phrase: with anything else in it («добей зомби, а потом сыграй») it is another order.
+        insist |= normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b.*") && normalized.matches("(?sU).*\\b(похуй|похер)\\b.*")
+                && normalized.matches("(?sU)(?:[\\s,.!-]|\\b(?:" + name + "|да|ну|а|давай|мне|нам|похуй|похер|сыграй|играй|поиграй)\\b)+");
         boolean guitar = play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
                 || insist;
         if (unsupportedGuitarMood(normalized, companionName, guitar)) return GUITAR_MOOD_HELP;

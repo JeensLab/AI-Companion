@@ -390,9 +390,9 @@ public final class OpenRouterConfig {
             .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
             .translation("config.aicompanion.new_year")
             .define("newYear", true);
-    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    /** Whether the player's request makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
-            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .comment("Asked to play, Oleg plays though monsters stand near (once they are after him or the player, on the second request within a minute); a creeper close by is refused, a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
             .translation("config.aicompanion.guitar_on_insist")
             .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */
