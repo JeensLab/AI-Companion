@@ -57,7 +57,7 @@ public final class CompanionEvents {
 
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
-        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
             CompanionHorseBonds.observe(level, horse);
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof net.minecraft.world.entity.monster.Creeper creeper)
             CompanionHostiles.join(creeper);
@@ -85,12 +85,12 @@ public final class CompanionEvents {
     public static void onPetDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (event.isCanceled()) return;
         CompanionPetBonds.died(event);
-        if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse && horse.level() instanceof ServerLevel level)
+        if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse && horse.level() instanceof ServerLevel level)
             CompanionHorseBonds.died(level, horse);
     }
 
     public static void onEntityLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
             CompanionHorseBonds.observe(level, horse);
     }
 
@@ -404,9 +404,10 @@ public final class CompanionEvents {
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
                     yield CompanionActionResult.failed("Не понял поручение о лошади.");
+                String done = companion.horse.dismountLine();
                 if (!companion.horse.dismount()) yield CompanionActionResult.failed("Я сейчас пешком.");
                 if (companion.work.job == CompanionWork.Job.HORSE) companion.stopGatheringForPlayer();
-                yield CompanionActionResult.ok("Слез с лошади.");
+                yield CompanionActionResult.ok(done);
             }
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->

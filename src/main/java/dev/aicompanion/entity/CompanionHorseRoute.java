@@ -5,7 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.ai.attributes.Attributes;
-import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
 import net.minecraft.world.level.PathNavigationRegion;
 import net.minecraft.world.level.pathfinder.Node;
 import net.minecraft.world.level.pathfinder.Path;
@@ -29,7 +29,7 @@ final class CompanionHorseRoute {
 
     CompanionHorseRoute(CompanionEntity rider) { this.rider = rider; }
 
-    Path plan(ServerLevel level, Horse horse, Vec3 goal) {
+    Path plan(ServerLevel level, AbstractHorse horse, Vec3 goal) {
         BlockPos from = horse.blockPosition();
         Vec3 delta = goal.subtract(horse.position());
         BlockPos near = BlockPos.containing(delta.lengthSqr() > 26 * 26
@@ -63,13 +63,14 @@ final class CompanionHorseRoute {
         return path.canReach() || end.distanceToSqr(goal) + 1 < horse.distanceToSqr(goal) ? path : null;
     }
 
-    private static Vec3 atNode(ServerLevel level, Horse horse, BlockPos pos) {
+    private static Vec3 atNode(ServerLevel level, AbstractHorse horse, BlockPos pos) {
         double offset = (int)(horse.getBbWidth() + 1) * 0.5;
         return new Vec3(pos.getX() + offset, WalkNodeEvaluator.getFloorLevel(level, pos), pos.getZ() + offset);
     }
 
-    boolean jump(ServerLevel level, Horse horse, Vec3 goal) {
-        if (!horse.onGround() || (jumpedAt != 0 && level.getGameTime() - jumpedAt < 30)) return false;
+    boolean jump(ServerLevel level, AbstractHorse horse, Vec3 goal) {
+        // A camel does not jump; it steps up a block and a half by itself.
+        if (horse instanceof net.minecraft.world.entity.animal.camel.Camel || !horse.onGround() || (jumpedAt != 0 && level.getGameTime() - jumpedAt < 30)) return false;
         double jumpHeight = jumpHeight(horse);
         Vec3 start = horse.position();
         Vec3 toward = goal.subtract(start).multiply(1, 0, 1);
@@ -103,7 +104,7 @@ final class CompanionHorseRoute {
         return true;
     }
 
-    boolean tickJump(ServerLevel level, Horse horse) {
+    boolean tickJump(ServerLevel level, AbstractHorse horse) {
         if (landing == null) return false;
         long elapsed = level.getGameTime() - jumpedAt;
         if (elapsed > 30 || (elapsed > 2 && horse.onGround())) {
@@ -127,7 +128,7 @@ final class CompanionHorseRoute {
         jumpedAt = 0;
     }
 
-    private static double jumpHeight(Horse horse) {
+    private static double jumpHeight(AbstractHorse horse) {
         double velocity = horse.getAttributeValue(Attributes.JUMP_STRENGTH)
                 * horse.level().getBlockState(horse.getOnPos()).getBlock().getJumpFactor() + horse.getJumpBoostPower();
         double height = 0;
@@ -138,7 +139,7 @@ final class CompanionHorseRoute {
         return height;
     }
 
-    private boolean clearJump(ServerLevel level, Horse horse, Vec3 start, Vec3 end, double height) {
+    private boolean clearJump(ServerLevel level, AbstractHorse horse, Vec3 start, Vec3 end, double height) {
         if (!roomForBoth(level, horse, start, height)) return false;
         for (int i = 1; i <= 6; i++) {
             Vec3 between = start.lerp(end, i / 6.0);
@@ -149,7 +150,7 @@ final class CompanionHorseRoute {
         return true;
     }
 
-    private boolean canStand(ServerLevel level, Horse horse, BlockPos pos) {
+    private boolean canStand(ServerLevel level, AbstractHorse horse, BlockPos pos) {
         return level.hasChunkAt(pos) && dry(level, pos)
                 && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
                 && roomForBoth(level, horse, Vec3.atBottomCenterOf(pos), 0);
@@ -159,14 +160,14 @@ final class CompanionHorseRoute {
         return level.getFluidState(pos).isEmpty() && level.getFluidState(pos.below()).isEmpty();
     }
 
-    private boolean roomForBoth(ServerLevel level, Horse horse, Vec3 feet, double rise) {
+    private boolean roomForBoth(ServerLevel level, AbstractHorse horse, Vec3 feet, double rise) {
         Vec3 riderFeet = riderPosition(horse, feet);
         return level.hasChunkAt(BlockPos.containing(feet))
                 && level.noBlockCollision(horse, horse.getBoundingBox().move(feet.subtract(horse.position())).expandTowards(0, rise, 0))
                 && level.noBlockCollision(rider, rider.getBoundingBox().move(riderFeet.subtract(rider.position())).expandTowards(0, rise, 0));
     }
 
-    private Vec3 riderPosition(Horse horse, Vec3 feet) {
+    private Vec3 riderPosition(AbstractHorse horse, Vec3 feet) {
         return feet.add(horse.getPassengerRidingPosition(rider).subtract(horse.position()));
     }
 
