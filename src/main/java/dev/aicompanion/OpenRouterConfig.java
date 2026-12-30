@@ -467,6 +467,10 @@ public final class OpenRouterConfig {
             .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
             .translation("config.aicompanion.pen_comfort")
             .define("penComfort", true);
+    public static final ModConfigSpec.BooleanValue PEN_HERDING = BUILDER
+            .comment("Animals outside a pen of his are led in with their food in his hand; the food is not spent. Off: a pen is only put up round the animals where they stand.")
+            .translation("config.aicompanion.pen_herding")
+            .define("penHerding", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER

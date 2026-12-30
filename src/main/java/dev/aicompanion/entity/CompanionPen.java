@@ -36,8 +36,8 @@ import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
- * build_pen: a small pen, 4×4 inside, of his own fences and one gate, set up round the animals where they stand (nobody lures
- * animals but a player holding food, so none is led, pushed or moved: the ring goes up and the ones inside stay). Fences and gate
+ * build_pen: a small pen, 4×4 inside, of his own fences and one gate, set up round the animals where they stand. Those left
+ * outside, and any outside a pen of his that stands already, are led in with their food (CompanionPenHerding). Fences and gate
  * are made from his planks and sticks by the ordinary recipes, wood is cut when it is short; the blocks go in one by one with the
  * placing gesture, from outside the ring. An unfinished pen is gone on with where it stands.
  */
@@ -54,6 +54,9 @@ final class CompanionPen {
 
     final CompanionWork w;
     final CompanionPenComfort comfort;
+    final CompanionPenHerding herding;
+    /** A finished pen this near is the one animals are brought to; no second one is built. */
+    private static final int HOME_PEN = 48;
     private CompanionGame.Kind kind;
     private int wanted;
     /** North-west cell of the ring, at the height of the fences. */
@@ -79,7 +82,7 @@ final class CompanionPen {
     private double bestDistance;
     private final Set<BlockPos> unreachable = new HashSet<>();
 
-    CompanionPen(CompanionWork w) { this.w = w; comfort = new CompanionPenComfort(this); }
+    CompanionPen(CompanionWork w) { this.w = w; comfort = new CompanionPenComfort(this); herding = new CompanionPenHerding(this); }
 
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
@@ -87,6 +90,7 @@ final class CompanionPen {
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
+        if (herding.on() && ready((ServerLevel) w.owner.level())) { wanted = count; fencesNow = 0; gateNow = false; herding.begin(requested); return null; }
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
         boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
                 && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
@@ -99,11 +103,18 @@ final class CompanionPen {
     /** Something of it stands, as far as can be seen from here. With not a fence set the place is chosen again: the animals have moved on since. */
     private boolean begun(ServerLevel level) { return comfort.begun(level, base) || ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
 
-    /** Placed blocks belong to the world, not to the order: only the walk is dropped. */
-    void cancel() { target = null; path = null; sites = null; cooldown = 0; waitingSince = 0; }
+    /** His own pen, finished and still whole. */
+    private boolean ready(ServerLevel level) {
+        return base != null && done && base.closerThan(w.owner.blockPosition(), HOME_PEN)
+                && ring().stream().allMatch(cell -> level.hasChunkAt(cell) && stands(level, cell));
+    }
+
+    /** Placed blocks belong to the world, not to the order: only the walk and the leading are dropped. */
+    void cancel() { herding.cancel(); target = null; path = null; sites = null; cooldown = 0; waitingSince = 0; }
 
     void tick(ServerLevel level) {
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
+        if (herding.active()) { herding.tick(level); return; }
         // The fences are made first, where he stands: a bench set down while he walks round the ring could land in it.
         if (!prepared) {
             if (!prepare(level)) return;
@@ -273,7 +284,7 @@ final class CompanionPen {
             default -> corner.offset(OUTER - 1, 0, 2);
         };
     }
-    private BlockPos gateCell() { return gateCell(base, gateSide); }
+    BlockPos gateCell() { return gateCell(base, gateSide); }
 
     /** The cells of the ring, the gate last. */
     List<BlockPos> ring() {
@@ -284,10 +295,14 @@ final class CompanionPen {
         return cells;
     }
 
+    AABB interior() { return interior(base); }
+    BlockPos base() { return base; }
+    Direction gateSide() { return gateSide; }
+    int wanted() { return wanted; }
     private static AABB interior(BlockPos corner) {
         return new AABB(corner.getX() + 1, corner.getY() - 1, corner.getZ() + 1, corner.getX() + 1 + INSIDE, corner.getY() + 2.5, corner.getZ() + 1 + INSIDE);
     }
-    private boolean insideRing(BlockPos pos) {
+    boolean insideRing(BlockPos pos) {
         return pos.getX() >= base.getX() && pos.getX() < base.getX() + OUTER && pos.getZ() >= base.getZ() && pos.getZ() < base.getZ() + OUTER
                 && pos.getY() >= base.getY() - 1 && pos.getY() <= base.getY() + 2;
     }
@@ -480,8 +495,10 @@ final class CompanionPen {
                 + (fencesNow < RING - 1 && fencesNow > 0 ? " (остальные " + (RING - 1 - fencesNow) + " стояли раньше)" : "");
         String said = !in.isEmpty() ? "Внутри " + describe(in) + (in.size() < wanted ? " (просили держать до " + wanted + ")." : ".")
                 : out.isEmpty() ? "Внутри пока никого: " + (kind == null ? "животных" : kind.many) + " рядом не нашёл." : "Внутри никого нет, животные остались снаружи.";
-        w.finish(true, "Загон готов на " + base.toShortString() + ": ограда 6×6, внутри 4×4, калитка с " + side() + " стороны. " + made + ". " + said
-                + (in.isEmpty() || out.isEmpty() ? "" : " Снаружи рядом осталось ещё " + describe(out) + ".") + comfort.said());
+        String ready = "Загон готов на " + base.toShortString() + ": ограда 6×6, внутри 4×4, калитка с " + side() + " стороны. " + made + ".";
+        String lack = herding.on() ? herding.after(level, kind, ready + comfort.said(), in.size()) : "";
+        if (lack != null) w.finish(true, ready + " " + said
+                + (in.isEmpty() || out.isEmpty() ? "" : " Снаружи рядом осталось ещё " + describe(out) + ".") + comfort.said() + lack);
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "pen_finished", "entity", w.owner.getUUID(), "base", base,
                 "fences", fencesNow, "gate", gateNow, "inside", in.size(), "outside", out.size());
     }

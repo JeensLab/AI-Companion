@@ -715,8 +715,14 @@ public final class CompanionWorkCommands {
         var breed = Pattern.compile("^разведи" + animals + "$").matcher(bare);
         if (pen.matches() || breed.matches() && said.count() == 0) {
             String word = pen.matches() ? pen.group(1) : breed.group(1);
-            String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
+            String kind = penKind(word);
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
+        }
+        // «Загони коров в загон», «замани кур в загон»: the same step, which brings them into a pen of his that stands. «Заведи» and «замани» only with the pen named.
+        var lure = Pattern.compile("^(?:загони" + animals.replace("))?", "|животных))") + "(?: в загон)?|(?:заведи|замани)" + animals.replace("))?", "|животных))") + " в загон)$").matcher(bare);
+        if (lure.matches()) {
+            String word = lure.group(1) != null ? lure.group(1) : lure.group(2);
+            return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), penKind(word));
         }
         if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
@@ -797,5 +803,11 @@ public final class CompanionWorkCommands {
 
     private static int amount(int said, int none, int asMany, int more) {
         return said > 0 ? said : said == CompanionNumbers.AS_MANY ? asMany : said == CompanionNumbers.MORE ? more : none;
+    }
+
+    /** The animal named in a pen or breeding phrase. */
+    private static String penKind(String word) {
+        return word == null || word.equals("животных") ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep"
+                : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
     }
 }

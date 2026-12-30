@@ -147,7 +147,7 @@ public final class CompanionDialogue {
             case "smelt_items" -> "Ага, растоплю печь.";
             case "mine_ore" -> "Ага, возьму кирку и поищу руду.";
             case "hunt_animals" -> "Ага, пойду поохочусь.";
-            case "build_pen" -> "Окей, сделаю загон.";
+            case "build_pen" -> "Окей, займусь загоном.";
             case "breed_animals" -> "Ага, займусь разведением.";
             case "scout_traders" -> "Ага, схожу посмотрю, что у торговцев.";
             case "trade_items" -> "Ага, схожу обменяюсь.";
