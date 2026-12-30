@@ -249,7 +249,7 @@ public final class CompanionPenHerding {
         int brought = Math.max(0, in.size() - insideAtStart);
         String said = brought > 0 ? " Загнал " + kind.count(brought) + "." : " Заманить внутрь никого не вышло.";
         if (brought < in.size()) said += " Всего внутри " + CompanionPen.describe(in) + ".";
-        said += left(in, out);
+        said += left(in, out) + withThePlayer(out);
         List<Animal> gone = new ArrayList<>();
         for (UUID id : neighbours) if (level.getEntity(id) instanceof Animal animal && animal.isAlive() && !yard.contains(animal.position())) gone.add(animal);
         if (!gone.isEmpty()) said += " Пока калитка была открыта, наружу ушли: " + CompanionPen.describe(gone) + ".";
@@ -261,6 +261,14 @@ public final class CompanionPenHerding {
 
     private String left(List<Animal> in, List<Animal> out) {
         return out.isEmpty() ? "" : " Снаружи осталось: " + CompanionPen.describe(out) + "." + (yard.his() && in.size() >= CompanionGame.MAX_PEN ? " Больше " + CompanionGame.MAX_PEN + " в загоне не держу." : "");
+    }
+
+    /** The game's own tempting is stronger than his: those near a player with their food in his hand go after that player. */
+    private String withThePlayer(List<Animal> out) {
+        var player = w.owner.getOwnerPlayer();
+        if (player == null || player.isSpectator() || player.level() != w.owner.level()) return "";
+        return out.stream().noneMatch(animal -> animal.distanceTo(player) <= TEMPT && (animal.isFood(player.getMainHandItem()) || animal.isFood(player.getOffhandItem()))) ? ""
+                : " За мной не идут, потому что корм у тебя в руке: убери его и попроси ещё раз.";
     }
 
     // ---- the animals ----

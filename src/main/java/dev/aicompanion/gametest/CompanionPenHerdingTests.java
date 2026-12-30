@@ -311,6 +311,28 @@ public final class CompanionPenHerdingTests {
         });
     }
 
+    /** The player stands by the cows with wheat in his hand: they are his, and he is told why they do not come. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "pen_herding")
+    public static void theFoodIsInThePlayersHand(GameTestHelper h) {
+        ground(h);
+        for (int x = 17; x <= 23; x++) for (int z = 5; z <= 11; z++) if (x == 17 || x == 23 || z == 5 || z == 11)
+            h.setBlock(new BlockPos(x, GROUND + 1, z), x == 20 && z == 11
+                    ? Blocks.SPRUCE_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.SOUTH) : Blocks.SPRUCE_FENCE.defaultBlockState());
+        List<Animal> cows = herd(h, EntityType.COW, false, 8, 22, 9, 24);
+        CompanionEntity companion = spawn(h, 12, 24);
+        companion.setItem(0, new ItemStack(Items.WHEAT, 16));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos stand = h.absolutePos(new BlockPos(5, GROUND + 1, 24));
+        player.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, new ItemStack(Items.WHEAT));
+        var plan = CompanionWorkCommands.parse("загони коров", "Олег");
+        long id = order(h, companion, plan.type(), plan.item(), plan.count());
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.message().contains("Снаружи осталось: 2 коровы") && result.message().contains("корм у тебя в руке"), result.message() + cows);
+        });
+    }
+
     /** Said in the chat, the order goes by the command line: it comes to the pen whole, and not with the animal taken for a place. */
     @GameTest(template = "tall_tree", timeoutTicks = 200, batch = "pen_herding")
     public static void theWordsComeThroughTheCommandLine(GameTestHelper h) {
