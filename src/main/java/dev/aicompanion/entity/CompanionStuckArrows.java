@@ -191,7 +191,7 @@ final class CompanionStuckArrows {
         return !stopped && c.pickUpNearby() && c.canCollectItems() && (c.isFollowing() || c.isProtecting()) && !c.hasActiveWorkOrder() && !c.hasPendingLoot()
                 && c.getTarget() == null && !c.isSelfRescuing() && !c.isPassenger() && !c.isSleeping()
                 // After the player through a portal, and to the blade at a sitting dragon, first.
-                && !c.portals.walking() && !c.endCrystals.bladeIn() && !c.firstThrough.waiting() && !c.campfire().active() && !c.newYear.active();
+                && !c.portals.walking() && !c.endCrystals.bladeIn() && !c.firstThrough.waiting() && !c.campfire().active() && !c.newYear.active() && !c.gestures.holding();
     }
 
     private boolean safe(ServerLevel level) {

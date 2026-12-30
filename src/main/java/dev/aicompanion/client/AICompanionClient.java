@@ -90,6 +90,7 @@ public final class AICompanionClient {
         modEventBus.addListener(this::addPackFinders);
         CompanionMarker.init();
         NeoForge.EVENT_BUS.addListener(CompanionRenderer::renderHealthBar);
+        NeoForge.EVENT_BUS.addListener(CompanionDreamHearts::render);
         // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
         CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
         CompanionWorkCommands.giftOpen = () -> {
@@ -109,6 +110,10 @@ public final class AICompanionClient {
         CompanionWorkCommands.guardingNear = () -> {
             Minecraft client = Minecraft.getInstance();
             return client.level != null && client.player != null && CompanionWorkCommands.guards(client.level, client.player.position());
+        };
+        CompanionGestureCommands.playerInBoat = () -> {
+            var player = Minecraft.getInstance().player;
+            return player != null && player.getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat;
         };
         CompanionWorkCommands.portalNear = () -> {
             Minecraft client = Minecraft.getInstance();

@@ -10,7 +10,6 @@ import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
@@ -661,7 +660,6 @@ final class CompanionLoot {
     int collectedStone() { return collectedStone; }
     int collectedSoil() { return collectedSoil; }
     int incomingLogs() { return incoming(stack -> stack.is(ItemTags.LOGS)); }
-    int incomingSoil() { return incoming(CompanionTools::soilItem); }
     /** Picked up of one ground, loose or soil. */
     int collected(CompanionGround ground) { return ground == CompanionGround.SOIL ? collectedSoil : collectedLoose[ground.ordinal()]; }
     int collectedLoose() { int total = 0; for (CompanionGround ground : CompanionGround.values()) if (ground.isLoose()) total += collectedLoose[ground.ordinal()]; return total; }
