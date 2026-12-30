@@ -3,8 +3,13 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundSource;
-import net.minecraft.world.entity.animal.horse.Horse;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.animal.camel.Camel;
+import net.minecraft.world.entity.animal.horse.AbstractHorse;
+import net.minecraft.world.entity.animal.horse.Llama;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
@@ -26,7 +31,8 @@ final class CompanionHorse {
     private final CompanionEntity owner;
     private final CompanionHorseRoute mountedRoute;
     private final Set<UUID> skipped = new HashSet<>();
-    private Horse target;
+    private AbstractHorse target;
+    private CompanionMount wanted;
     private BlockPos searchOrigin;
     private Vec3 rideProgress;
     private long rideProgressAt;
@@ -44,7 +50,7 @@ final class CompanionHorse {
         this.enabled = enabled;
         if (!enabled) {
             dismount();
-            if (target != null) work.finish(false, "Поручение о лошади остановил. Настройка выключена.");
+            if (target != null) work.finish(false, "Поручение о верховых остановил. Настройка выключена.");
         }
     }
 
@@ -55,39 +61,52 @@ final class CompanionHorse {
     private CompanionHorseBonds bonds(ServerLevel level) { return CompanionHorseBonds.get(level.getServer()); }
 
     CompanionActionResult begin(ServerLevel level, String action, int count, String item) {
-        if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
-            return CompanionActionResult.failed("Не понял поручение о лошади.");
+        String kind = item == null || item.equals("resources") ? "" : item;
+        // No item names no animal («садись верхом»): whichever is his.
+        var asked = kind.isEmpty() ? null : CompanionMount.byItem(kind);
+        if (count != 1 || !kind.isEmpty() && asked == null) return CompanionActionResult.failed("Не понял поручение о лошади.");
         if (!enabled) return CompanionActionResult.failed("«Своя лошадь» выключена в настройках.");
         if (owner.getOwnerId() == null) return CompanionActionResult.failed("Не могу запомнить, чья это лошадь.");
         taming = TAME.equals(action);
         searchOrigin = owner.blockPosition();
         var data = bonds(level);
         var bond = data.horse(owner.getOwnerId());
-        if (taming) {
-            if (bond != null) return CompanionActionResult.ok("У меня уже есть своя лошадь.");
-            target = nearest(level);
-            if (target == null) return CompanionActionResult.failed("Рядом не вижу дикой лошади. Поищем на открытой равнине.");
-        } else {
-            if (bond == null) return CompanionActionResult.failed("У меня пока нет своей лошади. Попроси меня её приручить.");
+        if (bond != null) {
+            if (taming) return CompanionActionResult.ok("У меня уже есть " + bond.kind().own() + ".");
+            if (asked != null && asked != bond.kind())
+                return CompanionActionResult.failed("У меня " + bond.kind().own() + ", а не " + asked.name + ".");
             target = data.loaded(level, owner.getOwnerId());
             if (target == null) return CompanionActionResult.failed(data.location(level.getServer(), owner.getOwnerId()));
+        } else {
+            // A camel needs no taming: «садись на верблюда» takes a free one straight away.
+            if (!taming && asked != CompanionMount.CAMEL)
+                return CompanionActionResult.failed("У меня пока нет " + (asked == null ? "своей лошади" : asked.none) + ". Попроси меня приручить.");
+            taming = true;
+            wanted = asked == null ? CompanionMount.HORSE : asked;
+            target = nearest(level);
+            if (target == null) return CompanionActionResult.failed(wanted == CompanionMount.HORSE
+                    ? "Рядом не вижу дикой лошади. Поищем на открытой равнине."
+                    : "Рядом не вижу ничейного животного, чтобы взять себе " + wanted.accusative + ".");
         }
         deadline = level.getGameTime() + WORK_TICKS;
-        owner.workStatus(taming ? "Иду приручать дикую лошадь." : "Иду к своей лошади.");
+        owner.workStatus(taming ? "Иду приручать " + wanted.accusative + "." : "Иду к своему животному.");
         return null;
     }
 
-    boolean mounting(Horse horse) { return target == horse && work.job == CompanionWork.Job.HORSE; }
-    boolean keepsSeat() { return owner.getVehicle() instanceof Horse horse && mounting(horse); }
-    boolean isRiding() { return riding && owner.getVehicle() instanceof Horse; }
+    boolean mounting(AbstractHorse horse) { return target == horse && work.job == CompanionWork.Job.HORSE; }
+    boolean keepsSeat() { return owner.getVehicle() instanceof AbstractHorse horse && mounting(horse); }
+    boolean isRiding() { return riding && owner.getVehicle() instanceof AbstractHorse; }
 
-    private boolean wild(Horse horse) {
-        return horse.isAlive() && !horse.isBaby() && !horse.isTamed() && horse.getOwnerUUID() == null
+    /** Nobody's animal. A camel counts as tamed from birth, so a saddle, a name or a mark of a keeper is what tells it is someone's. */
+    private boolean wild(AbstractHorse horse) {
+        return horse.isAlive() && !horse.isBaby() && CompanionMount.of(horse) == wanted
+                && (wanted == CompanionMount.CAMEL ? !horse.isSaddled() : !horse.isTamed())
+                && horse.getOwnerUUID() == null && !horse.hasCustomName() && !CompanionHorseBonds.kept(horse)
                 && !horse.isLeashed() && (!horse.isVehicle() || horse.getFirstPassenger() == owner);
     }
 
-    private Horse nearest(ServerLevel level) {
-        return level.getEntitiesOfClass(Horse.class, new AABB(searchOrigin).inflate(radius),
+    private AbstractHorse nearest(ServerLevel level) {
+        return level.getEntitiesOfClass(AbstractHorse.class, new AABB(searchOrigin).inflate(radius),
                         horse -> wild(horse) && !skipped.contains(horse.getUUID())
                                 && horse.distanceToSqr(searchOrigin.getCenter()) <= radius * radius)
                 .stream().min(Comparator.comparingDouble(owner::distanceToSqr)).orElse(null);
@@ -101,7 +120,7 @@ final class CompanionHorse {
         if (!target.isAlive() || target.isRemoved() || target.level() != level
                 || !taming && bonds(level).loaded(level, owner.getOwnerId()) != target
                 || taming && !wild(target) || target.isVehicle() && target.getFirstPassenger() != owner) {
-            nextHorse(level, "К лошади сейчас не подойти.");
+            nextHorse(level, "Сейчас не подойти.");
             return;
         }
         if (owner.getVehicle() == target) {
@@ -122,16 +141,26 @@ final class CompanionHorse {
         owner.getNavigation().stop();
         if (owner.justGotOut()) return;
         if (target.isInWaterOrBubble() || !target.onGround()) return;
-        if (!mountedRoute.roomForRider(level, target.getPassengerRidingPosition(owner))) {
-            nextHorse(level, "Над лошадью мало места, чтобы сесть верхом.");
+        // Leading needs no room on her back.
+        if (!taming && target instanceof Llama llama) { lead(llama); return; }
+        boolean camel = target instanceof Camel;
+        var seat = target.getPassengerRidingPosition(owner);
+        // A sitting camel gets up under him: the room is for the standing one.
+        if (camel) seat = new Vec3(seat.x, target.getY() + (target.getType().getDimensions().height() - 0.375) * target.getScale(), seat.z);
+        if (!mountedRoute.roomForRider(level, seat)) {
+            nextHorse(level, "Здесь мало места, чтобы сесть верхом.");
             return;
         }
-        if (!taming && !saddle()) { work.finish(false, "Нужно седло. Положи его мне в сумку, и я смогу поехать."); return; }
-        if (!owner.startRiding(target)) { nextHorse(level, "Не получается сесть на лошадь."); return; }
+        if ((!taming || camel) && !saddle()) { work.finish(false, "Нужно седло. Положи его мне в сумку, и я смогу поехать."); return; }
+        if (!owner.startRiding(target)) { nextHorse(level, "Не получается сесть верхом."); return; }
         work.resetTarget();
-        if (taming) {
+        if (camel) {
+            ((Camel) target).standUp();
+            if (taming && !bonds(level).claim(level, owner, target)) { nextHorse(level, "Этот верблюд не достался."); return; }
+        }
+        if (taming && !camel) {
             nextAttempt = level.getGameTime() + ATTEMPT_TICKS;
-            owner.workStatus("Сел верхом. Даю лошади привыкнуть.");
+            owner.workStatus("Сел верхом. Жду, пока привыкнет.");
             var run = DefaultRandomPos.getPos(target, 4, 2);
             if (run != null) {
                 var path = target.getNavigation().createPath(BlockPos.containing(run), 0);
@@ -143,8 +172,28 @@ final class CompanionHorse {
             mountedRoute.reset();
             nextRoute = 0;
             rideProgress = null;
-            work.finish(true, "Сел на свою лошадь. Поеду за тобой.");
+            work.finish(true, "Сел верхом. Поеду за тобой.");
         }
+    }
+
+    /** A llama cannot be steered, even saddled by nobody: he takes it on a real lead and walks. */
+    private void lead(Llama llama) {
+        if (llama.getLeashHolder() != owner) {
+            if (llama.isLeashed()) { work.finish(false, "Ламу уже держат на поводке."); return; }
+            if (work.items.takeCarried(Items.LEAD, 1).isEmpty()) {
+                work.finish(false, "Верхом ламой не управлять. Положи мне в сумку поводок, и поведу её.");
+                return;
+            }
+            llama.setLeashedTo(owner, true);
+        }
+        work.finish(true, "Верхом ламой не управлять, поэтому веду её на поводке.");
+    }
+
+    /** The llama he has on his lead, if any: read from the world, so it holds after a reload. */
+    private Llama led() {
+        return owner.level() instanceof ServerLevel level && owner.getOwnerId() != null
+                && bonds(level).loaded(level, owner.getOwnerId()) instanceof Llama llama && llama.getLeashHolder() == owner
+                ? llama : null;
     }
 
     private boolean saddle() {
@@ -162,14 +211,16 @@ final class CompanionHorse {
         owner.stopRiding();
         if (target.getRandom().nextInt(target.getMaxTemper()) < target.getTemper()
                 && bonds(level).claim(level, owner, target)) {
-            owner.observeEvent("horse", "Приручил дикую лошадь.");
-            work.finish(true, "Получилось! Теперь у меня своя лошадь.");
+            owner.observeEvent("horse", "Приручил " + wanted.accusative + ".");
+            work.finish(true, target instanceof Llama
+                    ? "Приручил ламу. Верхом ею не управлять: могу только вести на поводке, скажи «веди ламу»."
+                    : "Получилось! Теперь у меня " + wanted.own() + ".");
             return;
         }
         target.modifyTemper(5);
         target.makeMad();
         level.broadcastEntityEvent(target, (byte) 6);
-        owner.workStatus("Лошадь сбросила меня. Попробую ещё раз.");
+        owner.workStatus("Меня сбросили. Попробую ещё раз.");
     }
 
     private void nextHorse(ServerLevel level, String reason) {
@@ -178,17 +229,21 @@ final class CompanionHorse {
         if (target != null) skipped.add(target.getUUID());
         work.resetTarget();
         target = nearest(level);
-        if (target == null) work.finish(false, reason + " Другой дикой лошади рядом не нашёл.");
+        if (target == null) work.finish(false, reason + " Другого ничейного животного рядом не нашёл.");
     }
 
     void tickRiding(ServerLevel level) {
-        if (!(owner.getVehicle() instanceof Horse horse)) return;
+        if (!(owner.getVehicle() instanceof AbstractHorse horse)) return;
+        // A camel walks by its brain, which a rider does not switch off: drop its stroll before it starts.
+        if (horse instanceof Camel camel) camel.getBrain().eraseMemory(MemoryModuleType.WALK_TARGET);
         if (owner.inventoryViewers > 0) {
             horse.getNavigation().stop();
             rideProgress = null;
             return;
         }
         if (keepsSeat()) return;
+        // A sitting camel stays put until its rider gets it up, as a player does.
+        if (horse instanceof Camel camel && camel.isCamelSitting()) camel.standUp();
         var player = owner.getOwnerPlayer();
         if (!isRiding() || !enabled || player == null || player.level() != level || !horse.isSaddled()
                 || owner.fighting() || horse.isInWaterOrBubble() || horse.isOnFire()
@@ -216,19 +271,26 @@ final class CompanionHorse {
             return;
         }
         boolean moving = stalledFor < RETRY_ROUTE_TICKS;
-        if (moving && safe(level, horse, direct) && navigation.moveTo(direct, 1.05)) return;
+        double pace = pace(horse);
+        if (moving && safe(level, horse, direct) && navigation.moveTo(direct, pace)) return;
         Path detour = mountedRoute.plan(level, horse, player.position());
-        if (moving && detour != null && detour.canReach() && navigation.moveTo(detour, 1.05)) return;
+        if (moving && detour != null && detour.canReach() && navigation.moveTo(detour, pace)) return;
         if (mountedRoute.jump(level, horse, player.position())) return;
-        if (detour != null && navigation.moveTo(detour, 1.05)) return;
+        if (detour != null && navigation.moveTo(detour, pace)) return;
         navigation.stop();
+    }
+
+    /** A mob's pace grows with the square of its speed: a slow animal is asked for more, to keep up with a walking player. */
+    private static double pace(AbstractHorse horse) {
+        if (CompanionMount.of(horse) == CompanionMount.HORSE) return 1.05;
+        return Math.max(1.05, 0.315 / horse.getAttributeValue(Attributes.MOVEMENT_SPEED));
     }
 
     private void continueOnFoot() {
         if (dismount()) owner.petSay("Верхом здесь не проехать. Дальше пойду пешком.");
     }
 
-    private boolean safe(ServerLevel level, Horse horse, Path path) {
+    private boolean safe(ServerLevel level, AbstractHorse horse, Path path) {
         if (path == null || !path.canReach()) return false;
         Vec3 riderOffset = horse.getPassengerRidingPosition(owner).subtract(horse.position());
         for (int i = path.getNextNodeIndex(); i < path.getNodeCount(); i++) {
@@ -239,10 +301,19 @@ final class CompanionHorse {
         return true;
     }
 
+    /** What «слезь» answers: asked before {@link #dismount}, which forgets the lead. */
+    String dismountLine() { return led() == null ? "Слез." : "Отпустил ламу с поводка."; }
+
     boolean dismount() {
         riding = false;
         mountedRoute.reset();
-        if (!(owner.getVehicle() instanceof Horse horse)) return false;
+        var llama = led();
+        if (llama != null) {
+            llama.dropLeash(true, false);
+            var lead = new ItemStack(Items.LEAD);
+            if (!owner.storeInCompanionInventory(lead) && !lead.isEmpty()) owner.spawnAtLocation(lead);
+        }
+        if (!(owner.getVehicle() instanceof AbstractHorse horse)) return llama != null;
         horse.getNavigation().stop();
         owner.stopRiding();
         return !owner.isPassenger();
