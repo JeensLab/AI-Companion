@@ -97,7 +97,7 @@ public final class CompanionAmbientClient {
         boolean travelling = now < travelUntil, working = speaker.isGatheringTask();
         if (travelling || working || idleSince > now) idleSince = now;
         boolean underground = player.getY() < client.level.getSeaLevel() - 4 && !client.level.canSeeSky(player.blockPosition());
-        return CompanionConversation.scene(speaker.fighting(), underground, travelling, working, now - idleSince);
+        return CompanionConversation.scene(speaker.fighting() || CompanionWorkCommands.dragonFight.getAsBoolean(), underground, travelling, working, now - idleSince);
     }
     /**
      * His own topic, word for word, no model request to start talking. The topics are his memory of the player, kept in the world:

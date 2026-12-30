@@ -209,6 +209,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             return companion != null && dev.aicompanion.entity.CompanionGoOn.resumesLongGoal(player, companion);
         });
     }
+    @Override public CompletableFuture<Boolean> apart() { return onServer(dev.aicompanion.entity.CompanionAway::apart); }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
     boolean resumedRest() { return resumedRest; }
@@ -357,7 +358,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 return new Dispatch(CompanionActionResult.blocked(SHORT_FOR_DIG), 0, player.level().getGameTime());
             long previousWork = before == null ? 0 : before.activeWorkId();
             boolean stoppedBefore = before != null && before.autonomy().playerStopped();
-            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(PlannedAction::type).toList());
+            if (!goal) dev.aicompanion.entity.CompanionAgenda.request(playerId, plan.stream().map(step -> dev.aicompanion.entity.CompanionPost.type(step.type(), step.item())).toList());
             CompanionActionResult result;
             // A «продолжай» of this plan is still to come: the order being given now does not replace what waits for it.
             boolean keeps = before != null && plan.stream().anyMatch(step -> "goal_resume".equals(step.type()) && PlannedAction.BESIDE.equals(step.slot()));
@@ -418,8 +419,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) { return beginObtain(action, true); }
-
     @Override public boolean wholeBagObtains() { return goal; }
 
     @Override public CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
@@ -434,14 +433,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
-        return onServer(player -> {
-            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            if (companion != null) companion.beginObtain(action.item(), newOnly);
-            return null;
-        });
-    }
-
     @Override public void endObtain(String item) {
         onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
@@ -451,12 +442,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, java.util.Set<String> barren) { return expand(action, false, false, barren); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action, newOnly, newOnly, java.util.Set.of()); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) { return expand(action, newOnly, ownBuilds, java.util.Set.of()); }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds, java.util.Set<String> barren) {
         return onServer(player -> {
@@ -495,7 +480,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
             var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
-            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
+            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLookAround.told(companion, item, plan.refusal()));
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
             // «дай земли» is left for a world with no soil about him (the owner, 18.11: «до листвы не достану — дай земли»
@@ -756,7 +741,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         if (refused != null) return;
         weighed = first;
         try {
-            dev.aicompanion.entity.CompanionAgenda.requestStarted(player, companion, plan.stream().map(PlannedAction::type).toList());
+            dev.aicompanion.entity.CompanionAgenda.requestStarted(player, companion, plan.stream().map(step -> dev.aicompanion.entity.CompanionPost.type(step.type(), step.item())).toList());
         } catch (RuntimeException exception) {
             // The goal's bookkeeping must never fail the first step of the player's own request.
             dev.aicompanion.AICompanionMod.LOGGER.warn("The long goal could not be paused for the player's request", exception);

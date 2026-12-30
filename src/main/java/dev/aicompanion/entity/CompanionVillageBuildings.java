@@ -38,6 +38,11 @@ public final class CompanionVillageBuildings {
             new Kind("дом", "дом", List.of()),
             new Kind("кузница", "кузн", List.of("кузница", "кузницу")),
             new Kind("храм", "храм", List.of("храм", "церковь")),
+            new Kind("башня", "башн", List.of("башня", "башню", "вышка", "вышку")),
+            new Kind("стена", "стен", List.of("стена", "стену")),
+            new Kind("небесный город", "небесн", List.of("небесный город", "летающий город", "город над облаками")),
+            new Kind("заповедник", "заповедник", List.of("заповедник")),
+            new Kind("библиотека", "библиотек", List.of("библиотека", "библиотеку")),
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
@@ -68,6 +73,13 @@ public final class CompanionVillageBuildings {
             new Building("снежный дом", "дом", "snowy/houses/snowy_medium_house_3", 5, 7, 5),
             new Building("компактный дом", "дом", "aicompanion:plains/cottage", 5, 4, 6),
             new Building("дом с двориком", "дом", "aicompanion:plains/courtyard", 9, 5, 6),
+            new Building("сторожевая башня", "башня", "aicompanion:plains/watchtower", 5, 5, 8),
+            // The two walls of the menu; any other length 2-16 is said or typed (CompanionOwnBuildings).
+            CompanionOwnBuildings.wall(8),
+            CompanionOwnBuildings.wall(16),
+            new Building("небесный город", "небесный город", "aicompanion:plains/dream_sky", 25, 22, 13, 1, "Sky City"),
+            new Building("заповедник", "заповедник", "aicompanion:plains/dream_reserve", 25, 21, 7, 1, "Sanctuary"),
+            new Building("библиотека", "библиотека", "aicompanion:plains/dream_library", 15, 13, 12, 1, "Dream Library"),
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
@@ -78,12 +90,17 @@ public final class CompanionVillageBuildings {
     public static List<Building> all() { return ALL; }
 
     /** Selectable rows, shared by the placement wheel and the catalogue with a cursor. */
-    public static List<String> menu(boolean foundation) {
+    public static List<String> menu(boolean foundation) { return menu(foundation, null); }
+
+    /** The same rows and, beside its kind, the building asked for that has none of its own (a wall of another length); else the screen opens the first house. */
+    public static List<String> menu(boolean foundation, String asked) {
+        Building extra = find(asked);
+        List<Building> listed = extra == null || ALL.contains(extra) ? VILLAGE : java.util.stream.Stream.concat(VILLAGE.stream(), java.util.stream.Stream.of(extra)).toList();
         List<String> names = new ArrayList<>();
         if (foundation) names.add(CompanionFoundation.NAME);
         for (Building home : HOMES) names.add(home.name());
         for (Kind kind : KINDS)
-            VILLAGE.stream().filter(b -> b.kind().equals(kind.label())).map(Building::name).sorted().forEach(names::add);
+            listed.stream().filter(b -> b.kind().equals(kind.label())).map(Building::name).sorted().forEach(names::add);
         return List.copyOf(names);
     }
 
@@ -97,6 +114,14 @@ public final class CompanionVillageBuildings {
         return key.matches("(?:(?:небольшой|маленький|малый|простой|деревянный|одноэтажный) )*(?:дом|домик)(?: 5 ?x ?5)?|(?:(?:small|little|simple|wooden|plank) )*(?:house|home|cabin)(?: 5 ?x ?5)?");
     }
 
+    /** «Дом готов», «Башня готова»: the kind of the building the report names, a house when it names none. */
+    public static String ready(String report) {
+        var built = java.util.regex.Pattern.compile("(?m)^Построил: (.+?)\\. Место: ").matcher(report);
+        Building building = built.find() ? find(built.group(1)) : null;
+        String kind = building == null ? "дом" : building.kind();
+        return Character.toUpperCase(kind.charAt(0)) + kind.substring(1) + (kind.endsWith("а") || kind.endsWith("я") ? " готова" : " готов");
+    }
+
     /** The building of that exact name (any case, «е» for «ё»), or null. */
     public static Building find(String name) {
         if (name == null) return null;
@@ -104,7 +129,7 @@ public final class CompanionVillageBuildings {
         for (Building building : ALL) {
             if (normalize(building.name()).equals(key) || building.englishName() != null && normalize(building.englishName()).equals(key)) return building;
         }
-        return null;
+        return CompanionOwnBuildings.wall(key);
     }
 
     /** The building is the one {@code said} names: by its name, by its kind, or by «дом» for any house of the catalogue. */
@@ -142,6 +167,7 @@ public final class CompanionVillageBuildings {
 
     /** The catalogue name or the kind label {@code said} names («кузницу» is the kind «кузница» when {@code spoken}), or null: then it is nothing of the catalogue. */
     public static String named(String said, boolean spoken) {
+        if (spoken && said != null) said = CompanionOwnBuildings.spoken(normalize(said));
         Building building = find(said);
         return building != null ? building.name() : kindLabel(said, spoken);
     }
@@ -202,7 +228,7 @@ public final class CompanionVillageBuildings {
 
     /** The part of the model's system prompt about buildings: how to ask for one, and the catalogue by kind with width x depth x height. */
     public static String modelText() {
-        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя постройки из списка (Ш×Г×В): " + modelList() + ". item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
+        return "Без item — дом 5×5 («дом», «домик» тоже он). item — точное имя постройки из списка (Ш×Г×В): " + modelList() + ". Стена любой длины 2–16: «стена N». item=resume — достроить то, что осталось недостроенным («дострой», «продолжи стройку»); resume + имя, вид или «дом» — только его («дострой кузницу»). "
                 + "Просят то, чего нет в списке, — не выдумывай имя: скажи, что такого нет, и назови похожее, build_house не запускай. ";
     }
 }

@@ -59,7 +59,7 @@ public final class CompanionCourse {
     /** The same order given this near where wide water stopped him is «плывём»: from the shore, not after a way round (some 28 blocks). */
     private static final int SWIM_NEAR = 12;
     /** A player farther behind than this is waited for, at most WAIT_TICKS. */
-    private static final int LAG = 24;
+    static final int LAG = 24;
     private static final int WAIT_TICKS = 20 * 60;
     /** A player still behind after this is hurried on once more, before the wait runs out. */
     private static final int URGE_AGAIN = 20 * 30;
@@ -237,7 +237,7 @@ public final class CompanionCourse {
             if (ahead != null && !water.rounding && !water.swimming) {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed(far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
-                        : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".");
+                        : "На " + heading.name + " мы уже ходили: в " + CompanionCourseEye.within(far) + " отсюда " + ahead.what + ".");
             }
         }
         closedWays.remove(told);
@@ -332,7 +332,7 @@ public final class CompanionCourse {
         if (thrown >= 2 && far > OVER) {
             // Come off the line by a way round: the rest from here, a few times at most (the place may be in a lake, on a rock).
             aim(now);
-            if (++aims > AIMS) w.finish(false, "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ", но ближе подойти не смог.");
+            if (++aims > AIMS) w.finish(false, "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ", но ближе подойти не смог.");
             return true;
         }
         if (!eye || memory.sunk(level, goal)) {
@@ -348,7 +348,7 @@ public final class CompanionCourse {
         else {
             aim(now); memory.found(level, goal, false);
             say("Бросил второе око Края и по двум броскам понял, где крепость: ещё " + far + " " + blocksWord(far) + " на " + heading.name
-                    + ". Веду товарища туда.", "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ".");
+                    + ". Веду товарища туда.", "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ".");
         }
         return true;
     }
@@ -614,7 +614,7 @@ public final class CompanionCourse {
             see(level, along);
             // The way round answers «обходим» even where the question does not name it (the second water).
             if (seenRound != 0) offered = shift + seenRound - (int) Math.round(lateral(w.owner.getX(), w.owner.getZ()));
-            reason = "большая вода, " + (seenWidth > 0 ? "около " + seenWidth + " " + blocksWord(seenWidth) : "другого берега не видать") + ".";
+            reason = "большая вода, " + (seenWidth > 0 ? CompanionCourseEye.about(seenWidth) : "другого берега не видать") + ".";
         }
         // No blocks for the bridge is no way closed for good: with more of them the same order goes over.
         if (!water && crossing.why() != null) reason = "лава, обхода нет, " + crossing.why();

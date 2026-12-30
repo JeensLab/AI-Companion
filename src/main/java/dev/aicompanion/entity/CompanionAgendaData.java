@@ -244,7 +244,7 @@ public final class CompanionAgendaData extends SavedData {
             for (int i = 0; i < counterList.size(); i++) {
                 CompoundTag counter = counterList.getCompound(i);
                 String key = counter.getString("Key");
-                boolean steps = CompanionAgenda.MINE_STEPS.equals(key);
+                boolean steps = CompanionAgenda.MINE_STEPS.equals(key) || CompanionAgenda.MINE_IRON.equals(key);
                 if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key) && !steps) continue;
                 goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});

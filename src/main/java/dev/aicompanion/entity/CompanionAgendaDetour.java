@@ -292,7 +292,7 @@ final class CompanionAgendaDetour {
     private static void forget(Goal goal) {
         goal.reason = "";
         goal.descendForOre = false;
-        goal.counter(CompanionAgenda.MINE_STEPS)[0] = 0;
+        CompanionAgendaMine.anew(goal);
         goal.counter("expedition:iron")[0] = 0;
     }
 

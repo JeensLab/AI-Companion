@@ -7,6 +7,8 @@ import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionAgendaView;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionFacts;
+import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -209,6 +211,8 @@ public final class CompanionDragonGoalTests {
             // The rods past the fifth are his own kills', and the fifteen eyes (three to spare for the throws) come of the bag.
             h.assertTrue(s.count(Items.ENDER_EYE) == 15, "Eyes " + s.count(Items.ENDER_EYE) + ", rods " + s.count(Items.BLAZE_ROD) + ": " + s.told());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + s.told());
+            // «Веди к крепости» here would be the Nether's own fortress: the way home is named first.
+            h.assertTrue(s.order("goal_status").message().contains("Она в обычном мире: скажи «веди к порталу»"), "Sent to the wrong fortress: " + s.order("goal_status").message());
             s.leave(h);
             nether.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
         });
@@ -425,7 +429,7 @@ public final class CompanionDragonGoalTests {
     /** Twelve eyes, one thrown for the way, «стоп» and «продолжай»: nobody is sent for obsidian and a Nether portal. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
     public static void anEyeThrownThenGoOnAsksForNoPortal(GameTestHelper h) {
-        var s = scene(h); s.kit(); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
+        var s = scene(h); s.kit(); s.c.setItem(4, ItemStack.EMPTY); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
         int[] step = {0};
         long[] at = {0};
         h.onEachTick(() -> {
@@ -439,6 +443,10 @@ public final class CompanionDragonGoalTests {
             h.assertTrue(s.mark("15 очей Края").equals("DONE"), "The spare thrown is no eye to make: " + CompanionAgendaView.of(s.c).lines());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("портал в Незер").equals("DONE") && s.mark("10 обсидиана").equals("DONE"),
                     "Sent for the Nether again: " + CompanionAgendaView.of(s.c).lines() + " " + s.told());
+            // The flint and steel went with the portal: no trip to the mine for the iron of another. Preparing for the Nether alone still asks for one.
+            h.assertTrue(s.mark("огниво").equals("DONE") && s.count(Items.FLINT_AND_STEEL) == 0, "Flint and steel for no portal: " + CompanionAgendaView.of(s.c).lines());
+            var prepare = CompanionPlaybooks.of("prepare_nether", 0);
+            h.assertFalse(prepare.milestone("stock:flint_and_steel").satisfied(CompanionFacts.of(s.c), false, prepare.milestones()), "Off to the Nether with no flint and steel");
         });
     }
 
@@ -633,6 +641,28 @@ public final class CompanionDragonGoalTests {
             }
             h.assertTrue(step[0] == 2 && h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Step " + step[0] + ": " + s.told());
             h.assertTrue(s.mark("открыть портал и войти в Край").equals("CURRENT"), "Next step: " + CompanionAgendaView.of(s.c).lines());
+            frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+            for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
+        });
+    }
+
+    /** At the portal he has just opened «продолжай» is no trip home for cobblestone and a bucket of water: what is left is to go in. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
+    public static void goOnAtTheOpenPortalIsNoTripForSupplies(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(2, ItemStack.EMPTY); s.c.setItem(5, ItemStack.EMPTY); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 12));
+        s.start();
+        var frames = ring(h, 3);
+        CompanionActionResult ordered = s.order("open_end_portal");
+        h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
+        long[] at = {0};
+        h.succeedWhen(() -> {
+            if (at[0] == 0) {
+                h.assertTrue(h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Not open yet: " + s.told());
+                s.order("goal_resume");
+                at[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() > at[0] + 60, "Going on");
+            h.assertTrue(s.state().equals(TOGETHER) && s.mark("открыть портал и войти в Край").equals("CURRENT"), "Off for supplies: " + s.told() + " " + CompanionAgendaView.of(s.c).lines());
             frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
             for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
         });
