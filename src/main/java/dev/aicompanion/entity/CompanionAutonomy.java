@@ -127,8 +127,9 @@ public final class CompanionAutonomy {
     public boolean running() { return starting || deed != null || dream.busy(); }
     boolean buildingDream() { return dream.busy(); }
     java.util.function.Predicate<BlockPos> outsideReadingRoom() { return dream.outsideReadingRoom(); }
-    // Starting a second trip at the last stump would miss trees on the opposite edge of the same site.
-    BlockPos woodSearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
+    // Start each dream supply trip from the same reference point. The last stump can be far from
+    // the other trees, and using the last hole as the digging level deepens it on every trip.
+    BlockPos supplySearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
     boolean storesInPlayersChests() { return playersChests; }
     public void setStoresInPlayersChests(boolean on) { playersChests = on; }
     /** «Помогает рубить» in the settings. Not saved: the client gives it anew. */
