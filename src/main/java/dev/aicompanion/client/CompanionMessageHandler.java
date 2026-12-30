@@ -41,6 +41,7 @@ final class CompanionMessageHandler {
         if (answerWorldClock(action, text, trace)) return true;
         if (answerMemoryCommand(action, trace)) return true;
         if (answerAbilities(action, text, trace)) return true;
+        if (answerFact(action, text, trace)) return true;
         if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
         if (answerGoOn(action, text, trace, recording)) return true;
         if (clarifyPlace(action, text, trace)) return true;
@@ -235,6 +236,17 @@ final class CompanionMessageHandler {
                 });
             });
         });
+        return true;
+    }
+
+    /** «Расскажи факт»: his answer from the knowledge base, kept in the model's history like the other local answers. */
+    private static boolean answerFact(String action, String text, String trace) {
+        if (!CompanionFactCommands.COMMAND.equals(action)) return false;
+        var speaker = CompanionVoiceAudio.speaker();
+        String fact = CompanionFactCommands.reply(Minecraft.getInstance().player, text, speaker != null && speaker.fighting());
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_fact");
+        OpenRouterClient.recordLocalExchange(text, fact);
+        addVoiceReply(fact, trace, "fact");
         return true;
     }
 

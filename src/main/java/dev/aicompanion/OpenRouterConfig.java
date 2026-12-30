@@ -65,7 +65,7 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
     public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
-            .comment("Let Oleg answer questions about his dream. Turning this off keeps the saved dream.")
+            .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
@@ -101,6 +101,10 @@ public final class OpenRouterConfig {
             .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
             .translation("config.aicompanion.lively_habits")
             .define("livelyHabits", true);
+    public static final ModConfigSpec.BooleanValue GESTURES = BUILDER
+            .comment("Oleg waves, bows, dances, jumps and sits down when asked («помаши», «станцуй», «сядь»), without the model. Off: such words go to the model.")
+            .translation("config.aicompanion.gestures")
+            .define("gestures", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -109,6 +113,11 @@ public final class OpenRouterConfig {
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,
                     CompanionPet.MIN_SEARCH_RADIUS, CompanionPet.MAX_SEARCH_RADIUS);
+    /** Whether he tells facts about Minecraft: asked, and rarely on his own. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FACTS = BUILDER
+            .comment("Facts about Minecraft without a model request: «tell me a fact», and rarely one of his own in a quiet moment. Off: the phrase goes to the model and he tells none of his own.")
+            .translation("config.aicompanion.facts")
+            .define("facts", true);
     public static final ModConfigSpec.BooleanValue JOKES = BUILDER
             .comment("Occasional short local jokes in quiet moments, without a model request.")
             .define("jokes", true);
@@ -302,7 +311,7 @@ public final class OpenRouterConfig {
             .define("carryHome", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
-            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
             .translation("config.aicompanion.players_chests")
             .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */
@@ -463,6 +472,10 @@ public final class OpenRouterConfig {
             .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
+    public static final ModConfigSpec.BooleanValue PEN_COMFORT = BUILDER
+            .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
+            .translation("config.aicompanion.pen_comfort")
+            .define("penComfort", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
