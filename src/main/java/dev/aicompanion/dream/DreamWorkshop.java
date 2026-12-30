@@ -37,7 +37,7 @@ public final class DreamWorkshop {
     private static Design design(DreamProject project) {
         List<Piece> pieces = new ArrayList<>();
         int radius = switch (project) {
-            case LIBRARY -> 0;
+            case LIBRARY -> DreamReadingRoom.plan(pieces);
             case CITY -> 0;
             case RESERVE -> 0;
             case KINGDOM -> 0;

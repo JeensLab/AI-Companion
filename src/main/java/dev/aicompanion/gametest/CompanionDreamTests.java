@@ -28,7 +28,11 @@ public final class CompanionDreamTests {
         Dreams.configure(player, true);
         h.assertTrue(Dreams.answer(player, question).contains("библиотеку"), "Oleg remembers his first project");
         var help = CompanionLocalCommands.route("Что нужно для твоей мечты?", "Олег");
-        h.assertTrue((Dreams.QUESTION + " help").equals(help) && Dreams.answer(player, help).contains("66 книжных полок"), "Practical help");
+        var hint = Dreams.answer(player, help);
+        h.assertTrue((Dreams.QUESTION + " help").equals(help) && hint.contains("Будь самостоятельным"), "Missing reading room advice: " + hint);
+        boolean joint = dev.aicompanion.entity.CompanionVillageBuildings.find("библиотека") != null;
+        h.assertTrue(hint.contains("Построй библиотеку") == joint && hint.contains("66 книжных полок") == joint,
+                "Only advertise a joint project in the catalogue: " + hint);
         Dreams.configure(player, false);
         h.assertTrue(!Dreams.enabled(player), "No progress while disabled");
         Dreams.configure(player, true);
@@ -47,6 +51,8 @@ public final class CompanionDreamTests {
         h.assertTrue(!Dreams.enabled(clone) && Dreams.read(clone).active() == Dream.ARCHITECT, "Lost the paused dream on respawn");
         Dreams.configure(clone, true);
         h.assertTrue(Dreams.answer(clone, Dreams.QUESTION).contains("над облаками"), "Resuming restarted the journal");
+        if (dev.aicompanion.dream.DreamWorkshop.plan(dev.aicompanion.dream.DreamProject.CITY).pieces().isEmpty())
+            h.assertTrue(!Dreams.answer(clone, Dreams.QUESTION).contains("Будь самостоятельным"), "Promised an unavailable project");
         h.assertTrue(!Dreams.enabled(original), "Resuming modified the original player");
         var other = h.makeMockServerPlayerInLevel();
         Dreams.configure(other, true);
