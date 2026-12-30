@@ -47,6 +47,7 @@ public final class CompanionHintPhraseTests {
                     .map(project -> project.command).toList()),
             Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("like.site().to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("askedSite.to", dev.aicompanion.entity.CompanionSites.ways()),
             Map.entry("piece", List.of("шлем", "нагрудник", "поножи", "ботинки")),
             Map.entry("clean", List.of("дача")),
