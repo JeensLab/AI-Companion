@@ -711,18 +711,23 @@ public final class CompanionWorkCommands {
         }
         // «Сделай загон для коров», «загони овец», «разведи свиней»: the kind in any case, none for any kind.
         String animals = "(?:\\s+(коров|корову|коровы|коровок|овец|овцу|овцы|овечек|свиней|свинью|свиньи|свинок|куриц|курицу|курицы|курочек|курей|кур|кроликов|кролика|кролей))?";
-        var pen = Pattern.compile("^(?:(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?|загони)" + animals + "$").matcher(bare);
+        // «Построй ещё один загон»: one more, though a finished one stands.
+        var another = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? (?:еще(?: один)?|новый|второй|другой) загон(?: для)?" + animals.replace("))?", "|животных))?") + "$").matcher(value);
+        if (another.matches()) return new PlannedAction("build_pen", 0, 4, dev.aicompanion.entity.CompanionPenHerding.ANOTHER + penKind(another.group(1)));
+        var pen = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?" + animals + "$").matcher(bare);
         var breed = Pattern.compile("^разведи" + animals + "$").matcher(bare);
         if (pen.matches() || breed.matches() && said.count() == 0) {
             String word = pen.matches() ? pen.group(1) : breed.group(1);
             String kind = penKind(word);
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
-        // «Загони коров в загон», «замани кур в загон»: the same step, which brings them into a pen of his that stands. «Заведи» and «замани» only with the pen named.
-        var lure = Pattern.compile("^(?:загони" + animals.replace("))?", "|животных))") + "(?: в загон)?|(?:заведи|замани)" + animals.replace("))?", "|животных))") + " в загон)$").matcher(bare);
+        // «Загони коров в загон», «замани кур в загон»: the same step, which brings them into a pen of his that stands, as many as it holds. «Заведи» and «замани» only
+        // with the pen named.
+        String whom = "(?: всех)?" + animals.replace("))?", "|животных))") + "(?: обратно)?";
+        var lure = Pattern.compile("^(?:загони" + whom + "(?: в загон)?|(?:заведи|замани)" + whom + " в загон|загони(?:(?: всех)?(?: обратно)? в загон)?)$").matcher(bare);
         if (lure.matches()) {
             String word = lure.group(1) != null ? lure.group(1) : lure.group(2);
-            return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), penKind(word));
+            return new PlannedAction("build_pen", 0, amount(said.count(), 8, 8, 8), penKind(word));
         }
         if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);

@@ -63,6 +63,8 @@ final class CompanionPen {
     private BlockPos base;
     /** The record of a pen begun in another dimension: kept until he is back there or chooses a place for a new one. */
     private CompoundTag elsewhere;
+    /** The finished pens before the last one, as they are saved: hens are not led into the cows' pen, nor a second pen built for the cows. */
+    private final List<CompoundTag> older = new ArrayList<>();
     private Direction gateSide = Direction.SOUTH;
     private String wood = "oak";
     /** A place for the ring by its north-west cell, and how good it is. */
@@ -86,15 +88,17 @@ final class CompanionPen {
 
     /** Null if the order is taken. An unfinished pen of the same animals is not begun again from the first fence. */
     CompanionActionResult begin(String item, int count) {
+        boolean another = item != null && item.startsWith(CompanionPenHerding.ANOTHER);
+        if (another) item = item.substring(CompanionPenHerding.ANOTHER.length());
         CompanionGame.Kind requested = CompanionGame.Kind.of(item);
         if (requested == null && !CompanionGame.anyKind(item)) return CompanionActionResult.failed("Не понял, для каких животных загон: коровы, овцы, свиньи, куры или кролики.");
         if (count < 1 || count > CompanionGame.MAX_PEN) return CompanionActionResult.failed("В загоне держу от 1 до " + CompanionGame.MAX_PEN + " животных.");
         cancel();
-        if (herding.on() && ready((ServerLevel) w.owner.level())) { wanted = count; fencesNow = 0; gateNow = false; herding.begin(requested); return null; }
+        if (herding.on() && !another && recall((ServerLevel) w.owner.level(), requested)) { wanted = count; fencesNow = 0; gateNow = false; herding.begin(requested); return null; }
         // For «any» animals the kind was his own choice the first time: the pen begun near by is the one meant.
         boolean goesOn = base != null && !done && begun((ServerLevel) w.owner.level())
                 && (requested == kind || requested == null) && base.closerThan(w.owner.blockPosition(), NEAR_BY);
-        if (!goesOn) { base = null; kind = requested; }
+        if (!goesOn) { if (base != null) putAside(data()); base = null; kind = requested; }
         wanted = count; done = prepared = gateNow = false; fencesNow = 0; unreachable.clear();
         comfort.begin();
         return null;
@@ -102,6 +106,35 @@ final class CompanionPen {
 
     /** Something of it stands, as far as can be seen from here. With not a fence set the place is chosen again: the animals have moved on since. */
     private boolean begun(ServerLevel level) { return comfort.begun(level, base) || ring().stream().anyMatch(cell -> !level.hasChunkAt(cell) || stands(level, cell)); }
+
+    /** A finished pen of his for these animals stands near by: the last one, or one before it, which becomes the current one. */
+    private boolean recall(ServerLevel level, CompanionGame.Kind requested) {
+        if (suits(level, requested)) return true;
+        CompoundTag last = base == null ? elsewhere : data();
+        for (CompoundTag pen : List.copyOf(older)) {
+            if (!here(pen)) continue;
+            take(pen);
+            if (!suits(level, requested)) continue;
+            older.remove(pen);
+            elsewhere = null;
+            putAside(last);
+            return true;
+        }
+        base = null; done = false;
+        if (last != null && last != elsewhere) take(last);
+        return false;
+    }
+
+    private boolean suits(ServerLevel level, CompanionGame.Kind requested) { return ready(level) && (requested == null || kind == null || requested == kind); }
+
+    private void putAside(CompoundTag pen) {
+        if (pen == null || !pen.getBoolean("Done")) return;
+        older.addFirst(pen);
+        if (older.size() > 8) older.removeLast();
+    }
+
+    /** A pen for nobody in particular is theirs once they live in it. */
+    void settledBy(CompanionGame.Kind animals) { if (kind == null) kind = animals; }
 
     /** His own pen, finished and still whole. */
     private boolean ready(ServerLevel level) {
@@ -166,7 +199,7 @@ final class CompanionPen {
             BlockPos site = way == null ? null : doors.get(way.getTarget());
             if (site == null) batch.clear();
             else if (onPlayer(site)) { playerInTheWay = true; batch.removeIf(this::onPlayer); }
-            else { base = site; elsewhere = null; }
+            else { base = site; putAside(elsewhere); elsewhere = null; }
         }
         sites = null;
         if (base == null && comfort.loosen()) return false;
@@ -299,6 +332,7 @@ final class CompanionPen {
     BlockPos base() { return base; }
     Direction gateSide() { return gateSide; }
     int wanted() { return wanted; }
+    CompanionGame.Kind kind() { return kind; }
     private static AABB interior(BlockPos corner) {
         return new AABB(corner.getX() + 1, corner.getY() - 1, corner.getZ() + 1, corner.getX() + 1 + INSIDE, corner.getY() + 2.5, corner.getZ() + 1 + INSIDE);
     }
@@ -517,7 +551,15 @@ final class CompanionPen {
     // ---- saved with the companion: where an unfinished pen stands ----
 
     void save(CompoundTag tag) {
-        if (base == null) { if (elsewhere != null) tag.put("AnimalPen", elsewhere.copy()); return; }
+        if (base == null && elsewhere == null && older.isEmpty()) return;
+        CompoundTag data = base != null ? data() : elsewhere != null ? elsewhere.copy() : new CompoundTag();
+        var list = new net.minecraft.nbt.ListTag();
+        for (CompoundTag pen : older) list.add(pen.copy());
+        if (!list.isEmpty()) data.put("Older", list);
+        tag.put("AnimalPen", data);
+    }
+
+    private CompoundTag data() {
         CompoundTag data = new CompoundTag();
         data.putLong("Base", base.asLong());
         data.putInt("Gate", gateSide.get2DDataValue());
@@ -525,14 +567,22 @@ final class CompanionPen {
         data.putString("Kind", kind == null ? "" : kind.key);
         data.putBoolean("Done", done);
         data.putString("Dimension", w.owner.level().dimension().location().toString());
-        tag.put("AnimalPen", data);
+        return data;
     }
 
     void load(CompoundTag tag) {
-        base = null; elsewhere = null; done = false; cancel();
-        CompoundTag data = tag.getCompound("AnimalPen");
-        if (!data.contains("Base") || !WOODS.contains(data.getString("Wood"))) return;
-        if (!w.owner.level().dimension().location().toString().equals(data.getString("Dimension"))) { elsewhere = data.copy(); return; }
+        base = null; elsewhere = null; done = false; older.clear(); cancel();
+        CompoundTag data = tag.getCompound("AnimalPen").copy();
+        for (var pen : data.getList("Older", net.minecraft.nbt.Tag.TAG_COMPOUND)) if (pen instanceof CompoundTag saved && sound(saved)) older.add(saved);
+        data.remove("Older");
+        if (!sound(data)) return;
+        if (here(data)) take(data); else elsewhere = data;
+    }
+
+    private static boolean sound(CompoundTag data) { return data.contains("Base") && WOODS.contains(data.getString("Wood")); }
+    private boolean here(CompoundTag data) { return w.owner.level().dimension().location().toString().equals(data.getString("Dimension")); }
+
+    private void take(CompoundTag data) {
         base = BlockPos.of(data.getLong("Base"));
         gateSide = Direction.from2DDataValue(data.getInt("Gate"));
         wood = data.getString("Wood");

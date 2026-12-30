@@ -30,7 +30,10 @@ import java.util.UUID;
  * grain of the food is spent. Three trips at most, then what came of it is said.
  */
 public final class CompanionPenHerding {
-    private static final double TEMPT = 10, NEAR = 7.5;
+    /** Before the kind in a build_pen order: one more pen, though a finished one stands. */
+    public static final String ANOTHER = "another ";
+    /** The food is seen from TEMPT; one farther than NEAR is waited for until it is CLOSE again. */
+    private static final double TEMPT = 10, NEAR = 7.5, CLOSE = 5;
     private static final int TRIPS = 3, COMMAND_EVERY = 10, LAG_TICKS = 100;
     private enum Stage { OFF, START, GATHER, ENTER, INSIDE, LEAVE }
 
@@ -46,8 +49,15 @@ public final class CompanionPenHerding {
     /** Out of his reach, or too slow to come: left alone until the next trip. */
     private final Set<UUID> given = new HashSet<>();
     private final Map<UUID, Long> lagging = new HashMap<>();
+    /** Animals of other kinds that were in the pen: they may walk out while the gate is open, and that is said. */
+    private final Set<UUID> neighbours = new HashSet<>();
+    /** «Any animals»: those of the other kinds seen near by, for the report. */
+    private String others = "";
     private int trips, insideAtStart;
-    private long stageSince, nextCommand, nextPath;
+    private long stageSince, stageEnds, nextCommand, nextPath;
+    /** Nobody to lead: this is all there is to say once the gate that stood open is shut. */
+    private String verdict;
+    private boolean verdictFine;
     private ItemStack handBefore;
     private boolean openedGate;
     private Path path;
@@ -71,6 +81,7 @@ public final class CompanionPenHerding {
      */
     String after(ServerLevel level, CompanionGame.Kind asked, String report, int inside) {
         kind = asked;
+        herd.clear();
         collect(level);
         if (herd.isEmpty() || inside >= pen.wanted()) return "";
         if (food(sample(level)).isEmpty()) return lack(sample(level));
@@ -85,8 +96,8 @@ public final class CompanionPenHerding {
         stow();
         // With the gates switched off he could not get out of a pen shut round him.
         if (openedGate && (w.owner.fenceGates() || !pen.insideRing(w.owner.blockPosition()))) setGate((ServerLevel) w.owner.level(), false);
-        openedGate = false; stage = Stage.OFF; path = null; pathTo = null;
-        herd.clear(); given.clear(); lagging.clear();
+        openedGate = false; stage = Stage.OFF; path = null; pathTo = null; verdict = null; others = "";
+        herd.clear(); given.clear(); lagging.clear(); neighbours.clear();
     }
 
     void tick(ServerLevel level) {
@@ -111,22 +122,34 @@ public final class CompanionPenHerding {
     // ---- the trip ----
 
     private void start(ServerLevel level, long now) {
+        herd.clear();
         collect(level);
-        insideAtStart = penned(level).size();
+        List<Animal> in = penned(level);
+        insideAtStart = in.size();
         trips = 0;
+        verdict = null;
         if (insideAtStart >= pen.wanted() || herd.isEmpty()) {
-            String said = insideAtStart > 0 ? " Внутри " + CompanionPen.describe(penned(level)) + "."
+            verdictFine = insideAtStart > 0;
+            verdict = verdictFine ? " Внутри " + CompanionPen.describe(in) + "." + left(in, outside(level))
                     : " Внутри никого, и " + (kind == null ? "животных" : kind.many) + " снаружи рядом не нашёл.";
-            w.finish(insideAtStart > 0, before + said);
-            return;
-        }
-        if (food(sample(level)).isEmpty()) { w.finish(false, before + lack(sample(level))); return; }
-        trip(now);
+        } else if (food(sample(level)).isEmpty()) { verdictFine = false; verdict = lack(sample(level)); }
+        // Those inside are of the herd too: one that slips out through the open gate is brought back, or at least named.
+        for (Animal animal : in) herd.add(animal.getUUID());
+        for (Animal animal : level.getEntitiesOfClass(Animal.class, pen.interior(), animal -> CompanionGame.Kind.of(animal) != null && CompanionGame.Kind.of(animal) != kind))
+            neighbours.add(animal.getUUID());
+        if (verdict == null) { trip(now); return; }
+        // Left open by the player, or by a leading cut short when the world was closed.
+        if (level.getBlockState(pen.gateCell()).getValue(FenceGateBlock.OPEN)) { openedGate = true; to(Stage.LEAVE, now); return; }
+        w.finish(verdictFine, before + verdict);
     }
 
     private void trip(long now) { trips++; given.clear(); lagging.clear(); to(Stage.GATHER, now); nextCommand = now; }
 
-    private void to(Stage next, long now) { stage = next; stageSince = now; path = null; pathTo = null; nextPath = now; }
+    private void to(Stage next, long now) {
+        stage = next; stageSince = now; path = null; pathTo = null; nextPath = now;
+        // The herd is walked with and waited for: a second more for every block of the way to the gate.
+        stageEnds = now + 20 * (30 + (long) Math.sqrt(w.owner.blockPosition().distSqr(door())));
+    }
 
     /** Round to the ones that have not noticed the food yet. */
     private void gather(ServerLevel level, long now) {
@@ -134,15 +157,20 @@ public final class CompanionPenHerding {
         Animal far = outside(level).stream().filter(animal -> !given.contains(animal.getUUID()) && w.owner.distanceTo(animal) > NEAR)
                 .min(Comparator.comparingDouble(w.owner::distanceToSqr)).orElse(null);
         if (far == null || now - stageSince > 20 * 40) { to(Stage.ENTER, now); return; }
-        Set<BlockPos> feet = new HashSet<>();
         BlockPos at = far.blockPosition();
+        w.owner.workStatus("Подхожу к ним с кормом.");
+        if (!walk(at, () -> about(at), now)) given.add(far.getUUID());
+    }
+
+    /** Two to four blocks from the animal: near enough for it to see the food, not on its toes. */
+    private Set<BlockPos> about(BlockPos at) {
+        Set<BlockPos> feet = new HashSet<>();
         for (int dy = -1; dy <= 1; dy++) for (int dx = -4; dx <= 4; dx++) for (int dz = -4; dz <= 4; dz++) {
             BlockPos cell = at.offset(dx, dy, dz);
             int off = dx * dx + dz * dz;
             if (off >= 4 && off <= 20 && !pen.insideRing(cell) && CompanionMiningNavigation.standable(w.owner, cell)) feet.add(cell);
         }
-        w.owner.workStatus("Показываю корм: " + CompanionGame.Kind.of(far).one + ".");
-        if (!walk(at, feet, now)) given.add(far.getUUID());
+        return feet;
     }
 
     /** To the cell before the gate, and the gate is opened. */
@@ -157,7 +185,7 @@ public final class CompanionPenHerding {
             to(Stage.INSIDE, now);
             return;
         }
-        if (!walk(door, Set.of(door), now) || now - stageSince > 20 * 30) report(level, " К калитке не подойти.");
+        if (!walk(door, () -> Set.of(door), now) || now > stageEnds) report(level, " К калитке не подойти.");
     }
 
     /** To the far side of the pen, and there until they have come in after him. */
@@ -167,7 +195,7 @@ public final class CompanionPenHerding {
         setGate(level, true);
         if (spot != null && !at(spot)) {
             // Not let past the ones in the gate: from where he got to is good enough.
-            if (walk(spot, Set.of(spot), now) && now - stageSince < 20 * 10) return;
+            if (walk(spot, () -> Set.of(spot), now) && now - stageSince < 20 * 10) return;
         }
         w.owner.getNavigation().stop();
         boolean coming = outside(level).stream().anyMatch(animal -> !given.contains(animal.getUUID()) && w.owner.distanceTo(animal) <= TEMPT);
@@ -182,15 +210,18 @@ public final class CompanionPenHerding {
         BlockPos door = door();
         w.owner.workStatus("Выхожу и закрываю калитку.");
         if (!at(door)) {
-            if (now - stageSince < 20 * 20 && walk(door, Set.of(door), now)) return;
+            if (now < stageEnds && walk(door, () -> Set.of(door), now)) return;
             if (pen.insideRing(w.owner.blockPosition())) { report(level, " Выйти из загона не смог."); return; }
+            // By hand only: not from across the field.
+            if (w.owner.distanceToSqr(pen.gateCell().getCenter()) > 4.5 * 4.5) { openedGate = false; report(level, " Калитка открыта, но к ней не подойти."); return; }
         }
         w.owner.getNavigation().stop();
         // One standing in the gate is given a moment to step out of it.
         if (now - stageSince < 20 * 8 && !level.getEntitiesOfClass(Animal.class, new AABB(pen.gateCell()),
                 animal -> animal.blockPosition().equals(pen.gateCell())).isEmpty()) return;
-        setGate(level, false);
+        boolean shut = setGate(level, false);
         openedGate = false;
+        if (verdict != null) { report(level, shut ? " Калитку закрыл." : ""); return; }
         if (trips < TRIPS && penned(level).size() < pen.wanted()) {
             collect(level);
             if (!outside(level).isEmpty()) { trip(now); return; }
@@ -199,31 +230,43 @@ public final class CompanionPenHerding {
     }
 
     private void report(ServerLevel level, String trouble) {
+        if (verdict != null) { w.finish(verdictFine, before + verdict + trouble); return; }
         List<Animal> in = penned(level), out = outside(level);
         int brought = Math.max(0, in.size() - insideAtStart);
         String said = brought > 0 ? " Загнал " + kind.count(brought) + "." : " Заманить внутрь никого не вышло.";
         if (brought < in.size()) said += " Всего внутри " + CompanionPen.describe(in) + ".";
-        if (!out.isEmpty()) said += " Снаружи осталось: " + CompanionPen.describe(out) + ".";
+        said += left(in, out);
+        AABB inside = pen.interior();
+        List<Animal> gone = new ArrayList<>();
+        for (UUID id : neighbours) if (level.getEntity(id) instanceof Animal animal && animal.isAlive() && !inside.contains(animal.position())) gone.add(animal);
+        if (!gone.isEmpty()) said += " Пока калитка была открыта, наружу ушли: " + CompanionPen.describe(gone) + ".";
+        if (!others.isEmpty()) said += " Рядом ещё есть: " + others + ".";
+        if (brought > 0) pen.settledBy(kind);
         dev.aicompanion.CompanionDiagnostics.event(w.owner.diagnosticTrace(), "pen_herded", "entity", w.owner.getUUID(), "inside", in.size(), "outside", out.size(), "trips", trips);
         w.finish(built || brought > 0, before + said + trouble);
     }
 
+    private static String left(List<Animal> in, List<Animal> out) {
+        return out.isEmpty() ? "" : " Снаружи осталось: " + CompanionPen.describe(out) + "." + (in.size() >= CompanionGame.MAX_PEN ? " Больше " + CompanionGame.MAX_PEN + " в загоне не держу." : "");
+    }
+
     // ---- the animals ----
 
-    /** The grown and the young that are nobody's to hold: not leashed, not ridden. Looked for once a trip. */
+    /** The grown and the young that are nobody's to hold: not leashed, not ridden. Looked for once a trip, added to those known already. */
     private void collect(ServerLevel level) {
         int radius = Math.clamp(w.owner.getSearchRadius(), 16, 32);
-        List<Animal> found = new ArrayList<>();
+        Set<Animal> found = new LinkedHashSet<>();
         for (AABB area : new AABB[]{new AABB(w.owner.blockPosition()).inflate(radius, 8, radius), new AABB(pen.base()).inflate(16, 6, 16)})
             found.addAll(level.getEntitiesOfClass(Animal.class, area, animal -> free(animal) && !pen.interior().contains(animal.position())));
         if (kind == null) {
             Map<CompanionGame.Kind, Integer> counts = new HashMap<>();
-            for (Animal animal : new HashSet<>(found)) if (!food(animal).isEmpty()) counts.merge(CompanionGame.Kind.of(animal), 1, Integer::sum);
+            for (Animal animal : found) if (!food(animal).isEmpty()) counts.merge(CompanionGame.Kind.of(animal), 1, Integer::sum);
             // With food for none of them the report names what the most numerous ones eat.
-            if (counts.isEmpty()) for (Animal animal : new HashSet<>(found)) counts.merge(CompanionGame.Kind.of(animal), 1, Integer::sum);
-            if (!counts.isEmpty()) kind = java.util.Collections.max(counts.entrySet(), Map.Entry.comparingByValue()).getKey();
+            if (counts.isEmpty()) for (Animal animal : found) counts.merge(CompanionGame.Kind.of(animal), 1, Integer::sum);
+            // Those the pen is for come first: the others would have it open while its own walk out.
+            if (!counts.isEmpty()) kind = counts.containsKey(pen.kind()) ? pen.kind() : Collections.max(counts.entrySet(), Map.Entry.comparingByValue()).getKey();
+            others = CompanionPen.describe(found.stream().filter(animal -> CompanionGame.Kind.of(animal) != kind).toList());
         }
-        herd.clear();
         found.stream().filter(animal -> CompanionGame.Kind.of(animal) == kind).sorted(Comparator.comparingDouble(w.owner::distanceToSqr))
                 .forEach(animal -> herd.add(animal.getUUID()));
     }
@@ -282,10 +325,8 @@ public final class CompanionPenHerding {
             UUID id = animal.getUUID();
             double distance = w.owner.distanceTo(animal);
             // Past ten blocks it no longer sees the food: standing would not bring it, he goes round for it again.
-            if (given.contains(id) || distance > TEMPT) { lagging.remove(id); continue; }
-            if (distance <= NEAR) { if (distance < 4) lagging.remove(id); continue; }
-            long since = lagging.computeIfAbsent(id, key -> now);
-            if (now - since < LAG_TICKS) wait = true; else given.add(id);
+            if (given.contains(id) || distance > TEMPT || distance <= (lagging.containsKey(id) ? CLOSE : NEAR)) { lagging.remove(id); continue; }
+            if (now - lagging.computeIfAbsent(id, key -> now) < LAG_TICKS) wait = true; else given.add(id);
         }
         if (wait) { w.owner.getNavigation().stop(); path = null; w.owner.workStatus("Жду, пока подойдут."); }
         return wait;
@@ -301,7 +342,8 @@ public final class CompanionPenHerding {
 
     private ItemStack food(Animal animal) {
         if (animal.isFood(w.owner.getMainHandItem())) return w.owner.getMainHandItem();
-        for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty() && animal.isFood(stack)) return stack;
+        // Not from the left hand: he takes things into the right one out of the bag.
+        for (ItemStack stack : w.items.carriedItems()) if (!stack.isEmpty() && stack != w.owner.getOffhandItem() && animal.isFood(stack)) return stack;
         return ItemStack.EMPTY;
     }
 
@@ -342,7 +384,7 @@ public final class CompanionPenHerding {
     private boolean at(BlockPos cell) { return w.owner.blockPosition().equals(cell); }
 
     /** False when there is no way; a search that goes on next tick is not that. */
-    private boolean walk(BlockPos toward, Set<BlockPos> feet, long now) {
+    private boolean walk(BlockPos toward, java.util.function.Supplier<Set<BlockPos>> where, long now) {
         if (w.owner.blockPosition().distSqr(toward) > 24 * 24) {
             var step = w.owner.travel().toward(toward, 8);
             if (step == CompanionTravel.Step.WALKING) return true;
@@ -353,6 +395,7 @@ public final class CompanionPenHerding {
         if (moved || path == null || w.owner.getNavigation().isDone() || w.owner.getNavigation().isStuck()) {
             if (!moved && now < nextPath) return true;
             nextPath = now + 5;
+            Set<BlockPos> feet = where.get();
             if (feet.isEmpty()) return false;
             int busy = w.route.busyAnswers();
             path = w.route.toCells(feet);

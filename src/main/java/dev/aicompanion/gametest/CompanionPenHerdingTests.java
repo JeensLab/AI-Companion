@@ -151,17 +151,131 @@ public final class CompanionPenHerdingTests {
         });
     }
 
+    /** Six cows and no number said: all six, not the four a new pen is built for. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "pen_herding")
+    public static void withoutANumberTheWholeHerdIsBroughtIn(GameTestHelper h) {
+        ground(h);
+        fencedPen(h, X, Z);
+        List<Animal> cows = herd(h, EntityType.COW, false, 8, 18, 9, 20, 11, 19, 12, 22, 14, 21, 7, 21);
+        CompanionEntity companion = standingPen(h, 14, 18);
+        companion.setItem(0, new ItemStack(Items.WHEAT, 16));
+        var plan = CompanionWorkCommands.parse("Олег, загони коров", "Олег");
+        long id = order(h, companion, plan.type(), plan.item(), plan.count());
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && cows.stream().allMatch(cow -> inside(h, cow)) && shut(h), result.message());
+        });
+    }
+
+    /** Hens get a pen of their own: the cows' gate stays shut. Then the cows' pen is found again, after a reload too, and no third one is built. */
+    @GameTest(template = "tall_tree", timeoutTicks = 6000, batch = "pen_herding")
+    public static void hensGetTheirOwnPenAndTheCowsAreRemembered(GameTestHelper h) {
+        ground(h);
+        fencedPen(h, X, Z);
+        List<Animal> cows = herd(h, EntityType.COW, false, 19, 7, 21, 7, 20, 9);
+        CompanionEntity companion = standingPen(h, 10, 20);
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 38));
+        companion.setItem(1, new ItemStack(Items.OAK_FENCE_GATE, 2));
+        long[] id = {order(h, companion, "build_pen", "minecraft:chicken", 4)};
+        h.startSequence().thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.success() && blocks(h, Blocks.OAK_FENCE_GATE) == 2 && cows.stream().allMatch(cow -> inside(h, cow)), result.message());
+        }).thenExecute(() -> {
+            CompoundTag saved = new CompoundTag();
+            companion.addAdditionalSaveData(saved);
+            companion.readAdditionalSaveData(saved);
+            id[0] = order(h, companion, "build_pen", "minecraft:cow", 8);
+        }).thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.success() && result.message().contains(h.absolutePos(new BlockPos(X, GROUND + 1, Z)).toShortString()) && result.message().contains("Внутри 3 коровы"), result.message());
+            h.assertTrue(blocks(h, Blocks.OAK_FENCE_GATE) == 2, "A third pen");
+        }).thenExecute(() -> id[0] = order(h, companion, "build_pen", CompanionWorkCommands.parse("построй ещё один загон для коров", "Олег").item(), 4)).thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.success() && blocks(h, Blocks.OAK_FENCE_GATE) == 3, "Asked for one more: " + result.message());
+        }).thenSucceed();
+    }
+
+    /** The gate was left open and nobody has gone yet: there is nobody to lead, but the gate is shut, by hand. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200, batch = "pen_herding")
+    public static void aGateLeftOpenIsShut(GameTestHelper h) {
+        ground(h);
+        fencedPen(h, X, Z);
+        List<Animal> cows = herd(h, EntityType.COW, true, 19, 7, 21, 7, 20, 8);
+        CompanionEntity companion = standingPen(h, 14, 18);
+        BlockPos gate = new BlockPos(X + 2, GROUND + 1, Z + 5);
+        h.setBlock(gate, h.getBlockState(gate).setValue(FenceGateBlock.OPEN, true));
+        boolean[] near = {false};
+        h.onEachTick(() -> { if (!near[0] && shut(h)) { near[0] = true; h.assertTrue(companion.distanceToSqr(h.absolutePos(gate).getCenter()) < 4.5 * 4.5, "Shut from afar"); } });
+        long id = order(h, companion, "build_pen", "minecraft:cow", 8);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && shut(h) && result.message().contains("Калитку закрыл") && cows.stream().allMatch(cow -> inside(h, cow)), result.message());
+        });
+    }
+
+    /** As many inside as were asked for: the ones left out are named. With «any animals» the other kind near by is named too. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4800, batch = "pen_herding")
+    public static void thoseLeftOutsideAreNamed(GameTestHelper h) {
+        ground(h);
+        fencedPen(h, X, Z);
+        herd(h, EntityType.COW, false, 19, 7, 21, 7, 14, 18);
+        List<Animal> sheep = herd(h, EntityType.SHEEP, false, 9, 20, 11, 22);
+        CompanionEntity companion = standingPen(h, 14, 20);
+        companion.setItem(0, new ItemStack(Items.WHEAT, 16));
+        long[] id = {order(h, companion, "build_pen", "minecraft:cow", 2)};
+        h.startSequence().thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.message().contains("Внутри 2 коровы. Снаружи осталось: 1 корова"), result.message());
+        }).thenExecute(() -> id[0] = order(h, companion, "build_pen", "any", 8)).thenWaitUntil(() -> {
+            CompanionActionResult result = result(h, companion, id[0]);
+            h.assertTrue(result.success() && result.message().contains("Загнал 1 корову") && result.message().contains("Рядом ещё есть: 2 овцы"), result.message());
+            h.assertTrue(sheep.stream().noneMatch(animal -> inside(h, animal)), "Sheep led in too");
+        }).thenSucceed();
+    }
+
+    /** The pen sixty blocks from the cows: he waits for the slow ones on the way, however often they fall behind, and brings all three. */
+    @GameTest(template = "large_search", timeoutTicks = 6000, batch = "pen_herding")
+    public static void overALongWayNoneIsLost(GameTestHelper h) {
+        for (int x = 0; x < 104; x++) for (int z = 0; z < 22; z++) for (int y = 0; y < 5; y++) {
+            boolean edge = x == 0 || x == 103 || z == 0 || z == 21;
+            h.setBlock(new BlockPos(x, y, z), y == 0 || edge ? Blocks.BEDROCK : y == 1 ? Blocks.GRASS_BLOCK : Blocks.AIR);
+        }
+        for (int x = 0; x < 6; x++) for (int z = 0; z < 6; z++) {
+            if (x != 0 && x != 5 && z != 0 && z != 5) continue;
+            h.setBlock(new BlockPos(92 + x, 2, 6 + z), x == 2 && z == 5 ? Blocks.OAK_FENCE_GATE.defaultBlockState().setValue(FenceGateBlock.FACING, Direction.NORTH) : Blocks.OAK_FENCE.defaultBlockState());
+        }
+        List<Animal> cows = List.of(h.spawn(EntityType.COW, 26, 2, 10), h.spawn(EntityType.COW, 28, 2, 12), h.spawn(EntityType.COW, 27, 2, 14));
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 47, 2, 11);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(h.absolutePos(new BlockPos(44, 2, 8)).getX() + .5, h.absolutePos(new BlockPos(44, 2, 8)).getY(), h.absolutePos(new BlockPos(44, 2, 8)).getZ() + .5);
+        companion.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", companion.getUUID());
+        dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(owner);
+        companion.setSearchRadius(64);
+        ownPen(h, companion, new BlockPos(92, 2, 6));
+        companion.setItem(0, new ItemStack(Items.WHEAT, 16));
+        long id = order(h, companion, "build_pen", "minecraft:cow", 8);
+        AABB pen = new AABB(h.absolutePos(new BlockPos(93, 2, 7))).expandTowards(3, 1.5, 3);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && cows.stream().allMatch(cow -> pen.contains(cow.position())), result.message());
+        });
+    }
+
     /** The words of herding, and the ones that only look like them. */
     @GameTest(template = "empty")
     public static void theWordsOfHerding(GameTestHelper h) {
         String[][] taken = {{"загони коров в загон", "minecraft:cow"}, {"загони коров", "minecraft:cow"}, {"Олег, загони овец в загон", "minecraft:sheep"}, {"заведи свиней в загон", "minecraft:pig"},
-                {"замани кур в загон", "minecraft:chicken"}, {"загони кроликов в загон", "minecraft:rabbit"}, {"загони животных в загон", "any"}, {"замани коров в загон", "minecraft:cow"}};
+                {"замани кур в загон", "minecraft:chicken"}, {"загони кроликов в загон", "minecraft:rabbit"}, {"загони животных в загон", "any"}, {"замани коров в загон", "minecraft:cow"},
+                {"загони всех коров", "minecraft:cow"}, {"загони всех коров в загон", "minecraft:cow"}, {"загони коров обратно", "minecraft:cow"}, {"загони кур обратно в загон", "minecraft:chicken"},
+                {"загони всех в загон", "any"}, {"построй загон для кур", "minecraft:chicken"}, {"построй ещё один загон", "another any"}, {"построй второй загон для овец", "another minecraft:sheep"}};
         for (String[] phrase : taken) {
             var plan = CompanionWorkCommands.parse(phrase[0], "Олег");
             h.assertTrue(plan != null && plan.type().equals("build_pen") && plan.item().equals(phrase[1]), phrase[0] + ": " + plan);
         }
         for (String phrase : new String[]{"не загоняй коров в загон", "не загони коров в загон", "загонишь коров в загон?", "ты загнал коров в загон?", "загони овец в шахту",
-                "загони лодку", "загони лодку в загон", "заведи коров", "замани свиней", "заведи мотор", "загони коров в загон и иди домой", "загони коров и овец в загон"}) {
+                "загони лодку", "загони лодку в загон", "заведи коров", "замани свиней", "заведи мотор", "загони коров в загон и иди домой", "загони коров и овец в загон",
+                "загони всех", "загони всех домой", "загони коров домой", "построй ещё один дом для загона", "не строй второй загон"}) {
             var plan = CompanionWorkCommands.parse(phrase, "Олег");
             h.assertTrue(plan == null, phrase + ": " + plan);
         }
@@ -170,9 +284,14 @@ public final class CompanionPenHerdingTests {
 
     private static CompanionEntity standingPen(GameTestHelper h, int x, int z) {
         CompanionEntity companion = spawn(h, x, z);
+        ownPen(h, companion, new BlockPos(X, GROUND + 1, Z));
+        return companion;
+    }
+
+    private static void ownPen(GameTestHelper h, CompanionEntity companion, BlockPos base) {
         CompoundTag saved = new CompoundTag(), pen = new CompoundTag();
         companion.addAdditionalSaveData(saved);
-        pen.putLong("Base", h.absolutePos(new BlockPos(X, GROUND + 1, Z)).asLong());
+        pen.putLong("Base", h.absolutePos(base).asLong());
         pen.putInt("Gate", Direction.SOUTH.get2DDataValue());
         pen.putString("Wood", "oak");
         pen.putString("Kind", "cow");
@@ -180,7 +299,6 @@ public final class CompanionPenHerdingTests {
         pen.putString("Dimension", h.getLevel().dimension().location().toString());
         saved.put("AnimalPen", pen);
         companion.readAdditionalSaveData(saved);
-        return companion;
     }
 
     private static boolean inside(GameTestHelper h, Animal animal) {
