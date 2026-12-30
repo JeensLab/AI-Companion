@@ -1224,7 +1224,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
                 && !CompanionAgenda.suppressesDeeds(this) && !CompanionAgenda.requestRunning(this) && !newYear.active()) deathTrip.begin();
         // In a boat or minecart vanilla switches off every walking goal: the order would hang without even a timeout.
         // Like a player, step out to work; just riding along stays allowed.
-        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt) && !horse.keepsSeat()
+        if (isPassenger() && (work.isActive() || gatheringLogs || gatheringDirt || deathTrip.active()) && !horse.keepsSeat()
                 && !(getVehicle() instanceof net.minecraft.world.entity.vehicle.Boat seat && work.rowing != null && work.rowing.riding(seat))) {
             dev.aicompanion.CompanionDiagnostics.event(diagnostics.trace(), "left_vehicle", "entity", getUUID(), "vehicle", getVehicle().getType().toShortString());
             stopRiding();
@@ -1290,9 +1290,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
             String cause = source.getLocalizedDeathMessage(this).getString();
             diagnostics.died(source);
             work.cancel(); gatheringLogs = gatheringDirt = false;
-            if (deathTrip.active() && getOwnerId() != null)
-                CompanionDeathSpots.get(((ServerLevel) level()).getServer()).deathOnTheWay(getOwnerId(), deathTrip.spotId());
-            deathTrip.stop();
+            deathTrip.died();
             double worth = CompanionBelongings.worth(this);
             java.util.UUID spotId = java.util.UUID.randomUUID();
             // What falls is the manifest of the place: the entity, the exact point and the count of every stack, so the walk
