@@ -67,11 +67,9 @@ public final class CompanionThrownToHimTests {
 
     private static void leftLying(GameTestHelper h, CompanionEntity c, float yaw) {
         ItemEntity helmet = thrown(h, c, yaw);
-        h.runAtTickTime(h.getTick() + TAKEN, () -> {
-            h.assertTrue(helmet.isAlive() && c.getItemBySlot(EquipmentSlot.HEAD).isEmpty(), "Taken: " + c.getLastTaskResult());
-            h.assertTrue(!c.hasPendingLoot(), "He means to go for it");
-            h.succeed();
-        });
+        // On his way to the player he may step on it by chance and has it then: what counts is that he never sets out for it.
+        h.onEachTick(() -> h.assertTrue(!c.hasPendingLoot(), "He means to go for it, " + c.distanceTo(helmet) + " off"));
+        h.runAtTickTime(h.getTick() + TAKEN, h::succeed);
     }
 
     /** He stands six blocks west of the player, who follow each other nowhere: near enough for him to stay put. */
