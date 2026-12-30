@@ -8,6 +8,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
@@ -59,6 +60,8 @@ public final class CompanionEndCrystals {
     /** The dragon is looked for once a second: the lookup goes over every entity of the world. */
     private static final int FIGHT_CHECK_EVERY = 20;
     private static final int LINES_KEPT = 16;
+    /** Aloud, unlike the lines of the fight: with no key too, and at once. */
+    public static final String WON = "Всё, дракону конец! Мы его завалили!";
 
     final CompanionEntity c;
     /** The dragon itself, when no crystal is his to shoot. */
@@ -239,15 +242,19 @@ public final class CompanionEndCrystals {
 
     private static boolean near(List<? extends EnderDragon> dragons, LivingEntity observer) {
         for (EnderDragon dragon : dragons)
-            if (dragon.distanceToSqr(observer) <= FIGHT_RANGE * FIGHT_RANGE) return true;
+            if (!dying(dragon) && dragon.distanceToSqr(observer) <= FIGHT_RANGE * FIGHT_RANGE) return true;
         return false;
     }
+
+    /** Beaten: the game still has it alive, with one health, for the ten seconds it takes to fall to pieces. */
+    private static boolean dying(EnderDragon dragon) { return dragon.isDeadOrDying() || dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.DYING; }
 
     private boolean fightOn(ServerLevel level) {
         if (c.tickCount - fightCheckedAt < FIGHT_CHECK_EVERY) return fight;
         fightCheckedAt = c.tickCount;
         dragons = List.copyOf(level.getDragons());
         boolean on = near(dragons, c);
+        if (fight && !on && dragons.stream().anyMatch(CompanionEndCrystals::dying)) { said.add(WON); c.autonomySay(WON); }
         // A fight over: the next one is told about again from the start.
         if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldNoBow = toldHeld = stopped = false; broke = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
