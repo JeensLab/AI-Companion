@@ -94,8 +94,8 @@ public final class Dreams {
             if (!solo && !joint) return "Я пока обдумываю проект. Чертежа ещё нет.";
             String hint = solo ? "Скажи «Будь самостоятельным», и я попробую сделать всё сам." : "";
             if (!joint) return hint + " Для читального зала мне нужна ровная площадка рядом с деревьями.";
-            return (solo ? hint + " " : "") + "Для большой совместной стройки скажи «" + project.command
-                    + "» и выбери место. " + project.help;
+            return (solo ? hint + " " : "")
+                    + "Для большой совместной стройки скажи «" + project.command + "» и выбери место. " + project.help;
         }
         if (!joint) return "У меня пока нет чертежа для этой стройки.";
         if (!player.level().dimension().location().toString().equals(data.getString("dimension")))
