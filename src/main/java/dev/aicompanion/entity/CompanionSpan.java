@@ -107,12 +107,10 @@ final class CompanionSpan {
         }
     }
 
-    /** A column of his can be begun in this cell and reach that height: a flower or a torch at the feet takes no block of his. */
-    private static boolean column(ServerLevel level, BlockPos feet, int top) { return level.getBlockState(feet).canBeReplaced() && open(level, feet, top); }
-
-    /** Nothing to bump into from this cell up to that height, and no liquid: grass and flowers are no ceiling. */
-    private static boolean open(ServerLevel level, BlockPos from, int top) {
-        for (BlockPos cell = from; cell.getY() <= top; cell = cell.above()) if (!hollow(level, cell) || !level.getFluidState(cell).isEmpty()) return false;
+    /** A column of his can go up from this cell to that height: no liquid and nothing to bump into; grass gives way to his block, a flower, a torch or a hanging vine takes none. */
+    private static boolean column(ServerLevel level, BlockPos feet, int top) {
+        for (BlockPos cell = feet; cell.getY() <= top; cell = cell.above())
+            if (!hollow(level, cell) || !level.getBlockState(cell).canBeReplaced() || !level.getFluidState(cell).isEmpty()) return false;
         return true;
     }
 
