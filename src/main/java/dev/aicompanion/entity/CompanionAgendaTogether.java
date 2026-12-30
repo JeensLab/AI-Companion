@@ -195,7 +195,9 @@ final class CompanionAgendaTogether {
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowTried.clear();
-        if (c.level().dimension() == Level.OVERWORLD && !goal.reached.contains(STRONGHOLD)) goal.reached.remove(SET_OUT);
+        if (c.level().dimension() != Level.OVERWORLD) return;
+        // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
+        if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
     }
 
     /** Keeps the places the two of them have come to (he is asked only beside the player) and the eyes once made. True for a new one. */
@@ -222,7 +224,7 @@ final class CompanionAgendaTogether {
         if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
         goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
         // By the ring: the stronghold is found, however they came to it.
-        goal.reached.add(STRONGHOLD);
+        goal.reached.add(STRONGHOLD); goal.reached.add(SET_OUT);
         if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
         else { goal.reached.remove("eyes"); goal.reached.add(CompanionMilestones.FRAMES_LEFT + empty); }
         data.setDirty();

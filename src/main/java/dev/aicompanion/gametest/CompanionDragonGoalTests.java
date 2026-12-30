@@ -589,6 +589,28 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** At the portal he has just opened «продолжай» is no trip home for cobblestone and a bucket of water: what is left is to go in. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
+    public static void goOnAtTheOpenPortalIsNoTripForSupplies(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(2, ItemStack.EMPTY); s.c.setItem(5, ItemStack.EMPTY); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 12));
+        s.start();
+        var frames = ring(h, 3);
+        CompanionActionResult ordered = s.order("open_end_portal");
+        h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
+        long[] at = {0};
+        h.succeedWhen(() -> {
+            if (at[0] == 0) {
+                h.assertTrue(h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Not open yet: " + s.told());
+                s.order("goal_resume");
+                at[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() > at[0] + 60, "Going on");
+            h.assertTrue(s.state().equals(TOGETHER) && s.mark("открыть портал и войти в Край").equals("CURRENT"), "Off for supplies: " + s.told() + " " + CompanionAgendaView.of(s.c).lines());
+            frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+            for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
+        });
+    }
+
     /** A portal that stands open asks for no eye, whatever the goal had counted. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 100)
     public static void aPortalFoundOpenAsksForNoEyes(GameTestHelper h) {

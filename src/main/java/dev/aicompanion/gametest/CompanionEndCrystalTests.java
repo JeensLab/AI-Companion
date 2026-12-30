@@ -517,7 +517,9 @@ public final class CompanionEndCrystalTests {
                 for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
                         "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
-                    h.assertTrue(java.util.Objects.equals(routed, fight ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
+                    // «Давай убьём дракона» is «убей дракона» away from the fight too.
+                    boolean goal = fight || phrase.startsWith("давай убьём");
+                    h.assertTrue(java.util.Objects.equals(routed, goal ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
                 }
                 for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
