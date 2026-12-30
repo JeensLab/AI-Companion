@@ -237,7 +237,7 @@ public final class CompanionCourse {
             if (ahead != null && !water.rounding && !water.swimming) {
                 int far = (int) Math.round(Math.hypot(ahead.x - w.owner.getX(), ahead.z - w.owner.getZ()));
                 return CompanionActionResult.failed(far <= REMEMBER_NEAR ? "На " + heading.name + " отсюда мы уже упёрлись: " + ahead.what + "."
-                        : "На " + heading.name + " мы уже ходили: в " + far + " " + blocksWord(far) + " отсюда " + ahead.what + ".");
+                        : "На " + heading.name + " мы уже ходили: в " + CompanionCourseEye.within(far) + " отсюда " + ahead.what + ".");
             }
         }
         closedWays.remove(told);
@@ -332,7 +332,7 @@ public final class CompanionCourse {
         if (thrown >= 2 && far > OVER) {
             // Come off the line by a way round: the rest from here, a few times at most (the place may be in a lake, on a rock).
             aim(now);
-            if (++aims > AIMS) w.finish(false, "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ", но ближе подойти не смог.");
+            if (++aims > AIMS) w.finish(false, "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ", но ближе подойти не смог.");
             return true;
         }
         if (!eye || memory.sunk(level, goal)) {
@@ -348,7 +348,7 @@ public final class CompanionCourse {
         else {
             aim(now); memory.found(level, goal, false);
             say("Бросил второе око Края и по двум броскам понял, где крепость: ещё " + far + " " + blocksWord(far) + " на " + heading.name
-                    + ". Веду товарища туда.", "Крепость в " + far + " " + blocksWord(far) + " на " + heading.name + ".");
+                    + ". Веду товарища туда.", "Крепость в " + CompanionCourseEye.within(far) + " на " + heading.name + ".");
         }
         return true;
     }
