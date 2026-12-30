@@ -15,16 +15,11 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -382,6 +377,7 @@ public final class CompanionAgenda {
         // The hand-over has its time: what is under way for it ends, and the next second takes the way that is left.
         if (goal.state == State.ACTIVE && c.level() == player.level() && player.isAlive()) CompanionAgendaDiamonds.tickClock(goal);
         if (run != null && CompanionAgendaDiamonds.overdue(run.milestone, goal, c)) { cancelRun(owner, c); return; }
+        if (run != null && CompanionAgendaTogether.huntedEnough(goal, run.milestone, run.port.ownedWorkId(), c)) return;
         if (run != null) { goal.workTicks += 20; return; }
         if (leased(server, owner)) return;
         if (c.level() != player.level()) {

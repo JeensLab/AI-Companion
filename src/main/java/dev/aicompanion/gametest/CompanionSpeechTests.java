@@ -264,6 +264,10 @@ public final class CompanionSpeechTests {
         h.assertTrue(!CompanionDialogue.summarize(house, "Строю дом.").contains("Дом готов"), "Progress became success");
         h.assertTrue(CompanionDialogue.summarize(house, "Построил: бревенчатый дом. Место: 4, 5, 6.").contains("Дом готов"),
                 "Lost completion of a real template");
+        // Game 30.12: «Дом готов» of a watchtower.
+        java.util.Map.of("бревенчатый дом", "Дом готов,", "сторожевая башня", "Башня готова,", "стена 12", "Стена готова,", "кузница равнин 2", "Кузница готова,", "сарай", "Сарай готов,")
+                .forEach((name, said) -> h.assertTrue(CompanionDialogue.summarize(house, "Построил: " + name + ". Место: 4, 5, 6.").startsWith(said),
+                        "«" + name + "» was called: " + CompanionDialogue.summarize(house, "Построил: " + name + ". Место: 4, 5, 6.")));
         h.succeed();
     }
 }

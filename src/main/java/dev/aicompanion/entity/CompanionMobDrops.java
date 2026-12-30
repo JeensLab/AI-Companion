@@ -285,6 +285,9 @@ final class CompanionMobDrops {
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
 
+    /** The goal has what it hunts for, part of it in the player's bag: {@link #got} counts his own only and would fight on. */
+    void enough() { end(CompanionActionResult.ok("Хватит: «" + name() + "» у нас с тобой уже достаточно.")); }
+
     /** By the spawner he waits for its next ones, near enough to meet them as they come out. False without one. */
     private boolean waitsBySpawner(ServerLevel level, int got) {
         if (spawner == null || !(level.getBlockEntity(spawner) instanceof SpawnerBlockEntity)) { spawner = null; return false; }

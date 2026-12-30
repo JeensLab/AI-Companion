@@ -52,6 +52,8 @@ public final class CompanionAttention {
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.attention.on = on; }
 
+    boolean lively() { return on; }
+
     void save(CompoundTag tag) { tag.putBoolean(KEY, on); }
 
     /** An old save has no record: on. */
@@ -109,7 +111,7 @@ public final class CompanionAttention {
      * ease even with no target of his: his guard from it keeps its own eyes.
      */
     private boolean atEase() {
-        return on && !c.gazeBusy() && !c.nearbyExplosiveThreat && c.campfirePose() == CompanionCampfire.STANDING && !c.isPassenger()
+        return on && !c.gazeBusy() && !c.nearbyExplosiveThreat && c.campfirePose() == CompanionCampfire.STANDING && !c.gestures.holding() && !c.isPassenger()
                 && !c.isInWater() && !c.isSleeping() && c.gazeMeetsEyes();
     }
 
