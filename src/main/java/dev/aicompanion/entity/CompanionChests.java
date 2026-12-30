@@ -658,6 +658,7 @@ final class CompanionChests {
         }
         if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
         else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
+        if (CompanionWork.SURPLUS.equals(w.requestedItem)) CompanionDreamSupplies.keepForDream(w.owner, keeps);
         return keeps;
     }
     /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
@@ -691,6 +692,7 @@ final class CompanionChests {
         int[] reserves = reserves(requested), keeps = new int[owner.getContainerSize()];
         for (int slot = 0; slot < keeps.length; slot++) if (resource(owner.getItem(slot))) keeps[slot] = kept(owner.getItem(slot), reserves, CompanionWork.SURPLUS.equals(requested));
         CompanionHaulHome.keepForGoal(owner, keeps);
+        if (CompanionWork.SURPLUS.equals(requested)) CompanionDreamSupplies.keepForDream(owner, keeps);
         return keeps;
     }
     /** What a SURPLUS store order would put away from his bag now (CompanionAutonomy: is the order worth giving). */
