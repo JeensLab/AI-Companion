@@ -25,17 +25,24 @@ import java.util.Set;
 public final class CompanionEndTalkTests {
     private CompanionEndTalkTests() { }
 
-    /** The dragon begins to fall to pieces: the fight is over for him at once, and he says so aloud, once. */
+    /** The dragon begins to fall to pieces, still alive for the game with one health: the fight is over for him at once, and he says so aloud, once. */
     @GameTest(template = "empty", batch = "end_talk_won", timeoutTicks = 300)
     public static void theDragonBeatenHeSaysSoAtOnce(GameTestHelper h) {
+        won(h, dragon -> { dragon.setHealth(1); dragon.getPhaseManager().setPhase(EnderDragonPhase.DYING); });
+    }
+
+    /** Beaten over the portal it is dead within a tick, and the game no longer counts it among the living. */
+    @GameTest(template = "empty", batch = "end_talk_won_there", timeoutTicks = 300)
+    public static void theDragonBeatenOverThePortalHeSaysSoToo(GameTestHelper h) { won(h, dragon -> dragon.setHealth(0)); }
+
+    private static void won(GameTestHelper h, java.util.function.Consumer<EnderDragon> beat) {
         CompanionEntity c = beside(h, h.getLevel());
         EnderDragon dragon = dragon(h);
         h.runAtTickTime(60, () -> {
             h.assertTrue(c.getActivityForAi().contains("дракон Края: здоровье"), "The model is not told of the dragon: " + c.getActivityForAi());
             h.assertTrue(CompanionEndCrystals.state(c).startsWith("fight=true"), "No fight: " + CompanionEndCrystals.state(c));
             h.assertTrue(!CompanionEndCrystals.said(c).contains(CompanionEndCrystals.WON), "Won before it was");
-            dragon.setHealth(1);
-            dragon.getPhaseManager().setPhase(EnderDragonPhase.DYING);
+            beat.accept(dragon);
         });
         h.runAtTickTime(100, () -> h.assertTrue(c.autonomyLine().equals(CompanionEndCrystals.WON), "Not told: " + c.autonomyLine()));
         h.runAtTickTime(200, () -> {

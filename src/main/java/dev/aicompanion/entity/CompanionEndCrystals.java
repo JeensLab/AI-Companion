@@ -252,9 +252,11 @@ public final class CompanionEndCrystals {
     private boolean fightOn(ServerLevel level) {
         if (c.tickCount - fightCheckedAt < FIGHT_CHECK_EVERY) return fight;
         fightCheckedAt = c.tickCount;
+        List<EnderDragon> fought = dragons;
         dragons = List.copyOf(level.getDragons());
         boolean on = near(dragons, c);
-        if (fight && !on && dragons.stream().anyMatch(CompanionEndCrystals::dying)) { said.add(WON); c.autonomySay(WON); }
+        // By those he fought: one beaten over the portal is dead at once and no longer among the living.
+        if (fight && !on && fought.stream().anyMatch(CompanionEndCrystals::dying)) { said.add(WON); c.autonomySay(WON); }
         // A fight over: the next one is told about again from the start.
         if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldNoBow = toldHeld = stopped = false; broke = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
