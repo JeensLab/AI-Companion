@@ -306,7 +306,7 @@ public final class OpenRouterConfig {
             .define("carryHome", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
-            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
             .translation("config.aicompanion.players_chests")
             .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */
@@ -389,9 +389,9 @@ public final class OpenRouterConfig {
             .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
             .translation("config.aicompanion.new_year")
             .define("newYear", true);
-    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    /** Whether the player's request makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
-            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .comment("Asked to play, Oleg plays though monsters stand near (once they are after him or the player, on the second request within a minute); a creeper close by is refused, a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
             .translation("config.aicompanion.guitar_on_insist")
             .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */

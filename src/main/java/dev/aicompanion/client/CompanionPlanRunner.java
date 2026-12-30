@@ -72,6 +72,12 @@ public final class CompanionPlanRunner {
         default CompletableFuture<Integer> stock(String item) { return carried(item); }
         /** How many of the item made for the player he has now: those of the craft, or the growth over {@code stock} when it was no craft. */
         default CompletableFuture<Integer> made(String item, int stock) { return carried(item).thenApply(have -> have - stock); }
+        /** The take_items steps that bring from the chests what the craft lacks (CompanionCraftSupply); none for most. */
+        default CompletableFuture<List<PlannedAction>> craftTakes(PlannedAction craft, boolean forPlayer) { return CompletableFuture.completedFuture(List.of()); }
+
+        /** «брёвна — 6»: each thing the bag lacks for the craft. */
+        default CompletableFuture<List<String>> craftLacking(String item, int count) { return CompletableFuture.completedFuture(List.of()); }
+
         /** What the craft lacks with the bag as it is now, and whether the bag with what the chain's steps bring makes it (CompanionCrafting.lack); null when nothing. */
         default CompletableFuture<CompanionCrafting.Lack> craftLack(String requested, int count, List<PlannedAction> chain) { return CompletableFuture.completedFuture(null); }
         /** obtain_item turned into the steps that get the item, or the reason it cannot be got. */
@@ -293,6 +299,16 @@ public final class CompanionPlanRunner {
                 });
             });
         }
+        // A craft the bag cannot make first takes what it lacks from the chests; each step is asked once.
+        // Asked once more after a take: the craft runs at the chest, where the bench counted on beside him may be out of reach.
+        if ("craft_item".equals(action.type()) && action.count() > 0 && !retried && !(run.obtain != null && index < run.obtainEnd)
+                && run.asked.merge(action, 1, Integer::sum) <= 2)
+            return port.craftTakes(action, run.plan.stream().anyMatch(step -> PlannedAction.FOR_PLAYER.equals(step.slot()) && step.item().equals(action.item()))).thenCompose(takes -> {
+                run.supply.addAll(takes);
+                if (takes.isEmpty()) run.asked.put(action, 2);
+                run.plan.addAll(index, takes);
+                return step(run, index, run.plan.get(index), false);
+            });
         // A step boundary of the plan itself: a cooked batch of another request that is near is collected now (CompanionServerPlanPort.checkpoint).
         if (checkpointOpen(run, index, action, retried))
             return port.checkpoint().exceptionally(error -> {
@@ -358,7 +374,12 @@ public final class CompanionPlanRunner {
             // So with «всю руду»: a kind with no ore in sight or no room for it does not stop the others.
             boolean noneOfOre = judged.decision() == Decision.STOP && !"cancelled".equals(judged.reason())
                     && CompanionOreReport.oneKindGaveNothing(action, attempt.result(), later, run.reports);
-            Verdict verdict = noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
+            // A take for a craft that brought too little does not stop it: the craft gets the rest or says what it lacks.
+            // One turned away while he finishes something is tried again, as any step is.
+            boolean supplied = "take_items".equals(action.type()) && run.supply.contains(action) && !"cancelled".equals(judged.reason())
+                    && !"companion_busy".equals(judged.reason());
+            Verdict verdict = supplied ? new Verdict(Decision.CONTINUE, null, "chest_supply")
+                    : noneOfThis || noneOfOre ? new Verdict(Decision.CONTINUE, null, noneOfThis ? "none_carried" : "no_ore_of_this_kind") : judged;
             if (verdict.decision() == Decision.PARK) {
                 PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
                 boolean inChain = run.obtain != null && index < run.obtainEnd;
@@ -442,7 +463,8 @@ public final class CompanionPlanRunner {
                 case CONTINUE -> {
                     run.failed |= (attempt.goesOn() || CompanionStepReport.NEXT_TAKE.equals(verdict.reason())) && !result.success();
                     run.cameShort = PARTIAL_GIVEN.equals(verdict.reason()) ? result.message() : null;
-                    run.reports.add(run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
+                    run.reports.add(supplied ? result.success() ? CompanionCraftStock.took(action) : null
+                            : run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
                         if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
                         else {
@@ -460,6 +482,7 @@ public final class CompanionPlanRunner {
                 }
                 case RETRY -> {
                     run.recoveries++;
+                    if (run.supply.contains(action)) run.supply.add(verdict.retry());
                     run.reports.add("Повтор шага: " + retryNote(verdict));
                     yield step(run, index, verdict.retry(), true);
                 }
@@ -473,12 +496,13 @@ public final class CompanionPlanRunner {
                     // A failed step that ran ahead must not drop the batch: it is collected first and the stop line stays the last one.
                     CompletableFuture<Boolean> settled = run.pending != null && !cancelledStop && !port.cancelled()
                             ? settle(run, true) : CompletableFuture.completedFuture(true);
-                    yield settled.thenApply(unused -> {
+                    yield settled.thenCompose(unused -> cancelledStop ? CompletableFuture.completedFuture(result.message())
+                            : CompanionCraftStock.withLack(port, action, result.message())).thenApply(why -> {
                         // Stopped by something else than the plan's own cancel: nobody collects the batch for this report, so it names it.
                         if (run.pending != null && cancelledStop && !port.cancelled()) leftInFurnace(run);
                         run.cancelled |= cancelledStop;
                         run.failed = true;
-                        run.reports.add("План остановлен: " + result.message());
+                        run.reports.add("План остановлен: " + why);
                         return index + 1;
                     });
                 }
@@ -533,6 +557,8 @@ public final class CompanionPlanRunner {
             start = Math.min(run.obtainEnd, run.plan.size());
         }
         List<PlannedAction> tail = new ArrayList<>(run.plan.subList(start, run.plan.size()));
+        // The takes for a craft are asked anew by «продолжай», from the bag as it is then: kept, they would take twice.
+        tail.removeIf(step -> "take_items".equals(step.type()) && run.supply.contains(step));
         // The interrupted step as it ran: a retry asks only for what is left of it.
         if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
@@ -683,9 +709,10 @@ public final class CompanionPlanRunner {
             int count = run.craftCount;
             run.craftRequested = null;
             // The words only add to the reason: a failed lookup (the player gone, a timeout) gives the plain reason, not a failed plan.
-            return run.port.expand(run.obtain).thenCompose(fresh -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
+            return run.port.expand(run.obtain).thenCompose(fresh -> CompanionCraftStock.several(run.port, requested, count, fresh.steps(),
+                            () -> run.port.craftLack(requested, count, fresh.steps()).thenCompose(lack -> lack == null
                             ? CompletableFuture.completedFuture((String) null)
-                            : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString()).thenApply(have -> lackLine(lack, fresh.steps(), have))))
+                            : run.port.carried(BuiltInRegistries.ITEM.getKey(lack.item()).toString()).thenApply(have -> lackLine(lack, fresh.steps(), have)))))
                     .handle((line, failure) -> failure == null ? line : null)
                     .thenCompose(line -> giveUpObtain(run, index, line == null ? reason : line + " " + reason));
         }
@@ -880,6 +907,9 @@ public final class CompanionPlanRunner {
         String builtFor;
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
+        /** The crafts already asked about the chests and the takes put before them, each by itself. */
+        final Set<PlannedAction> supply = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        final java.util.Map<PlannedAction, Integer> asked = new java.util.IdentityHashMap<>();
         /**
          * The craft that became the running obtain_item (its item and count): what it lacks is named, from the order planned afresh, if the obtain is given up.
          * ponytail: not kept in the rest of a cancelled plan, so after «продолжай» the shortage is forgotten and the plain reasons are said;
