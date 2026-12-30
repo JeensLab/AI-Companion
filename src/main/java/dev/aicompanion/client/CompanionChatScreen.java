@@ -878,6 +878,14 @@ public final class CompanionChatScreen extends Screen {
         addVoiceReply(text, trace, "instant", voiced);
     }
 
+    /** A battle shout (CompanionShoutClient): in chat only; it stays out of the model's history, where it would push out real talk. */
+    static void shout(String text, String trace) {
+        CompanionDiagnostics.event(trace, "companion_reply", "source", "shout", "text", text);
+        Component reply = Component.literal(companionName() + ": " + text).withStyle(ChatFormatting.AQUA);
+        appendHistory(reply);
+        Minecraft.getInstance().gui.getChat().addMessage(reply);
+    }
+
     /** A warning (creeper, TNT): in chat and in his voice at once; it leaves the pauses and an open question of the conversation alone. */
     static void warning(String text, String trace) {
         CompanionActivityClient.superseded();
