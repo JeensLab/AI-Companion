@@ -54,6 +54,17 @@ public final class CompanionRareFartherTests {
         h.succeedWhen(() -> h.assertTrue(count(c, Items.WATER_BUCKET) == 1, "No water: " + report(h, p, c)));
     }
 
+    /** Off the ground when he asks for a way (a jump, the tick he came into the world; CI 30.12): no way is searched then, and that is not «no way». */
+    @GameTest(template = "large_search", batch = "rare_farther", skyAccess = true, timeoutTicks = 4800)
+    public static void inTheAirHeDoesNotGiveTheSearchUp(GameTestHelper h) {
+        CompanionEntity c = meadow(h);
+        c.setItem(5, new ItemStack(Items.BUCKET));
+        pool(h, Blocks.WATER);
+        ServerPlayer p = goal(h, c, "defeat_ender_dragon");
+        h.onEachTick(() -> { if (h.getTick() < 60) c.setOnGround(false); });
+        h.succeedWhen(() -> h.assertTrue(count(c, Items.WATER_BUCKET) == 1, "No water: " + report(h, p, c)));
+    }
+
     /** A pool of lava far off, never seen before, gives the obsidian the portal lacks, and he comes back with it. */
     @GameTest(template = "large_search", batch = "rare_farther", skyAccess = true, timeoutTicks = 6000)
     public static void aPoolOfLavaFarOffGivesTheObsidian(GameTestHelper h) {

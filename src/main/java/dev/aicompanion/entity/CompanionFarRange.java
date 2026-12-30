@@ -260,6 +260,8 @@ public final class CompanionFarRange {
     /** The end of the walk in the direction he has looked least, the one a route gets anywhere in; null when no way leads off. */
     private BlockPos choose(ServerLevel level) {
         if (!(w.owner.getNavigation() instanceof CompanionNavigation nav)) return null;
+        // In the air (a jump, just come into the world) no search begins: that is no answer that there is no way.
+        if (!nav.canSearch()) return BUSY;
         List<BlockPos> ends = new ArrayList<>();
         for (int[] way : WAYS) {
             double scale = LIMIT / Math.hypot(way[0], way[1]);
