@@ -135,6 +135,31 @@ public final class CompanionFullBagGoalTests {
         });
     }
 
+    /**
+     * In game 30.12: lapis, wool, redstone and a gate held the last cells, and the dragon goal stopped at «некуда класть кремень». What the goal has no
+     * use for goes into a chest; its own iron, the potion and the food stay.
+     */
+    @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = 1200)
+    public static void whatTheGoalHasNoUseForGoesIntoAChest(GameTestHelper h) {
+        List<ItemStack> bag = new java.util.ArrayList<>(List.of(CompanionDiamondGoalTests.supplies(32, 4)));
+        ItemStack potion = net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.FIRE_RESISTANCE);
+        bag.addAll(List.of(new ItemStack(Items.LAPIS_LAZULI, 34), new ItemStack(Items.BLACK_WOOL), new ItemStack(Items.REDSTONE, 4), new ItemStack(Items.OAK_FENCE_GATE),
+                potion, new ItemStack(Items.OAK_LOG, 8)));
+        var rig = CompanionDiamondGoalTests.rig(h, false, bag.toArray(new ItemStack[0]));
+        CompanionEntity c = rig.c();
+        for (int slot = bag.size(); slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.BREAD, 64));
+        CompanionDiamondGoalTests.start(h, rig, 1);
+        h.succeedWhen(() -> {
+            int stored = 0;
+            for (BlockPos pos : BlockPos.betweenClosed(c.blockPosition().offset(-10, -4, -10), c.blockPosition().offset(10, 4, 10)))
+                if (h.getLevel().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest)
+                    stored += chest.countItem(Items.LAPIS_LAZULI) + chest.countItem(Items.BLACK_WOOL) + chest.countItem(Items.REDSTONE) + chest.countItem(Items.OAK_FENCE_GATE);
+            h.assertTrue(stored == 40, "In the chest: " + stored + " | " + c.getStoredItemsSummary() + " | " + CompanionDiamondGoalTests.report(h, rig));
+            h.assertTrue(count(c, Items.POTION) == 1 && count(c, Items.BREAD) >= 64 && lying(h, c, Items.LAPIS_LAZULI) == 0, "Not only the surplus went: " + c.getStoredItemsSummary());
+            h.assertTrue(CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.ACTIVE, "The goal stopped: " + CompanionDiamondGoalTests.report(h, rig));
+        });
+    }
+
     /** A full bag, the diamond helmet on him: an iron helmet about to break is thrown out for the bench, a sound one is not. */
     @GameTest(template = "large_search", timeoutTicks = 1200)
     public static void onlyARuinedIronHelmetIsThrownOut(GameTestHelper h) {

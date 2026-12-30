@@ -11,14 +11,16 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * The iron armor a goal leaves in the bag under the diamond one goes into a chest when the bag is full, by the ordinary store order: a chest near by,
- * or his own, made and set down. Thrown out is only a piece about to break (CompanionFreeCell). On the surface of the Overworld only: a mine's stairs
+ * With the bag full on a goal, the iron armor left under the diamond one and whatever else the goal has no use for (lapis, wool, gates: the same surplus
+ * he puts away of his own accord when free) go into a chest, by the ordinary store order: a chest near by, or his own, made and set down. Thrown out is only a piece about to break (CompanionFreeCell). On the surface of the Overworld only: a mine's stairs
  * and the Nether are no place to leave things.
  */
 final class CompanionAgendaStow {
     static final String STOW = "stow";
-    /** In a row, storings that left armor in the bag: after those the goal goes on as it is. */
+    /** In a row, storings that left the bag full: after those the goal goes on as it is. */
     private static final int TRIES = 3;
+    /** Cells the surplus must hold to be worth the walk to a chest. */
+    private static final int WORTH = 2;
 
     private CompanionAgendaStow() { }
 
@@ -26,13 +28,23 @@ final class CompanionAgendaStow {
         if (c.level().dimension() != Level.OVERWORLD || facts.belowMine() || goal.counter(STOW)[0] >= TRIES || !c.freeCell.wantsRoom()) return false;
         List<PlannedAction> plan = new ArrayList<>();
         c.freeCell.outwornArmor().forEach((item, count) -> plan.add(new PlannedAction("store_items", 0, count, BuiltInRegistries.ITEM.getKey(item).toString(), "auto")));
+        boolean armor = !plan.isEmpty(), more = surplusCells(c) >= WORTH;
+        if (more) plan.add(new PlannedAction("store_items", 0, 1, CompanionWork.SURPLUS, "auto"));
         if (plan.isEmpty()) return false;
         goal.counter(STOW)[0]++;
-        c.autonomySay("Сумка полна — сложу старую броню в сундук.");
+        c.autonomySay("Сумка полна — сложу " + (!more ? "старую броню" : armor ? "старую броню и лишнее" : "лишнее") + " в сундук.");
         CompanionAgenda.start(server, owner, goal, c, STOW, null, plan);
         return true;
     }
 
-    /** What went into the chest makes the next full bag a new case. */
-    static void ended(Goal goal, CompanionEntity c) { if (c.freeCell.outwornArmor().isEmpty()) goal.counter(STOW)[0] = 0; }
+    /** Cells of his bag a SURPLUS store order would empty now. */
+    private static int surplusCells(CompanionEntity owner) {
+        int cells = 0;
+        int[] keeps = CompanionChests.leftoverKeeps(owner, CompanionWork.SURPLUS);
+        for (int slot = 0; slot < keeps.length; slot++) if (!owner.getItem(slot).isEmpty() && CompanionChests.resource(owner.getItem(slot)) && keeps[slot] == 0) cells++;
+        return cells;
+    }
+
+    /** A bag with room again makes the next full one a new case. */
+    static void ended(Goal goal, CompanionEntity c) { if (!c.freeCell.wantsRoom()) goal.counter(STOW)[0] = 0; }
 }
