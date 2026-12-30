@@ -267,7 +267,7 @@ final class CompanionMobDrops {
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
             if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "."));
             else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "."));
-            else end(CompanionActionResult.blocked(passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог."));
+            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог.")));
             return;
         }
         waited = 0; chosenAt = c.blockPosition(); back = null;

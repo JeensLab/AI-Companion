@@ -358,8 +358,18 @@ final class CompanionPlacement {
         if (c.replant.awaits(pos)) return false;
         if (!level.hasChunkAt(pos) || !level.getBlockState(pos).canBeReplaced()) return false;
         // Not on top of a bench in his mine: in a one-cell pocket that block hides the bench from his eyes and he can no longer craft at it.
-        if (c.work.expedition.active() && level.getBlockState(pos.below()).is(Blocks.CRAFTING_TABLE)) return false;
+        if (c.work.expedition.active() && level.getBlockState(pos.below()).is(Blocks.CRAFTING_TABLE) || shuts(level, pos.below())) return false;
         return level.getFluidState(pos).isEmpty() && level.getWorldBorder().isWithinBounds(pos);
+    }
+
+    /**
+     * A bench or a furnace sunk in the ground is used only from above, and a block on top shuts it away (seed 314159, 30.12: his furnace stood on his own
+     * bench, and with three ingots in the bag he could not get to it). With a side open it takes a block on top.
+     */
+    private static boolean shuts(ServerLevel level, BlockPos station) {
+        BlockState state = level.getBlockState(station);
+        return (state.is(Blocks.CRAFTING_TABLE) || state.getBlock() instanceof net.minecraft.world.level.block.AbstractFurnaceBlock)
+                && Direction.Plane.HORIZONTAL.stream().allMatch(side -> level.getBlockState(station.relative(side)).isFaceSturdy(level, station.relative(side), side.getOpposite()));
     }
 
     /** Air, or one layer of snow: the game puts a player's block in its place (SnowLayerBlock.canBeReplaced). */

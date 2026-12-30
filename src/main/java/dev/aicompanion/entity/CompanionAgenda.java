@@ -53,6 +53,8 @@ public final class CompanionAgenda {
      */
     public static final int MAX_MINE_STEPS = 50;
     public static final String MINE_STEPS = "mine:steps";
+    /** The empty trips for iron are counted apart: the diamond trips already made are not held against the first of them. */
+    public static final String MINE_IRON = "mine:iron";
     private static final int LEASE_TICKS = 100;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
@@ -203,7 +205,11 @@ public final class CompanionAgenda {
     static boolean requestRunning(CompanionEntity c) { return c.getServer() != null && c.getOwnerId() != null && leased(c.getServer(), c.getOwnerId()); }
 
     /** «Продолжай»: the held, interrupted or blocked goal goes on, or the deferred one comes back. Null: no long goal, or the pickaxe order resumes first. */
-    public static CompanionActionResult resume(ServerPlayer player, CompanionEntity c) { return resume(player, c, true); }
+    public static CompanionActionResult resume(ServerPlayer player, CompanionEntity c) {
+        CompanionActionResult result = resume(player, c, true);
+        if (result != null && result.success()) c.work.course.memory.passedOver();
+        return result;
+    }
 
     /** {@code explicit}: the player said «продолжай»; a goal the model asks for again must not get fresh attempts from that. */
     private static CompanionActionResult resume(ServerPlayer player, CompanionEntity c, boolean explicit) {
@@ -233,7 +239,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
-            goal.counter(MINE_STEPS)[0] = 0;
+            CompanionAgendaMine.anew(goal);
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -335,10 +341,13 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         for (UUID owner : data.owners()) {
             Goal goal = data.active(owner);
-            if (goal == null || !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.stoppedByDanger()) continue;
+            // Put aside for the fight led by the player's own word («убей дракона»), the goal does not wait for «продолжай» with the dragon dead.
+            boolean won = goal != null && goal.state == State.HELD && goal.book().milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.dragonDead(server);
+            if (goal == null || !won && !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.stoppedByDanger()) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(owner);
             CompanionEntity c = player == null ? null : CompanionEvents.getOwnedCompanion(player);
             if (c == null || !c.isAlive()) { goal.safeTicks = 0; continue; }
+            if (won) { complete(data, owner, goal, c); continue; }
             try { if (goal.state == State.BLOCKED) CompanionAgendaDanger.watch(server, data, owner, goal, player, c); else if (goal.state != State.TOGETHER || CompanionAgendaTogether.over(server, data, owner, goal, player, c)) step(server, data, owner, goal, player, c); }
             catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Long goal tick failed: {}", error.toString()); }
         }
@@ -438,7 +447,7 @@ public final class CompanionAgenda {
             if (dig != null && CompanionAgendaWaits.mealCooking(c, dig, facts)) { waiting(data, owner, goal, c, "жду, пока в печи доготовится еда"); return; }
             goal.descendForOre = dig != null && CompanionAgendaMine.ironTrip(dig);
             // By key: a gear goal's diamonds are a mine too (form below), and after a hungry stop that trip is their own, with its kit.
-            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig); } // an iron trip has its kit, until that failed
+            if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig) || dig.foodShort(facts) && CompanionAgendaWaits.shutFromGame(c); } // an iron trip has its kit, until that failed, or hungry in a cave with no way up
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
         if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
@@ -473,6 +482,7 @@ public final class CompanionAgenda {
         }
         List<PlannedAction> plan = pick.method(facts, goal.fallback, all).stream()
                 .map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList();
+        if (CompanionAgendaMine.ironTrip(pick)) plan = CompanionAgendaWaits.foodFirst(plan);
         if (pick.kind() == Kind.EXPEDITION && goal.mineAsIs) {
             plan = night != null ? night.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList() : CompanionAgendaWaits.asIs(c, pick, facts, plan);
         }
@@ -639,7 +649,7 @@ public final class CompanionAgenda {
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
-        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts)) {
+        if (milestone.kind() == Kind.EXPEDITION && !CompanionAgendaWaits.digRefused(outcome) && CompanionAgendaMine.capped(goal, milestone, run.progress, facts, outcome)) {
             CompanionAgendaMine.giveUp(data, owner, goal, c, milestone, outcome, CompanionAgendaMine.tooMany(milestone, why));
             return;
         }
@@ -679,7 +689,7 @@ public final class CompanionAgenda {
             // One empty search does not end an honest hunt for diamonds; the second one in a row does.
             if (counter[1] < FALLBACK_FAILURES) return;
             CompanionAgendaDetour.tierChanged(goal);
-            goal.fallback = true; counter[1] = 0; goal.counter(MINE_STEPS)[0] = 0;
+            goal.fallback = true; counter[1] = 0; CompanionAgendaMine.anew(goal);
             c.autonomySay("Алмазов добыть не вышло: " + why + " Сделаю снаряжение из железа.");
             return;
         }
@@ -742,7 +752,7 @@ public final class CompanionAgenda {
 
     private static boolean free(CompanionEntity c) {
         return !c.hasActiveWorkOrder() && !c.isGatheringTask() && !c.hasPendingLoot() && c.canWorkNow() && !c.isSelfRescuing()
-                && c.actionAnimation() == 0 && !c.autonomy().running();
+                && c.actionAnimation() == 0 && !c.autonomy().running() && !c.combat.post.active();
     }
 
     /** Nothing of the player's and nothing of his own is under way, and nobody is after him. */

@@ -107,7 +107,7 @@ public final class CompanionFullBagGoalTests {
         List<ItemStack> bag = new java.util.ArrayList<>(List.of(CompanionDiamondGoalTests.supplies(32, 4)));
         ItemStack boots = new ItemStack(Items.IRON_BOOTS);
         boots.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.FEATHER_FALLING), 3);
-        bag.addAll(List.of(new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_LEGGINGS), boots, new ItemStack(Items.GOLDEN_HELMET),
+        bag.addAll(List.of(new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_HELMET), new ItemStack(Items.IRON_LEGGINGS), new ItemStack(Items.IRON_LEGGINGS), boots, new ItemStack(Items.GOLDEN_HELMET),
                 new ItemStack(Items.OAK_LOG, 8)));
         var rig = CompanionDiamondGoalTests.rig(h, false, bag.toArray(new ItemStack[0]));
         CompanionEntity c = rig.c();
@@ -115,6 +115,12 @@ public final class CompanionFullBagGoalTests {
         c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
         c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
         for (int slot = bag.size(); slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.FEATHER, 64));
+        // One of the two leggings the player had him bring: it stays with him.
+        CompoundTag saved = new CompoundTag(), kinds = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        kinds.putInt("minecraft:iron_leggings", 1);
+        saved.put("OrderedItems", kinds);
+        c.readAdditionalSaveData(saved);
         CompanionDiamondGoalTests.start(h, rig, 1);
         h.succeedWhen(() -> {
             int stored = 0, legs = 0;
@@ -124,7 +130,7 @@ public final class CompanionFullBagGoalTests {
                     legs += chest.countItem(Items.IRON_LEGGINGS);
                 }
             h.assertTrue(stored == 2 && legs == 1, "In the chest: " + stored + ", " + legs + " | " + c.getStoredItemsSummary() + " | " + CompanionDiamondGoalTests.report(h, rig));
-            h.assertTrue(count(c, Items.IRON_BOOTS) == 1 && count(c, Items.GOLDEN_HELMET) == 1 && lying(h, c, Items.IRON_HELMET) == 0, "Not only the old armor went: " + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.IRON_BOOTS) == 1 && count(c, Items.GOLDEN_HELMET) == 1 && count(c, Items.IRON_LEGGINGS) == 1 && lying(h, c, Items.IRON_HELMET) == 0, "Not only the old armor went: " + c.getStoredItemsSummary());
             h.assertTrue(CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.ACTIVE, "The goal stopped: " + CompanionDiamondGoalTests.report(h, rig));
         });
     }

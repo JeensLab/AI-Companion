@@ -158,6 +158,8 @@ public final class CompanionActionExecutor {
         return link.interrupt(actions, () -> planGeneration.byModel(sent, actions, reason -> cancelPendingPlans(trace, reason)));
     }
 
+    static boolean lineWaits() { return link.moreThanAWalk(); }
+
     public static void cancelPendingPlans() { cancelPendingPlans("", "world_or_command_change"); }
     public static void cancelPendingPlans(String trace, String reason) { cancelPendingPlans(trace, reason, 0); }
     private static synchronized void cancelPendingPlans(String trace, String reason, long recording) {
