@@ -59,7 +59,7 @@ public final class CompanionCourse {
     /** The same order given this near where wide water stopped him is «плывём»: from the shore, not after a way round (some 28 blocks). */
     private static final int SWIM_NEAR = 12;
     /** A player farther behind than this is waited for, at most WAIT_TICKS. */
-    private static final int LAG = 24;
+    static final int LAG = 24;
     private static final int WAIT_TICKS = 20 * 60;
     /** A player still behind after this is hurried on once more, before the wait runs out. */
     private static final int URGE_AGAIN = 20 * 30;

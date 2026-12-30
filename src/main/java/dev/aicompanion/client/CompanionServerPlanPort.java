@@ -209,6 +209,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             return companion != null && dev.aicompanion.entity.CompanionGoOn.resumesLongGoal(player, companion);
         });
     }
+    @Override public CompletableFuture<Boolean> apart() { return onServer(dev.aicompanion.entity.CompanionAway::apart); }
     /** This plan runs a rest put aside: even one step of it is put aside again with the plan, not as a dig of its own. */
     private volatile boolean resumedRest;
     boolean resumedRest() { return resumedRest; }

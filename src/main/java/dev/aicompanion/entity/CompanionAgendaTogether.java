@@ -258,11 +258,12 @@ final class CompanionAgendaTogether {
                     + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
                 case NETHER -> " Как соберёшься, веди меня в портал.";
                 case FORTRESS -> " Веди, я с тобой.";
-                case STRONGHOLD -> " Скажи «веди к крепости», и я брошу око.";
+                // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
+                case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
                 case END -> " Веди меня к порталу Края и скажи «вставь очи».";
                 default -> "";
             };
-            case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)))
+            case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
                     : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
                     + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
             case EYES -> {
@@ -272,7 +273,7 @@ final class CompanionAgendaTogether {
                 if (pearls > 0) lacks.add(left(Items.ENDER_PEARL, pearls));
                 if (rods > 0) lacks.add(left(Items.BLAZE_ROD, rods));
                 yield lacks.isEmpty() ? "Делаю очи Края."
-                        : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks))
+                        : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks), facts)
                         : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".") + recount(next);
             }
             case DRAGON -> "Остался дракон Края: бьём его вместе.";
@@ -280,7 +281,9 @@ final class CompanionAgendaTogether {
         };
     }
 
-    private static String spare(String lack) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи «веди к крепости»."; }
+    private static String spare(String lack, CompanionFacts facts) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи " + toStronghold(facts) + "."; }
+
+    private static String toStronghold(CompanionFacts facts) { return facts.home() ? "«веди к крепости»" : "«веди к порталу», а дома — «веди к крепости»"; }
 
     /** Eyes counted for the frames only: the player may have set the rest himself. */
     private static String recount(Milestone next) { return next.count() <= CompanionMilestones.FRAMES ? " Вставил сам — скажи «вставь очи», пересчитаю." : ""; }

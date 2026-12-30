@@ -51,6 +51,26 @@ public final class CompanionFerryTests {
         });
     }
 
+    /** The shore is a slope six blocks high and he asks from up there: the water is looked for down below, and he goes down to it. */
+    @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
+    public static void swimAnsweredOnASlopeOverTheWaterHeGoesDownAndCrosses(GameTestHelper h) {
+        Scene s = new Scene(h, 40, 70, 109, "east", 80);
+        s.hill(6);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        h.succeedWhen(() -> {
+            if (!s.asked) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                // Where the walk stops on a slope is a matter of its last step: the question counts from its top here.
+                var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(63.5, s.ground(63), LINE + .5));
+                s.oleg.teleportTo(at.x, at.y, at.z);
+                s.oleg.work.course.water.asked("east", 57, 1, 0, 0);
+                h.assertFalse(CompanionBoatRoute.launches(s.oleg, h.getLevel(), new net.minecraft.world.phys.Vec3(1, 0, 0)).isEmpty(), "No water seen from the slope: " + s.state());
+                s.answer();
+            }
+            s.crossedAndWalkedOn(Items.OAK_BOAT);
+        });
+    }
+
     /**
      * «Плывём» said well back from the water (ticket 306): near enough to answer his question, too far to see a bank from. He goes
      * back to the shore and crosses.
@@ -362,7 +382,7 @@ public final class CompanionFerryTests {
         float look = -90;
         /** What he has said aloud. */
         final java.util.List<String> heard = new java.util.ArrayList<>();
-        private int line;
+        private int line, rise;
         private final long walk;
 
         Scene(GameTestHelper h) { this(h, START, WEST, EAST, "east", BLOCKS); }
@@ -428,8 +448,19 @@ public final class CompanionFerryTests {
             test.assertTrue(test.getLevel().getEntitiesOfClass(Boat.class, oleg.getBoundingBox().inflate(128)).isEmpty(), "A boat left behind");
         }
 
+        /** The west bank rises to so many blocks over the water, a block a step from the edge; the two of them stand on it. */
+        void hill(int blocks) {
+            rise = blocks;
+            for (int x = 1; x < west; x++) for (int z = 1; z < 127; z++) for (int y = 3; y < ground(x); y++) test.setBlock(new BlockPos(x, y, z), Blocks.STONE);
+            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(start + .5, ground(start), LINE + .5));
+            oleg.teleportTo(at.x, at.y, at.z);
+            put(start - 3, LINE);
+        }
+
+        double ground(double x) { return 3 + Math.clamp(west - 1 - (int) Math.floor(x), 0, rise); }
+
         private void put(double x, double z) {
-            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, 3, z + .5));
+            var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, ground(x), z + .5));
             player.teleportTo(at.x, at.y, at.z);
         }
 

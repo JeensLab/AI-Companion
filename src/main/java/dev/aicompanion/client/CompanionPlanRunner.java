@@ -118,6 +118,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
         /** Whether «продолжай» would take up a long goal on hold. */
         default CompletableFuture<Boolean> resumesLongGoal() { return CompletableFuture.completedFuture(false); }
+        /** Whether he is too far from the player to lead him anywhere. */
+        default CompletableFuture<Boolean> apart() { return CompletableFuture.completedFuture(false); }
         default void waitsBusy(String type) {} // a step turned away while he is at other work: it is tried again after that
         default void gaveUpPart() {} // an obtain_item was given up
     }
@@ -260,6 +262,12 @@ public final class CompanionPlanRunner {
                     return step(run, index, run.plan.get(index), false);
                 });
             });
+        // «Веди к крепости» said to him down in the mine: to the player first, or he waits for him down there and the eye flies into the rock.
+        if ("walk_heading".equals(action.type()) && !run.met && !retried) return port.apart().thenCompose(apart -> {
+            run.met = true;
+            if (apart) run.plan.add(index, new PlannedAction("come", 0, 1));
+            return step(run, index, run.plan.get(index), false);
+        });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
@@ -891,6 +899,8 @@ public final class CompanionPlanRunner {
         boolean replan;
         /** The goal_resume step was looked up once: a second look would take nothing and must not loop. fromRest: it found a rest put aside. */
         boolean resumed, fromRest;
+        /** Looked once whether he is by the player to lead him. */
+        boolean met;
         /** The step that runs now and its index; a retry differs from the plan's own step. */
         PlannedAction running;
         int runningAt = -1;
