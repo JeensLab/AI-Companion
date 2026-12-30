@@ -255,7 +255,7 @@ final class CompanionWaterAnswer {
 
     private void say(String said) { words += " " + said; }
 
-    private void mine(CompanionActionResult result) { if (result.success() && w.isActive()) told = w.activeTaskId(); }
+    void mine(CompanionActionResult result) { if (result.success() && w.isActive()) told = w.activeTaskId(); }
 
     private CompanionActionResult make() { return begun(Stage.MAKE, w.owner.startWork("bench_craft", craftable(), 1)); }
 

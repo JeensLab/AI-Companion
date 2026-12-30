@@ -60,6 +60,7 @@ public final class CompanionHintPhraseTests {
             Map.entry("CompanionMarkerNames.clean(said)", List.of("дача")));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(
+            "Олег, продолжай, победи дракона", "defeat_ender_dragon", "давай победим дракона", "defeat_ender_dragon", "пошли убивать дракона!", "defeat_ender_dragon",
             "победи дракона", "defeat_ender_dragon", "убей дракона", "defeat_ender_dragon", "одолей дракона", "defeat_ender_dragon",
             "Олег, победи дракона Края!", "defeat_ender_dragon", "давай убей эндер-дракона, пожалуйста", "defeat_ender_dragon",
             "подготовься к Незеру", "prepare_nether", "Олег, подготовься к походу в ад.", "prepare_nether");
@@ -92,7 +93,7 @@ public final class CompanionHintPhraseTests {
         List<String> wrong = new ArrayList<>();
         for (String phrase : new String[] {"как победить дракона?", "как убить дракона", "победишь дракона?", "победи дракона?", "сможешь победить дракона",
                 "не надо побеждать дракона", "не убивай дракона", "не готовься к Незеру", "мы вчера победили дракона", "я убил дракона", "дракона победи сначала в мечтах",
-                "победи дракона и собери опыт", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
+                "победи дракона и собери опыт", "пошли убивать дракона?", "не продолжай убивать дракона", "продолжай копать, потом победи дракона", "идём к дракону", "продолжай, победи зомби", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
                 "Боря, победи дракона", "победи дракона, Боря", "скажи, ты подготовился к Незеру?", "подготовься к Незеру без меня", "когда подготовишься, победи дракона"}) {
             String routed = routed(phrase);
             if (routed != null && routed.contains("pursue_goal")) wrong.add("«" + phrase + "» → " + routed);
