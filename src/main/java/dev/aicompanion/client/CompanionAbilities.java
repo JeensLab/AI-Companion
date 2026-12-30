@@ -103,6 +103,7 @@ public final class CompanionAbilities {
             new Ability(CARRY_HOME_PHRASE, List.of("store_items", "come"), List.of()),
             new Ability(MOVE_PHRASE, List.of("store_items", "come"), List.of()),
             new Ability("развожу животных и охочусь на них", List.of("breed_animals", "hunt_animals"), List.of("HUNT")),
+            new Ability("заманиваю животных кормом в загон", List.of("build_pen"), List.of()),
             new Ability("помогаю тебе рубить: валю соседнее дерево и отдаю брёвна", List.of("gather_wood", "give_items"), List.of("HELP_CHOP", "HELP_GIVE")),
             new Ability("стригу овец, дою коров, собираю яйца и мёд", List.of("obtain_item"), List.of()),
             new Ability("бьюсь с монстрами, охраняю тебя и метки", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
