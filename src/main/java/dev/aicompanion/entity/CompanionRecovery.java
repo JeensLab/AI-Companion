@@ -269,6 +269,12 @@ final class CompanionRecovery {
         }
         return false;
     }
+    /** The blocks he carries that a column of his would be built of. */
+    int blocksCarried() {
+        int count = spare(owner.getMainHandItem()) ? owner.getMainHandItem().getCount() : 0;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) if (spare(owner.getItem(slot))) count += owner.getItem(slot).getCount();
+        return count;
+    }
     private boolean spare(ItemStack stack) {
         if (!buildingBlock(stack) || owner.carriedForPlayer(stack) || stack.getCount() <= owner.work.handOver.reserved(stack)) return false;
         if (CompanionTools.soilItem(stack) || stack.is(Items.STONE) || stack.is(Items.NETHERRACK) || stack.is(Items.BASALT)) return true;
@@ -344,6 +350,7 @@ final class CompanionRecovery {
             BlockPos aside = feet.relative(direction);
             if (blockedStairs.contains(feet.asLong() * 4 + direction.get2DDataValue()) || !CompanionMiningNavigation.standable(owner, aside)) continue;
             if (aside.distSqr(destination) >= feet.distSqr(destination)) continue;
+            if (exitingToPlayer && span.shuts(level, feet, aside, destination)) continue;
             stairDirection = direction; stepUp = aside.immutable(); stepFrom = feet; stepTicks = 0; climbing = true;
             owner.getNavigation().stop();
             return true;
