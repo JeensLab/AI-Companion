@@ -470,6 +470,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_arrows")
             .define("dragonArrows", true);
 
+    /** Whether he opens the iron cage round a crystal of the End himself. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_CAGES = BUILDER
+            .comment("In the fight with the Ender Dragon he raises a column of his own blocks beside a pillar whose crystal stands in iron bars, breaks the bars on that side with his pickaxe, comes down and shoots the crystal. Off: the caged crystals are left to the player.")
+            .translation("config.aicompanion.crystal_cages")
+            .define("crystalCages", true);
+
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
             .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
