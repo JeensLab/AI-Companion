@@ -771,9 +771,9 @@ public final class CompanionAgenda {
     }
     /** For GameTests: the goal of the player as the engine sees it. */
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
-    /** For GameTests: whether a step of the goal is running for the player. */
-    public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
-
     /** Whether the long goal under way, or else the one put aside, is the dragon's. Any thread. */
     public static boolean dragonGoal(UUID owner) { return CompanionAgendaData.DRAGON.contains(owner); }
+
+    /** For GameTests: whether a step of the goal is running for the player. */
+    public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
 }
