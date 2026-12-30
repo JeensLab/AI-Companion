@@ -33,6 +33,7 @@ public final class CompanionPreferences {
         int murmurInterval = OpenRouterConfig.MURMUR_INTERVAL_PERCENT.get();
         boolean caveExit = OpenRouterConfig.CAVE_EXIT.get(), deathPlaces = OpenRouterConfig.PLAYER_DEATH_PLACES.get();
         boolean dreams = OpenRouterConfig.DREAMS.get();
+        int dreamInterval = OpenRouterConfig.DREAM_INTERVAL.get();
         boolean activityOffers = CompanionActivityClient.enabled();
         boolean playerBlocks = OpenRouterConfig.BUILD_PLAYER_BLOCKS.get();
         boolean siteChest = OpenRouterConfig.BUILD_SITE_CHEST.get();
@@ -57,7 +58,7 @@ public final class CompanionPreferences {
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
             player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
-            dev.aicompanion.dream.Dreams.configure(player, dreams);
+            dev.aicompanion.dream.Dreams.configure(player, dreams, dreamInterval);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);
             dev.aicompanion.entity.CompanionPortalLeg.setOn(player, OpenRouterConfig.PORTAL_ROAD.get());
