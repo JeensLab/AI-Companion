@@ -711,7 +711,7 @@ public final class CompanionDialogue {
         if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5: чего не хватало, вернул на место.";
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
-                || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
+                || line.equals("Дом построен."))) return dev.aicompanion.entity.CompanionVillageBuildings.ready(report) + ", заебись! Пойдём посмотрим.";
         String refused = CompanionStepReport.refusedCrafts(actions, report, CompanionDialogue::summarizeSteps);
         if (refused != null) return refused;
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
