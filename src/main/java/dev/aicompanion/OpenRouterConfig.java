@@ -64,6 +64,10 @@ public final class OpenRouterConfig {
             .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead or is cut out.")
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
+    public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
+            .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
+            .translation("config.aicompanion.dreams")
+            .define("dreams", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -97,6 +101,10 @@ public final class OpenRouterConfig {
             .comment("A free Oleg turns his head to the sound of a monster or an explosion, looks where you have been looking and crouches when you crouch beside him. Off: none of the three.")
             .translation("config.aicompanion.lively_habits")
             .define("livelyHabits", true);
+    public static final ModConfigSpec.BooleanValue GESTURES = BUILDER
+            .comment("Oleg waves, bows, dances, jumps and sits down when asked («помаши», «станцуй», «сядь»), without the model. Off: such words go to the model.")
+            .translation("config.aicompanion.gestures")
+            .define("gestures", true);
     public static final ModConfigSpec.BooleanValue PET_CAT = BUILDER.define("petCat", true);
     public static final ModConfigSpec.BooleanValue PET_DOG = BUILDER.define("petDog", true);
     public static final ModConfigSpec.BooleanValue PET_PARROT = BUILDER.define("petParrot", true);
@@ -105,6 +113,11 @@ public final class OpenRouterConfig {
             .comment("How far Oleg looks for stray cats, wild wolves and parrots in loaded chunks, in blocks.")
             .defineInRange("catSearchRadius", CompanionPet.DEFAULT_SEARCH_RADIUS,
                     CompanionPet.MIN_SEARCH_RADIUS, CompanionPet.MAX_SEARCH_RADIUS);
+    /** Whether he tells facts about Minecraft: asked, and rarely on his own. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue FACTS = BUILDER
+            .comment("Facts about Minecraft without a model request: «tell me a fact», and rarely one of his own in a quiet moment. Off: the phrase goes to the model and he tells none of his own.")
+            .translation("config.aicompanion.facts")
+            .define("facts", true);
     public static final ModConfigSpec.BooleanValue JOKES = BUILDER
             .comment("Occasional short local jokes in quiet moments, without a model request.")
             .define("jokes", true);
@@ -139,6 +152,10 @@ public final class OpenRouterConfig {
             .comment("Grumble at the owner's blows with ready words, no model request: «Ай!», then «Да хорош уже!», then silence; «Эй, я свой!» in a fight; an odd grudge while offended. Off: no words.")
             .translation("config.aicompanion.hit_grumble")
             .define("hitGrumble", true);
+    public static final ModConfigSpec.BooleanValue BATTLE_SHOUTS = BUILDER
+            .comment("A very short ready exclamation, in chat and by voice, after a hostile mob he killed and when he gets into or out of real peril, with no model request. Off: none.")
+            .translation("config.aicompanion.battle_shouts")
+            .define("battleShouts", true);
     public static final ModConfigSpec.BooleanValue DANGER_SENSE = BUILDER
             .comment("Weigh his weapon, bow, shield, armour and health against the monsters he can see before a fight. Too many for him: he does not strike unless told twice, backs off behind you; cornered, he fights, and so he does when one of them strikes you, unless they are twice what he can take. A mine trip keeps its own rules. Off: as before, he fights whatever comes.")
             .translation("config.aicompanion.danger_sense")
@@ -299,7 +316,7 @@ public final class OpenRouterConfig {
             .define("moveThings", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
-            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it, a village chest is never used. Off: only his own chests, and a new one when they are full.")
+            .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
             .translation("config.aicompanion.players_chests")
             .define("playersChests", true);
     /** Whether an urgent order («иди ко мне», «стой», «защищай») puts a dig aside for later instead of ending it. On unless the player turns it off. */
@@ -382,9 +399,9 @@ public final class OpenRouterConfig {
             .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
             .translation("config.aicompanion.new_year")
             .define("newYear", true);
-    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    /** Whether the player's request makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
-            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .comment("Asked to play, Oleg plays though monsters stand near (once they are after him or the player, on the second request within a minute); a creeper close by is refused, a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
             .translation("config.aicompanion.guitar_on_insist")
             .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */
@@ -455,11 +472,15 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
 
-    /** Whether he leads to a building of the overworld named in the chat («пойдём в деревню»). On unless the player turns it off. */
+    /** Whether he leads to a building or a kind of biome of the overworld named in the chat («пойдём в деревню», «веди в пустыню»). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LEAD_TO_BUILDINGS = BUILDER
-            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. Off: he does neither.")
+            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
+    public static final ModConfigSpec.BooleanValue PEN_COMFORT = BUILDER
+            .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
+            .translation("config.aicompanion.pen_comfort")
+            .define("penComfort", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER

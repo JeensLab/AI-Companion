@@ -54,7 +54,13 @@ public final class AICompanionMod {
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
+        dev.aicompanion.dream.DreamArtifacts.register(modEventBus);
         ITEMS.register(modEventBus);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::layout);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::login);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::respawn);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::protectGift);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::pickedUp);
         modEventBus.addListener(CompanionEntity::createAttributes);
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onPlayerLoggedIn);

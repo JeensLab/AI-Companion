@@ -1,0 +1,20 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "aicompanion:block/sky_heart",
+      "y": 0
+    },
+    "facing=east": {
+      "model": "aicompanion:block/sky_heart",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "aicompanion:block/sky_heart",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "aicompanion:block/sky_heart",
+      "y": 270
+    }
+  }
+}
