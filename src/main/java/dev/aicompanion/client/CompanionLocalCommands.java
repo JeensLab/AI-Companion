@@ -166,6 +166,8 @@ public final class CompanionLocalCommands {
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
+        String gesture = CompanionGestureCommands.route(text, companionName);
+        if (gesture != null) return gesture;
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
@@ -767,7 +769,7 @@ public final class CompanionLocalCommands {
     public static boolean cancelsPlans(String command) {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
         // Refused on the server while he is at work (CompanionNewYear), so no plan of the player's is dropped for it.
-        if (command.startsWith(CompanionNewYearCommands.PREFIX)) return false;
+        if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
         if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
         if (command.startsWith("companion pet_reply ")) return false;
