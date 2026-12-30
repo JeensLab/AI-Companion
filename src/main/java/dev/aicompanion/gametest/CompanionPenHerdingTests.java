@@ -174,8 +174,8 @@ public final class CompanionPenHerdingTests {
         fencedPen(h, X, Z);
         List<Animal> cows = herd(h, EntityType.COW, false, 19, 7, 21, 7, 20, 9);
         CompanionEntity companion = standingPen(h, 10, 20);
-        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 38));
-        companion.setItem(1, new ItemStack(Items.OAK_FENCE_GATE, 2));
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 19));
+        companion.setItem(1, new ItemStack(Items.OAK_FENCE_GATE));
         long[] id = {order(h, companion, "build_pen", "minecraft:chicken", 4)};
         h.startSequence().thenWaitUntil(() -> {
             CompanionActionResult result = result(h, companion, id[0]);
@@ -189,10 +189,22 @@ public final class CompanionPenHerdingTests {
             CompanionActionResult result = result(h, companion, id[0]);
             h.assertTrue(result.success() && result.message().contains(h.absolutePos(new BlockPos(X, GROUND + 1, Z)).toShortString()) && result.message().contains("Внутри 3 коровы"), result.message());
             h.assertTrue(blocks(h, Blocks.OAK_FENCE_GATE) == 2, "A third pen");
-        }).thenExecute(() -> id[0] = order(h, companion, "build_pen", CompanionWorkCommands.parse("построй ещё один загон для коров", "Олег").item(), 4)).thenWaitUntil(() -> {
-            CompanionActionResult result = result(h, companion, id[0]);
-            h.assertTrue(result.success() && blocks(h, Blocks.OAK_FENCE_GATE) == 3, "Asked for one more: " + result.message());
         }).thenSucceed();
+    }
+
+    /** «Построй ещё один загон для коров» with one standing: one more is built. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3200, batch = "pen_herding")
+    public static void oneMoreIsBuiltWhenAskedFor(GameTestHelper h) {
+        ground(h);
+        fencedPen(h, X, Z);
+        CompanionEntity companion = standingPen(h, 10, 20);
+        companion.setItem(0, new ItemStack(Items.OAK_FENCE, 19));
+        companion.setItem(1, new ItemStack(Items.OAK_FENCE_GATE));
+        long id = order(h, companion, "build_pen", CompanionWorkCommands.parse("построй ещё один загон для коров", "Олег").item(), 4);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = result(h, companion, id);
+            h.assertTrue(result.success() && blocks(h, Blocks.OAK_FENCE_GATE) == 2, result.message());
+        });
     }
 
     /** The gate was left open and nobody has gone yet: there is nobody to lead, but the gate is shut, by hand. */

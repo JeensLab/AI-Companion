@@ -11,6 +11,7 @@ import net.minecraft.world.level.block.FenceGateBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -27,14 +28,14 @@ import java.util.UUID;
  * Animals brought into a pen of his as a player does it: their food in his hand, those within ten blocks walk after him, he opens
  * the gate, goes in, they follow; the food goes back into the bag, he comes out and shuts the gate. Vanilla animals are tempted by
  * players only, so each is sent after him by its own navigation at its own tempting pace; nothing is moved by force and not a
- * grain of the food is spent. Three trips at most, then what came of it is said.
+ * grain of the food is spent. After two trips in a row that brought nobody what came of it is said.
  */
 public final class CompanionPenHerding {
     /** Before the kind in a build_pen order: one more pen, though a finished one stands. */
     public static final String ANOTHER = "another ";
     /** The food is seen from TEMPT; one farther than NEAR is waited for until it is CLOSE again. */
     private static final double TEMPT = 10, NEAR = 7.5, CLOSE = 5;
-    private static final int TRIPS = 3, COMMAND_EVERY = 10, LAG_TICKS = 100;
+    private static final int EMPTY_TRIPS = 2, COMMAND_EVERY = 10, LAG_TICKS = 100;
     private enum Stage { OFF, START, GATHER, ENTER, INSIDE, LEAVE }
 
     private final CompanionPen pen;
@@ -53,7 +54,7 @@ public final class CompanionPenHerding {
     private final Set<UUID> neighbours = new HashSet<>();
     /** «Any animals»: those of the other kinds seen near by, for the report. */
     private String others = "";
-    private int trips, insideAtStart;
+    private int trips, emptyTrips, insideAtStart, insideBefore;
     private long stageSince, stageEnds, nextCommand, nextPath;
     /** Nobody to lead: this is all there is to say once the gate that stood open is shut. */
     private String verdict;
@@ -125,8 +126,8 @@ public final class CompanionPenHerding {
         herd.clear();
         collect(level);
         List<Animal> in = penned(level);
-        insideAtStart = in.size();
-        trips = 0;
+        insideAtStart = insideBefore = in.size();
+        trips = emptyTrips = 0;
         verdict = null;
         if (insideAtStart >= pen.wanted() || herd.isEmpty()) {
             verdictFine = insideAtStart > 0;
@@ -209,6 +210,8 @@ public final class CompanionPenHerding {
     private void leave(ServerLevel level, long now) {
         BlockPos door = door();
         w.owner.workStatus("Выхожу и закрываю калитку.");
+        // Those inside do not stroll out after him in the seconds the gate stands open; one shoved into the gate itself is free to step off.
+        for (Animal animal : level.getEntitiesOfClass(Animal.class, pen.interior(), animal -> pen.interior().contains(animal.position()))) animal.getNavigation().stop();
         if (!at(door)) {
             if (now < stageEnds && walk(door, () -> Set.of(door), now)) return;
             if (pen.insideRing(w.owner.blockPosition())) { report(level, " Выйти из загона не смог."); return; }
@@ -222,7 +225,10 @@ public final class CompanionPenHerding {
         boolean shut = setGate(level, false);
         openedGate = false;
         if (verdict != null) { report(level, shut ? " Калитку закрыл." : ""); return; }
-        if (trips < TRIPS && penned(level).size() < pen.wanted()) {
+        int in = penned(level).size();
+        emptyTrips = in > insideBefore ? 0 : emptyTrips + 1;
+        insideBefore = Math.max(in, insideBefore);
+        if (emptyTrips < EMPTY_TRIPS && in < pen.wanted()) {
             collect(level);
             if (!outside(level).isEmpty()) { trip(now); return; }
         }
@@ -297,7 +303,7 @@ public final class CompanionPenHerding {
                 .limit(Math.max(0, room)).toList());
         // Through the open gate one at a time, the nearest first: two cows abreast in a gap a block wide push each other onto the posts for good.
         if (stage == Stage.INSIDE && follow.size() > 1) {
-            Animal first = Collections.min(follow, Comparator.comparingDouble(animal -> animal.distanceToSqr(pen.gateCell().getCenter())));
+            Animal first = Collections.min(follow, Comparator.comparingDouble(animal -> animal.distanceToSqr(Vec3.atBottomCenterOf(door()))));
             for (Animal animal : follow) if (animal != first) animal.getNavigation().stop();
             follow = new ArrayList<>(List.of(first));
         }
@@ -306,6 +312,9 @@ public final class CompanionPenHerding {
         for (Animal animal : follow) {
             if (!animal.isFood(w.owner.getMainHandItem())) continue;
             if (pen.interior().contains(animal.position()) && animal.distanceToSqr(w.owner) < 6.25 && !byTheGate(animal)) animal.getNavigation().stop();
+            // To him round the fence by way of the gate: on its own an animal beside the pen presses against the nearest fence, the gate being too long a way about.
+            else if (stage == Stage.INSIDE && !pen.interior().contains(animal.position()) && animal.distanceToSqr(Vec3.atBottomCenterOf(door())) > 2 && animal.distanceToSqr(pen.gateCell().getBottomCenter()) > 1)
+                animal.getNavigation().moveTo(door().getX() + .5, door().getY(), door().getZ() + .5, pace(kind));
             else animal.getNavigation().moveTo(w.owner, pace(kind));
         }
     }
