@@ -124,7 +124,7 @@ public final class CompanionMilestones {
                 case FOOD -> facts.carried(READY_FOOD::contains) >= count;
                 case EXPEDITION -> facts.carried(item) >= count;
                 // The obsidian of a portal that stands near went into it: it is not got again for a second one.
-                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.portal() || rodsForFrames(facts, all));
+                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal() || rodsForFrames(facts, all));
                 case BOW -> facts.carried(Items.BOW) > 0 && facts.carried(Items.ARROW) >= count;
                 // The Nether is gone to for the rods: with enough of them in the two bags neither it nor its portal is needed.
                 case PORTAL -> facts.portal() || rodsForFrames(facts, all);
@@ -257,9 +257,11 @@ public final class CompanionMilestones {
                     yield steps;
                 }
                 // Obsidian wants a diamond pickaxe: with the diamonds for one in the bag it is made for this, whatever the rest is made of (191, 34).
+                // What stands in his unfinished frame is not got again.
                 case STOCK -> !supported ? List.of() : item == Items.OBSIDIAN && facts.carried(Items.DIAMOND) >= Piece.PICKAXE.cost
                         && facts.carried(Items.DIAMOND_PICKAXE) + facts.carried(Items.NETHERITE_PICKAXE) == 0
-                        ? List.of(obtain(Items.DIAMOND_PICKAXE, 1), obtain(item, count)) : List.of(obtain(item, count));
+                        ? List.of(obtain(Items.DIAMOND_PICKAXE, 1), obtain(item, count - facts.inFrame()))
+                        : List.of(obtain(item, item == Items.OBSIDIAN ? count - facts.inFrame() : count));
                 // Short of obsidian or of a flint and steel, the step gets them first (CompanionPlanRunner).
                 case PORTAL -> List.of(new Step("build_portal", "", 1, "auto"));
                 case BOW -> bowSteps(facts);

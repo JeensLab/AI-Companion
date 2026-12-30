@@ -52,6 +52,8 @@ public final class CompanionAttention {
 
     public static void setOn(CompanionEntity companion, boolean on) { companion.attention.on = on; }
 
+    boolean lively() { return on; }
+
     void save(CompoundTag tag) { tag.putBoolean(KEY, on); }
 
     /** An old save has no record: on. */
