@@ -314,6 +314,8 @@ final class CompanionPlacement {
     }
 
     BlockPos findPlacementPosition(ServerLevel serverLevel, Block block, BlockPos origin, java.util.function.Predicate<BlockPos> allowed) {
+        if (c.autonomy().running() && (isWorkBlock(block) || block instanceof net.minecraft.world.level.block.ChestBlock))
+            allowed = allowed.and(c.autonomy().outsideReadingRoom());
         BlockState state = block.defaultBlockState();
         int returnHeight = CompanionMiningNavigation.provenReturnHeight(c);
         BlockPos shutting = null;

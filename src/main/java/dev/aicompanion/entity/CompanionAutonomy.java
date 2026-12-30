@@ -126,6 +126,7 @@ public final class CompanionAutonomy {
     /** A deed of his own is running (or being started): searches keep to the workplace and his own places. */
     public boolean running() { return starting || deed != null || dream.busy(); }
     boolean buildingDream() { return dream.busy(); }
+    java.util.function.Predicate<BlockPos> outsideReadingRoom() { return dream.outsideReadingRoom(); }
     // Start each dream supply trip from the same reference point. The last stump can be far from
     // the other trees, and using the last hole as the digging level deepens it on every trip.
     BlockPos supplySearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
@@ -149,7 +150,7 @@ public final class CompanionAutonomy {
         if (owner.goals().outstanding() || CompanionAgenda.suppressesDeeds(owner)) return "После сохранённой цели — проверить запасы и порядок";
         String why = notNow(level, player);
         if (why != null) return REASONS.getOrDefault(why, "Ожидает окончания текущей работы");
-        Deed next = choose(level);
+        Deed next = choose(level, player);
         return next == null ? "Запасы в порядке; следующего дела пока нет" : "Далее: " + next.what + " (если условия сохранятся)";
     }
     public List<String> said() { return List.copyOf(said); }
@@ -186,6 +187,7 @@ public final class CompanionAutonomy {
             // Resume a paused workplace in the same area; a pit floor reached during an order is not a new surface.
             if (!was || workArea == null || !here() || held && !inArea(owner.blockPosition())) rememberArea();
             held = false;
+            dream.retryNow();
             // Asked in words to find something to do: the first deed comes in a few seconds, not after a minute of waiting, and a
             // repeated «займись» does not start the wait anew (game 23.10: asked twice, he only ran about).
             idleTicks = Math.max(was ? idleTicks : 0, IDLE_TICKS - FIRST_DEED_TICKS);
@@ -281,13 +283,12 @@ public final class CompanionAutonomy {
             explain = false;
             return;
         }
-        if (dream.waitingAtSite(player)) return;
         idleTicks += 20;
         if (idleTicks < IDLE_TICKS) return;
         // His own cooked batch comes before anything new: the rule of a plan's smelt holds for his deeds too.
         if (owner.batches().ownReadyWaiting(level)) return;
         idleTicks = 0;
-        Deed next = choose(level);
+        Deed next = choose(level, player);
         if (next == null && fishingReady(level, level.getGameTime())) next = Deed.FISH;
         if (next == null && explain) say(nothingToDo());
         explain = false;
@@ -344,18 +345,21 @@ public final class CompanionAutonomy {
     }
 
     /** A session of small jobs, with tools and deliveries between batches. No unbounded gathering to fill every chest. */
-    private Deed choose(ServerLevel level) {
+    private Deed choose(ServerLevel level, ServerPlayer player) {
         long now = level.getGameTime();
-        boolean wood = reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
-        boolean stone = reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
+        boolean dig = !dream.protectsSite(player);
+        // With materials already set aside, do not turn the last boards into an axe and a bench.
+        boolean wood = (dig || carried().stream().anyMatch(stack -> stack.is(ItemTags.AXES)))
+                && !dream.waitingForWood(player) && reserve(ItemTags.LOGS) < WOOD_RESERVE && owner.hasRoomForLogs() && available(Deed.WOOD, now);
+        boolean stone = dig && reserve(ItemTags.STONE_TOOL_MATERIALS) < STONE_RESERVE && freeSlots() > 0 && available(Deed.STONE, now);
         boolean store = available(Deed.STORE, now) && CompanionWork.surplusCount(owner) > 0;
         if (store && freeSlots() <= BAG_FREE_SLOTS) return Deed.STORE;
         // An explicit delivery can empty the working bag. Use his own stored supplies before looking for another tree.
         if (logs() < 4 && reserve(ItemTags.LOGS) > logs() && available(Deed.TAKE_WOOD, now)) return Deed.TAKE_WOOD;
         if (stone() < 8 && reserve(ItemTags.STONE_TOOL_MATERIALS) > stone() && available(Deed.TAKE_STONE, now)) return Deed.TAKE_STONE;
         if (wood && logs() < WOOD_STOCK) return Deed.WOOD;
-        boolean coal = available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
-        boolean iron = available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
+        boolean coal = dig && available(Deed.COAL, now) && reserve(stack -> stack.is(ItemTags.COALS)) < COAL_RESERVE && oreNear(level, CompanionOre.Kind.COAL);
+        boolean iron = dig && available(Deed.IRON, now) && reserve(stack -> stack.is(Items.RAW_IRON) || stack.is(Items.IRON_INGOT)) < IRON_RESERVE && oreNear(level, CompanionOre.Kind.IRON);
         if (!hasPickaxe() && (stone || coal || iron) && available(Deed.PICK, now)) return Deed.PICK;
         if (available(Deed.COOK, now) && rawMeat() > 0 && !owner.batches().smelting(level, CompanionAutonomy::isMeat)
                 && (stone() >= CompanionCraftCosts.stoneCost("minecraft:furnace") || carries(Items.FURNACE) || ownFurnaceNear(level, center()))) return Deed.COOK;
