@@ -37,9 +37,11 @@ final class CompanionMessageHandler {
         CompanionMemoryFlow.playerSaid(text, action);
         if (clarifyResources(text, trace)) return true;
         if (CompanionIdentity.isNameQuestion(text)) { replyWithName(text, trace); return true; }
+        if (answerDream(action, text, trace)) return true;
         if (answerWorldClock(action, text, trace)) return true;
         if (answerMemoryCommand(action, trace)) return true;
         if (answerAbilities(action, text, trace)) return true;
+        if (answerFact(action, text, trace)) return true;
         if (CompanionWhereGoingClient.answer(action, text, trace)) return true;
         if (answerGoOn(action, text, trace, recording)) return true;
         if (clarifyPlace(action, text, trace)) return true;
@@ -87,6 +89,29 @@ final class CompanionMessageHandler {
                 if (client.level != world) return;
                 OpenRouterClient.recordLocalExchange(text, answer);
                 addVoiceReply(answer, trace, "local_world_clock");
+            });
+        });
+        return true;
+    }
+
+    private static boolean answerDream(String action, String text, String trace) {
+        String question = dev.aicompanion.dream.Dreams.QUESTION;
+        if (!question.equals(action) && !(question + " help").equals(action)) return false;
+        var client = Minecraft.getInstance();
+        var server = client.getSingleplayerServer();
+        var player = client.player;
+        if (server == null || player == null) return false;
+        boolean enabled = OpenRouterConfig.DREAMS.get();
+        var id = player.getUUID();
+        server.execute(() -> {
+            var online = server.getPlayerList().getPlayer(id);
+            if (online == null) return;
+            dev.aicompanion.dream.Dreams.configure(online, enabled);
+            String line = dev.aicompanion.dream.Dreams.answer(online, action);
+            client.execute(() -> {
+                if (client.player != player || client.getSingleplayerServer() != server) return;
+                OpenRouterClient.recordLocalExchange(text, line);
+                addVoiceReply(line, trace, "local_dream");
             });
         });
         return true;
@@ -214,10 +239,22 @@ final class CompanionMessageHandler {
         return true;
     }
 
+    /** «Расскажи факт»: his answer from the knowledge base, kept in the model's history like the other local answers. */
+    private static boolean answerFact(String action, String text, String trace) {
+        if (!CompanionFactCommands.COMMAND.equals(action)) return false;
+        var speaker = CompanionVoiceAudio.speaker();
+        String fact = CompanionFactCommands.reply(Minecraft.getInstance().player, text, speaker != null && speaker.fighting());
+        CompanionDiagnostics.event(trace, "message_route", "route", "local_fact");
+        OpenRouterClient.recordLocalExchange(text, fact);
+        addVoiceReply(fact, trace, "fact");
+        return true;
+    }
+
     /** «Что ты умеешь», «расскажи 10 умений»: his real abilities from the code's registry, answered without the model. */
     private static boolean answerAbilities(String action, String text, String trace) {
         CompanionAbilities.leadsToBuildings(OpenRouterConfig.LEAD_TO_BUILDINGS.get());
         CompanionAbilities.swordAtDragon(OpenRouterConfig.DRAGON_BLADE.get());
+        CompanionAbilities.dreams(OpenRouterConfig.DREAMS.get());
         CompanionAbilities.findsBuildings(OpenRouterConfig.FIND_BUILDINGS.get());
         String answer = CompanionLocalAnswers.answer(action, text, trace, OpenRouterConfig.CAVE_EXIT.get(), OpenRouterConfig.SAMPLE_ORDER.get(),
                 OpenRouterConfig.BREAK_TARGET.get(), OpenRouterConfig.PLAYER_DEATH_PLACES.get(),

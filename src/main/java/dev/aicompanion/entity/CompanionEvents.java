@@ -1,5 +1,7 @@
 package dev.aicompanion.entity;
 
+import static dev.aicompanion.entity.CompanionOrderCommands.*;
+
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.aicompanion.AICompanionMod;
@@ -55,7 +57,7 @@ public final class CompanionEvents {
 
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         CompanionPetBonds.joined(event);
-        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
             CompanionHorseBonds.observe(level, horse);
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof net.minecraft.world.entity.monster.Creeper creeper)
             CompanionHostiles.join(creeper);
@@ -83,12 +85,12 @@ public final class CompanionEvents {
     public static void onPetDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
         if (event.isCanceled()) return;
         CompanionPetBonds.died(event);
-        if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse && horse.level() instanceof ServerLevel level)
+        if (event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse && horse.level() instanceof ServerLevel level)
             CompanionHorseBonds.died(level, horse);
     }
 
     public static void onEntityLeave(net.neoforged.neoforge.event.entity.EntityLeaveLevelEvent event) {
-        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.Horse horse)
+        if (event.getLevel() instanceof ServerLevel level && event.getEntity() instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse)
             CompanionHorseBonds.observe(level, horse);
     }
 
@@ -131,14 +133,21 @@ public final class CompanionEvents {
                     CompanionEntity companion = resolveCanonical(player, true);
                     if (companion != null) companion.breathBet().playerOrder();
                     Vec3 at = companion == null ? null : CompanionArrival.beside(player);
-                    if (at != null && companion.level() != player.level()) {
-                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
-                        // as with a vanilla /tp; the work of the world he leaves stops there, as on «иди за мной».
+                    boolean apart = companion != null && companion.level() != player.level();
+                    if (at != null) {
+                        // A call is an order, «ко мне»: a dig of this world is put aside, and whatever else he is at stops as on
+                        // «иди за мной», or he appears and walks straight back to it (a chest, a furnace, a step of a goal).
+                        if (!apart) companion.parkWork();
+                        companion.gestures.end();
                         companion.goals().playerOrder("follow"); companion.autonomy().playerOrder("follow");
                         CompanionAgenda.playerOrder(player, companion, "follow"); companion.setFollowing(true);
+                    }
+                    if (at != null && apart) {
+                        // Game 29.10: from the Nether he went to the same numbers in his own world and fell into a forest. He comes over
+                        // as with a vanilla /tp.
                         companion.teleportTo(player.serverLevel(), at.x, at.y, at.z, Set.of(), companion.getYRot(), companion.getXRot());
                     } else if (at != null) {
-                        companion.parkWork(); companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
+                        companion.portals.stop(); companion.firstThrough.stop(); companion.teleportTo(at.x, at.y, at.z);
                         // Issue #257: from beyond the player's view the game shows him again where it last sent him (the add packet
                         // takes that place), in a chunk the client does not tick, so he never walks the teleport and stays unseen
                         // until a rejoin. Tracked anew, he is sent from where he stands now.
@@ -146,7 +155,7 @@ public final class CompanionEvents {
                     }
                     context.getSource().sendSuccess(() -> Component.literal(companion == null
                             ? CompanionMemorial.get(player.getServer()).whyAway(player, "Компаньон сейчас выгружен из мира; он не создан повторно.")
-                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : "Компаньон рядом."), false);
+                            : at == null ? "Рядом с тобой ему негде встать: нужен твёрдый пол без воды, лавы, огня, магмы и колючек." : apart ? "Компаньон перенёсся к тебе из другого измерения." : "Компаньон перенёсся к тебе."), false);
                     return at == null ? 0 : 1;
                 }))
                 .then(Commands.literal("follow").executes(context -> setFollowing(context.getSource().getPlayerOrException(), true)))
@@ -205,100 +214,6 @@ public final class CompanionEvents {
                 : protecting ? "Компаньон будет защищать тебя от монстров."
                 : "Компаньон прекращает защиту и снова следует за тобой."));
         return companion == null ? 0 : 1;
-    }
-
-    private static int gatherWood(ServerPlayer player, int count) {
-        CompanionEntity companion = resolveCanonical(player, true);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон пока не загружен в мир."));
-            return 0;
-        }
-        if (companion.isGatheringLogs()) {
-            player.sendSystemMessage(Component.literal("Компаньон уже выполняет сбор: " + companion.getLastTaskResult()));
-            return 1;
-        }
-        companion.startGatheringLogs(count);
-        player.sendSystemMessage(Component.literal("Компаньон ищет дерево, цель — " + count + " брёвен."));
-        return 1;
-    }
-
-    private static int gatherDirt(ServerPlayer player, int count) {
-        CompanionEntity companion = resolveCanonical(player, true);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон пока не загружен в мир."));
-            return 0;
-        }
-        if (companion.isGatheringTask()) {
-            player.sendSystemMessage(Component.literal("Компаньон уже выполняет задачу: " + companion.getLastTaskResult()));
-            return 1;
-        }
-        companion.startWork("gather_dirt", "", count);
-        player.sendSystemMessage(Component.literal("Компаньон ищет открытый участок земли, цель — " + count + " блоков."));
-        return 1;
-    }
-
-    private static int craft(ServerPlayer player, String itemAndCount) {
-        int separator = itemAndCount.lastIndexOf(' ');
-        if (separator <= 0 || separator == itemAndCount.length() - 1) {
-            player.sendSystemMessage(Component.literal("Формат крафта: /companion craft <ID предмета> <количество>"));
-            return 0;
-        }
-        String item = itemAndCount.substring(0, separator).trim();
-        int count;
-        try {
-            count = Integer.parseInt(itemAndCount.substring(separator + 1).trim());
-        } catch (NumberFormatException exception) {
-            player.sendSystemMessage(Component.literal("Количество для крафта должно быть числом от 1 до 64."));
-            return 0;
-        }
-        if (count < 1 || count > 64) {
-            player.sendSystemMessage(Component.literal("Количество для крафта должно быть от 1 до 64."));
-            return 0;
-        }
-        CompanionEntity companion = resolveCanonical(player, false);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон сейчас не загружен в мир."));
-            return 0;
-        }
-        CompanionActionResult result = executeAction(player, "craft_item", item, count);
-        player.sendSystemMessage(Component.literal(result.message()));
-        return result.success() ? 1 : 0;
-    }
-
-    private static int place(ServerPlayer player, String block) {
-        CompanionEntity companion = resolveCanonical(player, false);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон сейчас не загружен в мир."));
-            return 0;
-        }
-        CompanionActionResult result = executeAction(player, "place_block", block, 1);
-        player.sendSystemMessage(Component.literal(result.message()));
-        return result.success() ? 1 : 0;
-    }
-
-    private static int giveWood(ServerPlayer player) {
-        CompanionEntity companion = resolveCanonical(player, true);
-        if (companion == null) {
-            player.sendSystemMessage(Component.literal("Компаньон пока не загружен в мир."));
-            return 0;
-        }
-        CompanionActionResult result = executeAction(player, "give_wood", "logs", 64);
-        player.sendSystemMessage(Component.literal(result.message()));
-        return result.success() ? 1 : 0;
-    }
-
-    private static int equip(ServerPlayer player, String arguments) {
-        String[] parts = arguments.trim().split("\\s+");
-        if (parts.length < 1 || parts.length > 2) return 0;
-        CompanionActionResult result = executeAction(player, "equip_item", parts[0], 1, parts.length == 2 ? parts[1] : "auto");
-        player.sendSystemMessage(Component.literal(result.message()));
-        return result.success() ? 1 : 0;
-    }
-
-    private static int unequip(ServerPlayer player, String slot) {
-        CompanionActionResult result = executeAction(player, "unequip_item", "", 1, slot);
-        player.sendSystemMessage(Component.literal(result.message()));
-        return result.success() ? 1 : 0;
     }
 
     private static int stopGathering(ServerPlayer player) {
@@ -492,9 +407,10 @@ public final class CompanionEvents {
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))
                     yield CompanionActionResult.failed("Не понял поручение о лошади.");
+                String done = companion.horse.dismountLine();
                 if (!companion.horse.dismount()) yield CompanionActionResult.failed("Я сейчас пешком.");
                 if (companion.work.job == CompanionWork.Job.HORSE) companion.stopGatheringForPlayer();
-                yield CompanionActionResult.ok("Слез с лошади.");
+                yield CompanionActionResult.ok(done);
             }
             case "tame_cat", "find_cat", "sit_cat", "follow_cat", "tame_dog", "find_dog", "sit_dog", "follow_dog",
                  "tame_parrot", "find_parrot", "sit_parrot", "follow_parrot" ->

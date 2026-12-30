@@ -11,6 +11,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.ai.util.DefaultRandomPos;
+import net.minecraft.world.entity.monster.ZombifiedPiglin;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.projectile.FireworkRocketEntity;
 import net.minecraft.world.entity.projectile.Snowball;
@@ -104,6 +105,8 @@ public final class CompanionNewYear {
         if (!on) { say("Новогодний режим выключен в настройках, так что без снежков."); return; }
         if (state == State.PLAYING) { say("Да мы уже играем! Лови!", "Мы и так играем, не зевай!", "Уже идёт бой, ты где?"); return; }
         if (state == State.SALUTE) { say("Дай салют отгремит, и в бой!", "Секунду, досалютую.", "Сначала салют, потом снежки."); return; }
+        // His own digging for this game is no other business to be busy with.
+        if (state == State.GATHERING) { say("Да леплю уже, сейчас начнём!", "Погоди, ещё снежки не готовы.", "Уже вооружаюсь, не торопи."); return; }
         String refusal = refusal(level, player);
         if (refusal != null) { say(refusal); return; }
         int have = count(Items.SNOWBALL);
@@ -353,6 +356,7 @@ public final class CompanionNewYear {
     private void makeRoomFor(String why) {
         c.sleep.giveWayToOrder();
         c.campfire().playerOrder(why);
+        c.gestures.end();
         c.breathBet().playerOrder();
         c.autonomy().dropDeed(why);
     }
@@ -375,6 +379,7 @@ public final class CompanionNewYear {
 
     /** An order of the player ends it. True if something was going on. */
     boolean playerOrder(String action) {
+        c.gestures.end(); // every order passes here
         if (state == State.IDLE) return false;
         if (state == State.SALUTE) say("Ладно, сворачиваю салют.", "Как скажешь, гашу фитиль.", "Всё, салют окончен.");
         if (state == State.GATHERING) say("Ладно, снежки потом.", "Как скажешь, бросаю лепить.", "Отложим снежный бой.");
@@ -566,9 +571,14 @@ public final class CompanionNewYear {
 
     private String lastLine = "";
 
+    /**
+     * A monster one of them sees, set on a fight: not one in a cave under their feet, nor a calm enderman passing by. A zombified
+     * piglin counts even when calm: a stray snowball past the player raises the whole group.
+     */
     private boolean monsterNear(ServerLevel level, ServerPlayer player) {
         return !level.getEntitiesOfClass(LivingEntity.class, c.getBoundingBox().minmax(player.getBoundingBox()).inflate(MONSTER_RANGE),
-                one -> one.isAlive() && CompanionCombat.hostile(one)).isEmpty();
+                one -> one.isAlive() && CompanionCombat.hostile(one) && (one instanceof ZombifiedPiglin || !c.combat.calm(one))
+                        && (c.hasLineOfSight(one) || player.hasLineOfSight(one))).isEmpty();
     }
 
     private boolean snowNear(ServerLevel level) {

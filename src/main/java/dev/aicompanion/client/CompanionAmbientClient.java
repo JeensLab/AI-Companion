@@ -62,7 +62,7 @@ public final class CompanionAmbientClient {
     }
     private static Object lineWorld;
     /** The level must not outlive the world the player left. */
-    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionBreathBetClient.reset(); CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); }
+    static void forgetWorld() { world = null; lineWorld = null; fishing.reset(); fishingSpeaker = null; CompanionBreathBetClient.reset(); CompanionActivityClient.reset(); CompanionDangerAnswer.reset(); CompanionFactClient.reset(); }
     private static UUID lineCompanion;
     private static int lineSerial;
     /** His lines about deeds of his own, shown and voiced once each; old ones are not replayed after entering the world. */
@@ -147,7 +147,10 @@ public final class CompanionAmbientClient {
         pending = true;
         server.execute(() -> {
             var player = server.getPlayerList().getPlayer(owner);
-            var context = player == null ? null : dev.aicompanion.entity.CompanionJokeContext.capture(player, scene == CompanionConversation.Scene.TRAVEL);
+            // By the fire the story goes into the pause between songs, and the next song waits for it (holdForStory).
+            var teller = player != null && player.serverLevel().getEntity(capturedCompanion) instanceof dev.aicompanion.entity.CompanionEntity it ? it : null;
+            var context = teller == null || !teller.campfire().holdForStory("") ? null
+                    : dev.aicompanion.entity.CompanionJokeContext.capture(player, scene == CompanionConversation.Scene.TRAVEL);
             client.execute(() -> {
                 if (client.level != capturedWorld || world != capturedWorld) return;
                 pending = false;
@@ -158,6 +161,7 @@ public final class CompanionAmbientClient {
                 String joke = jokes.poll(now(), minutes, true, java.util.concurrent.ThreadLocalRandom.current().nextInt(),
                         context.surroundings(), context.recent(), java.util.concurrent.ThreadLocalRandom.current());
                 if (joke == null) return;
+                server.execute(() -> teller.campfire().holdForStory(joke));
                 CompanionChatScreen.jokeReply(joke, dev.aicompanion.CompanionDiagnostics.newTrace());
             });
         });
@@ -257,6 +261,15 @@ public final class CompanionAmbientClient {
             if (proposal && CompanionVoiceAudio.audible(speaker)) CompanionChatScreen.warning(CompanionConversation.stripLine(speaker.socialObservation()), dev.aicompanion.CompanionDiagnostics.newTrace());
             return;
         }
+        if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())) {
+            var shout = dev.aicompanion.CompanionShoutLines.parse(speaker.socialObservation());
+            // Taken at once, said or lost: a shout is never for later.
+            if (shout != null) {
+                conversation.trackObservation(speaker.socialSequence());
+                if (now() - speaker.socialTime() <= CompanionConversation.WARNING_FRESH && !busy()) CompanionShoutClient.say(speaker, shout);
+                return;
+            }
+        }
         // A warning comes over an open screen too: the chat stays open while the player waits for his answer.
         if (speaker != null && speaker.getUUID().equals(companion) && conversation.newObservation(speaker.socialSequence())
                 && CompanionConversation.isWarning(speaker.socialObservation())) { warn(speaker, speaker.socialSequence()); return; }
@@ -269,6 +282,7 @@ public final class CompanionAmbientClient {
             CompanionActivityClient.reset();
             companion = speaker.getUUID();
             String first = speaker.socialObservation();
+            if (dev.aicompanion.CompanionShoutLines.parse(first) != null) { conversation.trackObservation(speaker.socialSequence()); return; }
             // A warning is for the moment it is heard, never replayed on entering the world.
             boolean firstUrgent = CompanionConversation.isUrgent(first) && !CompanionConversation.isWarning(first);
             conversation.firstSight(speaker.socialSequence(), now() - speaker.socialTime(), now(), firstUrgent);
@@ -290,6 +304,7 @@ public final class CompanionAmbientClient {
             if (CompanionBreathBetClient.invite(speaker, () -> conversation.ready(now()) && conversation.canAskQuestion() && !busy()
                     && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             if (tellJoke(speaker, scene)) return;
+            if (CompanionFactClient.tell(speaker, () -> conversation.ready(now()) && !busy() && !CompanionSpeech.isSpeaking() && safe(speaker))) return;
             // A topic needs the model to go on talking, and the memory of the player to know which topics he has raised.
             if (conversation.topicReady(now(), scene) && !busy() && safe(speaker) && OpenRouterConfig.LONG_TERM_MEMORY.get()
                     && OpenRouterClient.modelConfigured()) raiseTopic(scene);

@@ -12,7 +12,9 @@ import net.minecraft.resources.ResourceKey;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -62,7 +64,8 @@ final class CompanionAgendaTogether {
     /** The player leads him on in the middle of a hunt for the eyes or of the bow taken up again: the goal waits, and he does not run back at once. */
     static void led(Goal goal, CompanionEntity c) {
         goal.restUntil = c.level().getGameTime() + REST_TICKS;
-        if (goal.reached.remove(BOW_AGAIN)) goal.bowPutOff = true;
+        // A try the player cut short failed at nothing: it comes back after the rest.
+        if (goal.reached.remove(BOW_AGAIN)) { goal.bowPutOff = true; goal.bowStock = 0; goal.bowPrey = false; }
     }
 
     /**
@@ -129,9 +132,17 @@ final class CompanionAgendaTogether {
         if (c.goals().outstanding() || !CompanionAgenda.calm(server, owner, c, player)) return false;
         List<Milestone> all = goal.book().milestones();
         Milestone at = all.stream().filter(milestone -> !milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
-        // ponytail: only the string is watched for; a bow put off with too few arrows is taken up again by «продолжай».
-        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0
-                && (facts.carried(Items.STRING) >= BOW_STRING || facts.prey(Items.STRING))) { goal.bowPutOff = false; goal.reached.add(BOW_AGAIN); }
+        // Tried again for something new since it failed, not for what was there then: more string or wood in the bag, or a spider come about.
+        // ponytail: a cell freed in a full bag is no news and arrows alone are not watched for, «продолжай» does it; a spider that comes and
+        // goes out of sight is new each time, a try a minute at most.
+        if (goal.bowPutOff && facts.home() && !goal.reached.contains(NETHER) && c.level().getGameTime() >= goal.restUntil && facts.carried(Items.BOW) == 0) {
+            boolean prey = facts.prey(Items.STRING);
+            int stock = bowStock(facts);
+            if (!prey) goal.bowPrey = false;
+            if (facts.carried(Items.STRING) >= BOW_STRING && stock > goal.bowStock || prey && !goal.bowPrey) { goal.bowPutOff = false; goal.reached.add(BOW_AGAIN); }
+            // Some of it spent on other steps: what comes after counts from what is left.
+            goal.bowStock = Math.min(goal.bowStock, stock);
+        }
         if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) return false;
         goal.state = State.ACTIVE;
         data.setDirty();
@@ -149,12 +160,20 @@ final class CompanionAgendaTogether {
         goal.restUntil = c.level().getGameTime() + REST_TICKS;
         if (milestone.kind() != Kind.BOW) return true;
         goal.bowPutOff = true;
+        CompanionFacts facts = CompanionFacts.of(c);
+        goal.bowStock = bowStock(facts); goal.bowPrey = facts.prey(Items.STRING);
         if (!why.equals(goal.said)) c.autonomySay("Лук пока отложу: " + why + " Займусь остальным.");
         goal.said = why;
         // Named as the next step already: a «Дальше: …» in the same second would talk over the line above.
-        Milestone next = CompanionAgenda.next(goal, CompanionFacts.of(c));
+        Milestone next = CompanionAgenda.next(goal, facts);
         if (next != null && next.supported()) goal.announced = next.key();
         return true;
+    }
+
+    /** What a bow is made of and he carries: string and wood. */
+    private static int bowStock(CompanionFacts facts) {
+        return facts.carried(item -> item == Items.STRING || item == Items.STICK
+                || new ItemStack(item).is(ItemTags.PLANKS) || new ItemStack(item).is(ItemTags.LOGS));
     }
 
     /**
@@ -267,4 +286,14 @@ final class CompanionAgendaTogether {
     private static String recount(Milestone next) { return next.count() <= CompanionMilestones.FRAMES ? " Вставил сам — скажи «вставь очи», пересчитаю." : ""; }
 
     private static String left(Item item, int count) { return (item == Items.BLAZE_ROD ? "огненных стержней — " : "жемчужин Края — ") + count; }
+
+    /** Rods or pearls the player picked up count here as in the step's own count: with enough in the two bags the running hunt is over. */
+    static boolean huntedEnough(Goal goal, String milestone, long work, CompanionEntity c) {
+        if (c.work.job != CompanionWork.Job.HUNT || c.work.phase != CompanionWork.Phase.DROPS || c.activeWorkId() != work) return false;
+        var book = goal.book();
+        Milestone step = book.milestone(milestone);
+        if (step == null || step.kind() != Kind.PREY || !step.satisfied(CompanionFacts.of(c), goal.fallback, book.milestones())) return false;
+        c.work.drops.enough();
+        return true;
+    }
 }

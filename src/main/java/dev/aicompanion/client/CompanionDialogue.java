@@ -289,9 +289,9 @@ public final class CompanionDialogue {
                     : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
-            case "tame_horse" -> "найти и приручить лошадь";
-            case "ride_horse" -> "сесть на лошадь и ехать за тобой";
-            case "dismount_horse" -> "слезть с лошади";
+            case "tame_horse" -> "найти и приручить " + dev.aicompanion.entity.CompanionMount.spoken(action.item());
+            case "ride_horse" -> "llama".equals(action.item()) ? "взять ламу на поводок" : "сесть на " + dev.aicompanion.entity.CompanionMount.spoken(action.item()) + " и ехать за тобой";
+            case "dismount_horse" -> "слезть";
             case "come" -> "подойти к тебе";
             case "enter_room" -> "зайти к тебе и закрыть дверь";
             case "set_home" -> "запомнить наш дом";
@@ -499,7 +499,7 @@ public final class CompanionDialogue {
     /** «У меня 15 из 16 — …»: a refusal that already carries the count of the order and what the bag holds. */
     private static final Pattern COUNTED_REFUSAL = Pattern.compile("^У меня \\d+ из \\d+ — ");
     /** «Не хватает «Уголь»: нужно ещё 4, у меня 1.»: what a craft that became «добудь» lacked and how many are still to get (CompanionPlanRunner.lackLine). */
-    private static final Pattern LACK = Pattern.compile("^Не хватает (?:брёвен|булыжника|«[^»]+»)(?:: нужно ещё \\d+(?:, у меня \\d+)?)?\\.");
+    private static final Pattern LACK = Pattern.compile("^Не хватает(?: (?:брёвен|булыжника|«[^»]+»)(?:: нужно ещё \\d+(?:, у меня \\d+)?)?|" + CompanionCraftStock.LIST + ")\\.");
     /** The craft's own refusal inside a chain, with the item it lacked named: «Не могу сделать «Факел»: не хватает «Уголь».» */
     private static final Pattern CRAFT_LACK = Pattern.compile("^Не могу сделать «[^»]+»: (?:для него нужен верстак, а )?не хватает «[^»]+»\\.");
     /** The general lines that say nothing more than the lack itself does. */
@@ -576,7 +576,8 @@ public final class CompanionDialogue {
         if (names.isEmpty()) return "Часть не вышла: " + String.join(" ", whys);
         // A reason that carries a dash of its own («У меня 15 из 16 — рядом листвы не вижу») takes a comma after the part:
         // one dash in a sentence, not two (round 3).
-        String why = String.join(" ", whys).replace(" — ", ", ");
+        // A list of what is lacked keeps its own dashes: they join a thing to its number.
+        String why = whys.stream().map(one -> one.startsWith("Не хватает: ") ? one : one.replace(" — ", ", ")).collect(java.util.stream.Collectors.joining(" "));
         return "Не вышло: " + String.join(", ", names) + " — " + Character.toLowerCase(why.charAt(0)) + why.substring(1);
     }
 
