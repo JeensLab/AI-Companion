@@ -3,6 +3,7 @@ package dev.aicompanion.entity;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionLiftCommands;
+import dev.aicompanion.client.CompanionPickUpCommands;
 import dev.aicompanion.client.CompanionLocalCommands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -51,6 +52,10 @@ public final class CompanionLiftTests {
                 "достань меня", "я застрял, помоги", "спаси меня", "помоги мне, бля", "вытащи меня из ямы и накорми", "я в яме", "подсади меня в лодку"};
         for (String said : no) h.assertTrue(CompanionLiftCommands.route(said, "Олег") == null
                 && !CompanionLiftCommands.COMMAND.equals(CompanionLocalCommands.route(said, "Олег")), "Taken: «" + said + "»");
+        // Nor a pickup of things: «подними меня в крепость» got «рядом нет вещей» (game 30.12).
+        for (String said : new String[] {"подними меня в крепость", "Олег, подними меня на крышу", "подними нас на стену", "меня наверх в крепость подними"}) h.assertTrue(
+                CompanionPickUpCommands.parse(said, "Олег") == null && CompanionPickUpCommands.ask(said, "Олег") == null, "A pickup: «" + said + "»");
+        h.assertTrue(CompanionPickUpCommands.parse("подбери вещи возле меня", "Олег") != null, "Things by the player are still picked up");
         h.assertTrue(CompanionLocalCommands.URGENT_ORDER.equals(CompanionLocalCommands.cancelReason("подними меня", CompanionLiftCommands.COMMAND)), "The dig must be put aside");
         h.assertTrue("lift_player".equals(CompanionLocalCommands.action(CompanionLiftCommands.COMMAND).type()), "The step of the plan");
         h.succeed();

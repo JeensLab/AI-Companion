@@ -36,6 +36,7 @@ public final class CompanionPickUpCommands {
     private static final Pattern OWN = Pattern.compile("(?U)\\b(?:свои|свою|мои|мою|наши)\\b");
     /** «Подбери из сундука камень» is a take order, not this one. */
     private static final Pattern CONTAINER = Pattern.compile("(?U).*\\b(из|в)\\b\\s+(сундук|бочк|печ|шкаф|воронк|раздатчик|контейнер)\\p{L}*.*");
+    private static final Pattern LIFTED = Pattern.compile("(?U)(?:меня|нас)\\b");
     /** Words around the thing: «вон ту курицу плавающую», «мне», «рядом», «с земли». */
     private static final Pattern FILLER = Pattern.compile("(?U)\\b(вон|ту|тот|та|то|эту|этот|эти|лежащ\\p{L}*|лежат|лежит|лежал|лежали|плавающ\\p{L}*|мёртв\\p{L}*|дохл\\p{L}*"
             + "|мне|нам|себе|пожалуйста|с|со|в|на|земли|земле|полу|пол|вал\\p{L}*|рядом|поблизости|тут|здесь|котор\\p{L}*|что|и|а)\\b");
@@ -191,6 +192,8 @@ public final class CompanionPickUpCommands {
         if (rest == null || gather && rest.isEmpty()) return null;
         // A bare «подбери» takes whatever lies around; «подбери из сундука камень» is a take order, not this one.
         if (rest.isEmpty()) return new Said("", said.count(), true);
+        // «Подними меня в крепость» lifts a player, not a thing; «подбери вещи возле меня» stays a pickup.
+        if (LIFTED.matcher(rest).lookingAt()) return null;
         if (CONTAINER.matcher(rest).matches()) return null;
         String noun = FILLER.matcher(rest).replaceAll(" ").replaceAll("\\s+", " ").trim();
         // «Свои стрелы», «мои стрелы» are the arrows; no other word takes these in.
