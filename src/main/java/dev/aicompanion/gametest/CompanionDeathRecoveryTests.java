@@ -1136,7 +1136,7 @@ public final class CompanionDeathRecoveryTests {
         var verdict = c.deathTrip.verdict(item.getUUID());
         h.assertTrue(verdict != null && verdict.fate() == CompanionDeathTrip.Fate.UNREACHABLE, "The stack was not called unreachable: " + verdict);
         h.assertTrue(verdict.reason().equals("нет пути"), "The reason is not the way: " + verdict.reason());
-        h.assertTrue(c.deathTrip.lastLine().equals("Не смог забрать вещи."), "He did not say he could not take them: " + c.deathTrip.lastLine());
+        h.assertTrue(c.deathTrip.lastLine().startsWith("К своим вещам отсюда не пройду."), "He did not say he could not take them: " + c.deathTrip.lastLine());
         h.assertTrue(CompanionDeathSpots.get(h.getLevel().getServer()).byId(c.getOwnerId(), spotId) != null,
                 "A place he could not reach is forgotten");
         h.succeed();
@@ -1165,7 +1165,7 @@ public final class CompanionDeathRecoveryTests {
             var kept = spots.byId(c.getOwnerId(), spotId);
             // A look under way at this very tick has its try given back at its end.
             h.assertTrue(kept != null && kept.attempts() == (c.deathTrip.active() ? 1 : 0), "Tries went on a place with no way: " + kept);
-            h.assertTrue(said.equals(List.of("Иду за вещами №1.", "Не смог забрать вещи.")), "He said: " + said);
+            h.assertTrue(said.equals(List.of("Иду за вещами №1.", "К своим вещам отсюда не пройду. Подведи ближе — заберу.")), "He said: " + said);
             open[0] = true;
             for (int dy = 0; dy < 2; dy++) DeathTestKit.put(h, pocket.offset(1, dy, 0), Blocks.AIR);
             c.teleportTo(feet.getX() + 10.5, feet.getY(), feet.getZ() + .5);

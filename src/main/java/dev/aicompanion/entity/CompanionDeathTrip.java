@@ -668,11 +668,12 @@ public final class CompanionDeathTrip {
             say("Забрал свои вещи.");
             return;
         }
+        boolean noWay = false;
         if (anythingLeft) {
             // A walk that turned back only because the bag was full costs no try: the place waits for room, not for a budget.
             // Nor does one that never began, with no way from where he stands: the full run of 30.12, back beside the player far below the fortress he
             // had died in, he spent five tries in three minutes without a step and left a whole diamond set there for good.
-            boolean noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
+            noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
             if (noWay) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
             if (noWay || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
             // Something of his is still lying there: the place waits, and is tried again in tens of seconds, not minutes.
@@ -681,7 +682,7 @@ public final class CompanionDeathTrip {
         } else {
             forget(level);
         }
-        if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : "Не смог забрать вещи.");
+        if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
     }
 
     /** Whether every stack that stayed stayed for this: the bag was full, or there was no way. */

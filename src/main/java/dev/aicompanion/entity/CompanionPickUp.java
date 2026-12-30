@@ -480,7 +480,9 @@ public final class CompanionPickUp {
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для подбора нужен загруженный мир.");
         if (meaning == OWN) {
             String fell = c.deathTrip.active() ? "Уже иду за ними." : c.deathTrip.sentFor(stack -> true);
-            return fell != null ? CompanionActionResult.blocked(fell) : start(c, ANY_ITEM, count);
+            if (fell != null) return CompanionActionResult.blocked(fell);
+            if (find(level, c.blockPosition(), c.pickUpRadius(), ANY, 1, c.getOwnerId()).isEmpty()) return CompanionActionResult.failed("Своих вещей нигде не вижу.");
+            return start(c, ANY_ITEM, count);
         }
         // The player in another world asks for what lies there; a hunt or a dig in its place needs an order of its own.
         boolean fallback = meaning.fallbackAction() != null && !CompanionAway.playerElsewhere(c);
