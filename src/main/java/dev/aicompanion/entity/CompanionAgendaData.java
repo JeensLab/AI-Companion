@@ -105,6 +105,9 @@ public final class CompanionAgendaData extends SavedData {
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
         boolean bowPutOff;
+        /** The string and wood he carried, and whether a spider was about, when the bow was last put off. Not saved: a reload tries again. */
+        int bowStock;
+        boolean bowPrey;
         /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
         final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
@@ -168,6 +171,9 @@ public final class CompanionAgendaData extends SavedData {
 
         /** The mark counts only while the goal stands: cancelled, resumed, held or done since, it is nothing. */
         boolean stoppedByDanger() { return state == State.BLOCKED && dangerStop; }
+
+        /** Tests end the minute's rest after a step that did not come off instead of waiting it out. */
+        public void restOver() { restUntil = 0; }
 
         /** Tests end the silence after a spoken danger stop instead of waiting it out. */
         public void quietOver() { dangerQuietUntil = 0; }

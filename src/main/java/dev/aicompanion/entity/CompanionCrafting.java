@@ -194,11 +194,13 @@ public final class CompanionCrafting {
      * the plan reads the bag (the torch chain's coal, the chest chain's logs and planks). The scan is bounded: a chain
      * that loops over more than a bagful of kinds has no single stack to spare anyway.
      */
-    public static Set<Item> chainMaterials(ServerLevel level, Item target) {
+    public static Set<Item> chainMaterials(ServerLevel level, Item target) { return chainMaterials(level, target, 64); }
+
+    static Set<Item> chainMaterials(ServerLevel level, Item target, int most) {
         Set<Item> materials = new HashSet<>();
         java.util.Deque<Item> queue = new java.util.ArrayDeque<>();
         materials.add(target); queue.add(target);
-        while (!queue.isEmpty() && materials.size() < 64) {
+        while (!queue.isEmpty() && materials.size() < most) {
             Item item = queue.poll();
             for (var holder : craftingFor(level, item))
                 for (Ingredient ingredient : holder.value().getIngredients())
