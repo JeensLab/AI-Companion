@@ -108,7 +108,8 @@ public final class CompanionGoals {
         reason = action.equals("stop") ? "Остановлен по твоей команде. Скажи «продолжай работу»." : "Выполняю другую команду игрока. Скажи «продолжай работу».";
         playerBehavior = action;
         workId = 0; skill = "";
-        owner.stopGathering();
+        // A post has no work to stop, and stopping would send him after the player.
+        if (!owner.combat.post.active() || owner.hasActiveWorkOrder()) owner.stopGathering();
     }
 
     /** A come order interrupted by logout keeps trying to follow the owner; stay keeps standing. */
@@ -207,9 +208,14 @@ public final class CompanionGoals {
         return owner.getTarget() != null && owner.getTarget().isAlive() || owner.isOnFire() || owner.isInLava()
                 || owner.getHealth() <= 6 || playerHurtNear(owner, player);
     }
-    /** A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself. */
+    /**
+     * A hit the player takes stops a goal only near him: from farther off, or from another dimension, he neither helps nor is in danger himself.
+     * Nor does he where nobody has dealt it: over a fall, hunger or a cactus his work goes on.
+     */
     static boolean playerHurtNear(CompanionEntity c, ServerPlayer player) {
-        return player.hurtTime > 0 && player.level() == c.level() && c.closerThan(player, PLAYER_HURT_RADIUS);
+        if (player.hurtTime <= 0 || player.level() != c.level() || !c.closerThan(player, PLAYER_HURT_RADIUS)) return false;
+        var source = player.getLastDamageSource();
+        return source == null || source.getEntity() != null;
     }
     static boolean usable(ItemStack stack) { return stack.is(Items.STONE_PICKAXE) && stack.getDamageValue() < stack.getMaxDamage(); }
     public int countPicks() {

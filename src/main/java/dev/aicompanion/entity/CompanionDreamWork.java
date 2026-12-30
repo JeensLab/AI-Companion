@@ -23,6 +23,7 @@ import net.minecraft.world.phys.Vec3;
 /** A short, interruptible building shift. Only the chosen site survives a reload; the blocks are the progress. */
 final class CompanionDreamWork {
     private final CompanionEntity owner;
+    private final java.util.ArrayDeque<BlockPos> citySites = new java.util.ArrayDeque<>();
     private DreamProject project;
     private BlockPos base;
     private boolean climbing;
@@ -33,6 +34,11 @@ final class CompanionDreamWork {
 
     CompanionDreamWork(CompanionEntity owner) { this.owner = owner; }
     boolean busy() { return project != null; }
+
+    boolean protectingHerd() {
+        var player = owner.getOwnerPlayer();
+        return player != null && Dreams.enabled(player) && Dreams.read(player).active() == DreamProject.RESERVE.dream;
+    }
 
     void retryNow() { retry = 0; }
 
@@ -67,6 +73,7 @@ final class CompanionDreamWork {
         if (climbing) owner.temporaryPillar.requestCleanup();
         if (!owner.work.isActive()) owner.getNavigation().stop();
         climbing = false;
+        citySites.clear();
         project = null;
         base = null;
         cursor = 0;
@@ -97,21 +104,25 @@ final class CompanionDreamWork {
         var journal = Dreams.read(player);
         var next = DreamProject.of(journal.active());
         if (next == null || journal.gift() != null || Dreams.hasSite(player, next.dream)) return false;
-        if (DreamWorkshop.plan(next).pieces().isEmpty()) return false;
         if (journal.fulfilled() && (owner.distanceToSqr(player) > 24 * 24 || player.getInventory().getFreeSlot() < 0)) return false;
         supply = null;
         project = next;
         base = DreamWorkshop.base(player, next);
         if (base == null) base = survey(level, next, owner.autonomy().center());
-        if (base == null) return waitFor(player, switch (project) {
+        lastProgress = level.getGameTime();
+        if (base == null && !citySites.isEmpty()) return true;
+        if (base == null) return noSite(player);
+        if (!near(level, base)) return waitFor(player, "Вернёмся к моей стройке.");
+        return true;
+    }
+
+    private boolean noSite(ServerPlayer player) {
+        return waitFor(player, switch (project) {
             case RESERVE -> "Ищу ровный луг с травой и парой животных.";
             case KINGDOM -> "Поищу место у деревни, где живут двое взрослых жителей.";
             case CITY -> "Для города нужна свободная площадка с открытым небом.";
             case LIBRARY -> "Ищу ровную площадку для библиотеки.";
         });
-        if (!near(level, base)) return waitFor(player, "Вернёмся к моей стройке.");
-        lastProgress = level.getGameTime();
-        return true;
     }
 
     private boolean near(ServerLevel level, BlockPos site) {
@@ -121,23 +132,53 @@ final class CompanionDreamWork {
     }
 
     private BlockPos survey(ServerLevel level, DreamProject next, BlockPos anchor) {
+        // An unreachable roof can spend the tick's pathfinding budget. Try level ground first for the scaffold.
+        var slopes = new java.util.ArrayList<BlockPos>();
         // Search the loaded workplace only. Never clear a building, tree or hillside for a dream.
-        if (next == DreamProject.RESERVE && near(level, anchor) && fits(level, next, anchor)) return anchor;
-        for (int step : new int[]{4, 2}) {
-            for (int r = 4; r <= 16; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
+        if ((next == DreamProject.RESERVE || next == DreamProject.KINGDOM)
+                && near(level, anchor) && fits(level, next, anchor)) return anchor;
+        // A meadow may fit exactly between two slopes. Sampling only even offsets misses it.
+        boolean meadow = next == DreamProject.RESERVE;
+        int limit = meadow ? CompanionAutonomy.LEASH : 16;
+        for (int step : meadow ? new int[]{1} : new int[]{4, 2}) {
+            for (int r = meadow ? 1 : 4; r <= limit; r += step) for (int x = -r; x <= r; x += step) for (int z = -r; z <= r; z += step) {
                 if (Math.max(Math.abs(x), Math.abs(z)) != r || step == 2 && x % 4 == 0 && z % 4 == 0) continue;
                 var column = anchor.offset(x, 0, z);
                 if (!near(level, column)) continue;
                 int y = level.getHeight(net.minecraft.world.level.levelgen.Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,
                         column.getX(), column.getZ());
                 if (level.getBlockState(column.below()).isFaceSturdy(level, column.below(), Direction.UP)
-                        && level.canSeeSky(column) && fits(level, next, column)) return column;
+                        && level.canSeeSky(column)) {
+                    if (next == DreamProject.CITY) citySites.add(column);
+                    else if (fits(level, next, column)) return column;
+                }
                 if (y == column.getY()) continue;
                 var base = column.atY(y);
                 if (Math.abs(y - anchor.getY()) > 5 || !level.canSeeSky(base)
                         || !level.getBlockState(base.below()).isFaceSturdy(level, base.below(), Direction.UP)) continue;
-                if (fits(level, next, base)) return base;
+                if (next == DreamProject.CITY) slopes.add(base);
+                else if (fits(level, next, base)) return base;
             }
+        }
+        if (next != DreamProject.CITY) return null;
+        citySites.addAll(slopes);
+        return nextCitySite(level);
+    }
+
+    private BlockPos nextCitySite(ServerLevel level) {
+        while (!citySites.isEmpty()) {
+            var site = citySites.getFirst();
+            if (near(level, site) && level.canSeeSky(site) && fits(level, DreamProject.CITY, site)) {
+                var route = owner.work.route;
+                int before = route.busyAnswers();
+                if (owner.blockPosition().equals(site) || route.toCells(java.util.Set.of(site)) != null) {
+                    citySites.clear();
+                    return site;
+                }
+                // Keep the unfinished search at the front instead of restarting at the first rejected site.
+                if (route.busyAnswers() != before) return null;
+            }
+            citySites.removeFirst();
         }
         return null;
     }
@@ -174,8 +215,10 @@ final class CompanionDreamWork {
                     && !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)) return false;
             // The owner can step aside. Do not commit to a shelf or a wall through a bystander.
             if (player != null && player.getBoundingBox().intersects(new AABB(pos))) return false;
+            if (next == DreamProject.KINGDOM && cell.offset().getY() == 0
+                    && !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos), mob -> mob != owner).isEmpty()) return false;
         }
-        return DreamWorkshop.needs(level, next, origin) == null;
+        return DreamWorkshop.suitable(level, next, origin);
     }
 
     private static boolean empty(ServerLevel level, BlockPos pos) {
@@ -194,7 +237,7 @@ final class CompanionDreamWork {
         }
         long now = level.getGameTime();
         if (!climbing && now % 5 != 0) return true;
-        if (now % 20 == 0 && (owner.autonomy().danger(level, player) != null || !near(level, base)
+        if (now % 20 == 0 && (owner.autonomy().danger(level, player) != null || base != null && !near(level, base)
                 || !owner.work.buildPlans.unfinished().isEmpty() || Dreams.hasSite(player, project.dream))) {
             pause();
             return false;
@@ -202,6 +245,10 @@ final class CompanionDreamWork {
         if (now - lastProgress > 20 * 40) return waitFor(player, "Не могу подойти к месту работы на этапе " + cursor + ". Попробую позже.");
         var journal = Dreams.read(player);
         if (journal.active() != project.dream || journal.gift() != null) { pause(); return false; }
+        if (base == null) {
+            base = nextCitySite(level);
+            if (base == null) return !citySites.isEmpty() || noSite(player);
+        }
         if (!climbing && cursor == 0) {
             var order = CompanionDreamSupplies.prepare(owner, level, project, base, journal.fulfilled());
             if (order != null) {
@@ -220,7 +267,9 @@ final class CompanionDreamWork {
                 return true;
             }
             if (journal.fulfilled()) {
-                if (owner.distanceToSqr(player) > 12 && owner.distanceToSqr(player) <= 24 * 24) {
+                // The finished gate can separate Oleg from the player. Walk around it before tossing the gift.
+                double distance = owner.distanceToSqr(player);
+                if (distance <= 24 * 24 && (distance > 12 || !owner.hasLineOfSight(player))) {
                     if (now % 20 == 0) owner.getNavigation().moveTo(player, 1);
                     return true;
                 }
@@ -262,6 +311,13 @@ final class CompanionDreamWork {
         }
         var piece = pieces.get(cursor);
         var pos = origin.offset(piece.offset());
+        if (project == DreamProject.RESERVE) {
+            if (now % 20 == 0) DreamWorkshop.invitePair(level, base);
+            if (border(pos) && !DreamWorkshop.herdInside(level, base)) {
+                DreamWorkshop.note(player, project, "Оставлю проход открытым, пока животные не зайдут на луг.");
+                return true;
+            }
+        }
         if (!empty(level, pos)) return waitFor(player, "На месте блока препятствие: " + pos.toShortString() + ".");
         if (!reachable(level, owner.getEyePosition(), pos) || owner.getBoundingBox().intersects(new AABB(pos))
                 || project == DreamProject.RESERVE && border(pos) && !outside(owner.blockPosition())) {
@@ -304,10 +360,23 @@ final class CompanionDreamWork {
 
     private boolean vantage(ServerLevel level, BlockPos target) {
         if (!owner.getNavigation().isDone() && owner.tickCount % 20 != 0) return true;
+        // Approach the shelter along the edge. Cutting across the herd can pin him against a resting cow.
+        if (project == DreamProject.RESERVE && cursor == 0 && owner.getBlockZ() < base.getZ() + 2) {
+            int side = owner.getBlockX() < base.getX() ? -5 : 5;
+            var corner = base.offset(side, 0, 5);
+            if (CompanionMiningNavigation.standsAtCellBottom(owner, corner)) {
+                var path = owner.work.route.toCells(java.util.Set.of(corner));
+                if (path != null) {
+                    owner.getNavigation().moveTo(path, .95);
+                    return true;
+                }
+            }
+        }
         var feet = new java.util.HashSet<BlockPos>();
-        for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
+        int slope = project == DreamProject.KINGDOM || project == DreamProject.RESERVE ? 1 : 0;
+        for (int y = -slope; y <= slope; y++) for (int x = -4; x <= 4; x++) for (int z = -4; z <= 4; z++) {
             if (x == 0 && z == 0) continue;
-            var pos = target.atY(base.getY()).offset(x, 0, z);
+            var pos = target.atY(base.getY()).offset(x, y, z);
             if (pos.equals(owner.blockPosition()) || !CompanionMiningNavigation.standsAtCellBottom(owner, pos)
                     || !level.getEntitiesOfClass(LivingEntity.class, new AABB(pos).expandTowards(0, 1, 0), e -> e != owner).isEmpty()) continue;
             if (project == DreamProject.RESERVE && border(target) && !outside(pos)) continue;
@@ -321,7 +390,7 @@ final class CompanionDreamWork {
     }
 
     private boolean reachable(ServerLevel level, Vec3 eye, BlockPos pos) {
-        if (!climbing) {
+        if (!climbing && project != DreamProject.KINGDOM) {
             var aim = pos.getCenter();
             if (eye.distanceToSqr(aim) > 4.5 * 4.5) return false;
             var hit = level.clip(new ClipContext(eye, aim, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));

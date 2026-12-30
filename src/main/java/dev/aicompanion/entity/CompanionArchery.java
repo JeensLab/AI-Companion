@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.ItemTags;
@@ -21,11 +22,15 @@ import net.minecraft.world.item.BowItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * The bow in a fight, as a player has it: a bow and arrows from his bag, a full draw, a real arrow that is gone from the bag and lies
@@ -38,6 +43,8 @@ final class CompanionArchery {
     private static final int DRAW_TICKS = 20, BETWEEN_SHOTS = 6;
     /** Inside this the sword comes out; back to the bow only from farther off, so the two do not change hands at one distance. */
     static final double BLADE_RANGE = 3.5, BOW_RANGE = 6;
+    /** What hangs higher over his feet than this the blade does not reach: the bow stays out for it right below it too. */
+    private static final double OVERHEAD = 3;
     /** Past this he does not shoot; past the second he walks closer while drawing. */
     private static final double FARTHEST = 32;
     static final double WALK_UP_FROM = 20;
@@ -52,11 +59,16 @@ final class CompanionArchery {
     private static final double PAST = 8;
     /** Someone stays on the line for this long: he goes in with the blade for the next ticks instead of standing there with a drawn bow. */
     private static final int HOLD_FIRE_TICKS = 30, BLADE_AFTER_HOLD_TICKS = 60;
+    /** The blade's turn came to nothing (a blaze in the air, a skeleton on a wall): he steps out from behind the one on the line, this far at most, looked for after so many held ticks. */
+    private static final int ASIDE = 4, ASIDE_AFTER = 5, ASIDE_TICKS = 40;
 
     final CompanionEntity c;
     final CompanionBowDistance distance;
     private boolean aiming;
-    private int pause, held, bladeUntil;
+    private int pause, held, bladeUntil, asideUntil;
+    /** The cell he steps aside to, and the foe he last put the bow down for with someone on the line. */
+    private BlockPos aside;
+    private LivingEntity blocked;
 
     CompanionArchery(CompanionEntity c) { this.c = c; distance = new CompanionBowDistance(c); }
 
@@ -98,8 +110,11 @@ final class CompanionArchery {
         // alone (he does not dive with a bow either, CompanionSwimming.WadingFloatGoal); one under him within it is shot at any distance.
         if (target.isInWater() && CompanionSwimming.waterOverhead(target) > ARROW_WATER_REACH) return false;
         if (target.isInWater() && c.isInWater() && target.getY() < c.getY() - .5) return true;
-        return target instanceof FlyingMob || range >= (aiming ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
+        return target instanceof FlyingMob || range >= (aiming || beyondTheBlade(target) ? BLADE_RANGE : BOW_RANGE) || distance.holdsBow(target, range, aiming);
     }
+
+    /** The blade does not get to it: it hangs over his head, or is a shooter there is no way to, at which the melee goal does not go (game 30.12: a blaze four blocks off shot at him while he stood with the sword). */
+    private boolean beyondTheBlade(LivingEntity target) { return target.getY() - c.getY() > OVERHEAD || c.waterBucket.shooters.beyondReach(target); }
 
     /** Whether the bow would take this foe, without touching the hand-over between bow and blade (CompanionCover asks of another foe). */
     boolean wouldShoot(LivingEntity target) { return aiming(target); }
@@ -117,16 +132,54 @@ final class CompanionArchery {
         c.getLookControl().setLookAt(target, 30F, 30F);
         c.lookAt(target, 30F, 30F);
         if (c.distanceTo(target) > WALK_UP_FROM) { if (c.getNavigation().isDone()) c.getNavigation().moveTo(target, 1D); }
-        else c.getNavigation().stop();
+        else if (!steppingAside()) c.getNavigation().stop();
+        // The walk is over within a block of the cell: the line past a friend beside him wants its very middle.
+        else if (c.getNavigation().isDone()) c.getMoveControl().setWantedPosition(aside.getX() + .5, aside.getY(), aside.getZ() + .5, 1);
         distance.step(target);
         ItemStack bow = c.getMainHandItem();
         if (!(bow.getItem() instanceof BowItem)) { c.selectWeaponForCombat(); return; }
         // Someone dear is behind it before the bow is drawn: in with the blade at once, not after a draw and a wait. What flies the blade does not reach.
-        if (!c.isUsingItem() && !(target instanceof FlyingMob) && friendBehind(aim(target))) { bladeUntil = c.tickCount + BLADE_AFTER_HOLD_TICKS; return; }
+        if (!c.isUsingItem() && !(target instanceof FlyingMob) && friendBehind(c.getEyePosition(), aim(target))) {
+            if (!steppingAside() && !(blocked == target && stepAside(target))) blade(target);
+            return;
+        }
         if (!drawn() || CompanionCombat.wakesLava(target)) return;
         Vec3 aim = aim(target);
-        if (!friendBehind(aim) && loose(target, aim, List.of(c.getEyePosition(), aim))) held = 0;
-        else if (++held >= HOLD_FIRE_TICKS) { bladeUntil = c.tickCount + BLADE_AFTER_HOLD_TICKS; held = 0; }
+        if (!friendBehind(c.getEyePosition(), aim) && loose(target, aim, List.of(c.getEyePosition(), aim))) held = 0;
+        else if (!steppingAside() && ++held >= ASIDE_AFTER && !(held == ASIDE_AFTER && blocked == target && stepAside(target)) && held >= HOLD_FIRE_TICKS) blade(target);
+    }
+
+    private void blade(LivingEntity target) {
+        bladeUntil = c.tickCount + BLADE_AFTER_HOLD_TICKS;
+        held = 0;
+        blocked = target;
+    }
+
+    private boolean steppingAside() { return c.tickCount < asideUntil && Math.hypot(c.getX() - aside.getX() - .5, c.getZ() - aside.getZ() - .5) > .3; }
+
+    /**
+     * Game 30.12, a blaze spawner with the player in front of him: the bow for a second and a half, the blade for three, and so on for two
+     * minutes with no arrow. A few steps to the nearest cell the foe is seen from with nobody on the line or behind the foe.
+     */
+    private boolean stepAside(LivingEntity target) {
+        if (!(c.level() instanceof ServerLevel level) || !c.onGround()) return false;
+        BlockPos from = c.blockPosition();
+        Vec3 aim = aim(target);
+        Set<BlockPos> clear = new HashSet<>();
+        for (BlockPos at : BlockPos.betweenClosed(from.offset(-ASIDE, -1, -ASIDE), from.offset(ASIDE, 1, ASIDE))) {
+            Vec3 eye = Vec3.atBottomCenterOf(at).add(0, c.getEyeHeight(), 0);
+            if (at.equals(from) || eye.distanceTo(aim) < BLADE_RANGE || !CompanionMiningNavigation.standsAtCellBottom(c, at) || CompanionLavaExit.beside(level, at)
+                    || level.clip(new ClipContext(eye, target.getEyePosition(), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getType() != HitResult.Type.MISS
+                    || friendBehind(eye, aim) || someoneOnTheLine(level, List.of(eye, aim), target)) continue;
+            clear.add(at.immutable());
+        }
+        Path way = clear.isEmpty() ? null : c.work.route.toCells(clear);
+        if (way == null) return false;
+        c.work.route.walk(way);
+        aside = way.getTarget();
+        asideUntil = c.tickCount + ASIDE_TICKS;
+        held = 0;
+        return true;
     }
 
     /**
@@ -183,7 +236,7 @@ final class CompanionArchery {
         for (int i = 1; i < line.size(); i++) {
             Vec3 from = line.get(i - 1), to = line.get(i);
             if (!level.getEntitiesOfClass(LivingEntity.class, new AABB(from, to).inflate(1), other -> other != c && other != target
-                    && !(other instanceof Enemy) && !other.isSpectator() && other.getBoundingBox().inflate(.6).clip(from, to).isPresent()).isEmpty()) return true;
+                    && !(other instanceof Enemy) && !other.isSpectator() && inTheWay(other, from, to)).isEmpty()) return true;
         }
         return false;
     }
@@ -192,13 +245,19 @@ final class CompanionArchery {
      * Someone dear stands behind the target, where the arrow goes on after a miss or when the target has just died. A cow or a villager there
      * does not count: near a farm the bow would never be used.
      */
-    private boolean friendBehind(Vec3 aim) {
-        Vec3 eye = c.getEyePosition(), way = aim.subtract(eye).normalize().scale(ARROW_SPEED);
+    private boolean friendBehind(Vec3 eye, Vec3 aim) {
+        Vec3 way = aim.subtract(eye).normalize().scale(ARROW_SPEED);
         double there = eye.distanceTo(aim) / ARROW_SPEED, past = there + PAST / ARROW_SPEED;
         Vec3 from = eye.add(way.scale(there)).subtract(0, ARROW_GRAVITY / 2 * there * there, 0), to = eye.add(way.scale(past)).subtract(0, ARROW_GRAVITY / 2 * past * past, 0);
         Vec3 end = c.level().clip(new ClipContext(from, to, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c)).getLocation();
         return !c.level().getEntitiesOfClass(LivingEntity.class, new AABB(from, end).inflate(1), other -> other != c && !other.isSpectator()
-                && (friend(other) || other instanceof IronGolem) && other.getBoundingBox().inflate(.6).clip(from, end).isPresent()).isEmpty();
+                && (friend(other) || other instanceof IronGolem) && inTheWay(other, from, end)).isEmpty();
+    }
+
+    /** Near the way of the arrow. One right before him has its beginning inside the room left round a body, where a box finds no crossing: then it counts when it is ahead. */
+    private static boolean inTheWay(LivingEntity one, Vec3 from, Vec3 to) {
+        AABB room = one.getBoundingBox().inflate(.6);
+        return room.contains(from) ? room.getCenter().subtract(from).dot(to.subtract(from)) > 0 : room.clip(from, to).isPresent();
     }
 
     /** A player, another companion, a pet of his player. */

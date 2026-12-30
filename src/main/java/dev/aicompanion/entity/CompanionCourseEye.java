@@ -111,7 +111,10 @@ final class CompanionCourseEye {
         long now = level.getGameTime();
         if (flying != null && !flying.isAlive()) {
             // The one born this tick where his hung: not a player's own eye that lies by.
-            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2), item -> item.getItem().is(Items.ENDER_EYE) && item.getAge() <= 2).stream().findFirst().orElse(null);
+            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2),
+                    item -> item.isAlive() && item.getAge() <= 2 && item.getOwner() == null && item.getTarget() == null
+                            && ItemStack.isSameItemSameComponents(item.getItem(), flying.getItem()))
+                    .stream().min(java.util.Comparator.comparingDouble(flying::distanceToSqr)).orElse(null);
             flying = null; broke = lying == null; picking = !broke; claimed = false; fell = now;
         }
         if (lying == null) return;
@@ -157,4 +160,10 @@ final class CompanionCourseEye {
         String where = up > 1 ? "наверху, блоков на " + up + " выше меня" : up < -1 ? "внизу, блоков на " + -up + " ниже меня" : "вон там";
         owner.autonomySay("Моё око упало " + where + ": мне не достать. Подбери, пригодится.", false);
     }
+
+    /** «В 21 блоке», «в 1578 блоках». */
+    static String within(int blocks) { return blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блоке" : " блоках"); }
+
+    /** «Около 21 блока», «около 62 блоков». */
+    static String about(int blocks) { return "около " + blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блока" : " блоков"); }
 }
