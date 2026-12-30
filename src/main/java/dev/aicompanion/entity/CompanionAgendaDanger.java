@@ -28,7 +28,7 @@ final class CompanionAgendaDanger {
     private static final int MAX_STOPS = 5;
 
     /** Kept with the goal: he has said once that the rods are enough and it is time to leave the blazes. */
-    private static final String RODS_SAID = "rods_said";
+    static final String RODS_SAID = "rods_said";
 
     private CompanionAgendaDanger() { }
 

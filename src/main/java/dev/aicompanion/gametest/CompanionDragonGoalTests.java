@@ -307,9 +307,20 @@ public final class CompanionDragonGoalTests {
             h.assertTrue(step[0] == 1 && h.getTick() >= step[1] + 400, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
             h.assertTrue(step[2] == 1, "Said " + step[2] + " times: " + made[0].told() + " / " + made[0].c.autonomyLine());
             h.assertTrue(made[0].state().equals(TOGETHER) || made[0].state().equals("ACTIVE"), "The goal stopped: " + made[0].told());
+            h.assertTrue(reachedAfterReload(h, made[0].p).contains("rods_said"), "Said once a goal: after the world is opened again he would say it once more");
             made[0].leave(h);
             nether.setChunkForced(home.x, home.z, false);
         });
+    }
+
+    /** What the goal of this player holds as reached once the world is saved and opened again. */
+    private static List<String> reachedAfterReload(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var registries = h.getLevel().registryAccess();
+        var saved = CompanionAgendaData.get(h.getLevel().getServer()).save(new net.minecraft.nbt.CompoundTag(), registries);
+        var goals = CompanionAgendaData.load(saved, registries).save(new net.minecraft.nbt.CompoundTag(), registries).getList("Active", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < goals.size(); i++) if (goals.getCompound(i).getUUID("Owner").equals(player.getUUID()))
+            return goals.getCompound(i).getList("Reached", net.minecraft.nbt.Tag.TAG_STRING).stream().map(net.minecraft.nbt.Tag::getAsString).toList();
+        throw new IllegalStateException("The goal was not loaded");
     }
 
     /** Rods with him and pearls with the player: the two bags are enough, the Nether is not asked for, he makes no eye of another's pearls and says what to give him. */
