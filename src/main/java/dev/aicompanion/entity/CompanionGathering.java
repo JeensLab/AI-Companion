@@ -218,8 +218,4 @@ final class CompanionGathering {
         }
         return true;
     }
-
-    static boolean isDirtBlock(BlockState state) {
-        return CompanionQuarry.soil(state); // one definition of natural soil for digging
-    }
 }

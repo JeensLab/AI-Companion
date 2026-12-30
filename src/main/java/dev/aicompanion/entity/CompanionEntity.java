@@ -807,7 +807,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean boatRide() { return boatRideOn; }
     /** Whether a wall of natural ground on his way is dug through (main's own setting, not saved). */
     public void setDigThrough(boolean on) { digThroughOn = on; }
-    public boolean digThrough() { return digThroughOn; }
     public void setBoatRide(boolean on) { boatRideOn = on; }
 
     public boolean boatCrossing() { return boatCrossingOn; }
@@ -1023,20 +1022,13 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public boolean didLastTaskSucceed() { return lastTaskSucceeded; }
 
     public CompanionObtain.Plan obtainPlan(String item, int count) { return bag.obtainPlan(item, count); }
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly) { return bag.obtainPlan(item, count, newOnly); }
-    public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds); }
     /** A new obtain order begins: the bag it starts with is no part of what it brings (CompanionBag). */
-    public void beginObtain(String item) { bag.beginObtain(item); }
-    public void beginObtain(String item, boolean newOnly) { bag.beginObtain(item, newOnly); }
     public void beginObtain(String item, boolean newOnly, boolean keepBaseline) { bag.beginObtain(item, newOnly, keepBaseline); }
     public void endObtain(String item) { bag.endObtain(item); }
     /** Whether an obtain order for the item has a starting count recorded: an interrupted order resumes with it. */
     public boolean hasObtainBaseline(String item) { return bag.hasObtainBaseline(item); }
     /** What the running obtain order itself brought, never what the bag held before it. */
     public int obtainGathered(String item) { return bag.obtainGathered(item); }
-    /** What the world about him really gives of the item by the one reach answer (CompanionReach); null where it is not about blocks. */
-    public CompanionReach.Available obtainAvailable(String item) { return bag.availableFor(this, item); }
-    public CompanionObtain.Plan obtainPlan(String item, int count, java.util.Set<String> barren) { return bag.obtainPlan(item, count, barren); }
     public CompanionObtain.Plan obtainPlan(String item, int count, boolean newOnly, boolean allowOwnBuilds, java.util.Set<String> barren) { return bag.obtainPlan(item, count, newOnly, allowOwnBuilds, barren); }
     public CompanionActionResult alreadyMade(String itemId) {
         var id = ResourceLocation.tryParse(itemId);
@@ -1056,8 +1048,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     public int owed(String itemId) { return forPlayer.owed(itemId); }
     @Override public void onEquippedItemBroken(net.minecraft.world.item.Item item, EquipmentSlot slot) { super.onEquippedItemBroken(item, slot); forPlayer.used(new ItemStack(item)); }
     public int carriedCount(String item) { return bag.carriedCount(item); }
-    /** How many of the item the bag really holds: a block that makes it counts for what it gives (a redstone block is nine). */
-    public int carriedOfDrop(String item) { return bag.carriedOfDropOf(this, item); }
     public CompanionActionResult carriedCheck(String item, int count) { return bag.carriedCheck(item, count); }
     public String getStoredItemsSummary() { return bag.getStoredItemsSummary(); }
     public String getStoredItemsForAi() { return bag.getStoredItemsForAi(); }
@@ -1069,7 +1059,6 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     CompanionActionResult equipForWork(String itemId) { return equipment.equipForWork(itemId); }
     public CompanionActionResult unequipItem(String slotName) { return equipment.unequipItem(slotName); }
     /** «Поешь» (CompanionEating.order) and how the meal it began ended (null while he is eating). */
-    public CompanionActionResult eatOnOrder() { return meals.order(); }
     public CompanionActionResult mealOutcome() { return meals.mealOutcome(); }
     CompanionActionResult unequipForSupport(String slotName) { return equipment.unequipForSupport(slotName); }
     NonNullList<ItemStack> copyBag() { return equipment.copyBag(); }
