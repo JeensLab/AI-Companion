@@ -12,6 +12,7 @@ final class CompanionMarkedChest {
 
     boolean active() { return target != null; }
     String name() { return target.name(); }
+    BlockPos pos() { return target.pos(); }
     void reset() { target = null; }
 
     /** An explicitly named marker never falls back to the house, even when the name is «дом». */

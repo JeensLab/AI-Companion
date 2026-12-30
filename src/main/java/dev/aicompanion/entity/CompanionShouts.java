@@ -115,7 +115,8 @@ public final class CompanionShouts {
     static void fell(LivingDeathEvent event) {
         if (!(event.getSource().getEntity() instanceof CompanionEntity killer)) return;
         LivingEntity victim = event.getEntity();
-        if (!(victim instanceof Enemy) || victim instanceof Slime slime && slime.isTiny()) return;
+        // The dragon has a word of its own (CompanionEndCrystals.WON): «Следующий!» was not it.
+        if (!(victim instanceof Enemy) || victim instanceof Slime slime && slime.isTiny() || victim instanceof net.minecraft.world.entity.boss.enderdragon.EnderDragon) return;
         killer.social.shouts.pace.kill(killer.level().getGameTime(), kind(killer, victim));
     }
 

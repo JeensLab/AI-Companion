@@ -43,6 +43,12 @@ public final class CompanionPickUpCommands {
     /** Words that name everything lying around rather than one thing: «подбери всё», «подбери предметы». */
     private static final Set<String> ALL_WORDS = Set.of("все", "весь", "вся", "вещи", "вещь", "всякое", "предмет", "предметы", "предмета", "предметов");
 
+    /** «Забери свои вещи», «сходи за своими вещами», «подбери своё»: what he dropped himself, wherever that is. The whole phrase, or it is not this order. */
+    private static final Pattern OWN_THINGS = Pattern.compile("(?U)(?:(?:ну|давай|теперь|иди|сходи|пойди|сбегай|беги) )*(?:"
+            + "(?:забери|подбери|подними|собери|верни)(?: себе| обратно| назад)?(?: все)? (?:свое(?: (?:добро|барахло|снаряжение))?|свой (?:шмот|лут)|свои (?:вещи|вещички|шмотки))"
+            + "|(?:сходи|иди|пойди|сбегай|беги|вернись)(?: обратно| назад)? за (?:всеми )?свои(?:ми|м) (?:вещами|вещичками|шмотками|шмотом|лутом|добром|барахлом|снаряжением)"
+            + ")(?: обратно| назад| пожалуйста)*");
+
     /** «…всё кроме лазурита», «…всё, но не лазурит и алмазы», «…всё, только не лазурит»: where the things to leave lying start. */
     private static final Pattern EXCEPT = Pattern.compile("(?U)(?:^|[\\s,]+)(?:кроме|но\\s+не|только\\s+не|за\\s+исключением)\\s+(.+)$");
 
@@ -57,6 +63,7 @@ public final class CompanionPickUpCommands {
 
     /** The same, by the names the game shows (or a stand-in for the language in a test). */
     public static PlannedAction parse(String text, String name, Function<Item, String> names) {
+        if (OWN_THINGS.matcher(plain(text, name)).matches()) return new PlannedAction("pick_up", 0, 64, CompanionPickUp.OWN_THINGS);
         String[] but = allBut(text, name);
         if (but != null) return allBut(but, name, names);
         Said said = said(text, name);
