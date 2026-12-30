@@ -112,6 +112,23 @@ public final class CompanionSaidPlaceTests {
         });
     }
 
+    /** Told to lead from the far end of the field: he comes to the player and leads him from there, not waits where he stands. */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void leadsFromThePlayerNotFromWhereHeWas(GameTestHelper h) {
+        CompanionEntity c = floor(h);
+        ServerPlayer player = owner(h, c);
+        BlockPos stands = h.absolutePos(new BlockPos(2, 1, 2)), far = h.absolutePos(new BlockPos(28, 1, 28));
+        player.teleportTo(stands.getX() + .5, stands.getY(), stands.getZ() + .5);
+        c.moveTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+        CompanionParkLink link = link(h, c);
+        CompletableFuture<String> report = link.submit(List.of(new PlannedAction("walk_heading", 0, 6, "east")), "gametest-led-from-afar", () -> false);
+        h.succeedWhen(() -> {
+            h.assertTrue(report.isDone(), "Still walking: " + c.getLastTaskResult());
+            h.assertTrue(report.join().contains("Прошли 6 блоков на восток") && c.distanceTo(player) < 12, report.join() + ", ended " + c.distanceTo(player) + " from him");
+            link.close();
+        });
+    }
+
     /** The walk is over when «стой» cuts the plan: the rest, resumed, still means the place where the player is, not where he asked. */
     @GameTest(template = "empty", timeoutTicks = 1200)
     public static void aPlaceAfterAFinishedWalkIsNotStampedByStopAndResume(GameTestHelper h) {
