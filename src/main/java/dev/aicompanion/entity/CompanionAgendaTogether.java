@@ -337,7 +337,8 @@ final class CompanionAgendaTogether {
         if ((goal.blazesSaid & kind) != 0 && !answered) return false;
         goal.blazesSaid |= kind;
         if (kind == ASK) goal.blazesSaid |= ASKED;
-        if (kind == FOLLOW) goal.blazesSaid &= ~ASKED;
+        // Answered in full and used up on the climb, the blocks may be asked for again.
+        if (kind == FOLLOW) goal.blazesSaid &= answered ? ~(ASKED | ASK) : ~ASKED;
         return true;
     }
 
