@@ -1,6 +1,5 @@
 package dev.aicompanion.client;
 
-import dev.aicompanion.CompanionHealth;
 import dev.aicompanion.entity.CompanionCampfire;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.model.PlayerModel;
@@ -10,24 +9,9 @@ import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.HumanoidMobRenderer;
 import net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
-import org.joml.Matrix4f;
 
-/** Player-shaped arms and armor let actual equipment appear on the companion in the world; the health block above him is drawn here too. */
+/** Player-shaped arms and armor let actual equipment appear on the companion in the world; the place of the health plate above him is taken here. */
 public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
-    /** An opaque billboard drawn after the world, without texture or lighting. */
-    private static final net.minecraft.client.renderer.RenderType BAR = net.minecraft.client.renderer.RenderType.create(
-            "aicompanion_health_bar", com.mojang.blaze3d.vertex.DefaultVertexFormat.POSITION_COLOR,
-            com.mojang.blaze3d.vertex.VertexFormat.Mode.QUADS, 1536,
-            net.minecraft.client.renderer.RenderType.CompositeState.builder()
-                    .setShaderState(net.minecraft.client.renderer.RenderStateShard.POSITION_COLOR_SHADER)
-                    .setDepthTestState(net.minecraft.client.renderer.RenderStateShard.NO_DEPTH_TEST)
-                    .setWriteMaskState(net.minecraft.client.renderer.RenderStateShard.COLOR_WRITE)
-                    .setCullState(net.minecraft.client.renderer.RenderStateShard.NO_CULL)
-                    .createCompositeState(false));
-    private record HealthBar(CompanionEntity companion, Matrix4f pose) { }
-    private static HealthBar healthBar;
-
     private static final ResourceLocation[] TEXTURES = java.util.Arrays.stream(dev.aicompanion.CompanionExpression.values())
             .map(expression -> ResourceLocation.fromNamespaceAndPath("aicompanion", "textures/entity/" + expression.texture() + ".png"))
             .toArray(ResourceLocation[]::new);
@@ -165,7 +149,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         pose.popPose();
     }
 
-    /** The health block is drawn after the model, at the name-tag anchor, so it billboards like the name itself. */
+    /** The health plate stands over the name; its place is taken here, and it is drawn on the screen (CompanionHealthPlate). */
     @Override
     public void render(CompanionEntity entity, float yaw, float partialTick,
             com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
@@ -183,49 +167,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         // up close and stays visible far away.
         float distanceFactor = distanceFactor(entity);
         pose.scale(0.025F * distanceFactor, -0.025F * distanceFactor, 0.025F * distanceFactor);
-        healthBar = new HealthBar(entity, new Matrix4f(pose.last().pose()));
+        CompanionHealthPlate.over(entity, pose.last().pose());
         pose.popPose();
-    }
-
-    static void renderHealthBar(RenderLevelStageEvent event) {
-        if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_LEVEL || healthBar == null) return;
-        var bar = healthBar;
-        healthBar = null;
-        var client = net.minecraft.client.Minecraft.getInstance();
-        if (client.level != bar.companion().level() || client.options.hideGui) return;
-
-        // World geometry and the water pass are finished before the billboard is drawn.
-        var matrix = new Matrix4f(event.getModelViewMatrix()).mul(bar.pose());
-        var buffers = client.renderBuffers().bufferSource();
-        var consumer = buffers.getBuffer(BAR);
-        var entity = bar.companion();
-        float healthShare = CompanionHealth.share(entity.getHealth(), entity.getMaxHealth());
-        float armorShare = CompanionHealth.share(entity.getArmorValue(), CompanionHealth.ARMOR_BAR_CEILING);
-        // A dark, opaque frame keeps the bar readable against bright terrain and sky.
-        float barWidth = 34.0F, barHeight = 8.0F, left = -barWidth / 2.0F;
-        float armorHeight = armorShare > 0.0F ? 2.0F : 0.0F;
-        // One plane, layered by drawing order (no depth test): layers at different depths part in perspective, and the frame
-        // slid towards the middle of the screen, thick on one side (owner 03.12).
-        quad(consumer, matrix, left - 1.0F, -armorHeight - 1.0F, barWidth + 2.0F, barHeight + armorHeight + 2.0F, 0xFF101316);
-        quad(consumer, matrix, left, 0.0F, barWidth, barHeight, 0xFF30343A);
-        quad(consumer, matrix, left, 0.0F, barWidth * healthShare, barHeight, 0xFF23802F);
-        if (armorHeight > 0.0F) {
-            quad(consumer, matrix, left, -armorHeight, barWidth * armorShare, armorHeight, 0xFFC8CDD4);
-        }
-
-        // The bars are drawn without a depth test, so they must reach the screen before the text does; otherwise they
-        // paint over the numbers when both buffers are flushed at the end of the frame. Flush our type only.
-        buffers.endBatch(BAR);
-
-        // The numbers are drawn in the same space, centred on the bar, smaller than a full text line.
-        var numbers = net.minecraft.network.chat.Component.literal(CompanionHealth.health(entity.getHealth(), entity.getMaxHealth()));
-        var font = client.font;
-        float textScale = 0.85F;
-        matrix.scale(textScale, textScale, 1.0F);
-        font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale, 0xFFFFFFFF, true,
-                matrix, buffers, net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0,
-                net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
-        buffers.endBatch();
     }
 
     static float distanceFactor(CompanionEntity entity) {
@@ -262,16 +205,6 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                     net.minecraft.client.gui.Font.DisplayMode.NORMAL, 0, net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         }
         pose.popPose();
-    }
-
-    /** One flat coloured rectangle in the plane of the given space. */
-    private static void quad(com.mojang.blaze3d.vertex.VertexConsumer consumer, org.joml.Matrix4f matrix,
-            float x, float y, float width, float height, int argb) {
-        int alpha = (argb >>> 24) & 0xFF, red = (argb >> 16) & 0xFF, green = (argb >> 8) & 0xFF, blue = argb & 0xFF;
-        consumer.addVertex(matrix, x, y + height, 0.0F).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x + width, y + height, 0.0F).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x + width, y, 0.0F).setColor(red, green, blue, alpha);
-        consumer.addVertex(matrix, x, y, 0.0F).setColor(red, green, blue, alpha);
     }
 
     /**

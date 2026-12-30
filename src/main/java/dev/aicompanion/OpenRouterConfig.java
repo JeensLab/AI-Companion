@@ -177,6 +177,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** The owner's pick of 30.12: the bar with numbers, or hearts and chestplates like the player's own. */
+    public static final ModConfigSpec.BooleanValue HEALTH_HEARTS = BUILDER
+            .comment("Show the companion's health and armor over his head as hearts and chestplates, like the player's own; off: a bar with numbers.")
+            .define("healthHearts", false);
     /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
             .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
