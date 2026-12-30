@@ -93,6 +93,17 @@ public final class AICompanionClient {
         NeoForge.EVENT_BUS.addListener(CompanionDreamHearts::render);
         // The dragon's bar is the only one of the game's with the fog, and hangs from its fight to its death.
         CompanionWorkCommands.dragonFight = () -> Minecraft.getInstance().gui.getBossOverlay().shouldCreateWorldFog();
+        // Asked only for a whole «дальше к дракону»: the goals are the server's, so the answer is waited for there, briefly.
+        CompanionWorkCommands.dragonGoal = () -> {
+            var server = Minecraft.getInstance().getSingleplayerServer();
+            var player = Minecraft.getInstance().player;
+            if (server == null || player == null) return false;
+            var id = player.getUUID();
+            return server.submit(() -> {
+                var owner = server.getPlayerList().getPlayer(id);
+                return owner != null && dev.aicompanion.entity.CompanionGoOn.dragonGoal(owner);
+            }).completeOnTimeout(false, 500, java.util.concurrent.TimeUnit.MILLISECONDS).join();
+        };
         CompanionWorkCommands.giftOpen = () -> {
             var player = Minecraft.getInstance().player;
             return player != null && dev.aicompanion.OpenRouterConfig.RETURN_SPARE_TOOLS.get() && dev.aicompanion.entity.CompanionToolGift.open(player.getUUID());

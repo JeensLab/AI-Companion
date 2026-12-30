@@ -13,6 +13,9 @@ import java.util.List;
 public final class CompanionLocalCommands {
     private static final java.util.regex.Pattern GO_ON = java.util.regex.Pattern.compile("(?sU)(?<!\\bне\\s{1,3})\\b(?:(?:продолжай|продолжи|возобнови)\\s+(работу|заказ|цель|дело)"
             + "|(?:продолжай|продолжи)[\\s,]+(?:то[\\s,]+)?что\\s+(?:ты\\s+)?(?:там\\s+)?(?:делал|начал))\\b");
+    /** «Дальше к дракону» with the dragon's goal begun is «продолжай» (game 30.12: the model called him to the player). The whole phrase only. */
+    private static final java.util.regex.Pattern ONWARD_TO_DRAGON = java.util.regex.Pattern.compile("(?U)(?:(?:ну|давай)[\\s,]+)*"
+            + "(?:(?:(?:идем|пошли|пойдем)[\\s,]+)?дальше|продолжаем\\s+(?:поход|путь))\\s+к\\s+дракону[\\s.!]*");
     private static final java.util.regex.Pattern RESUME_PAIR = java.util.regex.Pattern.compile("(companion goal resume(?: long)?) (then|after) (companion .+)");
     /** A throw-out told beside «продолжай»: two orders, so the model's, or the first would be dropped in silence. «Не выбрасывай» is none. */
     private static final java.util.regex.Pattern THROW_TOO = java.util.regex.Pattern.compile(
@@ -249,6 +252,9 @@ public final class CompanionLocalCommands {
         // What goes on is the word after the verb: «продолжай работу, а не цель» is about the work.
         var goOn = GO_ON.matcher(normalized);
         if (goOn.find()) return resumeOrder(goOn, normalized, companionName, names, markers, markersEnabled);
+        // A «?» after his name would go with the name, so the question is looked for in the whole message.
+        if (!normalized.contains("?") && ONWARD_TO_DRAGON.matcher(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)).matches()
+                && CompanionWorkCommands.dragonGoal.getAsBoolean()) return "companion goal resume";
         // His own smelt a «стой» left in the furnaces; a bare «забери из печи» stays the take from the nearest furnace.
         // The whole line is the order: «забери своё железо из сундука» is a chest's, the model's.
         var collect = java.util.regex.Pattern.compile("(?sU)\\s*(?:" + java.util.regex.Pattern.quote(companionName == null ? "" : companionName.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е'))

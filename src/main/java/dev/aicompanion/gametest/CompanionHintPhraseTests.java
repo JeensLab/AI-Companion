@@ -7,6 +7,7 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionGoOn;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -99,6 +100,58 @@ public final class CompanionHintPhraseTests {
             if (routed != null && routed.contains("pursue_goal")) wrong.add("«" + phrase + "» → " + routed);
         }
         h.assertTrue(wrong.isEmpty(), "a goal taken for more than the order: " + wrong);
+        h.succeed();
+    }
+
+    /** Game 30.12: «давай дальше к дракону» went to the model, which called him to the player. With the dragon's goal begun it is «продолжай». */
+    @GameTest(template = "empty")
+    public static void onwardToTheDragonIsGoOn(GameTestHelper h) {
+        List<String> wrong = new ArrayList<>();
+        var before = CompanionWorkCommands.dragonGoal;
+        try {
+            for (String phrase : new String[] {"Давай дальше к дракону", "идём дальше к дракону", "дальше к дракону", "продолжаем поход к дракону",
+                    "Олег, давай дальше к дракону!", "пошли дальше к дракону, Олег", "ну, дальше к дракону."}) {
+                CompanionWorkCommands.dragonGoal = () -> true;
+                String routed = routed(phrase);
+                if (routed == null || !"goal_resume".equals(CompanionLocalCommands.action(routed).type())) wrong.add("«" + phrase + "» → " + routed);
+                CompanionWorkCommands.dragonGoal = () -> false;
+                if ("companion goal resume".equals(routed(phrase))) wrong.add("«" + phrase + "» resumed with no dragon goal");
+            }
+            for (String phrase : new String[] {"не идём дальше к дракону", "что дальше с драконом?", "дальше к дракону?", "дальше к дракону, Олег?",
+                    "давай дальше ко мне", "дальше к деревне", "дальше к 2 драконам", "идём к дракону", "дальше к дракону и накопай угля",
+                    "если что, дальше к дракону", "Боря, дальше к дракону"}) {
+                CompanionWorkCommands.dragonGoal = () -> false;
+                String main = routed(phrase);
+                CompanionWorkCommands.dragonGoal = () -> true;
+                String routed = routed(phrase);
+                if (!java.util.Objects.equals(main, routed) || "companion goal resume".equals(routed)) wrong.add("«" + phrase + "» → " + routed);
+            }
+        } finally { CompanionWorkCommands.dragonGoal = before; }
+        h.assertTrue(wrong.isEmpty(), "wrongly routed: " + wrong);
+        h.succeed();
+    }
+
+    /** The server's side of it: only a dragon's goal counts, put aside as well, and a cancelled one no more. */
+    @GameTest(template = "tall_tree")
+    public static void theDragonGoalIsSeenUntilCancelled(GameTestHelper h) {
+        for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), new BlockPos(4, 1, 4));
+        var owner = h.makeMockServerPlayerInLevel();
+        BlockPos stand = h.absolutePos(new BlockPos(6, 1, 4));
+        owner.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "a dragon goal out of nothing");
+        CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
+        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "the diamonds taken for the dragon");
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+        CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
+        h.assertTrue(CompanionGoOn.dragonGoal(owner), "the dragon goal under way is not seen");
+        CompanionEvents.executeAction(owner, "goal_defer", "", 1);
+        h.assertTrue(CompanionGoOn.dragonGoal(owner), "the dragon goal put aside is not seen");
+        CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
+        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "a cancelled goal is still seen");
         h.succeed();
     }
 

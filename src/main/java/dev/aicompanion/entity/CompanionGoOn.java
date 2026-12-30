@@ -28,6 +28,14 @@ public final class CompanionGoOn {
         return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
     }
 
+    /** Server thread: whether the player's long goal that «продолжай» speaks of, under way or standing, is the dragon's. */
+    public static boolean dragonGoal(ServerPlayer player) {
+        CompanionAgendaData data = CompanionAgendaData.get(player.server);
+        CompanionAgendaData.Goal goal = data.active(player.getUUID());
+        if (goal == null || !goal.state().outstanding()) goal = data.deferred(player.getUUID());
+        return goal != null && goal.state().outstanding() && "defeat_ender_dragon".equals(goal.playbook());
+    }
+
     /** Server thread: whether «продолжай» would take up a long goal on hold; the pickaxe order comes before it. */
     public static boolean resumesLongGoal(ServerPlayer player, CompanionEntity c) {
         if (c.goals().outstanding()) return false;
