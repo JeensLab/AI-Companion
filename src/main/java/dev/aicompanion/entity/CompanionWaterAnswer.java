@@ -116,13 +116,20 @@ final class CompanionWaterAnswer {
 
     /** «Обходим»: the walk again, round by the side he named. */
     CompanionActionResult round() {
-        if (!(stage == Stage.ROUND || stage == Stage.ASKED && asking()) || !here()) return CompanionActionResult.failed("Обходить сейчас нечего.");
+        if (!(stage == Stage.ROUND || stage == Stage.ASKED && asking() || notCrossed()) || !here()) return CompanionActionResult.failed("Обходить сейчас нечего.");
         if (side == 0) return CompanionActionResult.failed("Тут обойти негде. Могу переплыть — скажи «плывём».");
         rounding = true;
         CompanionActionResult refused = w.course.begin(item, rest());
         rounding = false;
         if (refused == null) { stage = Stage.ROUND; paused = false; job = 0; order = null; }
         return refused;
+    }
+
+    /** The crossing came to nothing and he is still on the shore he asked at: the way round he named is as good as it was. */
+    private boolean notCrossed() {
+        var owner = w.owner;
+        return paused && (stage == Stage.ROW || stage == Stage.MAKE) && side != 0 && asking()
+                && !owner.isPassenger() && !owner.isInWater() && (owner.getX() - x) * dirX + (owner.getZ() - z) * dirZ <= OFFSHORE;
     }
 
     /** No boat and nothing to make one of: along the road by swimming. */
@@ -193,7 +200,7 @@ final class CompanionWaterAnswer {
         // The client reads «обходим» as an order only at 1; at 2, on the way round, «плывём» takes the walk's place.
         boolean on = stage != Stage.NONE && here();
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
-                on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
+                on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused || notCrossed()) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
         w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.course.sites.active());
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);
@@ -239,7 +246,7 @@ final class CompanionWaterAnswer {
 
     private void halted() {
         paused = true;
-        say("Дорогу помню: скажи «продолжай» — поведу дальше.");
+        say(notCrossed() ? "Скажи «обходим» — поведу в обход, или «продолжай» — попробую переплыть ещё раз." : "Дорогу помню: скажи «продолжай» — поведу дальше.");
     }
 
     /** A step begun from the tick: its end is his to tell; refused, he says why once and waits for «продолжай». */
