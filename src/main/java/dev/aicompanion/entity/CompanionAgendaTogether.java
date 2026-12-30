@@ -19,6 +19,8 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructurePiece;
+import net.minecraft.world.level.levelgen.structure.structures.NetherFortressPieces;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -44,8 +46,9 @@ final class CompanionAgendaTogether {
     private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
     /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
-    /** A fortress that begins this far over his feet is one he has to climb to. */
-    private static final int UP = 4;
+    /** A fortress floor this far over his feet is one he has to climb to; blocks over the column's own that a bridge to the player takes. */
+    private static final int UP = 4, BRIDGE = 8;
+    private static final String ABOVE = ". Ифриты наверху, в крепости";
     /** Orders by which the player takes him along: on the common road they are the goal's own way and do not hold it. */
     private static final Set<String> ALONG = Set.of("follow", "come", "enter_room", "enter_portal", "walk_heading", "protect", "stop_protect");
 
@@ -145,7 +148,10 @@ final class CompanionAgendaTogether {
             // Some of it spent on other steps: what comes after counts from what is left.
             goal.bowStock = Math.min(goal.bowStock, stock);
         }
-        if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) return false;
+        if (at != null && at.key().equals(goal.announced) && (!facts.home() || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN)) && handy(goal, c, at, facts).isEmpty()) {
+            tellOfTheBlazes(data, goal, c, at, facts);
+            return false;
+        }
         goal.state = State.ACTIVE;
         data.setDirty();
         return true;
@@ -287,29 +293,48 @@ final class CompanionAgendaTogether {
 
     /**
      * What he says of the blazes still to be had. At the foot of the fortress none comes down to him (game 30.12: fifteen blocks under it he
-     * waited in silence): he says they are up there, and follows the player up on blocks of his own ({@link CompanionRecovery}), or asks for them.
+     * waited in silence): he says they are up there, and what he can do about it: follow the player up ({@link CompanionRecovery}), or not.
      */
     private static String blazes(CompanionEntity c) {
         int up = under(c);
         if (up == 0) return ". Увижу рядом ифрита — возьмусь.";
-        // A bridge piece begins five cells under the floor one walks on.
-        return ". Ифриты наверху, в крепости" + (c.recovery.blocksCarried() >= up + 5 ? ": залезай, я следом."
-                : ", а блоков на такую высоту у меня мало: дай блоков, и залезу за тобой.");
+        if (!c.buildWay() || !c.lavaBridgeOn) return ABOVE + ": строить путь мне выключено, так что следом могу и не залезть.";
+        // Planks make a column, but no bridge from its top: only what goes into a bridge is promised on.
+        boolean enough = CompanionLava.plugsCarried(c) >= up + BRIDGE && c.recovery.blocksCarried() >= up;
+        return ABOVE + (enough ? ": залезай, я следом." : ", а блоков на такую высоту у меня мало: дай булыжника или незерака, и залезу за тобой.");
     }
 
-    /**
-     * How far over his feet the lowest piece of the fortress about him begins, the same height as «крепость рядом, только выше на N»; 0 with
-     * a piece down at his height, or none about.
-     */
+    /** How far over his feet the lowest floor of the fortress about him is walked on; 0 with a floor about his height or lower, or none near. */
     private static int under(CompanionEntity c) {
         if (!(c.level() instanceof ServerLevel level) || level.dimension() != Level.NETHER) return 0;
         Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(BuiltinStructures.FORTRESS);
         if (structure == null) return 0;
         BlockPos at = c.blockPosition();
         int lowest = level.structureManager().startsForStructure(SectionPos.of(at), structure).stream().flatMap(start -> start.getPieces().stream())
-                .map(piece -> piece.getBoundingBox()).filter(box -> box.inflatedBy(NEAR).isInside(at.getX(), box.minY(), at.getZ()))
-                .mapToInt(box -> box.minY() - at.getY()).min().orElse(0);
+                .filter(piece -> piece.getBoundingBox().inflatedBy(NEAR).isInside(at.getX(), piece.getBoundingBox().minY(), at.getZ()))
+                .mapToInt(piece -> piece.getBoundingBox().minY() + floor(piece) - at.getY()).min().orElse(0);
         return lowest >= UP ? lowest : 0;
+    }
+
+    /** Cells from the bottom of a piece's box to where one stands on its floor, as the game builds them: the bridges and the two halls have their arches under it. */
+    private static int floor(StructurePiece piece) {
+        return piece instanceof NetherFortressPieces.BridgeStraight || piece instanceof NetherFortressPieces.BridgeCrossing
+                || piece instanceof NetherFortressPieces.BridgeEndFiller || piece instanceof NetherFortressPieces.CastleEntrance
+                || piece instanceof NetherFortressPieces.CastleStalkRoom ? 5 : 2;
+    }
+
+    /**
+     * Walked under the fortress since the goal last spoke of it, or given the blocks he asked for: said then, once. Not in the middle of a
+     * climb, and not while he stays where he was told to.
+     */
+    private static void tellOfTheBlazes(CompanionAgendaData data, Goal goal, CompanionEntity c, Milestone at, CompanionFacts facts) {
+        if (at.kind() != Kind.PREY || at.item() != Items.BLAZE_ROD || c.level().dimension() != Level.NETHER || c.isSelfRescuing()
+                || !c.isFollowing() && !c.isProtecting()) return;
+        String line = blazes(c), words = words(at, facts);
+        if (!line.startsWith(ABOVE) || !words.contains(line) || goal.said.contains(line)) return;
+        goal.said = words;
+        data.setDirty();
+        c.autonomySay(words);
     }
 
     private static String spare(String lack, CompanionFacts facts) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи " + toStronghold(facts) + "."; }
