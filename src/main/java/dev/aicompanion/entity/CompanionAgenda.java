@@ -210,7 +210,11 @@ public final class CompanionAgenda {
     static boolean requestRunning(CompanionEntity c) { return c.getServer() != null && c.getOwnerId() != null && leased(c.getServer(), c.getOwnerId()); }
 
     /** «Продолжай»: the held, interrupted or blocked goal goes on, or the deferred one comes back. Null: no long goal, or the pickaxe order resumes first. */
-    public static CompanionActionResult resume(ServerPlayer player, CompanionEntity c) { return resume(player, c, true); }
+    public static CompanionActionResult resume(ServerPlayer player, CompanionEntity c) {
+        CompanionActionResult result = resume(player, c, true);
+        if (result != null && result.success()) c.work.course.memory.passedOver();
+        return result;
+    }
 
     /** {@code explicit}: the player said «продолжай»; a goal the model asks for again must not get fresh attempts from that. */
     private static CompanionActionResult resume(ServerPlayer player, CompanionEntity c, boolean explicit) {
