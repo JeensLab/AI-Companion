@@ -495,7 +495,7 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
                 check = dev.aicompanion.entity.CompanionLeaves.FAMILY;
             }
             var plan = companion.obtainPlan(item, need, newOnlyOrder, ownBuilds && !goal, barren);
-            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), plan.refusal());
+            if (plan.refused()) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLookAround.told(companion, item, plan.refusal()));
             java.util.List<PlannedAction> steps = new java.util.ArrayList<>();
             // A crown above every stand cell is climbed on soil he digs himself: the dirt for the column comes first, and
             // «дай земли» is left for a world with no soil about him (the owner, 18.11: «до листвы не достану — дай земли»
