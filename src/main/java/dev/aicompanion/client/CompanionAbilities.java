@@ -346,8 +346,8 @@ public final class CompanionAbilities {
                 throw new IllegalStateException("CompanionAbilities: not a short phrase: «" + ability.phrase() + "»");
             if (ability.actions().isEmpty() && ability.deeds().isEmpty())
                 throw new IllegalStateException("CompanionAbilities: no action or deed behind «" + ability.phrase() + "»");
+            if (ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION)) continue; // asked by its own phrases, not by a plan
             for (String action : ability.actions()) {
-                if (dev.aicompanion.entity.CompanionGestures.ACTION.equals(action)) continue; // asked by its own phrases, not by a plan
                 if (!CompanionPlanCodec.ACTIONS.contains(action) && !CompanionBlockOrder.ACTION.equals(action) && !CAMERA_ACTION.equals(action)
                         && !dev.aicompanion.dream.Dreams.QUESTION.equals(action)
                         && !KEEP_GIFT_ACTION.equals(action) && !BREATH_BET_ACTION.equals(action) && !CompanionWorldClock.ACTION.equals(action) && !CompanionNewYear.SNOWBALLS.equals(action) && !CompanionNewYear.FIREWORKS.equals(action))

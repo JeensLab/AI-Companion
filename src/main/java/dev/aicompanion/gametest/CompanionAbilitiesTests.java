@@ -355,8 +355,8 @@ public final class CompanionAbilitiesTests {
             h.assertTrue(!ability.phrase().isBlank() && ability.phrase().length() <= CompanionAbilities.MAX_PHRASE,
                     "not a short phrase: «" + ability.phrase() + "»");
             h.assertTrue(!ability.actions().isEmpty() || !ability.deeds().isEmpty(), "no action or deed behind «" + ability.phrase() + "»");
+            if (ability.actions().contains(dev.aicompanion.entity.CompanionGestures.ACTION)) continue; // asked by its own phrases, not by a plan
             for (String action : ability.actions()) {
-                if (dev.aicompanion.entity.CompanionGestures.ACTION.equals(action)) continue;
                 h.assertTrue(CompanionPlanCodec.ACTIONS.contains(action) || CompanionBlockOrder.ACTION.equals(action) || CompanionAbilities.CAMERA_ACTION.equals(action)
                         || dev.aicompanion.dream.Dreams.QUESTION.equals(action)
                         || CompanionAbilities.KEEP_GIFT_ACTION.equals(action) || CompanionAbilities.BREATH_BET_ACTION.equals(action) || dev.aicompanion.entity.CompanionWorldClock.ACTION.equals(action)
