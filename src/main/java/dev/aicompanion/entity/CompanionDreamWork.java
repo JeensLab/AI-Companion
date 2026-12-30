@@ -30,7 +30,6 @@ final class CompanionDreamWork {
     private int cursor;
     private boolean stoneInstead;
     private String supply;
-    private DreamProject resupplying;
 
     CompanionDreamWork(CompanionEntity owner) { this.owner = owner; }
     boolean busy() { return project != null; }
@@ -40,14 +39,32 @@ final class CompanionDreamWork {
         return player != null && Dreams.enabled(player) && Dreams.read(player).active() == DreamProject.RESERVE.dream;
     }
 
-    // Between attempts, an unrelated autonomous dig could damage the pasture or the foundations.
-    boolean waitingAtSite(ServerPlayer player) {
-        if (player == null || !Dreams.enabled(player) || player.level().getGameTime() >= retry) return false;
-        var journal = Dreams.read(player);
-        var next = DreamProject.of(journal.active());
-        if (next == null || journal.fulfilled() || Dreams.hasSite(player, next.dream)) return false;
+    void retryNow() { retry = 0; }
+
+    // Do not repeat a failed logging trip for ordinary stock during the same cooldown.
+    boolean waitingForWood(ServerPlayer player) {
+        return "gather_wood".equals(supply) && player.level().getGameTime() < retry && Dreams.enabled(player);
+    }
+
+    // Keep digs out of the foundations without suspending other deeds.
+    boolean protectsSite(ServerPlayer player) {
+        if (!Dreams.enabled(player)) return false;
+        var next = DreamProject.of(Dreams.read(player).active());
+        if (next == null || Dreams.hasSite(player, next.dream)) return false;
         var site = DreamWorkshop.base(player, next);
-        return resupplying == next || site != null && site.distSqr(owner.autonomy().center()) <= 24 * 24;
+        return site != null && site.distSqr(owner.autonomy().center()) <= 24 * 24;
+    }
+
+    java.util.function.Predicate<BlockPos> outsideReadingRoom() {
+        var player = owner.getOwnerPlayer();
+        if (player == null || !Dreams.enabled(player) || Dreams.read(player).active() != DreamProject.LIBRARY.dream)
+            return pos -> true;
+        var room = busy() ? base : DreamWorkshop.base(player, DreamProject.LIBRARY);
+        return pos -> room == null || !roomCell(pos.getX() - room.getX(), pos.getZ() - room.getZ());
+    }
+
+    private static boolean roomCell(int x, int z) {
+        return Math.abs(x) <= 3 && Math.abs(z) <= 2 || Math.abs(x) <= 1 && Math.abs(z) == 3;
     }
 
     void pause() {
@@ -86,7 +103,8 @@ final class CompanionDreamWork {
         var next = DreamProject.of(journal.active());
         if (next == null || journal.gift() != null || Dreams.hasSite(player, next.dream)) return false;
         if (DreamWorkshop.plan(next).pieces().isEmpty()) return false;
-        resupplying = null;
+        if (journal.fulfilled() && (owner.distanceToSqr(player) > 24 * 24 || player.getInventory().getFreeSlot() < 0)) return false;
+        supply = null;
         project = next;
         base = DreamWorkshop.base(player, next);
         if (base == null) base = survey(level, next, owner.autonomy().center());
@@ -144,14 +162,21 @@ final class CompanionDreamWork {
         if (next == DreamProject.RESERVE && player != null && plan.bounds(base).contains(player.position())) return false;
         var origin = DreamWorkshop.origin(next, base);
         if (level.isOutsideBuildHeight(origin.above(5))) return false;
-        if (next == DreamProject.CITY) {
+        if (next == DreamProject.LIBRARY) {
+            // Include the interior and both approaches, even where the plan places no blocks.
+            for (int x = -r; x <= r; x++) for (int z = -r; z <= r; z++) {
+                if (!roomCell(x, z)) continue;
+                var cell = base.offset(x, 0, z);
+                if (!empty(level, cell) || !level.isEmptyBlock(cell.above()) || !level.isEmptyBlock(cell.above(2))
+                        || !level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)) return false;
+            }
+        } else if (next == DreamProject.CITY) {
             if (!new CompanionStandCells(owner).stands(level, base, origin.getY() - base.getY() + 1)) return false;
             // A roof can meet every support check while being inaccessible from the ground.
             if (!owner.blockPosition().equals(base) && owner.work.route.toCells(java.util.Set.of(base)) == null) return false;
-        } else if (next != DreamProject.RESERVE) {
-            for (int z = -r; z <= r; z++) {
+        } else if (next == DreamProject.KINGDOM) {
+            for (int z = -r; z < 2; z++) {
                 var cell = base.offset(0, 0, z);
-                if (next == DreamProject.KINGDOM && z >= 2) break;
                 if (!empty(level, cell) || !level.isEmptyBlock(cell.above())
                         || !level.getBlockState(cell.below()).isFaceSturdy(level, cell.below(), Direction.UP)) return false;
             }
@@ -202,7 +227,6 @@ final class CompanionDreamWork {
                     return waitFor(player, order.note());
                 }
                 if (order.action().equals("craft")) return true;
-                resupplying = project;
                 pause();
                 supply = stoneInstead && order.action().equals("gather_dirt") && CompanionPillarPlan.hasPickaxe(owner.temporaryPillar)
                         ? "gather_stone" : order.action();
