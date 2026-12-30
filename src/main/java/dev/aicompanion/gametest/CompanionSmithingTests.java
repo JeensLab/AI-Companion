@@ -4,6 +4,8 @@ import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
+import dev.aicompanion.client.CompanionPlanRunner;
+import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
@@ -164,42 +166,104 @@ public final class CompanionSmithingTests {
     /** Switched off, the order is refused, said in the chat or planned by the model: nothing is spent, no table is set down. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
     public static void switchedOffNothingIsUpgraded(GameTestHelper h) {
+        String planned = "[{\"action\":\"upgrade_gear\",\"item\":\"all\"}]";
+        refusedThenDone(h, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD, "улучши меч",
+                said("улучши меч"), CompanionPlanCodec.parsePlan(JsonParser.parseString(planned)));
+    }
+
+    /** The same for a craft_item of a netherite thing: «сделай незеритовый нагрудник», and the player's own «улучши мой меч». */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void switchedOffNoNetheriteIsCrafted(GameTestHelper h) {
+        refusedThenDone(h, Items.DIAMOND_CHESTPLATE, Items.NETHERITE_CHESTPLATE, "сделай незеритовый нагрудник", said("сделай незеритовый нагрудник"));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void switchedOffThePlayersSwordIsNotUpgraded(GameTestHelper h) {
+        List<PlannedAction> steps = said("улучши мой меч");
+        h.assertTrue(steps.getFirst().type().equals("craft_item") && steps.getLast().type().equals("give_items"), "Steps: " + steps);
+        refusedThenDone(h, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD, "улучши меч", steps);
+    }
+
+    /** Switched off on his way to the bench for his own table: the work ends with the refusal, everything is still in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void switchedOffOnTheWayNothingIsSpent(GameTestHelper h) {
         CompanionEntity companion = setup(h);
-        h.setBlock(new BlockPos(18, 1, 16), Blocks.CRAFTING_TABLE);
-        put(companion, new ItemStack(Items.DIAMOND_SWORD), new ItemStack(Items.NETHERITE_INGOT), new ItemStack(TEMPLATE), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.OAK_PLANKS, 4));
-        dev.aicompanion.entity.CompanionSmithing.setOn(companion, false);
-        CompanionActionResult said = order(h, companion, "улучши меч");
-        h.assertTrue(!said.success() && said.message().contains("выключено"), said.message());
-        PlannedAction step = CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"upgrade_gear\",\"item\":\"all\"}]")).getFirst();
-        CompanionActionResult planned = CompanionEvents.executeAction(owner(h, companion), step.type(), step.item(), step.count());
-        h.assertTrue(!planned.success() && planned.message().contains("выключено"), planned.message());
-        h.assertTrue(!companion.isWorking() && blocks(h, Blocks.SMITHING_TABLE) == 0 && count(companion, Items.DIAMOND_SWORD) == 1 && count(companion, Items.NETHERITE_INGOT) == 1
-                && count(companion, TEMPLATE) == 1 && count(companion, Items.IRON_INGOT) == 2 && count(companion, Items.OAK_PLANKS) == 4, "Touched: " + companion.getStoredItemsForAi());
-        dev.aicompanion.entity.CompanionSmithing.setOn(companion, true);
-        start(h, companion, "улучши меч");
+        h.setBlock(new BlockPos(27, 1, 16), Blocks.CRAFTING_TABLE);
+        supply(companion, Items.DIAMOND_SWORD);
+        var run = CompanionPlanRunner.run(said("улучши меч"), port(h, companion));
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0] || !companion.isWorking()) return;
+            off[0] = true;
+            dev.aicompanion.entity.CompanionSmithing.setOn(companion, false);
+        });
         h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(count(companion, Items.NETHERITE_SWORD) == 1 && count(companion, Items.NETHERITE_INGOT) == 0, companion.getLastTaskResult());
+            h.assertTrue(off[0] && run.isDone(), "The order is still running");
+            h.assertTrue(run.join().failed() && run.join().report().contains("выключено"), run.join().report() + " | " + companion.getLastTaskResult());
+            untouched(h, companion, Items.DIAMOND_SWORD);
         });
     }
 
-    /** The same for a craft_item of a netherite thing: «сделай незеритовый нагрудник» is refused, and done once switched on. */
+    /** «Стоп», switched off, «продолжай»: nothing is taken up again. */
     @GameTest(template = "tall_tree", timeoutTicks = 400)
-    public static void switchedOffNoNetheriteIsCrafted(GameTestHelper h) {
+    public static void stoppedAndSwitchedOffGoOnUpgradesNothing(GameTestHelper h) {
+        CompanionEntity companion = setup(h);
+        h.setBlock(new BlockPos(27, 1, 16), Blocks.CRAFTING_TABLE);
+        supply(companion, Items.DIAMOND_SWORD);
+        start(h, companion, "улучши меч");
+        CompanionEvents.executeAction(owner(h, companion), "stop", "", 1);
+        dev.aicompanion.entity.CompanionSmithing.setOn(companion, false);
+        var run = CompanionPlanRunner.run(said("продолжай"), port(h, companion));
+        h.succeedWhen(() -> {
+            h.assertTrue(run.isDone(), "«Продолжай» is still running");
+            h.assertTrue(run.join().failed(), run.join().report());
+            untouched(h, companion, Items.DIAMOND_SWORD);
+        });
+    }
+
+    /** Each plan is refused through the plan's own path with nothing touched; switched on again, the order is done. */
+    @SafeVarargs
+    private static void refusedThenDone(GameTestHelper h, Item diamond, Item netherite, String again, List<PlannedAction>... plans) {
         CompanionEntity companion = setup(h);
         h.setBlock(new BlockPos(18, 1, 16), Blocks.CRAFTING_TABLE);
-        put(companion, new ItemStack(Items.DIAMOND_CHESTPLATE), new ItemStack(Items.NETHERITE_INGOT), new ItemStack(TEMPLATE), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.OAK_PLANKS, 4));
+        supply(companion, diamond);
         dev.aicompanion.entity.CompanionSmithing.setOn(companion, false);
-        CompanionActionResult said = order(h, companion, "сделай незеритовый нагрудник");
-        h.assertTrue(!said.success() && said.message().contains("выключено"), said.message());
-        h.assertTrue(!companion.isWorking() && blocks(h, Blocks.SMITHING_TABLE) == 0 && count(companion, Items.DIAMOND_CHESTPLATE) == 1 && count(companion, Items.NETHERITE_INGOT) == 1
-                && count(companion, TEMPLATE) == 1 && count(companion, Items.IRON_INGOT) == 2 && count(companion, Items.OAK_PLANKS) == 4, "Touched: " + companion.getStoredItemsForAi());
-        dev.aicompanion.entity.CompanionSmithing.setOn(companion, true);
-        start(h, companion, "сделай незеритовый нагрудник");
+        var port = port(h, companion);
+        var runs = new java.util.ArrayList<java.util.concurrent.CompletableFuture<CompanionPlanRunner.Outcome>>();
+        runs.add(CompanionPlanRunner.run(plans[0], port));
+        boolean[] on = {false};
         h.succeedWhen(() -> {
+            if (!on[0]) {
+                h.assertTrue(runs.getLast().isDone(), "The order is still running");
+                var outcome = runs.getLast().join();
+                h.assertTrue(outcome.failed() && outcome.report().contains("выключено"), outcome.report());
+                untouched(h, companion, diamond);
+                if (runs.size() < plans.length) {
+                    runs.add(CompanionPlanRunner.run(plans[runs.size()], port));
+                    h.assertTrue(false, "The next order");
+                }
+                on[0] = true;
+                dev.aicompanion.entity.CompanionSmithing.setOn(companion, true);
+                start(h, companion, again);
+            }
             done(h, companion);
-            h.assertTrue(count(companion, Items.NETHERITE_CHESTPLATE) == 1 && count(companion, Items.NETHERITE_INGOT) == 0, companion.getLastTaskResult());
+            h.assertTrue(count(companion, netherite) == 1 && count(companion, Items.NETHERITE_INGOT) == 0, companion.getLastTaskResult());
         });
+    }
+
+    private static void supply(CompanionEntity companion, Item diamond) {
+        put(companion, new ItemStack(diamond), new ItemStack(Items.NETHERITE_INGOT), new ItemStack(TEMPLATE), new ItemStack(Items.IRON_INGOT, 2), new ItemStack(Items.OAK_PLANKS, 4));
+    }
+
+    private static void untouched(GameTestHelper h, CompanionEntity companion, Item diamond) {
+        h.assertTrue(!companion.isWorking() && blocks(h, Blocks.SMITHING_TABLE) == 0 && count(companion, diamond) == 1 && count(companion, Items.NETHERITE_INGOT) == 1
+                && count(companion, TEMPLATE) == 1 && count(companion, Items.IRON_INGOT) == 2 && count(companion, Items.OAK_PLANKS) == 4, "Touched: " + companion.getStoredItemsForAi());
+    }
+
+    private static List<PlannedAction> said(String words) { return CompanionLocalCommands.actions(route(words)); }
+
+    private static CompanionServerPlanPort port(GameTestHelper h, CompanionEntity companion) {
+        return new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-smith-off", () -> false);
     }
 
     /** The orders are read without the model, a question, a «не» and another thing are not; the model's step is checked. */

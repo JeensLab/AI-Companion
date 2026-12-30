@@ -302,7 +302,7 @@ public final class CompanionLocalCommands {
         // Before the equipment: «сними чары с меча» is the grindstone, not «сними меч».
         String grind = CompanionWorkCommands.grind(text, companionName);
         if (grind != null) return grind;
-        String smith = CompanionSmithOrder.on() ? CompanionSmithOrder.route(text, companionName) : null;
+        String smith = CompanionSmithOrder.route(text, companionName);
         if (smith != null) return smith;
         String brew = CompanionBrewCommands.on() ? CompanionBrewCommands.route(text, companionName) : null;
         if (brew != null) return brew;

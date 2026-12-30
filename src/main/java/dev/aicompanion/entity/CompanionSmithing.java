@@ -35,6 +35,7 @@ public final class CompanionSmithing {
     /** What an order may name besides a kind (CompanionGrinding.KINDS) and an item's ID. */
     public static final String ARMOR = "armor", ALL = "all";
     private static final String TEMPLATE = "шаблон улучшения до незерита";
+    private static final String OFF = "Улучшение на кузнечном столе у меня выключено в настройках.";
     static final String NO_TABLE = "Рядом нет кузнечного стола, а сделать его не из чего: нужны два железных слитка и четыре доски.";
 
     private final CompanionWork w;
@@ -142,7 +143,7 @@ public final class CompanionSmithing {
         this.count = ARMOR.equals(kind) || ALL.equals(kind) ? Integer.MAX_VALUE : Math.max(1, count);
         forPlayer = CRAFT.equals(action) && c.forPlayer.ordered(kind);
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Не могу без загруженного мира.");
-        if (!on) return CompanionActionResult.failed("Улучшение на кузнечном столе у меня выключено в настройках.");
+        if (!on) return CompanionActionResult.failed(OFF);
         Plan plan = plan(level);
         if (plan.now.isEmpty()) return CompanionActionResult.failed(plan.rest.isEmpty() ? nothing(level) : lacks(plan.lacking));
         table = c.placement.nearest(Blocks.SMITHING_TABLE, CompanionToolSense.BENCH_WALK);
@@ -177,6 +178,8 @@ public final class CompanionSmithing {
     public static String label(String kind) { return ARMOR.equals(kind) ? "броня" : ALL.equals(kind) ? "всё снаряжение" : CompanionGrinding.label(kind); }
 
     void tick(ServerLevel level) {
+        // Switched off on the way: nothing is spent or set down any more; a table of his already standing stays, as after «стоп».
+        if (!on) { w.finish(false, OFF); return; }
         CompanionEntity c = w.owner;
         BlockPos here = c.placement.inReach(Blocks.SMITHING_TABLE);
         if (here != null) { smith(level, here); return; }
