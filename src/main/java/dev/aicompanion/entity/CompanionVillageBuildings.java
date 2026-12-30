@@ -40,6 +40,7 @@ public final class CompanionVillageBuildings {
             new Kind("храм", "храм", List.of("храм", "церковь")),
             new Kind("башня", "башн", List.of("башня", "башню", "вышка", "вышку")),
             new Kind("стена", "стен", List.of("стена", "стену")),
+            new Kind("библиотека", "библиотек", List.of("библиотека", "библиотеку")),
             new Kind("сарай", "сара", List.of("сарай")),
             new Kind("мостик", "мост", List.of("мостик", "мост")));
 
@@ -74,6 +75,7 @@ public final class CompanionVillageBuildings {
             // The two walls of the menu; any other length 2-16 is said or typed (CompanionOwnBuildings).
             CompanionOwnBuildings.wall(8),
             CompanionOwnBuildings.wall(16),
+            new Building("библиотека", "библиотека", "aicompanion:plains/dream_library", 15, 13, 12, 1, "Dream Library"),
             new Building("сарай", "сарай", "aicompanion:plains/shed", 5, 4, 5),
             new Building("мостик", "мостик", "aicompanion:plains/footbridge", 3, 7, 4));
 
