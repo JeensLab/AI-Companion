@@ -295,7 +295,12 @@ public final class CompanionDreamSurvivalTests {
         // Stand in the right bookshelf of the first candidate and stay there until the gift lands.
         var feet = h.absolutePos(project == DreamProject.LIBRARY ? new BlockPos(15, 4, 11) : new BlockPos(20, 4, 17));
         startEmpty(h, oleg, player, feet);
-        player.getPersistentData().getCompound("aicompanion:dreams").putString("active", project.dream.id());
+        if (project == DreamProject.LIBRARY) {
+            h.assertTrue(Dreams.read(player).active() == project.dream && DreamWorkshop.base(player, project) == null
+                    && !DreamWorkshop.plan(project).pieces().isEmpty(), "First dream needs a buildable plan and no saved site");
+        } else {
+            player.getPersistentData().getCompound("aicompanion:dreams").putString("active", project.dream.id());
+        }
         oleg.autonomy().setEnabled(true);
         h.onEachTick(() -> {
             collectGift(level, player);
@@ -305,6 +310,20 @@ public final class CompanionDreamSurvivalTests {
                         + ", feet " + h.relativePos(oleg.blockPosition()) + ", heading for " + oleg.getNavigation().getTargetPos()
                         + ", bag " + oleg.getStoredItemsSummary());
             if (!journal.received().contains(project.dream)) return;
+            if (project == DreamProject.LIBRARY) {
+                var base = DreamWorkshop.base(player, project);
+                h.assertTrue(base != null && !base.equals(h.absolutePos(new BlockPos(12, 4, 12))), "Chose the occupied shelf");
+                int shelves = 0;
+                for (var piece : DreamWorkshop.plan(project).pieces()) {
+                    var state = level.getBlockState(base.offset(piece.offset()));
+                    h.assertTrue(piece.matches(state), "Missing reading room block at " + piece.offset());
+                    if (state.is(Blocks.CHISELED_BOOKSHELF)) {
+                        h.assertTrue(state.equals(piece.state()), "The shelf does not face the aisle");
+                        shelves++;
+                    }
+                }
+                h.assertTrue(shelves == 12 && Dreams.helpCount(player, project.dream) == 0, "Expected twelve shelves built without help");
+            }
             h.assertTrue(DreamWorkshop.finished(player, project) && player.getMaxHealth() == 22, "Missing finished project or first heart");
             h.assertTrue(player.getInventory().countItem(DreamArtifacts.item(project.dream)) == 1, "Missing physical gift");
             h.assertTrue(oleg.isAlive() && !oleg.isRecoveringSupports() && oleg.onGround(), "Did not return safely");

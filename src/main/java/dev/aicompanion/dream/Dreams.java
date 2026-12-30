@@ -88,8 +88,16 @@ public final class Dreams {
         if (!enabled(player) || project == null || journal.fulfilled()) return "";
         var data = player.getPersistentData().getCompound(key(project.dream));
         var site = Site.parse(data.getString("site"));
-        if (site == null || !site.name().equals(project.building)) return "Скажи «Будь самостоятельным», и я попробую сделать всё сам. "
-                + "Для большой совместной стройки скажи «" + project.command + "» и выбери место. " + project.help;
+        boolean joint = dev.aicompanion.entity.CompanionVillageBuildings.find(project.building) != null;
+        if (site == null || !site.name().equals(project.building)) {
+            boolean solo = !DreamWorkshop.plan(project).pieces().isEmpty();
+            if (!solo && !joint) return "Я пока обдумываю проект. Чертежа ещё нет.";
+            String hint = solo ? "Скажи «Будь самостоятельным», и я попробую сделать всё сам." : "";
+            if (!joint) return hint + " Для читального зала мне нужна ровная площадка рядом с деревьями.";
+            return (solo ? hint + " " : "")
+                    + "Для большой совместной стройки скажи «" + project.command + "» и выбери место. " + project.help;
+        }
+        if (!joint) return "У меня пока нет чертежа для этой стройки.";
         if (!player.level().dimension().location().toString().equals(data.getString("dimension")))
             return "Вернёмся к стройке в " + data.getString("dimension") + ".";
         String missing = DreamSites.missing(player.serverLevel(), project, site);
