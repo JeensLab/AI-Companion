@@ -127,7 +127,7 @@ final class CompanionGatherGoals {
             c.gathering.noTreeFound = c.gathering.treesHeld = false;
             heldByFoes.clear(); drivenOff = false; lookedForBackOff = c.tickCount;
             c.replant.reset();
-            searchOrigin = c.blockPosition();
+            searchOrigin = c.autonomy.supplySearchOrigin();
             searchCandidates = null; searchedByPlayer = false;
         }
 

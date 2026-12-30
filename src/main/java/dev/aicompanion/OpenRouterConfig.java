@@ -68,6 +68,10 @@ public final class OpenRouterConfig {
             .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
+    public static final ModConfigSpec.IntValue DREAM_INTERVAL = BUILDER
+            .comment("Seconds between attempts to start or resume a dream while working independently.")
+            .translation("config.aicompanion.dream_interval")
+            .defineInRange("dreamInterval", 60, 10, 600);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
