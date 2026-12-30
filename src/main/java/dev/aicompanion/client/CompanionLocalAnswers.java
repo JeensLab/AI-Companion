@@ -102,7 +102,7 @@ public final class CompanionLocalAnswers {
     /** Notes the command the local parser read; true when it is answered here and nothing more is to be run. */
     static boolean parsed(String command, String trace) {
         CompanionDiagnostics.event(trace, "message_route", "route", "local_parser", "command", command);
-        if (command.startsWith(CompanionNewYearCommands.PREFIX)) {
+        if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) {
             newYear(command, trace);
             return true;
         }
@@ -118,7 +118,7 @@ public final class CompanionLocalAnswers {
         return true;
     }
 
-    /** The festive orders are his own to answer, on the server thread (CompanionNewYear). */
+    /** The festive orders and the gestures are his own to answer, on the server thread (CompanionNewYear, CompanionGestures). */
     private static void newYear(String command, String trace) {
         var client = net.minecraft.client.Minecraft.getInstance();
         var server = client.getSingleplayerServer();
@@ -138,7 +138,9 @@ public final class CompanionLocalAnswers {
                 });
                 return;
             }
-            if (command.startsWith(CompanionNewYearCommands.FIREWORKS))
+            if (command.startsWith(CompanionGestureCommands.PREFIX))
+                companion.gestures().ask(player, dev.aicompanion.entity.CompanionGestures.Kind.valueOf(command.substring(CompanionGestureCommands.PREFIX.length())));
+            else if (command.startsWith(CompanionNewYearCommands.FIREWORKS))
                 companion.newYear().fireworks(player, Integer.parseInt(command.substring(CompanionNewYearCommands.FIREWORKS.length())));
             else companion.newYear().snowballs(player);
         });

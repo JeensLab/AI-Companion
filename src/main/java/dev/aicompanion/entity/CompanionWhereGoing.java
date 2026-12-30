@@ -119,6 +119,7 @@ public final class CompanionWhereGoing {
         if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
         if (c.breathBet().active()) return "Никуда, засекаю твоё время под водой.";
         if (c.campfire().active()) return "Никуда, играю на гитаре.";
+        if (c.gestures.kind() == CompanionGestures.Kind.SIT) return "Никуда, сижу отдыхаю.";
         if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
         if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";
         if (c.distanceTo(player) > NEAR) return "Никуда, стою здесь, " + (int) Math.round(c.distanceTo(player)) + " " + CompanionCourse.blocksWord((int) Math.round(c.distanceTo(player))) + " от тебя.";

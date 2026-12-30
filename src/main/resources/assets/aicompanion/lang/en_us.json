@@ -60,6 +60,7 @@
   "config.aicompanion.boat_crossing": "Boat crossing on his own",
   "config.aicompanion.guard_nearest_to_player": "Guard: monster nearest to the player",
   "config.aicompanion.lively_habits": "Lively habits",
+  "config.aicompanion.gestures": "Gestures on request",
   "config.aicompanion.other_containers": "Containers other than chests",
   "config.aicompanion.clock_answers": "Answer time and weather without the model",
   "config.aicompanion.carry_home": "Carry the loot home",
