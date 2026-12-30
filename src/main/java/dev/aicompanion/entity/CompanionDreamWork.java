@@ -212,7 +212,9 @@ final class CompanionDreamWork {
                 return true;
             }
             if (journal.fulfilled()) {
-                if (owner.distanceToSqr(player) > 12 && owner.distanceToSqr(player) <= 24 * 24) {
+                // The finished gate can separate Oleg from the player. Walk around it before tossing the gift.
+                double distance = owner.distanceToSqr(player);
+                if (distance <= 24 * 24 && (distance > 12 || !owner.hasLineOfSight(player))) {
                     if (now % 20 == 0) owner.getNavigation().moveTo(player, 1);
                     return true;
                 }
