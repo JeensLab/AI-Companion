@@ -48,6 +48,10 @@ final class CompanionAgendaTogether {
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
     /** A fortress floor this far over his feet is one he has to climb to; blocks over the column's own that a bridge to the player takes. */
     private static final int UP = 4, BRIDGE = 8;
+    /** What there is to say of blazes over him; a request for blocks not yet answered; blocks to spare that answer it for good. */
+    private static final int FOLLOW = 1, ASK = 2, OFF = 4, ASKED = 8, MARGIN = 4;
+    /** Blocks that go into a column and into a bridge alike: planks make no bridge, andesite or tuff no column. */
+    private static final Set<Item> STEPS = Set.of(Items.COBBLESTONE, Items.COBBLED_DEEPSLATE, Items.DIRT, Items.NETHERRACK, Items.STONE, Items.BLACKSTONE, Items.BASALT);
     private static final String ABOVE = ". Ифриты наверху, в крепости";
     /** Orders by which the player takes him along: on the common road they are the goal's own way and do not hold it. */
     private static final Set<String> ALONG = Set.of("follow", "come", "enter_room", "enter_portal", "walk_heading", "protect", "stop_protect");
@@ -110,6 +114,7 @@ final class CompanionAgendaTogether {
         // «Стой здесь» and then «продолжай»: he asks to be led, so he comes along (a guard the player set stays).
         if (!c.isFollowing() && !c.isProtecting()) c.setFollowing(true);
         String words = words(next, facts);
+        if (words.contains(ABOVE)) news(goal, c);
         if (!words.equals(goal.said)) c.autonomySay(words);
         goal.said = words;
     }
@@ -202,7 +207,7 @@ final class CompanionAgendaTogether {
 
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
-        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowTried.clear();
+        goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.blazesSaid = 0; goal.bowTried.clear();
         if (c.level().dimension() != Level.OVERWORLD) return;
         // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
         if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
@@ -296,12 +301,44 @@ final class CompanionAgendaTogether {
      * waited in silence): he says they are up there, and what he can do about it: follow the player up ({@link CompanionRecovery}), or not.
      */
     private static String blazes(CompanionEntity c) {
+        return switch (kind(c)) {
+            case FOLLOW -> ABOVE + ": залезай, я следом.";
+            case ASK -> ABOVE + ", а блоков на такую высоту у меня мало: дай булыжника или незерака, и залезу за тобой.";
+            case OFF -> ABOVE + ": строить путь мне выключено, так что следом могу и не залезть.";
+            default -> ". Увижу рядом ифрита — возьмусь.";
+        };
+    }
+
+    /** Which of the lines holds now; 0 when the fortress is not over him. */
+    private static int kind(CompanionEntity c) {
         int up = under(c);
-        if (up == 0) return ". Увижу рядом ифрита — возьмусь.";
-        if (!c.buildWay() || !c.lavaBridgeOn) return ABOVE + ": строить путь мне выключено, так что следом могу и не залезть.";
-        // Planks make a column, but no bridge from its top: only what goes into a bridge is promised on.
-        boolean enough = CompanionLava.plugsCarried(c) >= up + BRIDGE && c.recovery.blocksCarried() >= up;
-        return ABOVE + (enough ? ": залезай, я следом." : ", а блоков на такую высоту у меня мало: дай булыжника или незерака, и залезу за тобой.");
+        if (up == 0) return 0;
+        if (!c.buildWay() || !c.lavaBridgeOn) return OFF;
+        return steps(c) >= up + BRIDGE ? FOLLOW : ASK;
+    }
+
+    private static int steps(CompanionEntity c) {
+        int count = 0;
+        for (int slot = -1; slot < c.getContainerSize(); slot++) {
+            ItemStack stack = slot < 0 ? c.getMainHandItem() : c.getItem(slot);
+            if (STEPS.contains(stack.getItem()) && !c.carriedForPlayer(stack)) count += stack.getCount();
+        }
+        return count;
+    }
+
+    /**
+     * True when there is something of the blazes not yet said, and it is remembered as said. Each line once: the height and the count go up and
+     * down with every step on uneven ground. «Залезай» is said once more only when a request for blocks was met with some to spare.
+     */
+    private static boolean news(Goal goal, CompanionEntity c) {
+        int kind = kind(c);
+        if (kind == 0) return false;
+        boolean answered = kind == FOLLOW && (goal.blazesSaid & ASKED) != 0 && steps(c) >= under(c) + BRIDGE + MARGIN;
+        if ((goal.blazesSaid & kind) != 0 && !answered) return false;
+        goal.blazesSaid |= kind;
+        if (kind == ASK) goal.blazesSaid |= ASKED;
+        if (kind == FOLLOW) goal.blazesSaid &= ~ASKED;
+        return true;
     }
 
     /** How far over his feet the lowest floor of the fortress about him is walked on; 0 with a floor about his height or lower, or none near. */
@@ -324,14 +361,15 @@ final class CompanionAgendaTogether {
     }
 
     /**
-     * Walked under the fortress since the goal last spoke of it, or given the blocks he asked for: said then, once. Not in the middle of a
+     * Walked under the fortress since the goal last spoke of it, or given the blocks he asked for: said then ({@link #news}). Not in the middle of a
      * climb, and not while he stays where he was told to.
      */
     private static void tellOfTheBlazes(CompanionAgendaData data, Goal goal, CompanionEntity c, Milestone at, CompanionFacts facts) {
         if (at.kind() != Kind.PREY || at.item() != Items.BLAZE_ROD || c.level().dimension() != Level.NETHER || c.isSelfRescuing()
                 || !c.isFollowing() && !c.isProtecting()) return;
-        String line = blazes(c), words = words(at, facts);
-        if (!line.startsWith(ABOVE) || !words.contains(line) || goal.said.contains(line)) return;
+        String words = words(at, facts);
+        // With eyes enough for the frames the goal speaks of the spare rods and nothing of the blazes.
+        if (!words.contains(ABOVE) || !news(goal, c)) return;
         goal.said = words;
         data.setDirty();
         c.autonomySay(words);

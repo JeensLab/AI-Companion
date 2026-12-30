@@ -76,9 +76,7 @@ final class CompanionSpan {
         if (triedAside || !c.buildWay() || high < 2 || high > HIGH || open(level, feet, to.getY() + 1) || CompanionLava.plugsCarried(c) < high) return false;
         Set<BlockPos> cells = new HashSet<>();
         for (BlockPos cell : BlockPos.betweenClosed(feet.offset(-ASIDE, -1, -ASIDE), feet.offset(ASIDE, 1, ASIDE)))
-            // Not the very next cell: the walk of one step counted as done before he had left the floor over him.
-            if (Math.max(Math.abs(cell.getX() - feet.getX()), Math.abs(cell.getZ() - feet.getZ())) >= 2
-                    && !CompanionBridge.missing(level, cell.below()) && open(level, cell, to.getY() + 1)) cells.add(cell.immutable());
+            if (!CompanionBridge.missing(level, cell.below()) && open(level, cell, to.getY() + 1)) cells.add(cell.immutable());
         int busy = c.work.route.busyAnswers();
         Path way = cells.isEmpty() ? null : c.work.route.toCells(cells);
         if (way == null && c.work.route.busyAnswers() != busy) return true;
@@ -90,28 +88,11 @@ final class CompanionSpan {
         return set();
     }
 
-    /**
-     * A step from under the open sky to under the very floor the player stands on, where a column would end at the ceiling: he builds it
-     * here instead. Only with the way from here his to make (the switches, blocks a bridge takes); any other overhang is walked under as before.
-     */
-    boolean shuts(ServerLevel level, BlockPos feet, BlockPos aside, BlockPos to) {
-        int high = to.getY() - feet.getY();
-        if (high < 2 || high > HIGH || Math.max(Math.abs(to.getX() - aside.getX()), Math.abs(to.getZ() - aside.getZ())) > FAR
-                || !c.buildWay() || !c.lavaBridgeOn || CompanionLava.plugsCarried(c) < high || !open(level, feet, to.getY() + 1)) return false;
-        // The player's floor, unbroken from over that step to under his feet: a tree's crown or a ledge of the rock beside is not it.
-        for (BlockPos cell = aside.atY(to.getY() - 1); ; cell = cell.offset(Integer.signum(to.getX() - cell.getX()), 0, Integer.signum(to.getZ() - cell.getZ()))) {
-            if (hollow(level, cell)) return false;
-            if (cell.getX() == to.getX() && cell.getZ() == to.getZ()) return true;
-        }
-    }
-
-    /** Nothing to bump into from this cell up to that height, and no liquid: grass and flowers are no ceiling. */
+    /** Air from this cell up to that height. */
     private static boolean open(ServerLevel level, BlockPos from, int top) {
-        for (BlockPos cell = from; cell.getY() <= top; cell = cell.above()) if (!hollow(level, cell) || !level.getFluidState(cell).isEmpty()) return false;
+        for (BlockPos cell = from; cell.getY() <= top; cell = cell.above()) if (!level.getBlockState(cell).isAir()) return false;
         return true;
     }
-
-    private static boolean hollow(ServerLevel level, BlockPos cell) { return level.getBlockState(cell).getCollisionShape(level, cell).isEmpty(); }
 
     private boolean wanted(ServerLevel level, BlockPos to) {
         BlockPos feet = c.blockPosition();

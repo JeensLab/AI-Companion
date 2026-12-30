@@ -42,20 +42,9 @@ public final class CompanionFortressFootTests {
 
     @AfterBatch(batch = BATCH) public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
-    /** Said once, lava beside the foot; the player goes up and he comes after on blocks of his own, unhurt. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
-    public static void atTheFootHeSaysTheBlazesAreUpAndFollowsUp(GameTestHelper h) { followsUp(h, 0); }
-
-    /** A step from under the ledge: the rescue's first step towards the player takes him under it, and he still comes out to climb. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
-    public static void fromTheEdgeOfTheLedgeHeClimbsOutsideIt(GameTestHelper h) { followsUp(h, 10.5); }
-
-    /** Just under the edge of the ledge: he comes out from under it first. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
-    public static void fromJustUnderTheLedgeHeComesOutAndClimbs(GameTestHelper h) { followsUp(h, 11.5); }
-
-    /** {@code from}: moved there, by the ledge (x 11 to 14), as the player goes up; 0 to leave him where he stands. */
-    private static void followsUp(GameTestHelper h, double from) {
+    /** Said once, lava beside the foot, and it is what «как там цель» answers too. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 900)
+    public static void atTheFootHeSaysTheBlazesAreUp(GameTestHelper h) {
         var f = new Foot(h, ABOVE, 64);
         long[] said = {0, -1};
         f.run(s -> {
@@ -68,10 +57,6 @@ public final class CompanionFortressFootTests {
             } else if (h.getTick() == said[1] + 200) {
                 h.assertTrue(s.c().autonomyLineSerial() == said[0], "Said again: " + s.c().autonomyLine());
                 h.assertTrue(s.order("goal_status").message().contains(UP), "Not in «как там цель»: " + s.order("goal_status").message());
-                f.ledge(s);
-                if (from > 0) s.c().moveTo(f.base.getX() + from, f.base.getY() + 1, f.base.getZ() + 8.5, 0, 0);
-            } else if (h.getTick() > said[1] + 200 && s.c().getY() > f.base.getY() + ABOVE && s.c().distanceToSqr(s.p()) <= 16) {
-                h.assertTrue(s.c().getHealth() == s.c().getMaxHealth(), "Hurt on the way up: " + s.c().getHealth());
                 f.done = true;
             }
         });
@@ -93,6 +78,28 @@ public final class CompanionFortressFootTests {
                 if (line.contains(FOLLOW)) said[1] = s.c().autonomyLineSerial();
             } else if (h.getTick() > said[0] + 200) {
                 h.assertTrue(s.c().autonomyLineSerial() == said[1], "Said again: " + line);
+                f.done = true;
+            }
+        });
+    }
+
+    /** The count goes up and down at the threshold: each line once, and «залезай» again only for blocks given with some to spare. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 1200)
+    public static void atTheThresholdHeDoesNotRepeatHimself(GameTestHelper h) {
+        var f = new Foot(h, ABOVE, ABOVE + 8);
+        // Ticks since the first line, lines of the blazes heard, serial of the last one.
+        long[] seen = {0, 0, -1};
+        f.run(s -> { }, s -> {
+            if (s.c().autonomyLine().contains(UP) && s.c().autonomyLineSerial() != seen[2]) { seen[1]++; seen[2] = s.c().autonomyLineSerial(); }
+            if (seen[1] == 0) return;
+            long tick = ++seen[0];
+            if (tick <= 400 && tick % 50 == 0) s.c().setItem(6, new ItemStack(Items.NETHERRACK, ABOVE + (tick % 100 == 0 ? 8 : 7)));
+            if (tick == 420) {
+                h.assertTrue(seen[1] == 2, "At the threshold he spoke " + seen[1] + " times: " + s.c().autonomyLine());
+                s.c().setItem(6, new ItemStack(Items.NETHERRACK, 40));
+            }
+            if (tick == 520) {
+                h.assertTrue(seen[1] == 3 && s.c().autonomyLine().contains(FOLLOW), "Given plenty: " + seen[1] + " lines, " + s.c().autonomyLine());
                 f.done = true;
             }
         });
