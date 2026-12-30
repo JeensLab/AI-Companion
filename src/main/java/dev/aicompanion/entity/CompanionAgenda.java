@@ -774,4 +774,5 @@ public final class CompanionAgenda {
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
     /** For GameTests: whether a step of the goal is running for the player. */
     public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
+    static boolean stowing(UUID owner) { Run run = RUNS.get(owner); return run != null && CompanionAgendaStow.STOW.equals(run.milestone); }
 }

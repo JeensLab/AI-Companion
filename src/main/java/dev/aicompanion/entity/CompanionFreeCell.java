@@ -337,7 +337,7 @@ public final class CompanionFreeCell {
     /** Not on a deed of his own, nor while a house goes up: its template wants blocks of the spare kinds. */
     private boolean allowed() { return on && !c.autonomy().running() && c.work.job != CompanionWork.Job.HOUSE; }
 
-    private int free() {
+    int free() {
         int free = 0;
         for (ItemStack stack : c.companionInventory) if (stack.isEmpty()) free++;
         return free;

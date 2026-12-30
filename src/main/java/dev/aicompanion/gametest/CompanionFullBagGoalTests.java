@@ -137,25 +137,40 @@ public final class CompanionFullBagGoalTests {
 
     /**
      * In game 30.12: lapis, wool, redstone and a gate held the last cells, and the dragon goal stopped at «некуда класть кремень». What the goal has no
-     * use for goes into a chest; its own iron, the potion and the food stay.
+     * use for goes into a chest; its own iron, the potion, the arrows, the bucket, a named thing, the sand the player had him bring and the food stay, and a chest
+     * that is not his is left alone.
      */
     @GameTest(template = "marathon_cave", batch = "diamond_goal_ends", timeoutTicks = 1200)
     public static void whatTheGoalHasNoUseForGoesIntoAChest(GameTestHelper h) {
         List<ItemStack> bag = new java.util.ArrayList<>(List.of(CompanionDiamondGoalTests.supplies(32, 4)));
         ItemStack potion = net.minecraft.world.item.alchemy.PotionContents.createItemStack(Items.POTION, net.minecraft.world.item.alchemy.Potions.FIRE_RESISTANCE);
         bag.addAll(List.of(new ItemStack(Items.LAPIS_LAZULI, 34), new ItemStack(Items.BLACK_WOOL), new ItemStack(Items.REDSTONE, 4), new ItemStack(Items.OAK_FENCE_GATE),
-                potion, new ItemStack(Items.OAK_LOG, 8)));
+                potion, new ItemStack(Items.OAK_LOG, 8), new ItemStack(Items.ARROW, 40), new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.SAND, 32)));
+        ItemStack named = new ItemStack(Items.BLUE_WOOL);
+        named.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, net.minecraft.network.chat.Component.literal("Шарф"));
+        bag.add(named);
         var rig = CompanionDiamondGoalTests.rig(h, false, bag.toArray(new ItemStack[0]));
         CompanionEntity c = rig.c();
+        CompoundTag saved = new CompoundTag(), kinds = new CompoundTag();
+        c.addAdditionalSaveData(saved);
+        kinds.putInt("minecraft:sand", 32);
+        saved.put("OrderedItems", kinds);
+        c.readAdditionalSaveData(saved);
+        BlockPos foreign = c.blockPosition().offset(2, 0, 0);
+        h.getLevel().setBlockAndUpdate(foreign, Blocks.CHEST.defaultBlockState());
+        ((net.minecraft.world.level.block.entity.ChestBlockEntity) h.getLevel().getBlockEntity(foreign)).setItem(0, new ItemStack(Items.DIAMOND_SWORD));
         for (int slot = bag.size(); slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.BREAD, 64));
         CompanionDiamondGoalTests.start(h, rig, 1);
         h.succeedWhen(() -> {
             int stored = 0;
-            for (BlockPos pos : BlockPos.betweenClosed(c.blockPosition().offset(-10, -4, -10), c.blockPosition().offset(10, 4, 10)))
+            for (BlockPos pos : BlockPos.betweenClosed(foreign.offset(-10, -4, -10), foreign.offset(10, 4, 10)))
                 if (h.getLevel().getBlockEntity(pos) instanceof net.minecraft.world.level.block.entity.ChestBlockEntity chest)
                     stored += chest.countItem(Items.LAPIS_LAZULI) + chest.countItem(Items.BLACK_WOOL) + chest.countItem(Items.REDSTONE) + chest.countItem(Items.OAK_FENCE_GATE);
             h.assertTrue(stored == 40, "In the chest: " + stored + " | " + c.getStoredItemsSummary() + " | " + CompanionDiamondGoalTests.report(h, rig));
-            h.assertTrue(count(c, Items.POTION) == 1 && count(c, Items.BREAD) >= 64 && lying(h, c, Items.LAPIS_LAZULI) == 0, "Not only the surplus went: " + c.getStoredItemsSummary());
+            h.assertTrue(count(c, Items.POTION) == 1 && count(c, Items.BREAD) >= 64 && lying(h, c, Items.LAPIS_LAZULI) == 0 && count(c, Items.ARROW) == 40 && count(c, Items.WATER_BUCKET) == 1
+                    && count(c, Items.SAND) == 32 && count(c, Items.BLUE_WOOL) == 1, "Not only the surplus went: " + c.getStoredItemsSummary());
+            var chest = (net.minecraft.world.level.block.entity.ChestBlockEntity) h.getLevel().getBlockEntity(foreign);
+            for (int slot = 1; slot < chest.getContainerSize(); slot++) h.assertTrue(chest.getItem(slot).isEmpty(), "Put into a chest that is not his: " + chest.getItem(slot));
             h.assertTrue(CompanionDiamondGoalTests.state(h, rig) == CompanionAgenda.State.ACTIVE, "The goal stopped: " + CompanionDiamondGoalTests.report(h, rig));
         });
     }

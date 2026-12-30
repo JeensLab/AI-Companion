@@ -662,6 +662,7 @@ final class CompanionChests {
         if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
         else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
         if (CompanionWork.SURPLUS.equals(w.requestedItem)) CompanionDreamSupplies.keepForDream(w.owner, keeps);
+        if (CompanionWork.SURPLUS.equals(w.requestedItem) && CompanionAgendaStow.running(w.owner)) CompanionAgendaStow.keepMore(w.owner, keeps);
         return keeps;
     }
     /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
