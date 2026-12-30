@@ -35,6 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * that is no better than either of those two is thrown back to the giver, from the hand-over's own reach and only where it cannot be
  * lost. Following, he walks up to a giver a few steps off first. Only what was just given is ever thrown; a named or enchanted one never is. While
  * he has an order, a goal or a fight he keeps it without a word. Nothing is saved: after a reload he simply keeps what he has.
+ * Armor better than his own goes on him at once, whatever he is at, and is never thrown back.
  */
 public final class CompanionToolGift {
     /** A tool or a sword, as the pick of the spare and the judgement of a gift see it. */
@@ -71,6 +72,8 @@ public final class CompanionToolGift {
     /** A tool is to go back and the giver is out of reach; where the giver stood when the way to them was last searched. */
     private boolean due;
     private BlockPos asked;
+    /** When the last piece of a thrown set went on, till he has said so: one line for the whole set. */
+    private long worn;
 
     CompanionToolGift(CompanionEntity c) { this.c = c; }
 
@@ -114,12 +117,13 @@ public final class CompanionToolGift {
     /** Called as he takes a drop up, with the stack as it lay. */
     void received(ItemEntity fell) {
         var data = fell.getPersistentData();
-        if (!on || data.getBoolean(CompanionPlayersThings.MARK)
+        if (data.getBoolean(CompanionPlayersThings.MARK)
                 || data.hasUUID(CompanionBag.BELONGINGS) || data.hasUUID(CompanionBag.BELONGINGS_SPOT)) return;
         // Only what a player threw has a thrower: a block's drop, a mob's loot and a death's scatter have none or a mob.
         if (!(fell.getOwner() instanceof ServerPlayer giver) || !giver.getUUID().equals(c.getOwnerId())) return;
+        if (c.equipment.wearGift(fell.getItem())) { worn = c.level().getGameTime(); return; }
         Kind kind = kind(fell.getItem());
-        if (kind == null || kept.contains(kind) && c.level().getGameTime() < keptUntil || busy()) return;
+        if (!on || kind == null || kept.contains(kind) && c.level().getGameTime() < keptUntil || busy()) return;
         waiting.add(new Gift(fell.getItem().copy(), kind, giver.getUUID(), c.level().getGameTime()));
         OPEN.put(giver.getUUID(), new WeakReference<>(this));
         refresh();
@@ -127,6 +131,10 @@ public final class CompanionToolGift {
 
     /** Once a second; nothing to do unless a gift waits. */
     void tick() {
+        if (worn != 0 && c.level().getGameTime() - worn >= SETTLE_TICKS) {
+            worn = 0;
+            c.autonomySay("О, броня! Уже на мне, спасибо.", false);
+        }
         if (waiting.isEmpty() || !(c.level() instanceof ServerLevel level)) return;
         if (busy()) { stopWaiting(); refresh(); return; }
         long age = level.getGameTime() - waiting.getLast().at;
