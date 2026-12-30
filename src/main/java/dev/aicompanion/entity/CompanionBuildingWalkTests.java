@@ -36,6 +36,8 @@ public final class CompanionBuildingWalkTests {
 
     @GameTest(template = "empty")
     public static void buildingPhrasesAreHeard(GameTestHelper h) {
+        // The shared client snapshot can still contain markers from another GameTest.
+        List<String> noMarkers = List.of();
         String[][] said = {
                 {"Олег, пойдём в деревню", "to_village"}, {"пойдем в деревню, Олег!", "to_village"}, {"отведи меня в деревню", "to_village"},
                 {"веди к деревне", "to_village"}, {"найди деревню", "to_village"}, {"ну давай сходим до ближайшей деревни", "to_village"},
@@ -53,24 +55,26 @@ public final class CompanionBuildingWalkTests {
                 {"пойдём в подземную крепость", "to_stronghold"}, {"веди к городу Края", "to_end_city"},
                 {"в другую", "to_other"}, {"веди в другую", "to_other"}, {"пойдём в другую деревню", "to_village_other"}};
         for (String[] pair : said) {
-            String routed = CompanionLocalCommands.route(pair[0], "Олег");
+            String routed = CompanionLocalCommands.route(pair[0], "Олег", noMarkers, true);
             h.assertTrue((WALK + pair[1]).equals(routed), "«" + pair[0] + "» routed as " + routed);
         }
         String[][] asked = {{"где ближайшая деревня?", "to_village"}, {"Олег, где деревня", "to_village"}, {"в какой стороне особняк?", "to_mansion"},
                 {"далеко до аванпоста?", "to_outpost"}, {"есть тут деревня?", "to_village"}, {"где крепость?", "fortress_here"}};
         for (String[] pair : asked) {
-            String routed = CompanionLocalCommands.route(pair[0], "Олег");
+            String routed = CompanionLocalCommands.route(pair[0], "Олег", noMarkers, true);
             h.assertTrue((ASK + pair[1]).equals(routed), "«" + pair[0] + "» routed as " + routed);
         }
         for (String stop : new String[]{"больше не идём", "никуда не идём", "всё, больше не веди", "передумал идти", "стоп"}) {
-            String routed = CompanionLocalCommands.route(stop, "Олег");
+            String routed = CompanionLocalCommands.route(stop, "Олег", noMarkers, true);
             h.assertTrue("companion stop".equals(routed), "«" + stop + "» routed as " + routed);
         }
         for (String other : new String[]{"не пойдём в деревню", "не веди меня в деревню", "я был в деревне", "в деревне был житель", "построй деревню",
                 "где ты видел деревню?", "пойдём со мной в деревню", "пошли в шахту", "пойдём в шахту", "иди в город", "пойдём в деревню и накопай угля", "в деревню не хочу", "найди дерево", "веди в деревню?", "деревня красивая"}) {
-            String routed = CompanionLocalCommands.route(other, "Олег");
+            String routed = CompanionLocalCommands.route(other, "Олег", noMarkers, true);
             h.assertTrue(routed == null || !routed.contains(" to_") && !routed.contains("building"), "«" + other + "» routed as " + routed);
         }
+        String mine = CompanionLocalCommands.route("найди заброшенную шахту", "Олег", List.of("шахта"), true);
+        h.assertTrue(mine == null || !mine.contains("to_mineshaft"), "Past the marker «шахта»: " + mine);
         String marked = CompanionLocalCommands.route("веди в деревню", "Олег", List.of("деревня у реки"), true);
         h.assertTrue(marked == null || !marked.contains("to_village"), "Past the marker of the player: " + marked);
         String own = CompanionLocalCommands.route("веди в село", "Олег", List.of("село"), true);
@@ -79,11 +83,11 @@ public final class CompanionBuildingWalkTests {
         String[][] ambiguous = {{"веди в храм", "temple", "в пустыне", "to_desert_pyramid"}, {"найди руины", "ruins", "тропа руин", "to_trail_ruins"},
                 {"пойдём в город", "city", "древний", "to_ancient_city"}};
         for (String[] row : ambiguous) {
-            String question = CompanionLocalCommands.route(row[0], "Олег");
+            String question = CompanionLocalCommands.route(row[0], "Олег", noMarkers, true);
             h.assertTrue((ASK + "which " + row[1]).equals(question), "«" + row[0] + "» routed as " + question);
-            String answer = CompanionLocalCommands.route(row[2], "Олег");
+            String answer = CompanionLocalCommands.route(row[2], "Олег", noMarkers, true);
             h.assertTrue((WALK + row[3]).equals(answer), "«" + row[2] + "» routed as " + answer);
-            h.assertTrue(CompanionLocalCommands.route(row[2], "Олег") == null, "The answer taken twice: " + row[2]);
+            h.assertTrue(CompanionLocalCommands.route(row[2], "Олег", noMarkers, true) == null, "The answer taken twice: " + row[2]);
         }
         h.assertTrue(CompanionCourse.valid("to_village") && CompanionCourse.valid("to_other") && CompanionCourse.valid("to_mansion_other")
                 && !CompanionCourse.valid("to_castle") && !CompanionCourse.valid("village") && !CompanionCourse.valid("to_village:cow"), "The items of a plan");

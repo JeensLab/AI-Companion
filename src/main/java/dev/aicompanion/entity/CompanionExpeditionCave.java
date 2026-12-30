@@ -29,6 +29,8 @@ final class CompanionExpeditionCave {
     private enum Phase { IDLE, WAIT, EXPLORE, BACK, SEAL, STOCK }
 
     private static final int EXPLORE_RANGE = 16, EXPLORE_TICKS = 20 * 120, SPACING = 5, SETTLE = 30, PIT_TRIES = 60, SEAL_PATIENCE = 200, WATCH_EVERY = 10, LOOK_EVERY = 5, NOTES = 6;
+    /** A cave of more cells than this is big: the stairs turn off from its plugs instead of cutting through them. */
+    private static final int WIDE_CELLS = 60;
     private static final double ARRIVED = 2.5, CONTACT_SQR = 9, RECLOSE_SQR = 9;
     /** How far under his entrance a breach into air open to the sky still opens onto the outside: the slope the first stairs go down. */
     private static final int OUTSIDE_DEPTH = 6;
@@ -39,6 +41,8 @@ final class CompanionExpeditionCave {
     private final CompanionExpeditionOre ore;
     private final BooleanSupplier enough, stone;
     private final Set<BlockPos> sealed = new HashSet<>(), visited = new HashSet<>(), unreachable = new HashSet<>(), cleared = new HashSet<>();
+    /** The plugs of big caves, among {@link #sealed}. */
+    private final Set<BlockPos> wide = new HashSet<>();
     /** The cells of the steps under way while this cave was dealt with: one of them may have opened another, looked for once it is plugged. */
     private final Set<BlockPos> meanwhile = new LinkedHashSet<>();
     private final List<String> notes = new ArrayList<>();
@@ -191,6 +195,18 @@ final class CompanionExpeditionCave {
         return false;
     }
 
+    /** The cells a plug of a big cave stands in: stairs through one of them would open it again, step after step. */
+    boolean crossesWide(List<BlockPos> cells) {
+        for (BlockPos cell : cells) if (wide.contains(cell)) return true;
+        return false;
+    }
+
+    private void keepPlug(BlockPos cell) {
+        w.mine.sealed(cell);
+        sealed.add(cell);
+        if (cave.truncated() || cave.air().size() > WIDE_CELLS) wide.add(cell);
+    }
+
     void reset() {
         given.clear();
         fled.clear();
@@ -203,6 +219,7 @@ final class CompanionExpeditionCave {
         home = waypoint = pit = null;
         failure = null;
         sealed.clear();
+        wide.clear();
         cleared.clear();
         meanwhile.clear();
         visited.clear();
@@ -255,6 +272,7 @@ final class CompanionExpeditionCave {
     /** The cell {@code at} is open and may open onto air that is not his mine: judge it. */
     private boolean detect(ServerLevel level, List<BlockPos> planCells, BlockPos at) {
         sealed.remove(at);
+        wide.remove(at);
         w.mine.unsealed(at);
         Set<BlockPos> mine = dig.mineAir(planCells);
         mine.add(at);
@@ -488,7 +506,7 @@ final class CompanionExpeditionCave {
                 return true;
             }
             switch (CompanionSeal.place(owner, cell)) {
-                case PLACED -> { w.mine.sealed(cell); sealed.add(cell); work++; idle = 0; return true; }
+                case PLACED -> { keepPlug(cell); work++; idle = 0; return true; }
                 case NO_BLOCK -> {
                     if (stocked) return finish("Пролом заделать нечем.");
                     stocked = resealing = true;
@@ -534,8 +552,7 @@ final class CompanionExpeditionCave {
         for (BlockPos cell : planCells) {
             if (!CompanionShaftPlan.open(level, cell) || !facesCave(level, cell)) continue;
             if (!CompanionSeal.replaceable(level, cell) || !CompanionSeal.plug(owner, cell).placed()) continue;
-            w.mine.sealed(cell);
-            sealed.add(cell);
+            keepPlug(cell);
             work++;
             idle = 0;
             plugged = cell;
