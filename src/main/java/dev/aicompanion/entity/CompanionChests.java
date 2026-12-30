@@ -37,6 +37,7 @@ final class CompanionChests {
     BlockPos unreachable;
     private BlockPos homeChest;
     final CompanionMarkedChest marker = new CompanionMarkedChest();
+    final CompanionMoving moving;
     /** A chest with what was asked that has a block over its lid, null while there is none: named in the outcome too (task 90). */
     BlockPos lidShut;
     private static final int ORDER_MAX = 64;
@@ -46,13 +47,14 @@ final class CompanionChests {
 
     final CompanionRawStandIn raw;
 
-    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); }
+    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); moving = new CompanionMoving(w); }
 
     void resetTarget() {
         kind = null;
         cell = "auto";
         homeChest = null;
         marker.reset();
+        moving.reset();
         homeOnly = false;
     }
 
@@ -73,7 +75,7 @@ final class CompanionChests {
 
     /** The container kind a step names in its location, when the step is a store or take order. */
     static String kindFor(String action, String location) {
-        if ("store_items".equals(action) && location != null && location.startsWith(CompanionContainers.MARKER)) return "minecraft:chest";
+        if ("store_items".equals(action) && location != null && (location.startsWith(CompanionContainers.MARKER) || location.startsWith(CompanionMoving.PREFIX))) return "minecraft:chest";
         boolean named = location != null && CompanionContainers.KINDS.contains(location);
         return named && ("store_items".equals(action) || "take_items".equals(action)) ? location : null;
     }
@@ -98,6 +100,7 @@ final class CompanionChests {
     void store(ServerLevel level) {
         if (w.job == CompanionWork.Job.TAKE) { retrieve(level); return; }
         if (w.job == CompanionWork.Job.PLACE_CHEST) { placeRequestedChests(); return; }
+        if (moving.active()) { moving.step(level); return; }
         if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
@@ -682,7 +685,7 @@ final class CompanionChests {
         return keep;
     }
     /** Not a tool, armour, food, bench or chest: a resource a store order of «resources» puts away. */
-    private static boolean resource(ItemStack stack) {
+    static boolean resource(ItemStack stack) {
         return stack.getMaxDamage() == 0 && !(stack.getItem() instanceof ArmorItem) && !stack.has(DataComponents.FOOD)
                 && !stack.is(Items.CRAFTING_TABLE) && !stack.is(Items.CHEST);
     }

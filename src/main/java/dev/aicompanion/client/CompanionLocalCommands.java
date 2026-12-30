@@ -274,6 +274,8 @@ public final class CompanionLocalCommands {
         if (campfire != null) return campfire;
         String haul = CompanionHaulCommands.route(text, companionName, CompanionHaulCommands.on());
         if (haul != null) return haul;
+        String move = CompanionMoveCommands.route(text, companionName, markersEnabled ? markers : List.of(), CompanionMoveCommands.on());
+        if (move != null) return move;
         // «Подбери» takes what lies on the ground here; «принеси» is the work orders below, where the thing may be far.
         // «Ещё» right after a pickup takes the rest of that same thing, not whatever the model guesses.
         PlannedAction more = CompanionPickUpCommands.more(text, companionName);
@@ -598,6 +600,7 @@ public final class CompanionLocalCommands {
             return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
+        if (command.startsWith(CompanionMoveCommands.COMMAND)) return CompanionMoveCommands.plan(command);
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:")
                 && !markedStore(command);
