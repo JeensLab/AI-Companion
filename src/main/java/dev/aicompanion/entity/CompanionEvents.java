@@ -388,6 +388,7 @@ public final class CompanionEvents {
                 if (repeat != null) yield repeat;
                 companion.forPlayer.order(anew || more ? item : null, anew);
                 companion.freeCell.forOrder(item, count, companion.hasCraftingTableNearby() || companion.hasKnownCraftingTableWithin(CompanionWork.BENCH_TRIP));
+                if (CompanionSmithing.makes(companion, item)) yield companion.startWork(CompanionSmithing.CRAFT, item, Math.max(1, count));
                 if (CompanionCraftCosts.supportsCraft(item, count)) yield companion.startWork("prepare_craft", item, count);
                 if (companion.cutterWalk(item, Math.max(1, count)) != null) yield companion.startWork("cutter_craft", item, count);
                 CompanionActionResult made = count == 0 ? null : companion.placement.craftUnlessBenchWalk(item, count); // 0: «всё», stack by stack
@@ -400,7 +401,7 @@ public final class CompanionEvents {
             case CompanionSleep.ACTION, "gather_stone", "gather_dirt", "gather_loose", "sort_chests", "build_house", "build_pen", "breed_animals", "scout_traders", "trade_items", "fill_bucket", "mine_obsidian", "gather_block", "hunt_drop", "compost_meal", "build_portal", "build_cobble_gen", "build_golem", "compost_items", CompanionBrewing.ACTION,
                  "shear_sheep", "milk_animal", "collect_eggs", "strip_log", "harvest_hive", "scoop_mob", "scoop_block", "nether_go", "nether_back", "fish" -> companion.startWork(action, item, count, location);
             // The slot carries what a model's plan left unsaid (CompanionGrinding).
-            case "disenchant_item" -> companion.startWork(action, item, count, location, slot);
+            case "disenchant_item", CompanionSmithing.ACTION -> companion.startWork(action, item, count, location, slot);
             case CompanionHorse.TAME, CompanionHorse.RIDE -> companion.startWork(action, item, count, location);
             case CompanionHorse.DISMOUNT -> {
                 if (count != 1 || item != null && !item.isEmpty() && !item.equals("resources"))

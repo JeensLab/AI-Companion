@@ -137,6 +137,7 @@ public final class CompanionAbilities {
             new Ability("нахожу своих питомцев и зову их за собой", List.of("find_cat", "find_dog", "find_parrot", "follow_cat", "follow_dog", "follow_parrot"), List.of()),
             new Ability("оставляю питомцев сидеть здесь или дома", List.of("sit_cat", "sit_dog", "sit_parrot"), List.of()),
             new Ability("надеваю снаряжение, чиню вещи и снимаю чары", List.of("equip_item", "unequip_item", "repair_item", "disenchant_item"), List.of()),
+            new Ability("улучшаю алмазные вещи до незерита на кузнечном столе", List.of(dev.aicompanion.entity.CompanionSmithing.ACTION), List.of()),
             new Ability("беру подаренный инструмент в дело или в запас", List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(RETURN_SPARE_PHRASE, List.of(KEEP_GIFT_ACTION), List.of()),
             new Ability(SAMPLE_ORDER_PHRASE, List.of("take_items", "give_items"), List.of()),

@@ -201,11 +201,18 @@ final class CompanionEquipment {
         };
     }
 
+    boolean betterThanWorn(ItemStack piece, EquipmentSlot slot) {
+        ItemStack worn = c.getItemBySlot(slot);
+        return worn.isEmpty() || worn.getItem() instanceof net.minecraft.world.item.ArmorItem && equipmentScore(piece, slot) > equipmentScore(worn, slot);
+    }
+
     private double equipmentScore(ItemStack stack, EquipmentSlot slot) {
         boolean armor = slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR;
         var relevant = stack.getAttributeModifiers().modifiers().stream()
                 .filter(entry -> entry.attribute().equals(armor ? Attributes.ARMOR : Attributes.ATTACK_DAMAGE)).toList();
         double score = new net.minecraft.world.item.component.ItemAttributeModifiers(relevant, true).compute(armor ? 0 : 1, slot);
+        // Diamond and netherite guard alike and differ in toughness: without it a worn netherite piece gave way to a fresh diamond one.
+        if (armor && stack.getItem() instanceof net.minecraft.world.item.ArmorItem piece) score += Math.min(piece.getToughness(), 9) / 10;
         return score * 10000 + (stack.isDamageableItem() ? stack.getMaxDamage() - stack.getDamageValue() : 0);
     }
 
