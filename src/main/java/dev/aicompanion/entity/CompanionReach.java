@@ -2,12 +2,10 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.item.BlockItem;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.EmptyBlockGetter;
@@ -19,9 +17,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Set;
-import java.util.UUID;
 
 /**
  * The one answer to «how does he get to this block and work it», asked by every place that chooses a target. The answer is a
@@ -71,12 +67,6 @@ public final class CompanionReach {
         public Available(int count, int soil, boolean water) { this(count, soil, water, false, false); }
         public Available(int count, int soil, boolean water, boolean pending) { this(count, soil, water, pending, false); }
         public boolean some() { return count > 0; }
-        /** The two answers together: the blocks themselves and the drops of other blocks. */
-        public static Available sum(Available a, Available b) {
-            if (a == null) return b;
-            if (b == null) return a;
-            return new Available(a.count() + b.count(), Math.max(a.soil(), b.soil()), a.water() || b.water(), a.pending() || b.pending(), a.more() || b.more());
-        }
     }
 
     /** A floor across a gap: the bank he walks to, the cell he works the block from, and the cells of floor to lay between. */
@@ -85,12 +75,6 @@ public final class CompanionReach {
     }
 
     private CompanionReach() { }
-
-    /** The last decision line said for a companion: a way asked again every tick is one decision, not sixty lines. */
-    private static final java.util.Map<UUID, String> SAID = java.util.Collections.synchronizedMap(
-            new java.util.LinkedHashMap<UUID, String>(64, .75F, true) {
-                @Override protected boolean removeEldestEntry(java.util.Map.Entry<UUID, String> eldest) { return size() > 64; }
-            });
 
     /**
      * How he gets to this block and works it. {@code reach}: how close a stand cell must be; {@code forTheDrop}: the drop must
@@ -425,29 +409,6 @@ public final class CompanionReach {
         double across = Math.hypot(block.getX() + .5D - c.getX(), block.getZ() + .5D - c.getZ());
         String vertical = rise > 0 ? CompanionWorkItems.blocks(rise) + " вверх" : rise < 0 ? CompanionWorkItems.blocks(-rise) + " вниз" : "на моей высоте";
         return vertical + (across < .6D ? "" : " и " + Math.round(across) + " вбок");
-    }
-
-    /** One line per decision, in the game log as well as the journal: the block, where it is, how far up and across, the answer, the shape, and why not. */
-    public static void decision(CompanionEntity c, BlockPos block, How how) {
-        if (!(c.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return;
-        BlockPos feet = c.blockPosition();
-        double across = Math.hypot(block.getX() + .5D - c.getX(), block.getZ() + .5D - c.getZ());
-        String answer = how.way().name().toLowerCase(Locale.ROOT);
-        // A way asked again every tick is one decision, not sixty lines: said again only when it changes.
-        String line = block.toShortString() + "|" + answer + "|" + how.steps() + "|" + how.gap() + "|" + how.why();
-        if (line.equals(SAID.get(c.getUUID()))) return;
-        SAID.put(c.getUUID(), line);
-        int rise = block.getY() - feet.getY();
-        String id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(block).getBlock()).toString();
-        String text = block.toShortString() + " «" + id + "»: " + (rise >= 0 ? "+" + rise : String.valueOf(rise)) + " вверх/"
-                + Math.round(across * 10) / 10D + " вбок → " + answer + " (" + how.shape() + ")"
-                + (how.steps() > 0 ? ", " + how.steps() + " шагов земли" : how.gap() > 0 ? ", " + how.gap() + " клеток пола" : "")
-                + (how.why().isEmpty() ? "" : "; почему: " + how.why());
-        dev.aicompanion.CompanionDiagnostics.say(c.diagnosticTrace(), "way_decision", text, "entity", c.getUUID(),
-                "block", block.toShortString(), "id", id,
-                "rise", rise, "across", Math.round(across * 100) / 100D,
-                "answer", answer, "shape", how.shape(),
-                "steps", how.steps(), "gap", how.gap(), "why", how.why());
     }
 
     /**
