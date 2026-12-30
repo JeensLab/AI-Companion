@@ -6,7 +6,7 @@ import net.minecraft.world.item.Items;
 /** The playable sequence. The other display blocks remain registered for worlds that already contain them. */
 public enum DreamProject {
     LIBRARY(Dream.LIBRARIAN, "библиотека", Items.BOOK, "книгу",
-            "Построй библиотеку", "Для читального зала нужны 66 книжных полок, кафедра, стекло и дерево.",
+            "Построй библиотеку", "Для большой библиотеки нужны 66 книжных полок, кафедра, стекло и дерево.",
             "Я оставил для тебя место у окна. А эту книгу хочу подарить тебе."),
     CITY(Dream.ARCHITECT, "небесный город", Items.FEATHER, "перо",
             "Построй небесный город", "Выбери площадку в обычном мире на Y от 200. После стройки убери опору под островами и мостами.",
