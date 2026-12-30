@@ -118,6 +118,8 @@ public final class CompanionPlanRunner {
         default CompletableFuture<List<PlannedAction>> resume() { return CompletableFuture.completedFuture(List.of()); }
         /** Whether «продолжай» would take up a long goal on hold. */
         default CompletableFuture<Boolean> resumesLongGoal() { return CompletableFuture.completedFuture(false); }
+        /** Whether he is too far from the player to lead him anywhere. */
+        default CompletableFuture<Boolean> apart() { return CompletableFuture.completedFuture(false); }
         default void waitsBusy(String type) {} // a step turned away while he is at other work: it is tried again after that
         default void gaveUpPart() {} // an obtain_item was given up
     }
@@ -260,6 +262,12 @@ public final class CompanionPlanRunner {
                     return step(run, index, run.plan.get(index), false);
                 });
             });
+        // «Веди к крепости» said to him down in the mine: to the player first, or he waits for him down there and the eye flies into the rock.
+        if ("walk_heading".equals(action.type()) && !run.met && !retried) return port.apart().thenCompose(apart -> {
+            run.met = true;
+            if (apart) run.plan.add(index, new PlannedAction("come", 0, 1));
+            return step(run, index, run.plan.get(index), false);
+        });
         // «Добудь X»: the chain of real steps is planned now, from the bag as it is after the steps before (CompanionObtain).
         // After each of its steps the chain is planned again (replan), so steps that became needless drop out and a shortage is dug up.
         if ("obtain_item".equals(action.type())) {
@@ -560,7 +568,7 @@ public final class CompanionPlanRunner {
         // The takes for a craft are asked anew by «продолжай», from the bag as it is then: kept, they would take twice.
         tail.removeIf(step -> "take_items".equals(step.type()) && run.supply.contains(step));
         // The interrupted step as it ran: a retry asks only for what is left of it.
-        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, run.running);
+        if (run.runningAt == start && !tail.isEmpty() && run.running.type().equals(tail.getFirst().type())) tail.set(0, CompanionMoveCommands.kept(run.running));
         // A split order between two of its cumulative steps: the next step keeps the one baseline it started with.
         if (run.obtain == null && run.lastObtain != null && !tail.isEmpty()) {
             PlannedAction next = tail.getFirst();
@@ -891,6 +899,8 @@ public final class CompanionPlanRunner {
         boolean replan;
         /** The goal_resume step was looked up once: a second look would take nothing and must not loop. fromRest: it found a rest put aside. */
         boolean resumed, fromRest;
+        /** Looked once whether he is by the player to lead him. */
+        boolean met;
         /** The step that runs now and its index; a retry differs from the plan's own step. */
         PlannedAction running;
         int runningAt = -1;

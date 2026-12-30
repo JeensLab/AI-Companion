@@ -38,6 +38,8 @@ public final class CompanionPickUp {
 
     /** «всё»: any drop lying around, taken by «подбери всё» or a bare «подбери». */
     public static final String ANY_ITEM = "minecraft:any";
+    /** «Забери свои вещи»: what fell where he died, and with nothing left there whatever lies around. */
+    public static final String OWN_THINGS = "minecraft:own";
     /** «всё, кроме …»: {@link #ANY_ITEM}, this mark and the ids of what is left lying, with commas between them. */
     public static final String EXCEPT = "!";
     /** On a drop such an order named: it is left lying when he passes too, until an order takes it. */
@@ -79,6 +81,7 @@ public final class CompanionPickUp {
 
     /** «Всё, что лежит»: every drop, in one order. */
     private static final Meaning ANY = new Meaning("вещи", "вещи", "вещей", stack -> true, null, null, 0, "");
+    private static final Meaning OWN = new Meaning("свои вещи", "свои вещи", "моих вещей", stack -> true, null, null, 0, "");
 
     /** «Стрелы»: every kind of arrow, lying as an item or stuck in a block (CompanionStuckArrows). */
     private static final Meaning ARROWS = new Meaning("стрелы", "стрелы", "стрел", stack -> stack.is(ItemTags.ARROWS), null, null, 0, "");
@@ -106,6 +109,7 @@ public final class CompanionPickUp {
         String id = item.trim().toLowerCase(Locale.ROOT);
         if (id.isEmpty()) return null;
         if (ANY_ITEM.equals(id) || "any".equals(id) || "all".equals(id) || "minecraft:all".equals(id)) return ANY;
+        if (OWN_THINGS.equals(id)) return OWN;
         if (id.startsWith(ANY_ITEM + EXCEPT)) return allBut(id.substring(ANY_ITEM.length() + EXCEPT.length()));
         if (CompanionGame.ANY_MEAT.equals(id)) {
             return new Meaning("мясо", "мясо", "мяса", CompanionPickUp::anyMeat, "hunt_animals", "food", 1, "Иду охотиться.");
@@ -130,7 +134,7 @@ public final class CompanionPickUp {
         StringBuilder names = new StringBuilder();
         for (String id : ids.split(",")) {
             Meaning meaning = id.contains(EXCEPT) ? null : of(id);
-            if (meaning == null || meaning == ANY) return null;
+            if (meaning == null || meaning == ANY || meaning == OWN) return null;
             left.add(meaning);
             // «кроме «…»»: the frame word of a single thing («предмета») reads badly in a list.
             if (left.size() <= NAMED) names.append(names.length() == 0 ? ", кроме " : ", ").append(meaning.genitive().replace("предмета ", ""));
@@ -474,6 +478,12 @@ public final class CompanionPickUp {
         if (meaning == null) return CompanionActionResult.failed("Не понял, что подобрать: «" + item + "».");
         if (count < 1 || count > 64) return CompanionActionResult.failed("За раз подбираю от 1 до 64 предметов.");
         if (!(c.level() instanceof ServerLevel level)) return CompanionActionResult.failed("Для подбора нужен загруженный мир.");
+        if (meaning == OWN) {
+            String fell = c.deathTrip.active() ? "Уже иду за ними." : c.deathTrip.sentFor(stack -> true);
+            if (fell != null) return CompanionActionResult.blocked(fell);
+            if (find(level, c.blockPosition(), c.pickUpRadius(), ANY, 1, c.getOwnerId()).isEmpty()) return CompanionActionResult.failed("Своих вещей нигде не вижу.");
+            return start(c, ANY_ITEM, count);
+        }
         // The player in another world asks for what lies there; a hunt or a dig in its place needs an order of its own.
         boolean fallback = meaning.fallbackAction() != null && !CompanionAway.playerElsewhere(c);
         // The order says how much: «подбери 8 брёвен» falls back on 8, the route's 64 («no number») keeps the meaning's own amount.
@@ -500,7 +510,10 @@ public final class CompanionPickUp {
         if (CompanionStuckArrows.onlyUntakeable(level, c.blockPosition(), c.pickUpRadius(), meaning::is))
             return CompanionActionResult.failed("Стрелы тут торчат, но такие игра поднять не даёт.");
         String honest = "Рядом нет " + meaning.genitive() + ". " + lying(level, c.blockPosition(), c.pickUpRadius(), c.getOwnerId());
-        if (!fallback) return CompanionActionResult.failed(honest);
+        if (!fallback) {
+            String fell = c.deathTrip.sentFor(meaning::is);
+            return fell == null ? CompanionActionResult.failed(honest) : CompanionActionResult.blocked(fell);
+        }
         CompanionActionResult taken = c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
         if (!taken.success()) return CompanionActionResult.failed(honest);
         // The fallback is the rest of this order, not a refusal of it: the workId is kept so the plan waits for that work,
