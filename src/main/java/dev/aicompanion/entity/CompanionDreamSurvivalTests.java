@@ -25,6 +25,28 @@ public final class CompanionDreamSurvivalTests {
     @GameTest(template = "tall_tree", batch = "dream_library", timeoutTicks = LIMIT)
     public static void buildsReadingRoomFromTrees(GameTestHelper h) { run(h, DreamProject.LIBRARY); }
 
+    @GameTest(template = "large_search", skyAccess = true)
+    public static void cityFindsLevelGroundBesideAnUnreachableRoof(GameTestHelper h) {
+        var start = new BlockPos(64, 4, 64);
+        for (var pos : BlockPos.betweenClosed(34, 3, 34, 94, 3, 94)) h.setBlock(pos, Blocks.STONE);
+        // The first candidate is four blocks above the plain, like the roof of the previous library.
+        for (var pos : BlockPos.betweenClosed(58, 7, 58, 62, 7, 62)) h.setBlock(pos, Blocks.OAK_PLANKS);
+        var oleg = h.spawn(AICompanionMod.COMPANION.get(), start);
+        var player = h.makeMockServerPlayerInLevel();
+        var feet = h.absolutePos(start.offset(0, 0, 3));
+        player.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
+        oleg.setOwnerId(player.getUUID());
+        Dreams.configure(player, true, 10);
+        player.getPersistentData().getCompound("aicompanion:dreams").putString("active", DreamProject.CITY.dream.id());
+        h.runAfterDelay(3, () -> {
+            h.assertTrue(oleg.onGround(), "Companion did not land");
+            oleg.autonomy().setEnabled(true);
+            var shift = new CompanionDreamWork(oleg);
+            h.assertTrue(shift.start(h.getLevel(), player), "An inaccessible roof hid the open ground beside it");
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "dream_clouds", timeoutTicks = LIMIT)
     public static void buildsCloudsAndReturnsToGround(GameTestHelper h) { run(h, DreamProject.CITY); }
 
