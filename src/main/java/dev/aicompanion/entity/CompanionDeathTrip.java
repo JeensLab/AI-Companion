@@ -111,6 +111,8 @@ public final class CompanionDeathTrip {
     private BlockPos setOutFrom = BlockPos.ZERO;
     /** There was no way last time: not a word till there is one. */
     private boolean quiet;
+    /** The answer to an order says it already ({@link #sentFor}). */
+    private boolean answered;
     private String lastLine = "";
 
     CompanionDeathTrip(CompanionEntity c) { this.c = c; }
@@ -181,13 +183,14 @@ public final class CompanionDeathTrip {
         triedAt.clear();
         noWayFrom.clear();
         if (toldToStay()) c.setFollowing(true);
-        return begin(false) ? "Тут их нет, они там, где я погиб. Иду за вещами №" + placeNumber + "." : null;
+        answered = true;
+        boolean off = begin();
+        answered = false;
+        return off ? "Тут их нет, они там, где я погиб. Иду за вещами №" + placeNumber + "." : null;
     }
 
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
-    public boolean begin() { return begin(true); }
-
-    private boolean begin(boolean aloud) {
+    public boolean begin() {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         // Waiting for the player on the far side of a portal, he does not leave his place (CompanionFirstThrough).
         if (c.firstThrough.waiting()) return false;
@@ -241,7 +244,7 @@ public final class CompanionDeathTrip {
             data.attempted(c.getOwnerId(), place.id());
             start(place, live, level, number);
             quiet = stood != null;
-            if (!quiet && aloud) say("Иду за вещами №" + number + ".");
+            if (!quiet && !answered) say("Иду за вещами №" + number + ".");
             return true;
         }
         // A drop is said once, at the end of the pass, whether or not another place was found.
