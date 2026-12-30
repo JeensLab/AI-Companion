@@ -1141,6 +1141,56 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
+    /** From where there is no way he neither spends his tries on the place nor repeats himself every half a minute; from elsewhere, with a way, he goes and says so. */
+    @GameTest(template = "empty", timeoutTicks = 5000)
+    public static void aPlaceWithNoWayFromHereWaitsForAnotherSpot(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        BlockPos feet = yard(h, c, 12), pocket = feet.offset(3, 0, 0);
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++)
+            if (dx != 0 || dz != 0) for (int dy = 0; dy < 2; dy++) DeathTestKit.put(h, pocket.offset(dx, dy, dz), Blocks.STONE);
+        DeathTestKit.put(h, pocket.above(2), Blocks.STONE);
+        UUID spotId = place(h, c, pocket, 20, stack(h, pocket, new ItemStack(Items.DIAMOND, 2)));
+        var spots = CompanionDeathSpots.get(h.getLevel().getServer());
+        List<String> said = new java.util.ArrayList<>();
+        long[] serial = {c.autonomyLineSerial()};
+        boolean[] open = {false};
+        h.onEachTick(() -> {
+            // He may stroll: from farther off it is another spot, and he looks again.
+            if (!open[0] && c.blockPosition().distManhattan(feet) > 5) c.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
+            if (c.autonomyLineSerial() != serial[0]) { serial[0] = c.autonomyLineSerial(); if (c.autonomyLine().contains("вещ")) said.add(c.autonomyLine()); }
+        });
+        h.runAfterDelay(2000, () -> {
+            var kept = spots.byId(c.getOwnerId(), spotId);
+            // A look under way at this very tick has its try given back at its end.
+            h.assertTrue(kept != null && kept.attempts() == (c.deathTrip.active() ? 1 : 0), "Tries went on a place with no way: " + kept);
+            h.assertTrue(said.equals(List.of("Иду за вещами №1.", "Не смог забрать вещи.")), "He said: " + said);
+            open[0] = true;
+            for (int dy = 0; dy < 2; dy++) DeathTestKit.put(h, pocket.offset(1, dy, 0), Blocks.AIR);
+            c.teleportTo(feet.getX() + 10.5, feet.getY(), feet.getZ() + .5);
+        });
+        h.succeedWhen(() -> h.assertTrue(open[0] && said.size() > 2 && said.getLast().equals("Забрал свои вещи."), "He said: " + said + ", open " + open[0] + ", at " + h.relativePos(c.blockPosition()) + ", " + "following " + c.isFollowing() + ", roaming " + c.isRoaming() + ", target " + c.getTarget() + ", drops " + c.hasPendingLoot() + ", working " + c.isWorking() + ", deed " + c.autonomy().running() + ", place " + spots.byId(c.getOwnerId(), spotId) + ", rider " + c.isPassenger()));
+    }
+
+    /** «Забери свои вещи» (the model: pick up the diamonds) with nothing at his feet: he goes to where he fell, though the order before it had put that walk off; for what did not fall there the answer stays the honest one. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void askedForHisThingsHeGoesToWhereHeFell(GameTestHelper h) {
+        CompanionEntity c = spawn(h);
+        settle(c);
+        c.setPickUpNearby(true, 4);
+        BlockPos place = yard(h, c, 12).offset(10, 0, 0);
+        place(h, c, place, 20, stack(h, place, new ItemStack(Items.DIAMOND, 2)));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        h.assertTrue(setOut(h, c), "He did not set out");
+        order(h, owner, "follow", "");
+        h.assertTrue(!c.deathTrip.active(), "The order did not stop the walk");
+        var none = CompanionEvents.executeAction(owner, "pick_up", "minecraft:emerald", 64);
+        h.assertTrue(!none.success() && none.message().startsWith("Рядом нет") && !c.deathTrip.active(), "For an emerald: " + none.message());
+        var sent = CompanionEvents.executeAction(owner, "pick_up", "minecraft:diamond", 64);
+        h.assertTrue(c.deathTrip.active() && sent.message().contains("Иду за вещами №1"), "For the diamonds: " + sent.message());
+        h.succeedWhen(() -> h.assertTrue(c.deathTrip.lastLine().equals("Забрал свои вещи."), "He did not fetch them: " + c.deathTrip.lastLine()));
+    }
+
     /** A stack of another fall taken on the way is not a claim of this walk. */
     @GameTest(template = "empty")
     public static void aStackOfAnotherFallTakenOnTheWayIsNoClaim(GameTestHelper h) {

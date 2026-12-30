@@ -500,7 +500,10 @@ public final class CompanionPickUp {
         if (CompanionStuckArrows.onlyUntakeable(level, c.blockPosition(), c.pickUpRadius(), meaning::is))
             return CompanionActionResult.failed("Стрелы тут торчат, но такие игра поднять не даёт.");
         String honest = "Рядом нет " + meaning.genitive() + ". " + lying(level, c.blockPosition(), c.pickUpRadius(), c.getOwnerId());
-        if (!fallback) return CompanionActionResult.failed(honest);
+        if (!fallback) {
+            String fell = c.deathTrip.sentFor(meaning::is);
+            return fell == null ? CompanionActionResult.failed(honest) : CompanionActionResult.blocked(fell);
+        }
         CompanionActionResult taken = c.startWork(meaning.fallbackAction(), meaning.fallbackItem(), wanted);
         if (!taken.success()) return CompanionActionResult.failed(honest);
         // The fallback is the rest of this order, not a refusal of it: the workId is kept so the plan waits for that work,
