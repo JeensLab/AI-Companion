@@ -45,6 +45,8 @@ public final class CompanionDreamTests {
         var at = h.absolutePos(new BlockPos(8, 2, 3));
         player.teleportTo(at.getX(), at.getY(), at.getZ());
         companion.moveTo(at.getX() + 2, at.getY(), at.getZ());
+        // The mock recipient stands still. Keep the giver in range until his next gift check.
+        companion.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MOVEMENT_SPEED).setBaseValue(0);
         Dreams.configure(player, true);
         for (var pos : BlockPos.betweenClosed(1, 0, 1, 28, 14, 26)) {
             h.setBlock(pos, pos.getY() < 2 ? Blocks.DIRT : Blocks.AIR);

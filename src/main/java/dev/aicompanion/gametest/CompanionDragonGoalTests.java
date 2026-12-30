@@ -214,6 +214,58 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** The player picks up the rods: the hunt goes on while the two bags are short of them, and ends once they are not, though Oleg's own are fewer. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 6000)
+    public static void rodsThePlayerPickedUpEndTheHunt(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        // The ground about the box is made here, not while the scene's ticks run: the test server ticks in under a millisecond and new
+        // Nether ground takes real time, up to 1166 of 1200 ticks on a fresh world (review #689). The hunt itself takes about a hundred.
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        Scene[] made = {null};
+        long[] step = {0, 0};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (step[0] == 0 && s.state().equals(TOGETHER) && s.mark("найти крепость Незера").equals("CURRENT")) {
+                // Whole blazes: he does not kill them all before the player's rods are counted.
+                for (int i = 0; i < 6; i++) blaze(nether, base, i);
+                nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16)).forEach(blaze -> blaze.setHealth(blaze.getMaxHealth()));
+                fortress(nether, base);
+                step[0] = 1;
+            } else if (step[0] == 1 && s.c.hasActiveWorkOrder() && CompanionAgenda.running(s.p.getUUID())) {
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD, 2));
+                step[0] = 2; step[1] = h.getTick();
+            } else if (step[0] == 2 && h.getTick() >= step[1] + 30) {
+                // A rod of his own kill may have made the third already.
+                h.assertTrue(CompanionAgenda.running(s.p.getUUID()) || s.count(Items.BLAZE_ROD) > 5, "Seven rods of eight and the hunt is over: " + s.told());
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD));
+                step[0] = 3; step[1] = h.getTick();
+            } else if (step[0] == 3 && h.getTick() >= step[1] + 60) {
+                h.assertTrue(!CompanionAgenda.running(s.p.getUUID()) && !s.c.hasActiveWorkOrder(), "He hunts on with eight rods between them: " + s.told());
+                h.assertTrue(s.count(Items.BLAZE_ROD) < 8 && !nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).isEmpty(),
+                        "He got them all himself: " + s.told());
+                h.assertTrue(s.mark("8 огненных стержней").equals("DONE"), "The rods are not counted: " + CompanionAgendaView.of(s.c).lines());
+                step[0] = 4;
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 4, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            made[0].leave(h);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
     /** Rods with him and pearls with the player: the two bags are enough, the Nether is not asked for, he makes no eye of another's pearls and says what to give him. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 1200)
     public static void theEyesAreMadeOfBothBagsAndWhatIsMissingIsNamed(GameTestHelper h) {
@@ -346,6 +398,49 @@ public final class CompanionDragonGoalTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(reloaded[0] && s.count(Items.BOW) == 1, "No bow: " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** String in the bag and no wood: once the bow is put off the same bag is no reason to go for it again; sticks given are. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 4000)
+    public static void theBowPutOffForWantOfWoodWaitsForWood(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        s.c.setItem(11, new ItemStack(Items.STRING, 3)); s.start();
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 100) return;
+            h.assertTrue(s.state().equals(TOGETHER), "Went for the bow with nothing new: " + s.told());
+            s.goal().restOver();
+            if (++waited[0] > 100) s.c.setItem(12, new ItemStack(Items.STICK, 8));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0] > 100 && s.count(Items.BOW) == 1, "No bow: " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** A spider he cannot get to is tried for once, not every minute; the next one to come about is tried for again. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 9000, skyAccess = true)
+    public static void theSameSpiderIsNotHuntedForTheBowAgain(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        for (int x = 23; x <= 27; x++) for (int z = 23; z <= 27; z++) for (int y = 1; y <= 5; y++)
+            if (x == 23 || x == 27 || z == 23 || z == 27) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        var spider = new Object() { net.minecraft.world.entity.Mob mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25); };
+        s.start();
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (waited[0] == 0 && !(s.state().equals(TOGETHER) && s.saved().getBoolean("BowPutOff")) || waited[0] > 140) return;
+            if (waited[0] == 0) h.assertTrue(spider.mob.isAlive(), "The spider was got to: " + s.told());
+            if (waited[0] <= 100) h.assertTrue(s.state().equals(TOGETHER), "Went for the same spider again: " + s.told());
+            s.goal().restOver();
+            waited[0]++;
+            if (waited[0] == 101) spider.mob.discard();
+            if (waited[0] == 141) spider.mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(waited[0] > 140 && !s.state().equals(TOGETHER), "The new spider is not gone for: " + s.told());
+            spider.mob.discard();
             CompanionPortalBuildTests.putOut(h);
         });
     }

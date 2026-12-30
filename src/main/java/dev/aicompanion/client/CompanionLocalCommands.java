@@ -139,6 +139,7 @@ public final class CompanionLocalCommands {
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                      java.util.List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (CompanionCallPhrases.is(text, companionName)) return CompanionCallPhrases.COMMAND;
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
             String order = CompanionWorkCommands.plain(text, companionName);
@@ -655,6 +656,9 @@ public final class CompanionLocalCommands {
         // «Играй в прятки», «играй с волками», «играй сам» are not the guitar.
         boolean insist = normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b(?!\\s+(?:в|во|с|со|сам|сама)\\b).*")
                 && normalized.matches("(?sU).*\\b(вс[её]\\s+равно|забей|неважно|не\\s+важно|пофиг|плевать)\\b.*");
+        // «Играй, похуй» counts only as the whole phrase: with anything else in it («добей зомби, а потом сыграй») it is another order.
+        insist |= normalized.matches("(?sU).*\\b(сыграй|играй|поиграй)\\b.*") && normalized.matches("(?sU).*\\b(похуй|похер)\\b.*")
+                && normalized.matches("(?sU)(?:[\\s,.!-]|\\b(?:" + name + "|да|ну|а|давай|мне|нам|похуй|похер|сыграй|играй|поиграй)\\b)+");
         boolean guitar = play && (music || vanilla || !tuneMood(normalized).isEmpty()) || bare || evening || another || anotherBare || moodBare || more || vanillaAsk
                 || insist;
         if (unsupportedGuitarMood(normalized, companionName, guitar)) return GUITAR_MOOD_HELP;
@@ -769,6 +773,8 @@ public final class CompanionLocalCommands {
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
+        // It has no step of its own for another dimension to refuse: the chat drops the queue itself (CompanionLocalAnswers).
+        if (command.equals(CompanionCallPhrases.COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
         // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.

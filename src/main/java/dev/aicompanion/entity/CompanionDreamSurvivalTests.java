@@ -182,6 +182,11 @@ public final class CompanionDreamSurvivalTests {
             h.assertTrue(DreamWorkshop.finished(player, project) && player.getMaxHealth() == 22, "Missing finished project or first heart");
             h.assertTrue(player.getInventory().countItem(DreamArtifacts.item(project.dream)) == 1, "Missing physical gift");
             h.assertTrue(oleg.isAlive() && !oleg.isRecoveringSupports() && oleg.onGround(), "Did not return safely");
+            if (project == DreamProject.CITY) {
+                // A new trip must not turn the previous trip's shallow cut into a deeper pit.
+                for (var pos : BlockPos.betweenClosed(1, 2, 1, 30, 2, 30))
+                    h.assertTrue(h.getBlockState(pos).is(net.minecraft.tags.BlockTags.DIRT), "Dug below the topsoil at " + pos);
+            }
             oleg.autonomy().setEnabled(false);
             level.getServer().getPlayerList().remove(player);
             h.succeed();
