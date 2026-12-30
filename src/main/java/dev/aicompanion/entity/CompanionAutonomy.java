@@ -304,6 +304,7 @@ public final class CompanionAutonomy {
         if (!owner.isFollowing() || owner.isProtecting() || owner.isRoaming()) return "not_following";
         // The music is not cut short for a deed: the deeds go on after it.
         if (owner.campfire().active()) return "campfire";
+        if (owner.gestures.holding()) return "gesture";
         if (owner.newYear.active()) return "new_year";
         if (owner.breathBet().active()) return "underwater_bet";
         String danger = danger(level, player);
