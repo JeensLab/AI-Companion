@@ -411,7 +411,8 @@ public final class CompanionDialogue {
                 && actions.getFirst().location().startsWith(CompanionContainers.MARKER))
             return speakable(report.replaceFirst("^План остановлен: ", ""));
         if (actions.size() == 1 && java.util.Set.of("survey_terrain", "recall_landmark", "guide_landmark", "guide_death", "find_cave_exit", "row_boat", "eat_food", "drop_items").contains(actions.getFirst().type()))
-            return report.replace("План остановлен: ", "").strip();
+            // A boat made for the crossing answers with its craft: the recipe chain and the whole bag are not read out.
+            return report.replace("План остановлен: ", "").split(" Цепочка:| В сумке:", 2)[0].strip();
         // The guitar's answer is the server's own line, built from the recording that really started: it names that recording by
         // its mood number and its file name, and nothing else. Said as it is, not through the generic step summary.
         if (actions.stream().allMatch(action -> "campfire_song".equals(action.type()))) return speakable(report);

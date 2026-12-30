@@ -124,7 +124,9 @@ public final class CompanionMilestones {
                 case FOOD -> facts.carried(READY_FOOD::contains) >= count;
                 case EXPEDITION -> facts.carried(item) >= count;
                 // The obsidian of a portal that stands near went into it: it is not got again for a second one.
-                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal() || rodsForFrames(facts, all));
+                case STOCK -> facts.carried(item) >= count || item == Items.OBSIDIAN && (facts.carried(item) + facts.inFrame() >= count || facts.portal())
+                        // Nor is the flint and steel that lights it; preparing for the Nether alone still asks for one, whatever rods he has.
+                        || (item == Items.OBSIDIAN || item == Items.FLINT_AND_STEEL && all.stream().anyMatch(other -> other.kind == Kind.EYES)) && rodsForFrames(facts, all);
                 case BOW -> facts.carried(Items.BOW) > 0 && facts.carried(Items.ARROW) >= count;
                 // The Nether is gone to for the rods: with enough of them in the two bags neither it nor its portal is needed.
                 case PORTAL -> facts.portal() || rodsForFrames(facts, all);
