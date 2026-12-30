@@ -53,6 +53,41 @@ public final class CompanionDreamSurvivalTests {
     @GameTest(template = "tall_tree", batch = "dream_clouds", timeoutTicks = LIMIT)
     public static void buildsCloudsAndReturnsToGround(GameTestHelper h) { run(h, DreamProject.CITY); }
 
+    @GameTest(template = "large_search", batch = "dream_city_route", skyAccess = true, timeoutTicks = 180)
+    public static void cityContinuesPastAnIsolatedLevelSite(GameTestHelper h) {
+        var start = new BlockPos(64, 4, 64);
+        var isolated = start.offset(-4, 0, -4);
+        for (var p : BlockPos.betweenClosed(16, 3, 16, 111, 3, 111)) h.setBlock(p, Blocks.STONE);
+        // An open column on level ground, but unreachable across the enclosing wall.
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++)
+            if (Math.max(Math.abs(x), Math.abs(z)) == 2) for (int y = 0; y < 3; y++)
+                h.setBlock(isolated.offset(x, y, z), Blocks.OBSIDIAN);
+        var player = h.makeMockServerPlayerInLevel();
+        var feet = h.absolutePos(start.offset(0, 0, 3));
+        player.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
+        var oleg = h.spawn(AICompanionMod.COMPANION.get(), start);
+        oleg.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", oleg.getUUID());
+        Dreams.configure(player, true, 600);
+        player.getPersistentData().getCompound("aicompanion:dreams").putString("active", DreamProject.CITY.dream.id());
+        oleg.clearContent();
+        oleg.setItem(0, new ItemStack(Items.OAK_LOG));
+        oleg.setItem(1, new ItemStack(Items.OAK_PLANKS, 64));
+        for (int i = 2; i < 7; i++) oleg.setItem(i, new ItemStack(Items.DIRT, 64));
+        int before = oleg.work.route.busyAnswers();
+        oleg.autonomy().setEnabled(true);
+        h.onEachTick(() -> {
+            h.assertTrue(!Dreams.answer(player, Dreams.QUESTION).contains("Для города нужна свободная площадка"),
+                    "A busy path search triggered the ten-minute pause");
+            var site = DreamWorkshop.base(player, DreamProject.CITY);
+            if (site == null) return;
+            h.assertTrue(oleg.work.route.busyAnswers() > before, "The first route did not exhaust the tick budget");
+            h.assertTrue(!site.equals(h.absolutePos(isolated)), "Chose the inaccessible column");
+            oleg.autonomy().setEnabled(false);
+            h.succeed();
+        });
+    }
+
     @GameTest(template = "tall_tree", batch = "dream_meadow", timeoutTicks = LIMIT)
     public static void sheltersTheHerdFromScratch(GameTestHelper h) { run(h, DreamProject.RESERVE); }
 

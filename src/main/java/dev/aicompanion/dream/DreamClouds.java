@@ -27,11 +27,19 @@ final class DreamClouds {
     }
 
     static String check(ServerLevel level, BlockPos center) {
-        if (level.dimension() != Level.OVERWORLD || center.getY() < 200) return "Нужен простор над облаками.";
+        if (level.dimension() != Level.OVERWORLD) return "Нужен простор над облаками.";
         for (var part : DreamWorkshop.plan(DreamProject.CITY).pieces()) {
             if (part.offset().getY() != 0) continue;
-            for (int i = 1; i <= 3; i++) if (!level.isEmptyBlock(center.offset(part.offset()).below(i)))
+            if (supportBelow(level, center.offset(part.offset())) != null)
                 return "Под островами ещё осталась опора.";
+        }
+        return null;
+    }
+
+    static BlockPos supportBelow(ServerLevel level, BlockPos floor) {
+        for (int i = 1; i <= 3; i++) {
+            var pos = floor.below(i);
+            if (!level.isEmptyBlock(pos)) return pos;
         }
         return null;
     }
