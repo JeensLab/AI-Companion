@@ -248,10 +248,12 @@ final class CompanionAgendaWaits {
     }
 
     /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
-    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
+    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, Throwable error) {
         if (!c.freeCell.takeHuntShut() || error != null) return false;
         if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0 && goal.playbook().equals("find_diamonds")) { goal.handOverShort = true; data.setDirty(); return true; }
-        CompanionAgenda.block(data, owner, goal, c, "сумка полна, добыче с охоты некуда лечь. Освободи ячейку, и я продолжу.");
+        String why = "сумка полна, добыче с охоты некуда лечь.";
+        if (CompanionAgendaTogether.arrowsWait(goal, milestone, c, why)) data.setDirty();
+        else CompanionAgenda.block(data, owner, goal, c, why + " Освободи ячейку, и я продолжу.");
         return true;
     }
 }

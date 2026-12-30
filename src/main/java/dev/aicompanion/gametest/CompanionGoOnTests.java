@@ -281,6 +281,7 @@ public final class CompanionGoOnTests {
         companion.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
         companion.setItem(7, new ItemStack(Items.BOW));
         companion.setItem(8, new ItemStack(Items.ARROW, 64));
+        companion.setItem(20, new ItemStack(Items.ARROW, 32));
         CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         h.assertTrue(CompanionEvents.executeAction(owner(h, companion), "pursue_goal", "defeat_ender_dragon", 0).success(), "No dragon goal");
     }
