@@ -86,6 +86,20 @@ public final class CompanionBowDistanceTests {
         });
     }
 
+    /** The same fight: a blaze over a drop, four and a half blocks off, no way to it. Too near for the bow and too far for the sword, he stood under its fire. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow_distance")
+    public static void aBlazeHeCannotGetToIsShotFromNearby(GameTestHelper h) {
+        var rig = rig(h);
+        for (int x = X - 3; x <= X + 3; x++) for (int z = Z + 2; z <= Z + 7; z++) for (int y = 1; y <= GROUND; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+        var blaze = h.spawn(EntityType.BLAZE, X, GROUND + 1, Z + 5);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        blaze.moveTo(rig.c.getX(), rig.c.getY() + .5, rig.c.getZ() + 4.5);
+        rig.c.setTarget(blaze);
+        h.onEachTick(() -> rig.c.waterBucket.shooters.outOfReach(blaze, 100));
+        h.succeedWhen(() -> h.assertTrue(blaze.getHealth() < blaze.getMaxHealth(), "Not one hit at " + rig.c.distanceTo(blaze) + " blocks, in hand " + rig.c.getMainHandItem()));
+    }
+
     /** Red on main: the husk came within the blade's distance and he changed to the sword. */
     @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "bow_distance")
     public static void aZombieOnOpenGroundIsKeptOffAndShot(GameTestHelper h) {
