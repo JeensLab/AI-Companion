@@ -251,7 +251,10 @@ public final class CompanionMilestones {
                 case EXPEDITION -> {
                     // Below the entrance only the sword is made up (after a death he comes back to his things down there and must not
                     // go on bare-handed); the rest of the kit waits, the way up is for a retreat or a pickaxe he cannot make there.
-                    List<Step> steps = facts.inMine() ? swordSteps(facts) : supplySteps(facts);
+                    // A trip for the iron of his first iron pickaxe: the iron he already has is for it, not for a sword or a shield of the kit.
+                    boolean keepIron = item == Items.RAW_IRON && facts.carried(Items.IRON_PICKAXE) + facts.carried(Items.DIAMOND_PICKAXE)
+                            + facts.carried(Items.NETHERITE_PICKAXE) == 0;
+                    List<Step> steps = facts.inMine() ? swordSteps(facts, keepIron) : supplySteps(facts, keepIron);
                     if (facts.inMine()) steps.addAll(shieldSteps(facts, false));
                     steps.add(digStep(facts));
                     yield steps;
@@ -339,18 +342,20 @@ public final class CompanionMilestones {
             return List.of(obtain(Items.TORCH, target), digStep(facts));
         }
 
-        private static List<Step> supplySteps(CompanionFacts facts) {
+        private List<Step> supplySteps(CompanionFacts facts, boolean keepIron) {
             List<Step> steps = new ArrayList<>();
             // The coal he carries is made into torches first: a trip for ore to reach the full stock may find none, and then the bag's coal must still be enough.
             int sticksLeft = facts.carried(Items.STICK);
             boolean stockShort = false;
             int stockSticks = 0;
+            // A trip for iron cooks before it makes torches (CompanionAgendaWaits.foodFirst): one coal is left to cook the meat on.
+            int coal = Math.max(0, facts.carried(Items.COAL) - (item == Items.RAW_IRON && facts.foodPoints() < FOOD_POINTS ? 1 : 0));
             if (facts.carried(Items.TORCH) < TORCHES_STOCK) {
-                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * facts.carried(Items.COAL), TORCHES_MIN, TORCHES_STOCK);
+                int torches = (int) Math.clamp(facts.carried(Items.TORCH) + 4L * coal, TORCHES_MIN, TORCHES_STOCK);
                 stockShort = torches < TORCHES_STOCK;
                 if (torches > facts.carried(Items.TORCH)) steps.add(obtain(Items.TORCH, torches));
                 // Only the coal in the bag turns into torches here: a torch the plan cannot make takes no stick.
-                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * facts.carried(Items.COAL));
+                int made = (int) Math.min(torches - facts.carried(Items.TORCH), 4L * coal);
                 sticksLeft -= (made + 3) / 4;
                 stockSticks = (TORCHES_STOCK - torches + 3) / 4;
             }
@@ -358,7 +363,7 @@ public final class CompanionMilestones {
                 steps.add(obtain(Items.STONE_PICKAXE, STONE_PICKAXES_STOCK));
                 sticksLeft -= STICKS_PER_PICKAXE * (STONE_PICKAXES_STOCK - facts.carried(Items.STONE_PICKAXE));
             }
-            steps.addAll(swordSteps(facts));
+            steps.addAll(swordSteps(facts, keepIron));
             if (sparePickaxe(facts)) steps.add(obtain(Items.IRON_PICKAXE, 2));
             if (facts.carried(Items.CRAFTING_TABLE) == 0) steps.add(obtain(Items.CRAFTING_TABLE, 1));
             // The torches and the pickaxes made above take their sticks first, the full stock of torches too (seed 314159: it took the last eight, and the
@@ -370,14 +375,14 @@ public final class CompanionMilestones {
             if (facts.foodPoints() < FOOD_POINTS) steps.addAll(foodSteps(facts, Math.ceilDiv(FOOD_POINTS - facts.foodPoints(), READY_FOOD_POINTS)));
             // The full stock last, and only for coal in sight: coal fetched from afar may not be found, and a failed step must not take the rest of the kit with it.
             if (stockTorches) steps.add(obtain(Items.TORCH, TORCHES_STOCK));
-            steps.addAll(shieldSteps(facts, true));
+            steps.addAll(shieldSteps(facts, !keepIron));
             return steps;
         }
 
-        private static List<Step> swordSteps(CompanionFacts facts) {
+        private static List<Step> swordSteps(CompanionFacts facts, boolean keepIron) {
             List<Step> steps = new ArrayList<>();
             if (facts.carried(MINE_SWORDS::contains) == 0)
-                steps.add(obtain(facts.carried(Items.IRON_INGOT) >= IRON_SWORD_INGOTS ? Items.IRON_SWORD : Items.STONE_SWORD, 1));
+                steps.add(obtain(!keepIron && facts.carried(Items.IRON_INGOT) >= IRON_SWORD_INGOTS ? Items.IRON_SWORD : Items.STONE_SWORD, 1));
             return steps;
         }
 
