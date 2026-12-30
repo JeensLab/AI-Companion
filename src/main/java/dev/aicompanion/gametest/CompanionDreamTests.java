@@ -4,21 +4,27 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.dream.Dream;
+import dev.aicompanion.dream.DreamProject;
+import dev.aicompanion.dream.DreamWorkshop;
 import dev.aicompanion.dream.Dreams;
 import dev.aicompanion.entity.CompanionBuildPlacement;
-import dev.aicompanion.entity.CompanionEvents;
-import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import dev.aicompanion.entity.CompanionBuildPlans;
+import dev.aicompanion.entity.CompanionEvents;
 import java.util.Set;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.BedBlock;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.gametest.framework.GameTest;
-import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.world.level.block.DoorBlock;
+import net.minecraft.world.level.block.state.properties.BedPart;
+import net.minecraft.world.level.block.state.properties.DoubleBlockHalf;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
@@ -66,7 +72,14 @@ public final class CompanionDreamTests {
         }
         var boards = CompanionBuildPlans.read(player, Set.of(site));
         h.assertTrue(boards.isEmpty() && Dreams.read(player).fulfilled(), "Finished library did not reach the journal");
-        h.assertTrue(Dreams.helpCount(player, Dream.LIBRARIAN) > 0, "Lost player contribution");
+        // Both halves of a door or bed are one construction step.
+        long steps = preview.blocks().stream().map(CompanionBuildPlacement.Block::state)
+                .filter(state -> !(state.getBlock() instanceof DoorBlock)
+                        || state.getValue(DoorBlock.HALF) == DoubleBlockHalf.LOWER)
+                .filter(state -> !(state.getBlock() instanceof BedBlock)
+                        || state.getValue(BedBlock.PART) == BedPart.FOOT)
+                .count();
+        h.assertTrue(steps > 0 && Dreams.helpCount(player, Dream.LIBRARIAN) == steps, "Wrong number of player placements");
         h.assertTrue(!awarded(player, Dream.LIBRARIAN.id()), "The gift still needs to be delivered");
         companion.setItem(0, new ItemStack(Items.AMETHYST_SHARD));
         companion.setItem(1, new ItemStack(Items.BOOK));
@@ -128,7 +141,11 @@ public final class CompanionDreamTests {
         Dreams.configure(player, true);
         h.assertTrue(Dreams.answer(player, question).contains("библиотеку"), "Oleg remembers his first project");
         var help = CompanionLocalCommands.route("Что нужно для твоей мечты?", "Олег");
-        h.assertTrue((Dreams.QUESTION + " help").equals(help) && Dreams.answer(player, help).contains("66 книжных полок"), "Practical help");
+        var hint = Dreams.answer(player, help);
+        h.assertTrue((Dreams.QUESTION + " help").equals(help) && hint.contains("Будь самостоятельным"), "Missing reading room advice: " + hint);
+        boolean joint = dev.aicompanion.entity.CompanionVillageBuildings.find("библиотека") != null;
+        h.assertTrue(hint.contains("Построй библиотеку") == joint && hint.contains("66 книжных полок") == joint,
+                "Only advertise a joint project in the catalogue: " + hint);
         Dreams.configure(player, false);
         h.assertTrue(!Dreams.enabled(player), "No progress while disabled");
         Dreams.configure(player, true);
@@ -147,6 +164,8 @@ public final class CompanionDreamTests {
         h.assertTrue(!Dreams.enabled(clone) && Dreams.read(clone).active() == Dream.ARCHITECT, "Lost the paused dream on respawn");
         Dreams.configure(clone, true);
         h.assertTrue(Dreams.answer(clone, Dreams.QUESTION).contains("над облаками"), "Resuming restarted the journal");
+        if (DreamWorkshop.plan(DreamProject.CITY).pieces().isEmpty())
+            h.assertTrue(!Dreams.answer(clone, Dreams.QUESTION).contains("Будь самостоятельным"), "Promised an unavailable project");
         h.assertTrue(!Dreams.enabled(original), "Resuming modified the original player");
         var other = h.makeMockServerPlayerInLevel();
         Dreams.configure(other, true);

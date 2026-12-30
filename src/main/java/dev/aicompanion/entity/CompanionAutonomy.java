@@ -368,8 +368,7 @@ public final class CompanionAutonomy {
         if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
         if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && owner.equipment.ownShieldOn && logs() >= 2 && hasIronPickaxe() && !carriesShield()
                 && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
-        if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE
-                && animalsNear(level)) return Deed.HUNT;
+        if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
         if (stone && hasPickaxe() && stone() < STONE_STOCK) return Deed.STONE;
