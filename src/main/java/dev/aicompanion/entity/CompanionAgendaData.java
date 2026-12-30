@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Long goals of each player, saved with the world rather than with the companion: a goal outlives his death (he comes back
@@ -258,6 +259,30 @@ public final class CompanionAgendaData extends SavedData {
     private final Map<UUID, Goal> active = new LinkedHashMap<>();
     private final Map<UUID, Goal> deferred = new LinkedHashMap<>();
 
+    /** Owners whose goal «продолжай» speaks of is the dragon's, for the client's thread: republished at every change and load, gone with the world. */
+    static final Set<UUID> DRAGON = ConcurrentHashMap.newKeySet();
+
+    CompanionAgendaData() { DRAGON.clear(); }
+
+    public static void forgetPublished() { DRAGON.clear(); }
+
+    @Override public void setDirty(boolean dirty) {
+        super.setDirty(dirty);
+        if (dirty) publish();
+    }
+
+    private void publish() {
+        Set<UUID> owners = new LinkedHashSet<>(active.keySet()), dragon = new LinkedHashSet<>();
+        owners.addAll(deferred.keySet());
+        for (UUID owner : owners) {
+            Goal goal = active.get(owner);
+            if (goal == null || !goal.state.outstanding()) goal = deferred.get(owner);
+            if (goal != null && goal.state.outstanding() && "defeat_ender_dragon".equals(goal.playbook)) dragon.add(owner);
+        }
+        DRAGON.retainAll(dragon);
+        DRAGON.addAll(dragon);
+    }
+
     public static CompanionAgendaData get(MinecraftServer server) {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, "aicompanion_agenda");
     }
@@ -307,6 +332,7 @@ public final class CompanionAgendaData extends SavedData {
         if (tag.getInt("Schema") != SCHEMA) return data;
         loadAll(tag.getList("Active", Tag.TAG_COMPOUND), data.active);
         loadAll(tag.getList("Deferred", Tag.TAG_COMPOUND), data.deferred);
+        data.publish();
         return data;
     }
 

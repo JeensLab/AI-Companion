@@ -357,6 +357,7 @@ public final class CompanionAgenda {
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
         RUNS.clear(); LEASES.clear(); REQUESTS.clear();
+        CompanionAgendaData.forgetPublished();
     }
 
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
@@ -772,4 +773,7 @@ public final class CompanionAgenda {
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
     /** For GameTests: whether a step of the goal is running for the player. */
     public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
+
+    /** Whether the long goal «продолжай» speaks of, under way or standing, is the dragon's. Any thread. */
+    public static boolean dragonGoal(UUID owner) { return CompanionAgendaData.DRAGON.contains(owner); }
 }

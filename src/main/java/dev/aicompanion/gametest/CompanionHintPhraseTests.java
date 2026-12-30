@@ -6,8 +6,10 @@ import dev.aicompanion.client.CompanionParkLink;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionEvents;
-import dev.aicompanion.entity.CompanionGoOn;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -131,7 +133,7 @@ public final class CompanionHintPhraseTests {
         h.succeed();
     }
 
-    /** The server's side of it: only a dragon's goal counts, put aside as well, and a cancelled one no more. */
+    /** The sign the client reads: only a dragon's goal counts, put aside or loaded again as well, a cancelled one and another world's no more. */
     @GameTest(template = "tall_tree")
     public static void theDragonGoalIsSeenUntilCancelled(GameTestHelper h) {
         for (int x = 0; x < 14; x++) for (int z = 0; z < 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
@@ -142,16 +144,27 @@ public final class CompanionHintPhraseTests {
         c.setOwnerId(owner.getUUID());
         owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(owner);
-        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "a dragon goal out of nothing");
+        var id = owner.getUUID();
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "a dragon goal out of nothing");
         CompanionEvents.executeAction(owner, "pursue_goal", "find_diamonds", 1);
-        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "the diamonds taken for the dragon");
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "the diamonds taken for the dragon");
         CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
         CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 1);
-        h.assertTrue(CompanionGoOn.dragonGoal(owner), "the dragon goal under way is not seen");
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "the dragon goal under way is not seen");
         CompanionEvents.executeAction(owner, "goal_defer", "", 1);
-        h.assertTrue(CompanionGoOn.dragonGoal(owner), "the dragon goal put aside is not seen");
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "the dragon goal put aside is not seen");
+        var data = CompanionAgendaData.get(h.getLevel().getServer());
+        var registries = h.getLevel().registryAccess();
+        var saved = data.save(new CompoundTag(), registries);
+        CompanionAgendaData.forgetPublished();
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "still seen after the world closed");
+        CompanionAgendaData.load(saved, registries);
+        h.assertTrue(CompanionAgenda.dragonGoal(id), "a live goal is not seen after the data is loaded again");
+        CompanionAgendaData.load(new CompoundTag(), registries);
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "seen in a world that has no such goal");
+        data.setDirty();
         CompanionEvents.executeAction(owner, "goal_cancel", "", 1);
-        h.assertTrue(!CompanionGoOn.dragonGoal(owner), "a cancelled goal is still seen");
+        h.assertTrue(!CompanionAgenda.dragonGoal(id), "a cancelled goal is still seen");
         h.succeed();
     }
 
