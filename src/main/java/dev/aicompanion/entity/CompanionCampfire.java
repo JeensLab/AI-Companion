@@ -39,8 +39,10 @@ public final class CompanionCampfire {
     static final double PLAYER_GONE = 12;
     /** A monster this close to the fire or to him ends the music (and keeps it from beginning). */
     static final int MONSTER_RANGE = 12;
-    /** Asked again this soon after «тут неспокойно», the player insists: he plays with monsters near (owner 02.12). */
+    /** Asked again this soon after «тут неспокойно», the player insists: he plays though they are already attacking (owner 02.12). */
     static final int INSIST_TICKS = 20 * 60;
+    /** A creeper this close to him or the player is no time for music, whoever asks. */
+    static final int CREEPER_RANGE = 8;
     /** A walk to the seat that takes longer than this: he sits down where he is if the fire is near, or gives up. */
     static final int APPROACH_TICKS = 20 * 20;
     static final int SETTLE_TICKS = 30, REST_TICKS = 60, REST_SPREAD = 80;
@@ -73,14 +75,16 @@ public final class CompanionCampfire {
     // An evening that ended by this fire is not begun again by itself until the player has left it.
     private BlockPos spentFire;
     private String ended = "";
-    // When he last refused for monsters near (game time, -1 none), and whether this evening is played on the player's insistence:
-    // then only a blow or a monster he takes on ends it, not one merely standing near.
+    // When he last refused for monsters (game time, -1 none), and whether this evening was asked for with monsters near:
+    // then only a blow, a creeper close by or a monster he takes on ends it, not one merely standing near.
     private long refusedAt = -1;
     private boolean insisted;
     // The player's switch «Гитара по настоянию»: off, asking again is refused like the first time while monsters are near.
     private boolean playsOnInsist = true;
 
-    CompanionCampfire(CompanionEntity c) { this.c = c; }
+    private final CompanionSongGaze songGaze;
+
+    CompanionCampfire(CompanionEntity c) { this.c = c; songGaze = new CompanionSongGaze(c); }
 
     public void setPlaysOnInsist(boolean on) {
         playsOnInsist = on;
@@ -143,8 +147,11 @@ public final class CompanionCampfire {
                     missing ? missingMood(mood) : whatStarts(mood, started, tracks)));
             return c.placement.recordActionResult(CompanionActionResult.ok(missing ? missingMood(mood) : whatStarts(mood)));
         }
-        boolean insists = playsOnInsist && refusedAt >= 0 && level.getGameTime() - refusedAt <= INSIST_TICKS;
-        if (c.getTarget() != null || !insists && danger(level, player.blockPosition())) {
+        // The player's own word is enough while the monsters only stand near (stream: «играй, похуй, играй!»); once they are after
+        // one of them, asking again within a minute is. With the switch off any monster near is a refusal.
+        boolean repeated = refusedAt >= 0 && level.getGameTime() - refusedAt <= INSIST_TICKS;
+        if (c.getTarget() != null || (playsOnInsist ? creeperClose(level, player) || !repeated && attacked(level, player)
+                : danger(level, player.blockPosition()))) {
             refusedAt = level.getGameTime();
             return c.placement.recordActionResult(CompanionActionResult.blocked("Тут неспокойно, монстры рядом. Сыграю, когда отобьёмся."));
         }
@@ -160,12 +167,12 @@ public final class CompanionCampfire {
         }
         // No fire at all: none is needed for the music, he sits down beside the player.
         begin(level, lit != null ? lit : player.blockPosition(), lit != null, player, "request");
-        insisted = insists;
+        insisted = playsOnInsist && (danger(level, player.blockPosition()) || danger(level, spot));
         refusedAt = -1;
         wanted = mood;
         String missing = mood.isEmpty() || "vanilla".equals(mood) || CompanionMusicLibrary.hasMood(CompanionMusicLibrary.available(), mood)
                 ? "" : missingMood(mood) + " ";
-        return c.placement.recordActionResult(CompanionActionResult.ok(missing + (own ? "Поставил костёр. Сейчас сяду и сыграю."
+        return c.placement.recordActionResult(CompanionActionResult.ok((insisted ? "Монстры рядом, но ладно. " : "") + missing + (own ? "Поставил костёр. Сейчас сяду и сыграю."
                 : lit != null ? "Сяду у костра и сыграю." : "Сяду рядом и сыграю.")));
     }
 
@@ -233,6 +240,28 @@ public final class CompanionCampfire {
         return true;
     }
 
+    /** The wait for a story to be picked, before its length is known. */
+    private static final int STORY_PICK_TICKS = 40;
+
+    // This pause has already been held once for a story to be picked.
+    private boolean pickAwaited;
+
+    /**
+     * A story is due (the client's joke timer): false while a song sounds, or is about to as he sits down. In the pause between
+     * songs the next one waits for the story, about two ticks a letter, so he finishes first; no evening, nothing to hold.
+     * Asked with an empty story before one is picked, and with the story itself once he begins it.
+     */
+    public boolean holdForStory(String story) {
+        if (!active()) return true;
+        if (phase != Phase.REST) return false;
+        // The client asks every second while a story is due: one that never gets picked must not keep the pause for good.
+        if (story.isEmpty()) { if (pickAwaited) return true; pickAwaited = true; }
+        timer = Math.max(timer, STORY_PICK_TICKS + story.length() * 2);
+        // His eyes stay with the listener for as long as he tells it.
+        if (!story.isEmpty()) songGaze.toPlayer(timer);
+        return true;
+    }
+
     /** Every tick on the server: the evening's watch and, once a second, whether one should begin by itself. */
     void tick() {
         if (!(c.level() instanceof ServerLevel level)) return;
@@ -270,6 +299,7 @@ public final class CompanionCampfire {
         byFire = fire;
         seat = seat(level, spot, player);
         gaze = null;
+        songGaze.reset();
         phase = Phase.APPROACH;
         approachUntil = level.getGameTime() + APPROACH_TICKS;
         timer = 0;
@@ -305,7 +335,8 @@ public final class CompanionCampfire {
                 : player.distanceToSqr(spot.getCenter()) > PLAYER_GONE * PLAYER_GONE ? "player_left"
                 : c.hasActiveWorkOrder() || c.isGatheringTask() || c.autonomy().running() ? "work"
                 // A blow on the player too: an insisted evening has no «monsters near» to catch a phantom or an arrow from afar.
-                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || !insisted && danger(level, spot)
+                // A creeper by the player ends any evening: they may have walked off further than the watch by the fire and by him reaches.
+                : c.getTarget() != null || c.tickCount - c.lastHurtTick < 20 || creeperClose(level, player) || !insisted && danger(level, spot)
                         || player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() < 20 ? "danger"
                 : c.isInWater() || c.isPassenger() || c.deathTrip.active() ? "moved"
                 : c.distanceToSqr(spot.getCenter()) > 40 * 40 ? "too_far" : null;
@@ -407,6 +438,8 @@ public final class CompanionCampfire {
         silence();
         phase = Phase.REST;
         timer = REST_TICKS + c.getRandom().nextInt(REST_SPREAD);
+        songGaze.toPlayer(timer);
+        pickAwaited = false;
         pose(SITTING);
     }
 
@@ -437,10 +470,14 @@ public final class CompanionCampfire {
         return tune != null && tune.mood() >= 500 ? dev.aicompanion.CompanionExpression.PLEASED : dev.aicompanion.CompanionExpression.CALM;
     }
 
-    /** Sitting: he stays where he sat, his eyes on the fire (or the ground before him) and nowhere else (owner 09.11: not on the player). */
+    /**
+     * Sitting: he stays where he sat. While the song sounds and in the rest after it his eyes wander as a player's do
+     * (CompanionSongGaze); before the first song, and with «Живые повадки» off, they rest on the fire or the ground before him.
+     */
     private void hold() {
         c.getNavigation().stop();
-        face();
+        if (phase != Phase.SETTLE && c.attention.lively()) songGaze.tick(byFire ? gaze : null);
+        else face();
     }
 
     private void face() { if (gaze != null) c.getLookControl().setLookAt(gaze.x, gaze.y, gaze.z, 10, 30); }
@@ -498,6 +535,25 @@ public final class CompanionCampfire {
         return !level.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class, around,
                 mob -> mob instanceof Enemy && mob.isAlive() && !c.combat.calm(mob)
                         && (mob.distanceToSqr(place.getCenter()) <= MONSTER_RANGE * MONSTER_RANGE || mob.distanceToSqr(c) <= MONSTER_RANGE * MONSTER_RANGE)).isEmpty();
+    }
+
+    /** A monster near that is after him or the player and sees whom it is after: one behind a wall cannot get at them. */
+    private boolean attacked(ServerLevel level, ServerPlayer player) {
+        return !level.getEntitiesOfClass(net.minecraft.world.entity.Mob.class,
+                c.getBoundingBox().minmax(player.getBoundingBox()).inflate(MONSTER_RANGE), mob -> {
+                    var target = mob.getTarget();
+                    return mob.isAlive() && (target == c || target == player)
+                            && mob.distanceToSqr(target) <= MONSTER_RANGE * MONSTER_RANGE && mob.hasLineOfSight(target);
+                }).isEmpty();
+    }
+
+    private boolean creeperClose(ServerLevel level, ServerPlayer player) {
+        double range = CREEPER_RANGE * CREEPER_RANGE;
+        return !level.getEntitiesOfClass(net.minecraft.world.entity.monster.Creeper.class,
+                c.getBoundingBox().minmax(player.getBoundingBox()).inflate(CREEPER_RANGE),
+                creeper -> creeper.isAlive() && (creeper.distanceToSqr(c) <= range || creeper.distanceToSqr(player) <= range)
+                        // One behind a wall or in a cave below cannot get at them.
+                        && (creeper.hasLineOfSight(c) || creeper.hasLineOfSight(player))).isEmpty();
     }
 
     private boolean carries(net.minecraft.world.item.Item item) {
