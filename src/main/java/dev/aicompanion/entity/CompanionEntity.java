@@ -483,8 +483,8 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
         this.goalSelector.addGoal(3, new CompanionWaterFill.RefillGoal(this));
-        this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this));
-        this.goalSelector.addGoal(3, new CompanionNewYear.PlayGoal(this)); this.goalSelector.addGoal(3, new CompanionGestures.HoldGoal(this));
+        this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this)); this.goalSelector.addGoal(3, new CompanionGestures.HoldGoal(this));
+        this.goalSelector.addGoal(3, new CompanionNewYear.PlayGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.FollowPlayerGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.RoamGoal(this));
         this.goalSelector.addGoal(5, new LookAtPlayerGoal(this, ServerPlayer.class, 8.0F) {

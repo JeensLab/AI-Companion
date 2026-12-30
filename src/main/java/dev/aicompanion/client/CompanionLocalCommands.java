@@ -161,11 +161,11 @@ public final class CompanionLocalCommands {
         // «Давай в снежки»: before the guitar's «поиграй» and the work grammar.
         String festive = CompanionNewYearCommands.route(text, companionName);
         if (festive != null) return festive;
-        String gesture = CompanionGestureCommands.route(text, companionName);
-        if (gesture != null) return gesture;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
+        String gesture = CompanionGestureCommands.route(text, companionName);
+        if (gesture != null) return gesture;
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
