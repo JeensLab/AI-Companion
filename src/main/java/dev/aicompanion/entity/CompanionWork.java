@@ -298,6 +298,8 @@ public final class CompanionWork {
     boolean fightsByOrder() { return job == Job.HUNT; }
     boolean isHuntTarget(java.util.UUID id) { return huntTargets.contains(id); }
     void hitEnemy(LivingEntity enemy) {
+        if (job != Job.HUNT && !enemy.isAlive() && enemy instanceof net.minecraft.world.entity.Mob mob && CompanionCombat.hostile(mob)
+                && owner.level() instanceof ServerLevel level) hunting.killedUnasked(level);
         if (job == Job.HUNT && huntTargets.contains(enemy.getUUID())) {
             orderProgressTime = owner.level().getGameTime();
             if (!enemy.isAlive() && huntDead.add(enemy.getUUID())) huntKills++;

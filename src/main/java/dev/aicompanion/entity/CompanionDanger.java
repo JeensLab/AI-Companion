@@ -378,15 +378,14 @@ public final class CompanionDanger {
             return null;
         }
         askedAt = now; askedOrder = order; saidAtLine = saidNow;
-        CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER);
+        CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER, CompanionInstantLines.Event.DANGER_ARMOUR, CompanionInstantLines.Event.DANGER_HEALTH);
         CompanionDiagnostics.event("", "danger_held", "order", order, "weight", weight, "reserve", reserve, "reason", reason.name());
         return CompanionActionResult.blocked(c.social.quip(reason));
     }
 
     /** The line by what is wrong with him: health under half, then no armour at all, else {@code crowd}. */
-    private CompanionInstantLines.Event reason(CompanionInstantLines.Event crowd) {
-        return c.getHealth() < c.getMaxHealth() / 2 ? CompanionInstantLines.Event.DANGER_HEALTH
-                : c.getArmorValue() == 0 ? CompanionInstantLines.Event.DANGER_ARMOUR : crowd;
+    private CompanionInstantLines.Event reason(CompanionInstantLines.Event crowd, CompanionInstantLines.Event armour, CompanionInstantLines.Event health) {
+        return c.getHealth() < c.getMaxHealth() / 2 ? health : c.getArmorValue() == 0 ? armour : crowd;
     }
 
     /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
@@ -395,7 +394,7 @@ public final class CompanionDanger {
         pressedAt = null;
         backOffTick = c.tickCount;
         long now = c.level().getGameTime();
-        if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
+        if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF, CompanionInstantLines.Event.BACK_OFF_ARMOUR, CompanionInstantLines.Event.BACK_OFF_HEALTH))) saidBackOff = now;
     }
 
     /** Guarding when a crowd comes: one proposal to leave in a fight, said aloud even with his own talk switched off, as the refusal of an order is (the player's yes ends the guard; silence or a no leaves him guarding). Tried again at the next look when the player was out of earshot. */
