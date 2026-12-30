@@ -418,8 +418,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action) { return beginObtain(action, true); }
-
     @Override public boolean wholeBagObtains() { return goal; }
 
     @Override public CompletableFuture<Boolean> beginObtain(PlannedAction action, boolean newOnly, boolean resumed) {
@@ -434,14 +432,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         });
     }
 
-    @Override public CompletableFuture<Void> beginObtain(PlannedAction action, boolean newOnly) {
-        return onServer(player -> {
-            CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
-            if (companion != null) companion.beginObtain(action.item(), newOnly);
-            return null;
-        });
-    }
-
     @Override public void endObtain(String item) {
         onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
@@ -451,12 +441,6 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
     }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action) { return expand(action, false, false, java.util.Set.of()); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, java.util.Set<String> barren) { return expand(action, false, false, barren); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly) { return expand(action, newOnly, newOnly, java.util.Set.of()); }
-
-    @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds) { return expand(action, newOnly, ownBuilds, java.util.Set.of()); }
 
     @Override public CompletableFuture<CompanionPlanRunner.Expansion> expand(PlannedAction action, boolean newOnly, boolean ownBuilds, java.util.Set<String> barren) {
         return onServer(player -> {

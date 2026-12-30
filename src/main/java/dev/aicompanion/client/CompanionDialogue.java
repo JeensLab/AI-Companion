@@ -289,9 +289,9 @@ public final class CompanionDialogue {
                     : "отдать тебе " + (action.count() == PlannedAction.ALL_CARRIED ? "всё: " : "") + gift(action.item());
             case "smelt_items" -> dev.aicompanion.entity.CompanionGame.ANY_MEAT.equals(action.item()) ? "пожарить мясо" : "переплавить «" + itemName(action.item()) + "» ("
                     + (action.count() <= PlannedAction.ALL_CARRIED ? "всё, что есть" : action.count() + " шт.") + ")";
-            case "tame_horse" -> "найти и приручить лошадь";
-            case "ride_horse" -> "сесть на лошадь и ехать за тобой";
-            case "dismount_horse" -> "слезть с лошади";
+            case "tame_horse" -> "найти и приручить " + dev.aicompanion.entity.CompanionMount.spoken(action.item());
+            case "ride_horse" -> "llama".equals(action.item()) ? "взять ламу на поводок" : "сесть на " + dev.aicompanion.entity.CompanionMount.spoken(action.item()) + " и ехать за тобой";
+            case "dismount_horse" -> "слезть";
             case "come" -> "подойти к тебе";
             case "enter_room" -> "зайти к тебе и закрыть дверь";
             case "set_home" -> "запомнить наш дом";
@@ -711,7 +711,7 @@ public final class CompanionDialogue {
         if (building && report.contains("Починил дом 5×5")) return "Починил дом 5×5: чего не хватало, вернул на место.";
         var crafted = actions.stream().filter(action -> "craft_item".equals(action.type())).toList();
         if (building && report.lines().anyMatch(line -> line.startsWith("Построил: ") || line.startsWith("Дом готов.")
-                || line.equals("Дом построен."))) return "Дом готов, заебись! Пойдём посмотрим.";
+                || line.equals("Дом построен."))) return dev.aicompanion.entity.CompanionVillageBuildings.ready(report) + ", заебись! Пойдём посмотрим.";
         String refused = CompanionStepReport.refusedCrafts(actions, report, CompanionDialogue::summarizeSteps);
         if (refused != null) return refused;
         // Made and handed over: «посмотри в сумке» would send the player to a bag the things already left (PR #29, the armour order).
