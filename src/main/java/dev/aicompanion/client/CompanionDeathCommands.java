@@ -29,6 +29,10 @@ final class CompanionDeathCommands {
     private static final Pattern QUESTION = Pattern.compile(WHERE_I_DIED + "(?:" + TIME + " )?"
             + "(?:умирал[а]?|" + SINGLE_DEATH + ")(?: " + TIME + ")?" + REMEMBER);
     private static final Pattern DEATH_FOLLOW_UP = Pattern.compile("(?:я )?" + SINGLE_DEATH + " (?:(?:да|ну|а) )*где" + REMEMBER);
+    /** «К последней смерти», «где я умер», «к моим вещам»: said right after a death, with no «месту» in it (game 30.12). */
+    private static final Pattern GUIDE_SHORT = Pattern.compile(TAKE_ME + " (?:(?:(?:к|до) (?:точк[еи] )?|на точку )(?:моей )?(?:" + RECENT
+            + " )?(?:моей )?(?:смерти|гибели)|где я (?:" + TIME + " )?" + SINGLE_DEATH + "(?: " + TIME + ")?"
+            + "|(?:к моим|до моих) (?:вещам|вещей|шмоткам|шмоток)|(?:к моему|до моего) (?:луту|лута|дропу|дропа))");
     private static final Pattern GUIDE_TO_WHERE = Pattern.compile(QUESTION.pattern() + " (?:и )?" + TAKE_ME + " туда"
             + "|" + TAKE_ME + " (?:туда|" + DEATH_SITE + ") " + QUESTION.pattern());
     private static final Pattern GUIDE_TO_DEATH = Pattern.compile(TAKE_ME + " " + DEATH_SITE + " (?:(?:моей )?(?:"
@@ -74,7 +78,7 @@ final class CompanionDeathCommands {
 
     static String route(String rest, List<GlobalPos> choices) {
         String words = choiceWords(rest);
-        if (GUIDE_TO_WHERE.matcher(words).matches()) return select("guide_death", Math.max(1, deathRank(words)), choices);
+        if (GUIDE_TO_WHERE.matcher(words).matches() || GUIDE_SHORT.matcher(words).matches()) return select("guide_death", Math.max(1, deathRank(words)), choices);
         var explicit = GUIDE_TO_DEATH.matcher(words);
         if (explicit.matches())
             return select("guide_death", explicit.group(1) == null ? Math.max(1, deathRank(words)) : pointNumber(explicit.group(1)), choices);
