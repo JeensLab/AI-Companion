@@ -64,6 +64,10 @@ public final class OpenRouterConfig {
             .comment("Let the companion swear. Off: the prompt asks for none, and a swear word of the model still gets a mild one instead or is cut out.")
             .translation("config.aicompanion.swearing")
             .define("swearing", true);
+    public static final ModConfigSpec.BooleanValue DREAMS = BUILDER
+            .comment("Let Oleg answer questions about his dream. Turning this off keeps the saved dream.")
+            .translation("config.aicompanion.dreams")
+            .define("dreams", true);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -381,9 +385,9 @@ public final class OpenRouterConfig {
             .comment("New Year's Oleg: a Santa hat from 20 December to 10 January, a greeting on 1-2 January, a snowball game and fireworks on request. Off: none of these.")
             .translation("config.aicompanion.new_year")
             .define("newYear", true);
-    /** Whether asking again within a minute of «тут неспокойно» makes him play though monsters stand near. On by default. */
+    /** Whether the player's request makes him play though monsters stand near. On by default. */
     public static final ModConfigSpec.BooleanValue GUITAR_ON_INSIST = BUILDER
-            .comment("Asked again within a minute of «тут неспокойно», Oleg plays though monsters stand near; a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
+            .comment("Asked to play, Oleg plays though monsters stand near (once they are after him or the player, on the second request within a minute); a creeper close by is refused, a blow on him or the player ends it. Off: while monsters are near he refuses however often he is asked.")
             .translation("config.aicompanion.guitar_on_insist")
             .define("guitarOnInsist", true);
     /** Whether a tree he felled gets a sapling of its wood back on the stump from his bag. On unless the player turns it off. */
@@ -454,9 +458,9 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_blade")
             .define("dragonBlade", true);
 
-    /** Whether he leads to a building of the overworld named in the chat («пойдём в деревню»). On unless the player turns it off. */
+    /** Whether he leads to a building or a kind of biome of the overworld named in the chat («пойдём в деревню», «веди в пустыню»). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue LEAD_TO_BUILDINGS = BUILDER
-            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. Off: he does neither.")
+            .comment("«Let's go to the village»: he looks for the nearest building of that kind on the game's own map of its structures and leads the player there on foot; «where is the nearest village» answers the direction and distance. The same for a kind of biome («let's go to the desert»). Off: he does neither.")
             .translation("config.aicompanion.lead_to_buildings")
             .define("leadToBuildings", true);
 
