@@ -213,4 +213,62 @@ public final class CompanionDreamGiftTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree")
+    public static void firstTwoResidentsSettleInTheKingdom(GameTestHelper h) {
+        var player = active(h, Dream.KING);
+        var corner = h.absolutePos(new BlockPos(4, 1, 4));
+        var site = place(h, DreamProject.KINGDOM, corner, 2);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "A vacant castle counted");
+        h.spawn(EntityType.VILLAGER, 15, 2, 15).setNoAi(true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(!Dreams.read(player).fulfilled(), "One resident counted");
+        h.spawn(EntityType.VILLAGER, 16, 2, 15).setNoAi(true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(Dreams.read(player).fulfilled(), Dreams.answer(player, Dreams.QUESTION));
+        h.succeed();
+    }
+
+    @GameTest(template = "tall_tree")
+    public static void sanctuaryNeedsFreeRoamingPairsAndTwoSafeMeadows(GameTestHelper h) {
+        var player = active(h, Dream.NATURALIST);
+        var oleg = nearby(h, player);
+        var corner = h.absolutePos(new BlockPos(3, 1, 4));
+        for (var pos : BlockPos.betweenClosed(3, 0, 4, 27, 10, 24))
+            h.setBlock(pos, pos.getY() == 0 ? Blocks.DIRT : pos.getY() == 1 ? Blocks.GRASS_BLOCK : Blocks.AIR);
+        var site = place(h, DreamProject.RESERVE, corner, 0);
+        Dreams.built(player, site, 0);
+        h.assertTrue(!Dreams.read(player).fulfilled(), "Empty meadow counted");
+        for (int x : new int[]{8, 20}) {
+            var cow = h.spawn(EntityType.COW, x, 2, 7);
+            cow.setNoAi(true);
+            h.assertTrue(!oleg.fairTarget(cow, false), "Oleg could hunt inside the reserve");
+            oleg.setTarget(cow);
+            h.assertTrue(oleg.getTarget() == null, "Oleg accepted a target in the reserve");
+            h.spawn(EntityType.SHEEP, x, 2, 9).setNoAi(true);
+            h.spawn(EntityType.PIG, x, 2, 12).setNoAi(true);
+            h.spawn(EntityType.CHICKEN, x, 2, 15).setNoAi(true);
+        }
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(!Dreams.read(player).fulfilled(), "No water");
+        for (int x : new int[]{11, 23}) {
+            h.setBlock(x, 1, 11, Blocks.WATER);
+            h.setBlock(x + 1, 1, 11, Blocks.WATER);
+        }
+        var outside = h.spawn(EntityType.COW, 29, 2, 7);
+        outside.setNoAi(true);
+        h.assertTrue(oleg.fairTarget(outside, false), "Protection extends outside the reserve");
+        h.setBlock(10, 2, 11, Blocks.CACTUS);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(!Dreams.read(player).fulfilled(), "Hazard counted");
+        h.setBlock(10, 2, 11, Blocks.AIR);
+        var wolf = h.spawn(EntityType.WOLF, 12, 2, 13);
+        wolf.setNoAi(true);
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(!Dreams.read(player).fulfilled(), "A wolf among sheep counted");
+        wolf.discard();
+        Dreams.check(player, Dreams.read(player));
+        h.assertTrue(Dreams.read(player).fulfilled(), Dreams.answer(player, Dreams.QUESTION));
+        h.succeed();
+    }
 }
