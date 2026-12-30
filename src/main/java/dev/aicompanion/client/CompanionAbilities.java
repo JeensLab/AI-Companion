@@ -50,7 +50,7 @@ public final class CompanionAbilities {
 
     public static void dreams(boolean on) { dreamsEnabled = on; }
 
-    private static final String BUILDINGS_PHRASE = "веду к деревне, особняку и другим постройкам, «где они» тоже";
+    private static final String BUILDINGS_PHRASE = "веду к деревне или особняку, в пустыню или джунгли, говорю, где они";
     private static volatile boolean leadsToBuildings = true;
 
     /** The player's switch «Водить к постройкам», noted before an answer. */
@@ -103,7 +103,7 @@ public final class CompanionAbilities {
             new Ability("бьюсь с монстрами и охраняю тебя", List.of("hunt_mobs", "protect", "stop_protect"), List.of()),
             new Ability(SHIELD_COVER_PHRASE, List.of("protect"), List.of()),
             new Ability(DRAGON_BLADE_PHRASE, List.of("hunt_mobs"), List.of()),
-            new Ability("хожу за тобой, жду, гуляю и прихожу на зов", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
+            new Ability("хожу за тобой, жду, гуляю, прихожу на зов и по «тп ко мне»", List.of("follow", "wait", "come", "wander", "stop"), List.of()),
             new Ability("захожу к тебе в помещение и закрываю за собой дверь", List.of("enter_room"), List.of()),
             new Ability(IRON_DOORS_PHRASE, List.of("follow", "come"), List.of()),
             new Ability("подбираю то, что лежит рядом, и воткнувшиеся стрелы", List.of("pick_up"), List.of()),
