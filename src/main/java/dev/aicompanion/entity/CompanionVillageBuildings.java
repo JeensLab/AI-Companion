@@ -108,6 +108,14 @@ public final class CompanionVillageBuildings {
         return key.matches("(?:(?:небольшой|маленький|малый|простой|деревянный|одноэтажный) )*(?:дом|домик)(?: 5 ?x ?5)?|(?:(?:small|little|simple|wooden|plank) )*(?:house|home|cabin)(?: 5 ?x ?5)?");
     }
 
+    /** «Дом готов», «Башня готова»: the kind of the building the report names, a house when it names none. */
+    public static String ready(String report) {
+        var built = java.util.regex.Pattern.compile("(?m)^Построил: (.+?)\\. Место: ").matcher(report);
+        Building building = built.find() ? find(built.group(1)) : null;
+        String kind = building == null ? "дом" : building.kind();
+        return Character.toUpperCase(kind.charAt(0)) + kind.substring(1) + (kind.endsWith("а") || kind.endsWith("я") ? " готова" : " готов");
+    }
+
     /** The building of that exact name (any case, «е» for «ё»), or null. */
     public static Building find(String name) {
         if (name == null) return null;
