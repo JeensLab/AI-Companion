@@ -83,6 +83,7 @@ final class CompanionDigGoal extends Goal {
         c.logsRemaining = Math.max(0, inventoryTarget - ground().count(c));
         c.getEntityData().set(CompanionEntity.DATA_LOGS_REMAINING, c.logsRemaining);
         if (c.logsRemaining <= 0 && !c.loot.hasPending()) {
+            if (flintMode() && c.gathering.gravel().home()) { elapsedTicks--; return; }
             finish("Добыча " + ground().genitive() + " завершена: " + (flintMode() ? "выпало " + flint.found() + " кремня" : "добыл " + gathered + " блоков") + ". В сумке: " + c.getStoredItemsSummary() + "."); return;
         }
         if (c.logsRemaining > 0 && c.loot.incoming(ground()) >= c.logsRemaining) { c.dirtBreaking.reset(); c.work.route.stop(); return; }
@@ -105,6 +106,11 @@ final class CompanionDigGoal extends Goal {
             // cell again, and the world changes under it as the blocks around go.
             c.dirtBreaking.reset(); target = null;
         }
+        // The walk to look farther for gravel, or back from it: no part of the time for the flint.
+        if (flintMode() && target == null && (c.gathering.gravel().asking() ? c.gathering.gravel().farther((ServerLevel)c.level()) : c.gathering.gravel().walking((ServerLevel)c.level(), this::gravelNear))) {
+            elapsedTicks--; noDirtTicks = 0; dirtOrigin = c.blockPosition();
+            return;
+        }
         if (target == null || !c.level().hasChunkAt(target) || !ground().matches(c.level().getBlockState(target))) {
             c.dirtBreaking.reset();
             target = flintMode() ? flintTarget() : findNearestDirt();
@@ -115,7 +121,8 @@ final class CompanionDigGoal extends Goal {
         if (target == null) {
             if (flintMode() && flintHolds()) return;
             if (ground().isLoose()) stepOffLoose();
-            if (++noDirtTicks >= 80) finish(flintMode() ? flint.report(c.requestedLogs, "гравия или места для него поблизости больше нет. Отведи меня к открытому участку гравия и попроси снова.")
+            if (++noDirtTicks >= 80 && flintMode() && c.gathering.gravel().farther((ServerLevel)c.level())) return;
+            if (noDirtTicks >= 80) finish(flintMode() ? flint.report(c.requestedLogs, "гравия или места для него поблизости больше нет." + c.gathering.gravel().farNote((ServerLevel)c.level()) + " Отведи меня к открытому участку гравия и попроси снова.")
                     : ground().isLoose()
                     ? "Нашёл только " + gathered + " из " + c.requestedLogs + " блоков " + ground().genitive()
                             + " поблизости." + (c.work.dive.refusal().isEmpty() ? " Отведи меня от воды к открытому участку " + ground().genitive() + " и попроси снова." : c.work.dive.refusal())
@@ -280,6 +287,40 @@ final class CompanionDigGoal extends Goal {
         }
         if (best == null && bestOfHis == null && ground().isLoose()) return underWater(playersOwn);
         return best != null ? best : bestOfHis;
+    }
+
+    /** How far off gravel is made out on the walk, and how many of the nearest blocks of it are looked at for a clear line. */
+    private static final int GRAVEL_SIGHT = 36, GRAVEL_LOOKS = 8;
+
+    /**
+     * On the walk for gravel, once a second: true with some near enough to dig. What he sees farther off (the top of the ground or the bed of
+     * shallow water, with a clear line to it) the walk turns to. Every second column: a patch is wider than that.
+     */
+    private boolean gravelNear() {
+        if (c.level().getGameTime() % 20 != 0) return false;
+        ServerLevel level = (ServerLevel)c.level();
+        dirtOrigin = c.blockPosition();
+        if (findNearestDirt() != null) return true;
+        BlockPos origin = c.blockPosition();
+        List<BlockPos> found = new ArrayList<>();
+        for (int x = -GRAVEL_SIGHT; x <= GRAVEL_SIGHT; x += 2) for (int z = -GRAVEL_SIGHT; z <= GRAVEL_SIGHT; z += 2) {
+            if (!level.hasChunk(origin.getX() + x >> 4, origin.getZ() + z >> 4)) continue;
+            BlockPos top = level.getHeightmapPos(net.minecraft.world.level.levelgen.Heightmap.Types.OCEAN_FLOOR, origin.offset(x, 0, z)).below();
+            if (ground().matches(level.getBlockState(top)) && !unreachable.contains(top) && !c.gathering.gravel().dismissed(top)
+                    && (level.getFluidState(top.above()).isEmpty() || c.work.dive.under(level, top)) && ground().safeCell(level, top, c)) found.add(top);
+        }
+        found.sort(Comparator.comparingDouble(pos -> pos.distSqr(origin)));
+        Predicate<BlockPos> his = playersOwn(c);
+        for (BlockPos pos : found.subList(0, Math.min(GRAVEL_LOOKS, found.size()))) {
+            var hit = level.clip(new net.minecraft.world.level.ClipContext(c.getEyePosition(), pos.getCenter().add(0, .45, 0),
+                    net.minecraft.world.level.ClipContext.Block.COLLIDER, net.minecraft.world.level.ClipContext.Fluid.NONE, c));
+            if (hit.getBlockPos().distSqr(pos) > 4 || his.test(pos)) continue;
+            c.gathering.gravel().turn(pos);
+            // Come to and of no use after all, the patch turns no walk again.
+            c.gathering.gravel().dismiss(found.stream().filter(near -> near.distSqr(pos) < 12 * 12).toList());
+            break;
+        }
+        return false;
     }
 
     /** Whether a dig for a building would find a block of this ground from where he stands: asked before a shovel is made for it. */

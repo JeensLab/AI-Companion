@@ -567,7 +567,7 @@ public final class CompanionAgenda {
         run.mined = mined;
         run.foodTrip = plan.stream().anyMatch(step -> "hunt_animals".equals(step.type()));
         goal.idleTicks = 0; goal.idleSaid = false;
-        c.gathering.range().newStep();
+        CompanionFarRange.newStep(c);
         String trace = CompanionDiagnostics.newTrace();
         run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);

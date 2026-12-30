@@ -18,22 +18,25 @@ import java.util.function.Supplier;
 
 /**
  * A goal's search that finds nothing near goes on farther, as a player does: for food (game 26.12: the herds round the home were eaten and
- * the goal stood) and for wood (runs of 26.12: eleven logs in all the country round, and the goal stood). Towards where he has not looked
- * yet, as far as {@link #LIMIT} from where he began, by day and under the sky, and back again. What he sees on the way is judged by the
+ * the goal stood), for wood (runs of 26.12: eleven logs in all the country round, and the goal stood), and for gravel, water and lava (game
+ * 30.12: on the way to the dragon, «отведи меня туда»). Towards where he has not looked yet, as far as {@link #LIMIT} from where he began, by day and under the sky, and back again. What he sees on the way is judged by the
  * ordinary rules of the order that searches.
  */
 public final class CompanionFarRange {
     /** How far from where the search began he walks; he sees 32 to 64 blocks past that. */
     static final int LIMIT = 128;
-    /** A way is worth taking if a route of this long gets at least this far; two walks: one out, one the other way. */
-    private static final int PROBE = 32, ADVANCE = 24, WALKS = 2, ARRIVED = 8, NEAR_HOME = 32;
-    /** A walk cut short (a fight, «стоп», a sighting that came to nothing) is not one of the two, but he sets out this often at the most. */
+    /** A way is worth taking if a route of this long gets at least this far. */
+    private static final int PROBE = 32, ADVANCE = 24, ARRIVED = 8, NEAR_HOME = 32;
+    /** Walks taken: one out, one the other way; for what is rare, one to each side. */
+    static final int BOTH_WAYS = 2, ALL_WAYS = 4;
+    /** A walk cut short (a fight, «стоп», a sighting that came to nothing) is not one of them, but he sets out this often at the most. */
     private static final int DEPARTURES = 6;
     private static final int SPENT_TICKS = 20 * 60 * 10, SAME_HUNT_TICKS = 20 * 60 * 5;
     private final CompanionWork w;
     /** The order's own conditions, the one for setting out apart (asked only then), and his words. */
     private final BooleanSupplier eligible, mayLeave;
     private final String leaving;
+    private final int walksTaken;
     private final Supplier<String> outward, homeward;
     /** What is searched for: what one search saw and gave up says nothing of a search for another thing. */
     private final Supplier<Object> sought;
@@ -59,15 +62,36 @@ public final class CompanionFarRange {
     private final java.util.Set<BlockPos> dismissed = new HashSet<>();
     /** Whether the night kept him from setting out (the goal then waits), and whether the way out is still being searched. */
     private boolean night, asking;
-    /** «За едой и деревом уходит дальше». */
+    /** «За нужным для цели уходит дальше». */
     private boolean on = true;
 
-    CompanionFarRange(CompanionWork w, BooleanSupplier eligible, BooleanSupplier mayLeave, Supplier<Object> sought, String leaving, Supplier<String> outward, Supplier<String> homeward) {
-        this.w = w; this.eligible = eligible; this.mayLeave = mayLeave; this.sought = sought; this.leaving = leaving; this.outward = outward; this.homeward = homeward;
+    CompanionFarRange(CompanionWork w, int walksTaken, BooleanSupplier eligible, BooleanSupplier mayLeave, Supplier<Object> sought, String leaving, Supplier<String> outward,
+            Supplier<String> homeward) {
+        this.w = w; this.walksTaken = walksTaken; this.eligible = eligible; this.mayLeave = mayLeave; this.sought = sought; this.leaving = leaving; this.outward = outward; this.homeward = homeward;
     }
 
-    /** One switch for both searches. */
-    public static void setOn(CompanionEntity companion, boolean on) { companion.work.hunting.range().on = on; companion.gathering.range().on = on; }
+    /** For gravel, water or lava, named so («Гравия»): one to each side, for they are rarer than trees, and not from down in the mine. */
+    static CompanionFarRange rare(CompanionWork w, String what, String looking, BooleanSupplier eligible) {
+        return new CompanionFarRange(w, ALL_WAYS, eligible, () -> !CompanionFacts.of(w.owner).belowMine(), () -> what, what + " рядом нет — поищу подальше.", () -> looking, () -> "Возвращаюсь.");
+    }
+
+    private static List<CompanionFarRange> all(CompanionEntity c) {
+        return List.of(c.work.hunting.range(), c.gathering.range(), c.gathering.gravel(), c.waterFill.range(), c.work.obsidian.seen.range());
+    }
+
+    /** One switch for all the searches. */
+    public static void setOn(CompanionEntity companion, boolean on) { all(companion).forEach(range -> range.on = on); }
+
+    /** A new step of the goal begins. */
+    static void newStep(CompanionEntity c) { all(c).forEach(range -> range.night = false); }
+
+    static final String WOOD = "Дерева";
+
+    /** What the night kept him from looking farther for in this step of the goal ({@link #WOOD}, «Лавы»), or null; the hunt has its own wait. */
+    static String heldByNight(CompanionEntity c) {
+        if (c.gathering.range().night) return WOOD;
+        return all(c).stream().filter(range -> range.night && range.walksTaken == ALL_WAYS).map(range -> String.valueOf(range.sought.get())).findFirst().orElse(null);
+    }
 
     /** Only a long goal's search, and only while he would not freeze out there with «Работа вдали» off. */
     private boolean applies(ServerLevel level) {
@@ -114,6 +138,19 @@ public final class CompanionFarRange {
         return back && goHome(true);
     }
 
+    /** What he looks for is in sight off the way, too far to be taken from here: this walk goes there. */
+    void turn(BlockPos to) { if (target != null) target = to; }
+
+    /** A search under way, out or home. */
+    boolean under() { return origin != null; }
+
+    /** A plan may count on this search: he would set out now (by night: in the morning), and has not looked all about here lately. */
+    boolean wouldGo(ServerLevel level) {
+        if (!applies(level) || !mayLeave.getAsBoolean()) return false;
+        memory = memories.computeIfAbsent(sought.get(), unused -> new Memory());
+        return !gaveUpHere(level);
+    }
+
     /** The order has what it wanted: true while he walks back to where the search began. */
     boolean home() { return walkBack(true); }
 
@@ -144,7 +181,7 @@ public final class CompanionFarRange {
             origin = w.owner.blockPosition(); walks = departures = 0; memory.reached = 0; lost = false; dismissed.clear();
         }
         if (!level.isNight() && nearTheSky(level)) {
-            while (walks < WALKS && departures < DEPARTURES) {
+            while (walks < walksTaken && departures < DEPARTURES) {
                 BlockPos to = choose(level);
                 if (to == BUSY) { asking = true; return true; }
                 if (to == null) break;
@@ -195,11 +232,6 @@ public final class CompanionFarRange {
     String farNote(ServerLevel level) {
         return applies(level) && (departures > 0 || gaveUpHere(level)) ? " Ходил искать и подальше, отходил на " + CompanionWorkItems.blocks(memory.reached) + "." : "";
     }
-
-    void newStep() { night = false; }
-
-    /** The night kept him from looking farther in this step of the goal. */
-    boolean heldByNight() { return night; }
 
     private boolean goHome(boolean loot) {
         if (lost || flat(origin, w.owner.blockPosition()) <= NEAR_HOME) { back = false; return false; }
