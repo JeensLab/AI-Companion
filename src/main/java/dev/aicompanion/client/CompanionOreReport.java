@@ -10,7 +10,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /** What the reports of ore steps mean (ticket 52): why nothing more was dug, and the kinds of «всю руду» that gave nothing. */
 final class CompanionOreReport {

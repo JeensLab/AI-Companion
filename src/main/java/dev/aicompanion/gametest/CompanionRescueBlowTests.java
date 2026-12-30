@@ -35,7 +35,6 @@ import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
 import java.util.ArrayList;
-import java.util.List;
 
 import static dev.aicompanion.gametest.CompanionMineArena.CENTER;
 import static dev.aicompanion.gametest.CompanionMineArena.GROUND;
