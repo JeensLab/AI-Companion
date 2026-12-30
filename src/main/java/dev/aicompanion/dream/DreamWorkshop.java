@@ -38,7 +38,7 @@ public final class DreamWorkshop {
         List<Piece> pieces = new ArrayList<>();
         int radius = switch (project) {
             case LIBRARY -> DreamReadingRoom.plan(pieces);
-            case CITY -> 0;
+            case CITY -> DreamClouds.plan(pieces);
             case RESERVE -> 0;
             case KINGDOM -> 0;
         };
@@ -73,7 +73,7 @@ public final class DreamWorkshop {
     public static String needs(ServerLevel level, DreamProject project, BlockPos origin) {
         return switch (project) {
             case LIBRARY -> null;
-            case CITY -> null;
+            case CITY -> DreamClouds.check(level, origin);
             case RESERVE -> null;
             case KINGDOM -> null;
         };
