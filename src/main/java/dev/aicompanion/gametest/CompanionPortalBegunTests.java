@@ -1,10 +1,15 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionActionResult;
 import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionFacts;
+import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
@@ -43,6 +48,27 @@ public final class CompanionPortalBegunTests {
         });
     }
 
+    /** The corners of a player's frame are not obsidian to finish it with: two blocks short, the dragon goal gets exactly two (review #694). */
+    @GameTest(template = "tall_tree", batch = PORTALS + "_corners")
+    public static void theCornersOfAFrameBegunAreNotObsidianToFinishIt(GameTestHelper h) {
+        ground(h);
+        frameOnTheGrass(h, 2);
+        for (int x = 14; x <= 15; x++) h.setBlock(new BlockPos(x, GROUND + 5, 14), Blocks.AIR);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.FLINT_AND_STEEL));
+        var book = CompanionPlaybooks.of("defeat_ender_dragon", 0).milestones();
+        var obsidian = book.stream().filter(m -> m.label(false).equals("10 обсидиана")).findFirst().orElseThrow();
+        h.startSequence().thenIdle(5).thenExecute(() -> {
+            var begun = c.startWork("build_portal", "light", 1);
+            h.assertTrue(begun != null && begun.status() == CompanionActionResult.Status.SHORTAGE, "No shortage: " + begun);
+            var facts = CompanionFacts.of(c);
+            var steps = obsidian.method(facts, false, book);
+            h.assertTrue(!obsidian.satisfied(facts, false, book) && steps.get(steps.size() - 1).count() == 2, "Not two to get: " + steps);
+            c.setItem(1, new ItemStack(Items.OBSIDIAN, 2));
+            h.assertTrue(obsidian.satisfied(CompanionFacts.of(c), false, book), "Two carried are not enough");
+        }).thenSucceed();
+    }
+
     /** «Зажги портал» with the flint and steel to be made, the player strolling off meanwhile: no second frame goes up. */
     @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = PORTALS + "_walked_off")
     public static void toLightItNoSecondFrameIsBuiltAfterTheFlintAndSteelIsMade(GameTestHelper h) {
@@ -67,5 +93,47 @@ public final class CompanionPortalBegunTests {
                     "A second frame: " + blocks(h, Blocks.OBSIDIAN).size() + " obsidian set, " + count(c, Items.OBSIDIAN) + " carried");
             putOut(h);
         });
+    }
+
+    /**
+     * His own frame stopped half way: the dragon goal counts what stands in it as obsidian he has, so its next stage is not ten more
+     * (hunt-portal, 29.12). Stopped with six set, then with all ten set and only the fire missing; left far behind, it does not count.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = PORTALS + "_frame_counts")
+    public static void obsidianInHisUnfinishedFrameIsNotGotAgain(GameTestHelper h) {
+        ground(h);
+        CompanionEntity c = spawn(h);
+        var owner = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        c.setItem(0, new ItemStack(Items.OBSIDIAN, 10));
+        c.setItem(1, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(2, new ItemStack(Items.DIRT, 4));
+        var book = CompanionPlaybooks.of("defeat_ender_dragon", 0).milestones();
+        var obsidian = book.stream().filter(m -> m.label(false).equals("10 обсидиана")).findFirst().orElseThrow();
+        var portal = book.stream().filter(m -> m.label(false).equals("портал в Незер")).findFirst().orElseThrow();
+        run(h, c, "[{\"action\":\"build_portal\"}]");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(blocks(h, Blocks.OBSIDIAN).size() >= 6, "Not six yet")).thenExecute(() -> {
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            var facts = CompanionFacts.of(c);
+            int set = blocks(h, Blocks.OBSIDIAN).size(), left = count(c, Items.OBSIDIAN);
+            h.assertTrue(set < 10 && set + left == 10, "Not stopped half way: " + set + " set, " + left + " carried");
+            h.assertTrue(obsidian.satisfied(facts, false, book) && !portal.satisfied(facts, false, book), "He goes for obsidian again: " + set + " set, " + left + " carried");
+            // Two of those carried are gone: only they are got.
+            ItemStack bag = c.getMainHandItem();
+            for (int slot = 0; !bag.is(Items.OBSIDIAN); slot++) bag = c.getItem(slot);
+            bag.shrink(2);
+            var short2 = CompanionFacts.of(c);
+            var steps = obsidian.method(short2, false, book);
+            h.assertTrue(!obsidian.satisfied(short2, false, book) && steps.get(steps.size() - 1).count() == 10 - set, "Not " + (10 - set) + " to get: " + steps);
+            bag.grow(2);
+            run(h, c, "[{\"action\":\"build_portal\"}]");
+        }).thenWaitUntil(() -> h.assertTrue(blocks(h, Blocks.OBSIDIAN).size() == 10, "Not ten yet")).thenExecute(() -> {
+            CompanionEvents.executeAction(owner, "stop", "", 1);
+            var facts = CompanionFacts.of(c);
+            h.assertTrue(count(c, Items.OBSIDIAN) == 0 && !facts.portal(), "Lit already");
+            h.assertTrue(obsidian.satisfied(facts, false, book) && !portal.satisfied(facts, false, book), "Ten set, unlit: he goes for ten more");
+            owner.teleportTo(owner.getX(), owner.getY() + 60, owner.getZ());
+            h.assertTrue(!obsidian.satisfied(CompanionFacts.of(c), false, book), "A frame left far behind still counts");
+            putOut(h);
+        }).thenSucceed();
     }
 }
