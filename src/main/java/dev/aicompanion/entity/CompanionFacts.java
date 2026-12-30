@@ -154,6 +154,9 @@ public final class CompanionFacts {
         return portal;
     }
 
+    /** Obsidian of the portal frame he has begun and not lit ({@link CompanionPortalBuild#standing}). */
+    int inFrame() { return c.level() instanceof ServerLevel level ? c.work.portal.standing(level) : 0; }
+
     private static void add(Map<Item, Integer> carried, ItemStack stack) {
         if (usable(stack)) carried.merge(stack.getItem(), stack.getCount(), Integer::sum);
     }
