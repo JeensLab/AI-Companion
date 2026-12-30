@@ -39,7 +39,7 @@ public final class DreamWorkshop {
         int radius = switch (project) {
             case LIBRARY -> DreamReadingRoom.plan(pieces);
             case CITY -> DreamClouds.plan(pieces);
-            case RESERVE -> 0;
+            case RESERVE -> DreamMeadow.plan(pieces);
             case KINGDOM -> 0;
         };
         return new Design(radius, List.copyOf(pieces));
@@ -74,10 +74,18 @@ public final class DreamWorkshop {
         return switch (project) {
             case LIBRARY -> null;
             case CITY -> DreamClouds.check(level, origin);
-            case RESERVE -> null;
+            case RESERVE -> DreamMeadow.check(level, origin);
             case KINGDOM -> null;
         };
     }
+
+    public static boolean suitable(ServerLevel level, DreamProject project, BlockPos origin) {
+        return project == DreamProject.RESERVE ? DreamMeadow.suitable(level, origin) : needs(level, project, origin) == null;
+    }
+
+    public static boolean herdInside(ServerLevel level, BlockPos origin) { return DreamMeadow.check(level, origin) == null; }
+
+    public static void invitePair(ServerLevel level, BlockPos origin) { DreamMeadow.invitePair(level, origin); }
 
     public static boolean finish(ServerPlayer player, DreamProject project) {
         var journal = Dreams.read(player);

@@ -41,7 +41,8 @@ public final class CompanionBuildPartsTests {
             "stone_bricks", "stonecutter", "stripped_dark_oak_log", "stripped_spruce_log", "stripped_spruce_wood", "yellow_wool",
             // The large dream blueprints are joint projects. Oleg builds the smaller variants on his own.
             "yellow_stained_glass", "light_blue_stained_glass", "red_carpet",
-            "stripped_birch_log", "white_concrete", "sea_lantern", "prismarine_bricks", "dark_prismarine", "gold_block");
+            "stripped_birch_log", "white_concrete", "sea_lantern", "prismarine_bricks", "dark_prismarine", "gold_block",
+            "oak_leaves", "hay_block");
 
     @GameTest(template = "empty")
     public static void everyBlockOfTheCatalogueIsGettableOrOnTheListOfWhatThePlayerBrings(GameTestHelper h) {
