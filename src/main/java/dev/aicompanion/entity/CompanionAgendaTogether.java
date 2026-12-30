@@ -195,7 +195,9 @@ final class CompanionAgendaTogether {
     /** «Продолжай»: the put off is tried again, and at home what he makes alone is looked over, unless they stand at the End's portal already. */
     static void again(Goal goal, CompanionEntity c) {
         goal.bowPutOff = false; goal.restUntil = 0; goal.said = ""; goal.bowTried.clear();
-        if (c.level().dimension() == Level.OVERWORLD && !goal.reached.contains(STRONGHOLD)) goal.reached.remove(SET_OUT);
+        if (c.level().dimension() != Level.OVERWORLD) return;
+        // They set out by the player's own word too, with no step of the goal that said so (game 30.12: from the open portal up for cobblestone).
+        if (goal.reached.contains(STRONGHOLD)) goal.reached.add(SET_OUT); else goal.reached.remove(SET_OUT);
     }
 
     /** Keeps the places the two of them have come to (he is asked only beside the player) and the eyes once made. True for a new one. */
@@ -222,7 +224,7 @@ final class CompanionAgendaTogether {
         if (goal == null || !goal.playbook().equals("defeat_ender_dragon")) return;
         goal.reached.removeIf(key -> key.startsWith(CompanionMilestones.FRAMES_LEFT) || key.equals(TWELVE));
         // By the ring: the stronghold is found, however they came to it.
-        goal.reached.add(STRONGHOLD);
+        goal.reached.add(STRONGHOLD); goal.reached.add(SET_OUT);
         if (CompanionFacts.of(c).ours(Items.ENDER_EYE) >= empty) goal.reached.add("eyes");
         else { goal.reached.remove("eyes"); goal.reached.add(CompanionMilestones.FRAMES_LEFT + empty); }
         data.setDirty();
@@ -258,11 +260,12 @@ final class CompanionAgendaTogether {
                     + "Дальше вместе: " + next.label(false) + "." + switch (next.key()) {
                 case NETHER -> " Как соберёшься, веди меня в портал.";
                 case FORTRESS -> " Веди, я с тобой.";
-                case STRONGHOLD -> " Скажи «веди к крепости», и я брошу око.";
+                // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
+                case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
                 case END -> " Веди меня к порталу Края и скажи «вставь очи».";
                 default -> "";
             };
-            case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)))
+            case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)
                     : "На очи Края нужно ещё: " + left(next.item(), next.toGet(facts))
                     + (next.item() == Items.BLAZE_ROD ? ". Увижу рядом ифрита — возьмусь." : ". Увижу рядом эндермена — возьмусь.")) + recount(next);
             case EYES -> {
@@ -272,7 +275,7 @@ final class CompanionAgendaTogether {
                 if (pearls > 0) lacks.add(left(Items.ENDER_PEARL, pearls));
                 if (rods > 0) lacks.add(left(Items.BLAZE_ROD, rods));
                 yield lacks.isEmpty() ? "Делаю очи Края."
-                        : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks))
+                        : (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(String.join(", ", lacks), facts)
                         : "Сделаю очи Края, как только дашь мне: " + String.join(", ", lacks) + ".") + recount(next);
             }
             case DRAGON -> "Остался дракон Края: бьём его вместе.";
@@ -280,7 +283,9 @@ final class CompanionAgendaTogether {
         };
     }
 
-    private static String spare(String lack) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи «веди к крепости»."; }
+    private static String spare(String lack, CompanionFacts facts) { return "На рамки хватает, про запас ещё " + lack + ". Можно идти и так: скажи " + toStronghold(facts) + "."; }
+
+    private static String toStronghold(CompanionFacts facts) { return facts.home() ? "«веди к крепости»" : "«веди к порталу», а дома — «веди к крепости»"; }
 
     /** Eyes counted for the frames only: the player may have set the rest himself. */
     private static String recount(Milestone next) { return next.count() <= CompanionMilestones.FRAMES ? " Вставил сам — скажи «вставь очи», пересчитаю." : ""; }

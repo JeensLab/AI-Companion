@@ -5,6 +5,7 @@ import dev.aicompanion.client.CompanionBuildingCommands;
 import dev.aicompanion.client.CompanionHeadingCommands;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionParkLink;
+import dev.aicompanion.client.PlannedAction;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.GameTest;
@@ -298,10 +299,171 @@ public final class CompanionBuildingWalkTests {
                 .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
     }
 
+    /** A new «веди …» does not wait for the walk that is on to end: compass, building, stronghold, either way round. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void aNewWalkOrderTakesTheWalkPlace(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 90), found(h, CompanionSites.Site.STRONGHOLD, 110));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        var course = c.work.course;
+        say(link, c, "веди на север");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && course.jobName().equals("путь на север"), "No walk north: " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди на восток"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().equals("путь на восток"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди в деревню"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().contains("деревн"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди к крепости Края"))
+                .thenWaitUntil(() -> h.assertTrue(course.jobName().contains("крепости Края"), "Still " + course.jobName()))
+                .thenIdle(5).thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking() && !CompanionSites.leading(c), "Not stopped"))
+                .thenExecute(() -> CompanionEvents.executeAction(player, "gather_stone", "", 8))
+                .thenIdle(5).thenExecute(() -> {
+                    h.assertTrue(c.isWorking(), "Not gathering: " + c.getLastTaskResult());
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(WALK + "east", c), "A walk order drops a gathering");
+                    say(link, c, "стоп");
+                }).thenSucceed();
+    }
+
+    /** «Садись в лодку» while he leads and a boat stands at hand: the boat now, not after arrival; «продолжай» leads on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 600)
+    public static void aBoatOrderTakesTheWalkPlace(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        for (int x = 26; x <= 75; x++) for (int z = 40; z <= 90; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.WATER);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 110));
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No walk yet");
+        say(link, c, "веди в деревню");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && c.work.course.sites.active(), "No walk"))
+                .thenIdle(15).thenExecute(() -> {
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound("companion work row_boat 1 ride:forward", c), "No boat anywhere: the walk stays");
+                    h.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(27, 2, LINE));
+                })
+                .thenIdle(25).thenExecute(() -> say(link, c, "садись в лодку"))
+                .thenWaitUntil(() -> h.assertTrue(c.work.rowing != null, "The boat waits for the walk: " + c.work.course.jobName()))
+                .thenExecute(() -> say(link, c, "стоп"))
+                .thenWaitUntil(() -> h.assertTrue(!c.isWorking(), "Not stopped"))
+                .thenExecute(() -> say(link, c, "продолжай"))
+                .thenWaitUntil(() -> h.assertTrue(c.isWorking() && c.work.course.sites.active(), "«Продолжай» does not lead on: " + c.getLastTaskResult()))
+                .thenExecute(() -> say(link, c, "стоп")).thenSucceed();
+    }
+
+    /**
+     * With a long goal standing, «продолжай» takes up the walk just broken off, through a boat ride in between too; the goal after other
+     * work, after arrival (a save on the way) and when named.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 900)
+    public static void continueTakesUpTheWalkBeforeTheGoal(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var sites = c.work.course.sites;
+        sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 34));
+        var goals = CompanionAgendaData.get(h.getLevel().getServer());
+        java.util.function.Consumer<String> order = said -> {
+            var result = CompanionEvents.executeAction(player, said.split(" ")[0], said.contains(" ") ? said.split(" ")[1] : "", 0);
+            h.assertTrue(result.success(), said + ": " + result.message());
+        };
+        java.util.function.Consumer<Boolean> goal = held -> h.assertTrue((goals.active(player.getUUID()).state == CompanionAgenda.State.HELD) == held,
+                "Goal " + goals.active(player.getUUID()).state + ", " + c.getLastTaskResult());
+        order.accept("pursue_goal defeat_ender_dragon");
+        order.accept("walk_heading to_village");
+        h.startSequence().thenIdle(10).thenExecute(() -> {
+                    order.accept("stop");
+                    order.accept("goal_resume");
+                    h.assertTrue(c.isWorking() && sites.active(), "Not the walk: " + c.getLastTaskResult());
+                    goal.accept(true);
+                    order.accept("stop");
+                    order.accept("goal_resume long");
+                    goal.accept(false);
+                    order.accept("walk_heading to_village");
+                    goal.accept(true);
+                    order.accept("stop");
+                    h.assertTrue(CompanionEvents.executeAction(player, "gather_stone", "", 8).success(), "Not gathering: " + c.getLastTaskResult());
+                }).thenIdle(5).thenExecute(() -> {
+                    order.accept("stop");
+                    order.accept("goal_resume");
+                    goal.accept(false);
+                    h.assertTrue(!sites.active(), "An old walk over the goal");
+                    order.accept("walk_heading to_village");
+                    c.addAdditionalSaveData(new net.minecraft.nbt.CompoundTag()); // the world is saved on the way
+                    h.onEachTick(() -> { if (sites.active()) player.teleportTo(c.getX() - 3, c.getY(), c.getZ()); });
+                }).thenWaitUntil(() -> h.assertTrue(!c.isWorking() && !sites.active(), "Still walking: " + c.getLastTaskResult()))
+                .thenExecute(() -> {
+                    goal.accept(true);
+                    order.accept("goal_resume");
+                    goal.accept(false);
+                    order.accept("stop");
+                }).thenSucceed();
+    }
+
+    /** A new walk order does not sweep away an order that waits behind the walk. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void aNewWalkOrderKeepsTheOrderInLine(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        var link = new CompanionParkLink();
+        link.bind(h.getLevel().getServer(), player.getUUID());
+        say(link, c, "веди на север");
+        h.startSequence().thenWaitUntil(() -> h.assertTrue(c.isWorking() && CompanionSites.leading(c), "No walk"))
+                .thenExecute(() -> say(link, c, "накопай 8 камня"))
+                .thenIdle(5).thenExecute(() -> say(link, c, "веди на восток"))
+                .thenIdle(5).thenExecute(() -> {
+                    h.assertTrue(link.tasks().stream().anyMatch(task -> task.status() == dev.aicompanion.client.CompanionTaskQueue.Status.QUEUED
+                            && task.steps().getFirst().type().equals("gather_stone")), "The stone order is gone: " + link.tasks());
+                    link.close();
+                    say(link, c, "стоп");
+                }).thenSucceed();
+    }
+
+    /** A ride that will be refused, by the switch or for want of a pointed place, leaves the walk on. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void aRefusedBoatOrderKeepsTheWalk(GameTestHelper h) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        CompanionFortressTests.owner(h, c);
+        String ride = "companion work row_boat 1 ride:";
+        h.spawn(net.minecraft.world.entity.EntityType.BOAT, new BlockPos(START_X + 2, 2, LINE + 2));
+        h.assertTrue(CompanionEvents.executeAction((ServerPlayer) c.work.owner.getOwnerPlayer(), "walk_heading", "north", 0).success(), "No walk");
+        h.startSequence().thenIdle(15).thenExecute(() -> {
+                    h.assertTrue(CompanionHeadingCommands.leavesTheRound(ride + "forward", c), "The boat is at hand");
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "landmark", c), "No place pointed at");
+                    c.setBoatCrossing(false);
+                }).thenIdle(15).thenExecute(() -> {
+                    h.assertTrue(!CompanionHeadingCommands.leavesTheRound(ride + "forward", c), "The crossing is switched off");
+                    CompanionEvents.executeAction((ServerPlayer) c.work.owner.getOwnerPlayer(), "stop", "", 1);
+                }).thenSucceed();
+    }
+
+    /** «Продолжай» beside another order, and after a goal chosen by name, means the goal, not the walk broken off. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void continueBesideAnOrderTakesTheGoal(GameTestHelper h) { goalNotWalk(h, "", PlannedAction.BESIDE); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 400)
+    public static void continueAfterTheNamedGoalTakesTheGoal(GameTestHelper h) { goalNotWalk(h, "long", "auto"); }
+
+    private static void goalNotWalk(GameTestHelper h, String which, String slot) {
+        CompanionEntity c = CompanionFortressTests.arena(h);
+        ServerPlayer player = CompanionFortressTests.owner(h, c);
+        c.work.course.sites.found = List.of(found(h, CompanionSites.Site.VILLAGE, 90));
+        h.assertTrue(CompanionEvents.executeAction(player, "pursue_goal", "defeat_ender_dragon", 0).success(), "No goal");
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "to_village", 0).success(), "No walk");
+        h.startSequence().thenIdle(10).thenExecute(() -> {
+                    CompanionEvents.executeAction(player, "stop", "", 1);
+                    var first = CompanionEvents.executeAction(player, "goal_resume", which, 1, slot);
+                    h.assertTrue(first.success() && !c.work.course.sites.active(), "Not the goal: " + first.message());
+                    CompanionEvents.executeAction(player, "stop", "", 1);
+                    var later = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+                    h.assertTrue(later.success() && !c.work.course.sites.active(), "The old walk over the goal: " + later.message());
+                    CompanionEvents.executeAction(player, "stop", "", 1);
+                }).thenSucceed();
+    }
+
     /** CompanionChatScreen: what drops the plans before the order is queued. */
     private static void say(CompanionParkLink link, CompanionEntity c, String text) {
         String command = CompanionLocalCommands.route(text, "Олег");
-        if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, c)) link.cancelAll(false, false, false);
+        if (CompanionLocalCommands.cancelsPlans(command) || CompanionHeadingCommands.leavesTheRound(command, c, link.moreThanAWalk())) link.cancelAll(false, false, false);
         if (!"companion stop".equals(command)) link.submit(CompanionLocalCommands.actions(command), "gametest-building-walk", () -> false);
         else CompanionEvents.executeAction(((net.minecraft.server.level.ServerLevel) c.level()).getServer().getPlayerList().getPlayer(c.getOwnerId()), "stop", "", 1);
     }

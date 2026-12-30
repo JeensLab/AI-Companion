@@ -87,6 +87,34 @@ public final class CompanionAgendaDimensionTests {
         });
     }
 
+    /** The full run of 30.12: hunger, a fall or a cactus hurts the player at his side every second and the goal stood, though there is nobody to fight. A blow of a mob still pauses it. */
+    @GameTest(template = "tall_tree", batch = "agenda_dimension", timeoutTicks = 600)
+    public static void aHurtNobodyDealtDoesNotPauseTheGoal(GameTestHelper h) {
+        var s = scene(h); s.iron(); s.start(1);
+        var p = s.p();
+        p.setInvulnerable(false);
+        net.neoforged.fml.util.ObfuscationReflectionHelper.setPrivateValue(net.minecraft.server.level.ServerPlayer.class, p, 0, "spawnInvulnerableTime");
+        var zombie = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.ZOMBIE, 1, 40, 1);
+        zombie.setNoGravity(true);
+        var sources = h.getLevel().damageSources();
+        var nobody = java.util.List.of(sources.starve(), sources.fall(), sources.cactus(), sources.inWall(), sources.drown());
+        int[] ticks = {0};
+        h.onEachTick(() -> {
+            if (ticks[0] == 0 && !s.working()) return;
+            int now = ticks[0]++;
+            if (now % 10 == 0) {
+                p.setHealth(p.getMaxHealth());
+                p.invulnerableTime = 0;
+                p.hurtTime = 0;
+                p.hurt(now < 200 ? nobody.get(now / 10 % nobody.size()) : sources.mobAttack(zombie), 1);
+                h.assertTrue(p.hurtTime > 0 && p.getLastDamageSource() != null, "The scene does not hurt the player, tick " + now);
+            }
+            var state = s.goal().state();
+            if (now >= 200) { if (state == CompanionAgenda.State.PAUSED_DANGER) h.succeed(); return; }
+            h.assertTrue(state == CompanionAgenda.State.ACTIVE, "«" + p.getLastDamageSource().getMsgId() + "» stopped the goal: " + state + ", tick " + now);
+        });
+    }
+
     /** Coming to the player after his respawn is not an order of his: a goal at work goes on. One he has put on hold does not keep Oleg from coming. */
     @GameTest(template = "tall_tree", batch = "agenda_dimension", timeoutTicks = 600)
     public static void respawnOfThePlayerDoesNotHoldTheGoal(GameTestHelper h) {
