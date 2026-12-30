@@ -46,6 +46,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                 int campfire = entity.campfirePose();
                 // By the fire he sits on the ground (the game's own seated legs) with both hands on the guitar.
                 if (campfire != CompanionCampfire.STANDING) { riding = true; rightArmPose = leftArmPose = ArmPose.EMPTY; }
+                // Asked to sit down (CompanionGestures): the same seated legs, the hands as they are.
+                if (entity.sitsOnTheGround()) riding = true;
                 // The model is one for every companion: set each time (CompanionAttention crouches him).
                 crouching = entity.isCrouching();
                 super.setupAnim(entity, limbSwing, limbSwingAmount, ageInTicks, netHeadYaw, headPitch);
@@ -67,6 +69,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                     leftArm.xRot = -1.14F; leftArm.yRot = -.33F; leftArm.zRot = 0;
                     rightSleeve.copyFrom(rightArm); leftSleeve.copyFrom(leftArm);
                 }
+                CompanionGestureModel.pose(this, entity, net.minecraft.util.Mth.frac(ageInTicks));
             }
         }, 0.5F);
         layers.removeIf(layer -> layer instanceof net.minecraft.client.renderer.entity.layers.ItemInHandLayer);
@@ -75,6 +78,7 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
                     net.minecraft.world.item.ItemDisplayContext display, net.minecraft.world.entity.HumanoidArm arm,
                     com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light) {
                 if (living instanceof CompanionEntity companion && arm == companion.getMainArm() && !companion.actionItem().isEmpty()) stack = companion.actionItem();
+                if (living instanceof CompanionEntity companion && CompanionGestureModel.empties(companion, arm)) return;
                 super.renderArmWithItem(living, stack, display, arm, pose, buffers, light);
             }
             @Override public void render(com.mojang.blaze3d.vertex.PoseStack pose, net.minecraft.client.renderer.MultiBufferSource buffers, int light,
@@ -132,7 +136,8 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
     protected void setupRotations(CompanionEntity entity, com.mojang.blaze3d.vertex.PoseStack pose, float bob, float yBodyRot, float partialTick, float scale) {
         super.setupRotations(entity, pose, bob, yBodyRot, partialTick, scale);
         // Seated on the ground, not on a mount: the whole model goes down until the legs lie on the ground.
-        if (entity.campfirePose() != CompanionCampfire.STANDING) pose.translate(0, -.55F, 0);
+        if (entity.sitsOnTheGround()) pose.translate(0, -.55F, 0);
+        CompanionGestureModel.body(pose, entity, partialTick);
         float swim = entity.getSwimAmount(partialTick);
         if (swim <= 0) return;
         pose.mulPose(com.mojang.math.Axis.XP.rotationDegrees(net.minecraft.util.Mth.lerp(swim, 0.0F, entity.isInWater() ? -90.0F - entity.getXRot() : -90.0F)));

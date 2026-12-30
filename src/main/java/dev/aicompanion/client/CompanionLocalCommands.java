@@ -139,6 +139,7 @@ public final class CompanionLocalCommands {
     private static String routeInner(String text, String companionName, java.util.function.Function<net.minecraft.world.item.Item, String> names,
                                      java.util.List<String> markers, boolean markersEnabled) {
         String normalized = text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
+        if (CompanionCallPhrases.is(text, companionName)) return CompanionCallPhrases.COMMAND;
         // A second order must reach the planner with the deposit, even if another local command recognises its tail.
         if (CompanionContainerCommands.mentionsMarkedChest(normalized)) {
             String order = CompanionWorkCommands.plain(text, companionName);
@@ -157,12 +158,16 @@ public final class CompanionLocalCommands {
         // «Что ты умеешь», «расскажи 10 умений»: the list of his real abilities is answered from the code, without the model.
         String abilities = abilitiesCommand(normalized, companionName);
         if (abilities != null) return abilities;
+        // «Расскажи факт», «а ты знал?»: a fact of the knowledge base, without the model.
+        if (CompanionFactCommands.route(text, companionName) != null) return CompanionFactCommands.COMMAND;
         // «Давай в снежки»: before the guitar's «поиграй» and the work grammar.
         String festive = CompanionNewYearCommands.route(text, companionName);
         if (festive != null) return festive;
         // «Куда идёшь?»: the walk is read from the server, without the model.
         if (whereGoing(normalized, companionName)) return "companion where_going";
         if (whereAreYou(normalized, companionName)) return "companion where_going here";
+        String gesture = CompanionGestureCommands.route(text, companionName);
+        if (gesture != null) return gesture;
         String road = CompanionRoadSpeech.parse(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName));
         if (road != null) return road;
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
@@ -764,7 +769,7 @@ public final class CompanionLocalCommands {
     public static boolean cancelsPlans(String command) {
         if (GUITAR_MOOD_HELP.equals(command)) return false;
         // Refused on the server while he is at work (CompanionNewYear), so no plan of the player's is dropped for it.
-        if (command.startsWith(CompanionNewYearCommands.PREFIX)) return false;
+        if (command.startsWith(CompanionNewYearCommands.PREFIX) || command.startsWith(CompanionGestureCommands.PREFIX)) return false;
         if (command.equals("companion fishing_ask") || command.equals("companion fishing_decline")) return false;
         if (command.startsWith(CompanionBreathBetClient.COMMAND)) return false;
         if (command.startsWith("companion pet_reply ")) return false;
@@ -772,6 +777,8 @@ public final class CompanionLocalCommands {
         if (command.equals("companion goal status") || command.equals("companion goal cancel") || command.equals("companion goal defer")) return false;
         if (command.startsWith("companion memory ")) return false;
         if (command.equals(KEEP_GIFT_COMMAND)) return false;
+        // It has no step of its own for another dimension to refuse: the chat drops the queue itself (CompanionLocalAnswers).
+        if (command.equals(CompanionCallPhrases.COMMAND)) return false;
         // A meal is a side act: whatever he is busy with goes on, and it is answered without waiting for it (CompanionParkLink.submit).
         if (command.equals("companion eat") || command.startsWith("companion drink ")) return false;
         // «Продолжай работу и добудь угля»: both wait their turn, the work he is on is not broken off.
