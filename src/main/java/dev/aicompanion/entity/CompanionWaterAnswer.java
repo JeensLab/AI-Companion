@@ -199,8 +199,10 @@ final class CompanionWaterAnswer {
         advance();
         // The client reads «обходим» as an order only at 1; at 2, on the way round, «плывём» takes the walk's place.
         boolean on = stage != Stage.NONE && here();
+        // A crossing that came to nothing leaves the way round as open as one stopped on it.
+        Stage stage = notCrossed() ? Stage.ROUND : this.stage;
         w.owner.getEntityData().set(CompanionEntity.DATA_WATER_QUESTION,
-                on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused || notCrossed()) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
+                on && (stage == Stage.ASKED && asking() || stage == Stage.ROUND && paused) ? 1 : on && stage == Stage.ROUND ? 2 : 0);
         w.owner.getEntityData().set(CompanionEntity.DATA_LEADING, w.course.sites.active());
         if (words.isEmpty()) return;
         w.owner.autonomySay(words.strip(), false);

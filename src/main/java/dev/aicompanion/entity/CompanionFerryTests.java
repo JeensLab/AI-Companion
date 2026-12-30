@@ -428,7 +428,7 @@ public final class CompanionFerryTests {
             test.assertTrue(test.getLevel().getEntitiesOfClass(Boat.class, oleg.getBoundingBox().inflate(128)).isEmpty(), "A boat left behind");
         }
 
-        void put(double x, double z) {
+        private void put(double x, double z) {
             var at = test.absoluteVec(new net.minecraft.world.phys.Vec3(x + .5, 3, z + .5));
             player.teleportTo(at.x, at.y, at.z);
         }

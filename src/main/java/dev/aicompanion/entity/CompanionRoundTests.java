@@ -136,9 +136,9 @@ public final class CompanionRoundTests {
             if (step[0] == 0) {
                 h.assertTrue(s.closed(), "Still walking: " + s.state());
                 // A wall along the whole near shore: the water is right there, and no boat gets to it.
-                s.put(WEST - 5, LINE);
                 var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(WEST - 3.5, 3, LINE + .5));
                 s.oleg.teleportTo(at.x, at.y, at.z);
+                s.player.teleportTo(at.x - 1.5, at.y, at.z);
                 for (int z = 1; z <= SOUTH; z++) for (int y = 3; y <= 6; y++) h.setBlock(new BlockPos(WEST - 1, y, z), Blocks.BEDROCK);
                 CompanionActionResult swim = CompanionEvents.executeAction(s.player, "row_boat", "ride:forward", 1);
                 h.assertTrue(swim.success(), "«Плывём» refused: " + swim.message());
