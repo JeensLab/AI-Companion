@@ -12,8 +12,6 @@ import java.util.regex.Pattern;
  * separate flag: with it off nothing is forwarded whatever the text says.
  */
 public final class CompanionChatAddress {
-    /** The case endings a Russian consonant-ending name takes; «Олегович» is not one of them. */
-    private static final String ENDINGS = "а|я|у|ю|ом|ем|е|и";
     /** A name is a whole word: no letter or digit right before or after it. */
     private static final String BEFORE = "(?<![\\p{L}\\p{Nd}])";
     private static final String AFTER = "(?![\\p{L}\\p{Nd}])";
