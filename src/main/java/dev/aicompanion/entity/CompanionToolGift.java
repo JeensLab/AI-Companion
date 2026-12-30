@@ -72,8 +72,8 @@ public final class CompanionToolGift {
     /** A tool is to go back and the giver is out of reach; where the giver stood when the way to them was last searched. */
     private boolean due;
     private BlockPos asked;
-    /** When the last piece of a thrown set went on, till he has said so: one line for the whole set. */
-    private long worn;
+    /** When the last piece of a thrown set went on, till he has said so, and till when he does not say it again: one line for a set thrown piece by piece. */
+    private long worn, thankedUntil;
 
     CompanionToolGift(CompanionEntity c) { this.c = c; }
 
@@ -133,7 +133,8 @@ public final class CompanionToolGift {
     void tick() {
         if (worn != 0 && c.level().getGameTime() - worn >= SETTLE_TICKS) {
             worn = 0;
-            c.autonomySay("О, броня! Уже на мне, спасибо.", false);
+            if (c.level().getGameTime() >= thankedUntil) c.autonomySay("О, броня! Уже на мне, спасибо.", false);
+            thankedUntil = c.level().getGameTime() + KEEP_TICKS;
         }
         if (waiting.isEmpty() || !(c.level() instanceof ServerLevel level)) return;
         if (busy()) { stopWaiting(); refresh(); return; }
