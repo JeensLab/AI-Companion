@@ -106,6 +106,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     static final EntityDataAccessor<String> DATA_CAMPFIRE_TUNE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.STRING);
     /** Counts tune starts, so the client restarts the recording even when the same one is asked for again. */
     static final EntityDataAccessor<Integer> DATA_CAMPFIRE_TUNE_START = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.INT);
+    static final EntityDataAccessor<Long> DATA_GESTURE = SynchedEntityData.defineId(CompanionEntity.class, EntityDataSerializers.LONG); // CompanionGestures
     final dev.aicompanion.CompanionExpressionState expressions = new dev.aicompanion.CompanionExpressionState();
     boolean nearbySocialThreat;
     boolean nearbyExplosiveThreat;
@@ -243,6 +244,10 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     final CompanionNewYear newYear = new CompanionNewYear(this);
     /** Snowballs and the rest of the New Year (CompanionNewYear). */
     public CompanionNewYear newYear() { return newYear; }
+    final CompanionGestures gestures = new CompanionGestures(this);
+    public CompanionGestures gestures() { return gestures; }
+    /** Client and server: with the guitar, or asked to sit down. */
+    public boolean sitsOnTheGround() { return campfirePose() != CompanionCampfire.STANDING || gestures.sits(); }
     final CompanionSleep sleep = new CompanionSleep(this);
     final CompanionBreathBet breathBet = new CompanionBreathBet(this);
     public CompanionBreathBet breathBet() { return breathBet; }
@@ -478,7 +483,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         this.goalSelector.addGoal(3, new CompanionDigGoal(this));
         this.goalSelector.addGoal(3, new CompanionEntityGoals.WorkGoal(this));
         this.goalSelector.addGoal(3, new CompanionWaterFill.RefillGoal(this));
-        this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this));
+        this.goalSelector.addGoal(3, new CompanionCampfire.SitGoal(this)); this.goalSelector.addGoal(3, new CompanionGestures.HoldGoal(this));
         this.goalSelector.addGoal(3, new CompanionNewYear.PlayGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.FollowPlayerGoal(this));
         this.goalSelector.addGoal(4, new CompanionEntityGoals.RoamGoal(this));
@@ -577,7 +582,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         builder.define(DATA_PET_QUESTION_MODE, CompanionPet.Question.BAIT.ordinal());
         builder.define(DATA_EXPRESSION, 0); builder.define(DATA_SOCIAL_SAFE, false); builder.define(DATA_FIGHTING, false); builder.define(DATA_LEADING, false);
         builder.define(DATA_CAMPFIRE, CompanionCampfire.STANDING); builder.define(DATA_CAMPFIRE_TUNE, "");
-        builder.define(DATA_CAMPFIRE_TUNE_START, 0);
+        builder.define(DATA_CAMPFIRE_TUNE_START, 0); builder.define(DATA_GESTURE, 0L);
     }
 
     @Override public LivingEntity getControllingPassenger() {
@@ -1178,7 +1183,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     @Override protected net.minecraft.world.entity.ai.control.BodyRotationControl createBodyControl() {
         return new net.minecraft.world.entity.ai.control.BodyRotationControl(this) {
             @Override public void clientTick() {
-                if (campfirePose() == CompanionCampfire.STANDING) { super.clientTick(); return; }
+                if (!sitsOnTheGround()) { super.clientTick(); return; }
                 setYBodyRot(getYRot());
                 setYHeadRot(net.minecraft.util.Mth.rotateIfNecessary(getYHeadRot(), getYRot(), 75));
             }
@@ -1245,7 +1250,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         social.tick();
         lighting.tick();
         campfire.tick();
-        newYear.tick();
+        newYear.tick(); gestures.tick();
         breathBet.tick();
         if (level() instanceof ServerLevel serverLevel) { portals.tick(serverLevel); firstThrough.tick(serverLevel); errand.tick(serverLevel); }
         goals.tick();
