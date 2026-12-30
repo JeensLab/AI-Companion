@@ -341,10 +341,13 @@ public final class CompanionAgenda {
         CompanionAgendaData data = CompanionAgendaData.get(server);
         for (UUID owner : data.owners()) {
             Goal goal = data.active(owner);
-            if (goal == null || !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.stoppedByDanger()) continue;
+            // Put aside for the fight led by the player's own word («убей дракона»), the goal does not wait for «продолжай» with the dragon dead.
+            boolean won = goal != null && goal.state == State.HELD && goal.book().milestones().getLast().kind() == Kind.DRAGON && CompanionFacts.dragonDead(server);
+            if (goal == null || !won && !goal.state.suppressesDeeds() && goal.state != State.TOGETHER && !goal.stoppedByDanger()) continue;
             ServerPlayer player = server.getPlayerList().getPlayer(owner);
             CompanionEntity c = player == null ? null : CompanionEvents.getOwnedCompanion(player);
             if (c == null || !c.isAlive()) { goal.safeTicks = 0; continue; }
+            if (won) { complete(data, owner, goal, c); continue; }
             try { if (goal.state == State.BLOCKED) CompanionAgendaDanger.watch(server, data, owner, goal, player, c); else if (goal.state != State.TOGETHER || CompanionAgendaTogether.over(server, data, owner, goal, player, c)) step(server, data, owner, goal, player, c); }
             catch (RuntimeException error) { AICompanionMod.LOGGER.warn("Long goal tick failed: {}", error.toString()); }
         }

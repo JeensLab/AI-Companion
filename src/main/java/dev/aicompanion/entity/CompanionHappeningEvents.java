@@ -178,7 +178,14 @@ public final class CompanionHappeningEvents {
         String id = holder.id().toString();
         boolean big = display.get().getType() == AdvancementType.CHALLENGE || BIG_ADVANCEMENTS.contains(id);
         String text = "Товарищ получил достижение «" + display.get().getTitle().getString() + "».";
-        tell(player, "advancement:" + id, text, text, big ? Importance.HIGH : Importance.NORMAL);
+        // «Освободите Энд» and «Конец?» say nothing of the dragon dead or of where they are: he answered that he was still shooting at it (game 30.12).
+        // Said within earshot only, so he is there.
+        String now = switch (id) {
+            case "minecraft:end/kill_dragon" -> "Дракон Края мёртв, бой окончен: мы с товарищем только что его победили.";
+            case "minecraft:story/enter_the_end" -> "Товарищ вошёл в Край, мы тут вместе; впереди остров, дракон Края и кристаллы на столбах.";
+            default -> text;
+        };
+        tell(player, "advancement:" + id, text, now, big ? Importance.HIGH : Importance.NORMAL);
     }
 
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {
