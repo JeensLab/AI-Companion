@@ -50,7 +50,7 @@ public final class CompanionAway {
         if (WORDS.contains(action) || WORK.contains(action) && reach.held()) return null;
         if (WORK.contains(action)) return ELSEWHERE + ", а «Работа вдали от игрока» выключена: там без тебя ничего не сделаю. Позови через /companion summon.";
         boolean called = action.equals("come") || action.equals("follow") || action.equals("enter_room");
-        return ELSEWHERE + (called ? " и сам к тебе не приду." : ": без тебя этого не сделаю.") + " Позови через /companion summon.";
+        return ELSEWHERE + (called ? " и сам к тебе не приду." : ": без тебя этого не сделаю.") + " Скажи «тп ко мне» или позови через /companion summon.";
     }
 
     /** The answer to an order he cannot take where the player is not, or null when it goes on. */

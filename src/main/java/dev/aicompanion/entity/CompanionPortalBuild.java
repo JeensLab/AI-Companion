@@ -113,6 +113,7 @@ final class CompanionPortalBuild {
     private long leadWait;
     /** The obsidian he set for a frame not lit yet: no obsidian order mines it (kept over orders, not over a reload). */
     private final Set<BlockPos> laid = new HashSet<>();
+    private Frame begun; // the last frame with obsidian of laid in it, the one he can finish
     private Set<BlockPos> stands = Set.of(), walkingTo = Set.of();
     private Path path;
     private int legs;
@@ -149,6 +150,8 @@ final class CompanionPortalBuild {
 
     /** Obsidian he set for a frame still being built: not his to mine for it. */
     boolean laid(BlockPos pos) { return laid.contains(pos); }
+    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again: the goal does not get it twice. */
+    int standing(ServerLevel level) { return begun == null ? 0 : (int) begun.obsidian().stream().filter(at -> laid.contains(at) && level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN) && at.closerThan(center(c), SITE + 2)).count(); }
 
     /**
      * build_portal: null when the work may start (a build, or the walk to a portal he knows), else the answer: a portal near already
@@ -195,7 +198,7 @@ final class CompanionPortalBuild {
         if (have + inChest < need) {
             // What stands of a frame begun is kept out of the obsidian got for the rest, corners and all. As what he sets: till it is lit.
             if (need < frame.obsidian().size()) for (int i = 0; i <= frame.wide() + 1; i++) for (int j = 0; j <= frame.high() + 1; j++)
-                if (level.getBlockState(frame.cell(i, j)).is(Blocks.OBSIDIAN)) laid.add(frame.cell(i, j).immutable());
+                if (level.getBlockState(frame.cell(i, j)).is(Blocks.OBSIDIAN)) { laid.add(frame.cell(i, j).immutable()); begun = frame; }
             return shortage("Для портала нужно " + need + " обсидиана, у меня " + have + ".", "minecraft:obsidian", need - inChest);
         }
         // The gate reads the frame's cell, as the search in next() does: a chest found from the player and lost from the frame left him
@@ -589,7 +592,7 @@ final class CompanionPortalBuild {
         if (!c.getMainHandItem().is(item) && !c.equipForWork(id).success()) { w.finish(false, "Не могу взять в руку «" + CompanionWork.itemName(item) + "»."); return; }
         ItemStack held = c.getMainHandItem();
         if (!held.is(item) || !level.setBlock(cell, state, 3)) { w.finish(false, TAKEN); return; }
-        if (item == Items.OBSIDIAN) laid.add(cell.immutable());
+        if (item == Items.OBSIDIAN) { laid.add(cell.immutable()); begun = frame; }
         c.animateAction(1, cell, held);
         held.shrink(1);
         c.setChanged();
