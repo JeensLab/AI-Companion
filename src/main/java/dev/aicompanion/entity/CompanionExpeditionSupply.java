@@ -9,7 +9,7 @@ import net.minecraft.world.level.block.Blocks;
 
 /** What the expedition makes of its own bag on the spot, so that a missing tool is no reason to climb to the surface. */
 final class CompanionExpeditionSupply {
-    private static final int MAX_FAILED_PICKAXES = 2, MAX_SWORDS = 2, SWORD_STONE = 2, PICKAXE_STONE = 3, SWORD_STICKS = 1, PICKAXE_STICKS = 2, BENCH_PLANKS = 4;
+    private static final int MAX_FAILED_PICKAXES = 2, MAX_SWORDS = 2, SWORD_STONE = 2, PICKAXE_STONE = 3, SWORD_STICKS = 1, PICKAXE_STICKS = 2, STICK_BOARDS = 2, BENCH_PLANKS = 4;
 
     /** Stone pickaxes he may still need in a mine before he is back at the surface; the digging keeps this much stone for them, whatever it seals with. */
     private static final int PICKAXES_KEPT = 4;
@@ -107,14 +107,15 @@ final class CompanionExpeditionSupply {
                 && CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS) >= SWORD_STONE + PICKAXE_STONE;
     }
 
-    /** A torch takes a stick: wood in the bag makes more, otherwise the two sticks of the next stone pickaxe stay (underground there is no wood). */
+    /** A torch takes a stick: a log or two boards in the bag make more, otherwise the two sticks of the next pickaxe stay (underground there is no wood). */
     boolean spareForTorch() {
-        int sticks = 0;
+        int sticks = 0, boards = 0;
         for (ItemStack stack : owner.companionInventory) {
-            if (stack.is(ItemTags.PLANKS) || stack.is(ItemTags.LOGS)) return true;
+            if (stack.is(ItemTags.LOGS)) return true;
+            if (stack.is(ItemTags.PLANKS)) boards += stack.getCount();
             if (stack.is(Items.STICK)) sticks += stack.getCount();
         }
-        return sticks > PICKAXE_STICKS;
+        return boards >= STICK_BOARDS || sticks > PICKAXE_STICKS;
     }
 
     /** Coal or charcoal in the bag, and sticks (or wood for them) to spare: torches can be made on the spot. */
