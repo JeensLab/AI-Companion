@@ -21,6 +21,38 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public final class CompanionSpecificationTests {
     @GameTest(template = "empty")
+    public static void aListInsteadOfAPlanFieldRejectsTheWholeAnswer(GameTestHelper h) {
+        for (String bad : List.of("""
+                {"action":["give_items"],"item":"all"}""", """
+                {"action":"give_items","item":["all"]}""", """
+                {"action":"give_items","item":"minecraft:diamond","count":[2]}""", """
+                {"action":"wait","seconds":[7]}""")) {
+            var message = new JsonObject();
+            message.addProperty("content", "{\"steps\":[{\"action\":\"come\"}," + bad + "]}");
+            assertMalformedAnswer(h, message);
+        }
+        var route = new JsonObject();
+        route.addProperty("content", """
+                {"steps":[{"action":"go_to_place","item":"дом"}],"repeat":[2]}""");
+        assertMalformedAnswer(h, route);
+        assertMalformedAnswer(h, JsonParser.parseString("""
+                {"tool_calls":[{"function":{"name":["queue_companion_plan"],"arguments":{"steps":[{"action":"come"}]}}}]}""").getAsJsonObject());
+        var good = CompanionPlanCodec.parsePlan(JsonParser.parseString("""
+                [{"action":"give_items","item":"minecraft:diamond","count":2,"slot":null}]"""));
+        h.assertTrue(good.size() == 1 && good.getFirst().count() == 2, "Valid stack refused");
+        h.succeed();
+    }
+
+    private static void assertMalformedAnswer(GameTestHelper h, JsonObject message) {
+        try { CompanionPlanCodec.decode(message); }
+        catch (IllegalStateException expected) {
+            h.assertTrue(CompanionPlanCodec.rejected(expected), "Unexpected refusal: " + expected.getMessage());
+            return;
+        }
+        h.fail("Malformed answer reached the queue: " + message);
+    }
+
+    @GameTest(template = "empty")
     public static void aPlacementCannotBeAddedToAStandaloneOrder(GameTestHelper h) {
         for (String step : List.of(
                 "{\"action\":\"guide_death\",\"count\":1}",
