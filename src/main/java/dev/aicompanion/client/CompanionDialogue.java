@@ -225,6 +225,7 @@ public final class CompanionDialogue {
                 yield game == null ? "поохотиться (" + action.count() + " животн.)" : "добыть " + game.count(action.count());
             }
             case "build_pen" -> {
+                if (action.item() != null && action.item().startsWith(dev.aicompanion.entity.CompanionPenHerding.INTO)) yield "загнать животных в загон (до " + action.count() + ")";
                 var animal = dev.aicompanion.entity.CompanionGame.Kind.of(action.item());
                 yield "построить загон" + (animal == null ? "" : " для " + animal.many) + " (держать до " + action.count() + ")";
             }

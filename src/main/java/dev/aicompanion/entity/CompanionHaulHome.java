@@ -40,7 +40,7 @@ final class CompanionHaulHome {
      */
     static String keepMore(CompanionEntity c, int[] keeps) {
         String note = keepForGoal(c, keeps);
-        keepForPlayer(c, keeps);
+        keepForPlayer(c, keeps, false);
         return note;
     }
 
@@ -85,7 +85,7 @@ final class CompanionHaulHome {
         }
     }
 
-    private static void keepForPlayer(CompanionEntity c, int[] keeps) {
+    static void keepForPlayer(CompanionEntity c, int[] keeps, boolean brought) {
         Set<Item> seen = new HashSet<>();
         for (int slot = 0; slot < keeps.length; slot++) {
             ItemStack stack = c.getItem(slot);
@@ -93,6 +93,7 @@ final class CompanionHaulHome {
             Item item = stack.getItem();
             // However long ago it was made: the walk home may outlast the memory that keeps it from being eaten.
             int made = c.forPlayer.left(BuiltInRegistries.ITEM.getKey(item).toString(), 0);
+            if (brought) made = Math.max(made, c.freeCell.playersCount(item));
             // On top of what stays anyway: the player's torches are not his own stock of them.
             for (int i = slot; i < keeps.length && made > 0; i++) if (c.getItem(i).is(item)) {
                 int more = Math.min(made, c.getItem(i).getCount() - keeps[i]);

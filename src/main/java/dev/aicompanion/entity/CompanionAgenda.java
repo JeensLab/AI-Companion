@@ -458,6 +458,7 @@ public final class CompanionAgenda {
             return;
         }
         if (goal.workTicks >= STALL_TICKS) { block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + "."); return; }
+        if (CompanionAgendaStow.begin(server, owner, goal, c, facts)) return;
         // Dusk on the surface with the least the mine needs: the rest of the top-up waits for the day, and the night is spent below, as a miner
         // does, not hunting or felling on the surface among the monsters (runs of 07.11: deaths on the top-up at night, void and water).
         // The coal in the bag becomes torches first: that takes seconds and needs nothing from outside.
@@ -604,6 +605,7 @@ public final class CompanionAgenda {
             CompanionAgendaDiamonds.storedAtHome(data, goal, c, run.port.ownedWorkId());
             return;
         }
+        if (!neutral && CompanionAgendaStow.STOW.equals(run.milestone)) { CompanionAgendaStow.ended(goal, c); return; }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
         var book = goal.book();
@@ -772,4 +774,5 @@ public final class CompanionAgenda {
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
     /** For GameTests: whether a step of the goal is running for the player. */
     public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
+    static boolean stowing(UUID owner) { Run run = RUNS.get(owner); return run != null && CompanionAgendaStow.STOW.equals(run.milestone); }
 }

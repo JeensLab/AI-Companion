@@ -128,7 +128,7 @@ final class CompanionAgendaTogether {
         // With the player off to one side nothing is counted anew: his bag would come and go, and the next step with it.
         if (!CompanionFacts.beside(player, c)) return false;
         CompanionFacts facts = CompanionFacts.of(c);
-        if (arrived(goal, c, facts)) data.setDirty();
+        if (arrived(goal, c, facts) | CompanionAgendaDanger.enoughRods(goal, c, facts)) data.setDirty();
         if (c.goals().outstanding() || !CompanionAgenda.calm(server, owner, c, player)) return false;
         List<Milestone> all = goal.book().milestones();
         Milestone at = all.stream().filter(milestone -> !milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);

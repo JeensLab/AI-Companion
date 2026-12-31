@@ -8,6 +8,9 @@ import dev.aicompanion.dream.Dreams;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.network.CommonListenerCookie;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -134,6 +137,9 @@ public final class CompanionDreamSurvivalTests {
         h.succeed();
     }
 
+    @GameTest(template = "tall_tree", batch = "dream_fort", timeoutTicks = LIMIT)
+    public static void buildsGatehouseNearVillagers(GameTestHelper h) { run(h, DreamProject.KINGDOM); }
+
     @GameTest(template = "empty")
     public static void restoresTheWholeTowerAfterSavingAboveTheClouds(GameTestHelper h) {
         var oleg = h.spawn(AICompanionMod.COMPANION.get(), 2, 1, 2);
@@ -153,6 +159,132 @@ public final class CompanionDreamSurvivalTests {
         pillar.load(saved);
         h.assertTrue(pillar.supportCount() == 139 && pillar.isRecovering(), "Upper supports lost on reload");
         h.succeed();
+    }
+
+    private static CommonListenerCookie profile() {
+        return CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "DreamTester"), false);
+    }
+
+    private static ServerPlayer connect(ServerLevel level, CommonListenerCookie cookie) {
+        var player = new ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
+        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
+        new io.netty.channel.embedded.EmbeddedChannel(connection);
+        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        return player;
+    }
+
+    private static void startEmpty(GameTestHelper h, CompanionEntity oleg, ServerPlayer player, BlockPos feet) {
+        player.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
+        player.setGameMode(GameType.SURVIVAL);
+        oleg.setOwnerId(player.getUUID());
+        player.getPersistentData().putUUID("aicompanion:canonical_companion", oleg.getUUID());
+        CompanionEvents.getOwnedCompanion(player);
+        oleg.setSearchRadius(24);
+        player.getInventory().clearContent();
+        oleg.clearContent();
+        oleg.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
+        oleg.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
+        h.assertTrue(!player.isCreative() && !player.isSpectator() && player.getInventory().isEmpty() && oleg.isEmpty(), "Expected empty survival start");
+        Dreams.configure(player, true, 10);
+    }
+
+    private static void collectGift(ServerLevel level, ServerPlayer player) {
+        var journal = Dreams.read(player);
+        if (journal.gift() != null && level.getEntity(journal.gift()) instanceof net.minecraft.world.entity.item.ItemEntity gift) {
+            // An embedded connection sends no movement packets. Walk only the recipient to the landed gift.
+            var delta = gift.position().subtract(player.position()).multiply(1, 0, 1);
+            if (gift.onGround()) {
+                // Soil for the pillar can leave a step down. An embedded player has no client gravity.
+                double dy = player.onGround() && (player.horizontalCollision || gift.getY() > player.getY() + .7)
+                        ? .42 : (player.getDeltaMovement().y - .08) * .98;
+                player.setDeltaMovement(0, dy, 0);
+                player.move(net.minecraft.world.entity.MoverType.PLAYER,
+                        delta.normalize().scale(Math.min(.15, delta.length())).add(0, dy, 0));
+            }
+            if (player.getBoundingBox().inflate(1, .5, 1).intersects(gift.getBoundingBox())) gift.playerTouch(player);
+        }
+    }
+
+    @GameTest(template = "large_search", batch = "dream_chain", skyAccess = true, timeoutTicks = 48000)
+    public static void fourDreamsInOneSurvivalWorld(GameTestHelper h) {
+        var level = h.getLevel();
+        var start = new BlockPos(64, 4, 64);
+        // A meadow to the west, a topsoil patch to the east, a village and trees around the workplace.
+        for (int x = -30; x <= 30; x++) for (int z = -30; z <= 30; z++) {
+            var ground = Math.abs(x + 14) <= 5 && Math.abs(z - 8) <= 5 ? Blocks.GRASS_BLOCK
+                    : x >= 6 && x <= 22 && Math.abs(z) <= 17 ? Blocks.DIRT : Blocks.STONE;
+            for (int y = -4; y <= 0; y++)
+                h.setBlock(start.offset(x, y, z), y == 0 ? Blocks.AIR : y == -1 ? ground : Blocks.DIRT);
+        }
+        for (int x = -20; x <= 20; x += 5) for (int z = -20; z <= 20; z += 5) {
+            if (x < 15 && z > -15 && z < 20 || x * x + z * z > 23 * 23) continue;
+            for (int y = 0; y <= 5; y++) h.setBlock(start.offset(x, y, z), Blocks.OAK_LOG);
+            for (int i = -1; i <= 1; i++) for (int j = -1; j <= 1; j++)
+                h.setBlock(start.offset(x + i, 6, z + j), Blocks.OAK_LEAVES.defaultBlockState().setValue(LeavesBlock.DISTANCE, 1));
+        }
+        h.setBlock(start.offset(-15, -1, 5), Blocks.WATER);
+        h.setBlock(start.offset(-14, -1, 5), Blocks.WATER);
+        var left = h.spawn(EntityType.COW, start.offset(-15, 0, 8));
+        var right = h.spawn(EntityType.COW, start.offset(-12, 0, 8));
+        // Keep the herd on the meadow until the fence is complete. Free movement is tested separately.
+        left.setNoAi(true);
+        right.setNoAi(true);
+        h.spawn(EntityType.VILLAGER, start.offset(-4, 0, 15)).setNoAi(true);
+        h.spawn(EntityType.VILLAGER, start.offset(5, 0, 15)).setNoAi(true);
+        var oleg = h.spawn(AICompanionMod.COMPANION.get(), start);
+        var cookie = profile();
+        class Run {
+            ServerPlayer player = connect(level, cookie);
+            int received;
+            long checkAfterLogin = -1;
+
+            void checkRewards() {
+                var journal = Dreams.read(player);
+                h.assertTrue(journal.received().size() == received && journal.gift() == null, "Lost dream progress");
+                h.assertTrue(!player.isCreative() && !player.isSpectator() && player.getMaxHealth() == (received < 3 ? 22 : 24),
+                        "Wrong health or game mode after gift " + received);
+                for (var dream : journal.received())
+                    h.assertTrue(player.getInventory().countItem(DreamArtifacts.item(dream)) == 1, "Wrong gift count for " + dream);
+                h.assertTrue(CompanionEvents.getOwnedCompanion(player) == oleg && oleg.isAlive(), "Companion replaced");
+            }
+
+            void tick() {
+                if (h.getTick() == 47998) h.fail("Stopped after " + received + " gifts: " + Dreams.answer(player, Dreams.QUESTION));
+                if (checkAfterLogin >= 0 && h.getTick() >= checkAfterLogin) {
+                    checkRewards();
+                    checkAfterLogin = -1;
+                    if (received == 4) {
+                        for (var project : DreamProject.values())
+                            h.assertTrue(DreamWorkshop.finished(player, project), "Missing project " + project);
+                        h.assertTrue(left.isAlive() && right.isAlive() && !left.isLeashed() && !right.isLeashed(), "Herd lost");
+                        h.assertTrue(Dreams.read(player).active() == null && oleg.onGround() && !oleg.isRecoveringSupports(),
+                                "Still working after the last gift");
+                        oleg.autonomy().setEnabled(false);
+                        level.getServer().getPlayerList().remove(player);
+                        h.succeed();
+                        return;
+                    }
+                }
+                collectGift(level, player);
+                if (Dreams.read(player).received().size() <= received) return;
+                received++;
+                checkRewards();
+                if (received == 3) {
+                    left.setNoAi(false);
+                    right.setNoAi(false);
+                }
+                if (received == 1 || received == 3 || received == 4) {
+                    level.getServer().getPlayerList().remove(player);
+                    player = connect(level, cookie);
+                    checkAfterLogin = h.getTick() + (received == 4 ? 120 : 10);
+                }
+            }
+        }
+        var test = new Run();
+        startEmpty(h, oleg, test.player, h.absolutePos(start.offset(0, 0, 3)));
+        h.assertTrue(Dreams.read(test.player).received().isEmpty() && test.player.getMaxHealth() == 20, "Not a fresh profile");
+        oleg.autonomy().setEnabled(true);
+        h.onEachTick(test::tick);
     }
 
     /** Fresh survival inventory, no board or materials. Select only the project, never a block or a milestone. */
@@ -177,6 +309,10 @@ public final class CompanionDreamSurvivalTests {
             h.spawn(EntityType.COW, 10, 4, 13).setNoAi(true);
             h.spawn(EntityType.COW, 14, 4, 13).setNoAi(true);
         }
+        if (project == DreamProject.KINGDOM) {
+            h.spawn(EntityType.VILLAGER, 17, 4, 18).setNoAi(true);
+            h.spawn(EntityType.VILLAGER, 19, 4, 18).setNoAi(true);
+        }
         if (project == DreamProject.CITY) {
             // GameTest seals the test volume with an invisible barrier. The scaffold needs open sky.
             for (int z : new int[]{12, 16}) {
@@ -190,26 +326,10 @@ public final class CompanionDreamSurvivalTests {
             for (var tile : BlockPos.betweenClosed(11, 7, 11, 13, 7, 13)) h.setBlock(tile, Blocks.OAK_PLANKS);
         }
         var oleg = h.spawn(AICompanionMod.COMPANION.get(), 16, 4, 16);
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(
-                new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "DreamTester"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level, cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        level.getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
+        var player = connect(level, profile());
         // Stand in the right bookshelf of the first candidate and stay there until the gift lands.
         var feet = h.absolutePos(project == DreamProject.LIBRARY ? new BlockPos(15, 4, 11) : new BlockPos(20, 4, 17));
-        player.teleportTo(feet.getX() + .5, feet.getY(), feet.getZ() + .5);
-        player.setGameMode(GameType.SURVIVAL);
-        oleg.setOwnerId(player.getUUID());
-        player.getPersistentData().putUUID("aicompanion:canonical_companion", oleg.getUUID());
-        CompanionEvents.getOwnedCompanion(player);
-        oleg.setSearchRadius(24);
-        player.getInventory().clearContent();
-        oleg.clearContent();
-        oleg.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.item.ItemStack.EMPTY);
-        oleg.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, net.minecraft.world.item.ItemStack.EMPTY);
-        h.assertTrue(!player.isCreative() && !player.isSpectator() && player.getInventory().isEmpty() && oleg.isEmpty(), "Expected empty survival start");
-        Dreams.configure(player, true, 10);
+        startEmpty(h, oleg, player, feet);
         if (project == DreamProject.LIBRARY) {
             h.assertTrue(Dreams.read(player).active() == project.dream && DreamWorkshop.base(player, project) == null
                     && !DreamWorkshop.plan(project).pieces().isEmpty(), "First dream needs a buildable plan and no saved site");
@@ -218,20 +338,8 @@ public final class CompanionDreamSurvivalTests {
         }
         oleg.autonomy().setEnabled(true);
         h.onEachTick(() -> {
+            collectGift(level, player);
             var journal = Dreams.read(player);
-            if (journal.gift() != null && level.getEntity(journal.gift()) instanceof net.minecraft.world.entity.item.ItemEntity gift) {
-                // An embedded connection sends no movement packets. Walk only the recipient to the landed gift.
-                var delta = gift.position().subtract(player.position()).multiply(1, 0, 1);
-                if (gift.onGround()) {
-                    // Soil for the pillar can leave a step down. An embedded player has no client gravity.
-                    double dy = player.onGround() && (player.horizontalCollision || gift.getY() > player.getY() + .7)
-                            ? .42 : (player.getDeltaMovement().y - .08) * .98;
-                    player.setDeltaMovement(0, dy, 0);
-                    player.move(net.minecraft.world.entity.MoverType.PLAYER,
-                            delta.normalize().scale(Math.min(.15, delta.length())).add(0, dy, 0));
-                }
-                if (player.getBoundingBox().inflate(1, .5, 1).intersects(gift.getBoundingBox())) gift.playerTouch(player);
-            }
             if (h.getTick() == LIMIT - 2 && !journal.received().contains(project.dream))
                 h.fail("Incomplete " + project + ": " + Dreams.answer(player, Dreams.QUESTION) + " " + oleg.autonomy().taskPreview()
                         + ", feet " + h.relativePos(oleg.blockPosition()) + ", heading for " + oleg.getNavigation().getTargetPos()

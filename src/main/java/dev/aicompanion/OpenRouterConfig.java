@@ -177,6 +177,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** The owner's pick of 30.12: the bar with numbers, or hearts and chestplates like the player's own. */
+    public static final ModConfigSpec.BooleanValue HEALTH_HEARTS = BUILDER
+            .comment("Show the companion's health and armor over his head as hearts and chestplates, like the player's own; off: a bar with numbers.")
+            .define("healthHearts", false);
     /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
             .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
@@ -469,6 +473,12 @@ public final class OpenRouterConfig {
             .comment("In the fight with the Ender Dragon, with no crystal left standing, his arrows go at the flying dragon and hurt it as a player's do; he may kill it. Off: the dragon is the player's alone, he only shoots the crystals.")
             .translation("config.aicompanion.dragon_arrows")
             .define("dragonArrows", true);
+
+    /** Whether he opens the iron cage round a crystal of the End himself. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_CAGES = BUILDER
+            .comment("In the fight with the Ender Dragon he raises a column of his own blocks beside a pillar whose crystal stands in iron bars, breaks the bars on that side with his pickaxe, comes down and shoots the crystal. Off: the caged crystals are left to the player.")
+            .translation("config.aicompanion.crystal_cages")
+            .define("crystalCages", true);
 
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
