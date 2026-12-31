@@ -100,6 +100,10 @@ public final class CompanionPlanCodec {
         }
         requireValidSteps(actions);
         requireWalkOnly(actions, repeat);
+        // Adjacent home saves share a spot, even across tool calls. Count both against the step limit first.
+        for (int i = actions.size() - 1; i > 0; i--) {
+            if ("set_home".equals(actions.get(i).type()) && "set_home".equals(actions.get(i - 1).type())) actions.remove(i);
+        }
         reply = CompanionDialogue.cleanReply(reply);
         String decent = CompanionDecency.clean(reply);
         if (!decent.equals(reply)) {
