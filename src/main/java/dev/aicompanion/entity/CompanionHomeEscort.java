@@ -106,7 +106,7 @@ final class CompanionHomeEscort {
         var c = work.owner;
         var player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !player.isAlive()) {
-            work.finish(false, "Мы в разных местах. Остановился.");
+            work.finish(false, CompanionTravelText.APART);
             return true;
         }
         double apart = Math.sqrt(c.distanceToSqr(player));
@@ -137,12 +137,12 @@ final class CompanionHomeEscort {
             waitingSince = level.getGameTime();
             work.route.stop();
             c.travel().reset();
-            c.workStatus("Не отставай, жду тебя.");
+            c.workStatus(CompanionTravelText.KEEP_UP);
         }
         work.credit(1);
         work.progress.waiting();
         c.getLookControl().setLookAt(player, 30, 30);
-        if (level.getGameTime() - waitingSince > WAIT_TICKS) work.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут.");
+        if (level.getGameTime() - waitingSince > WAIT_TICKS) work.finish(false, CompanionTravelText.LEFT_BEHIND);
         return true;
     }
 }

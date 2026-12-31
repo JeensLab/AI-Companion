@@ -63,12 +63,7 @@ public final class CompanionMineK14Tests {
         h.succeed();
     }
 
-    /**
-     * Series t120g 20261031 mobs (bea0031b): in a cave of six creepers each run from a fuse dropped him a ledge lower, off his stairs and
-     * deeper into it, until five fuses burned round him at once: dead at full health. He stands at the foot of his stairs where a corridor
-     * meets them; a pit opens a drop of two off the corridor, out of the fuse's sight and farther than his stairs reach. The run goes up his
-     * stairs, not down into the pit.
-     */
+    /** At the foot of his stairs with a corridor beside a pit, he flees up his stairs, not down into the pit. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void fuseEscapeDoesNotDropOffHisWayDeeper(GameTestHelper h) { notDeeper(h, 10.5); }
 
@@ -111,7 +106,7 @@ public final class CompanionMineK14Tests {
         h.succeed();
     }
 
-    /** On the edge over the last ledge of a spit, a pit past it: the rush would carry him over, so he does not step down on to it (run void-5 of seed 20261031). */
+    /** On the last ledge of a spit with a pit past it, he does not step down onto that ledge. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void fuseEscapeDoesNotStepDownOnToALedgeOverAPit(GameTestHelper h) {
         rock(h, 10);
@@ -162,10 +157,7 @@ public final class CompanionMineK14Tests {
         return wayFrom(h, new net.minecraft.world.phys.Vec3(at, 3, 10.5), creeperAt, way);
     }
 
-    /**
-     * A step down onto a half block under a plug, with a plug over the head of the step: the upper one is the one in sight and comes out
-     * first. The geometry is made up for the probe; the bridge in the mine that showed it laid two plugs one over the other.
-     */
+    /** On a step down between an upper and a lower plug, the upper one in sight is the one taken out first. */
     @GameTest(template = "marathon_cave", timeoutTicks = 100)
     public static void thePlugOfTheHeadLevelComesOutFirstOnAStepDown(GameTestHelper h) {
         for (int x = 0; x <= 12; x++) for (int z = 0; z <= 12; z++) for (int y = 0; y <= 8; y++) {

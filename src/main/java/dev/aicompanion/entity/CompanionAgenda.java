@@ -55,6 +55,8 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     /** The empty trips for iron are counted apart: the diamond trips already made are not held against the first of them. */
     public static final String MINE_IRON = "mine:iron";
+    /** The reason of a goal whose step ended with an error; the details are in the diagnostics log. */
+    static final String MECHANICS_FAILURE = "сбой механики, подробности в журнале диагностики.";
     private static final int LEASE_TICKS = 100;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
@@ -94,6 +96,15 @@ public final class CompanionAgenda {
     }
 
     private CompanionAgenda() { }
+
+    /** A step under way: its key and, for the diamonds or iron of a mine, the milestone the book does not hold. */
+    record UnderWay(String key, Milestone mined) { }
+
+    /** The step this goal runs now; null between two steps. */
+    static UnderWay stepUnderWay(UUID owner, Goal goal) {
+        Run run = RUNS.get(owner);
+        return run == null || !run.goal.equals(goal.id) ? null : new UnderWay(run.milestone, run.mined);
+    }
 
     // ---- The player's side ----
 
@@ -228,7 +239,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         // At work with something put aside, «продолжай» says the player has seen to it (a gate opened, a cell freed).
         boolean again = explicit && goal.state == State.ACTIVE && (goal.bowPutOff || !goal.aside.isEmpty());
-        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
+        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaSaid.brief(owner, goal, CompanionFacts.of(c)));
         String retried = explicit || goal.state == State.BLOCKED ? CompanionAgendaDetour.takeBack(goal) : "";
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
@@ -417,9 +428,10 @@ public final class CompanionAgenda {
         if (level != null && CompanionAgendaBelongings.recover(data, goal, c, level)) return;
         long orphan = level == null ? -1 : c.batches().readyOrphan(level);
         if (orphan > 0 && goal.workTicks < STALL_TICKS && !CompanionAgendaMine.batchWaits(goal, c, level)) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        CompanionAgendaSaid.keepStock(data, goal, facts);
         var book = goal.book();
         List<Milestone> all = book.milestones();
-        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         CompanionAgendaDiamonds.regain(data, goal, all, facts);
         int done = (int) all.stream().filter(milestone -> milestone.satisfied(facts, goal.fallback, all)).count();
         if (done != goal.done) {
@@ -492,8 +504,8 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
-            else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
+            if (CompanionAgendaMine.own(pick)) CompanionAgendaSaid.once(goal, c, CompanionAgendaMine.words(pick));
+            else if (!goal.announced.isEmpty()) CompanionAgendaSaid.once(goal, c, "Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
@@ -650,7 +662,7 @@ public final class CompanionAgenda {
             data.setDirty();
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
+        String why = error != null ? MECHANICS_FAILURE : reason(outcome.report());
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.

@@ -22,7 +22,7 @@ import net.minecraft.world.level.pathfinder.Path;
  * Those that attack him he answers as ever: this is only whom the order chooses.
  */
 final class CompanionPreyFloors {
-    static final String LEAD = " Веди к спавнеру ифритов или туда, где под ними пол, до которого можно дойти.";
+    static final String LEAD = " Отведи меня к спавнеру ифритов или туда, где под ними пол, до которого можно дойти: иди первым, а я за тобой.";
     /** Blocks laid at most: more is a long stand on a bridge one block wide under their fire. */
     private static final int MOST = 4;
     /** How far under one its floor is looked for, how far a rod is gone for, how far a ghast drives him off a bridge. */

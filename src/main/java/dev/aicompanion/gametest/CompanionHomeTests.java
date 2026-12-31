@@ -439,6 +439,33 @@ public final class CompanionHomeTests {
         h.succeed();
     }
 
+    /** Two calls can name the very same home in one answer. Both use the player's position at request time. */
+    @GameTest(template = "empty")
+    public static void oneAnswerOnlyNamesTheSameHomeOnce(GameTestHelper h) {
+        var reply = CompanionPlanCodec.decode(JsonParser.parseString("""
+                {"tool_calls":[{"function":{"name":"queue_companion_plan","arguments":{"steps":[{"action":"set_home"}]}}},
+                               {"function":{"name":"queue_companion_plan","arguments":{"steps":[{"action":"set_home"}]}}}]}
+                """).getAsJsonObject());
+        h.assertTrue(reply.actions().size() == 1 && reply.text().isBlank(), "Two home confirmations in one reply");
+        var message = JsonParser.parseString("""
+                {"tool_calls":[{"function":{"name":"queue_companion_plan",
+                 "arguments":{"steps":[{"action":"set_home"},{"action":"set_home"},{"action":"follow"}]}}}]}
+                """).getAsJsonObject();
+        var steps = CompanionPlanCodec.decode(message).actions();
+        h.assertTrue(steps.size() == 2 && steps.getFirst().type().equals("set_home") && steps.getLast().type().equals("follow"),
+                "Lost a different step while merging homes");
+        var calls = message.getAsJsonArray("tool_calls");
+        var written = calls.get(0).getAsJsonObject().getAsJsonObject("function").getAsJsonObject("arguments").getAsJsonArray("steps");
+        written.remove(2);
+        while (written.size() < CompanionPlanCodec.MAX_STEPS) written.add(written.get(0));
+        calls.add(calls.get(0).deepCopy());
+        boolean refused = false;
+        try { CompanionPlanCodec.decode(message); }
+        catch (IllegalStateException expected) { refused = true; }
+        h.assertTrue(refused, "Merging homes bypassed the step limit");
+        h.succeed();
+    }
+
     /** The phrases and the codec, with no provider. */
     @GameTest(template = "empty")
     public static void homeIsNamedInWordsAndBadStepsSpoilThePlan(GameTestHelper h) {

@@ -773,7 +773,7 @@ public final class CompanionDragonGoalTests {
         h.succeedWhen(() -> {
             if (step[0] == 1 && s.count(Items.ENDER_EYE) == 2 && s.mark("очи Края: 2").equals("DONE") && s.state().equals(TOGETHER)) {
                 h.assertTrue(s.count(Items.ENDER_PEARL) == 2, "Made more than the frames take: " + s.told());
-                h.assertTrue(s.order("goal_status").message().contains("Веди меня к порталу Края"), "Not called back: " + s.told());
+                h.assertTrue(s.order("goal_status").message().contains("Отведи меня к порталу Края"), "Not called back: " + s.told());
                 CompanionActionResult again = s.order("open_end_portal");
                 h.assertTrue(again.success(), "Order refused: " + again.message());
                 step[0] = 2;

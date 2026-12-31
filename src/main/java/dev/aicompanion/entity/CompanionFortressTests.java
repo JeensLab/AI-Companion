@@ -67,6 +67,17 @@ public final class CompanionFortressTests {
         h.succeed();
     }
 
+    /**
+     * Game 31.12: at the fortress he asked «Веди к спавнеру ифритов…», the player read it as a phrase to give him, and was told to mark a place.
+     * His request now says who leads.
+     */
+    @GameTest(template = "empty")
+    public static void theSpawnerIsLedToByThePlayer(GameTestHelper h) {
+        h.assertTrue(CompanionPreyFloors.LEAD.contains("Отведи меня") && CompanionPreyFloors.LEAD.contains("я за тобой") && !CompanionPreyFloors.LEAD.contains("Веди"),
+                "Who leads: " + CompanionPreyFloors.LEAD);
+        h.succeed();
+    }
+
     /** «Крепость» is the one of the world they are in; the other is refused with where it is, no eye thrown; so is a world with no buildings and the switch off. */
     @GameTest(template = "empty")
     public static void theFortressOfAnotherWorldIsRefusedHonestly(GameTestHelper h) {

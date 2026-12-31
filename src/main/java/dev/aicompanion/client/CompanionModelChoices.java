@@ -1,5 +1,7 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.OpenRouterConfig;
+
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
@@ -25,7 +27,7 @@ public final class CompanionModelChoices {
 
     /** Measured on the same requests through the client (tree, crafting, chest, stew, «wait», talk); the date is the run. */
     public static final List<Choice> VERIFIED = List.of(
-            new Choice("deepseek/deepseek-v4.1-flash", "проверено 01.12.2026, ~1,3 с"),
+            new Choice(OpenRouterConfig.MODEL.getDefault(), "проверено 01.12.2026, ~1,3 с"),
             new Choice("anthropic/claude-haiku-5.5", "проверено 01.12.2026, ~1,5 с"));
     public static final int LIVE_LIMIT = 10;
     /** Dollars per million tokens: above these a chatty companion costs the player noticeably. */
