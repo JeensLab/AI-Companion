@@ -24,6 +24,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * A crystal of the End no arrow of his is for (issue 388): a column of his own blocks up beside its pillar, and one blow of a player's
@@ -188,14 +189,16 @@ final class CompanionCrystalBlow {
             if (away(box, at) > REACH - SPARE) continue;
             add(level, feet, at.immutable(), at.immutable(), highest);
         }
-        if (feet.isEmpty() && CompanionTools.bestToolForBlock(c, Blocks.OBSIDIAN.defaultBlockState()).isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState()))
+        if (feet.isEmpty() && CompanionTools.bestToolForBlock(c, Blocks.OBSIDIAN.defaultBlockState()).isCorrectToolForDrops(Blocks.OBSIDIAN.defaultBlockState())) {
+            Predicate<BlockPos> tower = tower(level);
             for (BlockPos at : BlockPos.betweenClosed(under.offset(-AROUND, 0, -AROUND), under.offset(AROUND, 0, AROUND))) {
-                if (away(box, at) > REACH - SPARE || !edge(level, at)) continue;
+                if (away(box, at) > REACH - SPARE || !tower.test(at)) continue;
                 for (Direction way : Direction.Plane.HORIZONTAL) {
                     BlockPos next = at.relative(way);
-                    add(level, feet, edge(level, next) ? next.relative(way) : next, at.immutable(), highest);
+                    add(level, feet, tower.test(next) ? next.relative(way) : next, at.immutable(), highest);
                 }
             }
+        }
         feet.sort(Comparator.<Foot>comparingDouble(foot -> -away(box, foot.stand())).thenComparingDouble(foot -> c.distanceToSqr(foot.at().getBottomCenter())));
         return feet.isEmpty() ? null : feet.get(tried % feet.size());
     }
@@ -210,8 +213,11 @@ final class CompanionCrystalBlow {
     /** He is still about where he found no way, and not long after. */
     private boolean fresh(From from) { return c.tickCount - from.tick() < LATER && c.blockPosition().closerThan(from.at(), OFF_THE_PLACE); }
 
-    /** A block of the tower's top, nothing over it. */
-    private static boolean edge(ServerLevel level, BlockPos pos) { return level.getBlockState(pos).is(Blocks.OBSIDIAN) && clear(level, pos.above()); }
+    /** A block of the tower's top, nothing over it, and no player's: his to dig. */
+    private static Predicate<BlockPos> tower(ServerLevel level) {
+        Predicate<BlockPos> theirs = CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level);
+        return pos -> level.getBlockState(pos).is(Blocks.OBSIDIAN) && clear(level, pos.above()) && !theirs.test(pos);
+    }
 
     private double away(AABB box, BlockPos feet) { return Math.sqrt(box.distanceToSqr(feet.getBottomCenter().add(0, c.getEyeHeight(), 0))); }
 
@@ -328,7 +334,7 @@ final class CompanionCrystalBlow {
         Direction way = Direction.getNearest(stand.getX() - cell.getX(), 0, stand.getZ() - cell.getZ());
         for (BlockPos pos = cell.relative(way); !aside; pos = pos.relative(way)) {
             if (!clear(level, pos)) {
-                if (edge(level, pos) && !CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level).test(pos)) { dig(level, pos); return false; }
+                if (tower(level).test(pos)) { dig(level, pos); return false; }
                 noWay.put(cell, new From(c.blockPosition(), c.tickCount));
                 failed("changed");
                 return false;

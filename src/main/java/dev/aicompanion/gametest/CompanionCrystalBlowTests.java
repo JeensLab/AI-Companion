@@ -41,6 +41,7 @@ public final class CompanionCrystalBlowTests {
     }
     @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_changed") public static void afterChanged(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_obsidian") public static void afterObsidian(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_next") public static void afterNext(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_wide") public static void afterWide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_too_wide") public static void afterTooWide(ServerLevel level) { clean(level); }
@@ -130,27 +131,33 @@ public final class CompanionCrystalBlowTests {
 
     /** While he climbs, a player puts a stone of theirs in the edge he meant to dig: it stays, and he breaks the crystal from another side (review #842). */
     @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = "crystal_blow_changed")
-    public static void aPlayersBlockSetInTheEdgeMeanwhileStays(GameTestHelper h) {
+    public static void aPlayersBlockSetInTheEdgeMeanwhileStays(GameTestHelper h) { theirsStays(h, Blocks.STONE); }
+
+    /** Their obsidian looks as the tower's: told from it by the record of what players set down. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = "crystal_blow_obsidian")
+    public static void aPlayersObsidianSetInTheEdgeMeanwhileStays(GameTestHelper h) { theirsStays(h, Blocks.OBSIDIAN); }
+
+    private static void theirsStays(GameTestHelper h, net.minecraft.world.level.block.Block block) {
         EndCrystal crystal = tower(h, 5);
         CompanionEntity c = fighter(h, BLOCKS, false);
         c.setItem(2, new ItemStack(Items.DIAMOND_PICKAXE));
         BlockPos[] theirs = {null};
         double floor = c.getY();
         h.onEachTick(() -> {
-            if (theirs[0] != null) { h.assertTrue(h.getLevel().getBlockState(theirs[0]).is(Blocks.STONE), "The player's stone is gone"); return; }
+            if (theirs[0] != null) { h.assertTrue(h.getLevel().getBlockState(theirs[0]).is(block), "The player's block is gone"); return; }
             if (c.getY() < floor + 2) return;
             // The edge's cell beside his column, at the height he will stand at.
             BlockPos top = new BlockPos(c.getBlockX(), (int) Math.round(crystal.getY()) - 2, c.getBlockZ());
             for (var way : net.minecraft.core.Direction.Plane.HORIZONTAL) {
                 BlockPos at = top.relative(way);
                 if (!h.getLevel().getBlockState(at).is(Blocks.OBSIDIAN)) continue;
-                h.getLevel().setBlockAndUpdate(at, Blocks.STONE.defaultBlockState());
-                dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer()).record(c.getOwnerId(), h.getLevel(), at, Blocks.STONE.defaultBlockState());
+                h.getLevel().setBlockAndUpdate(at, block.defaultBlockState());
+                dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer()).record(c.getOwnerId(), h.getLevel(), at, block.defaultBlockState());
                 theirs[0] = at;
             }
         });
         h.succeedWhen(() -> h.assertTrue(theirs[0] != null && crystal.isRemoved() && c.isAlive() && c.onGround() && c.getY() < floor + .5,
-                "Stone " + theirs[0] + ", " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+                "Theirs " + theirs[0] + ", " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
     }
 
     /** No bow and a cage: the one bar his blow goes through comes out, and he strikes. */
