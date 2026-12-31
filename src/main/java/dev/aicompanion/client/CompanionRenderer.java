@@ -1,5 +1,6 @@
 package dev.aicompanion.client;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionCampfire;
 import dev.aicompanion.entity.CompanionEntity;
 import net.minecraft.client.model.PlayerModel;
@@ -13,7 +14,7 @@ import net.minecraft.resources.ResourceLocation;
 /** Player-shaped arms and armor let actual equipment appear on the companion in the world; the place of the health plate above him is taken here. */
 public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity, PlayerModel<CompanionEntity>> {
     private static final ResourceLocation[] TEXTURES = java.util.Arrays.stream(dev.aicompanion.CompanionExpression.values())
-            .map(expression -> ResourceLocation.fromNamespaceAndPath("aicompanion", "textures/entity/" + expression.texture() + ".png"))
+            .map(expression -> ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "textures/entity/" + expression.texture() + ".png"))
             .toArray(ResourceLocation[]::new);
 
     public CompanionRenderer(EntityRendererProvider.Context context) {
