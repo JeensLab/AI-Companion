@@ -140,13 +140,7 @@ public final class CompanionLavaByEarTests {
             boolean dig = below(h, f);
             if (dig && !dug[0] && fights[0] < 3) {
                 fights[0]++;
-                var husk = net.minecraft.world.entity.EntityType.HUSK.create(h.getLevel());
-                husk.moveTo(f.c.getX(), f.c.getY(), f.c.getZ(), 0, 0);
-                husk.setNoAi(true);
-                husk.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
-                husk.setHealth(100);
-                h.getLevel().addFreshEntity(husk);
-                foe[0] = husk;
+                foe[0] = foe(h, f);
             }
             if (foe[0] != null && foe[0].isAlive() && f.c.getTarget() == null) f.c.setTarget(foe[0]);
             if (goal(h, f).state() == CompanionAgenda.State.PAUSED_DANGER) paused[0]++;
@@ -227,6 +221,86 @@ public final class CompanionLavaByEarTests {
         h.succeedWhen(() -> h.assertTrue(phase[0] == 20 && count(f[0].c, Items.OBSIDIAN) >= 10, "Loaded " + phase[0] + ", " + state(h, f[0])));
     }
 
+    /** A steak eaten and a cobblestone spent below: enough is left, he goes on to the lava and does not climb out to top them up. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void aLittleEatenBelowHeGoesOnToTheLava(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        pursue(h, f);
+        boolean[] spent = {false};
+        net.minecraft.world.entity.monster.Husk[] foe = {null};
+        h.onEachTick(() -> {
+            if (!spent[0] && below(h, f)) { spent[0] = true; spend(f, 15, 63); foe[0] = foe(h, f); }
+            if (foe[0] != null && foe[0].isAlive() && f.c.getTarget() == null) f.c.setTarget(foe[0]);
+            h.assertTrue(count(f.c, Items.OBSIDIAN) >= 10 || !climbs(f), "Climbs for a little food or cobblestone: " + state(h, f));
+        });
+        h.succeedWhen(() -> h.assertTrue(spent[0] && count(f.c, Items.OBSIDIAN) >= 10, "No obsidian, spent " + spent[0] + ": " + state(h, f)));
+    }
+
+    /** Less than the mine's own ration left below: up for food. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void hungryBelowHeClimbsForFood(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        pursue(h, f);
+        boolean[] spent = {false}, up = {false};
+        net.minecraft.world.entity.monster.Husk[] foe = {null};
+        h.onEachTick(() -> {
+            if (!spent[0] && below(h, f)) { spent[0] = true; spend(f, 2, 64); foe[0] = foe(h, f); }
+            if (foe[0] != null && foe[0].isAlive() && f.c.getTarget() == null) f.c.setTarget(foe[0]);
+            up[0] |= spent[0] && climbs(f) && count(f.c, Items.OBSIDIAN) < 10;
+        });
+        h.succeedWhen(() -> h.assertTrue(up[0] && !CompanionFacts.of(f.c).belowMine(), "Not up for food: " + state(h, f)));
+    }
+
+    /** The player is down there with him: the portal is built there, with no way up first. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void withThePlayerBelowThePortalIsBuiltThere(GameTestHelper h) {
+        Fixture f = fixture(h);
+        for (int x = 26; x <= 40; x++) for (int z = 10; z <= 24; z++) for (int y = LEVEL; y <= LEVEL + 6; y++) set(h, x, y, z, y == LEVEL + 6 ? Blocks.GLOWSTONE : Blocks.AIR);
+        BlockPos stand = h.absolutePos(new BlockPos(33, LEVEL, 17));
+        f.p.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        f.c.teleportTo(stand.getX() - 1.5, stand.getY(), stand.getZ() + .5);
+        bow(f);
+        f.c.setItem(6, new ItemStack(Items.OBSIDIAN, 10));
+        pursue(h, f);
+        h.onEachTick(() -> h.assertTrue(!climbs(f), "Climbs away from the player: " + state(h, f)));
+        h.succeedWhen(() -> h.assertTrue(CompanionPortalBuild.known(f.c, h.getLevel(), f.p.blockPosition(), 16) != null, "No portal by the player: " + state(h, f)));
+    }
+
+    /** Cut short on the stairs, a trip has not looked for lava at all: there is another for it. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void aTripCutShortOnTheStairsIsNotTheLast(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        CompanionFarRange.setOn(f.c, false);
+        pursue(h, f);
+        goal(h, f).counter(CompanionLavaTrip.STEP)[0] = CompanionLavaTrip.LIMIT - CompanionLavaTrip.SILENT;
+        boolean[] cut = {false};
+        h.onEachTick(() -> {
+            int y = f.c.blockPosition().getY() - h.absolutePos(BlockPos.ZERO).getY();
+            if (cut[0] || !CompanionLavaTrip.trip(f.c.work) || f.c.work.job != CompanionWork.Job.EXPEDITION || y > TOP - 3 || y < LEVEL + 4) return;
+            f.c.work.expedition.expireStep(h.getLevel());
+            cut[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(cut[0] && count(f.c, Items.OBSIDIAN) >= 10, "Cut " + cut[0] + ", no obsidian: " + state(h, f)));
+    }
+
+    /** No food and no game about: the trips are not spent on hunts that find nothing, and it is food he asks for. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = 14000)
+    public static void withNothingToEatHeAsksForFood(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        CompanionFarRange.setOn(f.c, false);
+        bow(f);
+        spend(f, 2, 64);
+        pursue(h, f);
+        h.succeedWhen(() -> {
+            h.assertTrue(goal(h, f).state() == CompanionAgenda.State.BLOCKED, "Not asked yet: " + state(h, f));
+            h.assertTrue(goal(h, f).counter(CompanionLavaTrip.STEP)[0] == 0 && goal(h, f).reason().contains("10 обсидиана — еды мало"), "Not asked for food: " + state(h, f));
+        });
+    }
+
     /** Switched off with him on the stairs: the trip is over and the lava asked for from the surface. */
     @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
     public static void switchedOffOnTheTripHeComesUp(GameTestHelper h) {
@@ -297,6 +371,27 @@ public final class CompanionLavaByEarTests {
         f.c.setItem(8, new ItemStack(Items.BOW));
         f.c.setItem(9, new ItemStack(Items.ARROW, 64));
         f.c.setItem(10, new ItemStack(Items.ARROW, 32));
+    }
+
+    private static boolean climbs(Fixture f) { return f.c.work.job == CompanionWork.Job.EXPEDITION && CompanionExpedition.SURFACE.equals(f.c.work.requestedItem); }
+
+    /** So many steaks and cobblestones left. */
+    private static void spend(Fixture f, int steaks, int cobblestones) {
+        for (int i = 0; i < f.c.getContainerSize(); i++) if (f.c.getItem(i).is(Items.COOKED_BEEF) || f.c.getItem(i).is(Items.COBBLESTONE)) f.c.setItem(i, ItemStack.EMPTY);
+        f.c.setItem(12, new ItemStack(Items.COOKED_BEEF, steaks));
+        f.c.setItem(13, new ItemStack(Items.COBBLESTONE, cobblestones));
+    }
+
+    /** A monster in his way that stands still and is long to kill: the step of the goal under way ends in the fight. */
+    private static net.minecraft.world.entity.monster.Husk foe(GameTestHelper h, Fixture f) {
+        var husk = net.minecraft.world.entity.EntityType.HUSK.create(h.getLevel());
+        husk.moveTo(f.c.getX(), f.c.getY(), f.c.getZ(), 0, 0);
+        husk.setNoAi(true);
+        husk.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+        husk.setHealth(100);
+        h.getLevel().addFreshEntity(husk);
+        f.c.setTarget(husk);
+        return husk;
     }
 
     /** At the obsidian work at the lava's height: on his way to the lake, dug to its sound or, near enough, straight to it. */
