@@ -127,7 +127,7 @@ public final class CompanionLighting {
             BlockPos pos = here.relative(side, radius).above(dy);
             if (!level.hasChunkAt(pos) || !level.getWorldBorder().isWithinBounds(pos) || !CompanionPlacement.bare(level, pos)
                     || !level.getFluidState(pos).isEmpty() || !Blocks.TORCH.defaultBlockState().canSurvive(level, pos) || lost.contains(pos)) continue;
-            if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos)) continue;
+            if (owner.work.buildingGround(pos) || owner.work.buildPlans.occupied(pos) || owner.work.portal.holds(pos)) continue;
             // The plank house and the foundation have no plan on the board. The house keeps its ground also while it is left unfinished.
             if (owner.work.house.blocksLeft() && owner.work.house.holds(pos) || owner.work.foundation.holds(pos)) continue;
             if (torches.stream().anyMatch(torch -> torch.distSqr(pos) < SPACING * SPACING)) continue;

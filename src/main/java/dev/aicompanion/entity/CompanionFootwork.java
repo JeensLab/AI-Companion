@@ -42,8 +42,8 @@ final class CompanionFootwork {
     /** The courses tried for the step: straight away from the foe, then turned off it. */
     private static final double[] TURNS = {0, Math.PI / 4, -Math.PI / 4, Math.PI / 2, -Math.PI / 2};
 
-    /** How far a blow throws him: a husk's three blocks, a hoglin's eight (measured in game tests); looked over in steps of a stride. */
-    private static final double THROW = 3, TOSS = 6, STRIDE = .8, CLEARER = .4, FOES_ROUND = 8;
+    /** How far a blow throws him: a husk's three blocks, a hoglin's eight (measured in game tests); looked over in steps of a stride. A blaze shoots three times running, the next fireball finds him in the air still: two blocks more. */
+    private static final double THROW = 3, TOSS = 6, BURST = 2, STRIDE = .8, CLEARER = .4, FOES_ROUND = 8;
     /** A fall from this high costs him half his health. */
     private static final int DROP = 12, ROUND_SAMPLES = 5, SIDE_TICKS = 20;
     /** The courses round a foe: off to a side and past it. */
@@ -110,11 +110,11 @@ final class CompanionFootwork {
     }
 
     /** By how many blocks the floor behind him is too short for the blow of any of these: past it lie lava or a deep drop. 0 when it is long enough. */
-    private static double shortage(ServerLevel level, Vec3 at, List<? extends Mob> foes) {
+    static double shortage(ServerLevel level, Vec3 at, List<? extends LivingEntity> foes) {
         double most = 0;
-        for (Mob foe : foes) {
+        for (LivingEntity foe : foes) {
             double dx = at.x - foe.getX(), dz = at.z - foe.getZ(), length = Math.hypot(dx, dz);
-            double thrown = THROW + TOSS * (foe.getAttributes().hasAttribute(Attributes.ATTACK_KNOCKBACK) ? foe.getAttributeValue(Attributes.ATTACK_KNOCKBACK) : 0);
+            double thrown = THROW + TOSS * (foe.getAttributes().hasAttribute(Attributes.ATTACK_KNOCKBACK) ? foe.getAttributeValue(Attributes.ATTACK_KNOCKBACK) : 0) + (foe instanceof net.minecraft.world.entity.monster.Blaze ? BURST : 0);
             for (double far = STRIDE; length > 1.0E-3 && far < thrown - most; far += STRIDE) {
                 BlockPos cell = BlockPos.containing(at.x + dx / length * far, at.y + SETTLED, at.z + dz / length * far);
                 // A wall stops him.
@@ -123,6 +123,16 @@ final class CompanionFootwork {
             }
         }
         return most;
+    }
+
+    /** Lava or a deep drop within a throw of the place, on any of its eight sides, with no wall before it. */
+    static boolean byTheBrink(ServerLevel level, Vec3 at) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int far = 1; far <= THROW + 2 && (dx != 0 || dz != 0); far++) {
+            BlockPos cell = BlockPos.containing(at.x + dx * far, at.y + SETTLED, at.z + dz * far);
+            if (!level.hasChunkAt(cell) || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) break;
+            if (bottomless(level, cell)) return true;
+        }
+        return false;
     }
 
     private static boolean bottomless(ServerLevel level, BlockPos cell) {

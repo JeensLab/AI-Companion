@@ -317,7 +317,7 @@ final class CompanionExpedition {
         BlockPos here = owner.blockPosition();
         joining = joinedBelow = false;
         CompanionExpeditionIron.begin(w, surfaceOnly);
-        if (CompanionExpeditionIron.entranceTooDeep(w) && leaveForSurface(level, "Железа так глубоко почти нет.", false)) return;
+        if (CompanionExpeditionIron.entranceTooDeep(w) && leaveForSurface(level, CompanionExpeditionIron.tooDeep(w), false)) return;
         // Nothing to dig with and nothing to make a pickaxe of: the walk down his stairs would end at their foot with the climb back.
         // Not in a pit under the ground (a restarted mine's entrance is the pit itself): there the climb for wood is the way, and ending here would repeat for ever.
         // Nor in a cave far from the stairs: a mine begun bare-handed there ends buried in a pit (run void-5 of 20261031); below the surface a worn iron pickaxe is still a pickaxe, for ore in sight.
