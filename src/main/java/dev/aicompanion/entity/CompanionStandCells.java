@@ -20,8 +20,7 @@ final class CompanionStandCells {
 
     /**
      * Where a column of this height can stand: his own cell, else the cell within {@link #STAND_REACH} on his level that he walks straight
-     * to and that is the farthest from the mobs about (the roof of a cave is seldom even: run ct78, four cells of air over the corner he
-     * was pinned in and five two cells away). Null when there is none.
+     * to and that is the farthest from the mobs about; the roof of a cave is seldom even. Null when there is none.
      */
     BlockPos standFor(ServerLevel level, int height) {
         BlockPos feet = owner.blockPosition();
@@ -46,8 +45,7 @@ final class CompanionStandCells {
 
     /**
      * A blow may throw him off the column: every cell around its foot is a wall or has a floor no more than a block lower, so that he
-     * lands beside it and not down a pit (series p 20261031 d3 mobs: a column at the edge of a cavern, thrown off, three falls, dead),
-     * and none of them holds lava or water, nor does the floor under it.
+     * lands beside it and not down a pit, and none of them holds lava or water, nor does the floor under it.
      */
     private boolean flooredAround(ServerLevel level, BlockPos feet) {
         for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) {
