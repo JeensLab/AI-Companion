@@ -20,20 +20,23 @@ import java.util.Set;
  * waited at beside the player. In a melee the footwork sees to it (CompanionFootwork.offTheBrink), in a cover the choice of the cell (CompanionCover).
  */
 final class CompanionOffEdge extends Goal {
-    /** How far a shooter is minded, how far about him a better cell is looked for, how many of them the way is searched to, and how often he looks (ticks). */
-    private static final int SIGHT = 32, ACROSS = 5, CELLS = 8, AGAIN = 10;
-    /** A better cell is better by this many blocks of floor behind him. Following the player he stays this near him, short of the distance he walks after him at. */
-    private static final double BETTER = .7, NEAR_PLAYER = 7.8;
+    /** How far a shooter is minded, how far about him a better cell is looked for (told to wait he stays by his place), how many of them the way is searched to, and how often he looks (ticks). */
+    private static final int SIGHT = 32, ACROSS = 5, WAITING = 2, CELLS = 8, AGAIN = 10;
+    /** A better cell is better by this many blocks of floor behind him. Following or guarding the player he stays this near him, short of the distance he walks after him at. */
+    private static final double BETTER = .7, NEAR_PLAYER = 7.8, GUARDING = 3.8;
 
     private final CompanionEntity c;
+    /** Over the shooting of his bow, which stands where it is: between two shots he steps in from the edge. The other one is for when he stands about. */
+    private final boolean shooting;
     private long lookedAt = Long.MIN_VALUE / 2, until;
     private Path path;
     private BlockPos end;
 
-    CompanionOffEdge(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE)); }
+    CompanionOffEdge(CompanionEntity c, boolean shooting) { this.c = c; this.shooting = shooting; setFlags(EnumSet.of(Flag.MOVE)); }
 
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.inventoryViewers != 0 || c.isPassenger() || !c.onGround() || !c.getNavigation().isDone()) return false;
+        if (shooting && (c.isUsingItem() || !c.archery.wants(c.getTarget()))) return false;
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
@@ -58,10 +61,12 @@ final class CompanionOffEdge extends Goal {
         double least = CompanionFootwork.shortage(level, c.position(), shooters) - BETTER;
         if (least < 0) return null;
         BlockPos at = c.blockPosition();
-        var player = c.following ? c.getOwnerPlayer() : null;
+        var player = c.following || c.protecting ? c.getOwnerPlayer() : null;
+        double near = c.protecting ? GUARDING : NEAR_PLAYER;
+        int across = player == null ? WAITING : ACROSS;
         List<BlockPos> cells = new ArrayList<>();
-        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-ACROSS, -1, -ACROSS), at.offset(ACROSS, 1, ACROSS)))
-            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (player == null || player.distanceToSqr(cell.getBottomCenter()) < NEAR_PLAYER * NEAR_PLAYER)) cells.add(cell.immutable());
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-across, -1, -across), at.offset(across, 1, across)))
+            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (player == null || player.distanceToSqr(cell.getBottomCenter()) < near * near)) cells.add(cell.immutable());
         cells.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         Set<BlockPos> best = new HashSet<>();
         for (BlockPos cell : cells) {

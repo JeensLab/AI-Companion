@@ -49,12 +49,47 @@ public final class CompanionFortressEdgeTests {
 
     /** By the player he stands a step from the edge, a blaze across the gap aims at him: he steps in before its fireball, and the throw leaves him on the bridge. */
     @GameTest(template = "tall_tree", timeoutTicks = 300)
-    public static void byThePlayerHeDoesNotStandOnTheEdge(GameTestHelper h) {
+    public static void byThePlayerHeDoesNotStandOnTheEdge(GameTestHelper h) { shotAtByTheEdge(h, false); }
+
+    /** The same with a bow and arrows: he shoots back, and not from the edge. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void norDoesHeShootFromTheEdge(GameTestHelper h) { shotAtByTheEdge(h, true); }
+
+    /** Guarding a player who stands at the edge he comes to stand once, and does not walk to and fro between him and the middle. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void guardingHeDoesNotWalkToAndFro(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 14, 3, 15, 3);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        CompanionEvents.executeAction(player, "protect", "", 1);
+        Blaze blaze = h.spawn(EntityType.BLAZE, 14, FLOOR + 2, 24);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        blaze.setTarget(player);
+        Vec3[] last = {null};
+        double[] walked = {0};
+        h.onEachTick(() -> {
+            if (h.getTick() < 80) return;
+            if (last[0] != null) walked[0] += c.position().distanceTo(last[0]);
+            last[0] = c.position();
+            if (h.getTick() < 260) return;
+            h.assertTrue(walked[0] < 6, "To and fro by the player: " + walked[0] + " blocks in nine seconds");
+            h.succeed();
+        });
+    }
+
+    private static void shotAtByTheEdge(GameTestHelper h, boolean bow) {
         CompanionEntity c = bridge(h, 14, 3, 15, 4);
+        if (bow) {
+            c.setItem(0, new ItemStack(Items.BOW));
+            c.setItem(1, new ItemStack(Items.ARROW, 64));
+        }
         Blaze blaze = h.spawn(EntityType.BLAZE, 14, FLOOR + 2, 24);
         blaze.setNoAi(true);
         blaze.setNoGravity(true);
         blaze.setTarget(c);
+        // His arrows do not end the scene before the fireball does its work.
+        blaze.setInvulnerable(true);
+        if (bow) c.setTarget(blaze);
         double floor = c.getY();
         int[] hit = {0};
         h.onEachTick(() -> {
