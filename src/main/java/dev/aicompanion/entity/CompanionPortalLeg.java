@@ -267,7 +267,7 @@ public final class CompanionPortalLeg {
     /** «Продолжай»: the walk that was broken off, or null when there is none. */
     CompanionActionResult resume() {
         if (name == null || c.level().getGameTime() - at > KEPT) return null;
-        if (c.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (c.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         asked = led;
         if (last != null && c.level() instanceof ServerLevel level && level.hasChunkAt(last) && level.getBlockState(last).is(Blocks.NETHER_PORTAL)) c.rememberObserved(last);
         CompanionActionResult result = c.goToPlace(name);
