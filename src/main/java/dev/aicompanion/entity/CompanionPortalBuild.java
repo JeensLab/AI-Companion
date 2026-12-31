@@ -155,8 +155,9 @@ final class CompanionPortalBuild {
         Frame f = frame != null ? frame : begun != null && begun.obsidian().stream().anyMatch(laid::contains) ? begun : null;
         return f != null && f.box().contains(Vec3.atCenterOf(pos));
     }
-    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again: the goal does not get it twice. */
-    int standing(ServerLevel level) { return begun == null ? 0 : (int) begun.obsidian().stream().filter(at -> laid.contains(at) && level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN) && at.closerThan(center(c), SITE + 2)).count(); }
+    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again (for a goal also beside himself, {@link CompanionLavaTrip#apart}): the goal does not get it twice. */
+    int standing(ServerLevel level) { return begun == null ? 0 : (int) begun.obsidian().stream().filter(at -> laid.contains(at) && level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN)
+            && (at.closerThan(center(c), SITE + 2) || c.getOwnerId() != null && CompanionAgenda.goal(level.getServer(), c.getOwnerId()) != null && at.closerThan(c.blockPosition(), SITE + 2))).count(); }
 
     /**
      * build_portal: null when the work may start (a build, or the walk to a portal he knows), else the answer: a portal near already

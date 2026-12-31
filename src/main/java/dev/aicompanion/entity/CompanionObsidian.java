@@ -251,7 +251,7 @@ final class CompanionObsidian {
         if (madeStep != 0) { make(level, got); return; }
         if (flood.taking(level)) return;
         if (mined >= wanted) { collect(level, got); return; }
-        if (target != null && !minable(level, target, true)) { target = null; w.breaking.reset(); w.resetApproach(); }
+        if (target != null && !minable(level, target, true)) { reset(); w.breaking.reset(); w.resetApproach(); }
         if (target == null && level.getGameTime() >= nextLook) {
             target = nearest(c, level, DEPTH, state -> state.is(Blocks.OBSIDIAN), pos -> minable(level, pos, false));
             // Nothing free-standing within his reach: the obsidian the player set down on his own site is minable too, never a portal's

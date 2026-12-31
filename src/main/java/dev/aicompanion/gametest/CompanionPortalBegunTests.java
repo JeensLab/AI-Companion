@@ -133,6 +133,10 @@ public final class CompanionPortalBegunTests {
             h.assertTrue(obsidian.satisfied(facts, false, book) && !portal.satisfied(facts, false, book), "Ten set, unlit: he goes for ten more");
             owner.teleportTo(owner.getX(), owner.getY() + 60, owner.getZ());
             h.assertTrue(!obsidian.satisfied(CompanionFacts.of(c), false, book), "A frame left far behind still counts");
+            // With the goal under way he may build beside himself, far from the player: that frame is taken up again, so it counts.
+            var taken = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 0);
+            h.assertTrue(taken.success() && obsidian.satisfied(CompanionFacts.of(c), false, book), "His frame beside him, the player far off, is not counted: " + taken);
+            CompanionEvents.executeAction(owner, "stop", "", 1);
             putOut(h);
         }).thenSucceed();
     }

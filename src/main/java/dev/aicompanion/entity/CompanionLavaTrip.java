@@ -22,7 +22,7 @@ final class CompanionLavaTrip {
     /** The goal's step and its counter (what the trips have cost; whether one is due), and the item of its dig step. */
     static final String STEP = "expedition:lava", ITEM = "lava";
     /** The goal's counter: its portal found no place down in the mine. */
-    private static final String PORTAL_ABOVE = "portal:above";
+    static final String PORTAL_ABOVE = "portal:above";
     /**
      * Three trips with nothing heard down there, or six that led to a sound or never came to the height: a fight may drive him off on the way. Kept in the save up to {@link CompanionAgenda#MAX_ATTEMPTS}.
      */
