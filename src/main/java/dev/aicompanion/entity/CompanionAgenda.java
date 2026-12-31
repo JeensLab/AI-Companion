@@ -97,6 +97,15 @@ public final class CompanionAgenda {
 
     private CompanionAgenda() { }
 
+    /** A step under way: its key and, for the diamonds or iron of a mine, the milestone the book does not hold. */
+    record UnderWay(String key, Milestone mined) { }
+
+    /** The step this goal runs now; null between two steps. */
+    static UnderWay stepUnderWay(UUID owner, Goal goal) {
+        Run run = RUNS.get(owner);
+        return run == null || !run.goal.equals(goal.id) ? null : new UnderWay(run.milestone, run.mined);
+    }
+
     // ---- The player's side ----
 
     public static CompanionActionResult accept(ServerPlayer player, CompanionEntity c, String id, int tier) {
@@ -230,7 +239,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         // At work with something put aside, «продолжай» says the player has seen to it (a gate opened, a cell freed).
         boolean again = explicit && goal.state == State.ACTIVE && (goal.bowPutOff || !goal.aside.isEmpty());
-        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
+        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaSaid.brief(owner, goal, CompanionFacts.of(c)));
         String retried = explicit || goal.state == State.BLOCKED ? CompanionAgendaDetour.takeBack(goal) : "";
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.

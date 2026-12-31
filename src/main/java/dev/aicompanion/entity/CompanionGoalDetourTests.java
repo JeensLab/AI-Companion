@@ -469,6 +469,27 @@ public final class CompanionGoalDetourTests {
         });
     }
 
+    /** Game 31.12: «продолжай» and «что делаешь» named the first unmet step of the list, not the one under way. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 200)
+    public static void theStepSaidIsTheStepUnderWay(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(12, ItemStack.EMPTY);
+        f.c.setItem(3, ItemStack.EMPTY);
+        for (int x = 4; x < 12; x++) for (int z = 4; z < 28; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        f.start("defeat_ender_dragon", 0);
+        h.runAtTickTime(45, () -> {
+            h.assertTrue(CompanionAgenda.running(f.p.getUUID()), "No step under way: " + f.state());
+            f.c.setItem(2, ItemStack.EMPTY);
+            var resumed = CompanionEvents.executeAction(f.p, "goal_resume", "", 1);
+            h.assertTrue(resumed.message().contains("Сейчас: 64 булыжника") && !resumed.message().contains("Сделано"), "«Продолжай»: " + resumed.message());
+            String told = CompanionAgenda.status(f.p, f.c).message();
+            h.assertTrue(told.contains("Сейчас: 64 булыжника") && told.contains("запас готовой еды") && told.contains("огниво"), "Status: " + told);
+            String urged = CompanionGoOn.answer(f.p, false);
+            h.assertTrue(urged == null || urged.startsWith("Я и не бросал.") && !urged.contains("Сделано"), "Urged on: " + urged);
+            h.succeed();
+        });
+    }
+
     private static Scene scene(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
