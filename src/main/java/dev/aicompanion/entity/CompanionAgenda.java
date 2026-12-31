@@ -411,12 +411,12 @@ public final class CompanionAgenda {
         reconcile(server, data, owner, goal, c);
     }
 
-    /** A boundary of the goal's steps: first a cooked batch nobody waits for, then the first unmet milestone from the facts. */
+    /** A boundary of the goal's steps: first a cooked batch nobody waits for (unless it can wait while he digs below), then the first unmet milestone from the facts. */
     private static void reconcile(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c) {
         ServerLevel level = c.level() instanceof ServerLevel here ? here : null;
         if (level != null && CompanionAgendaBelongings.recover(data, goal, c, level)) return;
         long orphan = level == null ? -1 : c.batches().readyOrphan(level);
-        if (orphan > 0 && goal.workTicks < STALL_TICKS) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
+        if (orphan > 0 && goal.workTicks < STALL_TICKS && !CompanionAgendaMine.batchWaits(goal, c, level)) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
         var book = goal.book();
         List<Milestone> all = book.milestones();
         CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
@@ -500,7 +500,7 @@ public final class CompanionAgenda {
     }
 
     /** What his own furnaces are cooking is not made again: the first unmet milestone that does not wait for it, null when there is none. */
-    private static Milestone pick(Goal goal, CompanionFacts facts, CompanionEntity c) {
+    static Milestone pick(Goal goal, CompanionFacts facts, CompanionEntity c) {
         List<Milestone> all = goal.book().milestones();
         List<Item> cooking = c.level() instanceof ServerLevel level ? c.batches().cookingOutputs(level) : List.of();
         boolean waitsAhead = false;
