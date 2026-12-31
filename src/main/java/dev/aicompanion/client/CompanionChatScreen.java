@@ -837,7 +837,7 @@ public final class CompanionChatScreen extends Screen {
     }
 
     static void jokeReply(String story, String trace) {
-        String text = "Внимание, анекдот. " + story;
+        String text = CompanionSpeech.JOKE_INTRO + story;
         OpenRouterClient.recordSpokenLine(text);
         addVoiceReply(text, trace, "joke", true);
     }
