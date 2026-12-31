@@ -37,10 +37,10 @@ public final class CompanionBlazeKitTests {
         without(h, 8, new ItemStack(Items.ARROW, 64), "На ифритов без стрел не полезу: дай стрелы.");
     }
 
-    /** Berries are left him: no meal. */
+    /** Berries are left him: no meal; the meat he is given is raw, as a player may give it. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
     public static void withNoFoodTheGoalSendsHimToNoBlazes(GameTestHelper h) {
-        without(h, 3, new ItemStack(Items.COOKED_BEEF, 24), "На ифритов без еды не полезу: дай мясо.");
+        without(h, 3, new ItemStack(Items.BEEF, 24), "На ифритов без еды не полезу: дай мясо.");
     }
 
     /** Blazes about and one thing missing: he says so once and does not go; given it he goes; it is gone in the middle of the hunt, and the hunt ends till he has it again. */

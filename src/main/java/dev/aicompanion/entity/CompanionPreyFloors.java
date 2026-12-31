@@ -1,6 +1,5 @@
 package dev.aicompanion.entity;
 
-import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -30,23 +29,28 @@ final class CompanionPreyFloors {
     private static final int DEEP = 16, FAR = 24, GHAST = 48;
     /** Ticks: an answer is believed, a walk over with no step is over, no shot has hit him before he goes out on more than one block, he waits for that. */
     private static final int KNOWN = 100, STILL = 100, QUIET = 60, HOLD = 400;
+    /** Ticks one look may take, the walk and the bridge searched one after the other; not answered by then, it is no. */
+    private static final int LOOK = 160;
     /** Ways over begun on one order. */
     private static final int TRIES = 6;
 
-    private record Known(boolean reached, long until) {}
+    private enum Look { RODS, WALK, BRIDGE }
 
     private final CompanionWork w;
-    private final Map<UUID, Known> known = new HashMap<>();
+    /** What this look asks for, as it was when it began: a blaze flies on, and a search for where it is now would begin anew each tick. */
+    private Map<BlockPos, UUID> asked = Map.of();
+    private Look look;
     /** Rods with no way over. */
     private final Set<UUID> given = new HashSet<>();
-    private boolean walking, beyond;
-    private int tries, still, held;
-    private long noWayTill;
+    private UUID chosen;
+    private boolean walking, beyond, underFire;
+    private int tries, still, held, spent;
+    private long chosenTill, noWayTill;
     private BlockPos at;
 
     CompanionPreyFloors(CompanionWork w) { this.w = w; }
 
-    void begin() { known.clear(); given.clear(); walking = beyond = false; tries = held = 0; noWayTill = 0; }
+    void begin() { look = null; chosen = null; given.clear(); walking = beyond = underFire = false; tries = held = 0; noWayTill = 0; }
 
     /** The last hunt saw blazes, none of them over a floor he gets to. */
     boolean beyond() { return beyond; }
@@ -59,62 +63,86 @@ final class CompanionPreyFloors {
             if (!c.getNavigation().isDone() && ++still < STILL) return null;
             walking = false;
             c.getNavigation().stop();
-            known.clear();
+            look = null; chosen = null;
             // From here what was out of reach may be in it.
             c.loot.beginCollection();
             return null;
         }
-        // In the air nothing is searched, and that is no answer.
-        if (!c.onGround()) return null;
-        beyond = false;
-        if (level.getGameTime() >= noWayTill) {
-            Set<BlockPos> rods = new HashSet<>();
-            for (ItemEntity rod : c.loot.tagged())
-                if (rod.getItem().is(drop) && rod.onGround() && !given.contains(rod.getUUID()) && rod.closerThan(c, FAR)) rods.add(rod.blockPosition());
-            if (!rods.isEmpty()) {
-                Boolean over = over(level, rods, "Кладу мост к тому, что упало.");
-                // Called off half way (a fight), the way is laid on after it.
-                if (over == null || over) return null;
-                for (ItemEntity rod : c.loot.tagged()) if (rods.contains(rod.blockPosition())) given.add(rod.getUUID());
+        long now = level.getGameTime();
+        if (chosen != null && now < chosenTill) for (Mob mob : alive) if (mob.getUUID().equals(chosen)) return List.of(mob);
+        chosen = null;
+        // Their fireball throws him: not out on a bridge while they hit him, and nothing is searched meanwhile.
+        if (underFire) {
+            if (!c.waterBucket.shooters.within(QUIET).isEmpty() && ++held <= HOLD) return null;
+            underFire = false; look = null;
+        }
+        if (look == null) {
+            beyond = false; spent = 0;
+            if (now < noWayTill || !ask(Look.RODS, rods(c, drop))) ask(Look.WALK, floors(level, alive));
+        } else if (++spent > LOOK) return none(alive, now);
+        if (asked.isEmpty()) return none(alive, now);
+        var nav = (CompanionNavigation) c.getNavigation();
+        if (look == Look.WALK) {
+            Path way = nav.probe(asked.keySet(), 1);
+            // In the air nothing is searched, and that is no answer.
+            if (way == CompanionNavigation.BUSY || way == null && nav.lastNotSearched()) return null;
+            if (way != null && way.canReach()) {
+                chosen = asked.get(way.getTarget());
+                chosenTill = now + KNOWN; look = null;
+                return null;
             }
+            look = Look.BRIDGE;
+            return null;
         }
-        Set<BlockPos> floors = new HashSet<>();
-        for (Mob mob : alive.stream().sorted(Comparator.comparingDouble(c::distanceToSqr)).toList()) {
-            BlockPos floor = floor(level, mob);
-            if (floor == null) continue;
-            floors.add(floor);
-            Known last = known.get(mob.getUUID());
-            if (last == null || last.until() < level.getGameTime()) {
-                var way = w.route.cells(Set.of(floor), 1);
-                if (way.busy() || CompanionRoute.NOT_SEARCHED.equals(way.reason())) return null;
-                known.put(mob.getUUID(), last = new Known(way.found(), level.getGameTime() + KNOWN));
-                // One question a tick.
-                if (!last.reached()) return null;
-            }
-            if (last.reached()) return List.of(mob);
-        }
-        if (!floors.isEmpty() && level.getGameTime() >= noWayTill) {
-            Boolean over = over(level, floors, "Кладу мост к ифритам.");
-            if (over == null || over) return null;
-            noWayTill = level.getGameTime() + KNOWN;
-        }
-        beyond = !alive.isEmpty();
+        Boolean over = over(level, asked.keySet(), look == Look.RODS ? "Кладу мост к тому, что упало." : "Кладу мост к ифритам.");
+        if (over == null || over) return null;
+        if (look == Look.BRIDGE) return none(alive, now);
+        given.addAll(asked.values());
+        look = null;
+        return null;
+    }
+
+    /** No way to any of them, for a while. */
+    private List<Mob> none(List<Mob> alive, long now) {
+        if (look == Look.RODS) given.addAll(asked.values());
+        look = null; noWayTill = now + KNOWN; beyond = !alive.isEmpty();
         return List.of();
+    }
+
+    private boolean ask(Look what, Map<BlockPos, UUID> cells) { look = what; asked = cells; return !cells.isEmpty(); }
+
+    private Map<BlockPos, UUID> rods(CompanionEntity c, Item drop) {
+        Map<BlockPos, UUID> cells = new HashMap<>();
+        for (ItemEntity rod : c.loot.tagged())
+            if (rod.getItem().is(drop) && rod.onGround() && !given.contains(rod.getUUID()) && rod.closerThan(c, FAR)) cells.put(rod.blockPosition(), rod.getUUID());
+        return cells;
+    }
+
+    private static Map<BlockPos, UUID> floors(ServerLevel level, List<Mob> alive) {
+        Map<BlockPos, UUID> cells = new HashMap<>();
+        for (Mob mob : alive) {
+            BlockPos floor = floor(level, mob);
+            if (floor != null) cells.put(floor, mob.getUUID());
+        }
+        return cells;
     }
 
     /** Sets out over blocks of his own to the nearest of these cells: true once on the way, null while it is not known, false when there is no such way. */
     private Boolean over(ServerLevel level, Set<BlockPos> to, String says) {
         CompanionEntity c = w.owner;
-        if (tries >= TRIES || !c.lavaBridgeOn || !c.buildWay()) return false;
+        if (tries >= TRIES || !c.lavaBridgeOn || !c.buildWay() || CompanionLava.plugsCarried(c) == 0) return false;
         var nav = (CompanionNavigation) c.getNavigation();
-        CompanionSearch search = nav.cross(to, false);
+        CompanionSearch search = nav.probeCross(to);
         if (search == null || search.state() == CompanionSearch.State.RUNNING) return null;
         Path way = search.reached() ? search.from(c.position()) : null;
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
         if (way == null || takes > Math.min(MOST, CompanionLava.plugsCarried(c))
                 || !level.getEntitiesOfClass(Ghast.class, c.getBoundingBox().inflate(GHAST), ghast -> ghast.isAlive() && c.hasLineOfSight(ghast)).isEmpty()) return false;
-        // Their fireball throws him: not out on a bridge while they hit him.
-        if (takes > 1 && !c.waterBucket.shooters.within(QUIET).isEmpty()) return ++held > HOLD ? false : null;
+        if (takes > 1 && !c.waterBucket.shooters.within(QUIET).isEmpty()) {
+            if (held > HOLD) return false;
+            underFire = true;
+            return null;
+        }
         tries++;
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "prey_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "to", way.getTarget().toShortString(), "blocks", takes);
         c.setTarget(null);

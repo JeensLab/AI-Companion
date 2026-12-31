@@ -13,8 +13,8 @@ import net.minecraft.world.level.Level;
  * with twelve arrows, no bow and the last berries eaten, and he burned twice in half a minute. The player's own order is obeyed without it.
  */
 final class CompanionBlazeKit {
-    /** Berries and the like heal less than a fireball takes. */
-    private static final int MEAL = 4;
+    /** Raw meat and a carrot are a meal, the berries of the Nether are none. */
+    private static final int MEAL = 3;
     /** Said, till he has it (kept with the goal, {@link CompanionAgendaData.Goal#blazesSaid}). */
     private static final int SAID = 32;
 

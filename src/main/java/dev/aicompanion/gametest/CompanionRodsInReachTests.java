@@ -58,6 +58,22 @@ public final class CompanionRodsInReachTests {
         });
     }
 
+    /** Live blazes about a floor ten blocks across the gap, more than he lays, a spawner in his sight: he says so in time, their flying about does not put it off. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void flyingAboutFarAcrossTheyAreGivenUpInTime(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 18);
+        c.setItem(2, new ItemStack(Items.COBBLESTONE, 64));
+        h.setBlock(new BlockPos(14, FLOOR + 1, 19), Blocks.SPAWNER);
+        ((net.minecraft.world.level.block.entity.SpawnerBlockEntity) h.getBlockEntity(new BlockPos(14, FLOOR + 1, 19))).setEntityId(EntityType.BLAZE, h.getLevel().random);
+        for (int i = 0; i < 6; i++) h.spawn(EntityType.BLAZE, 4 + 4 * i, FLOOR + 1, 22 + i % 3 * 3);
+        h.onEachTick(() -> c.setHealth(c.getMaxHealth()));
+        h.runAtTickTime(10, () -> order(h, c));
+        h.succeedWhen(() -> {
+            h.assertTrue(h.getTick() > 20 && !c.isWorking(), "Still at it: " + c.getLastTaskResult() + ", at " + h.relativePos(c.blockPosition()).toShortString());
+            h.assertTrue(c.getLastTaskResult().contains("Веди к спавнеру ифритов"), "Said: " + c.getLastTaskResult());
+        });
+    }
+
     /** His rod lies on a ledge three blocks across the gap: he lays the way to it and takes it up. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aRodAcrossTheGapIsFetched(GameTestHelper h) {
