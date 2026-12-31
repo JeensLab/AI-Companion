@@ -179,6 +179,21 @@ final class CompanionAgendaMine {
     }
 
     /**
+     * A cooked batch waits while he is down in his mine and the next step digs on there without it: fetching it is the whole way up and a new way
+     * down (ticket 393). Reads only; false leaves the collection where it was, ahead of every other step, the end of the goal included.
+     */
+    static boolean batchWaits(Goal goal, CompanionEntity c, net.minecraft.server.level.ServerLevel level) {
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        if (!facts.belowMine() || goal.ascendForWood || goal.handOverShort) return false;
+        Milestone pick = CompanionAgenda.pick(goal, facts, c);
+        if (pick == null || pick.doneAbove(facts, goal.fallback)) return false;
+        Milestone trip = goal.descendForOre ? trip(goal, c, facts) : null, dig = trip != null ? trip : form(goal, c, pick, facts);
+        if (dig.kind() != Kind.EXPEDITION) return false;
+        return c.batches().readyOutputs(level).stream().noneMatch(output -> pick.dependsOn(output, facts, goal.fallback)
+                || dig.dependsOn(output, facts, goal.fallback) || dig.torchesOut(output, facts) || ironTrip(dig) && output == Items.IRON_INGOT);
+    }
+
+    /**
      * The charcoal for the kit's torches still cooks in his own furnace: he waits for it above. The kit planned anew would fell for the same
      * charcoal once more, and stopped the goal at «не нашёл доступного дерева» with the first eight logs cooking beside him. A trip as he is waits for nothing.
      */
