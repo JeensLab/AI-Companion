@@ -22,33 +22,23 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * A crowd after him is not met on its own ground, as a player does not: he lays two blocks from his bag under his feet and strikes down
- * from the column, where the arm of a zombie does not reach him and his blade reaches it. In the open he keeps out of reach between two
- * swings anyway; in a corner or a passage there is nowhere to step back to, and each of three zombies lands its blow (run ct78 20261031
- * mobs). Probes of 23.11, five zombies and a stone sword: a corner 12–15 blows taken, his own tunnel 14–18 and a death in four, a column
- * none. The column is the one of {@link CompanionPillar}: real blocks, a jump for each, taken down and back into the bag when the crowd is
- * dead or gone. Where it cannot stand (no blocks, a low roof, no floor) the goal does not start and he fights as before. A creeper is still
- * for the guard, at a higher priority; under a guard order he stays on the ground, where the player is, and so he does with a skeleton
- * shooting at him: a column is a stand for its arrows.
+ * A crowd after him is not met on his own ground: when three or more mobs are after him (two when he is wounded), he stands
+ * a column of two or three blocks from his bag under his feet and strikes down from it, where a zombie's arm does not reach
+ * him and his blade reaches it. The column is the one of {@link CompanionPillar}: real blocks, a jump for each, taken down
+ * and back into the bag when the crowd is dead or gone. Where it cannot stand (no blocks, a low roof, no floor) the goal
+ * does not start and he fights as before. A creeper is still for the guard, at a higher priority; under a guard order he
+ * stays on the ground, where the player is, and so he does with an archer shooting at him.
  * <p>
- * With more than one of them near him the block does not go under his feet in time: it is not laid into a cell a mob stands in, and one
- * blow throws back one mob (series ta 20261031 d3 mobs: zombies two by two, both on him, eight killed and dead at the ninth). He runs
- * clear of them first, a few cells over the floor to where a column stands, and raises it there. Probes of 24.11, two on him and three
- * pairs more coming: as before two deaths in four; nine cells run and the column up in some fifty ticks with no blow taken, four of four.
+ * With more than one of them on him the block does not go under his feet in time: he runs clear of them first, a few cells
+ * over the floor to where a column stands, and raises it there; with nowhere to run he fights on the ground, as before.
+ * A column that does not hold him (a mob that reaches him from a ledge beside it or a spider up its side, an arrow or a
+ * blast that throws him off, a roof, a mob in the cell) gives the fight back to the melee goal and is left standing. Its
+ * blocks are taken back by the descent of {@link CompanionPillar}, asked for at once and waiting while a fight is on
+ * ({@link CompanionPillar#waitsForFight}); farther than {@link #GIVE_UP_SQR} they stay where they are.
  * <p>
- * The column does not hold him: a mob that reaches him on it (from a ledge beside it, a spider up its side), an arrow or a blast that
- * throws him off, a column that does not go up (a roof, a mob in the cell), the guard that runs him from a fuse, all give the fight back
- * to the melee goal, and the column is left standing. Its blocks are taken back (the descent of {@link CompanionPillar} walks him to it)
- * the descent is asked for at once and waits while a fight is on ({@link CompanionPillar#waitsForFight}); he walks back to it, within the
- * budget of the descent. Farther than {@link #GIVE_UP_SQR} the blocks stay where they are, like any block a player leaves behind: he could
- * not come back for them.
- * <p>
- * Only mobs that can get at him are a crowd: those across a ravine, a river or a fence (the way to them does not lead there) are not, and a
- * stand that was waited out with none of them in reach is not raised again until they come near.
- * <p>
- * The crowd is a crowd of zombies of full height: the ones that strike with their arms and that the blade reaches from the column. A
- * baby zombie is out of the reach of a column of three (its head is under the eye of the one on it by more than a blade reaches), so
- * with one among the mobs about the column is of two; a silverfish or a cave spider is out of reach of both and there is none.
+ * Only mobs that can get at him are a crowd: those across a ravine, a river or a fence are not, and a stand waited out with
+ * none of them in reach is not raised again until they come near. The crowd is full-height zombies: with a baby zombie
+ * among them the column is of two; a silverfish or a cave spider is out of reach of both and there is none.
  */
 final class CompanionHighGround extends Goal {
     private enum Phase { BREAK, RAISE, STAND }
@@ -160,8 +150,8 @@ final class CompanionHighGround extends Goal {
         // They are after him: can they get at him? Three across a ravine are not a crowd, and a column against them goes up and down for ever.
         if (reaching(foes, need) < need) return notNow();
         // One on him is thrown back by a blow and the block goes under his feet; with more of them near, the second is in the cell before
-        // the column is up (series t 20261031 d1 mobs: 130 ticks and seven blows for it): he runs clear of them first. With nowhere to
-        // run the column goes up where he stands, and with more than one on him already he fights there, as before.
+        // the column is up: he runs clear of them first. With nowhere to run the column goes up where he stands, and with more than one
+        // on him already he fights there, as before.
         run = close > 1 && c.tickCount >= lookAt ? clearOf(level, foes) : null;
         if (close > 1 && run == null && c.tickCount >= lookAt) lookAt = c.tickCount + LOOK_EVERY;
         if (run != null) return true;
@@ -249,9 +239,8 @@ final class CompanionHighGround extends Goal {
 
     /**
      * The way leads through them: a step of it is in the reach of one of them and toward it, within sixty degrees of the line from him
-     * to it. The cell it ends in is clear of them and the way to it is not (series te 20261031 n1 mobs: hurt, two zombies on him on a
-     * ledge, the cells for a column beyond them; he walked into them for forty ticks, three blows taken and none dealt, and died). A
-     * step beside one of them, or away from it, is none into it, however near it presses on him.
+     * to it. The cell it ends in is clear of them and the way to it is not. A step beside one of them, or away from it, is none into
+     * it, however near it presses on him.
      */
     private boolean through(Path path, List<Monster> foes) {
         for (int step = 1; step < path.getNodeCount(); step++) {
@@ -316,7 +305,7 @@ final class CompanionHighGround extends Goal {
     /**
      * The mobs about that strike with a blade or a fist: awake, in sight, fair game, no creeper (the guard has it) and none with a bow. Unlike
      * {@link CompanionFootwork#foes} every such mob in {@link #LOOKOUT} counts, however far from his reach, so that a column is not taken
-     * down into a crowd at its foot (series t 20261031 d1 mobs: «nobody about» with the crowd at its foot).
+     * down into a crowd at its foot.
      */
     private static List<Monster> about(CompanionEntity c, ServerLevel level) {
         return level.getEntitiesOfClass(Monster.class, c.getBoundingBox().inflate(LOOKOUT), foe -> foe.isAlive() && !foe.isNoAi() && !(foe instanceof Creeper)
@@ -332,8 +321,7 @@ final class CompanionHighGround extends Goal {
 
     /**
      * In his sight; on his column also over its edge. From the middle of its top block a mob pressed against the side of the column
-     * is under that block's edge, and his eyes do not meet its eyes (in game 24.11: the others dead, he saw nobody about, took the
-     * column down onto it and went from 12 health to 3). He leans to the edge and looks down, as a player does.
+     * is under that block's edge, and his eyes do not meet its eyes. He leans to the edge and looks down, as a player does.
      */
     private static boolean sees(CompanionEntity c, Monster foe) {
         if (c.hasLineOfSight(foe)) return true;

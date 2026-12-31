@@ -15,22 +15,10 @@ import java.util.Map;
 import java.util.function.Predicate;
 
 /**
- * The one search for a block the player asked for (idea PATH7, #105: «для любой цели в мире, а не для отдельных предметов»):
- * what lies about him that is the item or gives it when broken, wherever it is in the loaded area about him — hanging in the
- * air exactly like lying on the ground, under his feet or over his head, and never a list of names. The blocks are the game's
- * own: a block whose item is the item itself, and a block whose drop is the item (CompanionPickable's own tables). The nearest
- * are asked of the one geometry answer (CompanionReach): walked to, taken from under his feet, up a column of his own soil or
- * across a floor he lays — so a block no walk reaches is still his when a column or a bridge is there.
- *
- * The box is the loaded area about him: the player's own search distance («Дальность поиска») across and the same above and
- * below, every section of it, not a small box at his feet — a cylinder, so a block far to the side and high up is in it as one
- * at his own level is. What he sees is the horizon he set, and the way reaches as far as it is set (the owner, 28.11). One line
- * per search goes to the game log as well as the journal, and it says where the search died: how many kinds of block give the
- * item, how many cells held one, how many of those the player set down himself and were taken anyway (they ARE the order), and
- * how many were refused and by which rule — his errand's bounds, a portal's frame, lava beside it, anything else. Then the box,
- * how many blocks survived, the nearest three with their distance up and across and the way's answer for each, which one was
- * chosen and, when none, the reason with its numbers — «искал в радиусе 32, ничего». A block of the item that exists but lies
- * outside the box is said as its own line: that is the difference between «нет блока» and «блок есть, но не вижу».
+ * Searches the loaded chunks about the companion for blocks that are the item or give it when broken,
+ * nearest first, and asks {@link CompanionReach} whether each can be reached; candidates come from the
+ * game's own block and drop tables, never a list of names. One search line records the box, the blocks
+ * seen, every refusal by its rule and the outcome.
  */
 public final class CompanionWaySearch {
     /** The largest box the player's setting allows: the search distance's own ceiling, so the box never exceeds «Дальность поиска». */
