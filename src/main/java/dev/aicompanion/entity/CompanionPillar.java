@@ -141,6 +141,14 @@ public final class CompanionPillar {
     }
 
     public boolean isActive() { return base != null || jumpCell != null || !supports.isEmpty(); }
+    /** Whether the column standing is the way up of PATH7, not a leaf crown's climb. */
+    public boolean isWayActive() { return way && isActive(); }
+    /**
+     * Whether this column is only a plan: a foot is chosen and no block of it is in the world, no jump on the way.
+     */
+    public boolean plannedOnly() { return base != null && supports.isEmpty() && jumpCell == null && !recovering && !stand; }
+    /** The plan of a column is forgotten: the work found a walk to its block, so the column was not needed. */
+    public void forgetPlan() { if (plannedOnly()) clearColumn(); }
     public boolean hasSupports() { return !supports.isEmpty(); }
     /** Whether a body or a drop resting on the column is on it: its box may sit on a support's corner, not only in the cell above it. */
     public boolean carries(AABB box) {
@@ -564,7 +572,7 @@ public final class CompanionPillar {
     /** Called every tick by the recovery goal, including while falling between two supports. */
     public boolean tickCleanup() {
         if (!(owner.level() instanceof ServerLevel level)) return true;
-        if (!recovering) requestCleanup();
+        if (!recovering && isActive()) requestCleanup();
         if (!recovering) return true;
         cleanupTicks++;
         if (cooldown > 0) cooldown--;

@@ -126,6 +126,37 @@ public final class CompanionRoundTests {
         });
     }
 
+    /** «Плывём», and no bank to put the boat down from: he offers the way round again, and «обходим» takes the road on by land. */
+    @GameTest(template = "large_search", timeoutTicks = 5000, skyAccess = true)
+    public static void aSwimThatFailsOffersTheWayRound(GameTestHelper h) {
+        var s = lake(h);
+        s.oleg.setItem(0, new ItemStack(Items.OAK_BOAT));
+        int[] step = {0};
+        h.succeedWhen(() -> {
+            if (step[0] == 0) {
+                h.assertTrue(s.closed(), "Still walking: " + s.state());
+                // A wall along the whole near shore: the water is right there, and no boat gets to it.
+                var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(WEST - 3.5, 3, LINE + .5));
+                s.oleg.teleportTo(at.x, at.y, at.z);
+                s.player.teleportTo(at.x - 1.5, at.y, at.z);
+                for (int z = 1; z <= SOUTH; z++) for (int y = 3; y <= 6; y++) h.setBlock(new BlockPos(WEST - 1, y, z), Blocks.BEDROCK);
+                CompanionActionResult swim = CompanionEvents.executeAction(s.player, "row_boat", "ride:forward", 1);
+                h.assertTrue(swim.success(), "«Плывём» refused: " + swim.message());
+                step[0] = 1;
+                h.fail("looking for a bank");
+            }
+            if (step[0] == 1) {
+                h.assertTrue(!s.oleg.hasActiveWorkOrder() && s.heard.stream().anyMatch(line -> line.contains("«обходим»") && line.contains("«продолжай»")),
+                        "The way round is not offered: " + s.state() + s.heard);
+                round(h, s, false);
+                step[0] = 2;
+                h.fail("going round");
+            }
+            h.assertTrue(!s.oleg.isPassenger(), "Rowing after all: " + s.state());
+            walkedOn(h, s);
+        });
+    }
+
     /** A question that names no way round: «обходим» is refused in words, and «плывём» still answers it. */
     @GameTest(template = "large_search", timeoutTicks = 4000, skyAccess = true)
     public static void noWayRoundNamedAndThePlayerStillSwims(GameTestHelper h) {

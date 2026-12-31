@@ -37,7 +37,8 @@ public final class CompanionHintPhraseTests {
      *  Possessive: a plain * over a group recurses once per character, and the longest prompt line overflowed the stack on CI. */
     private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\n])++')|//[^\n]*|/\\*(?s:.*?)\\*/");
     /** Hints that are no direct command on purpose, each with its reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of();
+    private static final Map<String, String> EXCEPTIONS = Map.of(
+            "обходим", "the answer to his question about the water, a direct command only while it is open (CompanionRoundTests)");
     /** What the code puts into a hint: each variable part of one, by its expression, with words it can hold. A new one fails the test. */
     private static final Map<String, List<String>> PARTS = Map.ofEntries(
             Map.entry("count + \" \" + word", List.of("3 алмаза")),
