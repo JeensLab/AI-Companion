@@ -104,12 +104,32 @@ public final class CompanionDreamGiftTests {
         h.succeed();
     }
 
+    /** Game 31.12: the first words in a new world were the advert of a setting. */
+    @GameTest(template = "tall_tree")
+    public static void theWishIsNotTheFirstThingSaidInANewWorld(GameTestHelper h) {
+        var player = h.makeMockServerPlayerInLevel();
+        var oleg = nearby(h, player);
+        Dreams.configure(player, true);
+        oleg.setLifestyle(false, true);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(Dreams.read(player).announce("wish"), "Told of the dream in the first seconds of the world");
+        playedAWhile(player);
+        CompanionDreamGift.tick(oleg);
+        h.assertTrue(!Dreams.read(player).announce("wish"), "Never told of the dream");
+        h.succeed();
+    }
+
+    private static void playedAWhile(ServerPlayer player) {
+        player.awardStat(net.minecraft.stats.Stats.CUSTOM.get(net.minecraft.stats.Stats.PLAY_TIME), 20 * 60 * 5);
+    }
+
     @GameTest(template = "tall_tree")
     public static void aWorkingCompanionWaitsForTheBoardAndKeepsTheOwnersShare(GameTestHelper h) {
         var player = h.makeMockServerPlayerInLevel();
         var oleg = nearby(h, player);
         Dreams.configure(player, true);
         oleg.setLifestyle(false, true);
+        playedAWhile(player);
         oleg.autonomy().setEnabled(true);
         CompanionDreamGift.tick(oleg);
         h.assertTrue(Dreams.read(player).announce("wish"), "Interrupted independent work to ask for a board");

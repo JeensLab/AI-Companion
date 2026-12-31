@@ -169,7 +169,7 @@ final class CompanionHunting {
     }
 
     /** A spawner within a chunk of him: new ones come out, some within his reach, so a hunt for a drop waits three times as long. */
-    private boolean bySpawner() {
+    boolean bySpawner() {
         var at = w.owner.blockPosition();
         for (int x = -1; x <= 1; x++) for (int z = -1; z <= 1; z++) {
             var chunk = w.owner.level().getChunk((at.getX() >> 4) + x, (at.getZ() >> 4) + z);

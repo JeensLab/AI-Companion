@@ -1,6 +1,7 @@
 package dev.aicompanion.client;
 
 import dev.aicompanion.entity.CompanionHostiles;
+import net.minecraft.core.BlockPos;
 import net.minecraft.world.entity.FlyingMob;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
@@ -9,6 +10,7 @@ import net.minecraft.world.entity.monster.MagmaCube;
 import net.minecraft.world.entity.monster.Slime;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.world.level.Level;
 
 import java.util.ArrayList;
@@ -29,6 +31,20 @@ public final class SnapshotLines {
         if (level.dimensionType().hasSkyLight())
             return "Время=" + dev.aicompanion.entity.CompanionWorldClock.timeOfDay(level.getDayTime()) + "; дождь=" + level.isRaining();
         return "Мы оба " + (level.dimension() == Level.END ? "в Крае" : level.dimension() == Level.NETHER ? "в Незере" : "под землёй без неба") + "; дня, ночи и дождя тут нет";
+    }
+
+    /** The same from where he stands: with no light of the sky there is no rain and no window to speak of (game 31.12). */
+    public static String sky(Level level, BlockPos eyes) {
+        if (level.dimensionType().hasSkyLight() && level.getBrightness(LightLayer.SKY, eyes) == 0)
+            return "Мы под землёй или в глухом помещении: ни неба, ни погоды отсюда не видно";
+        return sky(level);
+    }
+
+    /** What of the great finds he already has, from the ids in his bag and gear: no «теперь бы железа найти» with a bag full of it. */
+    public static String alreadyMined(String carried) {
+        boolean diamonds = carried.matches("(?s).*minecraft:diamond(_|\\b).*");
+        boolean iron = diamonds || carried.matches("(?s).*minecraft:(raw_iron|iron_ingot|iron_pickaxe)\\b.*");
+        return (iron ? "; железо я уже добыл" : "") + (diamonds ? "; алмазы я уже добыл" : "");
     }
 
     /** All that the player carries, by kind with totals. Nothing is left out: the model takes the list for the whole and says «нет» of the rest. */
