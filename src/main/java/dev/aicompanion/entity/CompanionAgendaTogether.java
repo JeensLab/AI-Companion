@@ -46,6 +46,8 @@ final class CompanionAgendaTogether {
     static final String BOW_AGAIN = "bow_again";
     /** Kept with the goal: eyes for every frame have been in the two bags. Once fewer, the spare is what was thrown, and nobody goes back for it. */
     static final String TWELVE = "twelve";
+    /** Kept so too: the goal has set about a shield for the Nether, made or not; it does not again. */
+    static final String SHIELD_TRIED = "shield_tried";
     private static final String NETHER = "trip:nether", FORTRESS = "trip:fortress", STRONGHOLD = "trip:stronghold", END = "trip:end";
     /** Blocks from a piece of a fortress that count as being at it; ticks he leaves the hunt alone after one that failed or was called off; string of a bow. */
     private static final int NEAR = 16, REST_TICKS = 20 * 60, BOW_STRING = 3;
@@ -122,6 +124,23 @@ final class CompanionAgendaTogether {
         if (words.contains(ABOVE)) news(goal, c);
         if (!words.equals(goal.said)) c.autonomySay(words);
         goal.said = words;
+    }
+
+    /**
+     * Before the way to the Nether a shield, once: up between his shots, it spares him a quarter to two fifths of what blazes take of him. One that does not come off
+     * stops nothing, the goal goes on without it.
+     */
+    static boolean shield(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, Milestone next, CompanionFacts facts) {
+        if (next.kind() != Kind.PORTAL && !next.key().equals(NETHER) || !facts.home() || facts.belowMine() || c.ownShieldOff || !c.equipment.ownShieldOn
+                || goal.reached.contains(SHIELD_TRIED)
+                || goal.book().milestones().stream().noneMatch(step -> CompanionBlazeKit.rods(step) && !step.satisfied(facts, goal.fallback, goal.book().milestones()))) return false;
+        List<CompanionMilestones.Step> steps = Milestone.netherShieldSteps(facts);
+        if (steps.isEmpty()) return false;
+        goal.reached.add(SHIELD_TRIED);
+        CompanionAgendaData.get(server).setDirty();
+        c.autonomySay("Перед Незером сделаю щит: ифриты жгутся.");
+        CompanionAgenda.start(server, owner, goal, c, CompanionAgenda.SHIELD, null, steps.stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList());
+        return true;
     }
 
     /** What he can do for the step where he stands: the rods and pearls of those in his sight, the eyes of his own bag. */
