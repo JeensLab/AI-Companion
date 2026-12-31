@@ -105,7 +105,7 @@ public final class CompanionInventoryScreen extends AbstractContainerScreen<Comp
         graphics.pose().pushPose();
         graphics.pose().scale(scale, scale, 1.0F);
         graphics.drawString(font, text, (int) ((barX + barWidth / 2.0F) / scale - font.width(text) / 2.0F),
-                (int) ((barY + 1) / scale), 0xFFFFFFFF, false);
+                (int) ((barY + 1) / scale), CompanionHealth.NUMBER_COLOR, CompanionHealth.NUMBER_SHADOW);
         graphics.pose().popPose();
     }
 
