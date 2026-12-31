@@ -909,7 +909,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (portals.walking()) return portals.entryCell();
         var player = getOwnerPlayer();
         // The player in the dragon's breath: its edge, not the player, or the breath's walls would look like a trap.
-        if (!autonomy.staysAtWork() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
+        if (!autonomy.staysAtWork() && !work.obsidian.seen.ear.stays() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
         if (movementIntent != null && (gatheringLogs || gatheringDirt || work.isActive() || loot.hasPending())) return movementIntent;
         var path = getNavigation().getPath();
         return path == null || getNavigation().isDone() ? null : path.getTarget();
@@ -1451,6 +1451,9 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     void refreshInventorySummary() { bag.refreshInventorySummary(); }
     boolean fairTarget(LivingEntity entity, boolean provoked) { return combat.fairTarget(entity, provoked); }
     boolean provokes(LivingEntity entity) { return combat.provokes(entity); }
+
+    /** A player's second in a fire before it sets him alight, not a mob's one tick. */
+    @Override protected int getFireImmuneTicks() { return 20; }
 
     /** The game tells every mob to leave a ghast alone; who may be fought is decided in fairTarget, and a ghast is for the bow. */
     @Override public boolean canAttackType(net.minecraft.world.entity.EntityType<?> type) { return true; }

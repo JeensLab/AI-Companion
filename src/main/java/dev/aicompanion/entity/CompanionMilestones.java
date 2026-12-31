@@ -99,9 +99,17 @@ public final class CompanionMilestones {
 
         /**
          * Below his entrance he climbs before this one: a furnace set down in the tunnels would be taken up by the mine with what cooks in it, and
-         * cobblestone is not to be had from the deepslate down there. The iron of {@code MATERIALS} is smelted where he stands all the same.
+         * cobblestone is not to be had from the deepslate down there; the makings of arrows and the portal's place are up there too. The iron of {@code MATERIALS} is smelted where he stands all the same.
          */
-        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback); }
+        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback) || kind == Kind.BOW
+                // Short of obsidian the portal stage has to get it first, and that may be down here (CompanionLavaTrip); a frame begun, or the player down here too, and it is built here.
+                || kind == Kind.PORTAL && facts.carried(Items.OBSIDIAN) >= CompanionPortalBuild.OBSIDIAN && facts.inFrame() == 0 && !facts.playerBelow(); }
+
+        /** Down in his mine, and of this food or cobblestone he has what a mine is gone down to with. */
+        boolean rationBelow(CompanionFacts facts) {
+            return facts.belowMine() && (kind == Kind.FOOD ? facts.foodPoints() >= FOOD_POINTS
+                    : kind == Kind.STOCK && item == Items.COBBLESTONE && facts.carried(held -> CompanionSeal.seals(new ItemStack(held))) >= SEALS_MIN);
+        }
 
         /** The iron of a piece, a bucket or a flint and steel is in the bag only as ore. */
         private boolean smeltsRaw(CompanionFacts facts, boolean fallback) {
@@ -421,6 +429,13 @@ public final class CompanionMilestones {
             boolean trek = !facts.belowMine() && !facts.shieldTrekSpent() && facts.carried(Items.SHIELD) == 0 && facts.worn(EquipmentSlot.OFFHAND) != Items.SHIELD
                     && !shieldIron(facts) && facts.ironInSight();
             return trek ? List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand")) : List.of();
+        }
+
+        /** A shield for the blazes of the Nether: of iron he has or sees near, the wood is got for it. By then all else of iron is made. */
+        static List<Step> netherShieldSteps(CompanionFacts facts) {
+            boolean iron = facts.carried(Items.IRON_INGOT) + facts.carried(Items.RAW_IRON) > 0 || facts.ironInSight();
+            return facts.carried(Items.SHIELD) > 0 || facts.worn(EquipmentSlot.OFFHAND) == Items.SHIELD || !iron ? List.of()
+                    : List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand"));
         }
 
         private static boolean shieldAffordable(CompanionFacts facts) {

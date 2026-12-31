@@ -48,6 +48,7 @@ public final class CompanionFortressFootTests {
         var f = new Foot(h, ABOVE, 64);
         long[] said = {0, -1};
         f.run(s -> {
+            s.forBlazes();
             for (int x = 3; x <= 6; x++) f.nether.setBlockAndUpdate(f.base.offset(x, 0, 11), Blocks.LAVA.defaultBlockState());
         }, s -> {
             if (said[1] < 0) {
@@ -181,6 +182,46 @@ public final class CompanionFortressFootTests {
         });
     }
 
+    /** Game 31.12: the walk ended «крепость рядом, только выше на 25» and the goal asked to be led to the fortress again and again. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    public static void farUnderTheFortressItIsReachedAndHeSaysItUnbidden(GameTestHelper h) {
+        var f = new Foot(h, 30, 64);
+        f.run(s -> { }, s -> { if (s.c().autonomyLine().contains(UP)) f.done = true; });
+    }
+
+    /** The walk stops eight blocks short of the outer piece, in a chunk that names no fortress: that is at it all the same. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 600)
+    public static void shortOfTheOuterPieceInTheNextChunkItIsReachedToo(GameTestHelper h) {
+        var f = new Foot(h, ABOVE, 64);
+        f.besideChunk = true;
+        f.run(s -> { }, s -> { if (s.c().autonomyLine().contains(UP)) f.done = true; });
+    }
+
+    /** Game 31.12: a blaze over his head that he could not reach held the danger pause, and he said nothing for minutes. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 900)
+    public static void aBlazeOverHisHeadDoesNotKeepHimSilent(GameTestHelper h) {
+        var f = new Foot(h, ABOVE, 64);
+        var blaze = new net.minecraft.world.entity.monster.Blaze[1];
+        long[] said = {0, -1};
+        f.run(s -> {
+            blaze[0] = net.minecraft.world.entity.EntityType.BLAZE.create(f.nether);
+            blaze[0].setNoAi(true); blaze[0].setInvulnerable(true); blaze[0].setPersistenceRequired();
+            blaze[0].moveTo(f.base.getX() + 9.5, f.base.getY() + 13, f.base.getZ() + 8.5);
+            f.nether.addFreshEntity(blaze[0]);
+            s.c().setTarget(blaze[0]);
+        }, s -> {
+            s.c().setTarget(blaze[0]);
+            if (said[1] < 0) {
+                if (!s.c().autonomyLine().contains(UP)) return;
+                said[0] = s.c().autonomyLineSerial(); said[1] = h.getTick();
+            } else if (h.getTick() == said[1] + 200) {
+                h.assertTrue(s.c().autonomyLineSerial() == said[0], "Said again: " + s.c().autonomyLine());
+                blaze[0].discard();
+                f.done = true;
+            }
+        });
+    }
+
     /** A box of the Nether's own, open high enough to climb in, and a fortress whose one piece hangs {@code above} over his feet. */
     private static final class Foot {
         final GameTestHelper h;
@@ -189,7 +230,7 @@ public final class CompanionFortressFootTests {
         private final int above, blocks;
         private final Item item;
         private CompanionDragonGoalTests.Scene scene;
-        boolean done;
+        boolean done, besideChunk;
 
         Foot(GameTestHelper h, int above, int blocks) { this(h, above, Items.NETHERRACK, blocks); }
 
@@ -200,7 +241,10 @@ public final class CompanionFortressFootTests {
             var home = new ChunkPos(base);
             nether.setChunkForced(home.x, home.z, true);
             for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
-            nether.getChunkAt(base).setAllStarts(java.util.Map.of()); nether.getChunkAt(base).setAllReferences(java.util.Map.of());
+            ChunkPos.rangeClosed(home, 1).forEach(at -> {
+                var chunk = nether.getChunk(at.x, at.z);
+                chunk.setAllStarts(java.util.Map.of()); chunk.setAllReferences(java.util.Map.of());
+            });
             for (int x = 0; x < 16; x++) for (int z = 0; z < 16; z++) for (int y = 0; y <= 18; y++) {
                 boolean shell = x == 0 || x == 15 || z == 0 || z == 15 || y == 0 || y == 18;
                 nether.setBlockAndUpdate(base.offset(x, y, z), (shell ? Blocks.BEDROCK : Blocks.AIR).defaultBlockState());
@@ -210,10 +254,11 @@ public final class CompanionFortressFootTests {
         /** The one piece of the fortress: a bridge as the game builds it, its walking floor {@code up} blocks over his feet. */
         void piece(int up) {
             var structure = nether.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.FORTRESS);
-            var chunk = nether.getChunkAt(base);
+            var chunk = nether.getChunkAt(base.offset(besideChunk ? 16 : 0, 0, 0));
             // A bridge's box begins five cells under the floor one walks on.
             int y = base.getY() + 1 + up - 5;
-            var box = new BoundingBox(base.getX() + 4, y, base.getZ(), base.getX() + 8, y + 9, base.getZ() + 15);
+            int x = base.getX() + (besideChunk ? 16 : 4);
+            var box = new BoundingBox(x, y, base.getZ(), x + 4, y + 9, base.getZ() + 15);
             chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0,
                     new PiecesContainer(List.of(new NetherFortressPieces.BridgeStraight(0, RandomSource.create(), box, Direction.NORTH)))));
             chunk.addReferenceForStructure(structure, chunk.getPos().toLong());

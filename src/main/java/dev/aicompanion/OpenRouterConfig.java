@@ -449,6 +449,9 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
             .comment("A long goal that finds no game, tree, gravel, water or lava near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
+    public static final ModConfigSpec.BooleanValue LAVA_BY_EAR = BUILDER
+            .comment("A long goal that wants obsidian and has seen no lava looks for it under the ground: from his mine he listens for its sound (16 blocks, as a player hears it) and digs to it. Off: he looks for lava on the surface only.")
+            .define("lavaByEar", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
             .translation("config.aicompanion.room_entry")
