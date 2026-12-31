@@ -726,7 +726,7 @@ final class CompanionLoot {
         return level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.hasPickUpDelay()
                 && (item.onGround() || item.isInWater() || Math.abs(item.getY() - owner.getY()) < 2.3)
                 && (owner.work.job != CompanionWork.Job.GIVE || owner.distanceToSqr(item) < GIVE_REACH * GIVE_REACH)
-                && !rubbleFarBelow(item) && !behindThePlug(item) && hasRoomFor(item);
+                && !rubbleFarBelow(item) && !behindThePlug(item) && !CompanionLootRubble.leftBehind(owner, item) && hasRoomFor(item);
     }
     /** What fell out of the dead player is kept apart from the bag, a full one too. */
     boolean hasRoomFor(ItemEntity item) { return item.getPersistentData().getBoolean(CompanionPlayersThings.MARK) || owner.canStoreDrops(List.of(item.getItem().copyWithCount(1))); }
