@@ -325,6 +325,24 @@ public final class CompanionDiamondGoalTests {
         h.succeed();
     }
 
+    /** The kit of a trip for the first iron pickaxe spends none of its iron on a sword or a shield; with the pickaxe made, it does as before. */
+    @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
+    public static void theKitOfTheFirstIronTripKeepsThePickaxesIron(GameTestHelper h) {
+        CompanionEntity c = bare(h).c();
+        c.setItem(0, new ItemStack(Items.IRON_INGOT, 2));
+        c.setItem(1, new ItemStack(Items.FURNACE));
+        c.setItem(2, new ItemStack(Items.OAK_LOG, 8));
+        var trip = new CompanionMilestones.Milestone("expedition:iron", CompanionMilestones.Kind.EXPEDITION, null, null, Items.RAW_IRON, 3, "iron", true, false);
+        var all = CompanionPlaybooks.of(GOAL, 3).milestones();
+        List<String> first = trip.method(CompanionFacts.of(c), false, all).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(first.contains("minecraft:stone_sword") && !first.contains("minecraft:iron_sword") && !first.contains("minecraft:shield"),
+                "The kit spends the pickaxe's iron: " + first);
+        c.setItem(3, new ItemStack(Items.IRON_PICKAXE));
+        List<String> later = trip.method(CompanionFacts.of(c), false, all).stream().map(CompanionMilestones.Step::item).toList();
+        h.assertTrue(later.contains("minecraft:iron_sword"), "With the pickaxe made the sword is no longer of iron: " + later);
+        h.succeed();
+    }
+
     /** Down in the mine nothing is planned but the dig, so a meal eaten there sends him on, not up; on the surface the kit is topped up in full. */
     @GameTest(template = "tall_tree", batch = "diamond_goal_sword", timeoutTicks = SAVE_TIMEOUT)
     public static void ateFoodUndergroundTheNextStepGoesDown(GameTestHelper h) {

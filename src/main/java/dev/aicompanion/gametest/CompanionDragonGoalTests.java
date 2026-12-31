@@ -7,6 +7,8 @@ import dev.aicompanion.entity.CompanionAgendaData;
 import dev.aicompanion.entity.CompanionAgendaView;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
+import dev.aicompanion.entity.CompanionFacts;
+import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.gametest.framework.AfterBatch;
@@ -209,6 +211,8 @@ public final class CompanionDragonGoalTests {
             // The rods past the fifth are his own kills', and the fifteen eyes (three to spare for the throws) come of the bag.
             h.assertTrue(s.count(Items.ENDER_EYE) == 15, "Eyes " + s.count(Items.ENDER_EYE) + ", rods " + s.count(Items.BLAZE_ROD) + ": " + s.told());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("найти крепость Края").equals("CURRENT"), "Next step: " + s.told());
+            // «Веди к крепости» here would be the Nether's own fortress: the way home is named first.
+            h.assertTrue(s.order("goal_status").message().contains("Она в обычном мире: скажи «веди к порталу»"), "Sent to the wrong fortress: " + s.order("goal_status").message());
             s.leave(h);
             nether.setChunkForced(new ChunkPos(base).x, new ChunkPos(base).z, false);
         });
@@ -264,6 +268,63 @@ public final class CompanionDragonGoalTests {
             made[0].leave(h);
             nether.setChunkForced(home.x, home.z, false);
         });
+    }
+
+    /** Among blazes with a rod too few he fights on without a word; with the rods enough he says once that it is time to leave. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void withRodsEnoughHeCallsThePlayerAwayFromTheBlazes(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        Scene[] made = {null};
+        long[] step = {0, 0, 0, -1};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
+                fortress(nether, base);
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            boolean said = s.c.autonomyLine().startsWith("Стержней хватит");
+            if (said && s.c.autonomyLineSerial() != step[3]) { step[2]++; step[3] = s.c.autonomyLineSerial(); }
+            // The spawner: one falls, another comes.
+            if (h.getTick() % 20 == 0 && nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16), Entity::isAlive).size() < 3) {
+                blaze(nether, base, (int) (h.getTick() / 20 % 6));
+                nether.getEntitiesOfClass(Blaze.class, new AABB(base).expandTowards(16, 10, 16)).forEach(blaze -> blaze.setHealth(blaze.getMaxHealth()));
+            }
+            // His own kills drop rods too: till the player hands some over the two have too few.
+            if (step[0] == 0) {
+                nether.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, new AABB(base).inflate(16)).forEach(Entity::discard);
+                if (!(s.c.getTarget() instanceof Blaze) || h.getTick() < 200) return;
+                h.assertTrue(step[2] == 0 && s.count(Items.BLAZE_ROD) <= 7, "Called away with seven rods of eight: " + s.told());
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD, 6));
+                step[0] = 1; step[1] = h.getTick();
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 1 && h.getTick() >= step[1] + 400, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            h.assertTrue(step[2] == 1, "Said " + step[2] + " times: " + made[0].told() + " / " + made[0].c.autonomyLine());
+            h.assertTrue(made[0].state().equals(TOGETHER) || made[0].state().equals("ACTIVE"), "The goal stopped: " + made[0].told());
+            h.assertTrue(reachedAfterReload(h, made[0].p).contains("rods_said"), "Said once a goal: after the world is opened again he would say it once more");
+            made[0].leave(h);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
+    /** What the goal of this player holds as reached once the world is saved and opened again. */
+    private static List<String> reachedAfterReload(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
+        var registries = h.getLevel().registryAccess();
+        var saved = CompanionAgendaData.get(h.getLevel().getServer()).save(new net.minecraft.nbt.CompoundTag(), registries);
+        var goals = CompanionAgendaData.load(saved, registries).save(new net.minecraft.nbt.CompoundTag(), registries).getList("Active", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        for (int i = 0; i < goals.size(); i++) if (goals.getCompound(i).getUUID("Owner").equals(player.getUUID()))
+            return goals.getCompound(i).getList("Reached", net.minecraft.nbt.Tag.TAG_STRING).stream().map(net.minecraft.nbt.Tag::getAsString).toList();
+        throw new IllegalStateException("The goal was not loaded");
     }
 
     /** Rods with him and pearls with the player: the two bags are enough, the Nether is not asked for, he makes no eye of another's pearls and says what to give him. */
@@ -368,7 +429,7 @@ public final class CompanionDragonGoalTests {
     /** Twelve eyes, one thrown for the way, «стоп» and «продолжай»: nobody is sent for obsidian and a Nether portal. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
     public static void anEyeThrownThenGoOnAsksForNoPortal(GameTestHelper h) {
-        var s = scene(h); s.kit(); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
+        var s = scene(h); s.kit(); s.c.setItem(4, ItemStack.EMPTY); s.c.setItem(6, new ItemStack(Items.ENDER_EYE, 12)); s.start();
         int[] step = {0};
         long[] at = {0};
         h.onEachTick(() -> {
@@ -382,6 +443,10 @@ public final class CompanionDragonGoalTests {
             h.assertTrue(s.mark("15 очей Края").equals("DONE"), "The spare thrown is no eye to make: " + CompanionAgendaView.of(s.c).lines());
             h.assertTrue(s.state().equals(TOGETHER) && s.mark("портал в Незер").equals("DONE") && s.mark("10 обсидиана").equals("DONE"),
                     "Sent for the Nether again: " + CompanionAgendaView.of(s.c).lines() + " " + s.told());
+            // The flint and steel went with the portal: no trip to the mine for the iron of another. Preparing for the Nether alone still asks for one.
+            h.assertTrue(s.mark("огниво").equals("DONE") && s.count(Items.FLINT_AND_STEEL) == 0, "Flint and steel for no portal: " + CompanionAgendaView.of(s.c).lines());
+            var prepare = CompanionPlaybooks.of("prepare_nether", 0);
+            h.assertFalse(prepare.milestone("stock:flint_and_steel").satisfied(CompanionFacts.of(s.c), false, prepare.milestones()), "Off to the Nether with no flint and steel");
         });
     }
 
@@ -576,6 +641,28 @@ public final class CompanionDragonGoalTests {
             }
             h.assertTrue(step[0] == 2 && h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Step " + step[0] + ": " + s.told());
             h.assertTrue(s.mark("открыть портал и войти в Край").equals("CURRENT"), "Next step: " + CompanionAgendaView.of(s.c).lines());
+            frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
+            for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
+        });
+    }
+
+    /** At the portal he has just opened «продолжай» is no trip home for cobblestone and a bucket of water: what is left is to go in. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 900)
+    public static void goOnAtTheOpenPortalIsNoTripForSupplies(GameTestHelper h) {
+        var s = scene(h); s.kit(); s.c.setItem(2, ItemStack.EMPTY); s.c.setItem(5, ItemStack.EMPTY); s.c.setItem(12, new ItemStack(Items.ENDER_EYE, 12));
+        s.start();
+        var frames = ring(h, 3);
+        CompanionActionResult ordered = s.order("open_end_portal");
+        h.assertTrue(ordered.success(), "Order refused: " + ordered.message());
+        long[] at = {0};
+        h.succeedWhen(() -> {
+            if (at[0] == 0) {
+                h.assertTrue(h.getBlockState(new BlockPos(8, 1, 8)).is(Blocks.END_PORTAL), "Not open yet: " + s.told());
+                s.order("goal_resume");
+                at[0] = h.getTick();
+            }
+            h.assertTrue(h.getTick() > at[0] + 60, "Going on");
+            h.assertTrue(s.state().equals(TOGETHER) && s.mark("открыть портал и войти в Край").equals("CURRENT"), "Off for supplies: " + s.told() + " " + CompanionAgendaView.of(s.c).lines());
             frames.forEach(pos -> h.setBlock(pos, Blocks.AIR));
             for (int x = 7; x <= 9; x++) for (int z = 7; z <= 9; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.AIR);
         });

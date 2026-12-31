@@ -73,6 +73,13 @@ final class CompanionParkedOrder {
     boolean enabled() { return enabled; }
     void enable(boolean on) { enabled = on; }
 
+    /** Whether {@link #park} would keep what an order stops now; asked before an order nobody gave (a player's respawn). */
+    boolean canPark() {
+        CompanionWork work = owner.work;
+        return enabled && work.isActive() && !owner.errand.away() && parked == null
+                && (restOf(work, false) != null || resumedTask == owner.activeWorkId() && (owed != null || giving != null));
+    }
+
     /**
      * Puts the active job aside; false when there is none or it cannot be put aside (the caller then stops it as before). {@code forPlan}:
      * the job is a step of a plan whose rest is put aside too; it says nothing of its own and is not resumed by itself.

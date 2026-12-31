@@ -29,11 +29,25 @@ final class CompanionDeathCommands {
     private static final Pattern QUESTION = Pattern.compile(WHERE_I_DIED + "(?:" + TIME + " )?"
             + "(?:умирал[а]?|" + SINGLE_DEATH + ")(?: " + TIME + ")?" + REMEMBER);
     private static final Pattern DEATH_FOLLOW_UP = Pattern.compile("(?:я )?" + SINGLE_DEATH + " (?:(?:да|ну|а) )*где" + REMEMBER);
+    /** «К последней смерти», «где я умер», «к моим вещам»: said right after a death, with no «месту» in it (game 30.12). */
+    private static final Pattern GUIDE_SHORT = Pattern.compile(TAKE_ME + " (?:(?:(?:к|до) (?:точк[еи] )?|на точку )(?:моей )?(?:" + RECENT
+            + " )?(?:моей )?(?:смерти|гибели)|где я (?:" + TIME + " )?" + SINGLE_DEATH + "(?: " + TIME + ")?"
+            + "|(?:к моим|до моих) (?:вещам|вещей|шмоткам|шмоток)|(?:к моему|до моего) (?:луту|лута|дропу|дропа))");
     private static final Pattern GUIDE_TO_WHERE = Pattern.compile(QUESTION.pattern() + " (?:и )?" + TAKE_ME + " туда"
             + "|" + TAKE_ME + " (?:туда|" + DEATH_SITE + ") " + QUESTION.pattern());
     private static final Pattern GUIDE_TO_DEATH = Pattern.compile(TAKE_ME + " " + DEATH_SITE + " (?:(?:моей )?(?:"
             + RECENT + " )?|" + RECENT + " моей )(?:смерти|гибели)(?: " + POINT_NUMBER + ")?");
-    private static final Pattern GUIDE_BY_NUMBER = Pattern.compile(TAKE_ME + " (?:на (?:точку )?|к (?:точке )?)" + POINT_NUMBER);
+    private static final String WALK = "(?:иди|идем|пошли|пойдем)";
+    private static final Pattern GUIDE_BY_NUMBER = Pattern.compile("(?:" + TAKE_ME + " (?:на (?:точку )?|к (?:точке )?)|"
+            + WALK + " (?:на точку |к точке ))" + POINT_NUMBER);
+    private static final String LOOT = "(?:лута|вещей|добра)";
+    private static final String DEAREST_POINT = "(?:" + TAKE_ME + "|" + WALK + ") (?:к самой (?:дорогой|ценной|жирной) (?:точке|смерти)"
+            + "|на самую (?:дорогую|ценную|жирную) точку)";
+    private static final Pattern GUIDE_TO_DEAREST = Pattern.compile(DEAREST_POINT);
+    /** «Где больше лута» says nothing of deaths: ours only right after the list of them. */
+    private static final Pattern GUIDE_TO_LOOT = Pattern.compile("(?:" + TAKE_ME + "|" + WALK + ") (?:туда )?где (?:больше всего|больше) " + LOOT);
+    private static final Pattern WHERE_MOST = Pattern.compile("где (?:у меня )?(?:больше всего|больше) " + LOOT
+            + "|(?:какая|где) (?:тут )?самая (?:дорогая|ценная|жирная)(?: точка)?");
     private static final String CHOICE_INTRO = "(?:(?:меня интересует|я про|да) )?(?:вот )?";
     private static final String CHOICE_NOUN = "(?:раз\\p{L}?|смерть|гибель)";
     private static final Pattern DEATH_CHOICE = Pattern.compile(CHOICE_INTRO + "(?:(?:в )?(?:сам(?:ый|ая|ую) )?"
@@ -64,7 +78,7 @@ final class CompanionDeathCommands {
 
     static String route(String rest, List<GlobalPos> choices) {
         String words = choiceWords(rest);
-        if (GUIDE_TO_WHERE.matcher(words).matches()) return select("guide_death", Math.max(1, deathRank(words)), choices);
+        if (GUIDE_TO_WHERE.matcher(words).matches() || GUIDE_SHORT.matcher(words).matches()) return select("guide_death", Math.max(1, deathRank(words)), choices);
         var explicit = GUIDE_TO_DEATH.matcher(words);
         if (explicit.matches())
             return select("guide_death", explicit.group(1) == null ? Math.max(1, deathRank(words)) : pointNumber(explicit.group(1)), choices);
@@ -73,9 +87,12 @@ final class CompanionDeathCommands {
             return rank == 0 ? "companion work recall_death 1" : select("offer_death_guide", rank, choices);
         }
         if (DEATH_FOLLOW_UP.matcher(words).matches()) return "companion work recall_death 1";
+        if (GUIDE_TO_DEAREST.matcher(words).matches()) return dearest("guide_death");
         if (choices.isEmpty()) return null;
         var followUp = GUIDE_BY_NUMBER.matcher(words);
         if (followUp.matches()) return select("guide_death", pointNumber(followUp.group(1)), choices);
+        if (GUIDE_TO_LOOT.matcher(words).matches()) return dearest("guide_death");
+        if (WHERE_MOST.matcher(words).matches()) return dearest("offer_death_guide");
         String corrected = choiceWords(russianKeys(rest));
         if (rest.indexOf('?') < 0 && (ACCEPT_GUIDE.contains(words) || ACCEPT_GUIDE.contains(corrected)))
             return "companion work recall_death 1";
@@ -143,6 +160,10 @@ final class CompanionDeathCommands {
         if (ago.find()) return pointNumber(ago.group(1)) + 1;
         if (words.contains("предпоследн") || BEFORE_LAST_WORDS.matcher(words).find()) return 2;
         return words.contains("последн") || words.contains("прошл") || JUST_NOW_WORDS.matcher(words).find() ? 1 : 0;
+    }
+
+    private static String dearest(String action) {
+        return "companion work " + action + " 1 " + CompanionPlayerDeaths.DEAREST;
     }
 
     private static String select(String action, int number, List<GlobalPos> choices) {

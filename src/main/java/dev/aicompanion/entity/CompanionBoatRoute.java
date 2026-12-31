@@ -172,7 +172,8 @@ final class CompanionBoatRoute implements CompanionWaterRoute {
         for (int forward = minimum; forward <= maximum; forward++) for (int lateral = -width; lateral <= width; lateral++) {
             BlockPos column = BlockPos.containing(owner.position().add(ahead.scale(forward)).add(right.scale(lateral)));
             if (!seen.add(column) || !level.hasChunkAt(column)) continue;
-            for (int dy = -4; dy <= 2; dy++) {
+            // A wooded slope stands five and more blocks over its water: down to it he walks (game 30.12: «плывём» refused on the very shore he asked at).
+            for (int dy = -8; dy <= 2; dy++) {
                 BlockPos cell = column.offset(0, dy, 0);
                 if (!water(owner, level, cell)) continue;
                 Vec3 bank = bank(owner, level, surface(level, cell), direction == null ? null : direction.scale(-1));
