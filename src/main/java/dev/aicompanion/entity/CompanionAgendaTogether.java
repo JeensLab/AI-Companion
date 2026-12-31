@@ -16,6 +16,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
 import net.minecraft.world.level.levelgen.structure.Structure;
@@ -26,6 +27,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * The part of the dragon goal he does not make alone: the Nether, the two fortresses, the End and the dragon. The goal does not stop there, it
@@ -254,18 +256,34 @@ final class CompanionAgendaTogether {
         if (!(c.level() instanceof ServerLevel level)) return false;
         return switch (trip) {
             case NETHER -> level.dimension() == Level.NETHER;
-            case FORTRESS -> level.dimension() == Level.NETHER && near(level, c.blockPosition(), BuiltinStructures.FORTRESS);
+            // At any height, as the walk to it ends (CompanionSites): its foot is far under its floor.
+            case FORTRESS -> level.dimension() == Level.NETHER && pieces(level, c.blockPosition(), BuiltinStructures.FORTRESS)
+                    .anyMatch(piece -> over(piece, c.blockPosition()));
             case STRONGHOLD -> level.dimension() == Level.OVERWORLD && near(level, c.blockPosition(), BuiltinStructures.STRONGHOLD);
             case END -> level.dimension() == Level.END;
             default -> false;
         };
     }
 
-    /** By the structures the chunk he stands in names, as the game itself asks for its fortress mobs: no search, no chunk of the world is made for it. */
     private static boolean near(ServerLevel level, BlockPos at, ResourceKey<Structure> kind) {
+        return pieces(level, at, kind).anyMatch(piece -> piece.getBoundingBox().inflatedBy(NEAR).isInside(at));
+    }
+
+    /** Within {@link #NEAR} of the piece across the ground, however high it is. */
+    private static boolean over(StructurePiece piece, BlockPos at) {
+        return piece.getBoundingBox().inflatedBy(NEAR).isInside(at.getX(), piece.getBoundingBox().minY(), at.getZ());
+    }
+
+    /**
+     * By the structures named by the chunk he stands in and those about it (the walk stops short of the outer piece, in a chunk that may name
+     * none): no search, and a chunk that is not loaded is passed by, not waited for.
+     */
+    private static Stream<StructurePiece> pieces(ServerLevel level, BlockPos at, ResourceKey<Structure> kind) {
         Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(kind);
-        return structure != null && level.structureManager().startsForStructure(SectionPos.of(at), structure).stream()
-                .anyMatch(start -> start.getPieces().stream().anyMatch(piece -> piece.getBoundingBox().inflatedBy(NEAR).isInside(at)));
+        if (structure == null) return Stream.empty();
+        return ChunkPos.rangeClosed(new ChunkPos(at), 1).filter(chunk -> level.hasChunk(chunk.x, chunk.z))
+                .flatMap(chunk -> level.structureManager().startsForStructure(SectionPos.of(chunk, 0), structure).stream())
+                .distinct().flatMap(start -> start.getPieces().stream());
     }
 
     /** Before the list of what he makes alone and has not: gone past on the common road, it is made at a word of the player ({@link #again}). */
@@ -352,11 +370,9 @@ final class CompanionAgendaTogether {
     /** How far over his feet the lowest floor of the fortress about him is walked on; 0 with a floor about his height or lower, or none near. */
     private static int under(CompanionEntity c) {
         if (!(c.level() instanceof ServerLevel level) || level.dimension() != Level.NETHER) return 0;
-        Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).get(BuiltinStructures.FORTRESS);
-        if (structure == null) return 0;
         BlockPos at = c.blockPosition();
-        int lowest = level.structureManager().startsForStructure(SectionPos.of(at), structure).stream().flatMap(start -> start.getPieces().stream())
-                .filter(piece -> piece.getBoundingBox().inflatedBy(NEAR).isInside(at.getX(), piece.getBoundingBox().minY(), at.getZ()))
+        int lowest = pieces(level, at, BuiltinStructures.FORTRESS)
+                .filter(piece -> over(piece, at))
                 .mapToInt(piece -> piece.getBoundingBox().minY() + floor(piece) - at.getY()).min().orElse(0);
         return lowest >= UP ? lowest : 0;
     }
