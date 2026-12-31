@@ -1,5 +1,4 @@
 package dev.aicompanion.entity;
-
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
@@ -22,7 +21,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
-
 /** Harvested items are normal world entities. Transfer to the bag requires physical proximity. */
 final class CompanionLoot {
     private static final String HARVESTER = "aicompanion:harvester";
@@ -39,6 +37,7 @@ final class CompanionLoot {
     private final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
+    private final Map<UUID, Integer> stairLanding = new HashMap<>();
     private Path path;
     private Vec3 pickupPoint;
     private long lastProgress;
@@ -144,7 +143,6 @@ final class CompanionLoot {
     }
     /** Not his harvest any more, which an order leaves lying: a plain thing, taken at a touch. */
     void disclaim(ItemEntity item) { releaseSampleDrop(item.getUUID()); item.getPersistentData().remove(HARVESTER); }
-
     void tickNearby() {
         if (!(owner.level() instanceof ServerLevel level) || !owner.canCollectItems()) return;
         while (!sites.isEmpty() && sites.peekFirst().expires < level.getGameTime()) sites.removeFirst();
@@ -187,9 +185,12 @@ final class CompanionLoot {
         }
         if (owner.work.sample == null) collectLoose(level);
         if (owner.tickCount % 20 == 0) giveUpIfBarren(level);
+        // The stair stays while a drop is still wanted: a fight or a trip to the foe pauses the chase, not the need for the drop;
+        // a drop with no room or given up is no longer wanted, and a lifted one gets its bounded wait to land (the reviews, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
+            owner.temporaryDescent.requestCleanup();
         owner.syncWorkState();
     }
-
     /**
      * Each drop has its own tries, and they start over after a few blocks' walk or a rescue: with a pile of them out of reach the work
      * stood behind the pickup for minutes or for ever. So the wait as a whole is bounded. A way being made does not count against it
@@ -200,7 +201,7 @@ final class CompanionLoot {
         boolean canChase = canChase();
         if (pending.isEmpty()) { patience.clear(); return; }
         // Kept while nothing is waited for: a drop given up from here and tried again four blocks on does not start the count over.
-        if (!canChase) return;
+        if (!canChase || owner.temporaryDescent.isActive() || owner.temporaryDescent.isRecovering()) return;
         double near = Double.MAX_VALUE;
         for (UUID id : pending) if (level.getEntity(id) instanceof ItemEntity item && waits(level, List.of(id))) near = Math.min(near, owner.distanceTo(item));
         if (!patience.runsOut(near)) return;
@@ -224,7 +225,6 @@ final class CompanionLoot {
     }
     /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf). */
     void broke(BlockPos cell) { if (!pending.isEmpty()) patience.broke(cell); }
-
     /**
      * Anything lying within reach goes into the bag as he passes, like a player's pickup: loot of a kill, what a creeper
      * blew out of the ground, crops washed away, a stack the player threw to him. Three things stay where they are: an
@@ -308,12 +308,50 @@ final class CompanionLoot {
                 || hasRoomFor(item)
                 && (chaseable(level, id) || !unreachable.contains(id) && !letLie(level, id) && settling(level, id, item)));
     }
+    /**
+     * Whether the stair still has a drop worth waiting for, regardless of whether the chase can go for it this tick: a foe
+     * pausing the chase or a drop left to the foe keeps it wanted; a drop with no room or given up does not. A living drop
+     * lifted off the ground gets its bounded wait to land.
+     */
+    private boolean stairWanted(ServerLevel level) {
+        Set<UUID> waiting = new HashSet<>();
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || item.getItem().isEmpty()) continue;
+            if (!hasRoomFor(item)) continue;
+            if (letLie(level, id) || chaseable(level, id) || settling(level, id, item)) return true;
+            // What he will not walk to (far rubble, behind the plug, or a give's reach) is no reason to hold the stair.
+            if (rubbleFarBelow(item) || behindThePlug(item)
+                    || owner.work.job == CompanionWork.Job.GIVE && owner.distanceToSqr(item) >= GIVE_REACH * GIVE_REACH) continue;
+            waiting.add(id);
+        }
+        stairLanding.keySet().retainAll(waiting);
+        boolean held = false;
+        for (UUID id : waiting) if (stairLanding.merge(id, 1, Integer::sum) <= LANDING_WAIT) held = true;
+        return held;
+    }
+
+    /**
+     * Whether a drop he is owed still lies in or beside this cell: the pickup has not taken it yet. A drop the pickup has given
+     * up is no wait — it is not coming.
+     */
+    boolean pendingNear(BlockPos cell, int reach) {
+        if (!(owner.level() instanceof ServerLevel level)) return false;
+        for (UUID id : pending) {
+            if (unreachable.contains(id)) continue;
+            if (level.getEntity(id) instanceof ItemEntity item && item.isAlive() && !item.getItem().isEmpty()
+                    && item.blockPosition().distSqr(cell) <= reach * reach) return true;
+        }
+        return false;
+    }
     private boolean settling(ServerLevel level, UUID id, ItemEntity item) {
         long age = level.getGameTime() - born.getOrDefault(id, 0L);
         return item.hasPickUpDelay() && age < DELAY_LIMIT || age < SETTLE || retryAt.getOrDefault(id, 0L) > level.getGameTime();
     }
     /** A drop has this long to come to rest before «no way to it» is believed. */
     private static final int SETTLE = 40;
+    /** How long a living current drop lifted off the ground may take to land before the stair is no longer held for it. */
+    private static final int LANDING_WAIT = 40;
     /**
      * The longest wait for a pickup delay to run out (it is ten ticks for a harvest drop, forty for a thrown one). A drop flushed into a
      * chunk nobody ticks hangs with its delay for ever (run m4b/lava: the work and the goal stood behind it for good); a drop let go here
@@ -418,7 +456,25 @@ final class CompanionLoot {
             path = null; pickupPoint = null; nextRoute = 0; routedItem = null; farRoute = false; farUntil = 0; farMoved = null; lastProgress = level.getGameTime(); bestDistance = Double.MAX_VALUE;
             dropLeaf();
         }
-        if (target == null) return;
+        if (target == null) {
+            // The drop the stair was built for is gone (picked, cancelled, or no longer wanted): the stair comes back; a drop
+            // only paused by a foe or lifted off the ground keeps it wanted (the review, 411).
+            if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering() && !stairWanted(level))
+                owner.temporaryDescent.requestCleanup();
+            return;
+        }
+        // A stair down is his way to this drop: while it stands and is not recovering, its own steps carry him down. The
+        // chase's ordinary route would otherwise walk off the half-built stair onto a floor cell and skip the steps below
+        // (the review, 411).
+        if (owner.temporaryDescent.isActive() && !owner.temporaryDescent.isRecovering()
+                && owner.temporaryDescent.isFor(target.blockPosition())) {
+            owner.workStatus("Спускаюсь к выпавшему.");
+            owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
+            if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
+            CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
+            if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+            if (down == CompanionDescent.Outcome.READY) { path = null; owner.work.route.stop(); return; } if (down == CompanionDescent.Outcome.FAILED) { giveUpFromHere(level, target.getUUID()); target = null; path = null; owner.work.route.stop(); return; }
+        }
         // The column of loose blocks above a dug cell is still coming down: whoever walks in for the drop is buried in it,
         // and so is whoever cuts across that cell on his way to a drop pushed out beside it. He waits where he stands.
         if (holdForFall(level)) { owner.work.route.stop(); lastProgress = level.getGameTime(); return; }
@@ -507,6 +563,16 @@ final class CompanionLoot {
                 if (blocking != null) {
                     leaf = blocking; leavesCleared.merge(target.getUUID(), 1, Integer::sum);
                     leafBest = owner.distanceToSqr(leaf.getCenter()); leafProgress = level.getGameTime();
+                    path = null; owner.work.route.stop(); return;
+                }
+                // A drop below him that no walk reaches is his own stair down to it (PATH7, #105): cells of his soil laid one
+                // below and one aside, he steps down to the drop, and the way back takes every cell up again. Only when no stair
+                // can be laid is the drop given up (the owner, 12.12: a leaf thirty below the platform was «no way to it»).
+                CompanionDescent.Outcome down = owner.temporaryDescent.tickTowardCell(target);
+                if (down == CompanionDescent.Outcome.WORKING) { lastProgress = level.getGameTime(); path = null; return; }
+                if (down == CompanionDescent.Outcome.READY) {
+                    // His body touches the drop: stay on the stair while the pickup takes it (the item has a pickup delay
+                    // when it lands); once it is gone, the next tick's no-target branch brings the stair back.
                     path = null; owner.work.route.stop(); return;
                 }
                 giveUpFromHere(level, target.getUUID());
