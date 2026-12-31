@@ -51,6 +51,20 @@ public final class CompanionSpeechTests {
     }
 
     @GameTest(template = "empty")
+    public static void gatheringWoodDoesNotAlwaysPromiseTools(GameTestHelper h) {
+        var wood = new PlannedAction("gather_wood", 0, 2);
+        var chest = new PlannedAction("craft_item", 0, 1, "minecraft:chest");
+        var planks = new PlannedAction("craft_item", 0, 8, "minecraft:oak_planks");
+        String order = CompanionDialogue.acknowledge(List.of(wood, planks, chest));
+        h.assertTrue(order.contains("дерев") && order.contains(CompanionDialogue.itemName(chest.item()))
+                && !order.contains("инструмент"), "Wrong craft promised: " + order);
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(chest, wood)).equals(CompanionDialogue.acknowledge(List.of(chest))),
+                "A later wood step displaced the accepted craft");
+        h.assertTrue(CompanionDialogue.acknowledge(List.of(wood)).contains("дерев"), "Wood alone lost its acknowledgement");
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
     public static void spokenAmountsAreWhatHeDigs(GameTestHelper h) {
         h.assertTrue(CompanionNumbers.parse("добудь пять руды").count() == 5, "«пять»");
         h.assertTrue(CompanionNumbers.parse("Хорошо. Теперь дабудь 20 камня.").count() == 20, "«20»");
