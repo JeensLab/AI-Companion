@@ -39,15 +39,15 @@ public final class AICompanionMod {
                     // Sits down into a boat or minecart as a player does, his legs inside (not perched on top of it).
                     .vehicleAttachment(net.minecraft.world.entity.player.Player.DEFAULT_VEHICLE_ATTACHMENT)
                     // His place goes to the client every tick, not every third: a fast fall is drawn where it is (CompanionEntity.lerpTo).
-                    .updateInterval(1).build("aicompanion:companion"));
+                    .updateInterval(1).build(MOD_ID + ":companion"));
     /** The invisible point a player sits on after /sit (entity/CompanionSeat): low enough that he sits on the block itself. */
     public static final DeferredHolder<EntityType<?>, EntityType<dev.aicompanion.entity.CompanionSeat>> SEAT = ENTITY_TYPES.register(
             "seat", () -> EntityType.Builder.<dev.aicompanion.entity.CompanionSeat>of(dev.aicompanion.entity.CompanionSeat::new, MobCategory.MISC)
-                    .sized(0.2F, 0.1F).noSummon().fireImmune().clientTrackingRange(10).build("aicompanion:seat"));
+                    .sized(0.2F, 0.1F).noSummon().fireImmune().clientTrackingRange(10).build(MOD_ID + ":seat"));
     /** The bobber of his fishing rod (entity/CompanionBobber): the game's own lives only on a player's line. Never saved, as the game's is not. */
     public static final DeferredHolder<EntityType<?>, EntityType<dev.aicompanion.entity.CompanionBobber>> BOBBER = ENTITY_TYPES.register(
             "bobber", () -> EntityType.Builder.<dev.aicompanion.entity.CompanionBobber>of(dev.aicompanion.entity.CompanionBobber::new, MobCategory.MISC)
-                    .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build("aicompanion:bobber"));
+                    .noSave().noSummon().sized(0.25F, 0.25F).clientTrackingRange(4).updateInterval(1).build(MOD_ID + ":bobber"));
 
     public AICompanionMod(IEventBus modEventBus, ModContainer modContainer) {
         CompanionConfigLog.guard();
