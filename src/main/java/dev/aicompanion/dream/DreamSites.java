@@ -54,8 +54,8 @@ final class DreamSites {
             if (project == DreamProject.RESERVE && actual.getBlock() instanceof FenceGateBlock && actual.getValue(FenceGateBlock.OPEN))
                 return "Закрой калитки, чтобы животные не разбежались.";
             if (project == DreamProject.CITY && cell.rel().getY() == 0) {
-                for (int i = 1; i <= 3; i++) if (!level.isEmptyBlock(pos.below(i)))
-                    return "Убери временную опору под островами, начиная с " + pos.below(i).toShortString() + ".";
+                var support = DreamClouds.supportBelow(level, pos);
+                if (support != null) return "Убери временную опору под островами, начиная с " + support.toShortString() + ".";
             }
         }
         return null;
