@@ -94,4 +94,11 @@ final class CompanionPortalFrames {
         for (int i = 1; i <= 2; i++) if (!level.hasChunkAt(f.cell(i, 0)) || !level.getBlockState(f.cell(i, 0)).is(Blocks.OBSIDIAN)) return false;
         return CompanionPortalBuild.free(level, f.cell(1, 0).relative(f.front())) && CompanionPortalBuild.free(level, f.cell(2, 0).relative(f.front()));
     }
+
+    /** «На север», «на юго-запад»: where the cell lies from the other, as he says it (north is −z). */
+    static String where(BlockPos from, BlockPos to) {
+        String[] names = {"на юг", "на юго-запад", "на запад", "на северо-запад", "на север", "на северо-восток", "на восток", "на юго-восток"};
+        double angle = Math.toDegrees(Math.atan2(-(to.getX() - from.getX()), to.getZ() - from.getZ()));
+        return names[Math.floorMod(Math.round(angle / 45), 8)];
+    }
 }
