@@ -43,7 +43,7 @@ final class CompanionNiche {
      * no niche to cut (the caller's refusal stands). A fight stops the cut where it is for a while (the cut goes on after it), the patience bounds it.
      */
     boolean step(Block block) {
-        if (!(c.level() instanceof ServerLevel level) || !c.mineSite().exists() || !c.digThroughOn || level.dimension() != Level.OVERWORLD || level.canSeeSky(c.blockPosition())) { stop(); return false; }
+        if (!(c.level() instanceof ServerLevel level) || !mayCut(level)) { stop(); return false; }
         if (cell != null && !c.blockPosition().equals(stand)) stop();
         if (cell == null) {
             if (level.getGameTime() < pickupUntil && c.hasPendingLoot()) return true;
@@ -55,6 +55,16 @@ final class CompanionNiche {
         }
         if (++ticks > PATIENCE) return drop();
         return c.getTarget() != null || cut(level);
+    }
+
+    private boolean mayCut(ServerLevel level) {
+        return c.mineSite().exists() && c.digThroughOn && level.dimension() == Level.OVERWORLD && !level.canSeeSky(c.blockPosition());
+    }
+
+    /** Whether {@link #step} would begin a niche for this block from where he stands. */
+    boolean wanted(Block block) {
+        return c.level() instanceof ServerLevel level && mayCut(level) && c.placement.findPlacementPosition(level, block, c.blockPosition(), pos -> true) == null
+                && inHisMine() && pick(level) != null;
     }
 
     /** On or by a cell of the mine on record: a wall of a base or of a corridor far from it is none of his to cut. */

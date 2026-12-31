@@ -58,14 +58,24 @@ final class CompanionPlacement {
         return CompanionCrafting.plan(serverLevel, c.companionInventory, requestedItemId, requestedCount, true, cutter);
     }
 
+    private boolean cutsNicheFirst(String requestedItemId) {
+        var id = ResourceLocation.tryParse(requestedItemId);
+        return c.level() instanceof ServerLevel level && id != null && !hasCraftingTableNearby() && !c.hasActiveWorkOrder()
+                && BuiltInRegistries.ITEM.getOptional(id).filter(item -> CompanionCrafting.needsBench(level, item)).isPresent()
+                && niche.wanted(Blocks.CRAFTING_TABLE);
+    }
+
     public CompanionActionResult craftItemResult(String requestedItemId, int requestedCount) {
         return craftItemResult(requestedItemId, requestedCount, null);
     }
 
-    /** The order of a player's craft: made here, or null when the bench known is to be walked to first. One plan answers both. */
+    /**
+     * The order of a player's craft: made here, or null when it is work of its own first: the bench known is to be walked to, or a niche is to be
+     * cut for a new one (game 31.12: at the foot of his stairs the diamond pickaxe was refused for want of a cell). One plan answers the walk.
+     */
     CompanionActionResult craftUnlessBenchWalk(String requestedItemId, int requestedCount) {
         var atBench = benchPlan(requestedItemId, requestedCount);
-        return walksToBench(atBench) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
+        return walksToBench(atBench) || cutsNicheFirst(requestedItemId) ? null : c.forPlayer.making(() -> craftItemResult(requestedItemId, requestedCount, atBench));
     }
 
     /**
