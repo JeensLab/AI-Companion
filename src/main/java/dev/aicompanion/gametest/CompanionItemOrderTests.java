@@ -1,5 +1,6 @@
 package dev.aicompanion.gametest;
 
+import dev.aicompanion.client.CompanionNumbers;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionClientNames;
 import dev.aicompanion.client.CompanionLocalCommands;
@@ -542,6 +543,20 @@ public final class CompanionItemOrderTests {
         } finally {
             deleteTree(root);
         }
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void theStackWordIsAWordOfItsOwn(GameTestHelper h) {
+        h.assertTrue(CompanionNumbers.parse("два стака").count() == 128,
+                "«два стака» is not 128: " + CompanionNumbers.parse("два стака").count());
+        h.assertTrue(CompanionNumbers.parse("полтора стака").count() == 96,
+                "«полтора стака» is not 96: " + CompanionNumbers.parse("полтора стака").count());
+        h.assertTrue(CompanionNumbers.parse("три стопки").count() == 192,
+                "«три стопки» is not 192: " + CompanionNumbers.parse("три стопки").count());
+        var tables = CompanionNumbers.parse("добудь 4 верстака");
+        h.assertTrue(tables.count() == 4 && tables.rest().equals("добудь верстака"),
+                "«добудь 4 верстака» is not four tables: " + tables.count() + ", «" + tables.rest() + "»");
         h.succeed();
     }
 

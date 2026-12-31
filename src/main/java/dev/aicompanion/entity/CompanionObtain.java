@@ -193,7 +193,6 @@ public final class CompanionObtain {
                                 java.util.function.Predicate<Item> roams, Trip trip, boolean[] viaNether, java.util.function.Predicate<ItemStack> his,
                                 java.util.function.Function<Item, CompanionReach.Available> reachable, java.util.function.Function<Item, String> whyNot,
                                 java.util.function.Function<Item, CompanionObsidian.Loose> loose, boolean newOnly, java.util.Set<String> barren) {
-        if (requested != null && requested.startsWith("#")) requested = CompanionItemLookup.memberForGroup(requested, carried, reachable);
         var id = ResourceLocation.tryParse(requested == null ? "" : requested.trim());
         Item item = id == null ? null : BuiltInRegistries.ITEM.getOptional(id).orElse(null);
         if (item == null || item == Items.AIR) return new Plan(List.of(), "Не понял, какой предмет нужен.");
