@@ -66,7 +66,7 @@ public final class CompanionAgendaView {
         Milestone next = CompanionAgenda.next(goal, facts);
         String title = "«" + goal.title() + "»";
         StringBuilder text = new StringBuilder(switch (goal.state) {
-            case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
+            case ACTIVE -> "Цель " + title + ". Сейчас: " + CompanionAgendaSaid.current(owner, goal, facts) + ".";
             case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
             case HELD -> "Цель " + title + " на паузе: скажи «продолжай».";
             case PAUSED_DANGER -> "Цель " + title + ": сначала разберусь с опасностью.";
@@ -77,9 +77,10 @@ public final class CompanionAgendaView {
         });
         if (goal.state.outstanding()) {
             List<String> done = new ArrayList<>(), later = new ArrayList<>(), together = new ArrayList<>();
+            String at = goal.state == State.ACTIVE ? CompanionAgendaSaid.currentKey(owner, goal, facts) : next == null ? null : next.key();
             for (Milestone milestone : book.milestones()) {
                 if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
-                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
+                else if (!milestone.key().equals(at) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
             }
             if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
             if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
@@ -116,12 +117,16 @@ public final class CompanionAgendaView {
         boolean hindered = goal.state == State.BLOCKED || goal.state == State.ACTIVE && !goal.reason.isBlank();
         List<Line> lines = new ArrayList<>();
         Milestone next = CompanionAgenda.next(goal, facts);
-        String stage = next == null ? "" : goal.state == State.TOGETHER ? CompanionAgendaTogether.words(next, facts) : next.label(goal.fallback);
+        UUID owner = c.getOwnerId();
+        String stage = next == null ? "" : goal.state == State.TOGETHER ? CompanionAgendaTogether.words(next, facts) : CompanionAgendaSaid.current(owner, goal, facts);
+        String at = CompanionAgendaSaid.currentKey(owner, goal, facts);
+        // What he is at may be no line of the list (a batch, a stow): then the next one is marked.
+        String marked = all.stream().anyMatch(milestone -> milestone.key().equals(at)) ? at : next == null ? null : next.key();
         for (Milestone milestone : all) {
             // Away from home what is made there is not ahead of them.
             if (!facts.home() && CompanionAgendaTogether.passes(goal, milestone, facts) && !milestone.satisfied(facts, goal.fallback, all)) continue;
             Mark mark = milestone.satisfied(facts, goal.fallback, all) ? Mark.DONE
-                    : next != null && milestone.key().equals(next.key()) ? hindered ? Mark.OBSTACLE : Mark.CURRENT
+                    : milestone.key().equals(marked) ? hindered ? Mark.OBSTACLE : Mark.CURRENT
                     : milestone.supported() ? Mark.LATER : Mark.TOGETHER;
             lines.add(new Line(milestone.label(goal.fallback), mark));
         }

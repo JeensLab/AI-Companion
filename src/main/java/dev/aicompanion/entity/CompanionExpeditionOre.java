@@ -127,6 +127,8 @@ final class CompanionExpeditionOre {
             if (reach != 1) return Result.WORKING;
         }
         boolean diamond = level.getBlockState(target).is(BlockTags.DIAMOND_ORES);
+        // The plain pickaxe broke on the way here: the ore stays, and is reported as seen.
+        if (diamond && !dig.takes(level.getBlockState(target))) { missedDiamond = true; skip(); return Result.WORKING; }
         CompanionExpeditionDig.Status dug = dig.dig(level, target, true);
         switch (dug) {
             case WORKING -> { }
@@ -163,7 +165,7 @@ final class CompanionExpeditionOre {
         if (!exposed(level, pos)) return "closed";
         if (CompanionOre.liquidNear(level, pos)) return "liquid";
         if (!allowed.test(pos)) return "outside";
-        if (!dig.hasTool(level.getBlockState(pos))) return "no tool";
+        if (!dig.takes(level.getBlockState(pos))) return "no tool";
         if (w.mine.carriesStand(pos)) return "under a step";
         if (mode == Mode.NEAR) {
             double distance = eye.distanceToSqr(pos.getCenter());
@@ -203,7 +205,7 @@ final class CompanionExpeditionOre {
             // Ore under a step of his own stairs stays, the diamond too: the look from afar would else take the stair from under itself.
             if (w.mine.carriesStand(pos)) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos)) continue;
-            if (!dig.hasTool(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
+            if (!dig.takes(state)) { if (state.is(BlockTags.DIAMOND_ORES)) missed.add(pos.immutable()); continue; }
             candidates.add(pos.immutable());
         }
         // A diamond he has no pickaxe for is reported only when he has seen it.
@@ -246,7 +248,7 @@ final class CompanionExpeditionOre {
             BlockState state = level.getBlockState(pos);
             if (!state.is(BlockTags.DIAMOND_ORES) && !(iron && state.is(BlockTags.IRON_ORES))) continue;
             if (!exposed(level, pos) || CompanionOre.liquidNear(level, pos) || !allowed.test(pos) || w.mine.carriesStand(pos)) continue;
-            if (dig.hasTool(state) && opensOnTunnel(level, feet, pos)) candidates.add(pos.immutable());
+            if (dig.takes(state) && opensOnTunnel(level, feet, pos)) candidates.add(pos.immutable());
         }
         // The rays of the look go to the nearest first, like every other look for ore.
         return new CompanionOre.Look(level, eye).nearest(candidates);

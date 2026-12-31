@@ -50,14 +50,6 @@ public final class CompanionMarkers extends SavedData {
         return server.overworld().getDataStorage().computeIfAbsent(FACTORY, DATA_NAME);
     }
 
-    /** The everyday name of a dimension as the player reads it in the settings. */
-    public static String worldName(ResourceKey<Level> dimension) {
-        if (dimension.equals(Level.OVERWORLD)) return "world";
-        if (dimension.equals(Level.NETHER)) return "nether";
-        if (dimension.equals(Level.END)) return "end";
-        return dimension.location().getPath();
-    }
-
     /**
      * Saves a marker at the companion's point. The same name again moves that marker instead of making a second one, so
      * one name never means two places. A full list loses its oldest marker. A name the rename and the load refuse is not

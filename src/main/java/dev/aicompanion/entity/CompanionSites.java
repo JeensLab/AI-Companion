@@ -555,11 +555,11 @@ public final class CompanionSites {
             waitingSince = now;
             course.w.route.stop();
             owner.travel().reset();
-            owner.workStatus("Не отставай, жду тебя.");
+            owner.workStatus(CompanionTravelText.KEEP_UP);
             if (now - urged >= URGE_PAUSE) { urged = now; owner.petSay("Не отставай, жду тебя!"); }
         }
         owner.getLookControl().setLookAt(player, 30, 30);
-        if (now - waitingSince > WAIT_TICKS) course.w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут.");
+        if (now - waitingSince > WAIT_TICKS) course.w.finish(false, CompanionTravelText.LEFT_BEHIND);
         return true;
     }
 

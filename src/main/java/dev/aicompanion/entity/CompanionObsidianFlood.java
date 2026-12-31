@@ -147,10 +147,16 @@ final class CompanionObsidianFlood {
     /** He stands in the cell a block of his is to go into. */
     boolean inTheWay(BlockPos water) { return foreign(water) && !emptyBucket() && c.getBoundingBox().intersects(new AABB(water)); }
 
-    /** A step off that cell, to the side away from it. */
+    /**
+     * A step off that cell, to the side away from it; with a wall or lava there, to the open side nearest to that (pushing at a wall,
+     * he stood in the water till the stall limit). With no open side, away from it as before.
+     */
     void stepOff(BlockPos water) {
         Vec3 off = c.position().subtract(Vec3.atBottomCenterOf(water)).multiply(1, 0, 1);
-        off = off.lengthSqr() < 1e-3 ? new Vec3(1, 0, 0) : off.normalize();
+        Vec3 away = off.lengthSqr() < 1e-3 ? new Vec3(1, 0, 0) : off.normalize();
+        off = Direction.Plane.HORIZONTAL.stream().map(side -> Vec3.atLowerCornerOf(side.getNormal()))
+                .filter(side -> CompanionMiningNavigation.pickupStand(c, BlockPos.containing(water.getX() + .5 + side.x, c.getY() + .01, water.getZ() + .5 + side.z)))
+                .max(Comparator.comparingDouble(away::dot)).orElse(away);
         c.getMoveControl().setWantedPosition(water.getX() + .5 + off.x * 1.5, c.getY(), water.getZ() + .5 + off.z * 1.5, 1);
     }
 

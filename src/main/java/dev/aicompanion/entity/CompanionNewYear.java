@@ -118,7 +118,7 @@ public final class CompanionNewYear {
         if (!room) { say(NO_ROOM_FOR_SNOW); return; }
         if (!snow) {
             say("Снежков нет, и снега рядом нет. Из воздуха не слеплю.", "Лепить не из чего: в сумке пусто и вокруг ни снежинки.",
-                    "Ни снежка, ни сугроба. Веди меня туда, где снег.");
+                    "Ни снежка, ни сугроба. Отведи меня туда, где снег: иди первым, а я за тобой.");
             return;
         }
         // The same chain a model's «добудь снежки» unfolds to: a shovel first if he has none, then the snow itself.

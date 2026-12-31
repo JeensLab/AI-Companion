@@ -151,6 +151,42 @@ public final class CompanionIronLevelTests {
         h.succeedWhen(() -> got(h, c));
     }
 
+    /** The plain pickaxe is gone in the middle of a trip after diamonds: the ore in the way of his stairs is still dug with the Silk Touch one. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void aDiamondTripCutsItsWayThroughOreWithTheSilkTouchPickaxeLeft(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++)
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, GROUND - 5, z)), Blocks.DIAMOND_ORE.defaultBlockState(), 2 | 16);
+        h.assertTrue(c.startWork("dig_for_diamonds", "", 1).success(), "Diamond mine not accepted: " + c.getLastTaskResult());
+        var silk = new net.minecraft.world.item.ItemStack(Items.IRON_PICKAXE);
+        silk.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
+        boolean[] gone = {false};
+        h.onEachTick(() -> {
+            if (gone[0] || c.blockPosition().getY() >= absolute(h, GROUND)) return;
+            for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) { c.setItem(slot, silk); gone[0] = true; }
+            if (c.getMainHandItem().is(Items.IRON_PICKAXE)) { c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, silk); gone[0] = true; }
+        });
+        h.succeedWhen(() -> h.assertTrue(gone[0] && c.blockPosition().getY() < absolute(h, GROUND - 5), "Not through the ore: " + rel(h, c.blockPosition()).toShortString() + " | " + c.getLastTaskResult()));
+    }
+
+    /** A diamond ore in the stairs of an iron trip is dug with the pickaxe there is: the ban on Silk Touch is for trips after diamonds. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void anIronTripCutsThroughADiamondOreWithASilkTouchPickaxe(GameTestHelper h) {
+        mountain(h);
+        CompanionEntity c = rig(h);
+        var silk = new net.minecraft.world.item.ItemStack(Items.IRON_PICKAXE);
+        silk.enchant(h.getLevel().registryAccess().holderOrThrow(net.minecraft.world.item.enchantment.Enchantments.SILK_TOUCH), 1);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(Items.IRON_PICKAXE)) c.setItem(slot, silk);
+        c.mineSite().deep().ironFeet = absolute(h, GROUND - 6);
+        for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++) {
+            h.getLevel().setBlock(h.absolutePos(new BlockPos(x, GROUND - 4, z)), Blocks.DIAMOND_ORE.defaultBlockState(), 2 | 16);
+            if (x % 3 == 1 && z % 3 == 1) h.getLevel().setBlock(h.absolutePos(new BlockPos(x, GROUND - 6, z)), Blocks.IRON_ORE.defaultBlockState(), 2 | 16);
+        }
+        start(h, c);
+        h.succeedWhen(() -> got(h, c));
+    }
+
     /** The whole mine was begun again far under iron: up, and a mine of iron's own from above. */
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void aMineBegunTooDeepIsLeftForOneUpTop(GameTestHelper h) {

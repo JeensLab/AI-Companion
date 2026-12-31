@@ -76,7 +76,7 @@ public final class CompanionGoals {
         if (state == null) return CompanionActionResult.failed("У меня нет сохранённой цели. Попроси сделать нам каменные кирки.");
         if (state == State.COMPLETED || state == State.CANCELLED || state == State.UNSUPPORTED) return CompanionActionResult.ok(status());
         if (attempts >= MAX_ATTEMPTS || failures >= MAX_FAILURES) return CompanionActionResult.blocked("Лимит попыток исчерпан. " + reason + wayOut());
-        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (owner.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         state = State.ACTIVE; reason = ""; step = "reconcile"; workId = 0; safeTicks = 0; pickupWait = 0;
         return CompanionActionResult.accepted("Продолжу наш заказ по тому, что уже сделано.");
     }

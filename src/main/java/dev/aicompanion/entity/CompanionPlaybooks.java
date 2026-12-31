@@ -47,7 +47,9 @@ public final class CompanionPlaybooks {
             for (int i = met.size() - 1; i >= 0; i--) {
                 Milestone milestone = met.get(i);
                 // With the eyes made nobody is sent to build a way to the Nether either.
-                if (milestone.supported() ? !((covered || twelve) && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN || milestone.item() == Items.FLINT_AND_STEEL))
+                // The cobblestone once stocked stands while little of it is spent (CompanionAgendaSaid.keepStock).
+                boolean stocked = milestone.item() == Items.COBBLESTONE && keys.contains(CompanionAgendaSaid.STOCKED);
+                if (milestone.supported() ? !(stocked || (covered || twelve) && (milestone.kind() == Kind.PORTAL || milestone.item() == Items.OBSIDIAN || milestone.item() == Items.FLINT_AND_STEEL))
                         : !covered && !keys.contains(milestone.key()) && !(uncounted && milestone.kind() == Kind.EYES)) continue;
                 met.set(i, milestone.met());
                 covered |= milestone.kind() == Kind.EYES || milestone.key().equals("trip:end");
