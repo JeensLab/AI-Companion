@@ -218,7 +218,7 @@ public final class CompanionDiveDig {
 
     private boolean over(BlockPos place) { return Math.hypot(place.getX() + .5 - w.owner.getX(), place.getZ() + .5 - w.owner.getZ()) < 2; }
 
-    private void sink(Vec3 to) {
+    void sink(Vec3 to) {
         heldAt = w.owner.level().getGameTime();
         path = null;
         w.owner.getNavigation().stop();

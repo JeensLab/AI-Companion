@@ -49,6 +49,9 @@ final class CompanionExpeditionStairsUp {
      */
     private final boolean keepsStairs;
     private final Set<Long> refused = new HashSet<>();
+    /** Of those, the sides shut at this stand by an ore the full bag has no cell for. */
+    private final Set<Long> ores = new HashSet<>();
+    private boolean leavingOre;
     /** Cells no step touches: the blocks a player stands on (a climb to him must not dig out his floor). */
     private Set<BlockPos> kept = Set.of();
     /** The stands this climb has stood on: a level step back onto one goes round a chamber with no way out, not up (a pit in bedrock). */
@@ -111,7 +114,7 @@ final class CompanionExpeditionStairsUp {
             BlockPos here = stand(level);
             // Level or higher than the goal and next to it on the ground: the height is no part of the distance (a goal below him is reached from above).
             if (here.getY() >= goal.getY() && Math.abs(here.getX() - goal.getX()) + Math.abs(here.getZ() - goal.getZ()) <= 1) return Result.ARRIVED;
-            if (!plan(level, here)) return goBack() ? Result.WORKING : Result.STUCK;
+            if (!plan(level, here)) return leaveOre() || goBack() ? Result.WORKING : Result.STUCK;
             // A seal placed this tick is no step: the side is looked at again next tick.
             if (to == null) return Result.WORKING;
         }
@@ -136,6 +139,8 @@ final class CompanionExpeditionStairsUp {
         trail.addLast(new Step(from, dir));
         steps++;
         stuck = 0;
+        leavingOre = false;
+        ores.clear();
         owner.workStatus(status != null ? status : "Своей лестницы наверх нет, прокапываю новую: ступень " + steps + ", ноги на высоте " + to.getY() + ".");
         to = null;
         return steps >= MAX_STEPS ? stop("лестница наверх вышла слишком длинной") : Result.WORKING;
@@ -277,14 +282,23 @@ final class CompanionExpeditionStairsUp {
             if (placed.placed()) { w.mine.sealed(flowed.cell()); seals++; return Result.WORKING; }
             return placed == CompanionSeal.Result.NO_BLOCK ? stop("жидкость на пути наверх надо заделать, а блоков для этого в сумке нет") : giveUp(level, "seal");
         }
-        switch (dig.digUp(level, cell)) {
+        // Said for this one blow: the same dig takes the ore of the mine, and a diamond there is never left.
+        dig.leavesOre = leavingOre;
+        CompanionExpeditionDig.Status dug = dig.digUp(level, cell);
+        dig.leavesOre = false;
+        switch (dug) {
             case DONE -> index++;
             // An ore the pickaxe in the bag cannot take (a diamond with a stone one) shuts that side, not the climb; rock he cannot dig ends it.
             case NO_TOOL -> {
                 if (!level.getBlockState(cell).is(net.neoforged.neoforge.common.Tags.Blocks.ORES)) { why = "нечем копать"; return Result.NO_TOOL; }
                 return giveUp(level, "no tool for ore");
             }
-            case FULL -> { if (!dig.makeRoom(level)) return stop("сумка полна, камень класть некуда"); }
+            // No cell for an ore: round it first, so that it stays for another day; with every side so, through it (leaveOre).
+            case FULL -> {
+                if (dig.makeRoom(level)) return Result.WORKING;
+                ores.add(key(from, dir));
+                return giveUp(level, "bag full for ore");
+            }
             case STUCK, NO_HAND -> { dig.diagnoseDig(cell); dig.forget(); return giveUp(level, "dig"); }
             case WORKING -> { }
         }
@@ -298,7 +312,17 @@ final class CompanionExpeditionStairsUp {
         to = null;
         laying = null;
         dig.forget();
-        return ++stuck > MAX_STUCK ? stop(closed()) : Result.WORKING;
+        return ++stuck > MAX_STUCK && !leaveOre() ? stop(closed()) : Result.WORKING;
+    }
+
+    /** No side is left but those an ore shuts for want of a cell: a full bag ends no climb, he cuts through it and what it drops stays lying, till the next step. */
+    private boolean leaveOre() {
+        if (ores.isEmpty() || leavingOre) return false;
+        leavingOre = true;
+        refused.removeAll(ores);
+        ores.clear();
+        stuck = 0;
+        return true;
     }
 
     private String closed() { return noFloor ? NO_FLOOR : "путь наверх закрыт"; }
@@ -316,6 +340,8 @@ final class CompanionExpeditionStairsUp {
         dig.flush();
         kept = Set.of();
         refused.clear();
+        ores.clear();
+        leavingOre = false;
         stood.clear();
         trail.clear();
         back = null;

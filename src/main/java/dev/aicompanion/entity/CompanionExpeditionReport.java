@@ -14,6 +14,7 @@ final class CompanionExpeditionReport {
                 + ", нужно " + w.requestedCount + "). Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
         if (w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY))
             text = new StringBuilder("Железа в сумке: " + w.items.countCarried(Items.RAW_IRON) + " сырого. Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
+        if (CompanionLavaTrip.trip(w)) text = new StringBuilder("Искал лаву по звуку. Ноги на высоте " + w.owner.blockPosition().getY() + ", ступеней вниз " + stairSteps + ".");
         List<CompanionMineSite.Tunnel> tunnels = w.mine.tunnels();
         if (tunnels.isEmpty()) return text.toString();
         text.append(tunnels.size() == 1 ? " Тоннель " : " Тоннели ");

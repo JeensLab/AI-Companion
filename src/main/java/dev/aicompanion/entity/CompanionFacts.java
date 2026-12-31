@@ -127,6 +127,13 @@ public final class CompanionFacts {
     /** He stands down in his mine, say after a reload: what is made on the surface waits for the next time he is up. */
     public boolean belowMine() { return belowMine; }
 
+    /** The player is under the ground too, lower than the entrance of the mine. */
+    boolean playerBelow() {
+        var player = c.getOwnerPlayer();
+        return player != null && player.level() == c.level() && c.mineSite().exists() && player.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH
+                && !CompanionExpeditionRecord.underSky(c.level(), player.blockPosition().above());
+    }
+
     /** Below the entrance and within a few blocks of his own stairs, way up or tunnels (not in a pit he fell into farther off): the surface kit really waits for the next time he is up. */
     public boolean inMine() { return onOwnWay; }
 

@@ -449,6 +449,9 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue HUNT_FARTHER = BUILDER
             .comment("A long goal that finds no game, tree, gravel, water or lava near walks by day up to 128 blocks to look for it and comes back. Off: it looks only as far as the search distance reaches.")
             .define("huntFarther", true);
+    public static final ModConfigSpec.BooleanValue LAVA_BY_EAR = BUILDER
+            .comment("A long goal that wants obsidian and has seen no lava looks for it under the ground: from his mine he listens for its sound (16 blocks, as a player hears it) and digs to it. Off: he looks for lava on the surface only.")
+            .define("lavaByEar", true);
     public static final ModConfigSpec.BooleanValue ROOM_ENTRY = BUILDER
             .comment("Enter the player's room through a wooden door on request and close it after crossing.")
             .translation("config.aicompanion.room_entry")
@@ -485,6 +488,12 @@ public final class OpenRouterConfig {
             .comment("In the fight with the Ender Dragon he raises a column of his own blocks beside a pillar whose crystal stands in iron bars, breaks the bars on that side with his pickaxe, comes down and shoots the crystal. Off: the caged crystals are left to the player.")
             .translation("config.aicompanion.crystal_cages")
             .define("crystalCages", true);
+
+    /** Whether he breaks by hand a crystal of the End he cannot shoot. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_BY_HAND = BUILDER
+            .comment("In the fight with the Ender Dragon, a crystal he cannot shoot (no bow or arrows, or no place to shoot from outside its blast) he breaks with a blow from a column of his own blocks two blocks under it, where its pillar shields him from the blast. High pillars only with a water bucket in his bag for a fall. Off: such crystals are left to the player.")
+            .translation("config.aicompanion.crystal_by_hand")
+            .define("crystalByHand", true);
 
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
