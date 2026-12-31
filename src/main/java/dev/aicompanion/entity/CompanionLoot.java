@@ -8,7 +8,6 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.monster.Monster;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.FallingBlock;
 import net.minecraft.world.level.block.state.BlockState;
@@ -33,9 +32,9 @@ public final class CompanionLoot {
     private static final double FOE_NEAR = 7, CONTACT = 3;
     /** How near a creeper in sight must be for the pickup to wait, whether or not he fights it: the drop may lie beside it. */
     static final double CREEPER_NEAR = 7;
-    private final CompanionEntity owner;
-    private final Set<UUID> pending = new HashSet<>();
-    private final Set<UUID> unreachable = new HashSet<>();
+    final CompanionEntity owner;
+    final Set<UUID> pending = new HashSet<>();
+    final Set<UUID> unreachable = new HashSet<>();
     private final Map<UUID, Long> born = new HashMap<>();
     private ItemEntity target;
     private final Map<UUID, Integer> stairLanding = new HashMap<>();
@@ -226,40 +225,6 @@ public final class CompanionLoot {
     }
     /** A cell broken on a way (a self-rescue, a tunnel of the walk, a leaf). */
     void broke(BlockPos cell) { if (!pending.isEmpty()) patience.broke(cell); }
-    private static final Map<UUID, Long> PLAYER_TOOK = new java.util.concurrent.ConcurrentHashMap<>();
-
-    /** A player took a stack of a drop: the order waiting for it is answered in this very tick, not after the merge grace. */
-    public static void onPlayerPickup(net.neoforged.neoforge.event.entity.player.ItemEntityPickupEvent.Post event) {
-        ItemEntity item = event.getItemEntity();
-        if (!event.getCurrentStack().isEmpty() || !(item.level() instanceof ServerLevel level)) return;
-        PLAYER_TOOK.put(item.getUUID(), level.getGameTime());
-        long now = level.getGameTime();
-        PLAYER_TOOK.entrySet().removeIf(entry -> now - entry.getValue() > 200);
-    }
-    /** Whether a drop of his still to be taken lies below his feet, at rest. */
-    boolean dropsBelow() {
-        if (!(owner.level() instanceof ServerLevel level)) return false;
-        boolean any = false;
-        for (UUID id : pending) {
-            if (unreachable.contains(id) || !(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !item.onGround()) continue;
-            if (item.blockPosition().getY() >= owner.blockPosition().getY()) return false;
-            any = true;
-        }
-        return any;
-    }
-    /** Whether a drop of his that these items made still lies there for the pickup. */
-    boolean stillLies(java.util.Collection<Item> items) {
-        if (!(owner.level() instanceof ServerLevel level)) return false;
-        for (UUID id : pending) {
-            if (unreachable.contains(id) || shunned.getOrDefault(id, 0L) > level.getGameTime()) continue;
-            if (!(level.getEntity(id) instanceof ItemEntity item) || !item.isAlive() || !items.contains(item.getItem().getItem())) continue;
-            if (owner.canStoreDrops(List.of(item.getItem().copyWithCount(1)))) return true;
-        }
-        return false;
-    }
-    /** Whether the drop still to be taken fell below his feet while his own column stands. */
-    boolean waitsBelowHisColumn() { return owner.temporaryPillar.isActive() && dropsBelow(); }
-
     /**
      * Anything lying within reach goes into the bag as he passes, like a player's pickup: loot of a kill, what a creeper
      * blew out of the ground, crops washed away, a stack the player threw to him. Three things stay where they are: an
@@ -737,7 +702,7 @@ public final class CompanionLoot {
         leafBreaking.reset(); leaf = null; path = null; nextRoute = 0;
     }
     private boolean gone(ServerLevel level, UUID id) {
-        if (PLAYER_TOOK.remove(id) != null) return true;
+        if (CompanionLootWatches.took(id)) return true;
         var item = level.getEntity(id);
         return item == null ? level.getGameTime() - born.getOrDefault(id, 0L) > 5 : !item.isAlive() || item.getPersistentData().getBoolean(CompanionPickUp.LEFT);
     }
@@ -890,7 +855,7 @@ public final class CompanionLoot {
         return !item.getPersistentData().getBoolean(CompanionPickUp.LEFT) && !unreachable.contains(item.getUUID()) && !underPlug(item);
     }
     /** Drops left lying until the given game time (a creeper that will not leave them): not chased, and the work does not wait for them. */
-    private final Map<UUID, Long> shunned = new HashMap<>();
+    final Map<UUID, Long> shunned = new HashMap<>();
     private boolean letLie(ServerLevel level, UUID id) { return Math.max(shunned.getOrDefault(id, 0L), leftToFoes.getOrDefault(id, 0L)) > level.getGameTime(); }
     void shun(long until) { for (UUID id : pending) shunned.put(id, until); pause(); }
     /** One drop of his left lying until the given game time; the others are his pickup as before. */
