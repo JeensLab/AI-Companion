@@ -125,6 +125,16 @@ final class CompanionFootwork {
         return most;
     }
 
+    /** Lava or a deep drop within a throw of the place, on any of its eight sides, with no wall before it. */
+    static boolean byTheBrink(ServerLevel level, Vec3 at) {
+        for (int dx = -1; dx <= 1; dx++) for (int dz = -1; dz <= 1; dz++) for (int far = 1; far <= THROW + 2 && (dx != 0 || dz != 0); far++) {
+            BlockPos cell = BlockPos.containing(at.x + dx * far, at.y + SETTLED, at.z + dz * far);
+            if (!level.hasChunkAt(cell) || !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty()) break;
+            if (bottomless(level, cell)) return true;
+        }
+        return false;
+    }
+
     private static boolean bottomless(ServerLevel level, BlockPos cell) {
         for (int down = 0; down <= DROP; down++) {
             BlockPos under = cell.below(down);

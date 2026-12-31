@@ -16,7 +16,8 @@ import java.util.Set;
 /**
  * On fire where his water bucket cannot put it out, he goes where it can (decided 02.12): into water, out under the rain, or with a
  * bucket a step off a lava bank (CompanionWaterBucket.douse pours there). Only if he gets there before the fire is out of itself; the
- * work waits meanwhile (WorkGoal ranks below).
+ * work waits meanwhile (WorkGoal ranks below). Standing in a fire (a fireball that missed him lights the floor) he steps out of it first, water
+ * about or not and whatever the switch says: by the player he stood four seconds in one and burnt to death of it (in game 31.12).
  */
 final class CompanionExtinguish extends Goal {
     /** How far about him a way out of the fire is looked for (blocks across, blocks up and down). */
@@ -27,6 +28,8 @@ final class CompanionExtinguish extends Goal {
     private static final int CELLS = 24;
     /** How often a way is looked for again (ticks). */
     private static final int AGAIN = 10;
+    /** How far a cell clear of the fire is looked for. */
+    private static final int CLEAR = 3;
 
     private final CompanionEntity c;
     private long lookedAt = Long.MIN_VALUE / 2;
@@ -34,21 +37,45 @@ final class CompanionExtinguish extends Goal {
     /** The cell he runs to, and the tick he gives the run up at: twice the time the way is counted at. */
     private BlockPos end;
     private long until;
+    /** The run is only a step out of the flames he stands in. */
+    private boolean leaving;
 
     CompanionExtinguish(CompanionEntity c) { this.c = c; setFlags(EnumSet.of(Flag.MOVE, Flag.LOOK, Flag.JUMP)); }
 
     @Override public boolean canUse() {
-        if (!c.waterBucket.extinguishOn || !(c.level() instanceof ServerLevel level) || !CompanionWaterBucket.burning(c) || c.waterBucket.canDouseHere(level)) return false;
+        if (!(c.level() instanceof ServerLevel level)) return false;
+        boolean burning = c.waterBucket.extinguishOn && CompanionWaterBucket.burning(c);
+        leaving = inFlames(level);
+        if (!leaving && !burning) return false;
+        // The bucket puts out him and the fire under him; it is poured once he is well alight, so with a second of burning left or less he steps out.
+        if (c.waterBucket.extinguishOn && (burning || !c.isOnFire()) && c.waterBucket.canDouseHere(level)) return false;
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
-        path = plan(level);
+        path = leaving ? outOfFlames(level) : plan(level);
         return path != null;
     }
 
     /** Whether a run to the water would be taken now, for the goal of equal rank that waits in a cover (CompanionCover yields to it). */
     boolean wouldRun(ServerLevel level) {
         return c.waterBucket.extinguishOn && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level) && plan(level) != null;
+    }
+
+    /** His body touches a fire: the game sets him alight by that for eight seconds. */
+    boolean inFlames(ServerLevel level) {
+        return !c.isPassenger() && !c.fireImmune() && !c.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)
+                && level.getBlockStatesIfLoaded(c.getBoundingBox().deflate(1.0E-6)).anyMatch(state -> state.is(net.minecraft.tags.BlockTags.FIRE));
+    }
+
+    /** To the middle of the nearest cell with no fire in it, his own when only his shoulder is in the fire; not one on the edge over lava while there is another. */
+    private Path outOfFlames(ServerLevel level) {
+        BlockPos at = c.blockPosition();
+        if (standable(level, at)) return new Path(List.of(new net.minecraft.world.level.pathfinder.Node(at.getX(), at.getY(), at.getZ())), at, true);
+        Set<BlockPos> cells = new HashSet<>(), edge = new HashSet<>();
+        for (BlockPos cell : BlockPos.betweenClosed(at.offset(-CLEAR, -1, -CLEAR), at.offset(CLEAR, 1, CLEAR)))
+            if (standable(level, cell)) (CompanionFootwork.byTheBrink(level, cell.getBottomCenter()) ? edge : cells).add(cell.immutable());
+        Path way = cells.isEmpty() ? null : c.work.route.toCells(cells);
+        return way != null || edge.isEmpty() ? way : c.work.route.toCells(edge);
     }
 
     /** The way out of the fire, if he gets there before the fire is out of itself. */
@@ -60,6 +87,7 @@ final class CompanionExtinguish extends Goal {
     }
 
     @Override public boolean canContinueToUse() {
+        if (leaving) return c.level() instanceof ServerLevel level && level.getGameTime() < until && (inFlames(level) || !c.blockPosition().equals(end));
         return c.waterBucket.extinguishOn && c.level() instanceof ServerLevel level && CompanionWaterBucket.burning(c) && !c.waterBucket.canDouseHere(level)
                 && level.getGameTime() < until;
     }
