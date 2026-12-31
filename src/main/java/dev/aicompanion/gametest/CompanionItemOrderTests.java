@@ -180,7 +180,8 @@ public final class CompanionItemOrderTests {
      */
     @GameTest(template = "empty")
     public static void onlyThePlainOrdersOfAKnownThingAreTaken(GameTestHelper h) {
-        for (String phrase : List.of("добудь тыкву и вернись", "добудь тыкву потом домой", "принеси куру", "добудь тухлое мясо")) {
+        for (String phrase : List.of("добудь тыкву и вернись", "добудь тыкву потом домой", "принеси куру", "добудь тухлое мясо",
+                "добудь дерево", "найди корову", "сломай портал", "принеси мне мой меч", "не ломай все заборы", "не сломай все двери")) {
             h.assertTrue(CompanionLocalCommands.route(phrase, "Олег", RU) == null, "«" + phrase + "» was taken by the item order");
         }
         h.assertTrue("companion work obtain_item 10 minecraft:obsidian".equals(CompanionLocalCommands.route("добудь обсидиан", "Олег", RU)),
@@ -290,19 +291,19 @@ public final class CompanionItemOrderTests {
         });
     }
 
-    /** «Добудь бочку» for a barrel the player hung himself: the order is the work, and the barrel is in the bag. */
+    /** A plain block the player hung himself: the order is the work, and the block is in the bag. */
     @GameTest(template = "way_wide", timeoutTicks = 16000)
     public static void aPlainBlockOrderIsWorkToo(GameTestHelper h) {
         flat(h, Blocks.GRASS_BLOCK);
         CompanionEntity c = spawn(h);
         BlockPos target = new BlockPos(HOME_X + 5, FEET + 6, HOME_Z + 3);
-        placedByPlayer(h, c, target, Blocks.BARREL);
-        c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE));
+        placedByPlayer(h, c, target, Blocks.OAK_PLANKS);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
         c.setItem(1, new ItemStack(Items.DIRT, 32));
-        var future = say(h, c, "добудь бочку");
+        var future = say(h, c, "добудь дубовые доски");
         h.succeedWhen(() -> {
             h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
-            h.assertTrue(count(c, Items.BARREL) >= 1, "The barrel is not in the bag: " + future.join().report());
+            h.assertTrue(count(c, Items.OAK_PLANKS) >= 1, "The planks are not in the bag: " + future.join().report());
         });
     }
 
@@ -751,7 +752,15 @@ public final class CompanionItemOrderTests {
             java.util.Map.entry("porkchop", "Свинина"),
             java.util.Map.entry("obsidian", "Обсидиан"),
             java.util.Map.entry("iron_ore", "Железная руда"),
-            java.util.Map.entry("water_bucket", "Ведро воды"));
+            java.util.Map.entry("water_bucket", "Ведро воды"),
+            java.util.Map.entry("oak_wood", "Дубовая древесина"),
+            java.util.Map.entry("wooden_sword", "Деревянный меч"),
+            java.util.Map.entry("wooden_pickaxe", "Деревянная кирка"),
+            java.util.Map.entry("wooden_axe", "Деревянный топор"),
+            java.util.Map.entry("cow_spawn_egg", "Яйцо призыва коровы"),
+            java.util.Map.entry("end_portal_frame", "Рамка портала Края"),
+            java.util.Map.entry("wolf_armor", "Броня для волка"),
+            java.util.Map.entry("golden_sword", "Золотой меч"));
 
     private static final Function<Item, String> RU = CompanionItemOrderTests::russianName;
 

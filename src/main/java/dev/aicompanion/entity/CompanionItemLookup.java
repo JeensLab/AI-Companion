@@ -239,7 +239,7 @@ public final class CompanionItemLookup {
     public static String groupFor(String phrase, Function<Item, String> names) {
         List<String> said = words(phrase);
         if (said.size() != 1) return null;
-        List<Item> tied = resolve(phrase, names);
+        List<Item> tied = exactly(phrase, names);
         if (tied.size() < 2) return kindFor(phrase);
         java.util.Set<TagKey<Item>> common = null;
         for (Item item : tied) {

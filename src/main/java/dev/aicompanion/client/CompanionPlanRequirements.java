@@ -229,6 +229,11 @@ public final class CompanionPlanRequirements {
                                         java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         if (!decoded.actions().isEmpty()) return;
         String text = request == null ? "" : request.toLowerCase(Locale.ROOT).replace('ё', 'е');
+        // A negated phrase is no order at all: no «шага нет» line over it.
+        if (text.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) {
+            String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
+            if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return;
+        }
         if (!text.matches("(?sU).*\\b((?:до|да)будь|накопай|выкопай|сорви|нарви|принеси|набери|достань|собери|скрафти|сделай|поставь|возьми|сложи|переплавь|построй|подбери|убери)\\b.*")) return;
         // A question that only asks something keeps its words: «Как думаешь, что лучше построить?» is no failed order.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return;
@@ -250,7 +255,11 @@ public final class CompanionPlanRequirements {
         if (!decoded.actions().isEmpty() || request == null) return decoded;
         String text = request.toLowerCase(Locale.ROOT).replace('ё', 'е');
         // A negation is no order, even when the verb itself is there: «Пожалуйста, не добудь тыкву» leaves the plan empty.
-        if (text.matches("(?sU).*\\b(не|нельзя|нет)\\b.*") && !text.matches("(?sU).*\\bне (забудь|забывай|стесняйся|бойся)\\b.*")) return decoded;
+        // «Не забудь» is no ban only when it is the one negation of the phrase; a second «не» is a ban again.
+        if (text.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) {
+            String withoutPoliteness = text.replaceAll("\\bне (забудь|забывай|стесняйся|бойся)\\b", " ");
+            if (withoutPoliteness.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return decoded;
+        }
         if (!text.matches("(?sU).*\\b((?:до|да)будь|раздобудь|сломай|сорви|нарви|накопай|выкопай|набери|достань|собери|принеси|притащи)\\b.*")) return decoded;
         // A question that only asks something keeps its words, as for the line above.
         if (text.contains("?") && !text.matches("(?s).*(можешь|сможешь|давай|пожалуйста).*")) return decoded;
@@ -261,9 +270,14 @@ public final class CompanionPlanRequirements {
             List<PlannedAction> steps = CompanionLocalCommands.actions(command);
             return stepFromWords(decoded, request, steps);
         }
+        // A condition or a second numbered thing is no plain order of one thing; the model decides it.
+        if (text.matches("(?sU).*(?:;|\\bесли\\b|\\bкогда\\b).*")
+                || text.matches("(?sU).*\\b(?:и|но|или)\\b.*\\d.*")) return decoded;
         // The thing is the player's own word, never the model's text: a reply is untrusted data, and a step it could have planned
         // is no step it may invent (owner, 14.12). A word the game's names cannot answer is left to the model.
-        String item = dev.aicompanion.entity.CompanionItemLookup.itemFor(thingOf(text), names);
+        String thing = thingOf(text).replaceFirst("(?sU)\\s+и\\s+(вернись|возвращайся|вернуться).*$", "");
+        if (dev.aicompanion.entity.CompanionItemLookup.exactly(thing, names).isEmpty()) return decoded;
+        String item = dev.aicompanion.entity.CompanionItemLookup.itemFor(thing, names);
         if (item == null) return decoded;
         var said = CompanionNumbers.parse(text);
         int count = said.count() > 0 ? Math.min(64, said.count()) : 1;
@@ -404,7 +418,7 @@ public final class CompanionPlanRequirements {
      * CompanionOreMining) — so «добудь золота» over three blocks is three, and over twenty is sixteen (the owner, 27.11: the four
      * of the old wish promised less than he could see).
      */
-    static final int DEFAULT_ORE = dev.aicompanion.entity.CompanionWork.MAX_ORE;
+    static final int DEFAULT_ORE = 4;
     static final int DEFAULT_GAME = 3;
     /** Unnumbered food/hunting requests make a larger, bounded food run. */
     static final int FOOD_RUN = 8;
@@ -412,7 +426,7 @@ public final class CompanionPlanRequirements {
     /**
      * Game log 22.10: «добудь пять руды», «добудь 20», «сколько сможешь», «добывай бесконечно» — every time the model sent a
      * single block, and Oleg said «готово». The amount the player said is the amount: digits or words, «сколько сможешь» is
-     * the most one order allows, no number for ore is sixteen. Only a plan with one kind of gathering is touched.
+     * the most one order allows, no number for ore is four. Only a plan with one kind of gathering is touched.
      */
     /**
      * A fresh villager's goods are fixed for good by the first trade: the model's consent stands only when the player's own words

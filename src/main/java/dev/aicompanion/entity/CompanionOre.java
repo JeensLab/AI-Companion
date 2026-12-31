@@ -197,6 +197,13 @@ public final class CompanionOre {
     /** A block turns at most three faces to the eye, one per axis: a ray for each. */
     private static final int RAYS_PER_BLOCK = 3;
 
+    /** How many ores of the kind are in sight about him now: the count one honest order promises. */
+    public static int visibleCount(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) {
+        Search search = new Search(level, origin, who, radius, kind);
+        while (!search.scan(level)) { }
+        return search.results(level).size();
+    }
+
     /** One look for ore from one place: {@link #visible} block by block, the caller's nearest first, until {@link #RAYS_PER_LOOK} rays are cast. */
     static final class Look {
         private final ServerLevel level;

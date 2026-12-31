@@ -238,7 +238,7 @@ public final class CompanionWorkCommands {
     private static final Pattern ANY_ORDER = Pattern.compile("^(?:(?<verb>(?:до|да)будь(?:ка)?|раздобудь(?:ка)?|сломай(?:ка)?|разбей|ломай|выломай"
             + "|накопай|выкопай|собери|сорви|нарви|набери|принеси|притащи|дай|достань|поищи|найди"
             + "|сделай|скрафти|смастери|создай|изготовь))"
-            + "(?: мне| нам| себе)?\\s+(?:(?<measure>блоков|блока|блок|штук|штуки|шт)\\s+)?(?<thing>\\p{L}+(?: \\p{L}+)?)"
+            + "(?: мне| нам| себе)?\\s+(?:(?<measure>блоков|блока|блок|штук|штуки|шт)\\s+)?(?<thing>\\p{L}+(?: (?!рядом\\b|поблизости\\b|с земли\\b|с дерева\\b|тут\\b|здесь\\b)\\p{L}+)?)"
             + "(?:\\s+(?:рядом|поблизости|с земли|с дерева|тут|здесь))?$", Pattern.UNICODE_CHARACTER_CLASS);
 
     /** «Принеси», «дай»: the thing is for the player, not only for his bag. */
@@ -284,8 +284,12 @@ public final class CompanionWorkCommands {
         // which splits it into steps of a stack each.
         int count = amount(said.count(), 1, 64, 8);
         if (count < 1 || count > 64) return null;
-        lastItem = id;
         boolean making = MAKING.contains(order.group("verb"));
+        // «Сделай доски» is still the model's: only the two clear making kinds name a group on a make order.
+        if (making && id.startsWith("#") && !java.util.Set.of("#minecraft:fences", "#minecraft:fence_gates").contains(id)) return null;
+        // «Сделай седло» names a thing the game has no recipe of: the model decides it, not a craft step that cannot run.
+        if (making && !id.startsWith("#") && !dev.aicompanion.entity.CompanionCraftCosts.supportsCraft(id, count)) return null;
+        lastItem = id;
         return "companion work " + (making ? "craft_item" : "obtain_item") + " " + count + " " + id
                 + (!making && GIVING.contains(order.group("verb")) ? " give" : "");
     }
@@ -302,6 +306,9 @@ public final class CompanionWorkCommands {
         // (the owner, 02.12: «добудь аметист» answered «С этим пока не справился» over the block that stood there).
         String block = dev.aicompanion.entity.CompanionItemLookup.blockOfWord(thing, names);
         if (block != null) return block;
+        // Only the exact name the game shows (or its word forms): no approximate guess («дерево» is no
+        // «Деревянный меч», «корова» no spawn egg, «портал» no End portal frame). The model decides the rest.
+        if (dev.aicompanion.entity.CompanionItemLookup.exactly(thing, names).isEmpty()) return null;
         return dev.aicompanion.entity.CompanionItemLookup.itemFor(thing, names);
     }
 
@@ -322,6 +329,7 @@ public final class CompanionWorkCommands {
      */
     public static String allItems(String text, String name, java.util.function.Function<net.minecraft.world.item.Item, String> names) {
         String value = plain(text, name).replace("-ка", "ка").replaceAll("\\s+", " ").trim();
+        if (value.matches("(?sU).*\\b(не|нельзя|нет)\\b.*")) return null;
         java.util.List<String> tokens = java.util.List.of(value.split(" "));
         if (!tokens.contains("все") && !tokens.contains("всё")) return null;
         var said = CompanionNumbers.parse(value);
@@ -336,8 +344,9 @@ public final class CompanionWorkCommands {
         String words = thing.toString();
         if (verb == null || words.split(" ").length > 2) return null;
         String id = words.isEmpty() ? lastItem : named(words, names);
+        if (words.isEmpty()) lastItem = null;
         if (id == null) return null;
-        lastItem = id;
+        if (!words.isEmpty()) lastItem = id;
         return "companion work obtain_item " + dev.aicompanion.entity.CompanionWork.ALL_VISIBLE + " " + id;
     }
 
