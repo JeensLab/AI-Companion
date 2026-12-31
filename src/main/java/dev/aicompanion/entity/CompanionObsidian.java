@@ -509,7 +509,7 @@ final class CompanionObsidian {
         if (c.isInWater()) c.getMoveControl().setWantedPosition(foothold.x, foothold.y, foothold.z, 1.0);
         if (!pickaxe()) { end(false, NO_PICKAXE + short_(got)); return; }
         ItemStack tool = c.getMainHandItem();
-        if (!w.items.canStore(List.of(new ItemStack(Items.OBSIDIAN)))) { end(false, FULL_BAG + short_(got)); return; }
+        if (!c.freeCell.forDrops(List.of(new ItemStack(Items.OBSIDIAN)))) { end(false, FULL_BAG + short_(got)); return; }
         c.workStatus("Копаю обсидиан.");
         if (!w.breaking.tick(level, target)) return;
         var drops = CompanionTools.drops(state, level, target, null, c, tool);
@@ -839,7 +839,7 @@ final class CompanionObsidian {
         if (!w.breaking.tick(level, cell)) return false;
         ItemStack tool = c.getMainHandItem();
         var drops = CompanionTools.drops(state, level, cell, null, c, tool);
-        if (!w.items.canStore(drops)) { c.putToolAway(); end(false, FULL_BAG + short_(got)); return false; }
+        if (!c.freeCell.forDrops(drops)) { c.putToolAway(); end(false, FULL_BAG + short_(got)); return false; }
         if (!level.destroyBlock(cell, false, c, 512)) { c.putToolAway(); made = null; return false; }
         CompanionTools.wearOnBreak(tool, level, state, cell, c);
         c.dropHarvest(cell, drops);
