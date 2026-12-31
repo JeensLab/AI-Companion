@@ -70,6 +70,8 @@ final class CompanionExpeditionDig {
     final Set<BlockPos> minedOre = new HashSet<>();
     /** The niches he cut for stone this step ({@link CompanionExpeditionStock}, which also clears them): his own air as well. */
     final Set<BlockPos> ownAir = new HashSet<>();
+    /** The way up is shut by ore alone: with no cell for one it is cut all the same, and what it drops stays lying ({@link CompanionExpeditionStairsUp}). */
+    boolean leavesOre;
     /** Cells walked into so far: the same for walking. */
     int walked;
     /** The last NO_TOOL was for an ore (it needs a better pickaxe), not for rock (it needs a stone pickaxe). */
@@ -170,12 +172,21 @@ final class CompanionExpeditionDig {
         boolean ore = state.is(Tags.Blocks.ORES);
         List<ItemStack> drops = Block.getDrops(state, level, pos, level.getBlockEntity(pos), owner, tool);
         // Rubble goes out for ore, as a player would throw it (ticket 124: a bag of dirt ended every trip at the first coal on the stairs).
-        while (ore && !w.items.canStore(drops)) if (!tossSpare(owner, level)) return Status.FULL;
+        while (ore && !w.items.canStore(drops)) if (!tossSpare(owner, level)) {
+            if (!leavesOre) return Status.FULL;
+            if (!makeRoom(level)) break;
+        }
+        boolean left = ore && !w.items.canStore(drops);
         if (!level.destroyBlock(pos, false, owner, 512)) return stuck("destroy_refused");
         tool.getItem().mineBlock(tool, level, state, pos, owner);
         broken++;
         lastBroken = pos.immutable();
         if (ore) minedOre.add(lastBroken);
+        if (left) {
+            dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "ore_left_lying", "entity", owner.getUUID(), "pos", lastBroken, "drops", drops);
+            toss(owner, level, pos, drops);
+            return done();
+        }
         // Ore falls at once: a save or quit mid-column must not lose a diamond. Only sealing blocks wait, for the pickup reason above.
         if (ore) {
             owner.dropHarvest(lastBroken, drops);
@@ -210,7 +221,7 @@ final class CompanionExpeditionDig {
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
             Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL),
             Set.of(Items.GUNPOWDER, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.POISONOUS_POTATO, Items.BIG_DRIPLEAF, Items.SMALL_DRIPLEAF,
-                    Items.HANGING_ROOTS, Items.MOSS_CARPET));
+                    Items.HANGING_ROOTS, Items.MOSS_CARPET, Items.CLAY_BALL));
 
     static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
 

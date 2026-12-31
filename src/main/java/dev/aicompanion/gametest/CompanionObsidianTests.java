@@ -101,6 +101,24 @@ public final class CompanionObsidianTests {
         });
     }
 
+    /** Game 31.12: twenty-seven cells of rotten flesh, a wooden pickaxe and the like, and the goal stood by the lava for want of one. He lets one go. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aBagOfRubbishGivesACellForTheObsidian(GameTestHelper h) {
+        ground(h);
+        for (int z = 16; z <= 18; z += 2) h.setBlock(new BlockPos(12, GROUND + 1, z), Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, new ItemStack(Items.IRON_INGOT, 64));
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.DIAMOND_PICKAXE));
+        c.setItem(1, new ItemStack(Items.ROTTEN_FLESH, 14));
+        c.setItem(2, new ItemStack(Items.WOODEN_PICKAXE));
+        var future = run(h, c, "[{\"action\":\"obtain_item\",\"item\":\"minecraft:obsidian\",\"count\":2}]");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Plan still running: " + c.getLastTaskResult());
+            h.assertTrue(count(c, Items.OBSIDIAN) == 2, "Not two obsidian: " + count(c, Items.OBSIDIAN) + ", " + future.join().report());
+            h.assertTrue(count(c, Items.IRON_INGOT) == 64 * (c.getContainerSize() - 2), "Something of use was let go of: " + c.getStoredItemsSummary());
+        });
+    }
+
     /** No obsidian about, lava there: it is still cooled with his bucket of water, and the plan says so first. */
     @GameTest(template = "tall_tree", timeoutTicks = 20)
     public static void lavaWithoutObsidianStillNeedsHisWaterBucket(GameTestHelper h) {
