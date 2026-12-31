@@ -359,7 +359,7 @@ public final class CompanionCourse {
         // He leads the player: with the player in another world he would walk on alone for twenty minutes, loading chunks.
         if (CompanionAway.playerElsewhere(owner)) {
             if (sites.wentThrough()) w.finish(true, "Ты прошёл первым.");
-            else w.finish(false, "Мы в разных местах. Остановился.");
+            else w.finish(false, CompanionTravelText.APART);
             return;
         }
         if (under.active()) { under.tick(level); return; }
@@ -399,13 +399,13 @@ public final class CompanionCourse {
             if (waitingSince < 0) {
                 waitingSince = now; urged = 1; w.route.stop(); owner.travel().reset(); point = null;
                 lagLine.say(this, now, "Веду товарища на " + heading.name + ", а он отстал на " + behind + " " + blocksWord(behind)
-                        + ". Я остановился и жду: подгони его, пусть догоняет.", "Не отставай, жду тебя.");
+                        + ". Я остановился и жду: подгони его, пусть догоняет.", CompanionTravelText.KEEP_UP);
             } else if (urged == 1 && now - waitingSince >= URGE_AGAIN) {
                 urged = 2;
                 owner.workStatus("Всё ещё жду. Ещё полминуты, и дальше без тебя не пойду.");
             }
             owner.getLookControl().setLookAt(player, 30, 30);
-            if (now - waitingSince > WAIT_TICKS) { w.finish(false, "Ты отстал, дальше без тебя не пойду. Стою тут." + sites.whereItIs()); return; }
+            if (now - waitingSince > WAIT_TICKS) { w.finish(false, CompanionTravelText.LEFT_BEHIND + sites.whereItIs()); return; }
             lastAdvance = now;
             return;
         }
