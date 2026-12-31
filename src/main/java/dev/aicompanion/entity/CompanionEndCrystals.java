@@ -155,7 +155,13 @@ public final class CompanionEndCrystals {
             if (standing.stream().anyMatch(one -> notFromHere.contains(one.getUUID()))) return false;
             // Told how many are the player's once all have been tried from where a way leads to them.
             boolean later = standing.stream().anyMatch(this::cutOff);
-            if (later && !toldCutOff) { toldCutOff = true; say("Отсюда до кристаллов не достать. Подойдём ближе — собью."); }
+            if (later && !toldCutOff) {
+                toldCutOff = true;
+                // «Come closer» would be nonsense right under it.
+                say(standing.stream().anyMatch(one -> cutOff(one) && c.distanceTo(one) < BLAST)
+                        ? "Отсюда кристалл не достать: меня взрывом накроет. Отойдём — собью."
+                        : "Отсюда до кристаллов не достать. Подойдём ближе — собью.");
+            }
             long unreached = standing.stream().filter(one -> left.contains(one.getUUID())).count();
             if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say("Кристаллы на колоннах сбил."); }
             if (unreached > 0 && !later && !toldLeft) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); }
@@ -285,7 +291,8 @@ public final class CompanionEndCrystals {
         looked = c.blockPosition();
         EndCrystal near = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && cutOff(one) && !friendBy(one))
                 .min(Comparator.comparingDouble(c::distanceToSqr)).orElse(null);
-        if (near == null || CompanionArrowFlight.toward(level, new Vec3(c.getX(), c.getEyeY() - .1, c.getZ()), near.getBoundingBox()) == null) return null;
+        // Nor while he is inside its blast: he would only walk to the same stands again.
+        if (near == null || c.distanceTo(near) < BLAST || CompanionArrowFlight.toward(level, new Vec3(c.getX(), c.getEyeY() - .1, c.getZ()), near.getBoundingBox()) == null) return null;
         // The mark off, the ticks it has cost kept.
         cutOff.put(near.getUUID(), new CutOff(null, cutOff.get(near.getUUID()).worked()));
         return near;
@@ -362,7 +369,8 @@ public final class CompanionEndCrystals {
         }
         CompanionTravel.Step step = c.work.route.legs(stand, 1.5);
         if (step != CompanionTravel.Step.WALKING) {
-            reached |= step == CompanionTravel.Step.NEAR;
+            // A stand inside the blast is no try: he does not shoot from there.
+            reached |= step == CompanionTravel.Step.NEAR && !inBlast();
             c.travel().reset();
             stand = null;
             if (!c.dragonBreath.ram.on()) standIndex++;
