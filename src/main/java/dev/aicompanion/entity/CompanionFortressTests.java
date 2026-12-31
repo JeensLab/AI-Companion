@@ -386,7 +386,7 @@ public final class CompanionFortressTests {
     }
 
     /** A companion with his player, both put where they are said to be. */
-    private static CompanionEntity withPlayer(GameTestHelper h, BlockPos he, BlockPos them) {
+    static CompanionEntity withPlayer(GameTestHelper h, BlockPos he, BlockPos them) {
         CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), he);
         var player = h.makeMockServerPlayerInLevel();
         BlockPos stand = h.absolutePos(them);

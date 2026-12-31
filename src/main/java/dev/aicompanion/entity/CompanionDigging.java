@@ -186,7 +186,12 @@ final class CompanionDigging {
 
     /** {@code head}: the upper block of the cell; what hangs from it (a hanging sign) is the cell's lower one, the lower block has only a floor under it. */
     boolean mayBreak(BlockPos pos, BlockState state, boolean head) {
-        if (!natural(state) || !state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || stairFloors.contains(pos) || !owner.leashAllows(pos)) return false;
+        return natural(state) && spares(pos, state, head);
+    }
+
+    /** The same but for what the block itself is: nothing of the player's, nothing that hangs or stands on it, no liquid by it, no door, bed or glass near. */
+    boolean spares(BlockPos pos, BlockState state, boolean head) {
+        if (!state.getFluidState().isEmpty() || placed.test(pos) || sites.test(pos) || refused.test(pos) || stairFloors.contains(pos) || !owner.leashAllows(pos)) return false;
         for (Direction side : Direction.values()) {
             BlockPos near = pos.relative(side);
             BlockState other = at(near);
@@ -220,11 +225,15 @@ final class CompanionDigging {
      * the way stands on its own, and the spec digs by them (the GameTest of the chest and the stair in the mine).
      */
     private boolean holds(BlockPos near, BlockState other) {
-        // ponytail: blocks only; an item frame or a painting on the wall is an entity and is not looked for (the search reads no entities).
-        // Upgrade: ask the Walker's check at the break for hanging entities on the block's faces.
+        // Blocks only: the search reads no entities; an item frame or a painting is looked for at the break ({@link #hung}).
         if (other.isAir() || other.canBeReplaced() || other.isCollisionShapeFullBlock(level, near)) return false;
         return other.getCollisionShape(level, near).isEmpty() || other.getPistonPushReaction() == PushReaction.DESTROY
                 || other.is(BlockTags.WOOL_CARPETS) || other.is(Blocks.MOSS_CARPET);
+    }
+
+    /** An item frame or a painting on one of its faces. */
+    static boolean hung(ServerLevel level, BlockPos pos) {
+        return !level.getEntitiesOfClass(net.minecraft.world.entity.decoration.HangingEntity.class, new net.minecraft.world.phys.AABB(pos).inflate(.05)).isEmpty();
     }
 
     private static boolean builtZone(BlockState state) {
@@ -390,7 +399,7 @@ final class CompanionDigging {
                 BlockState state = level.getBlockState(cell);
                 if (open(state)) continue;
                 if (!cell.equals(swinging)) {
-                    if (rules.asked(next, down) == null) return refuse(nav, c, cell);
+                    if (rules.asked(next, down) == null || hung(level, cell)) return refuse(nav, c, cell);
                     swinging = cell.immutable();
                 }
                 begin(c);
