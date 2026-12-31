@@ -105,7 +105,7 @@ final class CompanionObsidian {
     /** Cells of lava his water set or is setting: their obsidian is his even beside a portal. */
     private final Set<BlockPos> his = new HashSet<>();
     /** Obsidian and lava he found no way to. */
-    private final Set<BlockPos> passed = new HashSet<>();
+    final Set<BlockPos> passed = new HashSet<>();
     /** The bucket lying about him he walks to and takes up, and the drops no way led to (named honestly, never «нет лавы»). */
     private ItemEntity fetch;
     private final Set<java.util.UUID> fetchless = new HashSet<>();
@@ -387,7 +387,7 @@ final class CompanionObsidian {
      * his water out it is scooped first, and the drops let lie in it are given back to the pickup (left for the order's end, they
      * lay until they were gone).
      */
-    private void end(boolean success, String message) { end(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message)); }
+    void end(boolean success, String message) { end(success ? CompanionActionResult.ok(message) : CompanionActionResult.blocked(message)); }
 
     private void end(CompanionActionResult result) {
         if (water != null) { ending = result; return; }
