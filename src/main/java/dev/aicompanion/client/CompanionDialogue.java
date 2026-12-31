@@ -40,6 +40,13 @@ public final class CompanionDialogue {
     /** One place or a list of them: «12, 64, -30», «1, 2, 3; -4, 5, 6». */
     private static final String PLACES = "-?\\d+, -?\\d+, -?\\d+(?:; -?\\d+, -?\\d+, -?\\d+)*";
 
+    private static final Pattern GOAL_LIST = Pattern.compile("^(Дело долгое: [^.]+\\.) Сделаю: [^.]+\\.(?: Дальше — вместе с тобой: [^.]+\\.)?");
+
+    /** A long goal taken: the list of its steps is for the chat, read aloud it is a minute of paid voice (CompanionPlaybooks.summary). A short one is said. */
+    public static String spokenGoal(String text) {
+        return text.length() <= MODEL_VOICE_CHARACTERS ? text : GOAL_LIST.matcher(text).replaceFirst("$1 Весь список в чате.");
+    }
+
     private static final int MODEL_VOICE_SENTENCES = 3;
     private static final int MODEL_VOICE_CHARACTERS = 240;
     // A model can start the next sentence in lowercase or put each step on a separate line.
