@@ -39,33 +39,33 @@ public final class CompanionCrystalBlowTests {
         for (var entity : level.getAllEntities()) if (entity instanceof EndCrystal crystal) crystals.add(crystal);
         crystals.forEach(EndCrystal::discard);
     }
-    @AfterBatch(batch = "blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_wide") public static void afterWide(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_too_wide") public static void afterTooWide(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_few") public static void afterFew(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_stop") public static void afterStop(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_bow") public static void afterBow(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_three") public static void afterThree(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_tall") public static void afterTall(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_high") public static void afterHigh(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_top") public static void afterTop(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_wait") public static void afterWait(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_guard") public static void afterGuard(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_off") public static void afterOff(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_no_way") public static void afterNoWay(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_cage") public static void afterCage(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
-    @AfterBatch(batch = "blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_wide") public static void afterWide(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_too_wide") public static void afterTooWide(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_few") public static void afterFew(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_stop") public static void afterStop(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_bow") public static void afterBow(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_three") public static void afterThree(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_tall") public static void afterTall(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_high") public static void afterHigh(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_top") public static void afterTop(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_wait") public static void afterWait(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_guard") public static void afterGuard(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_off") public static void afterOff(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_no_way") public static void afterNoWay(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_cage") public static void afterCage(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_bare")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
     public static void withNoBowHeBreaksItFromUnderAndLives(GameTestHelper h) { broken(h, 2, fighter(h, BLOCKS, false), tower(h, 2)); }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_three")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_three")
     public static void atAPillarOfRadiusThreeHeBreaksIt(GameTestHelper h) { broken(h, 3, fighter(h, BLOCKS, false), tower(h, 3)); }
 
     /** The End's stone in the bag is a block for this column, and for no other of his. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_tall")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_tall")
     public static void inDiamondsHeGoesHigherOnTheEndsStone(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2, 18);
         CompanionEntity c = fighter(h, 0, false);
@@ -76,7 +76,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** A column of thirty: no armour makes the fall off it one to live through, so it is not raised. */
-    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "blow_high")
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_high")
     public static void aColumnThatWouldKillHimIsNotRaised(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2, 31);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -87,7 +87,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** The player comes under the crystal as he climbs: he waits at the top, and «стоп» brings him down from there. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_top")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_top")
     public static void toldToStopAtTheTopHeComesDown(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -103,7 +103,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** The dragon comes near mid-climb: down he comes, and goes up again once it is away. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_dragon")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_dragon")
     public static void withTheDragonNearHeComesDownAndGoesAgainLater(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -119,10 +119,10 @@ public final class CompanionCrystalBlowTests {
                 && CompanionEndCrystals.said(c).contains("Дракон рядом — слезаю, пережду."), "Phase " + phase[0] + " " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
     }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blow_wait")
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_wait")
     public static void toldToWaitOnTheWayToTheTowerHeStays(GameTestHelper h) { orderedOff(h, "wait"); }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blow_guard")
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_guard")
     public static void toldToGuardOnTheWayToTheTowerHeStays(GameTestHelper h) { orderedOff(h, "protect"); }
 
     /** «Жди», «охраняй» before the first block: no column after it, nothing of his spent. */
@@ -143,7 +143,7 @@ public final class CompanionCrystalBlowTests {
                 "Went on after «" + order + "»: " + (highest[0] - floor) + " " + CompanionEndCrystals.state(c)));
     }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "blow_off")
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "crystal_blow_off")
     public static void switchedOffMidClimbHeComesDown(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -157,7 +157,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** Penned away from the tower: no way to the column's foot is no try, and one word of it; once out, he breaks it. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_no_way")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_no_way")
     public static void withNoWayToTheFootTheCrystalIsNotSpent(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -179,7 +179,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** A cage he has opened still has its corner bars: with the arrows gone he does not reach through them. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_cage")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_cage")
     public static void anOpenedCageIsNotStruckThrough(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         cage(h);
@@ -207,7 +207,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** Hurt on the way up past what the column allows: down, and up again once he is better, with no try spent. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_hurt")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_hurt")
     public static void woundedMidClimbHeComesDownAndGoesAgain(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -221,10 +221,10 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** The widest pillar a blow gets past: only its corner cell is out of the pillar and within reach. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_wide")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_wide")
     public static void atAWidePillarHeTakesTheCorner(GameTestHelper h) { broken(h, 4, fighter(h, BLOCKS, false), tower(h, 4)); }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "blow_too_wide")
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_too_wide")
     public static void atAPillarTooWideItStaysThePlayers(GameTestHelper h) {
         EndCrystal crystal = tower(h, 5);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -232,7 +232,7 @@ public final class CompanionCrystalBlowTests {
                 && CompanionEndCrystals.said(c).contains("Нечем сбивать кристаллы: нужны лук и стрелы."), "Said " + CompanionEndCrystals.said(c))));
     }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "blow_few")
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "crystal_blow_few")
     public static void withTooFewBlocksHeDoesNotStart(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, 5, false);
@@ -244,7 +244,7 @@ public final class CompanionCrystalBlowTests {
         }));
     }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "blow_stop")
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "crystal_blow_stop")
     public static void toldToStopOnTheWayUpHeComesDown(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, false);
@@ -263,7 +263,7 @@ public final class CompanionCrystalBlowTests {
         });
     }
 
-    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blow_bow")
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "crystal_blow_bow")
     public static void withABowHeShootsAndDoesNotClimb(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         CompanionEntity c = fighter(h, BLOCKS, true);
@@ -275,7 +275,7 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** Armed, but walled in under the pillar: every stand out of the blast is past the wall, so it is the blow. */
-    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_penned")
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_penned")
     public static void withNoStandOutOfTheBlastHeBreaksItByHand(GameTestHelper h) {
         EndCrystal crystal = tower(h, 2);
         for (int k = -5; k <= 5; k++) for (int l = -5; l <= 5; l++)
