@@ -37,7 +37,8 @@ final class CompanionAgendaDanger {
      * its next step (game 30.12: thirteen rods of eight, wave after wave till the arrows were gone). He says it once; true when he has.
      */
     static boolean enoughRods(Goal goal, CompanionEntity c, CompanionFacts facts) {
-        if (!(c.getTarget() instanceof Blaze) || goal.reached.contains(RODS_SAID)) return false;
+        // A dead blaze is still his target for a while, and no danger: the goal would go on in the same second and talk over the word.
+        if (!(c.getTarget() instanceof Blaze blaze && blaze.isAlive()) || goal.reached.contains(RODS_SAID)) return false;
         var all = goal.book().milestones();
         if (all.stream().noneMatch(step -> step.kind() == CompanionMilestones.Kind.PREY && step.item() == Items.BLAZE_ROD && step.satisfied(facts, goal.fallback, all))) return false;
         goal.reached.add(RODS_SAID);
