@@ -81,10 +81,17 @@ final class CompanionCover extends Goal {
     private long until;
     /** Out of the fight for want of food: down to this health he goes, at this one he is back in it (as a hunt's retreat, CompanionHunting). */
     private static final float SPENT = 10, FIT = 16;
-    /** How far about him such blazes count, how far from the player he still hides, the pause before the word about it is said again (ticks). */
-    private static final int BLAZES = 16, BLAZES_MAX = 8, FROM_PLAYER = 16, TOLD_AGAIN = CompanionEating.HUNGRY_PAUSE;
+    /** How far about him such blazes count and how many of them, food lying this near is fetched, the pause before the word about it is said again (ticks). */
+    private static final int BLAZES = 16, BLAZES_MAX = 8, FOOD = 5, TOLD_AGAIN = CompanionEating.HUNGRY_PAUSE;
+    /** Following the player: this far from him he leaves the cover to go after him, and hides again only this near; a place to hide in, and one to step back to, is no farther from him than these. */
+    private static final double LEFT_BEHIND = 18, CAUGHT_UP = 8, HIDE_NEAR = 14, BACK_NEAR = 8;
     private boolean spent;
-    private long toldAt = Long.MIN_VALUE / 2;
+    private long toldAt = Long.MIN_VALUE / 2, nextSpent;
+    /** Going after the player, who has gone on; nothing hides him from all of them, the nearer half is asked next; the search is not over, it is asked again at once. */
+    private boolean catchingUp, half, unanswered;
+    /** The blazes that saw him or were after him since he was spent: hidden from them, he still is. The food lying about that he has gone for already. */
+    private final Set<LivingEntity> known = new java.util.LinkedHashSet<>();
+    private final Set<Integer> fetched = new HashSet<>();
 
     CompanionCover(CompanionEntity c, CompanionExtinguish extinguish) {
         this.c = c; this.extinguish = extinguish;
@@ -104,7 +111,10 @@ final class CompanionCover extends Goal {
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || c.bodyguard.active() || !canSearch()) return false;
         long now = level.getGameTime();
-        if (now - lookedAt >= AGAIN && (spent = spent(level))) return hides(level, now);
+        if (now - lookedAt >= AGAIN && now >= nextSpent) {
+            if (spent = spent(level)) return hides(level, now);
+            nextSpent = now + AGAIN;
+        }
         if (c.tickCount - c.waterBucket.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
         // By the shots noted when they hit: a fire tick or a burning floor has replaced the game's last damage source long before a way is found.
         List<LivingEntity> fresh = c.waterBucket.shooters.within(HIT_FRESH);
@@ -126,7 +136,7 @@ final class CompanionCover extends Goal {
         steppingBack = false;
         // A search not finished in its tick goes on in the next one: asked again then, not after the pause.
         if (path == null && c.work.route.busyAnswers() != busy) retrySoon(now);
-        else if (path == null && !playerUnderBlows(from)) steppingBack = (path = back(level, from)) != null;
+        else if (path == null && !playerUnderBlows(from)) steppingBack = (path = back(level, from, Double.MAX_VALUE)) != null;
         if (path == null) return false;
         retries = 0;
         hiding = List.copyOf(from);
@@ -135,36 +145,63 @@ final class CompanionCover extends Goal {
 
     /**
      * Badly hurt, nothing to eat, and blazes that keep coming (a spawner by, or two of them and more): he fought them to his death once the
-     * meat was gone (ticket 413). Not from a single blaze with no spawner by, not on a mine trip or at an order, and not from a player who is struck and badly hurt himself.
+     * meat was gone (ticket 413). Not from a single blaze with no spawner by, not at an order (one to fight ends by itself, CompanionHunting.retreat),
+     * not from a player who is struck and badly hurt himself, and not when the player he follows has gone on.
      */
     private boolean spent(ServerLevel level) {
-        if (c.getHealth() > (spent ? FIT - .5F : SPENT) || c.work.isActive() && !c.work.fightsByOrder() || CompanionEating.hasMeal(c)) return false;
+        boolean hides = c.getHealth() <= (spent ? FIT - .5F : SPENT) && !c.work.isActive() && !CompanionEating.hasMeal(c) && !leftBehind(level) && !playerInTrouble();
+        if (hides) {
+            int blazes = blazes(level).size();
+            hides = blazes > 1 || blazes == 1 && c.work.hunting.bySpawner();
+        }
+        if (!hides) { known.clear(); fetched.clear(); half = false; }
+        return hides;
+    }
+
+    private boolean leftBehind(ServerLevel level) {
         var player = c.getOwnerPlayer();
-        if (player != null && (player.level() != level || c.distanceToSqr(player) > FROM_PLAYER * FROM_PLAYER
-                || player.getHealth() <= player.getMaxHealth() / 2 && player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() <= HOLD)) return false;
-        int blazes = blazes(level).size();
-        return blazes > 1 || blazes == 1 && c.work.hunting.bySpawner();
+        if (player == null || !follows()) return catchingUp = false;
+        return catchingUp = player.level() != level || c.distanceToSqr(player) > (catchingUp ? CAUGHT_UP * CAUGHT_UP : LEFT_BEHIND * LEFT_BEHIND);
     }
 
-    /** The blazes about him, the nearest first. */
+    private boolean follows() { return c.isFollowing() || c.isProtecting(); }
+
+    private boolean playerInTrouble() {
+        var player = c.getOwnerPlayer();
+        return player != null && player.getHealth() <= player.getMaxHealth() / 2 && player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() <= HOLD;
+    }
+
+    /** The blazes about him that see him, are after him or shot him lately, and those that did so before he hid. One walled in is none of them. */
     private List<LivingEntity> blazes(ServerLevel level) {
-        List<LivingEntity> found = new ArrayList<>(level.getEntitiesOfClass(net.minecraft.world.entity.monster.Blaze.class, c.getBoundingBox().inflate(BLAZES), LivingEntity::isAlive));
-        found.sort(Comparator.comparingDouble(c::distanceToSqr));
-        return found.size() > BLAZES_MAX ? found.subList(0, BLAZES_MAX) : found;
+        known.removeIf(blaze -> !blaze.isAlive() || blaze.distanceToSqr(c) > BLAZES * BLAZES);
+        List<LivingEntity> shots = c.waterBucket.shooters.within(HOLD);
+        for (var blaze : level.getEntitiesOfClass(net.minecraft.world.entity.monster.Blaze.class, c.getBoundingBox().inflate(BLAZES), LivingEntity::isAlive))
+            if (known.size() < BLAZES_MAX && !known.contains(blaze) && blaze.distanceToSqr(c) <= BLAZES * BLAZES
+                    && (blaze.getTarget() == c || shots.contains(blaze) || c.hasLineOfSight(blaze))) known.add(blaze);
+        return List.copyOf(known);
     }
 
-    /** Out of the sight of them all, or of the nearer half; with nothing to hide behind, farther from them; with neither he fights on. */
+    /**
+     * To food lying by, else out of the sight of them all, else (asked in another tick, a scan is dear) of the nearer half; with nothing to hide
+     * behind, farther from them; with neither he fights on.
+     */
     private boolean hides(ServerLevel level, long now) {
         lookedAt = now;
+        unanswered = steppingBack = false;
         List<LivingEntity> from = blazes(level);
-        Set<BlockPos> cells = hidden(level, from);
-        if (cells.isEmpty()) cells = hidden(level, from = from.subList(0, (from.size() + 1) / 2));
         int busy = c.work.route.busyAnswers();
-        path = cells.isEmpty() ? null : c.work.route.toCells(cells);
-        steppingBack = false;
-        if (path == null && c.work.route.busyAnswers() != busy) { retrySoon(now); return false; }
-        if (path == null) steppingBack = (path = back(level, from)) != null;
-        if (path == null) return false;
+        path = toFood(level);
+        if (path == null) {
+            if (half) from = from.stream().sorted(Comparator.comparingDouble(c::distanceToSqr)).limit((from.size() + 1) / 2).toList();
+            Set<BlockPos> cells = nearPlayer(hidden(level, from));
+            path = cells.isEmpty() ? null : c.work.route.toCells(cells);
+            if (path == null && c.work.route.busyAnswers() != busy) { unanswered = true; retrySoon(now); return false; }
+            if (path == null && !half && from.size() > 1) { half = unanswered = true; lookedAt = now - AGAIN; return false; }
+            half = false;
+            if (path == null) steppingBack = (path = back(level, from, follows() ? BACK_NEAR : Double.MAX_VALUE)) != null;
+        }
+        // Nothing found: not looked for again for a second and a half.
+        if (path == null) { lookedAt = now + 2 * AGAIN; return false; }
         hiding = List.copyOf(from);
         if (now - toldAt >= TOLD_AGAIN && c.talksOnOwn()) {
             toldAt = now;
@@ -172,6 +209,27 @@ final class CompanionCover extends Goal {
             c.autonomySay(c.work.hunting.bySpawner() ? "Еда кончилась, отхожу от ифритов. Дай поесть или сломай спавнер." : "Еда кончилась, отхожу от ифритов. Дай поесть.");
         }
         return true;
+    }
+
+    /** The way to food lying a few steps off, thrown to him or not: gone for once each. */
+    private Path toFood(ServerLevel level) {
+        for (var item : level.getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, c.getBoundingBox().inflate(FOOD, 2, FOOD),
+                item -> !fetched.contains(item.getId()) && item.onGround() && !item.hasPickUpDelay() && CompanionEating.safeFood(item.getItem()) && c.loot.isLoose(item) && c.loot.hasRoomFor(item))) {
+            int busy = c.work.route.busyAnswers();
+            Path way = c.work.route.toCells(Set.of(item.blockPosition()));
+            if (way != null || c.work.route.busyAnswers() == busy) fetched.add(item.getId());
+            if (way != null) return way;
+        }
+        return null;
+    }
+
+    /** Of these cells, the ones not too far from the player he follows. */
+    private Set<BlockPos> nearPlayer(Set<BlockPos> cells) {
+        var player = c.getOwnerPlayer();
+        if (player == null || !follows()) return cells;
+        Set<BlockPos> near = new HashSet<>(cells);
+        near.removeIf(cell -> player.distanceToSqr(cell.getBottomCenter()) > HIDE_NEAR * HIDE_NEAR);
+        return near;
     }
 
     /**
@@ -232,15 +290,21 @@ final class CompanionCover extends Goal {
         if (extinguish.wouldRun(level) || !(spent = spent(level))) return false;
         until = now + RUN + HOLD;
         if (!c.work.route.legOver()) return true;
-        for (LivingEntity blaze : blazes(level)) if (c.hasLineOfSight(blaze)) {
+        boolean found = unanswered;
+        // Stepped back with nothing to hide behind he is in their sight anyway: he stays till he is shot at there.
+        if (steppingBack) found |= c.waterBucket.shooters.tick() != shotSeen;
+        else for (LivingEntity blaze : blazes(level)) found |= c.hasLineOfSight(blaze);
+        // Food thrown to him where he hides, or found there by a blaze: straight on to the next place, let go of, his legs would take him to the player among them.
+        Path food = found ? null : toFood(level);
+        if (!found && food == null) return true;
+        if (food != null) path = food;
+        else {
             if (c.waterBucket.shooters.tick() != shotSeen) spoil(true);
             shotSeen = c.waterBucket.shooters.tick();
-            // Straight on to the next place: let go of, his legs would take him to the player among them.
-            if (!hides(level, now)) return false;
-            end = path.getTarget();
-            c.work.route.walk(path);
-            return true;
+            if (!hides(level, now)) { nextCheck = now + 2; return unanswered; }
         }
+        end = path.getTarget();
+        c.work.route.walk(path);
         return true;
     }
 
@@ -276,7 +340,7 @@ final class CompanionCover extends Goal {
         // The time in the cover is not the order's: its deadline moves by it, as for the creeper guard.
         c.work.credit(c.level().getGameTime() - begun);
         // A way is looked for anew no sooner than the pause after.
-        lookedAt = c.level().getGameTime();
+        lookedAt = Math.max(lookedAt, c.level().getGameTime());
     }
 
     /** The player was struck lately by a foe he can get to, not one of those he keeps away from. */
@@ -412,12 +476,13 @@ final class CompanionCover extends Goal {
      * next hit would throw him down. Cornered, there is none and he stays. At rest after a retreat none is taken: the shooter may be
      * one he can walk to, and he goes for it (CompanionExpeditionFight.metAtRest).
      */
-    private Path back(ServerLevel level, List<LivingEntity> from) {
+    private Path back(ServerLevel level, List<LivingEntity> from, double nearPlayer) {
         if (c.work.expedition.fight.resting()) return null;
         List<Vec3> eyes = new ArrayList<>(from.size());
         for (LivingEntity shooter : from) eyes.add(shooter.getEyePosition());
         BlockPos at = c.blockPosition(), end = null;
         double most = nearest(eyes, at) + BACK;
+        var player = c.getOwnerPlayer();
         Map<BlockPos, BlockPos> before = new HashMap<>();
         ArrayDeque<BlockPos> queue = new ArrayDeque<>(List.of(at));
         before.put(at, at);
@@ -426,6 +491,7 @@ final class CompanionCover extends Goal {
             double distance = nearest(eyes, cell);
             // The nearest in steps among the farthest: the queue gives them in the order of steps.
             if (distance >= most && (end == null || distance > most + 1) && !spoiledNear(cell) && c.leashAllows(cell)
+                    && (player == null || nearPlayer == Double.MAX_VALUE || player.distanceToSqr(cell.getBottomCenter()) <= nearPlayer * nearPlayer)
                     && CompanionFootwork.shortage(level, cell.getBottomCenter(), from) == 0) { end = cell; most = distance; }
             for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL)
                 for (int dy = 1; dy >= -2; dy--) {

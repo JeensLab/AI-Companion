@@ -287,12 +287,83 @@ public final class CompanionCoverTests {
         CompanionEntity c = hungry(h);
         if (trouble) h.setBlock(new BlockPos(8, GROUND + 1, 20), Blocks.SPAWNER);
         Blaze blaze = onTheFloor(h, c);
-        var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+        var player = owner(h, c);
         h.onEachTick(() -> {
             if (trouble) { player.setHealth(8); player.setLastHurtByMob(blaze); }
             h.assertTrue(!covering(c), "He hides");
             if (blaze.getHealth() < blaze.getMaxHealth()) h.succeed();
         });
+    }
+
+    /** Ordered to fight while he hides: the order is not left hanging behind the cover, the hunt ends with its own word. */
+    @GameTest(template = "empty", timeoutTicks = 800)
+    public static void orderedToFightInTheCoverTheOrderEnds(GameTestHelper h) {
+        CompanionEntity c = hungry(h);
+        h.setBlock(new BlockPos(8, GROUND + 1, 20), Blocks.SPAWNER);
+        onTheFloor(h, c);
+        h.spawn(EntityType.BLAZE, 10, GROUND + 1, 14).setNoAi(true);
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(covering(c), "Not hidden, the scene proves nothing");
+            CompanionEvents.executeAction(owner(h, c), "hunt_mobs", "", 1);
+            h.assertTrue(c.hasActiveWorkOrder(), "Not accepted: " + c.getLastTaskResult());
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 110 && !c.hasActiveWorkOrder(), "The order hangs, cover " + covering(c)));
+    }
+
+    /** Two blazes shut in stone, neither sees him: hungry and wounded, he still follows the player. */
+    @GameTest(template = "empty", timeoutTicks = 600)
+    public static void blazesWalledInDoNotKeepHimFromFollowing(GameTestHelper h) {
+        CompanionEntity c = hungry(h);
+        for (int i = 0; i < 2; i++) {
+            BlockPos cell = new BlockPos(4 + 8 * i, GROUND + 1, 3);
+            for (BlockPos at : BlockPos.betweenClosed(cell.offset(-1, 0, -1), cell.offset(1, 2, 1))) h.setBlock(at, Blocks.STONE);
+            h.setBlock(cell, Blocks.AIR);
+            h.setBlock(cell.above(), Blocks.AIR);
+            h.spawn(EntityType.BLAZE, cell.getX(), cell.getY(), cell.getZ()).setNoAi(true);
+        }
+        follows(h, c);
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 20 && c.distanceTo(owner(h, c)) < 6, "He does not follow: " + c.distanceTo(owner(h, c)) + ", cover " + covering(c)));
+    }
+
+    /** The player he follows stands beyond the blazes, as far off as he may be left: he does not go to and fro between the wall and him. */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void hidingAndFollowingAreNotTakenInTurns(GameTestHelper h) {
+        CompanionEntity c = hungry(h);
+        for (int i = 0; i < 2; i++) h.spawn(EntityType.BLAZE, 6 + 4 * i, GROUND + 1, 12).setNoAi(true);
+        follows(h, c);
+        int[] starts = {0};
+        boolean[] was = {false};
+        h.onEachTick(() -> {
+            if (covering(c) && !was[0]) starts[0]++;
+            was[0] = covering(c);
+            h.assertTrue(starts[0] <= 4, "Hid " + starts[0] + " times by " + h.getTick());
+            if (h.getTick() == 800) h.succeed();
+        });
+    }
+
+    private static net.minecraft.server.level.ServerPlayer owner(GameTestHelper h, CompanionEntity c) {
+        return (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+    }
+
+    /** «За мной», the player by the far wall. */
+    private static void follows(GameTestHelper h, CompanionEntity c) {
+        CompanionEvents.executeAction(owner(h, c), "follow", "", 1);
+        BlockPos far = h.absolutePos(new BlockPos(8, GROUND + 1, 21));
+        owner(h, c).teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
+    }
+
+    /** Bread thrown to him where he hides, three blocks off: he fetches it. */
+    @GameTest(template = "empty", timeoutTicks = 500)
+    public static void breadThrownToHimInTheCoverIsFetched(GameTestHelper h) {
+        CompanionEntity c = hungry(h);
+        for (int i = 0; i < 2; i++) h.spawn(EntityType.BLAZE, 6 + 4 * i, GROUND + 1, 12).setNoAi(true);
+        h.runAtTickTime(100, () -> {
+            h.assertTrue(covering(c), "Not hidden, the scene proves nothing");
+            var bread = new net.minecraft.world.entity.item.ItemEntity(h.getLevel(), c.getX() + 3, c.getY() + .2, c.getZ(), new ItemStack(Items.BREAD, 5), 0, 0, 0);
+            bread.setPickUpDelay(40);
+            h.getLevel().addFreshEntity(bread);
+        });
+        h.succeedWhen(() -> h.assertTrue(h.getTick() > 100 && c.getHealth() > 9, "The bread lies by him, cover " + covering(c)));
     }
 
     private static CompanionEntity hungry(GameTestHelper h) {
