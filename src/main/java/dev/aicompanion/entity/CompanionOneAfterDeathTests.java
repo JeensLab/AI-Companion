@@ -34,7 +34,7 @@ import java.util.UUID;
 @PrefixGameTestTemplate(false)
 public final class CompanionOneAfterDeathTests {
     private static final String[] KEYS = {"aicompanion:canonical_companion", "aicompanion:last_chunk", "aicompanion:last_dimension",
-            "aicompanion:chunk_loading_enabled"};
+            CompanionChunks.CHUNK_LOADING_ENABLED};
 
     @GameTest(template = "tall_tree", timeoutTicks = 100)
     public static void playerRespawnKeepsTheRegisteredCompanion(GameTestHelper h) {
