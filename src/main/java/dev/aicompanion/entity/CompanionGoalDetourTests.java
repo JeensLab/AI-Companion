@@ -425,6 +425,28 @@ public final class CompanionGoalDetourTests {
         for (int x = 11; x <= 14; x++) for (int z = 11; z <= 14; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.WATER);
     }
 
+    /**
+     * Game 31.12: the 64 cobblestone of the dragon goal were topped up again after every single one spent, by 1–9 stones, with «Дальше: 64
+     * булыжника» aloud each time. Once he has them, the stage stands until a quarter is gone.
+     */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 200)
+    public static void aFewCobblestoneSpentAreNotFetchedAtOnce(GameTestHelper h) {
+        var f = scene(h);
+        f.start("defeat_ender_dragon", 0);
+        h.runAtTickTime(45, () -> {
+            f.c.setItem(12, ItemStack.EMPTY);
+            f.c.setItem(3, new ItemStack(Items.COBBLESTONE, 55));
+            h.assertTrue(!"stock:cobblestone".equals(f.next()), "Off for nine cobblestone: " + f.state());
+            f.c.setItem(3, new ItemStack(Items.COBBLESTONE, 40));
+            // The goal looks at the facts again between two steps.
+            CompanionAgenda.cancelRun(f.p.getUUID(), f.c);
+        });
+        h.runAtTickTime(90, () -> {
+            h.assertTrue("stock:cobblestone".equals(f.next()), "A short stock is not topped up: " + f.next() + " " + f.state());
+            h.succeed();
+        });
+    }
+
     private static Scene scene(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);
@@ -456,6 +478,7 @@ public final class CompanionGoalDetourTests {
         void listen() {
             if (c.autonomyLineSerial() != serial[0]) { serial[0] = c.autonomyLineSerial(); lines.add(c.autonomyLine()); }
         }
+        String next() { return CompanionAgenda.next(goal(), CompanionFacts.of(c)).key(); }
         long said(String words) { return lines.stream().filter(line -> line.contains(words)).count(); }
         String state() { return goal().state() + " " + goal().reason() + " / " + c.getStoredItemsSummary() + " / " + lines; }
         int count(Item item) {

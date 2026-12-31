@@ -419,9 +419,10 @@ public final class CompanionAgenda {
         if (level != null && CompanionAgendaBelongings.recover(data, goal, c, level)) return;
         long orphan = level == null ? -1 : c.batches().readyOrphan(level);
         if (orphan > 0 && goal.workTicks < STALL_TICKS && !CompanionAgendaMine.batchWaits(goal, c, level)) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        CompanionAgendaSaid.keepStock(data, goal, facts);
         var book = goal.book();
         List<Milestone> all = book.milestones();
-        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         CompanionAgendaDiamonds.regain(data, goal, all, facts);
         int done = (int) all.stream().filter(milestone -> milestone.satisfied(facts, goal.fallback, all)).count();
         if (done != goal.done) {
