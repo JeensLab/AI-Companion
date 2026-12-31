@@ -391,7 +391,7 @@ public final class CompanionCourse {
                 w.route.stop(); w.finish(true, "Нашли " + (animal != null ? animal.many : TARGETS.get(target)) + ", вон там."); return;
             }
         }
-        if (crossing.driven(level) || owner.fighting()) { lastAdvance = now; return; }
+        if (crossing.driven(level) || owner.social.fightHolds()) { lastAdvance = now; return; }
         var player = owner.getOwnerPlayer();
         if (sites.beside() && sites.holds(level)) { lastAdvance = now; return; }
         if (!sites.beside() && player != null && player.level() == level && !crossing.digs() && lags(player.getX(), player.getZ(), along)) {

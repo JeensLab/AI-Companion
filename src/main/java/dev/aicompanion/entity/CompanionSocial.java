@@ -20,6 +20,10 @@ final class CompanionSocial {
     private int timeBand = -1;
     final CompanionWorldTalk world = new CompanionWorldTalk();
     private boolean attacked;
+    /** A foe after him or the player that he does not take on himself (out of his reach) holds a walk he leads this long, no longer. */
+    private static final int IDLE_FOE = 20 * 4;
+    /** Ticks a foe has been about with him fighting none. */
+    private int idleFoe;
     private boolean environmentInitialized;
     private final CompanionUrgent urgent = new CompanionUrgent();
     private String urgentKey = "";
@@ -290,10 +294,14 @@ final class CompanionSocial {
         if (owner.campfirePose() == CompanionCampfire.PLAYING) expression = owner.campfire.mood();
         owner.getEntityData().set(CompanionEntity.DATA_EXPRESSION, expression.ordinal());
         // A hunt for meat is no fight; a monster he fights or one near him after either of them is.
-        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, combat && CompanionCombat.hostile(owner.getTarget()) || attacked);
+        boolean fights = combat && CompanionCombat.hostile(owner.getTarget());
+        owner.getEntityData().set(CompanionEntity.DATA_FIGHTING, fights || attacked);
+        idleFoe = attacked && !fights ? idleFoe + 1 : 0;
         owner.getEntityData().set(CompanionEntity.DATA_SOCIAL_SAFE, !danger && !combat && !owner.nearbySocialThreat && owner.tickCount - owner.lastHurtTick > 200
                 && (owner.getOwnerPlayer() == null || owner.getOwnerPlayer().getHealth() > 8 && owner.getOwnerPlayer().hurtTime == 0));
     }
+    /** A fight that a walk he leads waits for: not a blaze behind a wall that only looks at them, he stood by it for good (the fortress, 01.01). */
+    boolean fightHolds() { return owner.fighting() && idleFoe <= IDLE_FOE; }
     boolean sociallySafe() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL_SAFE); }
     String socialObservation() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL); }
     int socialSequence() { return owner.getEntityData().get(CompanionEntity.DATA_SOCIAL_SERIAL); }
