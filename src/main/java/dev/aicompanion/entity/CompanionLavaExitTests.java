@@ -114,8 +114,28 @@ public final class CompanionLavaExitTests {
     @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
     public static void getsOutOfLavaByASteepShore(GameTestHelper h) { overHisHead(h, -3, 2); }
 
+    /** Game 30.12, minutes later: off the very end of the bridge, a block of it in the lava. The only cell a block holds in is one his own side is in: he floated there for a minute and burned. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void getsOutOfLavaAtTheEndOfHisBridge(GameTestHelper h) { offTheEnd(h, 8.094); }
+
+    /** Nearer still: he floats in that cell himself. */
+    @GameTest(template = "marathon_cave", timeoutTicks = TIMEOUT)
+    public static void getsOutOfLavaRightAgainstTheEndOfHisBridge(GameTestHelper h) { offTheEnd(h, 7.5); }
+
+    private static void offTheEnd(GameTestHelper h, double x) {
+        CompanionEntity c = sea(h, 99, 99);
+        int y = GROUND + 8;
+        for (int along = 1; along <= 6; along++) h.setBlock(new BlockPos(along, y + 1, 8), Blocks.COBBLESTONE);
+        for (int up = 0; up <= 6; up++) h.setBlock(new BlockPos(6, y + up, 8), up == 1 ? Blocks.COBBLESTONE : Blocks.NETHERRACK);
+        var at = h.absoluteVec(new net.minecraft.world.phys.Vec3(x, y, 8.5));
+        c.moveTo(at.x, at.y, at.z, 0, 0);
+        getsOut(h, c);
+    }
+
     /** A sea of lava with one row of stone in it, two cells from him, from {@code low} to {@code high} over the top of the lava: he climbs out onto a block of his own and stays out. */
-    private static void overHisHead(GameTestHelper h, int low, int high) {
+    private static void overHisHead(GameTestHelper h, int low, int high) { getsOut(h, sea(h, low, high)); }
+
+    private static CompanionEntity sea(GameTestHelper h, int low, int high) {
         int y = GROUND + 8;
         for (int x = 0; x <= 16; x++) for (int z = 0; z <= 16; z++) for (int up = -4; up <= 7; up++) {
             boolean edge = x == 0 || x == 16 || z == 0 || z == 16;
@@ -125,6 +145,10 @@ public final class CompanionLavaExitTests {
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 16));
         c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
         c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        return c;
+    }
+
+    private static void getsOut(GameTestHelper h, CompanionEntity c) {
         h.onEachTick(() -> {
             if (!c.isAlive()) h.fail("Burned to death at tick " + h.getTick());
             if (h.getTick() < OUT_BY) return;
