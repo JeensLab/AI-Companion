@@ -53,7 +53,7 @@ public final class CompanionRodsInReachTests {
         h.runAtTickTime(10, () -> order(h, c));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 20 && !c.isWorking(), "Still at it: " + c.getLastTaskResult());
-            h.assertTrue(c.getLastTaskResult().contains("Веди к спавнеру ифритов"), "Said: " + c.getLastTaskResult());
+            h.assertTrue(c.getLastTaskResult().contains("Отведи меня к спавнеру ифритов"), "Said: " + c.getLastTaskResult());
             h.assertTrue(c.getItem(1).getCount() >= 60, "Arrows left: " + c.getItem(1).getCount());
         });
     }
@@ -70,7 +70,7 @@ public final class CompanionRodsInReachTests {
         h.runAtTickTime(10, () -> order(h, c));
         h.succeedWhen(() -> {
             h.assertTrue(h.getTick() > 20 && !c.isWorking(), "Still at it: " + c.getLastTaskResult() + ", at " + h.relativePos(c.blockPosition()).toShortString());
-            h.assertTrue(c.getLastTaskResult().contains("Веди к спавнеру ифритов"), "Said: " + c.getLastTaskResult());
+            h.assertTrue(c.getLastTaskResult().contains("Отведи меня к спавнеру ифритов"), "Said: " + c.getLastTaskResult());
         });
     }
 
