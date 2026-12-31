@@ -462,6 +462,8 @@ public final class CompanionDragonBlade {
         float damage = blowDamage(level, part);
         float off = taken(part, damage);
         if (holdsBack(level, off)) return;
+        // Left to the player: no blow before the next look at him walks him out either (that look is not every tick).
+        if (yieldedAt >= 0) return;
         if (!offered && (off >= dragon.getHealth() || sendsOff(off)) && playerNear()) {
             offered = true;
             yieldedAt = c.tickCount;
