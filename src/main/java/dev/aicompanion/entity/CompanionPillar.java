@@ -382,6 +382,15 @@ public final class CompanionPillar {
 
     /** His stand is left standing and he is off it: no climb is under way, so the pickup of a drop does not wait for it. */
     public boolean leftStanding() { return leftStanding; }
+    /** Whether the column stands under his feet now: he is on its top, a jump cell, or the column's own cells. */
+    public boolean isUnderHim() {
+        if (jumpCell != null || onTop()) return true;
+        if (base == null) return false;
+        BlockPos at = owner.blockPosition();
+        if (at.getX() != base.getX() || at.getZ() != base.getZ()) return false;
+        return at.getY() >= base.getY() && at.getY() <= base.getY() + Math.max(1, supports.size());
+    }
+
 
     /** The supports stay in the world as blocks anybody may take, and the column is forgotten: he could not come back for them. Nothing is refunded. */
     public void abandon() {
