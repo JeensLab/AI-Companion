@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import dev.aicompanion.CompanionDiagnostics;
+import dev.aicompanion.OpenRouterConfig;
 
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,16 +23,21 @@ final class InworldTtsClient {
 
     private InworldTtsClient() { }
 
+    /** The configured default voice when the caller leaves the voice empty. */
+    private static String voice(String voiceId) {
+        return voiceId.isEmpty() ? OpenRouterConfig.INWORLD_VOICE_ID.getDefault() : voiceId;
+    }
+
     /** All that changes the sound of a line besides its text: the key of the kept audio. */
     static String sound(String voiceId) {
-        return (voiceId.isEmpty() ? "Ashley" : voiceId) + "|" + MODEL + "|" + LANGUAGE + "|" + ENCODING;
+        return voice(voiceId) + "|" + MODEL + "|" + LANGUAGE + "|" + ENCODING;
     }
 
     static CompletableFuture<byte[]> synthesize(String line, String credential, String voiceId, String trace) {
         if (!ProviderKey.valid(credential)) return CompletableFuture.failedFuture(ProviderKey.refused("Inworld"));
         JsonObject body = new JsonObject();
         body.addProperty("text", line);
-        body.addProperty("voiceId", voiceId.isEmpty() ? "Ashley" : voiceId);
+        body.addProperty("voiceId", voice(voiceId));
         body.addProperty("modelId", MODEL);
         body.addProperty("language", LANGUAGE);
         JsonObject audioConfig = new JsonObject();
