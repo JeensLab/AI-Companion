@@ -822,7 +822,7 @@ public final class CompanionChatScreen extends Screen {
             CompanionSpeechBubble.said(text);
             return;
         }
-        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : CompanionDialogue.spokenGoal(text);
         var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
         CompanionSpeechBubble.said(text, spoken, trace, voice);
         voice.exceptionally(speechError -> {
