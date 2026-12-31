@@ -246,9 +246,11 @@ final class CompanionRecovery {
         }
         // Straight on through a wall at his own height (the Nether's rock between a pit's top and the portal): the passage is dug cell by cell
         // and stepped into; the cells round him below would be opened without ever getting him through more than one block of it.
-        // Only on a walk to a portal in the Nether (the errand's walk out, or the player's «зайди в портал» there): following the player or
-        // walking to work he never bores through the land (review 15.11).
-        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER && owner.portals.walking() && tunnelStep(level)) return;
+        // Only in the Nether, on a walk to a portal (the errand's walk out, or the player's «зайди в портал» there) or to the player with digging on
+        // the way switched on: the search that digs sees a short passage only, and he stood in the rock fifty blocks from the player (game 31.12).
+        // Walking to work he never bores through the land (review 15.11).
+        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER
+                && (owner.portals.walking() || exitingToPlayer && owner.digThroughOn) && tunnelStep(level)) return;
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
         // Shut in right under his own stairs: their floor goes last.
