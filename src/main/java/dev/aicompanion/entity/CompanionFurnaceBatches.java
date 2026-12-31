@@ -467,6 +467,9 @@ public final class CompanionFurnaceBatches {
         release(id);
     }
 
+    /** Set while a deed of his is dropped for monsters or a fight: the collection it cuts short counts no failure. */
+    boolean cutByDanger;
+
     /**
      * The collecting work ends with product still in the furnaces. His own collection goes back as an orphan with a failure counted, finished
      * or interrupted; under a long goal an interruption (a fight, the player's request) is no failure, the goal comes back for the batch after it.
@@ -480,7 +483,7 @@ public final class CompanionFurnaceBatches {
         if (batch == null || batch.lots.stream().noneMatch(CompanionWork.Lot::open)) return;
         if (batch.ownCollect) {
             batch.orphan = true;
-            if (finished || !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
+            if (finished || !cutByDanger && !CompanionAgenda.suppressesDeeds(owner)) batch.failures++;
         } else if (finished && round == null) {
             CompanionDiagnostics.event(owner.diagnosticTrace(), "furnace_batch_released", "entity", owner.getUUID(), "batch", batch.id, "reason", "collection_finished");
             return;

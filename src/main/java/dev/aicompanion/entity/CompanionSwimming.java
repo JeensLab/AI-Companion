@@ -213,6 +213,16 @@ final class CompanionSwimming {
             c.getMoveControl().setWantedPosition(wallOnX ? c.getX() : bank.getX() + .5, c.getY(), wallOnX ? bank.getZ() + .5 : c.getZ(), 1.0);
     }
     private static final double ALIGNED = .12;
+
+    /**
+     * The same at a corner on the level (live game 31.12, sixteen minutes in a flooded passage one wide): the current presses him out of the middle
+     * of his cell, his side meets the block beside the next one, and the stroke aimed past it never brings him back against the current.
+     * Back to the line of the way first, then on. On dry land nothing presses him, and the walk stays the game's.
+     */
+    private void alignWithTheWay(Path path) {
+        alignNode = path.getNextNodePos(); alignPath = path; alignUntil = c.tickCount + ALIGN_TICKS;
+        alignAlongTheBank(alignNode);
+    }
     /** A bank is at most this far over his feet: two out of the water (CompanionMoves); a node higher up the way is none. */
     private static final double BANK_UP = 2;
 
@@ -253,6 +263,7 @@ final class CompanionSwimming {
             // Pressing on towards it, as the route would have.
             if (bank) c.getMoveControl().setWantedPosition(front.getX() + .5, front.getY() + 1, front.getZ() + .5, 1.0);
         }
+        if (!bank && routed && c.isInWater()) alignWithTheWay(path);
         if (!bank) return;
         if (c.isInWater()) {
             if (bankNode != null) { alignNode = bankNode; alignPath = path; alignUntil = c.tickCount + ALIGN_TICKS; alignAlongTheBank(bankNode); }
