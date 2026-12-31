@@ -22,6 +22,8 @@ public final class CompanionHealthTests {
         h.assertTrue(CompanionHealth.share(10.0F, 0.0F) == 0.0F, "A missing maximum divides by zero");
         h.assertTrue(CompanionHealth.share(10.0F, -5.0F) == 0.0F, "A negative maximum divides by zero");
         h.assertTrue(CompanionHealth.share(Float.NaN, 20.0F) == 0.0F, "A broken value reaches the bar");
+        h.assertTrue(CompanionHealth.health(18, 36).equals("18/36") && CompanionHealth.NUMBER_COLOR == 0xFFFFFFFF
+                && !CompanionHealth.NUMBER_SHADOW, "Health numbers should be white without a shadow");
         h.assertTrue(CompanionHealth.health(20.0F, 20.0F).equals("20/20"), "Health does not read 20/20: " + CompanionHealth.health(20.0F, 20.0F));
         h.assertTrue(CompanionHealth.health(6.4F, 20.0F).equals("6/20"), "Health does not floor: " + CompanionHealth.health(6.4F, 20.0F));
         h.assertTrue(CompanionHealth.health(19.6F, 20.0F).equals("19/20"), "Health rounds up beside a bar below full: " + CompanionHealth.health(19.6F, 20.0F));
