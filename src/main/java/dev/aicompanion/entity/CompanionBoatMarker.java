@@ -23,7 +23,7 @@ final class CompanionBoatMarker {
         if (matches.size() > 1) return refused(CompanionMarkers.questionFor(matches));
         var marker = matches.getFirst();
         if (marker.dimension() != player.level().dimension()) return refused("Метка «" + marker.name()
-                + "» в другом измерении: " + CompanionMarkers.worldName(marker.dimension()) + ".");
+                + "» в другом измерении: " + CompanionWorldNames.worldName(marker.dimension()) + ".");
         return new Destination(Vec3.atCenterOf(marker.pos()), marker.name(), null);
     }
 

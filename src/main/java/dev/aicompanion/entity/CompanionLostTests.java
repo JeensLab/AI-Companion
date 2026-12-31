@@ -37,7 +37,7 @@ import java.util.UUID;
 @PrefixGameTestTemplate(false)
 public final class CompanionLostTests {
     private static final String[] KEYS = {"aicompanion:canonical_companion", "aicompanion:last_chunk", "aicompanion:last_dimension",
-            "aicompanion:chunk_loading_enabled"};
+            CompanionChunks.CHUNK_LOADING_ENABLED};
 
     /**
      * The game was killed after he had walked away from the place of the last save: the player is registered to a companion no chunk holds.
