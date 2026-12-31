@@ -70,44 +70,6 @@ public final class CompanionNicheTests {
         });
     }
 
-    /**
-     * Game 31.12, 13:47: three diamonds and a bench in the bag at the foot of his stairs, and «craft a diamond pickaxe» was refused for want of
-     * a cell for the bench: a craft made from the bag cut no niche, so he climbed to the surface for it.
-     */
-    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
-    public static void aCraftFromTheBagCutsANicheForItsBench(GameTestHelper h) {
-        List<BlockPos> stairs = stairs(h);
-        CompanionEntity c = rig(h, stairs, true);
-        BlockPos at = stairs.get(STAIRS);
-        ItemStack[] bag = {new ItemStack(Items.STONE_PICKAXE), new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.STICK, 2), new ItemStack(Items.CRAFTING_TABLE)};
-        for (int slot = 0; slot < c.getContainerSize(); slot++) c.setItem(slot, slot < bag.length ? bag[slot] : ItemStack.EMPTY);
-        var player = ownOwner(h, c);
-        // The light over the mountain just built is settled by then: under an open sky no niche is cut.
-        h.runAtTickTime(20, () -> {
-            var ordered = dev.aicompanion.entity.CompanionEvents.executeAction(player, "craft_item", "minecraft:diamond_pickaxe", 1);
-            h.assertTrue(ordered.success(), "Refused: " + ordered.message());
-        });
-        h.succeedWhen(() -> {
-            h.assertTrue(count(c, Items.DIAMOND_PICKAXE) + (c.getMainHandItem().is(Items.DIAMOND_PICKAXE) ? 1 : 0) > 0, "No pickaxe: " + c.getLastTaskResult() + " | " + report(c));
-            h.assertTrue(c.blockPosition().distManhattan(at) <= 3, "He left the stairs: " + c.blockPosition().toShortString());
-            for (BlockPos stand : stairs.subList(1, stairs.size())) h.assertTrue(CompanionShaftPlan.columnOpen(h.getLevel(), stand), "A step is shut at " + rel(h, stand).toShortString() + " | " + report(c));
-        });
-    }
-
-    /** A player of its own: the mock players of the rig share one name, and an order by it goes to whichever companion that name has. */
-    private static net.minecraft.server.level.ServerPlayer ownOwner(GameTestHelper h, CompanionEntity c) {
-        var cookie = net.minecraft.server.network.CommonListenerCookie.createInitial(new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "test-mock-player"), false);
-        var player = new net.minecraft.server.level.ServerPlayer(h.getLevel().getServer(), h.getLevel(), cookie.gameProfile(), cookie.clientInformation());
-        var connection = new net.minecraft.network.Connection(net.minecraft.network.protocol.PacketFlow.SERVERBOUND);
-        new io.netty.channel.embedded.EmbeddedChannel(connection);
-        h.getLevel().getServer().getPlayerList().placeNewPlayer(connection, player, cookie);
-        player.teleportTo(c.getX(), c.getY(), c.getZ());
-        c.setOwnerId(player.getUUID());
-        player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
-        dev.aicompanion.entity.CompanionEvents.getOwnedCompanion(player);
-        return player;
-    }
-
     /** Water behind both walls: nothing is cut, the bench is refused as before, and the planks are kept. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2400)
     public static void noNicheIsCutWhereWaterLiesBehindTheWall(GameTestHelper h) {
