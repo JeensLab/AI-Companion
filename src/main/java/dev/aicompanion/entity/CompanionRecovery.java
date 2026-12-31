@@ -39,6 +39,8 @@ final class CompanionRecovery {
     private long retryAfter;
     private boolean active;
     private boolean exitingToPlayer;
+    /** The climb to the portal he leads to (CompanionPortalClimb): up and over to it as to the player. */
+    private boolean toPortal;
     private String previousHand;
     private BlockPos checkedIntent;
     private long nextRouteCheck;
@@ -182,6 +184,8 @@ final class CompanionRecovery {
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
         var player = owner.getOwnerPlayer();
         exitingToPlayer = player != null && destination != null && destination.equals(player.blockPosition());
+        toPortal = destination != null && owner.work.course.sites.climb.leadsTo(destination);
+        exitingToPlayer |= toPortal;
         jumpCell = digTarget = pickaxeCheckedFor = bench = null; breaking.reset(); owner.getNavigation().stop(); owner.syncWorkState();
     }
     void cancel() {
@@ -221,7 +225,7 @@ final class CompanionRecovery {
             else { dig(level); return; }
         }
         if (aside != null && goAside(level)) return;
-        if (exitingToPlayer && !climbing && span.tick(level, destination)) return;
+        if (exitingToPlayer && (toPortal || !climbing) && span.tick(level, destination)) return;
         // Down like a player (a pillar, a ledge with no way off): the block under the feet is dug where ground is seen at most
         // three blocks lower — a drop that does not hurt (marathon 23.10: on a pillar of soil seven high, «иди ко мне» ended in
         // «застрял» while every block under him was soil).
@@ -234,7 +238,8 @@ final class CompanionRecovery {
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
         if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
-        if (destination.getY() > owner.getY() + .5 && !leftHere() && prepareBlock() && canJump(level)) {
+        // To the portal no column is begun that ends in the air for want of blocks.
+        if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
@@ -248,7 +253,7 @@ final class CompanionRecovery {
         // and stepped into; the cells round him below would be opened without ever getting him through more than one block of it.
         // Only on a walk to a portal in the Nether (the errand's walk out, or the player's «зайди в портал» there): following the player or
         // walking to work he never bores through the land (review 15.11).
-        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && level.dimension() == Level.NETHER && owner.portals.walking() && tunnelStep(level)) return;
+        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && (toPortal || level.dimension() == Level.NETHER && owner.portals.walking()) && tunnelStep(level)) return;
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
         // Shut in right under his own stairs: their floor goes last.

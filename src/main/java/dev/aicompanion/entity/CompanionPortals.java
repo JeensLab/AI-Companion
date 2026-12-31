@@ -231,7 +231,7 @@ final class CompanionPortals {
     private void stepFrom(BlockPos cell) { entry = cell; portal = rim.get(cell); }
 
     /** A Nether portal is entered from before or behind its plane, not past the end of its frame; an End portal with no rim to stand on, from anywhere. */
-    private BlockPos entry(ServerLevel level, BlockPos taken) {
+    BlockPos entry(ServerLevel level, BlockPos taken) {
         BlockState state = level.getBlockState(taken);
         if (!state.is(Blocks.NETHER_PORTAL)) return taken;
         Direction front = state.getValue(NetherPortalBlock.AXIS) == Direction.Axis.X ? Direction.NORTH : Direction.EAST;

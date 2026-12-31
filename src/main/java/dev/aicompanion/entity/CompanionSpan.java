@@ -59,7 +59,7 @@ final class CompanionSpan {
         int takes = way == null ? 0 : CompanionCrossing.take(level, way);
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "span_bridge", "entity", c.getUUID(), "from", c.blockPosition().toShortString(), "player", to.toShortString(), "blocks", takes, "carried", CompanionLava.plugsCarried(c));
         if (takes == 0 || takes > Math.min(FAR, CompanionLava.plugsCarried(c))) return false;
-        c.workStatus("Кладу к тебе мост.");
+        c.workStatus(c.work.course.sites.climb.leadsTo(to) ? "Кладу мост к порталу." : "Кладу к тебе мост.");
         nav.moveTo(way, 1);
         return set();
     }

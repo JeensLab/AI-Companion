@@ -260,11 +260,13 @@ public final class CompanionSites {
     /** The portal he leads to; no way to it was found from where he stands: round by the points first. */
     private BlockPos portal;
     private boolean noWay;
+    /** Up to a portal high over him, where no way on foot leads. */
+    final CompanionPortalClimb climb;
     /** A column of this search was not loaded; he stands waiting for such ground; no new look before this time. */
     private boolean unseen, waited;
     private long again;
 
-    CompanionSites(CompanionCourse course) { this.course = course; }
+    CompanionSites(CompanionCourse course) { this.course = course; climb = new CompanionPortalClimb(course); }
 
     /**
      * A walk he leads is under way: a new walk order takes its place (CompanionHeadingCommands.leavesTheRound). The client
@@ -310,7 +312,7 @@ public final class CompanionSites {
         boolean again = OTHER.equals(item) || item.endsWith(SUFFIX);
         Site wanted = OTHER.equals(item) ? last : Site.of(again ? item.substring(0, item.length() - SUFFIX.length()) : item);
         if (wanted == null) return "Мы ещё никуда не ходили: скажи, к чему вести.";
-        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = null; offer = null; here = false; like = null; portal = null; noWay = false;
+        said = warned = false; been.clear(); side = 1; group = 0; asked = null; unseen = waited = false; this.again = 0; pieces = arena; map = null; offer = null; here = false; like = null; portal = null; noWay = false; climb.reset();
         waitingSince = -1; met = false; told = 0;
         if (wanted == Site.PORTAL) return beginPortal(level);
         String refused = refusal(level, wanted);
@@ -354,7 +356,7 @@ public final class CompanionSites {
                 biomes(level), level.getMinBuildHeight(), level.getMaxBuildHeight());
     }
 
-    void end() { site = null; pieces = null; map = null; offer = null; portal = null; }
+    void end() { site = null; pieces = null; map = null; offer = null; portal = null; climb.reset(); }
 
     boolean beside() { return active() && site.building(); }
 
@@ -389,9 +391,19 @@ public final class CompanionSites {
             owner.workStatus("Веду к порталу: " + CompanionWorkItems.blocks(far) + ", направление — " + course.side() + ".");
         }
         if (noWay || owner.fighting() || far(owner.getX(), owner.getZ()) > LAST_STEPS) return false;
+        if (climb.on()) {
+            // Between two rescues the player left behind is waited for as on the rest of the walk, with nothing meant meanwhile.
+            var player = owner.getOwnerPlayer();
+            if (player != null && player.level() == level && course.lags(player.getX(), player.getZ(), course.along())) { owner.movementIntent(null); return false; }
+            course.waitingSince = -1;
+            climb.tick(level);
+            course.lastAdvance = level.getGameTime();
+            if (climb.endedHigher()) closed(level);
+            return true;
+        }
         var step = course.w.route.legs(portal, SHORT_OF);
         if (step == CompanionTravel.Step.NEAR) { course.w.route.legsEnd(true); course.w.finish(true, CompanionPortalBuild.LED); }
-        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = true; }
+        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal); }
         return true;
     }
 
