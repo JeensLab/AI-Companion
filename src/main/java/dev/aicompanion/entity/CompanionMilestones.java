@@ -431,6 +431,13 @@ public final class CompanionMilestones {
             return trek ? List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand")) : List.of();
         }
 
+        /** A shield for the blazes of the Nether: of iron he has or sees near, the wood is got for it. By then all else of iron is made. */
+        static List<Step> netherShieldSteps(CompanionFacts facts) {
+            boolean iron = facts.carried(Items.IRON_INGOT) + facts.carried(Items.RAW_IRON) > 0 || facts.ironInSight();
+            return facts.carried(Items.SHIELD) > 0 || facts.worn(EquipmentSlot.OFFHAND) == Items.SHIELD || !iron ? List.of()
+                    : List.of(obtain(Items.SHIELD, 1), equip(Items.SHIELD, "offhand"));
+        }
+
         private static boolean shieldAffordable(CompanionFacts facts) {
             int wood = facts.carried(held -> new ItemStack(held).is(ItemTags.PLANKS)) + PLANKS_PER_LOG * facts.carried(held -> new ItemStack(held).is(ItemTags.LOGS));
             int kept = (facts.carried(Items.CRAFTING_TABLE) == 0 ? BENCH_PLANKS : 0) + (facts.carried(Items.STICK) < STICKS_MIN ? STICK_PLANKS : 0);
