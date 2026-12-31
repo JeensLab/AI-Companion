@@ -62,6 +62,25 @@ public final class CompanionOwnColumnTests {
                 .thenSucceed();
     }
 
+    /** The player over on another height far off, higher than he is: down all the same, over to him, and no second column by the tower. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, skyAccess = true)
+    public static void toAPlayerOnAFarTowerHeComesDownOnce(GameTestHelper h) {
+        BlockPos by = new BlockPos(-8, 0, -11), far = new BlockPos(29, TOP, 29);
+        CompanionEntity c = climber(h, by);
+        for (BlockPos pos : BlockPos.betweenClosed(far.offset(-1, GROUND - TOP, -1), far.offset(1, -1, 1))) h.setBlock(pos, Blocks.OBSIDIAN);
+        h.startSequence()
+                .thenWaitUntil(() -> up(h, c, by))
+                .thenExecute(() -> move(h, c, far))
+                .thenWaitUntil(() -> h.assertTrue(y(h, c) == GROUND, "Still on top: " + at(h, c) + " | " + c.watchDetail()))
+                .thenWaitUntil(() -> h.assertTrue(player(h, c).position().subtract(c.position()).horizontalDistance() < 8, "Not over to him: " + at(h, c) + " | " + c.watchDetail()))
+                .thenExecuteFor(400, () -> {
+                    for (BlockPos pos : BlockPos.betweenClosed(FOOT.offset(by).offset(-1, 0, -1), FOOT.offset(by).offset(2, 3, 2)))
+                        h.assertTrue(!h.getBlockState(pos).is(Blocks.COBBLESTONE), "A second column by the tower");
+                    h.assertTrue(c.getHealth() == c.getMaxHealth(), "Hurt: " + c.getHealth());
+                })
+                .thenSucceed();
+    }
+
     /** The player three blocks over him, behind the bars: the column is his way up and stays. */
     @GameTest(template = "tall_tree", timeoutTicks = 1200, skyAccess = true)
     public static void underThePlayerHeKeepsHisColumn(GameTestHelper h) { stays(h, c -> { }); }
@@ -111,27 +130,32 @@ public final class CompanionOwnColumnTests {
     }
 
     /** At the foot of the tower with the player on it; the blocks he has are his own to climb with, too few for a way aside. */
-    private static CompanionEntity climber(GameTestHelper h) {
+    private static CompanionEntity climber(GameTestHelper h) { return climber(h, BlockPos.ZERO); }
+
+    private static CompanionEntity climber(GameTestHelper h, BlockPos by) {
+        BlockPos foot = FOOT.offset(by), tower = ON_TOWER.offset(by);
         for (BlockPos pos : BlockPos.betweenClosed(1, 1, 1, 30, TOP + 6, 30)) h.setBlock(pos, pos.getY() == 1 ? Blocks.END_STONE : Blocks.AIR);
         for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) {
-            if (dx * dx + dz * dz <= 5) for (int y = GROUND; y < TOP; y++) h.setBlock(ON_TOWER.offset(dx, y - TOP, dz), Blocks.OBSIDIAN);
-            if (Math.abs(dx) == 2 || Math.abs(dz) == 2) for (int y = 0; y < 3; y++) h.setBlock(ON_TOWER.offset(dx, y, dz), Blocks.IRON_BARS);
+            if (dx * dx + dz * dz <= 5) for (int y = GROUND; y < TOP; y++) h.setBlock(tower.offset(dx, y - TOP, dz), Blocks.OBSIDIAN);
+            if (Math.abs(dx) == 2 || Math.abs(dz) == 2) for (int y = 0; y < 3; y++) h.setBlock(tower.offset(dx, y, dz), Blocks.IRON_BARS);
         }
-        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), FOOT.getX(), FOOT.getY(), FOOT.getZ());
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), foot.getX(), foot.getY(), foot.getZ());
         var player = h.makeMockServerPlayerInLevel();
         c.setOwnerId(player.getUUID());
         player.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
         CompanionEvents.getOwnedCompanion(player);
-        move(h, c, ON_TOWER);
+        move(h, c, tower);
         c.setItem(0, new ItemStack(Items.COBBLESTONE, 17));
         c.setItem(1, new ItemStack(Items.IRON_PICKAXE));
         c.setFollowing(true);
         return c;
     }
 
-    private static void up(GameTestHelper h, CompanionEntity c) {
+    private static void up(GameTestHelper h, CompanionEntity c) { up(h, c, BlockPos.ZERO); }
+
+    private static void up(GameTestHelper h, CompanionEntity c, BlockPos by) {
         h.assertTrue(c.onGround() && y(h, c) == STOPPED && !c.isSelfRescuing(), "Not up his column yet: " + at(h, c) + " | " + c.watchDetail());
-        h.assertTrue(Direction.Plane.HORIZONTAL.stream().anyMatch(side -> h.getBlockState(FOOT.above(5).relative(side)).is(Blocks.OBSIDIAN)), "The column does not touch the tower");
+        h.assertTrue(Direction.Plane.HORIZONTAL.stream().anyMatch(side -> h.getBlockState(FOOT.offset(by).above(5).relative(side)).is(Blocks.OBSIDIAN)), "The column does not touch the tower");
     }
 
     private static void move(GameTestHelper h, CompanionEntity c, BlockPos to) {

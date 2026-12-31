@@ -66,7 +66,7 @@ final class CompanionTreeDescent extends Goal {
     }
 
     boolean abovePlayerOnColumn(ServerPlayer player) {
-        if (c.getY() - player.getY() <= MAX_DROP) return false;
+        if (c.getY() - player.getY() <= MAX_DROP) return columnOn && c.recovery.endsShortOf(player);
         BlockPos below = c.blockPosition().below();
         BlockState support = c.level().getBlockState(below);
         boolean natural = support.is(BlockTags.LOGS) || naturalLeaves(support);
@@ -141,7 +141,7 @@ final class CompanionTreeDescent extends Goal {
         if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
-        if (guardThreat == null) return c.getY() > player.getY();
+        if (guardThreat == null) return c.getY() > player.getY() || c.recovery.farOff(player.position());
         return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
                 && c.getY() > guardThreat.getY();
     }
@@ -213,6 +213,7 @@ final class CompanionTreeDescent extends Goal {
         }
         if (breaking.tick(level, support)) {
             if (!mine(level, support)) floor = null;
+            else c.recovery.leftColumn(support);
             breaking.reset();
         }
     }
