@@ -313,7 +313,10 @@ final class CompanionCrystalBlow {
         Vec3 eye = c.getEyePosition(), nearest = new Vec3(Math.clamp(eye.x, box.minX, box.maxX), Math.clamp(eye.y, box.minY, box.maxY), Math.clamp(eye.z, box.minZ, box.maxZ));
         // No blow through a block, as a player's: the line from his eyes to the nearest of it. The bar of a cage in it comes out first.
         var hit = level.clip(new ClipContext(eye, nearest, ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, c));
-        if (hit.getType() != HitResult.Type.MISS && level.getBlockState(hit.getBlockPos()).is(Blocks.IRON_BARS) && c.endCrystals.cage.on()) { dig(level, hit.getBlockPos()); return false; }
+        if (hit.getType() != HitResult.Type.MISS && level.getBlockState(hit.getBlockPos()).is(Blocks.IRON_BARS)) {
+            if (CompanionCrystalCage.theirs(level, hit.getBlockPos())) { changed(); return false; }
+            if (c.endCrystals.cage.on()) { dig(level, hit.getBlockPos()); return false; }
+        }
         if (c.equipment.hasMeleeWeapon() && !CompanionEquipment.isMelee(c.getMainHandItem())) { c.equipment.takeMelee(); return false; }
         if (box.distanceToSqr(eye) > REACH * REACH) { failed("reach"); return false; }
         if (hit.getType() != HitResult.Type.MISS) { failed("blocked"); return false; }
@@ -335,8 +338,7 @@ final class CompanionCrystalBlow {
         for (BlockPos pos = cell.relative(way); !aside; pos = pos.relative(way)) {
             if (!clear(level, pos)) {
                 if (tower(level).test(pos)) { dig(level, pos); return false; }
-                noWay.put(cell, new From(c.blockPosition(), c.tickCount));
-                failed("changed");
+                changed();
                 return false;
             }
             if (pos.equals(stand)) aside = true;
@@ -345,6 +347,12 @@ final class CompanionCrystalBlow {
         if (c.position().distanceToSqr(there) < .04 && c.onGround()) return true;
         c.getMoveControl().setWantedPosition(there.x, there.y, there.z, .6);
         return false;
+    }
+
+    /** Something not his to break stands in the way from this column: down, and up at another side. */
+    private void changed() {
+        noWay.put(cell, new From(c.blockPosition(), c.tickCount));
+        failed("changed");
     }
 
     private void dig(ServerLevel level, BlockPos bar) {

@@ -56,9 +56,12 @@ public final class CompanionCrystalCage {
     /** Iron bars round it, as the game guards two of the ten (SpikeFeature): from its base up three blocks, two to each side. */
     static boolean caged(ServerLevel level, EndCrystal crystal) {
         BlockPos at = crystal.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 2, 2))) if (level.getBlockState(pos).is(Blocks.IRON_BARS)) return true;
+        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 2, 2))) if (level.getBlockState(pos).is(Blocks.IRON_BARS) && !theirs(level, pos)) return true;
         return false;
     }
+
+    /** A player set this block down: none of his to break at a crystal, whatever it is made of. Asked before every blow at one. */
+    static boolean theirs(ServerLevel level, BlockPos pos) { return CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level).test(pos); }
 
     /** At a cage now. */
     boolean working() { return crystal != null && crystal.isAlive(); }
@@ -141,6 +144,7 @@ public final class CompanionCrystalCage {
             if (level.getBlockState(cell).is(Blocks.IRON_BARS)) bar = cell;
         }
         if (bar == null) { open(); return; }
+        if (theirs(level, bar)) { failed("a player's"); return; }
         c.getNavigation().stop();
         BlockState state = level.getBlockState(bar);
         c.takeToolForBlock(state);

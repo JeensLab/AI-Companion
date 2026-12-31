@@ -42,6 +42,7 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_changed") public static void afterChanged(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_obsidian") public static void afterObsidian(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_fence") public static void afterFence(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_next") public static void afterNext(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_wide") public static void afterWide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_too_wide") public static void afterTooWide(ServerLevel level) { clean(level); }
@@ -158,6 +159,29 @@ public final class CompanionCrystalBlowTests {
         });
         h.succeedWhen(() -> h.assertTrue(theirs[0] != null && crystal.isRemoved() && c.isAlive() && c.onGround() && c.getY() < floor + .5,
                 "Theirs " + theirs[0] + ", " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
+    }
+
+    /** A player's fence of iron bars on an open tower is no cage: it stays, and he strikes from another side (review #842). */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000, batch = "crystal_blow_fence")
+    public static void aPlayersFenceOnTheTowerStays(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        java.util.List<BlockPos> fence = new java.util.ArrayList<>();
+        double floor = c.getY();
+        h.onEachTick(() -> {
+            if (!crystal.isAlive()) return;
+            for (BlockPos bar : fence) h.assertTrue(h.getLevel().getBlockState(bar).is(Blocks.IRON_BARS), "The player's fence is broken at " + bar);
+            if (!fence.isEmpty() || c.getY() < floor + 4) return;
+            var way = net.minecraft.core.Direction.getNearest(c.getX() - crystal.getX(), 0, c.getZ() - crystal.getZ());
+            for (int along = -2; along <= 2; along++) {
+                BlockPos bar = crystal.blockPosition().below().relative(way, 2).relative(way.getClockWise(), along);
+                h.getLevel().setBlockAndUpdate(bar, Blocks.IRON_BARS.defaultBlockState());
+                dev.aicompanion.entity.CompanionPlayerBuilds.get(h.getLevel().getServer()).record(c.getOwnerId(), h.getLevel(), bar, Blocks.IRON_BARS.defaultBlockState());
+                fence.add(bar);
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(!fence.isEmpty() && crystal.isRemoved() && c.isAlive() && c.onGround() && c.getY() < floor + .5,
+                CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c)));
     }
 
     /** No bow and a cage: the one bar his blow goes through comes out, and he strikes. */
