@@ -11,7 +11,6 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
-import java.util.Set;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -33,9 +32,6 @@ import java.util.regex.Pattern;
  */
 public final class CompanionItemLookup {
     private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
-
-    /** Game 31.12: «наверх» shared «навер» with «навершие». A direction is no word of any item's name. */
-    private static final Set<String> DIRECTIONS = Set.of("наверх", "наверху", "вверх", "вверху", "кверху", "вниз", "внизу");
 
     private CompanionItemLookup() { }
 
@@ -367,7 +363,6 @@ public final class CompanionItemLookup {
      */
     private static int match(String said, String part) {
         if (said.equals(part)) return 100;
-        if (DIRECTIONS.contains(said)) return 0;
         if (said.length() >= 4 && part.startsWith(said)) return 80;
         if (part.length() >= 4 && said.startsWith(part)) return 80;
         if (said.length() >= 5 && part.length() >= 5 && common(said, part) >= 4) return 60;

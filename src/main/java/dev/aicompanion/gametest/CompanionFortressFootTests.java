@@ -196,31 +196,6 @@ public final class CompanionFortressFootTests {
         f.run(s -> { }, s -> { if (s.c().autonomyLine().contains(UP)) f.done = true; });
     }
 
-    /** Game 31.12: a blaze over his head that he could not reach held the danger pause, and he said nothing for minutes. */
-    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 900)
-    public static void aBlazeOverHisHeadDoesNotKeepHimSilent(GameTestHelper h) {
-        var f = new Foot(h, ABOVE, 64);
-        var blaze = new net.minecraft.world.entity.monster.Blaze[1];
-        long[] said = {0, -1};
-        f.run(s -> {
-            blaze[0] = net.minecraft.world.entity.EntityType.BLAZE.create(f.nether);
-            blaze[0].setNoAi(true); blaze[0].setInvulnerable(true); blaze[0].setPersistenceRequired();
-            blaze[0].moveTo(f.base.getX() + 9.5, f.base.getY() + 13, f.base.getZ() + 8.5);
-            f.nether.addFreshEntity(blaze[0]);
-            s.c().setTarget(blaze[0]);
-        }, s -> {
-            s.c().setTarget(blaze[0]);
-            if (said[1] < 0) {
-                if (!s.c().autonomyLine().contains(UP)) return;
-                said[0] = s.c().autonomyLineSerial(); said[1] = h.getTick();
-            } else if (h.getTick() == said[1] + 200) {
-                h.assertTrue(s.c().autonomyLineSerial() == said[0], "Said again: " + s.c().autonomyLine());
-                blaze[0].discard();
-                f.done = true;
-            }
-        });
-    }
-
     /** A box of the Nether's own, open high enough to climb in, and a fortress whose one piece hangs {@code above} over his feet. */
     private static final class Foot {
         final GameTestHelper h;

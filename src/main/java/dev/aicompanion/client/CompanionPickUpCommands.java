@@ -34,8 +34,6 @@ public final class CompanionPickUpCommands {
     private static final Pattern GATHER_TAIL = Pattern.compile("(?U)^(.*?)\\s+(?:собери|соберите|собрать)(?:-?ка)?\\s*$");
     private static final Pattern ARROWS = Pattern.compile("(?U)стрел(?:а|ы|у)?");
     private static final Pattern OWN = Pattern.compile("(?U)\\b(?:свои|свою|мои|мою|наши)\\b");
-    /** «Подними меня наверх» asks to be taken up, not for a thing on the ground: the phrase is the model's. */
-    private static final Pattern MOVE = Pattern.compile("(?U)\\b(?:наверх|вверх|кверху|вниз)\\b");
     /** «Подбери из сундука камень» is a take order, not this one. */
     private static final Pattern CONTAINER = Pattern.compile("(?U).*\\b(из|в)\\b\\s+(сундук|бочк|печ|шкаф|воронк|раздатчик|контейнер)\\p{L}*.*");
     /** Words around the thing: «вон ту курицу плавающую», «мне», «рядом», «с земли». */
@@ -189,7 +187,7 @@ public final class CompanionPickUpCommands {
         String value = plain(text, name);
         // Several things in one breath («подбери курицу и брёвна») are a plan, and plans are the model's.
         if (value.contains(" и ") || value.contains("потом") || value.contains("затем")) return null;
-        if (ZERO.matcher(value).find() || MOVE.matcher(value).find()) return null;
+        if (ZERO.matcher(value).find()) return null;
         var said = CompanionNumbers.parse(value);
         if (said.count() == CompanionNumbers.UNCLEAR) return null;
         String bare = said.rest().replaceAll("\\s+", " ").trim();
@@ -284,7 +282,7 @@ public final class CompanionPickUpCommands {
         if (parsed != null || allBut(text, name) != null) return parsed;
         String value = plain(text, name);
         if (!VERB.matcher(value).matches() && !VERB_TAIL.matcher(value).matches()) return null;
-        if (ZERO.matcher(value).find() || MOVE.matcher(value).find() || CONTAINER.matcher(value).matches()) return null;
+        if (ZERO.matcher(value).find() || CONTAINER.matcher(value).matches()) return null;
         return all(64);
     }
 
