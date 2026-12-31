@@ -97,6 +97,15 @@ public final class CompanionAgenda {
 
     private CompanionAgenda() { }
 
+    /** A step under way: its key and, for the diamonds or iron of a mine, the milestone the book does not hold. */
+    record UnderWay(String key, Milestone mined) { }
+
+    /** The step this goal runs now; null between two steps. */
+    static UnderWay stepUnderWay(UUID owner, Goal goal) {
+        Run run = RUNS.get(owner);
+        return run == null || !run.goal.equals(goal.id) ? null : new UnderWay(run.milestone, run.mined);
+    }
+
     // ---- The player's side ----
 
     public static CompanionActionResult accept(ServerPlayer player, CompanionEntity c, String id, int tier) {
@@ -230,7 +239,7 @@ public final class CompanionAgenda {
         String title = goal.book().title();
         // At work with something put aside, «продолжай» says the player has seen to it (a gate opened, a cell freed).
         boolean again = explicit && goal.state == State.ACTIVE && (goal.bowPutOff || !goal.aside.isEmpty());
-        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaView.statusText(data, owner, c));
+        if (!again && (goal.state == State.ACTIVE || goal.state == State.PAUSED_DANGER)) return CompanionActionResult.ok(CompanionAgendaSaid.brief(owner, goal, CompanionFacts.of(c)));
         String retried = explicit || goal.state == State.BLOCKED ? CompanionAgendaDetour.takeBack(goal) : "";
         // An explicit «продолжай» is a fresh start, whatever state the goal was in (a deferred one comes back HELD even if it was blocked):
         // the player has seen the reason and says to go on.
@@ -419,9 +428,10 @@ public final class CompanionAgenda {
         if (level != null && CompanionAgendaBelongings.recover(data, goal, c, level)) return;
         long orphan = level == null ? -1 : c.batches().readyOrphan(level);
         if (orphan > 0 && goal.workTicks < STALL_TICKS && !CompanionAgendaMine.batchWaits(goal, c, level)) { start(server, owner, goal, c, COLLECT, null, List.of(new PlannedAction("collect_smelt", 0, 1, String.valueOf(orphan)))); return; }
+        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
+        CompanionAgendaSaid.keepStock(data, goal, facts);
         var book = goal.book();
         List<Milestone> all = book.milestones();
-        CompanionFacts facts = CompanionFacts.of(c).withShieldTrekSpent(goal.shieldTrek);
         CompanionAgendaDiamonds.regain(data, goal, all, facts);
         int done = (int) all.stream().filter(milestone -> milestone.satisfied(facts, goal.fallback, all)).count();
         if (done != goal.done) {
@@ -494,8 +504,8 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
-            else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
+            if (CompanionAgendaMine.own(pick)) CompanionAgendaSaid.once(goal, c, CompanionAgendaMine.words(pick));
+            else if (!goal.announced.isEmpty()) CompanionAgendaSaid.once(goal, c, "Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
