@@ -73,11 +73,12 @@ public final class CompanionNetherRockTests {
         straight(h, 4800, (level, base) -> { }, (s, far) -> far >= 37, "Not with the player");
     }
 
-    /** A gallery of the player's across the way, its near wall lit from end to end: no way past, every torch stays and he says why he stands. */
+    /** A gallery of the player's across the way, its near wall lit from end to end: no way past, every torch stays and he says why he stands, till the player comes out to him. */
     @GameTest(template = "empty", batch = BATCH, timeoutTicks = 6000)
     public static void aWallOfTorchesIsNotDugThrough(GameTestHelper h) {
         straight(h, 2200, (level, base) -> { gallery(level, base); for (int z = 2; z <= 14; z++) torch(level, base.offset(GALLERY, 7, z)); },
-                (s, far) -> torches(s, GALLERY, 2, 14) == 13 && s.c().getLastTaskResult().contains("держится"), "Torches knocked off, or not a word");
+                (s, far) -> torches(s, GALLERY, 2, 14) == 13 && s.c().getLastTaskResult().contains("держится") && s.c().autonomyLine().contains("держится"),
+                "Torches knocked off, or not a word", true);
     }
 
     /** One torch on that wall: round it by a cell beside, and on. */
@@ -131,7 +132,9 @@ public final class CompanionNetherRockTests {
      * His pocket and the player's room at one height, solid netherrack between; {@code end} is asked at {@code ticks}, with the farthest he has been. The
      * scene waits for its chunks first, on a busy server for hundreds of ticks: the time limits leave room for that.
      */
-    private static void straight(GameTestHelper h, int ticks, BiConsumer<ServerLevel, BlockPos> built, BiPredicate<CompanionDragonGoalTests.Scene, Integer> end, String fault) {
+    private static void straight(GameTestHelper h, int ticks, BiConsumer<ServerLevel, BlockPos> built, BiPredicate<CompanionDragonGoalTests.Scene, Integer> end, String fault) { straight(h, ticks, built, end, fault, false); }
+
+    private static void straight(GameTestHelper h, int ticks, BiConsumer<ServerLevel, BlockPos> built, BiPredicate<CompanionDragonGoalTests.Scene, Integer> end, String fault, boolean comesOut) {
         ServerLevel nether = h.getLevel().getServer().getLevel(Level.NETHER);
         BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 6640);
         ChunkPos first = new ChunkPos(base), last = new ChunkPos(base.offset(LONG, 0, 16));
@@ -159,11 +162,16 @@ public final class CompanionNetherRockTests {
             }
             var s = scene[0];
             far[0] = Math.max(far[0], s.c().blockPosition().getX() - base.getX());
-            if (++n[0] != ticks) return;
+            if (++n[0] < ticks || n[0] > ticks && n[0] < ticks + 40) return;
             String at = ": far " + far[0] + ", at " + s.c().blockPosition().subtract(base).toShortString() + " | " + s.c().getLastTaskResult();
             System.out.println("NETHER ROCK " + fault + at);
-            try { h.assertTrue(end.test(s, far[0]) && s.c().getHealth() == s.c().getMaxHealth(), fault + at); }
-            finally { s.leave(h); ChunkPos.rangeClosed(first, last).forEach(c -> nether.setChunkForced(c.x, c.z, false)); }
+            boolean over = !comesOut || n[0] > ticks;
+            try {
+                if (n[0] == ticks) h.assertTrue(end.test(s, far[0]) && s.c().getHealth() == s.c().getMaxHealth(), fault + at);
+                else h.assertTrue(!s.c().getLastTaskResult().contains("держится"), "The player is with him, and he still digs no further" + at);
+                if (!over) { s.p().teleportTo(nether, s.c().getX(), s.c().getY(), s.c().getZ(), 0, 0); return; }
+            } catch (RuntimeException failed) { over = true; throw failed; }
+            finally { if (over) { s.leave(h); ChunkPos.rangeClosed(first, last).forEach(c -> nether.setChunkForced(c.x, c.z, false)); } }
             h.succeed();
         });
     }

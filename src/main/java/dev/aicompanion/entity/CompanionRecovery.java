@@ -60,6 +60,10 @@ final class CompanionRecovery {
     private int asides;
     private BlockPos shutTo;
     private long shutUntil;
+    /** When he last said aloud that he digs no further; not again within five minutes. */
+    private long shutSaidAt = -SHUT_SAID_AGAIN;
+    private static final int SHUT_SAID_AGAIN = 6000;
+    private static final String SHUT = "Дальше к тебе не копаю: впереди лава, твоя постройка или то, что держится на стене. Выйди ко мне или открой проход.";
     /**
      * The player's height over the last second (one slot a tick), and whether he fell: 8+ blocks down in that time. Free fall
      * covers that in ~16 ticks; a ladder (0.15 a tick) or digging down only ~3 blocks, so those are followed.
@@ -125,6 +129,11 @@ final class CompanionRecovery {
 
     void observe() {
         watchFall();
+        // The player came out to him: the word that he digs no further is over.
+        if (shutTo != null && owner.getOwnerPlayer() != null && owner.distanceToSqr(owner.getOwnerPlayer()) <= 16) {
+            shutTo = null;
+            if (owner.getLastTaskResult().equals(SHUT)) owner.workStatus("");
+        }
         if (active) return;
         BlockPos intent = owner.recoveryDestination();
         if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
@@ -435,7 +444,11 @@ final class CompanionRecovery {
     }
     private void shut() {
         stop(false);
-        owner.workStatus("Дальше к тебе не копаю: впереди лава, твоя постройка или то, что держится на стене. Выйди ко мне или открой проход.");
+        owner.workStatus(SHUT);
+        long now = owner.level().getGameTime();
+        if (now - shutSaidAt < SHUT_SAID_AGAIN) return;
+        shutSaidAt = now;
+        owner.autonomySay(SHUT, false);
     }
     /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
     private boolean stepOffStairs(ServerLevel level) {
