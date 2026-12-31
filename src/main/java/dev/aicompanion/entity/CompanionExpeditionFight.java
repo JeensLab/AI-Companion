@@ -21,17 +21,11 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * A hostile mob near him during an expedition is fought to the end with the sword in his hand, and the work goes on after it: while one is
- * about, the expedition does not dig, step or craft (the melee goal at its priority takes the turn, and this hold covers the ticks between
- * two kills, when no goal has a target yet). He leaves a fight only at low health, and only when leaving is possible: his own way up
- * is under him and no foe at his back is as fast as he is (a slower one, a zombie even on him, is left behind on the stairs: the retreat takes
- * the turn; a fight to the last health points is only for what he cannot get away from). The time of the fight is given back to the step, and
- * the tool he held comes back to his hand. A foe that is still alive after {@link #LONGEST} (one he sees and cannot get at, across a chasm or on a ledge) is let go for
- * the rest of the step, until it hurts him: the melee goal would otherwise hold the work for good, as the work does not tick while it runs.
- * A foe far below him is no foe: it cannot climb to him, and the chase to it is a step off his stairs or his bridge into its cave.
- * Nor is one in sight that no walk of his leads to and that has not struck him ({@link #noWayTo}): {@link #LONGEST} is given to one foe at a
- * time, and there may be any number of them (run p20261031-d2/void-4: eight creepers on a shelf across a gap from his bridge, and he stood
- * on it with the sword for 6000 ticks).
+ * A hostile mob near him during an expedition is fought to the end with the sword in his hand; while one is about, the expedition
+ * does not dig, step or craft. He leaves a fight only at low health, when his own way up is under him and no foe at his back is as fast
+ * as he is. The time of the fight is given back to the step, and the tool he held comes back to his hand. A foe still alive after
+ * {@link #LONGEST} is let go for the rest of the step until it hurts him; a foe far below him, or one no walk of his leads to and that
+ * has not struck him ({@link #noWayTo}), is no foe. {@link #LONGEST} is given to one foe at a time.
  */
 final class CompanionExpeditionFight {
     /** How far a mob in sight is met, and how far one that has chosen him. */
@@ -292,18 +286,15 @@ final class CompanionExpeditionFight {
     /**
      * A hostile foe within his reach struck him since the retreat began, less than {@link #CAUGHT_TICKS} ago: the run up is not leaving it
      * behind, whatever its speed (its blows throw him back, or it stands on his way up). The blow that sent him up does not count: an outrun
-     * foe lands that one at the start. Run ct68 20261031 descent: sixty ticks of the retreat with zombies in reach and his swing ready, four
-     * blows taken and none dealt.
+     * foe lands that one at the start.
      */
     private boolean caught() { return retreatSince >= 0 && owner.getLastHurtByMobTimestamp() > retreatSince && pressed(); }
 
     /**
-     * More than one foe within his reach while the retreat moves him: he climbs on, not strikes back where he stands. Every blow of a crowd
-     * made him {@link #caught}, and he stood on one step under all of them (run t120o 20261031/mobs: four zombies and a skeleton killed at
-     * full pace, dead on the step). Up his own stairs they follow one by one, and the one that reaches him alone is struck back. Not when
-     * one of them is farther up his way than he is (over him on the stairs, ahead of him in the tunnel): the climb cannot pass it, and a
-     * blow unanswered is the old death (run ct68). Nor at rest, nor while the walk back to his way gets him nowhere ({@link #gettingAway}):
-     * there he goes nowhere, and a caught man strikes back.
+     * More than one foe within his reach while the retreat moves him: he climbs on, not strikes back where he stands. Up his own stairs
+     * they follow one by one, and the one that reaches him alone is struck back. Not when one of them is farther up his way than he is
+     * (over him on the stairs, ahead of him in the tunnel): the climb cannot pass it. Nor at rest, nor while the walk back to his way gets
+     * him nowhere ({@link #gettingAway}): there he goes nowhere, and a caught man strikes back.
      */
     private boolean crowded() {
         if (!w.expedition.fleeing()) return false;
