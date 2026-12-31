@@ -125,14 +125,6 @@ final class CompanionMiningNavigation {
     }
 
     /**
-     * Whether the drop of this block is taken from a body standing in this cell: it rests beside him where he steps to it
-     * ({@link #dropCollectable}), or above him within a jump — a drop half a block to three and a fifth over his feet and at
-     * most one and a fifth across, the pickup's own jump (CompanionLoot), as a player jumps for the gold ore of a portal's top
-     * corner on the obsidian under it (the owner's two portals, 30.11). The hand's reach alone is no promise: a drop four across
-     * a trench is inside the eye's reach and still needs the walk over the gap.
-     */
-
-    /**
      * Like a player who mines for the drop (marathon 23.10: at the bottom of the ravine of game log 05cdd3a7 he mined twenty
      * stones from one spot and picked up none — they fell into crevices and shafts). From this stand the drop is touched where
      * it rests (a column aside, from his feet to two blocks over them), or it rests in a free cell beside him, level with his

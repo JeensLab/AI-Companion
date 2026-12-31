@@ -109,11 +109,13 @@ public final class CompanionDialogue {
             if (item.isEmpty()) return "";
             return item.startsWith("resume") ? RESUME_BUILD : "Проверю, получится ли построить «" + CompanionBuildPlacement.Site.nameOf(item) + "».";
         }
-        boolean wood = actions.stream().anyMatch(action -> "gather_wood".equals(action.type()));
-        boolean crafting = actions.stream().anyMatch(action -> "craft_item".equals(action.type()));
-        if (wood && crafting) return "Окей, схожу за деревом и сделаю инструменты.";
-        if (wood) return "Ладно, я за деревом. Лесопилка на выезде.";
         if (actions.isEmpty()) return "";
+        if ("gather_wood".equals(actions.getFirst().type())) {
+            for (PlannedAction step : actions.reversed()) {
+                if ("craft_item".equals(step.type())) return "Схожу за деревом, чтобы " + describe(step) + ".";
+            }
+            return "Ладно, я за деревом. Лесопилка на выезде.";
+        }
         String text = switch (actions.getFirst().type()) {
             case "gather_dirt" -> "Окей, накопаю земли.";
             case "gather_loose" -> "Ладно, возьму лопату и накопаю " + looseWord(actions.getFirst()) + ".";

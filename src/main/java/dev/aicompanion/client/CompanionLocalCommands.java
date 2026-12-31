@@ -181,10 +181,16 @@ public final class CompanionLocalCommands {
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
         String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
         if (clock != null) return clock;
-        // «Заходи первым», «ты первый» with a portal by the player: the same order as «зайди в портал» below, which says nothing of which.
-        if (withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)
-                .matches("(?U)(?:давай[\\s,]+)?(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм])(?:[\\s,]+пожалуйста)?[\\s.!]*")
-                && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        // «Заходим» alone, like «ты первый», needs a portal nearby. A named destination stands on its own.
+        if (!normalized.contains("?")) {
+            String entry = withoutTrailingAddress(withoutAddress(normalized, companionName), companionName);
+            if (entry.matches("(?U)(?:давай[\\s,]+)?заходим\\s+(?:в|через)\\s+"
+                    + "(?:портал(?:\\s+(?:в\\s+)?(?:края|край|энда?|незера?))?|край|энд|незер)[\\s.!]*"))
+                return portalDestination(entry);
+            if (entry.matches("(?U)(?:давай[\\s,]+)?(?:заходим|(?:ты\\s+)?(?:(?:зайди|заходи|войди|входи|иди|проходи|прыгай|прыгни)"
+                    + "\\s+(?:туда\\s+)?первым|(?<=ты\\s)первы[йм]))(?:[\\s,]+пожалуйста)?[\\s.!]*")
+                    && CompanionWorkCommands.portalNear.getAsBoolean()) return "companion enter_portal";
+        }
         String drink = CompanionDrinkCommands.route(normalized, companionName);
         if (drink != null) return drink;
         // «Поешь»: only the bare request; with more in it («поешь и иди домой») the model plans it, with its eat_food step.
@@ -402,6 +408,10 @@ public final class CompanionLocalCommands {
         return CompanionEquipmentCommands.parse(normalized, companionName);
     }
 
+    private static String portalDestination(String told) {
+        return "companion enter_portal" + (told.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : told.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
+    }
+
     private static final String GO_IN = "(зайди|заходи|войди|входи|шагни|прыгни|прыгай|пройди|проходи|иди)";
     /** One part of a message that only sends him into a portal, or only asks him to wait there. */
     private static final String PORTAL_PART = "(?:(?:(?:давай|ну|теперь|ладно)\\s+)?(?:пожалуйста\\s+)?(?:ты\\s+)?" + GO_IN + "(?:\\s+туда)?(?:\\s+первым)?\\s+(?:в|через)\\s+"
@@ -416,7 +426,7 @@ public final class CompanionLocalCommands {
         if (told.contains("?")) return null;
         boolean whole = java.util.Arrays.stream(told.split("[,.!;—]+")).map(String::strip).allMatch(part -> part.isEmpty() || part.matches("(?U)" + PORTAL_PART));
         // Which one, when it is said: the way into the End is not taken for the Nether's, nor the other way round.
-        if (whole) return "companion enter_portal" + (told.matches("(?sU).*\\bнезера?\\b.*") ? " nether" : told.matches("(?sU).*\\b(края|край|энда?)\\b.*") ? " end" : "");
+        if (whole) return portalDestination(told);
         return told.matches("(?sU).*(\\b(в|через)\\s+(край|энд)\\b|\\bпортал\\s+(в\\s+)?(края|край|энда?)\\b).*") ? null : "companion enter_portal nether";
     }
 

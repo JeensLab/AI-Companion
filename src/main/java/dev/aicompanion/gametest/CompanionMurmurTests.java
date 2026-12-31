@@ -80,6 +80,39 @@ public final class CompanionMurmurTests {
     }
 
     @GameTest(template="empty")
+    public static void theRequestForARemarkCarriesHisLastLinesAndWhatHeHasMined(GameTestHelper h) {
+        String first = dev.aicompanion.client.CompanionOwnLines.ask(-10, "Мы рядом.", "Время=день");
+        h.assertTrue(first.equals("Наблюдение игры (данные): Мы рядом.\nОбстановка (данные): Время=день"), "With nothing said yet: " + first);
+        for (int i = 1; i <= 9; i++) dev.aicompanion.client.CompanionOwnLines.said(-10, "шутка " + i + (i == 9 ? "x".repeat(200) : ""));
+        String asked = dev.aicompanion.client.CompanionOwnLines.ask(-10, "Мы рядом.", "Время=день");
+        h.assertTrue(asked.contains("не повторяй") && !asked.contains("шутка 1 ") && asked.contains("шутка 2 ") && asked.contains("шутка 9"),
+                "Not the last eight lines: " + asked);
+        h.assertTrue(asked.length() < 400, "The request is not kept small: " + asked.length());
+        h.assertTrue(!dev.aicompanion.client.CompanionOwnLines.ask(-11, "Мы рядом.", "").contains("шутка"), "Lines of another session");
+        h.assertTrue(dev.aicompanion.client.SnapshotLines.alreadyMined("пусто, mainhand=minecraft:stone_pickaxe x1").isEmpty(), "Nothing mined yet");
+        String iron = dev.aicompanion.client.SnapshotLines.alreadyMined("12x minecraft:iron_ingot");
+        h.assertTrue(iron.contains("железо") && !iron.contains("алмазы"), "Iron: " + iron);
+        h.assertTrue(dev.aicompanion.client.SnapshotLines.alreadyMined("3x minecraft:deepslate_iron_ore").isEmpty(), "Ore is not yet iron");
+        String diamonds = dev.aicompanion.client.SnapshotLines.alreadyMined("пусто, mainhand=minecraft:diamond_pickaxe x1 (прочность 100)");
+        h.assertTrue(diamonds.contains("железо") && diamonds.contains("алмазы"), "Diamonds: " + diamonds);
+        h.succeed();
+    }
+
+    /** Game 31.12: «дождь за окном» from under the ground. */
+    @GameTest(template="tall_tree", timeoutTicks=100)
+    public static void underTheGroundHeIsToldOfNoRain(GameTestHelper h) {
+        var cell = new net.minecraft.core.BlockPos(5, 3, 5);
+        for (var at : net.minecraft.core.BlockPos.betweenClosed(cell.offset(-2, -2, -2), cell.offset(2, 2, 2)))
+            h.setBlock(at, at.equals(cell) ? net.minecraft.world.level.block.Blocks.AIR : net.minecraft.world.level.block.Blocks.STONE);
+        h.succeedWhen(() -> {
+            String told = dev.aicompanion.client.SnapshotLines.sky(h.getLevel(), h.absolutePos(cell));
+            h.assertTrue(told.contains("под землёй") && !told.contains("дождь="), "Told of the weather from the dark: " + told);
+            String open = dev.aicompanion.client.SnapshotLines.sky(h.getLevel(), h.absolutePos(cell.above(8)));
+            h.assertTrue(open.contains("дождь="), "No weather under the open sky: " + open);
+        });
+    }
+
+    @GameTest(template="empty")
     public static void ambientDirectionsTellTheModelTheMurmurLimit(GameTestHelper h) {
         String limit="не больше "+CompanionConversation.MURMUR_WORDS+" слов";
         for(boolean question:new boolean[]{true,false}) {

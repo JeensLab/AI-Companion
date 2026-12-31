@@ -24,23 +24,9 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * His sword or axe at the dragon sitting on the portal, once no crystal stands to heal it, under a switch of its own. He stands on the
- * ground beside it, as a player does, and hits what part of it his blow reaches from there: mostly the neck or the body, seldom the head. The
- * head takes the whole damage, any other part a quarter of it and one (EnderDragon.hurt: 2.5 for an iron sword), and what he is to deal is
- * counted of the part he reaches. The game lets nobody but a player hurt it: his blow is the damage his weapon does by itself
- * (Mob.doHurtTarget), under a damage type of the mod that is in the tag always_hurts_ender_dragons.
- * <p>
- * Beside the head is where it is dangerous, so he watches it every tick: its head and neck bite for 10 a block round them (EnderDragon.aiStep),
- * and it turns toward its player a few degrees a tick while it scans, so he steps back before the head gets to him; its wings throw whoever is
- * within 4 blocks of them every tick (a push of 4 over the distance), so he stands and strikes out of that; its breath settles in a cloud
- * before the head (DragonSittingFlamingPhase), so while one burns he waits beside it, and at the third he walks out for good (straight away from the dragon: the ring's own way round does not know the wings). The clouds
- * that already lie about (a fireball's lasts half a minute) he keeps off as the breath's reflex does: no stand, way or place to wait is near one. The ring round the
- * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
- * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
- * weapon, the switch off, or after much taken off it. That last holds for the landing that filled the count: one left over from an earlier
- * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). The blow
- * that would kill it he leaves to a player near the portal ({@link #TAKES_OVER}) once in a fight, saying so, and walks out as after much
- * taken off it: for that landing only, and no longer than the player stays near. From then on he finishes it himself.
+ * The companion's sword or axe at the Ender Dragon sitting on the exit portal, under the player's
+ * «Бить Дракона Края мечом» switch. He leaves the fight at take-off, at the third breath, with low
+ * health, no weapon, the switch off, once enough is taken off it, or when yielding the kill to a nearby player.
  */
 public final class CompanionDragonBlade {
     private static final ResourceKey<DamageType> BLADE = ResourceKey.create(Registries.DAMAGE_TYPE, ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "companion_blade"));

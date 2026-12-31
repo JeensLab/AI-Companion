@@ -41,7 +41,10 @@ public final class CompanionGoOn {
         // An interrupted long goal would be named instead of the order he does now.
         CompanionAgendaData.Goal goal = CompanionAgendaData.get(player.server).active(player.getUUID());
         boolean named = c.level() == player.level() && (c.work.isActive() || c.isGatheringTask()) && (goal == null || goal.state() != CompanionAgenda.State.INTERRUPTED);
-        return named ? NEVER_STOPPED + " " + CompanionWhereGoing.now(c, player) : NEVER_STOPPED;
+        if (!named) return NEVER_STOPPED;
+        // At the long goal's step: the step alone, not the whole list of «что делаешь».
+        return NEVER_STOPPED + " " + (goal != null && goal.state().suppressesDeeds()
+                ? "Сейчас: " + CompanionAgendaSaid.current(player.getUUID(), goal, CompanionFacts.of(c)) + "." : CompanionWhereGoing.now(c, player));
     }
 
     /** Server thread: whether «продолжай» would take up a long goal on hold; the pickaxe order comes before it. */

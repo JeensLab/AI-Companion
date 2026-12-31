@@ -141,7 +141,7 @@ final class CompanionCreeperWall {
 
     /**
      * The wall shuts out its creeper and nobody else: with another mob at him, or on the way up his stairs from one, and no fuse burning near, the
-     * turn is the fight's or the retreat's (series h2c 20261031/descent: held behind it for 128 ticks under four zombies, dead there at twenty health).
+     * turn is the fight's or the retreat's.
      * Not for a mob neither of them takes the turn for ({@link #met}), save one whose arrows reach him: behind the wall he would stand under them.
      */
     boolean pressed() {
@@ -156,7 +156,7 @@ final class CompanionCreeperWall {
 
     /**
      * The fight goes for this mob, or, wounded, he leaves it for his stairs. One he lets be on a trip (under an edge he does not go down, in the cave his
-     * mine has opened) gives the turn to neither, and the pickup or the work would walk him off by the creeper (series s428a 20261031/descent).
+     * mine has opened) gives the turn to neither, and the pickup or the work would walk him off by the creeper.
      */
     private boolean met(LivingEntity foe) {
         var trip = c.work.expedition;

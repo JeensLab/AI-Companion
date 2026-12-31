@@ -41,7 +41,7 @@ public final class CompanionMarkerBoard {
         List<Place> places = new ArrayList<>();
         for (int index = 0; index < markers.size(); index++) {
             CompanionMarkers.Marker marker = markers.get(index);
-            places.add(new Place(index + 1, marker.id(), marker.name(), CompanionMarkers.worldName(marker.dimension()),
+            places.add(new Place(index + 1, marker.id(), marker.name(), CompanionWorldNames.worldName(marker.dimension()),
                     marker.pos().getX(), marker.pos().getY(), marker.pos().getZ()));
         }
         return List.copyOf(places);
@@ -181,7 +181,7 @@ public final class CompanionMarkerBoard {
         List<Place> places = places(player);
         Place place = null;
         for (int index = 0; index < places.size(); index++) if (places.get(index).id().equals(added.marker().id()))
-            place = new Place(index + 1, added.marker().id(), added.marker().name(), CompanionMarkers.worldName(added.marker().dimension()),
+            place = new Place(index + 1, added.marker().id(), added.marker().name(), CompanionWorldNames.worldName(added.marker().dimension()),
                     added.marker().pos().getX(), added.marker().pos().getY(), added.marker().pos().getZ());
         if (place == null) return new AddResult(null, "Метка «" + added.marker().name() + "» сохранена, но в списке её нет.");
         String message = added.moved() ? "Метка «" + place.name() + "» теперь здесь: " + place.x() + ", " + place.y() + ", " + place.z() + "."

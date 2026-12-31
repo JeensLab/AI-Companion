@@ -3,6 +3,7 @@ package dev.aicompanion.client;
 import dev.aicompanion.CompanionIdentity;
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.entity.CompanionBuildPlans;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.client.Minecraft;
 
@@ -57,7 +58,7 @@ public final class CompanionPreferences {
                 if (client.level == clientWorld) CompanionMemoryView.deliver(session, forgetEpoch, digest, longTerm);
             }));
             var companion = CompanionEvents.getOwnedCompanion(player);
-            player.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", chunks);
+            player.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, chunks);
             dev.aicompanion.dream.Dreams.configure(player, dreams, dreamInterval);
             dev.aicompanion.entity.CompanionActivityOffers.setEnabled(player, activityOffers);
             dev.aicompanion.entity.CompanionPlayerDeaths.setEnabled(player, deathPlaces);

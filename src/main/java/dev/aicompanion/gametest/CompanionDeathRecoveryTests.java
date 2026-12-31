@@ -601,6 +601,32 @@ public final class CompanionDeathRecoveryTests {
         h.succeed();
     }
 
+    /** In game 31.12: fallen into the End's void, his things are gone for good: he says so once and calls nobody to come for them. */
+    @GameTest(template = "empty")
+    public static void thingsFallenIntoTheVoidAreToldOfAsLost(GameTestHelper h) {
+        String line = "Мои вещи упали в пустоту, их не вернуть.";
+        for (var dimension : List.of(Level.END, Level.OVERWORLD)) for (boolean asked : new boolean[] {false, true}) {
+            CompanionEntity c = spawn(h);
+            settle(c);
+            yard(h, c, 8);
+            var dear = stack(h, c.blockPosition(), new ItemStack(Items.DIAMOND, 4));
+            var store = CompanionDeathSpots.get(h.getLevel().getServer());
+            store.died(c.getOwnerId(), UUID.randomUUID(), dimension, new BlockPos(6000, -200, 6000), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+            if (asked) {
+                var answer = dev.aicompanion.entity.CompanionEvents.executeAction(h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()), "pick_up", dev.aicompanion.entity.CompanionPickUp.OWN_THINGS, 1);
+                h.assertTrue(answer.message().contains(line), "Asked for them he does not say they are lost: " + answer.message());
+            }
+            h.assertTrue(!c.deathTrip.begin() && !c.deathTrip.active(), "He set out for the void");
+            h.assertTrue(c.deathTrip.lastLine().equals(line), "He did not say his things are lost: " + c.deathTrip.lastLine());
+            h.assertTrue(store.all(c.getOwnerId()).isEmpty(), "The void stays a place to go to");
+            int said = c.autonomyLineSerial();
+            h.assertTrue(!c.deathTrip.begin() && c.autonomyLineSerial() == said, "He tells of it again");
+            c.discard();
+            dear.discard();
+        }
+        h.succeed();
+    }
+
     /** With things here too he goes for those first; the line about the others waits its turn, and a new body does not repeat it. */
     @GameTest(template = "empty")
     public static void theLineAboutAnotherDimensionIsNotLostNorRepeated(GameTestHelper h) {
@@ -1415,7 +1441,7 @@ public final class CompanionDeathRecoveryTests {
         BlockPos place = c.blockPosition();
         var dear = stack(h, place, new ItemStack(Items.DIAMOND, 4));
         var store = CompanionDeathSpots.get(h.getLevel().getServer());
-        store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place, 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
+        store.died(c.getOwnerId(), UUID.randomUUID(), Level.NETHER, place.atY(64), 40, 0, CompanionDeathSpots.manifestOf(List.of(dear)));
         h.assertTrue(!c.deathTrip.begin(), "He set out across dimensions");
         h.assertTrue(store.all(c.getOwnerId()).size() == 1, "The dear place across dimensions was forgotten");
         h.succeed();
