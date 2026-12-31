@@ -53,7 +53,7 @@ final class CompanionLavaSeen {
 
     private CompanionFarRange range;
     CompanionFarRange range() {
-        if (range == null) range = CompanionFarRange.rare(w, "Лавы", "Ищу лаву подальше.", () -> true);
+        if (range == null) range = CompanionFarRange.lava(w);
         return range;
     }
 
@@ -155,7 +155,7 @@ final class CompanionLavaSeen {
     }
 
     /** «Продолжай» or a new goal: the places that did not work out are worth another try. */
-    void retry() { skipped.clear(); }
+    void retry() { skipped.clear(); range().again(); }
 
     /** The order begins or ends, or lava was found: no trip. */
     void stop() {

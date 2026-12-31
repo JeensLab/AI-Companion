@@ -143,6 +143,47 @@ public final class CompanionRareFartherTests {
         h.succeedWhen(() -> h.assertTrue(day[0] && walked(c, start) > 45, "Not gone by day: " + report(h, p, c)));
     }
 
+    @AfterBatch(batch = "rare_lava_none") public static void lavaNoneOver(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+
+    /**
+     * No lava anywhere (game 31.12: «отведи меня к ней» after 121 blocks): he makes for points 192 blocks off, and after «продолжай» goes
+     * out again, on a slant no walk has taken.
+     */
+    @GameTest(template = "large_search", batch = "rare_lava_none", skyAccess = true, timeoutTicks = 12000)
+    public static void lavaIsLookedForFartherAndOnNewWaysAfterResume(GameTestHelper h) throws ReflectiveOperationException {
+        CompanionEntity c = meadow(h);
+        c.setItem(3, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(5, new ItemStack(Items.WATER_BUCKET));
+        c.setItem(6, new ItemStack(Items.OBSIDIAN, 8));
+        // The middle of the meadow: every way leads off, the slants too.
+        BlockPos middle = h.absolutePos(new BlockPos(64, 1, 64));
+        c.teleportTo(middle.getX() + .5, middle.getY(), middle.getZ() + .5);
+        BlockPos start = middle;
+        ServerPlayer p = goal(h, c, "defeat_ender_dragon");
+        c.setSearchRadius(64);
+        var intent = CompanionEntity.class.getDeclaredField("movementIntent");
+        intent.setAccessible(true);
+        boolean[] resumed = {false}, far = {false}, slant = {false};
+        h.onEachTick(() -> {
+            try {
+                if (intent.get(c) instanceof BlockPos to && c.getLastTaskResult().startsWith("Ищу лаву")) {
+                    int dx = to.getX() - start.getX(), dz = to.getZ() - start.getZ();
+                    far[0] |= Math.hypot(dx, dz) > 180;
+                    slant[0] |= resumed[0] && Math.abs(dx) > 90 && Math.abs(dz) > 90;
+                }
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException(e);
+            }
+            var goal = CompanionAgenda.goal(h.getLevel().getServer(), p.getUUID());
+            if (!resumed[0] && goal.state() == CompanionAgenda.State.BLOCKED) {
+                h.assertTrue(far[0], "Not as far as 192: " + report(h, p, c));
+                CompanionEvents.executeAction(p, "goal_resume", "", 1);
+                resumed[0] = true;
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(slant[0], "No new way after «продолжай»: " + resumed[0] + " " + report(h, p, c)));
+    }
+
     /** A pool three by five behind a rim of stone, sixty-five blocks off. */
     private static void pool(GameTestHelper h, Block fluid) {
         for (int x = 71; x <= 75; x++) for (int z = 29; z <= 35; z++)

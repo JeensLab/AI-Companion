@@ -19,12 +19,14 @@ import java.util.function.Supplier;
 /**
  * A goal's search that finds nothing near goes on farther, as a player does: for food (game 26.12: the herds round the home were eaten and
  * the goal stood), for wood (runs of 26.12: eleven logs in all the country round, and the goal stood), and for gravel, water and lava (game
- * 30.12: on the way to the dragon, «отведи меня туда»). Towards where he has not looked yet, as far as {@link #LIMIT} from where he began, by day and under the sky, and back again. What he sees on the way is judged by the
+ * 30.12: on the way to the dragon, «отведи меня туда»). Towards where he has not looked yet, as far as {@link #LIMIT} (lava farther) from where he began, by day and under the sky, and back again. What he sees on the way is judged by the
  * ordinary rules of the order that searches.
  */
 public final class CompanionFarRange {
     /** How far from where the search began he walks; he sees 32 to 64 blocks past that. */
     static final int LIMIT = 128;
+    /** For lava: its pools are far rarer on the surface than gravel or water. */
+    private static final int LAVA_LIMIT = 192;
     /** A way is worth taking if a route of this long gets at least this far. */
     private static final int PROBE = 32, ADVANCE = 24, ARRIVED = 8, NEAR_HOME = 32;
     /** Walks taken: one out, one the other way; for what is rare, one to each side. */
@@ -37,6 +39,12 @@ public final class CompanionFarRange {
     private final BooleanSupplier eligible, mayLeave;
     private final String leaving;
     private final int walksTaken;
+    private int limit = LIMIT;
+    /**
+     * Lava: the walks go round (east, south, west, north, then the slants) — from one end to the next is new country, not the same
+     * there and back — and «продолжай» goes where no walk has been yet.
+     */
+    private boolean round;
     private final Supplier<String> outward, homeward;
     /** What is searched for: what one search saw and gave up says nothing of a search for another thing. */
     private final Supplier<Object> sought;
@@ -75,6 +83,23 @@ public final class CompanionFarRange {
         return new CompanionFarRange(w, ALL_WAYS, eligible, () -> !CompanionFacts.of(w.owner).belowMine(), () -> what, what + " рядом нет — поищу подальше.", () -> looking, () -> "Возвращаюсь.");
     }
 
+    /** {@link #rare} for lava: farther, and round. */
+    static CompanionFarRange lava(CompanionWork w) {
+        CompanionFarRange range = rare(w, "Лавы", "Ищу лаву подальше.", () -> true);
+        range.limit = LAVA_LIMIT;
+        range.round = true;
+        return range;
+    }
+
+    /** «Продолжай»: what was given up not long ago is looked for again, the ways not walked yet first; with all of them walked, anew. */
+    void again() {
+        if (!round) return;
+        memories.values().forEach(memory -> {
+            memory.spentUntil = 0;
+            if (memory.looked.size() >= WAYS.length) memory.looked.clear();
+        });
+    }
+
     private static List<CompanionFarRange> all(CompanionEntity c) {
         return List.of(c.work.hunting.range(), c.gathering.range(), c.gathering.gravel(), c.waterFill.range(), c.work.obsidian.seen.range());
     }
@@ -110,7 +135,7 @@ public final class CompanionFarRange {
         if (!what.equals(current)) { current = what; origin = target = null; back = lost = false; walks = departures = 0; }
         memory = memories.computeIfAbsent(what, unused -> new Memory());
         // Taken far from where it began (by the player, by a death): that place is no longer his to go back to.
-        if (origin != null && flat(origin, w.owner.blockPosition()) > 2 * LIMIT) { origin = target = null; walks = departures = 0; }
+        if (origin != null && flat(origin, w.owner.blockPosition()) > 2 * limit) { origin = target = null; walks = departures = 0; }
         long now = level.getGameTime();
         if (task != w.taskId) {
             task = w.taskId; target = null; back = lost = false;
@@ -216,7 +241,7 @@ public final class CompanionFarRange {
     boolean dismissed(BlockPos pos) { return dismissed.contains(pos); }
 
     private boolean gaveUpHere(ServerLevel level) {
-        return memory.spentAt != null && level.getGameTime() < memory.spentUntil && flat(memory.spentAt, w.owner.blockPosition()) < LIMIT;
+        return memory.spentAt != null && level.getGameTime() < memory.spentUntil && flat(memory.spentAt, w.owner.blockPosition()) < limit;
     }
 
     /** Under the sky, or under a roof or a shallow overhang: the route out is judged by the search. Not from down a cave. */
@@ -264,15 +289,17 @@ public final class CompanionFarRange {
         if (!nav.canSearch()) return BUSY;
         List<BlockPos> ends = new ArrayList<>();
         for (int[] way : WAYS) {
-            double scale = LIMIT / Math.hypot(way[0], way[1]);
+            double scale = limit / Math.hypot(way[0], way[1]);
             ends.add(origin.offset((int) Math.round(way[0] * scale), 0, (int) Math.round(way[1] * scale)));
         }
         // A stable sort: with nothing looked at yet they go as listed.
-        ends.sort(Comparator.comparingDouble((BlockPos end) -> -memory.looked.stream().mapToDouble(old -> flat(old, end)).min().orElse(1e9)));
+        if (!round) ends.sort(Comparator.comparingDouble((BlockPos end) -> -memory.looked.stream().mapToDouble(old -> flat(old, end)).min().orElse(1e9)));
+        // A search begun anew may start NEAR_HOME off the last one: the same way then ends that much aside.
+        int same = round ? NEAR_HOME + 16 : 16;
         BlockPos from = w.owner.blockPosition();
         for (BlockPos end : ends) {
             double far = flat(from, end);
-            if (far < ADVANCE || memory.looked.stream().anyMatch(old -> flat(old, end) < 16)) continue;
+            if (far < ADVANCE || memory.looked.stream().anyMatch(old -> flat(old, end) < same)) continue;
             int x = from.getX() + (int) Math.round((end.getX() - from.getX()) * PROBE / far), z = from.getZ() + (int) Math.round((end.getZ() - from.getZ()) * PROBE / far);
             if (!level.hasChunk(x >> 4, z >> 4)) continue;
             Path path = nav.probe(Set.of(new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z)), 1);
