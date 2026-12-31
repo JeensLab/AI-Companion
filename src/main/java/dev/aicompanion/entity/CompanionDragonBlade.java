@@ -38,8 +38,8 @@ import net.minecraft.world.phys.Vec3;
  * portal that keeps him off it is lifted for him but for the ground before its head ({@link CompanionDragonRam#letIn}); he is back in it,
  * and walks out of it, as soon as he stops asking: at take-off (it flies off low and forward, wings hurting), with too little health, no
  * weapon, the switch off, or after much taken off it. That last holds for the landing that filled the count: one left over from an earlier
- * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). That blow, and the one
- * that would kill it, he leaves to a player near the portal ({@link #TAKES_OVER}) once in a fight, saying so, and walks out as after much
+ * landing with no room for a blow of his he does not wait out, he strikes it into the air ({@link #holdsBack}). The blow
+ * that would kill it he leaves to a player near the portal ({@link #TAKES_OVER}) once in a fight, saying so, and walks out as after much
  * taken off it: for that landing only, and no longer than the player stays near. From then on he finishes it himself.
  */
 public final class CompanionDragonBlade {
@@ -464,7 +464,7 @@ public final class CompanionDragonBlade {
         if (holdsBack(level, off)) return;
         // Left to the player: no blow before the next look at him walks him out either (that look is not every tick).
         if (yieldedAt >= 0) return;
-        if (!offered && (off >= dragon.getHealth() || sendsOff(off)) && playerNear()) {
+        if (!offered && off >= dragon.getHealth() && playerNear()) {
             offered = true;
             yieldedAt = c.tickCount;
             c.endCrystals.shout(TAKE_IT);
