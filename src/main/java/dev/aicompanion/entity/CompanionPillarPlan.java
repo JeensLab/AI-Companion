@@ -551,7 +551,7 @@ public final class CompanionPillarPlan {
 
     /** Stone goes under his feet only with a pickaxe at hand: broken by hand it would drop nothing, and the support would be lost. */
     static boolean isSoil(CompanionPillar pillar, ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof BlockItem item && CompanionPillarPlan.isSoilBlock(item.getBlock())
+        return !stack.isEmpty() && stack.getItem() instanceof BlockItem item && (CompanionPillarPlan.isSoilBlock(item.getBlock()) || pillar.under && item.getBlock() == Blocks.END_STONE)
                 && (item.getBlock() == Blocks.DIRT || item.getBlock() == Blocks.COARSE_DIRT || item.getBlock() == Blocks.ROOTED_DIRT || CompanionPillarPlan.hasPickaxe(pillar));
     }
 

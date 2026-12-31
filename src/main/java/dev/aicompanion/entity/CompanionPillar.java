@@ -15,6 +15,7 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
@@ -114,7 +115,7 @@ public final class CompanionPillar {
     boolean way;
     /** Whether the climb is toward a cell a drop lies in rather than a block (PATH7: a drop is the same question). */
     boolean cellWay;
-    /** This tick's climb is {@link #tickUnder}'s. */
+    /** This tick's climb is {@link #tickUnder}'s, or its blocks are being counted: the End's stone goes under his feet for it. */
     boolean under;
     /** The last planning of a drop's column found no foot with soil enough for its steps: the refusal says so on later ticks too. */
     boolean cellWayNoSoil;
@@ -209,6 +210,12 @@ public final class CompanionPillar {
     Outcome tickUnder(BlockPos cell, int maxSupports) {
         under = true;
         try { return tickToward(cell, false, maxSupports, true, true); } finally { under = false; }
+    }
+
+    /** {@link #soilCarried} for that column. */
+    int soilCarriedUnder() {
+        under = true;
+        try { return soilCarried(); } finally { under = false; }
     }
 
     /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */
@@ -763,7 +770,7 @@ public final class CompanionPillar {
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
             if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) continue;
             Block block = BuiltInRegistries.BLOCK.get(id);
-            if (!CompanionPillarPlan.isSoilBlock(block) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
+            if (!(CompanionPillarPlan.isSoilBlock(block) || block == Blocks.END_STONE) || pos.getX() != base.getX() || pos.getZ() != base.getZ()
                     || pos.getY() != base.getY() + supports.size()) continue;
             CompanionPillarPlan.addLoadedSupport(this, new Support(pos.immutable(), block.defaultBlockState(), entry.getBoolean("Borrowed") || owner.level() instanceof ServerLevel level && CompanionPillarPlan.laidByPlayer(this, level, pos)));
         }

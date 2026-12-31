@@ -10,6 +10,7 @@ import net.minecraft.gametest.framework.AfterBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
@@ -25,7 +26,7 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionCrystalBlowTests {
-    private static final int GROUND = 0, TOP = 14, X = 16, Z = 24, BLOCKS = 40;
+    private static final int GROUND = 0, TOP = 12, X = 16, Z = 24, BLOCKS = 40;
 
     private CompanionCrystalBlowTests() { }
 
@@ -43,10 +44,73 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "blow_few") public static void afterFew(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_stop") public static void afterStop(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_bow") public static void afterBow(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_three") public static void afterThree(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_tall") public static void afterTall(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_high") public static void afterHigh(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_top") public static void afterTop(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_bare")
     public static void withNoBowHeBreaksItFromUnderAndLives(GameTestHelper h) { broken(h, 2, fighter(h, BLOCKS, false), tower(h, 2)); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_three")
+    public static void atAPillarOfRadiusThreeHeBreaksIt(GameTestHelper h) { broken(h, 3, fighter(h, BLOCKS, false), tower(h, 3)); }
+
+    /** The End's stone in the bag is a block for this column, and for no other of his. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_tall")
+    public static void inDiamondsHeGoesHigherOnTheEndsStone(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2, 18);
+        CompanionEntity c = fighter(h, 0, false);
+        armour(c);
+        c.setItem(0, new ItemStack(Items.END_STONE, BLOCKS));
+        h.assertTrue(c.temporaryPillar().soilCarried() == 0, "The End's stone counts for every column");
+        broken(h, 2, c, crystal, Items.END_STONE);
+    }
+
+    /** A column of thirty: no armour makes the fall off it one to live through, so it is not raised. */
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "blow_high")
+    public static void aColumnThatWouldKillHimIsNotRaised(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2, 31);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        armour(c);
+        double floor = c.getY();
+        h.runAtTickTime(300, () -> h.succeedIf(() -> h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS && c.getY() < floor + .5
+                && CompanionEndCrystals.said(c).equals(java.util.List.of("Нечем сбивать кристаллы: нужны лук и стрелы.")), "Said " + CompanionEndCrystals.said(c))));
+    }
+
+    /** The player comes under the crystal as he climbs: he waits at the top, and «стоп» brings him down from there. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_top")
+    public static void toldToStopAtTheTopHeComesDown(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        double floor = c.getY(), top = crystal.getY() - 2;
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        int[] waited = {0};
+        h.onEachTick(() -> {
+            if (c.getY() > floor + 3 && waited[0] == 0) { Vec3 near = h.absoluteVec(new Vec3(X + .5, GROUND + 1, Z - 6.5)); owner.teleportTo(near.x, near.y, near.z); }
+            if (c.onGround() && Math.abs(c.getY() - top) < .1 && waited[0] < 61 && ++waited[0] == 60) CompanionEvents.executeAction(owner, "stop", "", 1);
+        });
+        h.succeedWhen(() -> h.assertTrue(waited[0] >= 60 && crystal.isAlive() && c.onGround() && c.getY() < floor + .5 && count(c, Items.COBBLESTONE) == BLOCKS
+                && c.getHealth() == c.getMaxHealth(), "Waited " + waited[0] + " at the top, now " + (c.getY() - floor) + " up, " + count(c, Items.COBBLESTONE) + " " + CompanionEndCrystals.state(c)));
+    }
+
+    /** The dragon comes near mid-climb: down he comes, and goes up again once it is away. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_dragon")
+    public static void withTheDragonNearHeComesDownAndGoesAgainLater(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        double floor = c.getY();
+        Vec3 near = h.absoluteVec(new Vec3(X + .5, TOP + 20, Z + .5)), far = h.absoluteVec(new Vec3(16.5, TOP + 70, 16.5));
+        int[] phase = {0};
+        h.onEachTick(() -> {
+            EnderDragon dragon = h.getLevel().getDragons().stream().filter(one -> one.distanceToSqr(crystal) < 100 * 100).findFirst().orElse(null);
+            if (phase[0] == 0 && c.getY() > floor + 5) { phase[0] = 1; dragon.moveTo(near.x, near.y, near.z); }
+            else if (phase[0] == 1 && c.onGround() && c.getY() < floor + .5 && !c.temporaryPillar().isActive()) { phase[0] = 2; dragon.moveTo(far.x, far.y, far.z); }
+        });
+        h.succeedWhen(() -> h.assertTrue(phase[0] == 2 && crystal.isRemoved() && c.getHealth() >= c.getMaxHealth() - 1
+                && CompanionEndCrystals.said(c).contains("Дракон рядом — слезаю, пережду."), "Phase " + phase[0] + " " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
+    }
 
     /** The widest pillar a blow gets past: only its corner cell is out of the pillar and within reach. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_wide")
@@ -67,7 +131,7 @@ public final class CompanionCrystalBlowTests {
         double floor = c.getY();
         h.runAtTickTime(300, () -> h.succeedIf(() -> {
             h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == 5 && c.getY() < floor + .5, "Started: " + CompanionEndCrystals.state(c));
-            h.assertTrue(CompanionEndCrystals.said(c).stream().anyMatch(line -> line.matches("А дашь блоки на столб: \\d+ — разобью вплотную\\.")),
+            h.assertTrue(CompanionEndCrystals.said(c).stream().anyMatch(line -> line.matches("А дашь блоки на столб: \\d+ \\(камень Края сойдёт\\) — разобью вплотную\\.")),
                     "Said " + CompanionEndCrystals.said(c));
         }));
     }
@@ -115,7 +179,9 @@ public final class CompanionCrystalBlowTests {
     }
 
     /** Broken from two under it, with nearly all his health, and the column's blocks back in the bag. */
-    private static void broken(GameTestHelper h, int radius, CompanionEntity c, EndCrystal crystal) {
+    private static void broken(GameTestHelper h, int radius, CompanionEntity c, EndCrystal crystal) { broken(h, radius, c, crystal, Items.COBBLESTONE); }
+
+    private static void broken(GameTestHelper h, int radius, CompanionEntity c, EndCrystal crystal, Item block) {
         double floor = c.getY(), feet = crystal.getY() - 2;
         double[] last = {floor, c.getHealth()}, struck = {Double.NaN, Double.NaN};
         h.onEachTick(() -> {
@@ -129,18 +195,27 @@ public final class CompanionCrystalBlowTests {
         h.succeedWhen(() -> {
             h.assertTrue(crystal.isRemoved(), "The crystal stands; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c));
             h.assertTrue(Math.abs(struck[0] - feet) < .1 && struck[1] <= 1 && c.isAlive(), "Struck from " + (crystal.getY() - struck[0]) + " under, took " + struck[1]);
-            h.assertTrue(c.onGround() && c.getY() < floor + .5 && count(c, Items.COBBLESTONE) >= BLOCKS - 1,
-                    "Still up, or the column left: " + (c.getY() - floor) + ", " + count(c, Items.COBBLESTONE));
+            h.assertTrue(c.onGround() && c.getY() < floor + .5 && count(c, block) >= BLOCKS - 1,
+                    "Still up, or the column left: " + (c.getY() - floor) + ", " + count(c, block));
         });
     }
 
+    private static void armour(CompanionEntity c) {
+        c.setItemSlot(EquipmentSlot.HEAD, new ItemStack(Items.DIAMOND_HELMET));
+        c.setItemSlot(EquipmentSlot.CHEST, new ItemStack(Items.DIAMOND_CHESTPLATE));
+        c.setItemSlot(EquipmentSlot.LEGS, new ItemStack(Items.DIAMOND_LEGGINGS));
+        c.setItemSlot(EquipmentSlot.FEET, new ItemStack(Items.DIAMOND_BOOTS));
+    }
+
+    private static EndCrystal tower(GameTestHelper h, int radius) { return tower(h, radius, TOP); }
+
     /** A pillar as the game makes them (SpikeFeature), the crystal on its bedrock, and a dragon with no mind high overhead. */
-    private static EndCrystal tower(GameTestHelper h, int radius) {
+    private static EndCrystal tower(GameTestHelper h, int radius, int top) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : Blocks.AIR);
         for (int k = -radius; k <= radius; k++) for (int l = -radius; l <= radius; l++)
-            if (k * k + l * l <= radius * radius + 1) for (int y = GROUND + 1; y <= TOP; y++) h.setBlock(new BlockPos(X + k, y, Z + l), Blocks.OBSIDIAN);
-        h.setBlock(new BlockPos(X, TOP + 1, Z), Blocks.BEDROCK);
-        Vec3 at = h.absoluteVec(new Vec3(X + .5, TOP + 2, Z + .5)), over = h.absoluteVec(new Vec3(16.5, GROUND + 44, 16.5));
+            if (k * k + l * l <= radius * radius + 1) for (int y = GROUND + 1; y <= top; y++) h.setBlock(new BlockPos(X + k, y, Z + l), Blocks.OBSIDIAN);
+        h.setBlock(new BlockPos(X, top + 1, Z), Blocks.BEDROCK);
+        Vec3 at = h.absoluteVec(new Vec3(X + .5, top + 2, Z + .5)), over = h.absoluteVec(new Vec3(16.5, top + 70, 16.5));
         EndCrystal crystal = new EndCrystal(h.getLevel(), at.x, at.y, at.z);
         h.getLevel().addFreshEntity(crystal);
         EnderDragon dragon = EntityType.ENDER_DRAGON.create(h.getLevel());
