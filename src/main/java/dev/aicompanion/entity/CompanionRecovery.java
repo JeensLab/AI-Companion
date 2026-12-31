@@ -58,6 +58,14 @@ final class CompanionRecovery {
     /** The cell beside a stair of his mine where he goes down instead of through the stair, from its choice to the end of the shaft under it. */
     private BlockPos aside;
     private final java.util.Set<Long> blockedStairs = new java.util.HashSet<>();
+    /** The passage to the player: the cells gone aside round what a block of it holds up, and where none was left, until when it is not tried again. */
+    private int asides;
+    private BlockPos shutTo;
+    private long shutUntil;
+    /** When he last said aloud that he digs no further; not again within five minutes. */
+    private long shutSaidAt = -SHUT_SAID_AGAIN;
+    private static final int SHUT_SAID_AGAIN = 6000;
+    private static final String SHUT = "Дальше к тебе не копаю: впереди лава, твоя постройка или то, что держится на стене. Выйди ко мне или открой проход.";
     /**
      * The player's height over the last second (one slot a tick), and whether he fell: 8+ blocks down in that time. Free fall
      * covers that in ~16 ticks; a ladder (0.15 a tick) or digging down only ~3 blocks, so those are followed.
@@ -123,6 +131,11 @@ final class CompanionRecovery {
 
     void observe() {
         watchFall();
+        // The player came out to him: the word that he digs no further is over.
+        if (shutTo != null && owner.getOwnerPlayer() != null && owner.distanceToSqr(owner.getOwnerPlayer()) <= 16) {
+            shutTo = null;
+            if (owner.getLastTaskResult().equals(SHUT)) owner.workStatus("");
+        }
         if (active) return;
         BlockPos intent = owner.recoveryDestination();
         if (!owner.canRecoverRoute() || intent == null || owner.isMiningAnimation() || owner.actionAnimation() != 0) { stalled = 0; observed = owner.position(); return; }
@@ -178,7 +191,7 @@ final class CompanionRecovery {
     }
     void begin() {
         previousHand = owner.getMainHandItem().isEmpty() ? "" : BuiltInRegistries.ITEM.getKey(owner.getMainHandItem().getItem()).toString();
-        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear();
+        active = true; begun++; elapsed = placed = dug = jumpTicks = 0; climbing = false; stairDirection = null; stepUp = aside = null; blockedStairs.clear(); asides = 0;
         destination = owner.recoveryDestination(); start = owner.position();
         span.begin();
         sites = owner.level() instanceof ServerLevel level ? CompanionPicking.sites(owner, level) : pos -> false; wild = null;
@@ -258,9 +271,13 @@ final class CompanionRecovery {
         }
         // Straight on through a wall at his own height (the Nether's rock between a pit's top and the portal): the passage is dug cell by cell
         // and stepped into; the cells round him below would be opened without ever getting him through more than one block of it.
-        // Only on a walk to a portal in the Nether (the errand's walk out, or the player's «зайди в портал» there): following the player or
-        // walking to work he never bores through the land (review 15.11).
-        if (Math.abs(destination.getY() - owner.getY()) <= 1.5 && (toPortal || level.dimension() == Level.NETHER && owner.portals.walking()) && tunnelStep(level)) return;
+        // Only on the climb to the portal he leads to, and in the Nether, on a walk to a portal (the errand's walk out, or the player's «зайди в
+        // портал» there) or to the player with digging on the way switched on: the search that digs sees a short passage only, and he stood in the
+        // rock fifty blocks from the player (game 31.12). Walking to work he never bores through the land (review 15.11).
+        if (Math.abs(destination.getY() - owner.getY()) <= 1.5) {
+            boolean nether = level.dimension() == Level.NETHER;
+            if (toPortal || nether && owner.portals.walking() ? tunnelStep(level) : nether && exitingToPlayer && owner.digThroughOn && tunnelToPlayer(level)) return;
+        }
         digTarget = findDigTarget(level);
         if (digTarget != null) { dig(level); return; }
         // Shut in right under his own stairs: their floor goes last.
@@ -423,6 +440,44 @@ final class CompanionRecovery {
         }
         return false;
     }
+    /**
+     * The same passage to the player, where people live: no block that holds a torch, a ladder, a sign, a frame or a painting, none by a door, a bed
+     * or glass (the rules of digging on the way). Round such a block by up to three cells aside, never back; no way round, and he says so and waits.
+     */
+    private boolean tunnelToPlayer(ServerLevel level) {
+        if (shutTo != null && shutTo.closerThan(destination, 4) && level.getGameTime() < shutUntil) { shut(); return true; }
+        BlockPos feet = feet();
+        var rules = new CompanionDigging(owner, level, true);
+        boolean[] kept = {false};
+        java.util.function.Predicate<BlockPos> builds = ((java.util.function.Predicate<BlockPos>) cell -> {
+            boolean keeps = !level.getBlockState(cell).getCollisionShape(level, cell).isEmpty() && (!rules.spares(cell, level.getBlockState(cell), true) || CompanionDigging.hung(level, cell));
+            kept[0] |= keeps;
+            return keeps;
+        }).or(CompanionPicking.sites(owner, level));
+        java.util.List<Direction> directions = new java.util.ArrayList<>(Direction.Plane.HORIZONTAL.stream().toList());
+        directions.sort(java.util.Comparator.comparingDouble((Direction direction) -> feet.relative(direction).distSqr(destination)));
+        Direction back = directions.getLast(), before = stairDirection;
+        if (before != null) { directions.remove(before); directions.addFirst(before); }
+        for (Direction direction : directions)
+            if (feet.relative(direction).distSqr(destination) < feet.distSqr(destination) && stepInto(level, feet, direction, builds)) return true;
+        if (!kept[0]) return false;
+        for (Direction direction : directions) {
+            if (direction == back || asides >= 3 || !stepInto(level, feet, direction, builds)) continue;
+            if (blockedStairs.add(feet.relative(direction).asLong() * 4 + direction.getOpposite().get2DDataValue())) asides++;
+            return true;
+        }
+        shutTo = destination; shutUntil = level.getGameTime() + 1200;
+        shut();
+        return true;
+    }
+    private void shut() {
+        stop(false);
+        owner.workStatus(SHUT);
+        long now = owner.level().getGameTime();
+        if (now - shutSaidAt < SHUT_SAID_AGAIN) return;
+        shutSaidAt = now;
+        owner.autonomySay(SHUT, false);
+    }
     /** From a stair of his mine into the rock beside it, to a cell he can dig down from as safely as from the stair; no such side, and nothing is done. */
     private boolean stepOffStairs(ServerLevel level) {
         BlockPos feet = feet();
@@ -526,7 +581,10 @@ final class CompanionRecovery {
                     || level.getBlockState(near).is(Blocks.CRAFTING_TABLE)
                     || direction == Direction.UP && level.getBlockState(near).getBlock() instanceof net.minecraft.world.level.block.FallingBlock) return false;
         }
-        return !CompanionMiningNavigation.supportsLivingEntity(owner, pos)
+        // Himself only on top of it: pressed to a wall he is over the edge of its block, and stood there for good (review 31.12).
+        AABB top = new AABB(pos.above()).inflate(.05, .1, .05);
+        return level.getEntities(owner, top, entity -> entity instanceof LivingEntity && entity.isAlive()).isEmpty()
+                && !(owner.getY() > pos.getY() + .5 && owner.getBoundingBox().intersects(top))
                 && CompanionMiningNavigation.visible(owner, owner.getEyePosition(), pos);
     }
     /** The block under his feet may go: soil or stone, no lava round it, and below it ground within three blocks, nothing hot. */
