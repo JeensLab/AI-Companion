@@ -1,5 +1,6 @@
 package dev.aicompanion.entity;
 
+import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.CompanionDiagnostics;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -33,7 +34,7 @@ final class CompanionCrit {
     private static final double APPROACH = 3.5;
     private static final int CROWD = 3, DROP = 2, AROUND = 2;
     /** The crit's half again on the weapon's damage, for the one blow ({@link #strike}): Player.attack multiplies before the enchantments. */
-    private static final AttributeModifier DAMAGE = new AttributeModifier(ResourceLocation.fromNamespaceAndPath("aicompanion", "crit"), .5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+    private static final AttributeModifier DAMAGE = new AttributeModifier(ResourceLocation.fromNamespaceAndPath(AICompanionMod.MOD_ID, "crit"), .5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
 
     private final CompanionEntity c;
     /** «Олег бьёт критами (прыжок)» in «Поведение»: the player's switch, not saved. */
