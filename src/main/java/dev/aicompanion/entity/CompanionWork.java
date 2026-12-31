@@ -204,6 +204,9 @@ public final class CompanionWork {
     public static final int ALL_VISIBLE = -1;
     CompanionOre.Kind ore;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
+    int oreLootWait;
+    /** The autonomy's own ore deed: a batch to add, not the player's total. */
+    boolean oreBatch;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
@@ -1134,4 +1137,10 @@ public final class CompanionWork {
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
     }
+    // ---- the ore order's promise (CompanionWorkOre) ----
+    public int orePromise(String item, int count) { return CompanionWorkOre.orePromise(this, item, count); }
+    int oreHeld() { return CompanionWorkOre.oreHeld(this); }
+    String dropId() { return CompanionWorkOre.dropId(this); }
+    boolean orePromiseMet() { return CompanionWorkOre.orePromiseMet(this); }
+    public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
 }

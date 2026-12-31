@@ -424,7 +424,7 @@ public final class CompanionAutonomy {
     }
 
     /** Loaded, bounded section search. Empty ore searches do not become orders or repeated path failures. */
-    private void scanOre(ServerLevel level) {
+    public void scanOre(ServerLevel level) {
         if (!enabled || held || !here()) return;
         for (var kind : List.of(CompanionOre.Kind.COAL, CompanionOre.Kind.IRON)) {
             var search = oreSearches.get(kind);
@@ -437,7 +437,7 @@ public final class CompanionAutonomy {
             }
         }
     }
-    private boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
+    public boolean oreNear(ServerLevel level, CompanionOre.Kind kind) {
         return knownOre.getOrDefault(kind, List.of()).stream().anyMatch(pos -> inArea(pos) && pos.getY() >= center().getY() - CompanionOre.MAX_DROP
                 && level.hasChunkAt(pos) && kind.is(level.getBlockState(pos)));
     }

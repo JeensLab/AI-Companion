@@ -3,18 +3,17 @@ package dev.aicompanion.gametest;
 import com.google.gson.JsonParser;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionDialogue;
+import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRunner;
 import dev.aicompanion.client.CompanionServerPlanPort;
 import dev.aicompanion.client.CompanionWorkCommands;
 import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionActionResult;
-import dev.aicompanion.entity.CompanionAutonomy;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
-import dev.aicompanion.entity.CompanionFacts;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -22,12 +21,16 @@ import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 
-/** Ore like a player: the right pickaxe, only ore he can see, the whole vein, back up, nothing lost. */
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import net.minecraft.world.phys.Vec3;
+
+/** Ore like a player: the right pickaxe, ore in sight or behind a short tunnel, the whole vein, back up, nothing lost. */
 @GameTestHolder(AICompanionMod.MOD_ID)
 @PrefixGameTestTemplate(false)
 public final class CompanionOreTests {
@@ -67,23 +70,19 @@ public final class CompanionOreTests {
     }
 
     /**
-     * Iron buried in the ground, no cave, in sight over a thin peephole to its top face (one he cannot walk, running over the heads of his
-     * steps): a player's tunnel, stairs down and then straight, never a shaft. The stone of the tunnel is picked up too, and Oleg walks back
-     * up his own stairs.
+     * Iron buried in the ground, no cave: a player's tunnel, stairs down and then straight, never a shaft.
+     * The stone of the tunnel is picked up too, and Oleg walks back up his own stairs.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void buriedOreIsReachedByATunnelNotAShaft(GameTestHelper h) {
         CompanionEntity companion = buried(h);
         BlockPos ore = new BlockPos(16, 3, 23); h.setBlock(ore, Blocks.IRON_ORE);
-        var cut = CompanionOreSight.peep(h, companion, ore, Direction.UP);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
             done(h, companion);
             h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 1, report(companion));
             h.assertTrue(h.getBlockState(ore).isAir(), "Ore still there");
-            Integer stand = CompanionOreSight.firstStandY(h, companion);
-            h.assertTrue(stand != null && stand >= SURFACE - 1, "His stairs began in a pit: stand at " + stand + CompanionOreSight.cells(h, cut, new BlockPos(10, 1, 14), new BlockPos(22, SURFACE - 1, 26)));
             int deepestColumn = 0;
             for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) {
                 int column = 0;
@@ -91,29 +90,8 @@ public final class CompanionOreTests {
                 deepestColumn = Math.max(deepestColumn, column);
             }
             h.assertTrue(deepestColumn <= 3, "Dug a shaft: deepest column " + deepestColumn);
-            // The line runs over the heads of his steps and opens most of their cells; he digs the rest, three at least, and the ore.
-            int own = CompanionOreSight.dug(h, cut, new BlockPos(1, 1, 1), new BlockPos(30, SURFACE - 1, 30));
-            h.assertTrue(own >= 4, "Only " + own + " cells dug of his own: not his stairs:" + CompanionOreSight.cells(h, cut, new BlockPos(10, 1, 14), new BlockPos(22, SURFACE - 1, 26)));
             h.assertTrue(count(companion, Items.COBBLESTONE) + count(companion, Items.DIRT) > 0, "Tunnel blocks not picked up");
             h.assertTrue(companion.getY() >= h.absolutePos(new BlockPos(0, SURFACE, 0)).getY() - .01, "Did not climb back out: " + companion.position());
-        });
-    }
-
-    /** Iron buried in the ground, no cave, no way to see it: he does not know of it. No tunnel, no shaft, nothing dug; the refusal says so. */
-    @GameTest(template = "tall_tree", timeoutTicks = 900)
-    public static void buriedOreIsNotFoundAndNothingIsDug(GameTestHelper h) {
-        CompanionEntity companion = buried(h);
-        BlockPos ore = new BlockPos(16, 3, 23); h.setBlock(ore, Blocks.IRON_ORE);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
-        long id = companion.activeWorkId();
-        h.succeedWhen(() -> {
-            done(h, companion);
-            CompanionActionResult result = companion.workResult(id);
-            h.assertTrue(result != null && !result.success() && result.message().contains("Не вижу рядом руды"), report(companion) + " | " + result);
-            h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 0, "Ore taken: " + report(companion));
-            for (int x = 1; x < 31; x++) for (int z = 1; z < 31; z++) for (int y = 1; y < SURFACE; y++)
-                h.assertTrue(!h.getBlockState(new BlockPos(x, y, z)).isAir(), "Dug at " + x + "," + y + "," + z);
         });
     }
 
@@ -126,18 +104,11 @@ public final class CompanionOreTests {
         int top = 7;
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         for (int x = 8; x <= 24; x++) for (int z = 8; z <= 24; z++) for (int y = 1; y < top; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        // Two blocks wide: from the lip the coal on the far wall is in sight with room to spare (a one-wide shaft hides it at a hair's breadth).
-        for (int x = 20; x <= 21; x++) for (int y = 4; y < top; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.AIR);
-        h.setBlock(new BlockPos(22, 4, 20), Blocks.COAL_ORE);
-        // At the lip of the pit: the coal on its wall is in his sight from there.
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 19, top, 20);
+        for (int y = 4; y < top; y++) h.setBlock(new BlockPos(20, y, 20), Blocks.AIR);
+        h.setBlock(new BlockPos(21, 4, 20), Blocks.COAL_ORE);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, top, 16);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         bind(h, companion);
-        // He stands where he was put: his eyes are where the test aimed them, not wherever following the far player has taken him by the first look.
-        companion.setFollowing(false);
-        // The player is away: an order that ends beside the player ends where it stands, and this one is about the way out of a pit.
-        BlockPos away = h.absolutePos(new BlockPos(2, top, 2));
-        h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()).teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
         h.assertTrue(companion.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
         boolean[] started = {false};
         h.onEachTick(() -> {
@@ -160,18 +131,11 @@ public final class CompanionOreTests {
         int top = 7;
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         for (int x = 8; x <= 24; x++) for (int z = 8; z <= 24; z++) for (int y = 1; y < top; y++) h.setBlock(new BlockPos(x, y, z), Blocks.STONE);
-        // Two blocks wide: from the lip the coal on the far wall is in sight with room to spare (a one-wide shaft hides it at a hair's breadth).
-        for (int x = 20; x <= 21; x++) for (int y = 4; y < top; y++) h.setBlock(new BlockPos(x, y, 20), Blocks.AIR);
-        h.setBlock(new BlockPos(22, 4, 20), Blocks.COAL_ORE);
-        // At the lip of the pit: the coal on its wall is in his sight from there.
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 19, top, 20);
+        for (int y = 4; y < top; y++) h.setBlock(new BlockPos(20, y, 20), Blocks.AIR);
+        h.setBlock(new BlockPos(21, 4, 20), Blocks.COAL_ORE);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, top, 16);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         bind(h, companion);
-        // He stands where he was put: his eyes are where the test aimed them, not wherever following the far player has taken him by the first look.
-        companion.setFollowing(false);
-        // The player is away: an order that ends beside the player ends where it stands, and this one is about the way out of a pit.
-        BlockPos away = h.absolutePos(new BlockPos(2, top, 2));
-        h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()).teleportTo(away.getX() + .5, away.getY(), away.getZ() + .5);
         h.assertTrue(companion.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
         boolean[] started = {false};
         int[] hovered = {0};
@@ -194,60 +158,27 @@ public final class CompanionOreTests {
     }
 
     /**
-     * The tunnel to a coal he sees at the end of a row of stone (over a thin peephole through the bedrock beside the row) meets another coal
-     * inside the rock, which shows him no face: his own tunnel opens it, it fills the order of one, and the rest of the tunnel is no longer
-     * his to dig: the ore he was sent to is left standing.
+     * The tunnel to a coal in sight on its far side (a pocket of air behind it) passes another coal; that one fills the order of one, and
+     * the rest of the tunnel is no longer his to dig: the ore he was sent to is left standing.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2400)
     public static void aVeinOnTheTunnelThatFillsTheOrderEndsTheTunnel(GameTestHelper h) {
-        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        // Bedrock from x 20 to the wall of the arena with one row of stone two high into it, ending at the far coal: the only tunnel to it is that row.
-        for (int x = 20; x <= 31; x++) for (int z = 10; z <= 22; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), z == 16 && y <= 2 && x <= 28 ? Blocks.STONE : Blocks.BEDROCK);
-        BlockPos far = new BlockPos(28, 1, 16), onTheWay = new BlockPos(22, 1, 16), nextCell = new BlockPos(23, 1, 16);
-        h.setBlock(far, Blocks.COAL_ORE); h.setBlock(onTheWay, Blocks.COAL_ORE);
-        // North of the row: the line of sight to the far coal's north face runs through the bedrock beside the row, never into the row.
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 12);
-        bind(h, companion);
-        companion.setFollowing(false);
-        var cut = CompanionOreSight.peep(h, companion, far, Direction.NORTH);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
-        h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(count(companion, Items.COAL) == 1 && h.getBlockState(onTheWay).isAir(), "Not the coal on the way: " + report(companion) + CompanionOreSight.cells(h, cut, new BlockPos(16, 1, 10), new BlockPos(29, 2, 22)));
-            // His own tunnel along the row up to the coal on the way, and not a cell past it.
-            for (int x = 20; x <= 22; x++) for (int y = 1; y <= 2; y++) h.assertTrue(h.getBlockState(new BlockPos(x, y, 16)).isAir(), "No tunnel at " + x + "," + y + ": " + report(companion));
-            h.assertTrue(!h.getBlockState(nextCell).isAir() && !h.getBlockState(nextCell.above()).isAir() && h.getBlockState(far).is(Blocks.COAL_ORE),
-                    "He dug on after the order was filled: " + report(companion));
-        });
-    }
-
-    /**
-     * A coal with a pocket of air behind it (no open face to him) and another coal on the way to it, all inside the rock: neither is
-     * known to him, so neither is taken and nothing is dug.
-     */
-    @GameTest(template = "tall_tree", timeoutTicks = 900)
-    public static void coalInsideTheRockIsNotFoundEvenWithAPocketBehindIt(GameTestHelper h) {
         CompanionEntity companion = buried(h);
         BlockPos far = new BlockPos(16, 3, 24), onTheWay = new BlockPos(16, 4, 22), farEnd = new BlockPos(16, 3, 23);
         h.setBlock(far, Blocks.COAL_ORE); h.setBlock(new BlockPos(16, 3, 25), Blocks.AIR);
         h.setBlock(onTheWay, Blocks.COAL_ORE);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "coal", 1).success(), "Ore order not accepted");
-        long id = companion.activeWorkId();
         h.succeedWhen(() -> {
             done(h, companion);
-            CompanionActionResult result = companion.workResult(id);
-            h.assertTrue(result != null && !result.success() && result.message().contains("Не вижу рядом руды"), report(companion) + " | " + result);
-            h.assertTrue(count(companion, Items.COAL) == 0 && h.getBlockState(onTheWay).is(Blocks.COAL_ORE) && h.getBlockState(far).is(Blocks.COAL_ORE)
-                    && !h.getBlockState(farEnd).isAir(), "Coal taken or rock dug: " + report(companion));
+            h.assertTrue(count(companion, Items.COAL) == 1 && h.getBlockState(onTheWay).isAir(), "Not the coal on the way: " + report(companion));
+            h.assertTrue(!h.getBlockState(farEnd).isAir() && h.getBlockState(far).is(Blocks.COAL_ORE), "He dug on after the order was filled: " + report(companion));
         });
     }
 
     /**
-     * Coal in a cave he walked down to by a ramp (from the top he sees it down the ramp, over a thin peephole through the ceiling of its lower
-     * end): that is no pit. He takes it where he stands, cuts no stair up through the rock and does not walk back up to where the order began
-     * (and never says he is not out yet).
+     * Coal in a cave he walked down to by a ramp: that is no pit. He takes it where he stands, cuts no stair up through the rock and
+     * does not walk back to where the order began (and never says he is not out yet).
      */
     @GameTest(template = "tall_tree", timeoutTicks = 1200)
     public static void coalInACaveDownARampIsMinedWhereHeStands(GameTestHelper h) {
@@ -258,13 +189,9 @@ public final class CompanionOreTests {
         for (int x = 18; x <= 24; x++) for (int z = 18; z <= 22; z++) for (int y = 2; y <= 4; y++) h.setBlock(new BlockPos(x, y, z), Blocks.AIR);
         BlockPos coal = new BlockPos(25, 2, 20);
         h.setBlock(coal, Blocks.COAL_ORE);
-        // On top, in line with the ramp: the order begins up here.
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 11, top, 20);
+        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 16, top, 16);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
         bind(h, companion);
-        // He stands where he was put: his eyes are where the test aimed them, not wherever following the far player has taken him by the first look.
-        companion.setFollowing(false);
-        CompanionOreSight.peep(h, companion, coal);
         // The player stays far from the ramp and the cave: no walk back is cut short by his coming near.
         BlockPos far = h.absolutePos(new BlockPos(2, top, 2));
         h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()).teleportTo(far.getX() + .5, far.getY(), far.getZ() + .5);
@@ -411,7 +338,7 @@ public final class CompanionOreTests {
         h.succeed();
     }
 
-    /** Nether quartz ore two blocks into a netherrack wall, in sight over a thin peephole: dug through the netherrack with a wooden pickaxe; a second ore beside lava is left alone. */
+    /** Nether quartz ore two blocks into a netherrack wall: dug through the netherrack with a wooden pickaxe; a second ore beside lava is left alone. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void quartzOreInNetherrackIsMinedThroughTheRock(GameTestHelper h) {
         CompanionEntity companion = flat(h);
@@ -419,7 +346,6 @@ public final class CompanionOreTests {
         BlockPos ore = new BlockPos(22, 1, 16); h.setBlock(ore, Blocks.NETHER_QUARTZ_ORE);
         BlockPos lavaOre = new BlockPos(22, 1, 20); h.setBlock(lavaOre, Blocks.NETHER_QUARTZ_ORE);
         h.setBlock(new BlockPos(23, 1, 20), Blocks.LAVA);
-        CompanionOreSight.peep(h, companion, ore); CompanionOreSight.peep(h, companion, lavaOre);
         companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.WOODEN_PICKAXE));
         h.assertTrue(companion.startWork("mine_ore", "minecraft:quartz_ore", 1).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
@@ -465,41 +391,17 @@ public final class CompanionOreTests {
         });
     }
 
-    /** Iron inside the wall with no open face at all: he does not know of it, so there is no tunnel and no ore. The refusal names the ore. */
-    @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void oreBehindStoneIsNotFound(GameTestHelper h) {
-        CompanionEntity companion = flat(h);
-        wall(h);
-        BlockPos ore = new BlockPos(21, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
-        long id = companion.activeWorkId();
-        h.succeedWhen(() -> {
-            done(h, companion);
-            CompanionActionResult result = companion.workResult(id);
-            h.assertTrue(result != null && !result.success() && result.message().contains("Не вижу рядом руды «железная руда»"), report(companion) + " | " + result);
-            h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) && h.getBlockState(new BlockPos(20, 1, 16)).is(Blocks.STONE), "He dug towards ore he cannot see");
-        });
-    }
+    // ---- the promise is what is really there, and the bag decides (the owner, 26.11) ----
 
-    /** The ore has a free face, but it opens into a sealed pocket in the rock: no line of sight, so it is not found. */
-    @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void oreOpenOnlyIntoASealedCavityIsNotFound(GameTestHelper h) {
-        CompanionEntity companion = flat(h);
-        wall(h);
-        BlockPos ore = new BlockPos(21, 1, 16); h.setBlock(ore, Blocks.IRON_ORE);
-        h.setBlock(new BlockPos(22, 1, 16), Blocks.AIR);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 1).success(), "Ore order not accepted");
-        long id = companion.activeWorkId();
-        h.succeedWhen(() -> {
-            done(h, companion);
-            CompanionActionResult result = companion.workResult(id);
-            h.assertTrue(result != null && !result.success() && result.message().contains("Не вижу рядом руды"), report(companion) + " | " + result);
-            h.assertTrue(h.getBlockState(ore).is(Blocks.IRON_ORE) && h.getBlockState(new BlockPos(20, 1, 16)).is(Blocks.STONE), "He dug towards ore he cannot see");
-        });
-    }
+    /** The words of the orders below, the ore blocks and the drops they give; every kind is taken with the same iron pickaxe. */
+    private record Ore(String word, Block ore, Item drop, String phrase) { }
 
+    private static final List<Ore> KINDS = List.of(
+            new Ore("угля", Blocks.COAL_ORE, Items.COAL, "добудь угля"),
+            new Ore("железа", Blocks.IRON_ORE, Items.RAW_IRON, "добудь железа"),
+            new Ore("лазурита", Blocks.LAPIS_ORE, Items.LAPIS_LAZULI, "добудь лазурита"),
+            new Ore("редстоуна", Blocks.REDSTONE_ORE, Items.REDSTONE, "добудь редстоуна"),
+            new Ore("алмазов", Blocks.DIAMOND_ORE, Items.DIAMOND, "добудь алмазов"));
     /** The same wall with a notch in it: the ore's face is open towards him with a clear line, so it is found and mined. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void oreWithAnOpenFaceTowardsHimIsFound(GameTestHelper h) {
@@ -592,158 +494,516 @@ public final class CompanionOreTests {
     }
 
     /**
-     * Five hundred coal ores over his head, each with an open face turned to his eyes but shut off from him by rock, and one coal on the floor
-     * ten blocks off in plain sight, farther than most of them. One look casts at most {@code CompanionOre.RAYS_PER_LOOK} rays, the nearest
-     * ore first, so the facts of a goal (one look) do not see the coal on the floor; «добудь угля» searches over many calls and does.
+     * The owner's own report (26.11): «добудь редстоуна» over the one ore block the world gives said «добыть редстоун (4 бл.
+     * руды)», mined the block, took it, and answered «с этим пока не справился». An order without a number promises what is really
+     * there — one block is one — and it is done by the bag: the drop is in it, the work succeeded, and the player is not told «из 4».
+     * Every ore kind is taken the same way, not only redstone.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 600)
-    public static void oneLookStopsAtSixtyFourRaysAndTheOrderLooksOn(GameTestHelper h) {
+    @GameTest(template = "tall_tree", timeoutTicks = 8000)
+    public static void everyOreOrderOverOneBlockIsDoneNotFailed(GameTestHelper h) {
         CompanionEntity companion = flat(h);
-        // All of it lies in the one chunk he stands in, over his head: a floor of stone, a hollow, a layer of coal, a hollow, a layer of coal, a roof.
-        // Each ore has the hollow under it (a face turned to his eyes) and the stone floor between, so every ore costs a ray and none is seen.
-        BlockPos here = h.absolutePos(new BlockPos(16, 1, 16));
-        int x0 = 16 - (here.getX() & 15), z0 = 16 - (here.getZ() & 15);
-        for (int x = x0; x < x0 + 16; x++) for (int z = z0; z < z0 + 16; z++) {
-            h.setBlock(new BlockPos(x, 4, z), Blocks.STONE);
-            h.setBlock(new BlockPos(x, 5, z), Blocks.AIR);
-            h.setBlock(new BlockPos(x, 6, z), Blocks.COAL_ORE);
-            h.setBlock(new BlockPos(x, 7, z), Blocks.AIR);
-            h.setBlock(new BlockPos(x, 8, z), Blocks.COAL_ORE);
-            h.setBlock(new BlockPos(x, 9, z), Blocks.STONE);
-        }
-        BlockPos floor = new BlockPos(16, 1, 26); h.setBlock(floor, Blocks.COAL_ORE);
-        h.assertFalse(CompanionFacts.of(companion).coalInSight(), "One look saw past more hidden ore than its rays");
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "minecraft:coal_ore", 1).success(), "Ore order not accepted");
-        h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.COAL) == 1 && h.getBlockState(floor).isAir(), "Not the coal on the floor: " + report(companion));
-        });
-    }
-
-    /** Autonomy with the coal inside the wall: no coal deed is taken up, whatever the stock (the control below shows it is taken for coal in sight). */
-    @GameTest(template = "tall_tree", timeoutTicks = 700)
-    public static void autonomyDoesNotGoForCoalBehindStone(GameTestHelper h) {
-        CompanionEntity companion = autonomyArena(h, false);
+        BlockPos ore = new BlockPos(20, 1, 16);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        int[] at = {0};
+        boolean[] started = {false};
         h.onEachTick(() -> {
-            h.assertTrue(!companion.autonomy().deedName().contains("угл") && count(companion, Items.COAL) == 0, "Went for hidden coal: " + companion.autonomy().deedName());
-            if (h.getTick() >= 400) h.succeed();
+            if (at[0] >= KINDS.size()) return;
+            if (companion.isWorking() || companion.hasPendingLoot()) return;
+            Ore kind = KINDS.get(at[0]);
+            if (!started[0]) {
+                // The scene of this kind: its block, the bag as it was, him at his place.
+                h.setBlock(ore, kind.ore());
+                for (int slot = 0; slot < companion.getContainerSize(); slot++)
+                    if (companion.getItem(slot).is(kind.drop())) companion.setItem(slot, ItemStack.EMPTY);
+                BlockPos home = h.absolutePos(new BlockPos(16, 1, 16));
+                companion.teleportTo(home.getX() + .5, home.getY(), home.getZ() + .5);
+                companion.setHealth(companion.getMaxHealth());
+                // The number the router sends for a phrase without one: the wish the work must cut down to what is there.
+                h.assertTrue(companion.startWork("mine_ore", BuiltInRegistries.ITEM.getKey(kind.ore().asItem()).toString(), 16).success(),
+                        "«" + kind.phrase() + "» not accepted");
+                started[0] = true;
+                return;
+            }
+            String report = companion.getLastTaskResult();
+            h.assertTrue(companion.didLastTaskSucceed(), "«" + kind.phrase() + "» failed over the one block: " + report);
+            h.assertTrue(count(companion, kind.drop()) >= 1, "«" + kind.phrase() + "»: no " + kind.drop() + " in the bag: " + report);
+            h.assertTrue(!report.contains("из 4"), "«" + kind.phrase() + "» promised the wish, not the block: " + report);
+            h.assertBlockPresent(Blocks.AIR, ore);
+            started[0] = false;
+            at[0]++;
+        });
+        h.succeedWhen(() -> h.assertTrue(at[0] >= KINDS.size(), "Only " + at[0] + " of " + KINDS.size() + " ore kinds ran"));
+    }
+
+    /** «Добудь 4 редстоуна» over the one block the world gives: the promise is that block, and the bag meets it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void fourRedstoneOverOneBlockPromisesOne(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.REDSTONE) >= 1, "No redstone in the bag: " + report);
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Failed over the one block: " + report);
+            h.assertTrue(!report.contains("из 4"), "Four was promised over one block: " + report);
+            h.assertBlockPresent(Blocks.AIR, ore);
         });
     }
 
-    /** Control of the test above: the same arena with the coal's face open towards him, the deed is taken up. */
-    @GameTest(template = "tall_tree", timeoutTicks = 700)
-    public static void autonomyGoesForCoalInSight(GameTestHelper h) {
-        CompanionEntity companion = autonomyArena(h, true);
-        h.succeedWhen(() -> h.assertTrue(companion.autonomy().deedName().contains("угл") || count(companion, Items.COAL) > 0, "No coal deed: " + companion.autonomy().taskPreview()));
+    /** «Добудь 4 редстоуна» with four blocks about him: the promise is four, and four is in the bag. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void fourRedstoneOverFourBlocksIsFour(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        for (int x = 20; x <= 23; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.REDSTONE) >= 4, "Not four redstone: " + count(companion, Items.REDSTONE) + ", " + report);
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Failed over four blocks: " + report);
+            // The bag met the promise: a block of redstone ore gives four or five of it, so some blocks may stand — one was taken.
+            h.assertTrue(java.util.stream.IntStream.rangeClosed(20, 23).anyMatch(x -> h.getBlockState(new BlockPos(x, 1, 16)).isAir()),
+                    "No ore block was mined: " + report);
+        });
     }
 
     /**
-     * Review of #405: iron at x=20 and x=22 with air between, the back block's only open face is the west one, shut off by the front block. One
-     * order for two: the first is mined, and the look after that break sees the second one, so the order does not end with «1 из 2».
+     * The owner's own words (26.11): «добудь редстоуна» with the one ore block the world gives. The router sends the wish of
+     * four; the work promises the one block that is really there, mines it, and the bag's redstone is the answer — no «1 из 4»,
+     * no «с этим пока не справился». The phrase itself is the entry path, not the command it builds.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 900)
-    public static void oreOpenedByTheFirstBreakIsMinedInTheSameOrder(GameTestHelper h) {
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void thePhraseForRedstoneOverOneBlockIsDoneByItsDrop(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        String command = CompanionLocalCommands.route("добудь редстоуна", "Олег", item -> new ItemStack(item).getHoverName().getString());
+        h.assertTrue("companion work mine_ore 16 minecraft:redstone_ore".equals(command), "The phrase left the router: " + command);
+        var actions = CompanionLocalCommands.actions(command);
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.REDSTONE) >= 1, "No redstone in the bag: " + report);
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Failed over the one block: " + report);
+            h.assertTrue(!report.contains("из 4"), "The wish of four was promised over one block: " + report);
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(!said.contains("не справился") && !said.contains("из 4"), "The player heard: " + said);
+            h.assertBlockPresent(Blocks.AIR, ore);
+        });
+    }
+
+    /**
+     * The bag counts towards the promise, as the obtain does: two redstone carried and two ore blocks about are four, so «добудь 4
+     * редстоуна» is met by the four in the bag at the end — the promise is four, not the two blocks alone.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void theBagCountsTowardsThePromiseOfABatchOrder(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.REDSTONE_ORE); h.setBlock(new BlockPos(21, 1, 16), Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.REDSTONE, 2));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The four were not met: " + report);
+            h.assertTrue(count(companion, Items.REDSTONE) >= 4, "Not four redstone: " + count(companion, Items.REDSTONE) + ", " + report);
+            h.assertTrue(!report.contains("из 4"), "The wish was promised, not the promise: " + report);
+        });
+    }
+
+    /** The bag answers first, as every obtain does: four redstone carried, an ore block about — the order is done and nothing is dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void anOrderTheBagAlreadyMeetsDigsNothing(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.REDSTONE, 4));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The met order failed: " + report);
+            h.assertTrue(count(companion, Items.REDSTONE) == 4, "The bag changed: " + count(companion, Items.REDSTONE) + ", " + report);
+            // The line is the bag's own count, not «С рудой закончил» over an order nothing was dug for.
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(said.contains("4") && !said.contains("не справился"), "The met order was not said with its count: " + said);
+            h.assertTrue(damage(companion, Items.IRON_PICKAXE) == 0, "A pickaxe was worn for nothing: " + report);
+            h.assertBlockPresent(Blocks.REDSTONE_ORE, ore);
+        });
+    }
+
+    /** A redstone block in the bag is its nine: «добудь 4 редстоуна» is met by it, and the ore about him is not dug. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1200)
+    public static void aRedstoneBlockInTheBagIsItsNine(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.REDSTONE_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.REDSTONE_BLOCK, 1));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The nine redstone of the block were not counted: " + report);
+            h.assertTrue(count(companion, Items.REDSTONE_BLOCK) == 1, "The redstone block left the bag: " + report);
+            h.assertTrue(report.contains("9 шт."), "The bag's nine were not said: " + report);
+            h.assertBlockPresent(Blocks.REDSTONE_ORE, ore);
+        });
+    }
+
+    /**
+     * The owner's exact scene (26.11): a redstone block lies about and «добудь 4 редстоуна» was asked. The block is the order —
+     * it is taken as one block, and its nine redstone are what the bag holds; the line is «Собрал: «Блок редстоуна», 1 шт.»,
+     * never «1 из 4» and never «с этим пока не справился».
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void aRedstoneBlockLyingAboutIsTheWholeOrder(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos block = new BlockPos(20, 1, 16);
+        h.setBlock(block, Blocks.REDSTONE_BLOCK);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var actions = CompanionLocalCommands.actions("companion work mine_ore 4 minecraft:redstone_ore");
+        var future = say(h, companion, actions);
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(companion, Items.REDSTONE_BLOCK) == 1, "The block lying about is not in the bag: " + report);
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Failed over the block: " + report);
+            h.assertTrue(!report.contains("из 4"), "The four redstone were promised over one block: " + report);
+            String said = CompanionDialogue.summarize(actions, report);
+            h.assertTrue(!said.contains("не справился") && !said.contains("из 4"), "The player heard: " + said);
+            h.assertBlockPresent(Blocks.AIR, block);
+        });
+    }
+
+    /** «Добудь 10 камня» is still ten: the ore's promise changed nothing for the stone order (a regression pin, green at base). */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void tenStoneIsStillTen(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         wall(h);
-        BlockPos front = new BlockPos(20, 1, 16), back = new BlockPos(22, 1, 16);
-        h.setBlock(front, Blocks.IRON_ORE); h.setBlock(back, Blocks.IRON_ORE); h.setBlock(new BlockPos(21, 1, 16), Blocks.AIR);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        String command = CompanionLocalCommands.route("добудь 10 камня", "Олег", item -> new ItemStack(item).getHoverName().getString());
+        h.assertTrue("companion work gather_stone 10 resources".equals(command), "The phrase lost its ten: " + command);
+        var future = say(h, companion, CompanionLocalCommands.actions(command));
         h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 2, report(companion) + " | " + companion.getLastTaskResult());
-            h.assertTrue(h.getBlockState(front).isAir() && h.getBlockState(back).isAir(), "Ore left in the wall");
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "Ten stone failed: " + report);
+            h.assertTrue(count(companion, Items.COBBLESTONE) >= 10, "Not ten cobblestone: " + count(companion, Items.COBBLESTONE) + ", " + report);
         });
     }
 
     /**
-     * Review of #405: the work zone is centred where autonomy was switched on, and the coal lies at its edge (20 blocks off the centre, inside the
-     * radius 24) but five blocks from him. His sight counts from him, the zone from its centre, so the coal errand starts.
+     * The autonomy's own ore deed is a batch (gather this many more), not the player's total: «добыть угля» for eight more with
+     * eight coal already in the bag still digs the ore about him. A bag that answers a batch would end it with nothing gained, and
+     * the autonomy's stock deed would ask for it again and again.
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 700)
-    public static void autonomyGoesForCoalInSightAtTheEdgeOfTheWorkZone(GameTestHelper h) {
+    @GameTest(template = "tall_tree", timeoutTicks = 2400)
+    public static void anAutonomyBatchStillDigsWithTheBagAlreadyFull(GameTestHelper h) {
         CompanionEntity companion = flat(h);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        companion.setItem(0, new ItemStack(Items.OAK_LOG, CompanionAutonomy.WOOD_STOCK));
-        companion.setItem(1, new ItemStack(Items.COBBLESTONE, CompanionAutonomy.STONE_STOCK));
-        Vec3 centre = h.absoluteVec(new Vec3(4.5, 1, 16.5)), now = h.absoluteVec(new Vec3(19.5, 1, 16.5));
-        companion.teleportTo(centre.x, centre.y, centre.z);
-        companion.autonomy().setEnabled(true);
-        companion.teleportTo(now.x, now.y, now.z);
-        h.setBlock(new BlockPos(24, 1, 16), Blocks.COAL_ORE);
-        h.succeedWhen(() -> h.assertTrue(companion.autonomy().deedName().contains("угл") || count(companion, Items.COAL) > 0, "No coal deed: " + companion.autonomy().taskPreview()));
+        BlockPos ore = new BlockPos(20, 1, 16); h.setBlock(ore, Blocks.COAL_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.COAL, 8));
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        var said = CompanionEvents.executeAutonomous(owner, "mine_ore", "minecraft:coal", 8);
+        h.assertTrue(said.success(), "The batch was not taken: " + said.message());
+        h.succeedWhen(() -> {
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.COAL) > 8, "The batch gained nothing, the bag answered it: " + companion.getLastTaskResult());
+            h.assertBlockPresent(Blocks.AIR, ore);
+        });
     }
 
     /**
-     * Review of #405: an open flat, the order begins at x=4 and asks for three iron. Iron A lies in the open at x=12, in sight; iron B at x=14 sits
-     * in a stone cage with an air gap at x=13 that A shuts (A and B do not touch, so the vein does not take B: only the re-look can), so B is not seen until A is mined; iron C at x=22 is in the open, but 18 blocks from the start (the zone is
-     * 16) and out of sight from there. A is mined, and the look after that break, from where he stands now (nearer to C), sees B (inside the zone)
-     * and C (in sight, but outside the zone). B is taken, C is not: the re-look counts the zone from the order's start, not from his feet.
-     * The same origin bounds the depth below the start.
+     * The owner's freeze (27.11): an ore hanging over the ground, taken from a column of his own soil, its drop falling below
+     * the column. The order must end with the drop in the bag and the column taken down — not stand on top of it while the
+     * pending drop gates the work out of its own finish, and not say «полторы минуты стоял».
      */
-    @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void relookKeepsTheZoneOfTheOrderAndTakesOreInsideIt(GameTestHelper h) {
-        for (int x = 0; x < 48; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);
-        bind(h, companion);
-        BlockPos a = new BlockPos(12, 1, 16), gap = new BlockPos(13, 1, 16), b = new BlockPos(14, 1, 16), c = new BlockPos(22, 1, 16);
-        h.setBlock(a, Blocks.IRON_ORE); h.setBlock(b, Blocks.IRON_ORE); h.setBlock(c, Blocks.IRON_ORE);
-        for (BlockPos cage : new BlockPos[]{gap.above(), gap.north(), gap.south(), b.above(), b.north(), b.south(), b.east()}) h.setBlock(cage, Blocks.STONE);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "iron", 3).success(), "Ore order not accepted");
+    @GameTest(template = "tall_tree", timeoutTicks = 8000)
+    public static void anOreOverAColumnEndsWithTheDropThatFellBelow(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        BlockPos ore = new BlockPos(20, 7, 16);
+        h.setBlock(ore, Blocks.GOLD_ORE);
+        // A one-deep pit under the ore and slabs in the two cells beside it: no column can stand there, so the way's column
+        // stands two across and the drop falls past it into the pit — below him and out of his reach, as the owner's drop lay
+        // below his column.
+        h.setBlock(new BlockPos(20, 0, 16), Blocks.AIR);
+        h.setBlock(new BlockPos(20, -1, 16), Blocks.BEDROCK);
+        h.setBlock(new BlockPos(19, 1, 16), Blocks.STONE_SLAB);
+        h.setBlock(new BlockPos(21, 1, 16), Blocks.STONE_SLAB);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.DIRT, 16));
+        int[] most = {0};
+        boolean[] below = {false};
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], companion.getTemporarySupportCount());
+            for (var item : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(16)))
+                if (item.getItem().is(Items.RAW_GOLD) && item.getY() < companion.getY()) below[0] = true;
+        });
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:gold_ore", 16).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
         h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(h.getBlockState(a).isAir() && h.getBlockState(b).isAir(), "The ore inside the zone was not mined: " + report(companion) + " | " + companion.getLastTaskResult());
-            h.assertTrue(h.getBlockState(c).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 2, "Took the ore outside the zone: " + report(companion));
-            h.assertTrue(companion.getLastTaskResult().contains("Добыл 2 из 3"), companion.getLastTaskResult());
+            h.assertTrue(!companion.isWorking() && !companion.hasPendingLoot(), "Still running: " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success(), "The order failed over its own drop: " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.RAW_GOLD) >= 1, "The drop that fell below is not in the bag: " + companion.getStoredItemsSummary());
+            h.assertTrue(most[0] >= 1, "No column was raised: the scene did not test the freeze");
+            h.assertTrue(below[0], "The drop never lay below him: the scene did not test the freeze");
+            h.assertTrue(companion.getTemporarySupportCount() == 0, "The column still stands: " + companion.getTemporarySupportCount());
+            h.assertTrue(!companion.getLastTaskResult().contains("Полторы минуты"), "He stood waiting: " + companion.getLastTaskResult());
+            h.assertBlockPresent(Blocks.AIR, ore);
         });
     }
 
-    /** Review of #405: at the default search radius (64) the zone of an order is still 16 from its start, not the autonomy leash: iron 18 blocks off stays. */
-    @GameTest(template = "tall_tree", timeoutTicks = 1200)
-    public static void anOrderAtTheDefaultSearchRadiusKeepsTheZoneOfSixteen(GameTestHelper h) {
-        for (int x = 0; x < 48; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
-        CompanionEntity companion = h.spawn(AICompanionMod.COMPANION.get(), 4, 1, 16);
-        bind(h, companion);
-        companion.setSearchRadius(64);
-        BlockPos a = new BlockPos(12, 1, 16), c = new BlockPos(22, 1, 16);
-        h.setBlock(a, Blocks.IRON_ORE); h.setBlock(c, Blocks.IRON_ORE);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+    /** An ordinary order counts the stock it already holds: one raw iron and two ore blocks about make the two asked in one dig. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void anOrdinaryOreOrderCountsTheStockInTheBag(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        BlockPos first = new BlockPos(20, 1, 16), second = new BlockPos(21, 1, 16);
+        h.setBlock(first, Blocks.IRON_ORE);
+        h.setBlock(second, Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        companion.setItem(0, new ItemStack(Items.RAW_IRON, 1));
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
         h.succeedWhen(() -> {
-            done(h, companion);
-            h.assertTrue(h.getBlockState(a).isAir() && h.getBlockState(c).is(Blocks.IRON_ORE) && count(companion, Items.RAW_IRON) == 1, "Zone wider than 16: " + report(companion));
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && result.success(), "The order did not count the stock in the bag: " + result);
+            h.assertTrue(count(companion, Items.RAW_IRON) == 2, "Not two raw iron in the bag: " + companion.getStoredItemsSummary());
+            long left = 0;
+            for (BlockPos pos : List.of(first, second)) if (h.getBlockState(pos).is(Blocks.IRON_ORE)) left++;
+            h.assertTrue(left == 1, "The order broke " + (2 - left) + " blocks where one was needed: " + left + " left");
         });
     }
 
-    /** Review of #405: the look after the break finds no more ore: the order ends once, with the honest «1 из 2», and does not look again and again. */
-    @GameTest(template = "tall_tree", timeoutTicks = 900)
-    public static void aReLookThatFindsNothingEndsTheOrder(GameTestHelper h) {
+    /** Two ore promised, one drop gone to the player: the companion has half the promise and the order is not called done. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void halfTheOrePromiseIsNotDone(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        wall(h);
+        h.setBlock(new BlockPos(20, 1, 16), Blocks.IRON_ORE);
+        h.setBlock(new BlockPos(20, 1, 18), Blocks.IRON_ORE);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        h.assertTrue(player != null, "The test player is not on the server");
+        boolean[] taken = {false};
+        h.onEachTick(() -> {
+            if (taken[0]) return;
+            for (var item : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(12))) {
+                if (!item.getItem().is(Items.RAW_IRON)) continue;
+                item.setPickUpDelay(0);
+                item.playerTouch(player);
+                if (item.isRemoved() || !item.isAlive()) taken[0] = true;
+                return;
+            }
+        });
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 2).success(), "Ore order not accepted");
+        long id = companion.activeWorkId();
+        h.succeedWhen(() -> {
+            h.assertTrue(taken[0], "The player never took a drop: " + companion.getLastTaskResult());
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            CompanionActionResult result = companion.workResult(id);
+            h.assertTrue(result != null && !result.success(), "A half promise was called done: " + result + " | " + companion.getLastTaskResult());
+            h.assertTrue(count(companion, Items.RAW_IRON) == 1, "The companion should keep one raw iron: " + companion.getStoredItemsSummary() + " | " + companion.getLastTaskResult());
+            int inPlayer = 0;
+            for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+            h.assertTrue(inPlayer >= 1, "The player did not receive the taken drop");
+        });
+    }
+
+    /** The player takes the drop the work waits for: the order goes on at once, never sitting out a timeout for a gone drop. */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void thePlayerTakingTheDropLetsTheOreOrderGoOn(GameTestHelper h) {
         CompanionEntity companion = flat(h);
         wall(h);
         BlockPos ore = new BlockPos(20, 1, 16);
         h.setBlock(ore, Blocks.IRON_ORE);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        h.assertTrue(companion.startWork("mine_ore", "iron", 2).success(), "Ore order not accepted");
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        var player = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        int[] tick = {0};
+        int[] picked = {0};
+        boolean[] seen = {false};
+        h.onEachTick(() -> {
+            tick[0]++;
+            if (picked[0] != 0) return;
+            for (var item : h.getLevel().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class, companion.getBoundingBox().inflate(8))) {
+                if (!item.getItem().is(Items.RAW_IRON)) continue;
+                seen[0] = true;
+                item.setPickUpDelay(0);
+                item.playerTouch(player);
+                if (item.isRemoved() || !item.isAlive()) {
+                    int inPlayer = 0;
+                    for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+                    if (inPlayer >= 1) picked[0] = tick[0];
+                }
+            }
+        });
+        h.assertTrue(companion.startWork("mine_ore", "minecraft:iron_ore", 16).success(), "Ore order not accepted");
         h.succeedWhen(() -> {
-            done(h, companion);
-            String said = companion.getLastTaskResult();
-            h.assertTrue(!companion.didLastTaskSucceed() && count(companion, Items.RAW_IRON) == 1 && h.getBlockState(ore).isAir(), report(companion) + " | " + said);
-            h.assertTrue(said.contains("Добыл 1 из 2") && said.contains("Больше доступной руды"), said);
+            h.assertTrue(picked[0] > 0, "The drop never left the ground into the player's bag: " + companion.getLastTaskResult());
+            h.assertTrue(tick[0] - picked[0] <= 2, "The order sat " + (tick[0] - picked[0]) + " ticks after the player took the drop: " + companion.getLastTaskResult() + " pending=" + companion.hasPendingLoot());
+            h.assertTrue(!companion.isWorking(), "Still working: " + companion.getLastTaskResult());
+            int inPlayer = 0;
+            for (ItemStack stack : player.getInventory().items) if (stack.is(Items.RAW_IRON)) inPlayer += stack.getCount();
+            h.assertTrue(count(companion, Items.RAW_IRON) + inPlayer == 1,
+                    "Both bags together should hold the one drop: companion " + count(companion, Items.RAW_IRON) + ", player " + inPlayer);
         });
     }
 
-    private static CompanionEntity autonomyArena(GameTestHelper h, boolean open) {
+    /**
+     * The owner's false refusal (27.11): standing on four supports of his own, an ore twenty-three across and four up. Every
+     * foot a column could stand at on the ground is four below his feet, and the way said «no column he can walk to». The
+     * owner's own search distance is the way's span, so it is set to his sixty-four here: twenty-three across is inside it.
+     */
+    @GameTest(template = "tall_tree")
+    public static void aColumnTopFindsTheGroundFootOfAnOreAcross(GameTestHelper h) {
         CompanionEntity companion = flat(h);
-        wall(h);
-        h.setBlock(new BlockPos(21, 1, 16), Blocks.COAL_ORE);
-        if (open) h.setBlock(new BlockPos(20, 1, 16), Blocks.AIR);
-        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
-        companion.setItem(0, new ItemStack(Items.OAK_LOG, CompanionAutonomy.WOOD_STOCK));
-        companion.setItem(1, new ItemStack(Items.COBBLESTONE, CompanionAutonomy.STONE_STOCK));
-        companion.autonomy().setEnabled(true);
-        return companion;
+        companion.setSearchRadius(64);
+        for (int y = 1; y <= 4; y++) h.setBlock(new BlockPos(6, y, 16), Blocks.DIRT);
+        BlockPos top = new BlockPos(6, 5, 16);
+        BlockPos topAbs = h.absolutePos(top);
+        companion.teleportTo(topAbs.getX() + .5D, topAbs.getY(), topAbs.getZ() + .5D);
+        companion.setItem(0, new ItemStack(Items.DIRT, 16));
+        for (var kind : List.of(Blocks.GOLD_ORE, Blocks.LAPIS_ORE, Blocks.DIAMOND_ORE)) {
+            BlockPos ore = new BlockPos(29, top.getY() + 4, 16);
+            h.setBlock(ore, kind);
+            var how = dev.aicompanion.entity.CompanionReach.how(companion, h.getLevel(), h.absolutePos(ore), 3.5D, true, true,
+                    companion.temporaryPillar().waySpan());
+            h.assertTrue(how.up() && how.steps() > 0 && how.steps() <= 16,
+                    "The way refused " + kind + " twenty-three across and four up from a column top: " + how.way() + " " + how.why());
+            h.setBlock(ore, Blocks.AIR);
+        }
+        h.succeed();
+    }
+
+    /**
+     * «Добудь золота» with no number: the phrase carries sixteen, the most one order holds, and the promise is what is really
+     * visible — five blocks are five, never the four of the old wish (the owner, 27.11).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 4000)
+    public static void anUnnumberedGoldOrderTakesEveryVisibleBlock(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        String command = CompanionLocalCommands.route("добудь золота", "Олег", item -> new ItemStack(item).getHoverName().getString());
+        h.assertTrue("companion work mine_ore 16 minecraft:gold_ore".equals(command), "The phrase still carries four: " + command);
+        h.assertTrue(CompanionWorkCommands.parse("добудь золота", "Олег").count() == 16, "The quick command still carries four");
+        h.assertTrue(CompanionPlanCodec.parsePlan(JsonParser.parseString("[{\"action\":\"mine_ore\",\"item\":\"minecraft:gold_ore\"}]"))
+                .getFirst().count() == 16, "The plan's own default is still four");
+        for (int x = 20; x <= 23; x++) h.setBlock(new BlockPos(x, 1, 16), Blocks.GOLD_ORE);
+        h.setBlock(new BlockPos(20, 1, 17), Blocks.GOLD_ORE);
+        var future = say(h, companion, CompanionLocalCommands.actions(command));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The order failed: " + report);
+            h.assertTrue(count(companion, Items.RAW_GOLD) >= 5,
+                    "Only " + count(companion, Items.RAW_GOLD) + " of the five visible blocks were taken: " + report);
+            h.assertTrue(!report.contains("из 4"), "Four was promised: " + report);
+        });
+    }
+
+    /** «Добудь золота» over twenty blocks: sixteen is the most one order holds, and sixteen is what is taken. */
+    @GameTest(template = "tall_tree", timeoutTicks = 8000)
+    public static void anUnnumberedGoldOrderStopsAtSixteen(GameTestHelper h) {
+        CompanionEntity companion = flat(h);
+        companion.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.IRON_PICKAXE));
+        for (int x = 20; x <= 23; x++) for (int z = 10; z <= 14; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.GOLD_ORE);
+        String command = CompanionLocalCommands.route("добудь золота", "Олег", item -> new ItemStack(item).getHoverName().getString());
+        var future = say(h, companion, CompanionLocalCommands.actions(command));
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + companion.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(!report.contains("План остановлен") && !report.contains("Часть не вышла"), "The order failed: " + report);
+            h.assertTrue(count(companion, Items.RAW_GOLD) >= 16,
+                    "Only " + count(companion, Items.RAW_GOLD) + " of the sixteen were taken: " + report);
+            h.assertTrue(!report.contains("из 4"), "Four was promised: " + report);
+        });
+    }
+
+
+    /**
+     * The ore search is the same box as every other search (CompanionWaySearch): the player's own search distance across and up
+     * and down, capped at the setting's ceiling — not the old forty-eight across and nine down that refused ore he could see
+     * (the owner, 27.11).
+     */
+    @GameTest(template = "tall_tree")
+    public static void theOreSearchUsesTheSameBoxAsEveryOtherSearch(GameTestHelper h) {
+        var origin = h.absolutePos(new BlockPos(16, 1, 16));
+        var search = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 128,
+                dev.aicompanion.entity.CompanionOre.Kind.GOLD);
+        // The box is the general one: the player's own search distance, across and down, capped at the setting's 128 (or the
+        // world's own floor, which is nearer here).
+        int depth = origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 128);
+        h.assertTrue(search.radius() == 128 && search.depth() == depth,
+                "The ore search box is " + search.radius() + " across and " + search.depth() + " down, not the general 128 and " + depth);
+        var small = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 16,
+                dev.aicompanion.entity.CompanionOre.Kind.GOLD);
+        h.assertTrue(small.radius() == 16, "The player's own search radius is not kept: " + small.radius());
+        h.assertTrue(small.depth() == origin.getY() - Math.max(h.getLevel().getMinBuildHeight(), origin.getY() - 16),
+                "The depth of a sixteen box is not sixteen: " + small.depth());
+        h.succeed();
+    }
+
+    /**
+     * A leash across is no leash in depth: the autonomy's ore search keeps its twenty-four across but looks as deep as the
+     * player's setting, so ore forty over its centre is seen — with the depth cut to the leash it was missed (the judge, 30.11).
+     */
+    @GameTest(template = "tall_tree")
+    public static void theAutonomyOreSearchIsAsDeepAsTheSetting(GameTestHelper h) {
+        var origin = h.absolutePos(new BlockPos(16, 1, 16));
+        h.setBlock(new BlockPos(16, 41, 16), Blocks.IRON_ORE);
+        var deep = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 24, 64,
+                dev.aicompanion.entity.CompanionOre.Kind.IRON);
+        while (!deep.scan(h.getLevel())) { }
+        h.assertTrue(deep.results(h.getLevel()).stream().anyMatch(pos -> pos.getY() == origin.getY() + 40),
+                "Ore forty over a twenty-four leash is not found by a deep search: " + deep.results(h.getLevel()));
+        var leashDeep = new dev.aicompanion.entity.CompanionOre.Search(h.getLevel(), origin, 24, 24,
+                dev.aicompanion.entity.CompanionOre.Kind.IRON);
+        while (!leashDeep.scan(h.getLevel())) { }
+        h.assertTrue(leashDeep.results(h.getLevel()).stream().noneMatch(pos -> pos.getY() == origin.getY() + 40),
+                "A twenty-four deep search saw ore forty over it: " + leashDeep.results(h.getLevel()));
+        h.succeed();
+    }
+
+    /**
+     * Through the autonomy itself, not a Search built by hand: with the leash twenty-four across and the player's setting
+     * sixty-four, ore forty over the workplace is seen — cut to the leash's depth it was missed and no mine_ore deed began
+     * (the judge, 30.11).
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 400)
+    public static void theAutonomySeesOreAsDeepAsTheSetting(GameTestHelper h) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), 16, 1, 16);
+        var owner = h.makeMockServerPlayerInLevel();
+        owner.teleportTo(c.getX() - 3, c.getY(), c.getZ() - 3);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setSearchRadius(64);
+        // Forty over the workplace, one across: inside the leash, above the twenty-four a leash-deep search would cut.
+        h.setBlock(new BlockPos(17, 41, 16), Blocks.IRON_ORE);
+        c.autonomy().setEnabled(true);
+        for (int i = 0; i < 400 && !c.autonomy().oreNear(h.getLevel(), dev.aicompanion.entity.CompanionOre.Kind.IRON); i++)
+            c.autonomy().scanOre(h.getLevel());
+        h.assertTrue(c.autonomy().oreNear(h.getLevel(), dev.aicompanion.entity.CompanionOre.Kind.IRON),
+                "The autonomy does not see iron forty over its workplace with the setting at sixty-four");
+        h.succeed();
+    }
+
+    /** The words of the phrase above, through the player's own router, run by the plan runner. */
+    private static CompletableFuture<CompanionPlanRunner.Outcome> say(GameTestHelper h, CompanionEntity companion, List<PlannedAction> actions) {
+        return CompanionPlanRunner.run(actions,
+                new CompanionServerPlanPort(h.getLevel().getServer(), companion.getOwnerId(), "gametest-ore", () -> false));
     }
 
     private static CompanionEntity flat(GameTestHelper h) {

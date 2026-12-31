@@ -270,7 +270,7 @@ public final class CompanionOre {
      * the ore is looked at nearest first, one {@link Look} per call. No ore inside the rock is ever reported. The sight limit counts from his
      * eyes, the radius (up to his sight, a work zone of autonomy up to its leash) from {@code origin}: the zone's edge is no edge of his sight.
      */
-    static final class Search {
+    public static final class Search {
         private record Section(int cx, int cz, int index) { }
         private final Kind kind;
         private final BlockPos origin;
@@ -283,6 +283,14 @@ public final class CompanionOre {
         private final List<BlockPos> unchecked = new ArrayList<>();
         private int next = -1;
         private final List<BlockPos> found = new ArrayList<>();
+
+        public Search(ServerLevel level, BlockPos origin, int radius, Kind kind) { this(level, origin, marker(level, origin), radius, kind); }
+        public Search(ServerLevel level, BlockPos origin, int radius, int cap, Kind kind) { this(level, origin, marker(level, origin), radius, cap, kind); }
+        private static Entity marker(ServerLevel level, BlockPos origin) {
+            Entity mark = new net.minecraft.world.entity.Marker(net.minecraft.world.entity.EntityType.MARKER, level);
+            mark.setPos(origin.getX() + .5, origin.getY(), origin.getZ() + .5);
+            return mark;
+        }
 
         Search(ServerLevel level, BlockPos origin, Entity who, int radius, Kind kind) { this(level, origin, who, radius, SIGHT, kind); }
 
@@ -333,7 +341,7 @@ public final class CompanionOre {
         }
 
         /** One step of the search; true when it is done. */
-        boolean scan(ServerLevel level) {
+        public boolean scan(ServerLevel level) {
             if (!read(level)) return false;
             Vec3 eye = who.getEyePosition();
             if (next < 0) { unchecked.sort(Comparator.comparingDouble(pos -> eye.distanceToSqr(pos.getCenter()))); next = 0; }
@@ -346,12 +354,15 @@ public final class CompanionOre {
         }
 
         /** The ore found in sight that is still there, nearest the start first. */
-        List<BlockPos> results(ServerLevel level) {
+        public List<BlockPos> results(ServerLevel level) {
             return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
         }
+        public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
+            return (int) found.stream().filter(within).filter(pos -> kind.is(level.getBlockState(pos))).count();
+        }
         /** How far from the origin he looks: his sight is the limit of it. */
-        int radius() { return Math.min(radius, SIGHT); }
-        int depth() { return origin.getY() - minY; }
+        public int radius() { return Math.min(radius, SIGHT); }
+        public int depth() { return origin.getY() - minY; }
         /** Where the look began: a re-look in the same round keeps the zone and the depth of it. */
         BlockPos origin() { return origin; }
 

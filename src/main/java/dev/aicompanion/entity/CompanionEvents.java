@@ -548,7 +548,7 @@ public final class CompanionEvents {
         finally { goalDispatch = outer; }
     }
     /** A deed of his own (CompanionAutonomy), given the same way as the player's order, with its own trace and workId. */
-    static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
+    public static CompanionActionResult executeAutonomous(ServerPlayer player, String action, String item, int count) {
         autonomousDispatch = true;
         try {
             return executeAction(player, action, item, count, "auto", dev.aicompanion.CompanionDiagnostics.newTrace(), "near_player");

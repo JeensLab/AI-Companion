@@ -288,6 +288,7 @@ public final class CompanionRoute {
      * drop, where it can be picked up), 0 walking, -1 no way or no progress. A walk that needed a wider search counts walking as
      * progress; the others, coming closer to the block.
      */
+    int approachOre(ServerLevel level, BlockPos block) { return approach(level, block, new Need(CompanionReach.WORK_REACH, false, true, true)); }
     int approach(ServerLevel level, BlockPos block, boolean forTheDrop) { return approach(level, block, new Need(3.5, false, true, forTheDrop)); }
 
     /** The same for a block worked from other cells than ore is (the stairs down: standing on the dug cell is allowed). */
