@@ -5,6 +5,8 @@ public record CompanionActionResult(boolean success, String message, Status stat
     /** Facts of a completed server operation; ACCEPTED and speech carry no proof of completion. */
     public record Evidence(long workId, String action, String item, int count, java.util.UUID recipient,
                            java.util.UUID operation, java.util.UUID itemEntity) { }
+    /** Refusal while another work order is still under way. */
+    public static final String BUSY = "Сначала закончу текущую работу.";
     public enum Status { ACCEPTED, SUCCESS, FAILED, BLOCKED, TIMEOUT, CANCELLED,
         /** A craft refused at once for lack of materials (not a full bag, not a too long chain): the plan may get them instead. */
         SHORTAGE,

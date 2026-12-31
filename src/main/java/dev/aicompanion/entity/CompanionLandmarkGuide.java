@@ -51,7 +51,7 @@ final class CompanionLandmarkGuide {
         CompanionEntity c = work.owner;
         var player = c.getOwnerPlayer();
         if (player == null || player.level() != level || !dimension.equals(level.dimension().location().toString())) {
-            work.finish(false, "Мы в разных местах. Остановился.");
+            work.finish(false, CompanionTravelText.APART);
             return;
         }
         if (death != null && !player.isAlive()) {

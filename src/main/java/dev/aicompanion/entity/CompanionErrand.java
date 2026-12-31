@@ -76,7 +76,7 @@ final class CompanionErrand {
         ServerPlayer owner = c.getOwnerId() == null ? null : level.getServer().getPlayerList().getPlayer(c.getOwnerId());
         if (owner == null || !c.loadsChunks()) return false;
         var data = owner.getPersistentData();
-        return !data.contains("aicompanion:chunk_loading_enabled") || data.getBoolean("aicompanion:chunk_loading_enabled");
+        return !data.contains(CompanionChunks.CHUNK_LOADING_ENABLED) || data.getBoolean(CompanionChunks.CHUNK_LOADING_ENABLED);
     }
 
     /** The errand is on: he went in and is not back. */
