@@ -156,7 +156,8 @@ public final class CompanionAgendaDeepThingsTests {
         for (int x = TOP; x <= TOP + 5; x++) for (int z = 1; z <= 8; z++) h.setBlock(new BlockPos(x, DEPTH, z), block);
     }
 
-    @GameTest(template = "tall_tree", batch = "agenda_deep_off", timeoutTicks = 600, skyAccess = true)
+    /** The chunks up there come up in real time, not in ticks: an idle server runs 600 ticks in 0.3 s, before they are there. */
+    @GameTest(template = "tall_tree", batch = "agenda_deep_off", timeoutTicks = 4000, skyAccess = true)
     public static void withTheReturnSwitchedOffTheyStayTooFar(GameTestHelper h) {
         var s = scene(h, true);
         CompanionEntity c = s.body[0];
