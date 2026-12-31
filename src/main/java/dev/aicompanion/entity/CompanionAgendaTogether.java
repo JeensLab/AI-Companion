@@ -328,7 +328,7 @@ final class CompanionAgendaTogether {
                 case FORTRESS -> " Скажи «веди к крепости» — поищу её и поведу сам.";
                 // In the Nether «веди к крепости» is the way to the Nether's own fortress, and that is where the last pearl comes from.
                 case STRONGHOLD -> (facts.home() ? " Скажи " : " Она в обычном мире: скажи ") + toStronghold(facts) + ", и я брошу око.";
-                case END -> " Веди меня к порталу Края и скажи «вставь очи».";
+                case END -> " Отведи меня к порталу Края — иди первым, а я за тобой — и скажи «вставь очи».";
                 default -> "";
             };
             case PREY -> (facts.ours(Items.ENDER_EYE) >= CompanionMilestones.FRAMES ? spare(left(next.item(), next.toGet(facts)), facts)

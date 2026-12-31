@@ -69,7 +69,7 @@ final class CompanionLavaTrip {
         List<CompanionMilestones.Step> steps = fed && (trips[1] == AS_IS || kit) ? mine.nightSteps(facts) : mine.method(facts, goal.fallback, goal.book().milestones());
         List<PlannedAction> plan = new ArrayList<>(steps.subList(0, steps.size() - 1).stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList());
         plan.add(new PlannedAction("dig_for_diamonds", 0, 1, ITEM));
-        if (!STEP.equals(goal.announced)) c.autonomySay("Поищу лаву под землёй, по звуку.");
+        if (!STEP.equals(goal.announced)) CompanionAgendaSaid.once(goal, c, "Поищу лаву под землёй, по звуку.");
         goal.announced = STEP;
         CompanionLavaByEar.of(c).tripBegins();
         CompanionAgenda.start(server, owner, goal, c, STEP, null, plan, mine);
