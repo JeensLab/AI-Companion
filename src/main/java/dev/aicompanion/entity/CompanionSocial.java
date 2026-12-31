@@ -28,6 +28,8 @@ final class CompanionSocial {
     private final java.util.EnumMap<CompanionInstantLines.Event, Long> nextShout = new java.util.EnumMap<>(CompanionInstantLines.Event.class);
     /** Until then a fuse warning or a call behind is still being heard: a call behind waits for a fuse, a monster's name for both. */
     private long warningHeardThrough;
+    /** Until then a monster's name is still being heard: «отхожу» right after it would cut it, and he is seen backing off anyway. */
+    private long nameHeardThrough;
     private final CompanionFightTalk fightTalk;
     final CompanionFoeSight foeSight;
     final CompanionBuildingSight buildingSight;
@@ -77,6 +79,10 @@ final class CompanionSocial {
      */
     boolean shout(CompanionInstantLines.Event event) { return shout(event, null); }
 
+    private static boolean backOff(CompanionInstantLines.Event event) {
+        return event == CompanionInstantLines.Event.BACK_OFF || event == CompanionInstantLines.Event.BACK_OFF_ARMOUR || event == CompanionInstantLines.Event.BACK_OFF_HEALTH;
+    }
+
     /** {@code mob}: the name for a line with a place for it (FOE), else null. */
     boolean shout(CompanionInstantLines.Event event, String mob) {
         long now = owner.level().getGameTime();
@@ -85,9 +91,10 @@ final class CompanionSocial {
         boolean fuse = event == CompanionInstantLines.Event.CREEPER || event == CompanionInstantLines.Event.TNT;
         if (!event.warning || !owner.isAlive() || !owner.talksOnOwn() || now < shoutDue(event) || player == null
                 || player.level() != owner.level() || owner.distanceToSqr(player) > voice * voice
-                || !fuse && now < warningHeardThrough) return false;
+                || !fuse && now < warningHeardThrough || backOff(event) && now < nameHeardThrough) return false;
         nextShout.put(event, event == CompanionInstantLines.Event.FOE ? now : now + Math.max(100, event.gap));
         if (event != CompanionInstantLines.Event.FOE) warningHeardThrough = now + 60;
+        else nameHeardThrough = now + 60;
         String line = lines.next(event, owner.getRandom());
         emit(CompanionConversation.URGENT_MARK + CompanionConversation.LINE_MARK + (mob == null ? line : CompanionInstantLines.named(line, mob)));
         lines.said(event);

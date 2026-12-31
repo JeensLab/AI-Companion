@@ -105,7 +105,7 @@ public final class CompanionDanger {
     private long calledOff = Long.MIN_VALUE / 2;
     /** When he last said that he backs off (ticks), and the pause before he says it again. */
     private long saidBackOff = Long.MIN_VALUE / 2;
-    private static final int BACK_OFF_PAUSE = 20 * 20;
+    private static final int BACK_OFF_PAUSE = 20 * 60;
     /**
      * The game time the order being dispatched was asked at (the plan port sets it round each step, on the server thread), or -1: a held order's
      * five seconds count to the player's phrase, not to the moment a model's plan arrives.
@@ -388,7 +388,7 @@ public final class CompanionDanger {
         return c.getHealth() < c.getMaxHealth() / 2 ? health : c.getArmorValue() == 0 ? armour : crowd;
     }
 
-    /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
+    /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in a minute, if he is near enough to be heard. */
     void backOffBegan() {
         airTicks = 0;
         pressedAt = null;
