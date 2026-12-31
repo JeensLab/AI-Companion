@@ -126,7 +126,7 @@ final class CompanionAgendaTogether {
     private static List<PlannedAction> handy(Goal goal, CompanionEntity c, Milestone step, CompanionFacts facts) {
         if (c.level().getGameTime() < goal.restUntil) return List.of();
         List<Milestone> all = goal.book().milestones();
-        List<CompanionMilestones.Step> steps = step.method(facts, goal.fallback, all);
+        List<CompanionMilestones.Step> steps = CompanionBlazeKit.rods(step) && CompanionBlazeKit.lack(c) != null ? List.of() : step.method(facts, goal.fallback, all);
         // With no one to hunt the spare from and enough for the frames in the bags, the eyes are made of what there is.
         if (steps.isEmpty() && step.kind() == Kind.PREY && CompanionMilestones.toGet(facts, Items.ENDER_PEARL, CompanionMilestones.FRAMES) == 0
                 && CompanionMilestones.toGet(facts, Items.BLAZE_ROD, CompanionMilestones.FRAMES) == 0)
@@ -145,6 +145,7 @@ final class CompanionAgendaTogether {
         if (c.goals().outstanding()) return false;
         List<Milestone> all = goal.book().milestones();
         Milestone at = all.stream().filter(milestone -> !milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
+        if (at != null && CompanionBlazeKit.tell(data, goal, c, at)) return false;
         if (!CompanionAgenda.calm(server, owner, c, player)) {
             // Game 31.12: a blaze far over his head that he cannot reach held the pause for minutes, with not a word.
             if (at != null && c.getTarget() instanceof Blaze blaze && blaze.getY() - c.getY() >= UP) tellOfTheBlazes(data, goal, c, at, facts);
@@ -426,7 +427,8 @@ final class CompanionAgendaTogether {
         if (c.work.job != CompanionWork.Job.HUNT || c.work.phase != CompanionWork.Phase.DROPS || c.activeWorkId() != work) return false;
         var book = goal.book();
         Milestone step = book.milestone(milestone);
-        if (step == null || step.kind() != Kind.PREY || !step.satisfied(CompanionFacts.of(c), goal.fallback, book.milestones())) return false;
+        if (step == null || step.kind() != Kind.PREY) return false;
+        if (!step.satisfied(CompanionFacts.of(c), goal.fallback, book.milestones())) return CompanionBlazeKit.ends(step, c);
         c.work.drops.enough();
         return true;
     }

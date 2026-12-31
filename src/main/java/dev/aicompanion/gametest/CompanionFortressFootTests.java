@@ -48,6 +48,7 @@ public final class CompanionFortressFootTests {
         var f = new Foot(h, ABOVE, 64);
         long[] said = {0, -1};
         f.run(s -> {
+            s.forBlazes();
             for (int x = 3; x <= 6; x++) f.nether.setBlockAndUpdate(f.base.offset(x, 0, 11), Blocks.LAVA.defaultBlockState());
         }, s -> {
             if (said[1] < 0) {
