@@ -35,22 +35,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * What a block gives when it is simply broken, from the game's own loot tables (the player 12.11: he should get everything a
- * player gets; one skill and the game's data instead of a list of two hundred blocks): sugar cane, a flower, a cactus, a pumpkin
- * give themselves, clay gives clay balls, a melon its slices, snow snowballs. Only what a hand or a tool he makes takes, and only
- * a block that gives the one item every time, and an item no recipe makes: leaves (a sapling now and then), grass (seeds sometimes) and a potted flower (the
- * pot comes with it) are no source. What gives nothing sure to a hand but itself to shears (leaves, a vine, a cobweb, grass, a fern,
- * a dead bush) is a source for shears. What grows on the bed of the sea holds its water (kelp, seagrass, a sea pickle), and a coral
- * block gives the dead block to a pickaxe: those are sources too (CompanionPicking dives for them). A block that gives itself to
- * Silk Touch is a source of itself as well (a snow layer, a grass block, a coral block): the item the block is, which no plain
- * break gives.
- *
- * A player digs granite, diorite, andesite, tuff and calcite by name where a face of them shows, and deepslate for its cobbles
- * (the player 17.11): those stones are sources too, though the first three have recipes (of the Nether's quartz; CompanionPicking
- * takes only what shows).
- *
- * Left to other skills and later work: what a pickaxe mines (any other stone: the mine), crops and saplings (the farm and the
- * replanting are his own; a young crop broken for its seed is a loss), blocks that hold things.
+ * Blocks the companion may pick up: the tables «block → item/drop» built from the game's loot tables for blocks that
+ * give one item by hand or with his own tool, including shears-only and Silk Touch sources, water plants, coral,
+ * and the stones a player digs by name (granite, diorite, andesite, tuff, calcite, deepslate). What a pickaxe mines,
+ * crops and saplings, and containers are left to other skills.
  */
 final class CompanionPickable {
     /** A block and the least of the item one of it gives; {@code shears}: to shears only, {@code silk}: to Silk Touch only. */
