@@ -6,6 +6,8 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ArmorItem;
+import net.minecraft.world.item.ArmorMaterials;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -23,8 +25,9 @@ import java.util.Set;
 /**
  * Working on an order with no cell left, he lets go of what he can do without, as a real item on the ground that he does
  * not take back: cobbled deepslate and the mine's rubble over the seal reserve, mob leftovers
- * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, stone pickaxes
- * over the mine's stock. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
+ * ({@link CompanionExpeditionDig#SPARE}), a wooden or stone tool when he carries a better one of its kind, iron armor about to
+ * break under a better piece he has on (a sound one goes into a chest, {@link CompanionAgendaStow}), stone pickaxes
+ * over the mine's stock, seeds and gunpowder, and out of the mine small heaps of that rubble too. Cobblestone stays, and so does what the player had him bring or gave him. Never on a deed of his
  * own, nor while a house is being built (#270).
  */
 public final class CompanionFreeCell {
@@ -37,6 +40,8 @@ public final class CompanionFreeCell {
     private static final int MATERIAL_KEPT = 64;
     /** As many as the mine stocks ({@link CompanionMilestones}); those beyond are spare. */
     private static final int STONE_PICKAXES_STOCK = 6;
+    /** Sealing blocks that stay with him when small heaps of rubble are let go of above the ground. */
+    private static final int BITS_KEPT = CompanionExpeditionDig.SEAL_RESERVE / 2;
 
     private final CompanionEntity c;
     /** The player's setting; not saved, sent by the client like the others. */
@@ -283,6 +288,20 @@ public final class CompanionFreeCell {
         marked.values().removeIf(count -> count <= 0);
     }
 
+    /** Every kind {@link #spare} may ever pick. */
+    private static List<Item> throwable() {
+        List<Item> all = new ArrayList<>(CompanionExpeditionDig.SPARE.get(0));
+        all.addAll(CompanionExpeditionDig.SPARE.get(1));
+        // The mine alone throws raw copper.
+        all.addAll(CompanionExpeditionDig.SPARE.get(2));
+        all.addAll(CompanionExpeditionDig.SPARE.get(4));
+        all.addAll(CompanionExpeditionDig.SEALING_ROCK);
+        all.add(Items.COBBLED_DEEPSLATE);
+        for (String tier : List.of("wooden", "stone"))
+            for (String tool : TOOLS) all.add(BuiltInRegistries.ITEM.get(ResourceLocation.withDefaultNamespace(tier + tool)));
+        return all;
+    }
+
     private Set<Item> kinds() {
         Set<Item> kinds = new LinkedHashSet<>(marked.keySet());
         for (ItemStack stack : c.companionInventory) if (!stack.isEmpty()) kinds.add(stack.getItem());
@@ -318,7 +337,7 @@ public final class CompanionFreeCell {
     /** Not on a deed of his own, nor while a house goes up: its template wants blocks of the spare kinds. */
     private boolean allowed() { return on && !c.autonomy().running() && c.work.job != CompanionWork.Job.HOUSE; }
 
-    private int free() {
+    int free() {
         int free = 0;
         for (ItemStack stack : c.companionInventory) if (stack.isEmpty()) free++;
         return free;
@@ -358,7 +377,7 @@ public final class CompanionFreeCell {
         List<Integer> slots = new ArrayList<>();
         int seals = CompanionSeal.available(c), stonePickaxes = carried(Items.STONE_PICKAXE);
         Map<Item, Integer> left = new HashMap<>();
-        for (int rank = 0; rank < 5; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
+        for (int rank = 0; rank < 6; rank++) for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
             if (stack.isEmpty() || slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
             int rest = left.computeIfAbsent(stack.getItem(), this::carried) - stack.getCount();
@@ -367,8 +386,9 @@ public final class CompanionFreeCell {
                 case 0 -> stack.is(Items.COBBLED_DEEPSLATE);
                 case 1 -> CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
                 case 2 -> CompanionExpeditionDig.SPARE.get(1).contains(stack.getItem());
-                case 3 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack);
-                default -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > STONE_PICKAXES_STOCK;
+                case 3 -> !stack.is(Items.STONE_PICKAXE) && outdated(stack) || outworn(stack) && ruined(stack);
+                case 4 -> stack.is(Items.STONE_PICKAXE) && stonePickaxes > STONE_PICKAXES_STOCK;
+                default -> CompanionExpeditionDig.SPARE.get(4).contains(stack.getItem());
             };
             // The mine's seal reserve stays whole, or the next preparations would dig it again.
             if (!spare || CompanionSeal.seals(stack) && seals - stack.getCount() < CompanionExpeditionDig.SEAL_RESERVE) continue;
@@ -377,7 +397,31 @@ public final class CompanionFreeCell {
             left.put(stack.getItem(), rest);
             slots.add(slot);
         }
+        if (c.work.job != CompanionWork.Job.EXPEDITION) bits(keep, slots, left, seals);
         return slots;
+    }
+
+    /**
+     * Out of the mine the seal reserve is not worth the order it stops: the full run of 30.12 stood with five kinds of rock in five cells, 66 blocks in
+     * all, and a hunt with no cell for the meat. After everything else the smallest heaps of rubble may go too, down to {@link #BITS_KEPT} seals.
+     */
+    private void bits(Set<Item> keep, List<Integer> slots, Map<Item, Integer> left, int seals) {
+        List<Integer> heaps = new ArrayList<>();
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (rubble(c.getItem(slot))) heaps.add(slot);
+        heaps.sort(java.util.Comparator.comparingInt(slot -> c.getItem(slot).getCount()));
+        for (int slot : heaps) {
+            ItemStack stack = c.getItem(slot);
+            if (slots.contains(slot) || someonesOrSpecial(stack) || CompanionAgendaDetour.keeps(c, stack)) continue;
+            int rest = left.getOrDefault(stack.getItem(), carried(stack.getItem())) - stack.getCount();
+            if (keep.contains(stack.getItem()) && rest < MATERIAL_KEPT || rest < owed(stack.getItem())) continue;
+            if (CompanionSeal.seals(stack) && (seals -= stack.getCount()) < BITS_KEPT) return;
+            left.put(stack.getItem(), rest);
+            slots.add(slot);
+        }
+    }
+
+    private static boolean rubble(ItemStack stack) {
+        return stack.is(Items.COBBLED_DEEPSLATE) || CompanionExpeditionDig.SPARE.get(0).contains(stack.getItem()) || CompanionExpeditionDig.SEALING_ROCK.contains(stack.getItem());
     }
 
     private boolean someonesOrSpecial(ItemStack stack) {
@@ -397,6 +441,34 @@ public final class CompanionFreeCell {
         return carried.stream().map(other -> BuiltInRegistries.ITEM.getKey(other.getItem()).getPath())
                 .anyMatch(other -> other.endsWith(kind) && tier(other) > tier);
     }
+
+    /**
+     * A plain iron or chainmail piece that guards less than the one he has on there: two iron helmets left from the way to diamond held the last
+     * cells under a diamond one, and the goal stopped for want of a cell for planks. Gold is no such piece (piglins), nor leather (powder snow).
+     */
+    private boolean outworn(ItemStack stack) {
+        return stack.getItem() instanceof ArmorItem piece && (piece.getMaterial().is(ArmorMaterials.IRON) || piece.getMaterial().is(ArmorMaterials.CHAIN))
+                && !stack.has(DataComponents.TRIM) && c.getItemBySlot(piece.getEquipmentSlot()).getItem() instanceof ArmorItem worn && worn.getDefense() > piece.getDefense();
+    }
+
+    /** About to break: worth no cell of a chest either. Iron armor smelts into one nugget, never back into ingots. */
+    private static boolean ruined(ItemStack stack) { return (stack.getMaxDamage() - stack.getDamageValue()) * 10 <= stack.getMaxDamage(); }
+
+    /** The old armor for a chest, by kind: his own and sound. A kind with an enchanted or a named one among it is left: a store goes by the kind. */
+    Map<Item, Integer> outwornArmor() {
+        clamp();
+        Map<Item, Integer> old = new LinkedHashMap<>();
+        for (ItemStack stack : c.companionInventory)
+            if (outworn(stack) && !ruined(stack) && !someonesOrSpecial(stack)) old.merge(stack.getItem(), stack.getCount(), Integer::sum);
+        old.keySet().removeIf(kind -> carried(kind) != old.get(kind));
+        // As many as the player had him bring stay: of two helmets, one of them ordered, the other goes.
+        old.replaceAll((kind, count) -> count - owed(kind));
+        old.values().removeIf(count -> count <= 0);
+        return old;
+    }
+
+    /** The bag is as good as full, and he may see to it himself. */
+    boolean wantsRoom() { return allowed() && free() <= 1; }
 
     private static int tier(String path) {
         for (int tier = 0; tier < TIERS.size(); tier++) if (path.startsWith(TIERS.get(tier))) return tier;

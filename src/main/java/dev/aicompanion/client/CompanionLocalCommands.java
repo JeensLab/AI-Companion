@@ -173,6 +173,7 @@ public final class CompanionLocalCommands {
         if (dev.aicompanion.entity.CompanionBreathBet.asked(withoutTrailingAddress(withoutAddress(normalized, companionName), companionName)))
             return CompanionBreathBetClient.COMMAND;
         if (sleepCommand(normalized, companionName)) return "companion sleep";
+        if (wakeCommand(normalized, companionName)) return "companion follow";
         if (roomEntryCommand(normalized, companionName)) return "companion enter_room";
         // «Сколько до рассвета?», «какая луна?»: the world's clock is read on the server, without the model.
         String clock = CompanionClockCommands.route(normalized, companionName, markersEnabled ? markers : List.of());
@@ -274,6 +275,8 @@ public final class CompanionLocalCommands {
         if (campfire != null) return campfire;
         String haul = CompanionHaulCommands.route(text, companionName, CompanionHaulCommands.on());
         if (haul != null) return haul;
+        String move = CompanionMoveCommands.route(text, companionName, markersEnabled ? markers : List.of(), CompanionMoveCommands.on());
+        if (move != null) return move;
         // «Подбери» takes what lies on the ground here; «принеси» is the work orders below, where the thing may be far.
         // «Ещё» right after a pickup takes the rest of that same thing, not whatever the model guesses.
         PlannedAction more = CompanionPickUpCommands.more(text, companionName);
@@ -328,6 +331,9 @@ public final class CompanionLocalCommands {
         // («сад и огород», «дом и баня») leaves nothing, so it stays one local step; «иди к даче, потом домой» leaves
         // «потом домой», and the model plans both legs, which one local walk would lose.
         CompanionPlaceSpeech.Result place = CompanionPlaceSpeech.parse(text, companionName, markers, markersEnabled);
+        // «Отгони мобов от дачи», «охраняй дом, пока меня нет», «хватит охранять», and «охраняешь дачу?», which is no order.
+        String post = CompanionPostSpeech.route(text, companionName, markers, markersEnabled);
+        if (post != null) return post.isEmpty() ? null : post;
         // «Проводишь до дома?»: a marker the words name otherwise stays the walk to it, as before.
         if (CompanionPlaceSpeech.leadsHome(text, companionName)
                 && (place.kind() == CompanionPlaceSpeech.Kind.NONE || "дом".equalsIgnoreCase(place.name()))) return "companion place lead дом";
@@ -435,7 +441,7 @@ public final class CompanionLocalCommands {
         if (rest.matches("(?U)" + lead + "(?:" + cover + "|" + close + ")" + from + tail)) return "companion guard shield";
         if (rest.matches("(?U)" + lead + "(?:хватит|перестань|прекрати|можешь\\s+не)\\s+(?:меня\\s+)?(?:прикрывать|прикрывай)(?:\\s+меня)?" + tail)
                 || rest.matches("(?U)" + lead + "хватит" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion unguard";
-        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail) && CompanionWorkCommands.guardingNear.getAsBoolean()) return "companion follow";
+        if (rest.matches("(?U)" + lead + "за\\s+мной" + tail)) return "companion follow";
         return null;
     }
 
@@ -455,6 +461,12 @@ public final class CompanionLocalCommands {
         return text.matches("(?U)\\s*(?:" + name + "[\\s,]+)?(?:пожалуйста[\\s,]+)?"
                 + "(?:иди(?:\\s+ложись)?|ложись|отправляйся|пора|давай)\\s+(?:уже\\s+)?(?:спать|в\\s+кровать)"
                 + "(?:[\\s,]+пожалуйста)?[\\s.!]*");
+    }
+
+    /** Game 30.12: «вставай» went to the model, which said «уже поднимаюсь» and left him asleep. Up and to the player, as «иди ко мне». */
+    private static boolean wakeCommand(String text, String companionName) {
+        return withoutTrailingAddress(withoutAddress(text, companionName), companionName).matches("(?U)\\s*(?:(?:давай|ну|так|все|эй)[\\s,]+)*"
+                + "(?:вставай|проснись|просыпайся|подъем|хватит\\s+(?:спать|дрыхнуть|валяться))(?:[\\s,]+(?:давай|уже|пожалуйста|соня|утро|пора))*[\\s.!]*");
     }
 
     /** A resume is local. Only a separate order can add a step: «копай дальше» describes the same job. */
@@ -594,10 +606,9 @@ public final class CompanionLocalCommands {
         }
         // The yes to his proposal to leave (CompanionDangerAnswer): the guard ends and he follows, even if he was standing.
         if ("companion flee".equals(command)) return java.util.List.of(new PlannedAction("stop_protect", 0, 1), new PlannedAction("follow", 0, 1));
-        if (command.startsWith("companion place guard "))
-            return java.util.List.of(action(command), new PlannedAction("protect", 0, 1));
         if (command.startsWith("companion place carry "))
             return java.util.List.of(action(command), new PlannedAction("store_items", 0, 1, "resources"));
+        if (command.startsWith(CompanionMoveCommands.COMMAND)) return CompanionMoveCommands.plan(command);
         // " give" is not a container: the step is parsed without it, or it would be read as the place to store into.
         boolean give = command.endsWith(" give") && !command.startsWith("companion work row_boat 1 ride:marker:")
                 && !markedStore(command);
@@ -698,13 +709,14 @@ public final class CompanionLocalCommands {
         return "";
     }
 
-    /** «companion place remember|go|guard|carry <name>»: the name is the rest of the command and may hold spaces.
+    /** «companion place remember|go|guard|sweep|carry <name>»: the name is the rest of the command and may hold spaces.
      * «companion place forget …» never comes here: the chat answers it from the player's own list. */
     private static PlannedAction placeAction(String command) {
         String rest = command.substring("companion place ".length());
         int cut = rest.indexOf(' ');
         String kind = cut < 0 ? rest : rest.substring(0, cut);
         String name = cut < 0 ? "" : rest.substring(cut + 1);
+        if ("guard".equals(kind) || "sweep".equals(kind)) return CompanionPostSpeech.step(kind, name);
         return "remember".equals(kind) ? new PlannedAction("remember_place", 0, 1, name)
                 : new PlannedAction("go_to_place", 0, 1, name, "lead".equals(kind) ? PlannedAction.LEAD : "auto");
     }

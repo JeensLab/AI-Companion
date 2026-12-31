@@ -230,7 +230,7 @@ public final class CompanionEndCrystalTests {
         CompanionEntity companion = archer(h, 16, 4);
         h.runAtTickTime(240, () -> h.succeedIf(() -> {
             h.assertTrue(crystal.isAlive() && count(companion, Items.ARROW) == 16, "Arrows at a caged crystal: " + (16 - count(companion, Items.ARROW)));
-            h.assertTrue(said(companion, "Кристалл в клетке — его только ты: залезть и разбить.") == 1, "Said " + CompanionEndCrystals.said(companion));
+            h.assertTrue(said(companion, "Кристалл в клетке — его только ты: залезть и разбить. Или дай кирку и блоки на столб: 14 — залезу сам.") == 1, "Said " + CompanionEndCrystals.said(companion));
         }));
     }
 
@@ -517,7 +517,9 @@ public final class CompanionEndCrystalTests {
                 for (String phrase : new String[] {"Олег, сбивай кристаллы", "сбей кристаллы", "стреляй по кристаллам", "сбей остальные кристаллы на колоннах",
                         "давай убьём дракона", "бей дракона, пожалуйста", "Стреляй в дракона!", "ну давай, атакуй дракона Края"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");
-                    h.assertTrue(java.util.Objects.equals(routed, fight ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
+                    // «Давай убьём дракона» is «убей дракона» away from the fight too.
+                    boolean goal = fight || phrase.startsWith("давай убьём");
+                    h.assertTrue(java.util.Objects.equals(routed, goal ? "companion work pursue_goal 1 defeat_ender_dragon" : null), "«" + phrase + "», fight " + fight + " → " + routed);
                 }
                 for (String phrase : new String[] {"не бей дракона", "не трогай кристаллы", "убей дракона и собери опыт", "как убить дракона", "сбей кристаллы, кроме крайнего", "убей дракона?", "добудь кристаллы"}) {
                     String routed = CompanionLocalCommands.route(phrase, "Олег");

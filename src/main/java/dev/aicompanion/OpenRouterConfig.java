@@ -68,6 +68,10 @@ public final class OpenRouterConfig {
             .comment("Keep track of Oleg's dreams. Switching off pauses progress and keeps earned hearts.")
             .translation("config.aicompanion.dreams")
             .define("dreams", true);
+    public static final ModConfigSpec.IntValue DREAM_INTERVAL = BUILDER
+            .comment("Seconds between attempts to start or resume a dream while working independently.")
+            .translation("config.aicompanion.dream_interval")
+            .defineInRange("dreamInterval", 60, 10, 600);
     public static final ModConfigSpec.BooleanValue ACTIVITY_OFFERS = BUILDER
             .comment("Let Oleg suggest available work and start it after the player agrees.")
             .translation("config.aicompanion.activity_offers")
@@ -173,6 +177,10 @@ public final class OpenRouterConfig {
     public static final ModConfigSpec.BooleanValue DAMAGE_NUMBERS = BUILDER
             .comment("Show above the companion, to his owner, the health he lost or regained and «блок» when his shield stopped a hit.")
             .define("damageNumbers", true);
+    /** The owner's pick of 30.12: the bar with numbers, or hearts and chestplates like the player's own. */
+    public static final ModConfigSpec.BooleanValue HEALTH_HEARTS = BUILDER
+            .comment("Show the companion's health and armor over his head as hearts and chestplates, like the player's own; off: a bar with numbers.")
+            .define("healthHearts", false);
     /** Whether his words also show in a bubble beside his head. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue SPEECH_BUBBLE = BUILDER
             .comment("Show the companion's words in a bubble beside his head while his voice sounds, or for 2 to 8 seconds without one; the chat is as before.")
@@ -309,6 +317,11 @@ public final class OpenRouterConfig {
             .comment("«Carry the loot home»: store it into the chests of the home, keeping his own gear and a stock, and come back. Off: the phrase goes to the model.")
             .translation("config.aicompanion.carry_home")
             .define("carryHome", true);
+    /** Whether «перенеси всё из этого сундука на дачу» is taken here: there and back until done. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue MOVE_THINGS = BUILDER
+            .comment("«Move everything from this chest to the dacha»: carry it trip by trip until the source is empty or the target full. Off: the phrase goes to the model.")
+            .translation("config.aicompanion.move_things")
+            .define("moveThings", true);
     /** Whether, putting things away on his own, he also uses a chest of the player that already keeps the same group (#268). On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue PLAYERS_CHESTS = BUILDER
             .comment("Putting things away on his own, also use a chest of the player near you that already keeps the same group and has room; nothing is taken from it on his own, a village chest is never used. A craft he is asked for takes what it lacks from the chests round him and at home. Off: only his own chests, a new one when they are full, and no materials for a craft from chests.")
@@ -461,6 +474,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.dragon_arrows")
             .define("dragonArrows", true);
 
+    /** Whether he opens the iron cage round a crystal of the End himself. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_CAGES = BUILDER
+            .comment("In the fight with the Ender Dragon he raises a column of his own blocks beside a pillar whose crystal stands in iron bars, breaks the bars on that side with his pickaxe, comes down and shoots the crystal. Off: the caged crystals are left to the player.")
+            .translation("config.aicompanion.crystal_cages")
+            .define("crystalCages", true);
+
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
             .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
@@ -476,6 +495,10 @@ public final class OpenRouterConfig {
             .comment("Building a pen he also sinks a water source into its floor, puts a torch or lantern in when it is dark and clears flowers and bushes off the ring where there is no clean site. Off: fences and gate only.")
             .translation("config.aicompanion.pen_comfort")
             .define("penComfort", true);
+    public static final ModConfigSpec.BooleanValue PEN_HERDING = BUILDER
+            .comment("Animals outside a pen of his are led in with their food in his hand; the food is not spent. Off: a pen is only put up round the animals where they stand.")
+            .translation("config.aicompanion.pen_herding")
+            .define("penHerding", true);
 
     /** Whether he finds a building of the world by the game's map of them and leads there. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue FIND_BUILDINGS = BUILDER
