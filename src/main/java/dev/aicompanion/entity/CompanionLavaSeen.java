@@ -43,12 +43,15 @@ final class CompanionLavaSeen {
 
     private record Skipped(String dimension, BlockPos pos, long until) { }
 
-    CompanionLavaSeen(CompanionWork w) { this.w = w; }
+    /** Lava heard under the ground, dug to when none he has seen is left to go to. */
+    final CompanionLavaByEar ear;
+
+    CompanionLavaSeen(CompanionWork w) { this.w = w; ear = new CompanionLavaByEar(w); }
 
     /** A step of a goal, with a sighting near enough or country about not looked over yet: the plan may count on lava (CompanionChores.about). */
     static boolean goes(CompanionEntity c) {
         return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) && c.level() instanceof ServerLevel level
-                && (nearest(c, level) != null || c.work.obsidian.seen.range().wouldGo(level));
+                && (nearest(c, level) != null || c.work.obsidian.seen.ear.ready() || CompanionLavaTrip.possible(c) || c.work.obsidian.seen.range().wouldGo(level));
     }
 
     private CompanionFarRange range;
@@ -106,6 +109,8 @@ final class CompanionLavaSeen {
 
     /** One tick of the walk; false once there is nothing left to walk and the lava may be looked for. {@code about}: there is some near that he can use. */
     boolean walking(ServerLevel level, java.util.function.BooleanSupplier about) {
+        if (ear.digging(level)) return true;
+        if (ear.lookAgain()) w.obsidian.passed.clear();
         if (going == null) return range().asking() ? range().farther(level)
                 : range().walking(level, () -> level.getGameTime() % 60 == 0 && (about.getAsBoolean() || nearest(w.owner, level) != null));
         if (there) return false;
@@ -134,6 +139,11 @@ final class CompanionLavaSeen {
         if (there) giveUp(level);
         if (c.getOwnerId() == null || !CompanionAgenda.running(c.getOwnerId()) || w.items.countCarried(Items.WATER_BUCKET) == 0) return false;
         going = nearest(c, level);
+        if (going == null && ear.begin(level)) return true;
+        if (going == null && !range().under() && CompanionLavaTrip.possible(c)) {
+            w.obsidian.end(false, CompanionLavaTrip.BELOW);
+            return true;
+        }
         if (going == null) return range().farther(level);
         w.resetApproach();
         var goal = CompanionAgenda.goal(level.getServer(), c.getOwnerId());
@@ -155,12 +165,13 @@ final class CompanionLavaSeen {
     }
 
     /** «Продолжай» or a new goal: the places that did not work out are worth another try. */
-    void retry() { skipped.clear(); }
+    void retry() { skipped.clear(); ear.retry(); }
 
     /** The order begins or ends, or lava was found: no trip. */
     void stop() {
         if (going != null && !there) w.route.legsEnd(false);
         going = null;
         there = false;
+        ear.stop();
     }
 }

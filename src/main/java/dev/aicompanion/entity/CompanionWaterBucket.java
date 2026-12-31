@@ -483,6 +483,9 @@ final class CompanionWaterBucket {
         goals.addGoal(1, extinguish);
         // Out of the sight of a shooter he cannot reach: beside the run out of the fire, over the fight (CompanionCover).
         goals.addGoal(1, new CompanionCover(c, extinguish));
+        // Over the following and the idling, never over his work: a look every half second, and only when he stands.
+        goals.addGoal(3, new CompanionOffEdge(c, false));
+        goals.addGoal(1, new CompanionOffEdge(c, true));
     }
 
     /**
