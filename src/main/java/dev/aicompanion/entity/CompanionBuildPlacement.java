@@ -66,7 +66,7 @@ public final class CompanionBuildPlacement {
      * order has it (the plan codec lets no such name through from the model), and the server checks the place again when the order begins.
      */
     public record Site(String name, BlockPos corner, int rotation) {
-        boolean contains(BlockPos pos) { return intersects(pos, 1, 1, 1); }
+        public boolean contains(BlockPos pos) { return intersects(pos, 1, 1, 1); }
 
         boolean intersects(BlockPos pos, int width, int height, int depth) {
             int x = pos.getX() - corner.getX(), y = pos.getY() - corner.getY(), z = pos.getZ() - corner.getZ();

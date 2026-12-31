@@ -70,7 +70,7 @@ final class CompanionHandOver {
         int left = w.requestedCount, size = w.owner.getContainerSize();
         // A bundle keeps each kind's own share, as handOver gives it: the first stack does not keep the whole count.
         java.util.Map<ItemStack, Integer> share = new java.util.IdentityHashMap<>();
-        for (int index : giftOrder()) {
+        for (int index : plainFirst(giftOrder())) {
             if (left <= 0) break;
             ItemStack held = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
             if (!giftMatches(held) || keptInHand(held)) continue;
@@ -90,6 +90,9 @@ final class CompanionHandOver {
     /** «Отдай всё» (issue 128): every stack of the bag; what is in his hands and on him stays his. */
     private boolean all() { return "all".equals(w.requestedItem); }
 
+    /** «Отдай всё» is under way: the whole bag is on its way to the player, though nothing of it is {@link #reserved}. */
+    boolean givingAll() { return w.job == CompanionWork.Job.GIVE && all(); }
+
     /** «Всё» of one thing (CompanionWholeStock): the tool in his hand stays his while the bag has one of the same to give. */
     private boolean keptInHand(ItemStack stack) {
         if (w.requestedCount != CompanionWholeStock.EVERY || !stack.isDamageableItem() || stack != w.owner.getMainHandItem() && stack != w.owner.getOffhandItem()) return false;
@@ -100,26 +103,55 @@ final class CompanionHandOver {
     /**
      * The order the gift is counted off in: the whole ones first, so the new tool goes and his own worn one stays, and one with a name, an
      * enchantment or things inside last (CompanionForPlayer.another). The hands are after the bag, but not for a tool he has just made: the
-     * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for.
+     * craft puts it in his hand (CompanionWorkCrafting), and it is the one asked for. Asked for by its kind («дай кирку»), the weaker tool of
+     * the bag goes first and his best one stays (ticket 77); of two alike the more worn one goes, unless he has just made one: that is the one asked for.
      */
     private int[] giftOrder() {
         int size = w.owner.getContainerSize(), slots = giftSlots();
         long[] keys = new long[slots];
+        boolean byKind = CompanionToolGift.toolKind(w.requestedItem);
+        long[] power = new long[slots];
+        for (int index = 0; byKind && index < slots; index++) {
+            ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
+            power[index] = giftMatches(stack) ? CompanionToolGift.power(w.owner, stack) : Long.MAX_VALUE;
+        }
         for (int index = 0; index < slots; index++) {
             ItemStack stack = index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index));
-            int key = !giftMatches(stack) || index >= size && !justMade(stack) ? Integer.MAX_VALUE
-                    : stack.getDamageValue() + (w.owner.forPlayer.another(stack) ? 1 << 20 : 0);
-            keys[index] = (long) key << 32 | index;
+            long key = Long.MAX_VALUE >>> 8;
+            if (giftMatches(stack) && (index < size || justMade(stack))) {
+                // By kind: the one made for the player first (not one he made for himself), then the weaker before the stronger.
+                long after = 0, wear = stack.getDamageValue();
+                if (byKind && w.owner.forPlayer.kept(id(stack)) <= 0) {
+                    after = 1;
+                    if (!madeLately(stack)) wear = stack.getMaxDamage() - stack.getDamageValue();
+                    for (long other : power) if (other < power[index]) after++;
+                }
+                key = (w.owner.forPlayer.another(stack) ? 1L << 40 : 0) + (after << 32) + wear;
+            }
+            keys[index] = key << 8 | index;
         }
         java.util.Arrays.sort(keys);
-        return java.util.Arrays.stream(keys).mapToInt(key -> (int) key).toArray();
+        return java.util.Arrays.stream(keys).mapToInt(key -> (int) (key & 0xFF)).toArray();
+    }
+
+    /** Potions of one effect: the plain one, which he brews, goes before a stronger or longer one of his own. */
+    private int[] plainFirst(int[] order) {
+        CompanionPotion potion = CompanionPotion.byGift(w.requestedItem);
+        if (potion == null) return order;
+        int size = w.owner.getContainerSize();
+        return java.util.Arrays.stream(order).boxed().sorted(java.util.Comparator.comparing((Integer index) -> !ItemStack.isSameItemSameComponents(
+                index < size ? w.owner.getItem(index) : w.owner.getItemBySlot(handAt(index)), potion.result()))).mapToInt(Integer::intValue).toArray();
     }
 
     /** Made by him and not given yet: still whole, or made so lately that he only had to fight with it on the way. */
     private boolean justMade(ItemStack stack) {
         // By the thing's own id: the order may name only its kind («дай кирку»).
+        return w.owner.madeAt.containsKey(id(stack)) && (!stack.isDamaged() || madeLately(stack));
+    }
+
+    private boolean madeLately(ItemStack stack) {
         Long at = w.owner.madeAt.get(id(stack));
-        return at != null && (!stack.isDamaged() || w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW);
+        return at != null && w.owner.level().getGameTime() - at <= CompanionEntity.REPEAT_WINDOW;
     }
 
     private static String id(ItemStack stack) { return BuiltInRegistries.ITEM.getKey(stack.getItem()).toString(); }
@@ -267,7 +299,7 @@ final class CompanionHandOver {
         boolean keepMain = keptInHand(w.owner.getMainHandItem()), keepOff = keptInHand(w.owner.getOffhandItem());
         String kept = keepMain && giftMatches(w.owner.getMainHandItem()) || keepOff && giftMatches(w.owner.getOffhandItem())
                 ? " В руке оставил себе одну штуку." : "";
-        for (int index : giftOrder()) {
+        for (int index : plainFirst(giftOrder())) {
             if (left <= 0) break;
             EquipmentSlot hand = index < w.owner.getContainerSize() ? null : handAt(index);
             ItemStack stack = hand == null ? w.owner.getItem(index) : w.owner.getItemBySlot(hand);
@@ -276,13 +308,7 @@ final class CompanionHandOver {
             if (hand != null && stack.isEmpty()) w.owner.setItemSlot(hand, ItemStack.EMPTY);
             var operation = w.owner.goals().prepareGift(w.taskId, gift);
             shown = gift.copyWithCount(1);
-            var eye = w.owner.getEyePosition();
-            var toward = player.position().add(0, .3, 0).subtract(eye).normalize().scale(.3);
-            var entity = new net.minecraft.world.entity.item.ItemEntity(level, eye.x, eye.y - .3, eye.z, gift);
-            entity.setDeltaMovement(toward.x, .2, toward.z);
-            entity.setPickUpDelay(10);
-            entity.setTarget(player.getUUID()); // only the player can pick it up
-            entity.getPersistentData().putBoolean("aicompanion:gift", true);
+            var entity = toss(level, w.owner, player, gift);
             if (!level.addFreshEntity(entity)) {
                 // Spawn refusal must not consume the real item or acknowledge delivery.
                 stack.grow(gift.getCount());
@@ -299,6 +325,7 @@ final class CompanionHandOver {
             w.owner.goals().giftSpawned(operation, entity.getUUID());
         }
         for (ItemStack gift : tossed) w.owner.forPlayer.given(id(gift)); // the order may name only its kind
+        tossed.forEach(w.brewing::handedOver);
         w.owner.setChanged();
         w.owner.swing(net.minecraft.world.InteractionHand.MAIN_HAND);
         w.owner.animateAction(3, player.blockPosition(), shown);
@@ -318,6 +345,18 @@ final class CompanionHandOver {
                 : all() ? "Бросил тебе всё из сумки, " + given + " шт. — подбери у ног." : "Бросил тебе " + sorts(tossed) + " — подбери у ног." + bowNote(shown) + kept)
                 .withEvidence(new CompanionActionResult.Evidence(w.taskId, "give_items", w.requestedItem, given, player.getUUID(),
                         w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().operation() : null, w.owner.goals().ownsWork(w.taskId) ? w.owner.goals().giftEntity() : null)));
+    }
+
+    /** A real item thrown from his eyes towards the player, which only the player can pick up; the caller adds it to the level. */
+    static net.minecraft.world.entity.item.ItemEntity toss(ServerLevel level, CompanionEntity c, net.minecraft.server.level.ServerPlayer player, ItemStack gift) {
+        var eye = c.getEyePosition();
+        var toward = player.position().add(0, .3, 0).subtract(eye).normalize().scale(.3);
+        var entity = new net.minecraft.world.entity.item.ItemEntity(level, eye.x, eye.y - .3, eye.z, gift);
+        entity.setDeltaMovement(toward.x, .2, toward.z);
+        entity.setPickUpDelay(10);
+        entity.setTarget(player.getUUID()); // only the player can pick it up
+        entity.getPersistentData().putBoolean("aicompanion:gift", true);
+        return entity;
     }
 
     /** Arrows given away from under his own bow: said how many are left for it, so the shortage is not a surprise in the next fight. */

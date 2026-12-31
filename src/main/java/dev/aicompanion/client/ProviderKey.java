@@ -26,8 +26,27 @@ final class ProviderKey {
      * like a key by itself: one the server has cut, or the proxy's own. «Missing bearer or basic authentication» stays as it is,
      * which CompanionDiagnostics.sanitize would hide: there nobody needs the words. A key pasted with «Bearer » in front is hidden without it too.
      */
-    static String hidden(String words, String key) {
-        for (String part : new String[] {key, key.replaceFirst("(?i)^(?:bearer|basic) +", "")}) {
+    static String hidden(String words, String key) { return hidden(words, key, (java.net.URI) null); }
+
+    /**
+     * The same for a server whose address carries a key of its own, «…/v1?token=…»: an error that repeats the address repeats it.
+     * The key and the values of the address go longest first: one that begins another left the rest of it in sight.
+     */
+    static String hidden(String words, String key, java.net.URI address) {
+        var parts = new java.util.ArrayList<>(java.util.List.of(key, key.replaceFirst("(?i)^(?:bearer|basic) +", "")));
+        if (address != null && address.getRawQuery() != null) {
+            for (String part : address.getRawQuery().replace("/chat/completions", "").split("&")) {
+                String value = part.substring(part.indexOf('=') + 1);
+                if (value.length() < 8) continue;
+                parts.add(value);
+                try {
+                    parts.add(java.net.URLDecoder.decode(value, java.nio.charset.StandardCharsets.UTF_8)); // a server may repeat it decoded
+                    parts.add(java.net.URLDecoder.decode(value.replace("+", "%2B"), java.nio.charset.StandardCharsets.UTF_8));
+                } catch (IllegalArgumentException notEncoded) { }
+            }
+        }
+        parts.sort(java.util.Comparator.comparingInt(String::length).reversed());
+        for (String part : parts) {
             String exact = Pattern.quote(part);
             if (!part.isEmpty()) words = words.replaceAll(part.length() < 8 ? "(?<![\\p{L}\\d])" + exact + "(?![\\p{L}\\d])" : exact, CompanionMemory.MASK);
         }

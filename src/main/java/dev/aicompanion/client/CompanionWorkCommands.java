@@ -13,12 +13,25 @@ public final class CompanionWorkCommands {
     /** Whether the player is in the fight with the End's dragon: the client goes by the dragon's bar; tests set their own. */
     public static volatile java.util.function.BooleanSupplier dragonFight = () -> false;
 
+    /** Whether a companion near the player stands guard, set the same way: a bare «хватит» ends a guard and nothing else. */
+    public static volatile java.util.function.BooleanSupplier guardingNear = () -> false;
+    /** The look itself, the client's supplier and a GameTest alike. */
+    public static boolean guards(net.minecraft.world.level.Level level, net.minecraft.world.phys.Vec3 player) {
+        return !level.getEntitiesOfClass(dev.aicompanion.entity.CompanionEntity.class, net.minecraft.world.phys.AABB.ofSize(player, 128, 128, 128),
+                companion -> companion.isProtecting()
+                        || companion.getActivityForAi().startsWith(dev.aicompanion.entity.CompanionPost.ON_POST)).isEmpty();
+    }
+    /** The switch «Прикрывать щитом по просьбе», on where the client's settings are not loaded; tests set their own. */
+    public static volatile java.util.function.BooleanSupplier shieldCoverOn =
+            () -> !dev.aicompanion.OpenRouterConfig.SPEC.isLoaded() || dev.aicompanion.OpenRouterConfig.SHIELD_COVER.get();
     /** Whether a frame of the End stands near the player: the client looks round him in its world; tests set their own. */
     public static volatile java.util.function.BooleanSupplier endFrameNear = () -> false;
     /** Whether the player is somewhere else than the Nether, set the same way. */
     public static volatile java.util.function.BooleanSupplier outsideNether = () -> false;
     /** The same of a lit or open portal by the player, for «заходи первым». */
     public static volatile java.util.function.BooleanSupplier portalNear = () -> false;
+    /** A tool the player threw him waits to be judged or has just gone back, and the switch is on: «оставь себе» is about it. */
+    public static volatile java.util.function.BooleanSupplier giftOpen = () -> false;
 
     /** Said for politeness or haste, they change neither an order nor a ban. */
     private static final String POLITE = "пожалуйста|пж|плиз|спасибо|ка|ну|окей|ок|ладно|хорошо|слушай|эй|олежа|бро|брат|братан|теперь|сейчас|щас";
@@ -163,13 +176,12 @@ public final class CompanionWorkCommands {
                 yield kind == null ? null : net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(kind.drop).toString();
             }
             case "smelt_items" -> switch (item) {
-                case "minecraft:raw_iron" -> "minecraft:iron_ingot";
-                case "minecraft:raw_gold" -> "minecraft:gold_ingot";
-                case "minecraft:raw_copper" -> "minecraft:copper_ingot";
+                case "minecraft:raw_iron", "minecraft:raw_gold", "minecraft:raw_copper" -> item.replace("raw_", "") + "_ingot";
                 case "minecraft:sand" -> "minecraft:glass";
                 case "minecraft:cobblestone" -> "minecraft:stone";
                 default -> null;
             };
+            case "brew_potions" -> dev.aicompanion.entity.CompanionPotion.giftOf(item);
             default -> null;
         };
         return brought == null ? null : new PlannedAction("give_items", 0, PlannedAction.JUST_MADE, brought);
@@ -182,14 +194,14 @@ public final class CompanionWorkCommands {
      * «Набери всю воду» is "companion work fill_bucket 0": as many as his empty buckets, counted by the server.
      */
     public static String water(String text, String name) {
-        String value = plain(text, name);
+        String value = plain(text, name).replaceAll("\\s+", " ");
         if (value.matches("^(?:набери|набирай)(?:-?ка)? (?:всю воду|воду всю)(?: в (?:ведро|ведра))?$")
                 || value.matches("^(?:наполни|заполни)(?:-?ка)? все(?: пустые)? (?:ведра|ведер)(?: (?:водой|воды))?$"))
             return "companion work fill_bucket " + PlannedAction.ALL_CARRIED + " minecraft:water_bucket";
         var said = CompanionNumbers.parse(value);
-        String rest = said.rest().replaceAll("\\s+", " ").trim();
-        // «Наполни вёдра» with no number (ё is е here) means all his buckets, as «во все вёдра»; «0 вёдер» is no order of one.
-        if (said.count() == 0 && rest.matches("(?U).*\\b(?:ведра|ведер)\\b.*")) return null;
+        String rest = said.rest();
+        // A missing amount can mean one bucket. A number parsed as zero or an uncounted plural cannot.
+        if (said.count() == 0 && (!rest.equals(value) || rest.matches("(?U).*\\b(?:ведра|ведер)\\b.*"))) return null;
         int count = said.count() == 0 ? 1 : said.count();
         var water = WATER.matcher(rest);
         if (!water.matches() || count < 1 || count > MAX_WATER) return null;
@@ -536,22 +548,6 @@ public final class CompanionWorkCommands {
         return null;
     }
 
-    private static PlannedAction horse(String text) {
-        String animal = "(?:лошадь|лошадку|коня)";
-        if (text.matches("(?:приручи|найди и приручи|найди|поищи|заведи|давай заведем) (?:свою |своего |себе )?" + animal
-                + "|(?:пойдем|пошли) искать " + animal))
-            return new PlannedAction("tame_horse", 0, 1);
-        if (text.matches("(?:садись|сядь|запрыгни) (?:на (?:свою )?" + animal + "|верхом)"
-                + "|(?:поезжай|езжай|прокатись|поехали) (?:за мной )?(?:на лошади|на коне|верхом)(?: за мной)?"))
-            return new PlannedAction("ride_horse", 0, 1);
-        if (text.matches("(?:слезь|слезай|спешься)(?: с (?:лошади|коня))?"))
-            return new PlannedAction("dismount_horse", 0, 1);
-        if (text.matches("где (?:(?:твоя|наша|ваша) )?(?:лошадь|лошадка)|где (?:(?:твой|наш) )?конь"
-                + "|у тебя есть (?:своя )?лошадь"))
-            return new PlannedAction("pet_location", 0, 1, "horse");
-        return null;
-    }
-
     public static PlannedAction parse(String text, String name) {
         String value = plain(text, name);
         String petRequest = plain(value.replaceFirst("^(?:привет|здорово|здравствуй)[,.! ]+", "")
@@ -559,7 +555,7 @@ public final class CompanionWorkCommands {
                 .replaceAll("[?!]+$", "").replaceAll(", *", " ").strip();
         if (petRequest.matches("где (?:(?:наш|мой|твой) )?питомец|где (?:(?:наши|мои|твои) )?питомцы"))
             return new PlannedAction("pet_location", 0, 1, "all");
-        var horseOrder = horse(petRequest);
+        var horseOrder = CompanionMountCommands.parse(petRequest, value.endsWith("?"));
         if (horseOrder != null) return horseOrder;
         for (var kind : CompanionPet.values()) {
             var order = pet(petRequest, kind);
@@ -607,7 +603,8 @@ public final class CompanionWorkCommands {
                 + "(?:кристалл(?:ы|ам?)?|дракон[ау])(?: (?:края|энда))?(?: (?:на|с) (?:колонн|столб|баш)\\p{L}+)?(?: из лука)?$") && dragonFight.getAsBoolean())
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         // The long goals he tells the player to ask for («Скажи «победи дракона», и займусь»): the bare order, with anything more it is the model's.
-        if (value.matches("^(?:давай[ ,]+)?(?:победи|убей|одолей) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
+        // One that stands is taken up again by it («продолжай, победи дракона» went to the model, and that to hunting what was near).
+        if (value.matches("^(?:(?:(?:давай|продолжай|теперь)[ ,]+)?(?:победи|убей|одолей|победим|убьем|одолеем)|(?:пошли|пойдем|идем|погнали|продолжай|давай)[ ,]+(?:побеждать|убивать)) (?:эндер[ -]?)?дракона(?: (?:края|энда))?$"))
             return new PlannedAction("pursue_goal", 0, 1, "defeat_ender_dragon");
         if (value.matches("^(?:давай[ ,]+)?подготовься к (?:незеру|аду|нижнему миру|походу в (?:незер|ад|нижний мир))$"))
             return new PlannedAction("pursue_goal", 0, 1, "prepare_nether");
@@ -699,14 +696,26 @@ public final class CompanionWorkCommands {
             return count >= 1 && count <= max ? new PlannedAction("mine_ore", 0, count, "minecraft:" + kind + "_ore") : null;
         }
         // «Сделай загон для коров», «загони овец», «разведи свиней»: the kind in any case, none for any kind.
-        String animals = "(?:\\s+(коров|корову|коровы|овец|овцу|овцы|свиней|свинью|свиньи|куриц|курицу|курицы|кур))?";
-        var pen = Pattern.compile("^(?:(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?|загони)" + animals + "$").matcher(bare);
+        String animals = "(?:\\s+(коров|корову|коровы|коровок|овец|овцу|овцы|овечек|свиней|свинью|свиньи|свинок|куриц|курицу|курицы|курочек|курей|кур|кроликов|кролика|кролей))?";
+        // «Построй ещё один загон»: one more, though a finished one stands.
+        var another = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? (?:еще(?: один)?|новый|второй|другой) загон(?: для)?" + animals.replace("))?", "|животных))?") + "$").matcher(value);
+        if (another.matches()) return new PlannedAction("build_pen", 0, 4, dev.aicompanion.entity.CompanionPenHerding.ANOTHER + penKind(another.group(1)));
+        var pen = Pattern.compile("^(?:сделай|построй)(?: мне| нам| себе)? загон(?: для)?" + animals + "$").matcher(bare);
         var breed = Pattern.compile("^разведи" + animals + "$").matcher(bare);
         if (pen.matches() || breed.matches() && said.count() == 0) {
             String word = pen.matches() ? pen.group(1) : breed.group(1);
-            String kind = word == null ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep" : word.startsWith("свин") ? "pig" : "chicken");
+            String kind = penKind(word);
             return pen.matches() ? new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), kind) : new PlannedAction("breed_animals", 0, 1, kind);
         }
+        // «Загони коров в загон», «замани кур в загон»: the same step, which brings them into a pen that stands, his or the player's, as many as it holds. «Заведи» and «замани» only
+        // with the pen named.
+        String whom = "(?: всех)?" + animals.replace("))?", "|животных))") + "(?: обратно)?";
+        var lure = Pattern.compile("^(?:загони" + whom + "(?: в загон)?|(?:заведи|замани)" + whom + " в загон|загони(?:(?: всех)?(?: обратно)? в загон)?)$").matcher(bare);
+        if (lure.matches()) {
+            String word = lure.group(1) != null ? lure.group(1) : lure.group(2);
+            return new PlannedAction("build_pen", 0, amount(said.count(), 8, 8, 8), dev.aicompanion.entity.CompanionPenHerding.INTO + penKind(word));
+        }
+        if (bare.matches("^(?:сделай|построй)(?: мне| нам| себе)? загон для (?:животных|скота|скотины|зверей)$")) return new PlannedAction("build_pen", 0, amount(said.count(), 4, 8, 8), "any");
         var smelt = Pattern.compile("^(?:переплавь|расплавь|переплави|пережги)(?: мне| нам| себе)?(?:\\s+(?:всю|весь))?\\s+(железо|железа|золото|золота|медь|меди|песок|песка|булыжник|булыжника)(?:\\s+(?:в печи|в печке))?$").matcher(bare);
         if (smelt.matches()) {
             String raw = switch (smelt.group(1)) {
@@ -743,7 +752,7 @@ public final class CompanionWorkCommands {
         // after «сколько у тебя железа?» is all of the iron, and «ресурсы» are without the tools: the model reads those with the talk.
         if (value.matches("^(?:отдай|дай|передай|скинь)(?: мне)? все(?: (?:свои|твои))? (?:вещи|предметы)$")) return new PlannedAction("give_items", 0, 1, "all");
         // Store and take orders, with the container they name («в бочку», «из печи»; «в сундук» as it always was).
-        PlannedAction container = CompanionContainerCommands.parse(value);
+        PlannedAction container = CompanionContainerCommands.parse(value, CompanionMarkerView.names());
         if (container != null) return container;
         // The field and the harvest need no model either: «собери урожай», «сделай огород», «посади морковь».
         if (bare.matches("^(?:собери|сними|убери)(?: мне| нам)?(?: весь| созревший)? урожай(?: рядом| вокруг| с огорода| с грядок| с фермы)?$"))
@@ -785,5 +794,11 @@ public final class CompanionWorkCommands {
 
     private static int amount(int said, int none, int asMany, int more) {
         return said > 0 ? said : said == CompanionNumbers.AS_MANY ? asMany : said == CompanionNumbers.MORE ? more : none;
+    }
+
+    /** The animal named in a pen or breeding phrase. */
+    private static String penKind(String word) {
+        return word == null || word.equals("животных") ? "any" : "minecraft:" + (word.startsWith("коров") ? "cow" : word.startsWith("ов") ? "sheep"
+                : word.startsWith("свин") ? "pig" : word.startsWith("крол") ? "rabbit" : "chicken");
     }
 }

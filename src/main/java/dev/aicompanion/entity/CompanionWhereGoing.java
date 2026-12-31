@@ -19,6 +19,8 @@ public final class CompanionWhereGoing {
     public static final String HERE = "here";
     /** A far walk whose goal is closer than this is no walk: it is only not reset yet. */
     private static final double ARRIVED = 4;
+    /** «companion where_going building <item>»: «где ближайшая деревня?», answered by CompanionSites. */
+    public static final String BUILDING = "building ";
     /** Within this many blocks of the player he is «рядом»; farther, the answer says how far. */
     static final double NEAR = 8;
     private static final String NOT_LOADED = "Компаньон не загружен рядом с тобой.";
@@ -33,6 +35,7 @@ public final class CompanionWhereGoing {
             return CompanionActionResult.failed(!HERE.equals(item) || !memorial.awaitsReturn(player.getUUID()) ? NOT_LOADED
                     : memorial.awaitsLost(player.getUUID()) ? "Я пропал из мира, скоро вернусь к тебе." : "Я погиб, скоро вернусь к тебе.");
         }
+        if (item != null && item.startsWith(BUILDING)) return CompanionSites.ask(c, player, item.substring(BUILDING.length()));
         // Before the check of the world: «где ты?» is exactly the question to answer from another one.
         if (HERE.equals(item)) return CompanionActionResult.ok(CompanionWhereabouts.answer(c, player));
         if (item != null && item.startsWith(CompanionRoad.ASKED)) return CompanionActionResult.ok(CompanionRoad.answer(c, player, item.substring(CompanionRoad.ASKED.length()).strip()));
@@ -49,6 +52,8 @@ public final class CompanionWhereGoing {
         boolean goalLive = goal != null && (working || c.following || c.deathTrip.active()) && c.distanceToSqr(Vec3.atCenterOf(goal)) > ARRIVED * ARRIVED;
         boolean walking = !c.getNavigation().isDone() || goalLive;
         if (c.isSleeping()) return "Никуда, сплю.";
+        String posted = enemy == null && !working ? c.combat.post.doing() : null;
+        if (posted != null) return posted;
         if (!walking) return standing(c, player, enemy, working);
         if (enemy != null) return with(working && work.job == CompanionWork.Job.GAME ? "За добычей" : "За врагом", enemy, c, enemy.blockPosition());
         if (working) return working(c, work);
@@ -65,6 +70,8 @@ public final class CompanionWhereGoing {
     /** Walking at a task: the place only where the work holds that very place, the task by its name otherwise. */
     private static String working(CompanionEntity c, CompanionWork work) {
         var job = work.job;
+        // The place is in the other dimension: a distance to it from here would mean nothing.
+        if (job == CompanionWork.Job.PLACE && c.portals.leg.walking()) return with("К порталу", c, c.portals.leg.gate());
         if (job == CompanionWork.Job.PLACE && work.placeGoal != null) return with(work.placeHome ? "Домой" : "К метке «" + work.placeName + "»", c, work.placeGoal);
         // The player is the goal of a call and of a hand-over.
         if (job == CompanionWork.Job.COME || job == CompanionWork.Job.GIVE || work.phase == CompanionWork.Phase.HAND) return "К тебе.";
@@ -96,11 +103,13 @@ public final class CompanionWhereGoing {
         boolean working = c.work.isActive() && c.work.job != null;
         if (enemy != null) return (working && c.work.job == CompanionWork.Job.GAME ? "Охочусь на «" : "Дерусь с «") + enemy.getName().getString() + "».";
         if (working) return "Сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Засекаю, сколько ты продержишься под водой.";
         if (c.campfire().active()) return c.campfirePose() == CompanionCampfire.STANDING ? "Иду играть на гитаре." : "Играю на гитаре.";
         if (c.gatheringLogs) return "Рублю дерево.";
         if (c.gatheringDirt) return "Собираю " + c.gathering.ground.accusative() + ".";
         if (c.deathTrip.active()) return "Иду за своими вещами.";
         if (c.loot.hasPending()) return "Собираю выпавшие вещи.";
+        if (c.combat.post.doing() != null) return c.combat.post.doing();
         if (c.protecting) return "Охраняю тебя." + CompanionRoad.waiting(c);
         if (c.roaming) return "Гуляю, осматриваюсь.";
         if (c.following) return (c.distanceTo(player) > NEAR ? "Иду к тебе." : "Ничем особенным, держусь рядом с тобой.") + CompanionRoad.waiting(c);
@@ -111,7 +120,9 @@ public final class CompanionWhereGoing {
     private static String standing(CompanionEntity c, ServerPlayer player, LivingEntity enemy, boolean working) {
         if (enemy != null) return "Никуда, дерусь с «" + enemy.getName().getString() + "».";
         if (working) return "Никуда не иду, сейчас " + doing(c.work) + ".";
+        if (c.breathBet().active()) return "Никуда, засекаю твоё время под водой.";
         if (c.campfire().active()) return "Никуда, играю на гитаре.";
+        if (c.gestures.sits()) return "Никуда, сижу отдыхаю.";
         if (c.gatheringLogs) return "Никуда не иду, рублю дерево.";
         if (c.gatheringDirt) return "Никуда не иду, собираю " + c.gathering.ground.accusative() + ".";
         if (c.distanceTo(player) > NEAR) return "Никуда, стою здесь, " + (int) Math.round(c.distanceTo(player)) + " " + CompanionCourse.blocksWord((int) Math.round(c.distanceTo(player))) + " от тебя.";

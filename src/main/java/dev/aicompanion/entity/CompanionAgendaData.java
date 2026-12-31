@@ -85,6 +85,8 @@ public final class CompanionAgendaData extends SavedData {
         int storing;
         /** The iron is out of the ore search's reach (too far down, or none seen): the next step digs down, then the search looks again. Not saved: a reload finds out again. */
         boolean descendForOre;
+        /** The last step of a trip for iron opened cells of the mine: only such a trip bars the next one. Not saved, as the stages put aside. */
+        boolean ironDug;
         /** The goal has gone out once for the iron of a shield, finished or not: it does not go again, and a reload does not give it back. */
         boolean shieldTrek;
         /** The last go to the chests of the home for food: the ready food he had then, and when he may go again with no more (CompanionAgendaFood). Not saved. */
@@ -103,9 +105,17 @@ public final class CompanionAgendaData extends SavedData {
         final Set<String> reached = new LinkedHashSet<>();
         /** The bow waits for what it lacks and the rest goes on without it. */
         boolean bowPutOff;
+        /** The string and wood he carried, and whether a spider was about, when the bow was last put off. Not saved: a reload tries again. */
+        int bowStock;
+        boolean bowPrey;
+        /** Where the bow put off has had its one more try (CompanionAgendaTogether.bowOnceMore). Not saved: a reload tries again. */
+        final Set<String> bowTried = new LinkedHashSet<>();
         /** The last line of the waiting together; he hunts for the eyes again from this game time. Not saved: a reload tries again. */
         String said = "";
         long restUntil;
+
+        /** Stages put aside for want of something, by key (CompanionAgendaDetour). Not saved: a reload tries each anew. */
+        final Map<String, CompanionAgendaDetour.Aside> aside = new LinkedHashMap<>();
 
         Goal(UUID id, String playbook, int tier) { this.id = id; this.playbook = playbook; this.tier = tier; }
 
@@ -162,6 +172,9 @@ public final class CompanionAgendaData extends SavedData {
         /** The mark counts only while the goal stands: cancelled, resumed, held or done since, it is nothing. */
         boolean stoppedByDanger() { return state == State.BLOCKED && dangerStop; }
 
+        /** Tests end the minute's rest after a step that did not come off instead of waiting it out. */
+        public void restOver() { restUntil = 0; }
+
         /** Tests end the silence after a spoken danger stop instead of waiting it out. */
         public void quietOver() { dangerQuietUntil = 0; }
 
@@ -214,7 +227,7 @@ public final class CompanionAgendaData extends SavedData {
             if (goal.state == State.BLOCKED && goal.reason.startsWith("дальше пока не умею")) { goal.state = State.ACTIVE; goal.reason = ""; }
             for (Tag key : tag.getList("Reached", Tag.TAG_STRING))
                 if (book.milestone(key.getAsString()) != null || CompanionAgendaTogether.SET_OUT.equals(key.getAsString())
-                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
+                        || CompanionAgendaTogether.BOW_AGAIN.equals(key.getAsString()) || CompanionAgendaTogether.TWELVE.equals(key.getAsString()) || CompanionAgendaDanger.RODS_SAID.equals(key.getAsString()) || CompanionMilestones.frames(key.getAsString()) > 0) goal.reached.add(key.getAsString());
             goal.deaths = Math.max(0, Math.min(CompanionAgenda.MAX_DEATHS + 1, tag.getInt("Deaths")));
             goal.companion = tag.hasUUID("Companion") ? tag.getUUID("Companion") : null;
             goal.announced = tag.getString("Announced"); goal.done = Math.max(0, tag.getInt("Done"));
@@ -231,7 +244,7 @@ public final class CompanionAgendaData extends SavedData {
             for (int i = 0; i < counterList.size(); i++) {
                 CompoundTag counter = counterList.getCompound(i);
                 String key = counter.getString("Key");
-                boolean steps = CompanionAgenda.MINE_STEPS.equals(key);
+                boolean steps = CompanionAgenda.MINE_STEPS.equals(key) || CompanionAgenda.MINE_IRON.equals(key);
                 if (book.milestone(key) == null && !CompanionAgenda.HAND_OVER.equals(key) && !CompanionAgenda.STORE_HOME.equals(key) && !steps) continue;
                 goal.counters.put(key, new int[]{Math.max(0, Math.min(steps ? CompanionAgenda.MAX_MINE_STEPS : CompanionAgenda.MAX_ATTEMPTS, counter.getInt("Attempts"))),
                         Math.max(0, Math.min(CompanionAgenda.MAX_FAILURES, counter.getInt("Failures")))});

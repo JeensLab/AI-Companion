@@ -40,6 +40,11 @@ final class CompanionExpeditionLedge {
         return best;
     }
 
+    /** The straight line from where he stands to {@code to} has ground under it all the way; in water he needs none. */
+    static boolean held(CompanionEntity owner, Vec3 to) {
+        return owner.isInWater() || !(owner.level() instanceof ServerLevel level) || held(level, owner.getBbWidth() / 2 - EDGE, owner.position(), to);
+    }
+
     /** He can stand with his feet at this point: his body fits there, no fluid is in it and some part of his footprint rests on a solid floor. */
     static boolean stands(CompanionEntity owner, ServerLevel level, double x, double y, double z) {
         BlockPos feet = BlockPos.containing(x, y + SETTLED, z);

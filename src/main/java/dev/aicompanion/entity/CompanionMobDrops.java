@@ -267,7 +267,7 @@ final class CompanionMobDrops {
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
             if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "."));
             else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "."));
-            else end(CompanionActionResult.blocked(passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог."));
+            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог.")));
             return;
         }
         waited = 0; chosenAt = c.blockPosition(); back = null;
@@ -284,6 +284,9 @@ final class CompanionMobDrops {
         else if (swims(target) && (target.isInWater() && c.isInWater() || c.isWithinMeleeAttackRange(target) && c.hasLineOfSight(target))) c.getNavigation().stop();
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
+
+    /** The goal has what it hunts for, part of it in the player's bag: {@link #got} counts his own only and would fight on. */
+    void enough() { end(CompanionActionResult.ok("Хватит: «" + name() + "» у нас с тобой уже достаточно.")); }
 
     /** By the spawner he waits for its next ones, near enough to meet them as they come out. False without one. */
     private boolean waitsBySpawner(ServerLevel level, int got) {

@@ -23,6 +23,6 @@ record CompanionWorkRecovery(boolean active, long workId, String buildSite, bool
         c.getEntityData().set(CompanionEntity.DATA_LAST_TASK_RESULT, message);
         // Pickup and navigation can replace the visible line before the player sees it.
         c.noteDeed(message, false);
-        if (active && c.errand.lostInTransit()) c.work.results.record(workId, CompanionActionResult.failed(message));
+        if (active && (c.errand.lostInTransit() || c.portals.leg.lostInTransit())) c.work.results.record(workId, CompanionActionResult.failed(message));
     }
 }

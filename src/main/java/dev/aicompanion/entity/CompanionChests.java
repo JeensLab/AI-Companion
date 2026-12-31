@@ -36,6 +36,8 @@ final class CompanionChests {
     /** A container with what was asked that he could not come up to, null while there is none: told, not «нужных вещей нет» (task 06). */
     BlockPos unreachable;
     private BlockPos homeChest;
+    final CompanionMarkedChest marker = new CompanionMarkedChest();
+    final CompanionMoving moving;
     /** A chest with what was asked that has a block over its lid, null while there is none: named in the outcome too (task 90). */
     BlockPos lidShut;
     private static final int ORDER_MAX = 64;
@@ -45,12 +47,14 @@ final class CompanionChests {
 
     final CompanionRawStandIn raw;
 
-    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); }
+    CompanionChests(CompanionWork w) { this.w = w; raw = new CompanionRawStandIn(w); moving = new CompanionMoving(w); }
 
     void resetTarget() {
         kind = null;
         cell = "auto";
         homeChest = null;
+        marker.reset();
+        moving.reset();
         homeOnly = false;
     }
 
@@ -71,6 +75,7 @@ final class CompanionChests {
 
     /** The container kind a step names in its location, when the step is a store or take order. */
     static String kindFor(String action, String location) {
+        if ("store_items".equals(action) && location != null && (location.startsWith(CompanionContainers.MARKER) || location.startsWith(CompanionMoving.PREFIX))) return "minecraft:chest";
         boolean named = location != null && CompanionContainers.KINDS.contains(location);
         return named && ("store_items".equals(action) || "take_items".equals(action)) ? location : null;
     }
@@ -95,6 +100,7 @@ final class CompanionChests {
     void store(ServerLevel level) {
         if (w.job == CompanionWork.Job.TAKE) { retrieve(level); return; }
         if (w.job == CompanionWork.Job.PLACE_CHEST) { placeRequestedChests(); return; }
+        if (moving.active()) { moving.step(level); return; }
         if (w.job == CompanionWork.Job.STORE) stowNamedShield();
         if (w.trip.walk()) return;
         if (!w.owner.onGround() && !w.owner.isInWater()) return;
@@ -104,6 +110,7 @@ final class CompanionChests {
             w.finish(true, homeOnly ? CompanionHaulHome.done(w) : w.transferred > 0 ? "Сложил " + w.transferred + " предметов " + into() + "." + goalNote() : "Лишних вещей для " + name() + " сейчас нет." + goalNote());
             return;
         }
+        if (marker.active() && !marker.ready(w, level)) return;
         if (w.target == null) {
             w.target = homeChest == null ? findChest(level) : !w.triedChests.contains(homeChest)
                     && canStoreResourcesAt(level, homeChest) ? homeChest : null;
@@ -111,6 +118,11 @@ final class CompanionChests {
             if (w.target == null) {
                 if (homeChest != null) {
                     w.finish(false, "Не смог сложить ресурсы в сундук дома. Они остались в сумке.");
+                    return;
+                }
+                if (marker.active()) {
+                    String why = "У метки «" + marker.name() + "» нет доступного сундука с местом.";
+                    w.finish(false, w.transferred == 0 ? why + " Вещи остались в сумке." : why);
                     return;
                 }
                 if (kind != null) { w.finish(w.transferred > 0, noRoomMessage()); return; }
@@ -390,6 +402,7 @@ final class CompanionChests {
     }
 
     private BlockPos findChest(ServerLevel level) {
+        if (marker.active()) return marker.find(w, level);
         LinkedHashMap<BlockPos, Container> usable = usableChests(level);
         if (w.job == CompanionWork.Job.STORE) return storeTarget(level, usable);
         for (var entry : usable.entrySet())
@@ -456,7 +469,7 @@ final class CompanionChests {
     private boolean awayFromHome(BlockPos pos) { return homeOnly && !CompanionHaulHome.ofTheHome(w, pos); }
 
     /** Whether a store order would put anything of his bag into this chest now (the reserves counted down). */
-    private boolean takesSomething(Container chest) {
+    boolean takesSomething(Container chest) {
         for (int slot : movableSlots()) if (hasRoomFor(chest, w.owner.getItem(slot))) return true;
         return false;
     }
@@ -544,14 +557,14 @@ final class CompanionChests {
 
     /** What this order may use at pos: a chest for an order that names no container, else the block of the kind it names, unless a smelting batch awaits it. */
     private Container containerAt(ServerLevel level, BlockPos pos) {
-        if (kind == null) return CompanionContainers.chestAt(level, pos);
+        if (kind == null || marker.active()) return CompanionContainers.chestAt(level, pos);
         Container named = CompanionContainers.containerAt(level, pos, kind);
         return named == null || w.owner.batches().reserved(level, pos) ? null : named;
     }
 
     private static String at(BlockPos pos) { return "(" + pos.getX() + ", " + pos.getY() + ", " + pos.getZ() + ")"; }
 
-    private String into() { return CompanionContainers.into(kind); }
+    private String into() { return CompanionContainers.into(!marker.active() ? kind : CompanionContainers.MARKER + marker.name()); }
 
     private String from() { return CompanionContainers.from(kind); }
 
@@ -566,8 +579,8 @@ final class CompanionChests {
         int moved = 0;
         int[] keeps = keeps();
         // A store order takes to this chest only what belongs here: the homes are fixed before anything moves.
-        // The chest he set down himself is the one the order named for filling, so it takes everything it can hold.
-        boolean filling = w.job == CompanionWork.Job.STORE && (at.equals(homeChest) || at.equals(placedChest(level)));
+        // An explicit destination or a chest just placed for this order takes priority over item groups.
+        boolean filling = w.job == CompanionWork.Job.STORE && (marker.active() || at.equals(homeChest) || at.equals(placedChest(level)));
         LinkedHashMap<BlockPos, Container> usable = w.job == CompanionWork.Job.STORE && !filling ? usableChests(level) : null;
         Set<Integer> mine = new HashSet<>();
         if (usable != null) for (int slot : movableSlots()) if (at.equals(homeOf(w.owner.getItem(slot), usable, new boolean[1]))) mine.add(slot);
@@ -648,6 +661,8 @@ final class CompanionChests {
         }
         if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
         else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
+        if (CompanionWork.SURPLUS.equals(w.requestedItem)) CompanionDreamSupplies.keepForDream(w.owner, keeps);
+        if (CompanionWork.SURPLUS.equals(w.requestedItem) && CompanionAgendaStow.running(w.owner)) CompanionAgendaStow.keepMore(w.owner, keeps);
         return keeps;
     }
     /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
@@ -664,6 +679,8 @@ final class CompanionChests {
     }
     /** How much of this stack stays, counting the reserves down. */
     private static int kept(ItemStack stack, int[] reserves, boolean surplus) {
+        // He drinks them himself, and a totem saves him: no surplus.
+        if (surplus && (stack.has(DataComponents.POTION_CONTENTS) || stack.is(Items.TOTEM_OF_UNDYING))) return stack.getCount();
         int kind = CompanionTools.soilItem(stack) ? 0 : !surplus ? -1 : stack.is(ItemTags.LOGS) ? 1 : stack.is(ItemTags.STONE_TOOL_MATERIALS) ? 2
                 : stack.is(ItemTags.COALS) ? 3 : stack.is(Items.TORCH) ? 4 : stack.is(Items.IRON_INGOT) ? 5 : stack.is(Items.RAW_IRON) ? 6 : -1;
         if (kind < 0) return 0;
@@ -672,15 +689,16 @@ final class CompanionChests {
         return keep;
     }
     /** Not a tool, armour, food, bench or chest: a resource a store order of «resources» puts away. */
-    private static boolean resource(ItemStack stack) {
+    static boolean resource(ItemStack stack) {
         return stack.getMaxDamage() == 0 && !(stack.getItem() instanceof ArmorItem) && !stack.has(DataComponents.FOOD)
                 && !stack.is(Items.CRAFTING_TABLE) && !stack.is(Items.CHEST);
     }
     /** What stays in each slot of the bag when what is left over is put away, before there is an order for it. */
-    private static int[] leftoverKeeps(CompanionEntity owner, String requested) {
+    static int[] leftoverKeeps(CompanionEntity owner, String requested) {
         int[] reserves = reserves(requested), keeps = new int[owner.getContainerSize()];
         for (int slot = 0; slot < keeps.length; slot++) if (resource(owner.getItem(slot))) keeps[slot] = kept(owner.getItem(slot), reserves, CompanionWork.SURPLUS.equals(requested));
         CompanionHaulHome.keepForGoal(owner, keeps);
+        if (CompanionWork.SURPLUS.equals(requested)) CompanionDreamSupplies.keepForDream(owner, keeps);
         return keeps;
     }
     /** What a SURPLUS store order would put away from his bag now (CompanionAutonomy: is the order worth giving). */
@@ -745,8 +763,10 @@ final class CompanionChests {
      * An order that names a container takes the count the player said, of anything.
      */
     private int storeQuota() {
-        boolean counted = w.job == CompanionWork.Job.STORE && kind != null && w.requestedCount != CompanionWork.ALL_CARRIED;
-        if (counted) return w.requestedCount - w.transferred;
+        if (w.job == CompanionWork.Job.STORE && kind != null) {
+            if (w.requestedCount != CompanionWork.ALL_CARRIED) return w.requestedCount - w.transferred;
+            if (marker.active()) return Integer.MAX_VALUE;
+        }
         if (w.job != CompanionWork.Job.STORE || w.requestedItem.isBlank() || List.of("all", "logs", "stone", "iron", "resources", CompanionWork.SURPLUS).contains(w.requestedItem)) return Integer.MAX_VALUE;
         var id = ResourceLocation.tryParse(w.requestedItem);
         if (id == null || !BuiltInRegistries.ITEM.containsKey(id) || new ItemStack(BuiltInRegistries.ITEM.get(id)).getMaxStackSize() != 1) return Integer.MAX_VALUE;

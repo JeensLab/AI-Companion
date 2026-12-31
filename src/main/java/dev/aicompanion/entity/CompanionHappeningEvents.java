@@ -80,6 +80,7 @@ public final class CompanionHappeningEvents {
         else if (event.getEntity() instanceof CompanionEntity companion) companionDied(companion, event.getSource());
         else {
             rescue(event);
+            CompanionShouts.fell(event);
             CompanionAgendaFoes.fell(event.getEntity(), event.getSource().getEntity());
         }
     }
@@ -112,10 +113,15 @@ public final class CompanionHappeningEvents {
         MinecraftServer server = killer.level().getServer();
         ServerPlayer owner = server == null ? null : server.getPlayerList().getPlayer(killer.getOwnerId());
         var victim = event.getEntity();
-        if (owner == null || owner.getLastHurtByMob() != victim || owner.tickCount - owner.getLastHurtByMobTimestamp() > RESCUE_WINDOW_TICKS) return;
+        if (owner == null || !defended(owner, victim)) return;
         long now = now(owner);
         bonds(server).rescued(owner.getUUID(), CompanionBond.dayOf(now));
         tell(owner, "rescue", "Я убил " + victim.getType().getDescription().getString() + ", который бил товарища.", null, Importance.NORMAL);
+    }
+
+    /** The mob had just struck the owner. */
+    static boolean defended(ServerPlayer owner, net.minecraft.world.entity.LivingEntity victim) {
+        return owner.getLastHurtByMob() == victim && owner.tickCount - owner.getLastHurtByMobTimestamp() <= RESCUE_WINDOW_TICKS;
     }
 
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
@@ -143,7 +149,25 @@ public final class CompanionHappeningEvents {
         // The player asked for nothing: a long goal or the pickaxe order he is on goes on. As an order the walk would hold it until «продолжай».
         CompanionGoals.State picks = companion.goals().state();
         if (CompanionAgenda.working(player) || picks == CompanionGoals.State.ACTIVE || picks == CompanionGoals.State.PAUSED_COMBAT) return;
+        // Nor does an order that cannot be put aside: «come» would end the building, the hunt or the craft for good.
+        if (companion.busyForOrders() && !walksWithPlayer(companion.work) && !companion.parked.canPark()) {
+            String line = "Доделаю начатое. Если нужен сейчас — скажи «иди ко мне».";
+            // Out of earshot his line never reaches the client: it goes to the chat, as the news of his death does.
+            if (companion.distanceToSqr(player) <= voiceBlocks() * voiceBlocks()) companion.autonomySay(line);
+            else player.sendSystemMessage(net.minecraft.network.chat.Component.literal(companion.getName().getString() + ": " + line));
+            return;
+        }
         CompanionEvents.executeAction(player, "come", "", 1);
+    }
+
+    /** A job that is a walk with the player or to a place for him: it ends with his death as before. */
+    private static boolean walksWithPlayer(CompanionWork work) {
+        if (!work.isActive()) return false;
+        return switch (work.job) {
+            case COME, COURSE, GUIDE, ROW, CAVE_EXIT -> true;
+            case STONE, ORE, WOOD, DIRT, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, HUNT, GIVE, SMELT, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM,
+                    EXPEDITION, SURVEY, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, BREAK, SLEEP -> false;
+        };
     }
 
     public static void onAdvancement(AdvancementEvent.AdvancementEarnEvent event) {
@@ -154,7 +178,14 @@ public final class CompanionHappeningEvents {
         String id = holder.id().toString();
         boolean big = display.get().getType() == AdvancementType.CHALLENGE || BIG_ADVANCEMENTS.contains(id);
         String text = "Товарищ получил достижение «" + display.get().getTitle().getString() + "».";
-        tell(player, "advancement:" + id, text, text, big ? Importance.HIGH : Importance.NORMAL);
+        // «Освободите Энд» and «Конец?» say nothing of the dragon dead or of where they are: he answered that he was still shooting at it (game 30.12).
+        // Said within earshot only, so he is there.
+        String now = switch (id) {
+            case "minecraft:end/kill_dragon" -> "Дракон Края мёртв, бой окончен: мы с товарищем только что его победили.";
+            case "minecraft:story/enter_the_end" -> "Товарищ вошёл в Край, мы тут вместе; впереди остров, дракон Края и кристаллы на столбах.";
+            default -> text;
+        };
+        tell(player, "advancement:" + id, text, now, big ? Importance.HIGH : Importance.NORMAL);
     }
 
     public static void onDimensionChange(PlayerEvent.PlayerChangedDimensionEvent event) {

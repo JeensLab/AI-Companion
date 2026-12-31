@@ -32,12 +32,13 @@ final class CompanionSocial {
     final CompanionFoeSight foeSight;
     final CompanionBuildingSight buildingSight;
     final CompanionGrumble grumble = new CompanionGrumble();
+    final CompanionShouts shouts = new CompanionShouts();
     CompanionSocial(CompanionEntity owner) { this.owner = owner; fightTalk = new CompanionFightTalk(owner); foeSight = new CompanionFoeSight(owner); buildingSight = new CompanionBuildingSight(owner); }
 
     boolean approachForJoke() {
         if (owner.level().getGameTime() >= jokeWalkUntil || !owner.talksOnOwn() || !owner.conversationAvailable()
                 || !sociallySafe() || owner.isVisiblyBusy() || CompanionEvents.guideBusy(owner) || owner.autonomy.staysAtWork()
-                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING) return false;
+                || owner.isPassenger() || owner.isSleeping() || owner.campfirePose() != CompanionCampfire.STANDING || owner.newYear.active()) return false;
         var player = owner.getOwnerPlayer();
         double voice = CompanionHappeningEvents.voiceBlocks();
         return player != null && player.isAlive() && !player.isSpectator() && !player.isOnFire() && !player.isInLava()
@@ -187,6 +188,7 @@ final class CompanionSocial {
     void tick() {
         tickUrgent();
         world.answerBlast(owner, this);
+        if (owner.tickCount % 5 == 0) shouts.tick(owner, this);
         if (owner.tickCount % 40 != 0 || !owner.talksOnOwn() || !owner.isAlive()) return;
         long now = owner.level().getGameTime();
         if (!initialized) { initialized = true; nextSpeech = next(now); }
@@ -205,6 +207,8 @@ final class CompanionSocial {
                 monster -> CompanionHostiles.observed(owner, monster, 8));
         // Threats are for actions and facial state, not a paid conversation opportunity.
         if (!threats.isEmpty()) return;
+        // The dragon is no Monster: he spoke of chests and torches in the middle of that fight (game 30.12).
+        if (owner.level() instanceof net.minecraft.server.level.ServerLevel here && CompanionEndCrystals.dragonNear(here, owner)) return;
         // A building first seen goes ahead of the ordinary topics, which would otherwise take every pause.
         if (buildingSight.look(this)) return;
         if (owner.tickCount % 100 == 0 && owner.level() instanceof net.minecraft.server.level.ServerLevel level) {
@@ -233,7 +237,8 @@ final class CompanionSocial {
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
             if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
                     + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
-            if (world.on() && owner.level().isRaining() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            // A world loaded in the rain has it in the Nether and the End as well, for good.
+            if (world.on() && owner.level().isRaining() && owner.level().dimensionType().hasSkyLight() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "

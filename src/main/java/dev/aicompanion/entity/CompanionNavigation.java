@@ -20,6 +20,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     private int budget = CompanionSearch.BUDGET;
     private boolean ranOut;
     private final CompanionJumps jumps = new CompanionJumps(mob);
+    private final CompanionStepWatch watch = new CompanionStepWatch(mob);
     private final CompanionDigging.Walker digger = new CompanionDigging.Walker();
 
     CompanionNavigation(Mob mob, Level level) { super(mob, level); }
@@ -44,6 +45,8 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
             if (digger.tick(this, c, server, path) || c.gateGoal.iron.tick(this, server, path) || bridge.tick(this, c, server, path)) return;
         }
         super.tick();
+        // The step does not go through: the way is searched anew from where he stands (CompanionStepWatch).
+        if (watch.tick(path, speedModifier, level.getGameTime())) { stop(); stuck = true; forget(); }
         jumps.tick(path);
         jumps.climb(path);
         if (bridge.crouches()) bridge.slow(mob);
@@ -65,6 +68,11 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      * the walk does not end while he is still above it.
      */
     @Override protected void followThePath() {
+        if (watch.holds(path)) {
+            if (watch.centred(path)) path.advance();
+            doStuckDetection(getTempMobPos());
+            return;
+        }
         int next = path.getNextNodeIndex();
         if (next > 0 && next + 1 < path.getNodeCount()) {
             var node = path.getNodePos(next);
@@ -339,6 +347,26 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
      */
     public Path search(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false); }
 
+    /**
+     * Cells a tick for {@link #probe}, about a millisecond: at this pace a search that uses its whole budget ends in 48 ticks, inside
+     * {@link #STALE}.
+     */
+    private static final int PROBE_CELLS = 128;
+    private long probeTick = -1;
+    private int probeCap;
+
+    /**
+     * {@link #search} to a cell for a look nothing waits on (the way off to search farther, CompanionFarRange): a small share of its own
+     * each tick, on top of what the others have used, so it is neither starved by them nor as dear as a choice.
+     */
+    Path probe(Set<BlockPos> targets, int accuracy) {
+        long now = level.getGameTime();
+        roll(now);
+        // Several searches begun in one tick share the one portion.
+        if (probeTick != now) { probeTick = now; probeCap = (int)Math.min(CHOICE_CELLS, tickCells + PROBE_CELLS); }
+        return search(targets, accuracy, followRange(1), false, false, probeCap);
+    }
+
     /** {@code whole}: the answer is wanted now: the search goes on to its end whatever this tick's share. */
     Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole) { return search(targets, accuracy, range, whole, false); }
 
@@ -352,9 +380,13 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
     Path searchBridging(Set<BlockPos> targets, int accuracy, float range) { return search(targets, accuracy, range, false, true); }
 
     private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges) {
+        return search(targets, accuracy, range, whole, bridges, CHOICE_CELLS);
+    }
+
+    private Path search(Set<BlockPos> targets, int accuracy, float range, boolean whole, boolean bridges, int cap) {
         notSearched = false;
         if (path instanceof CompanionSearch.Found && !path.isDone() && targets.contains(path.getTarget())) return path;
-        CompanionSearch search = advance(targets, accuracy, range, whole, CHOICE_CELLS, bridges);
+        CompanionSearch search = advance(targets, accuracy, range, whole, cap, bridges);
         // No search came about at all (no cell to stand in, in the air): the answer is not known, not «no way».
         if (search == null) { notSearched = true; return null; }
         if (search.state() == CompanionSearch.State.RUNNING) return BUSY;

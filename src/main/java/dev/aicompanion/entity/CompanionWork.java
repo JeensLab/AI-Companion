@@ -10,7 +10,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.ItemTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.item.ItemEntity;
-import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.ClipContext;
@@ -35,10 +34,8 @@ public final class CompanionWork {
     CompanionLandmarkGuide guide;
     CompanionCaveExit caveExit;
     CompanionBoatCrossing rowing;
-
-    enum Job { GUIDE, CAVE_EXIT, ROW, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
-    enum Phase { GUIDE, CAVE_EXIT, ROW, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, SAMPLE_SEARCH, SAMPLE_CONFIRM, SAMPLE_CRAFT, BUILD, FOUNDATION, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, HORSE, BREAK, SLEEP }
-
+    enum Job { GUIDE, CAVE_EXIT, ROW, SURVEY, STONE, CRAFT, STORE, TAKE, PLACE_CHEST, HOUSE, FOUNDATION, DIRT, COME, HUNT, WOOD, GIVE, SMELT, ORE, GAME, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE_GEN, GOLEM, PICK_UP, PLACE, GRIND, COMPOST, BLOCK, CHORE, ERRAND, PET, HORSE, BREW, BREAK, SLEEP }
+    enum Phase { GUIDE, CAVE_EXIT, ROW, SURVEY, CRAFT, PICKAXE, WOOD, MINE, STORE, CLOSE, SAMPLE_SEARCH, SAMPLE_CONFIRM, SAMPLE_CRAFT, BUILD, FOUNDATION, SHOVEL, DIGGING, RETURN, FIGHT, WOOD_DONE, EXIT, PACK, HAND, FURNACE, COOK, ORE_PICK, ORE, IRON, CHASE, SORT, PEN, BREED, SCOUT, TRADE, FARM, EXPEDITION, COURSE, WATER, OBSIDIAN, PORTAL, COBBLE, GOLEM, PICKUP, PLACE, GRIND, COMPOST, BLOCK, DROPS, CHORE, ERRAND, PET, HORSE, BREW, BREAK, SLEEP }
     final CompanionEntity owner;
     final CompanionWorkItems items = new CompanionWorkItems(this);
     final CompanionHunting hunting = new CompanionHunting(this);
@@ -55,6 +52,7 @@ public final class CompanionWork {
     final CompanionHandOver handOver = new CompanionHandOver(this);
     final CompanionExpedition expedition;
     final CompanionHomeTrip trip = new CompanionHomeTrip(this);
+    final CompanionHomeEscort escort = new CompanionHomeEscort(this);
     final CompanionPen pen = new CompanionPen(this); final CompanionBreeding breeding = new CompanionBreeding(this); final CompanionScouting scouting = new CompanionScouting(this); final CompanionTrading trading = new CompanionTrading(this);
     final CompanionCourse course = new CompanionCourse(this);
     final CompanionHouse house; final CompanionBuildPlans buildPlans; final CompanionFoundation foundation;
@@ -68,7 +66,7 @@ public final class CompanionWork {
     /** disenchant_item: the walk to a grindstone, or his own one, and the grinding. */
     final CompanionGrinding grinding = new CompanionGrinding(this);
     /** compost_items: the walk to a composter, or his own one, and the filling. */
-    final CompanionComposting composting = new CompanionComposting(this);
+    final CompanionComposting composting = new CompanionComposting(this); final CompanionBrewing brewing = new CompanionBrewing(this);
     /**
      * open_end_portal: eyes of ender of his own into the empty frames of an End portal near him.
      * ponytail: it runs as Job.PORTAL and Phase.PORTAL, told apart by endPortal.active(): the two enums and the switches on them are
@@ -205,14 +203,6 @@ public final class CompanionWork {
     CompanionOre.Kind ore;
     int oreWanted, oreMined, oreDropsBefore, oreFound, oreUnreachable, orePickaxeAttempts;
     boolean oreDone, oreChoosing, oreLootRetried, stoneLootRetried;
-    /** Ticks the finished mine waited for its own drop to reach the bag: bounded, so a drop it cannot get ends the order honestly. */
-    int oreLootWait;
-    /** The autonomy's own ore deed: a batch to add, not the player's total — its bag is no answer and no part of the promise. */
-    boolean oreBatch;
-
-
-
-
     CompanionOre.Search oreSearch;
     List<BlockPos> oreCandidates;
     final Set<BlockPos> oreRejected = new HashSet<>();
@@ -241,10 +231,11 @@ public final class CompanionWork {
     int gameTravels;
     final java.util.Map<net.minecraft.world.item.Item, Integer> gameBagBefore = new java.util.HashMap<>();
     /** While choosing the next ore: those no walk from here reaches, and those no tunnel from here reaches. */
-    final Set<BlockPos> oreOffFoot = new HashSet<>(), oreNoTunnel = new HashSet<>();
+    final Set<BlockPos> oreOffFoot = new HashSet<>(), oreNoTunnel = new HashSet<>(), oreNoReturn = new HashSet<>();
     /** Cells of the own tunnel still to dig, in order; the top of its stairs is the way back out. */
     final java.util.Deque<BlockPos> oreTunnel = new java.util.ArrayDeque<>();
     BlockPos oreExit;
+    int oreWaitAnswers;
     /**
      * Iron for a tool, inside one work: ingots needed, the tool, and whether the running ore or furnace stage is only
      * this preparation. The ore the order itself is about waits in the saved fields until the tool is made.
@@ -264,11 +255,6 @@ public final class CompanionWork {
     public static final int ALL_CARRIED = 0;
     /** smelt_items «всё» said outright, never sent by the model (its codec takes no such count): the whole stock, a stack a round. */
     public static final int WHOLE_STOCK = -1;
-    /**
-     * An order for every block of a kind («все заборы», «все такие блоки»): the count is not guessed on the client — the
-     * server resolves it against the search box, so it is every such block that really stands there, and none is invented.
-     */
-    public static final int ALL_VISIBLE = -1;
     /**
      * store_items of a deed of his own (CompanionAutonomy): like «resources» (tools, armour, food, bench and chest stay), and the
      * stock he keeps stays too — logs and stone up to his stock, soil for supports. Never sent by the model.
@@ -313,6 +299,8 @@ public final class CompanionWork {
     boolean fightsByOrder() { return job == Job.HUNT; }
     boolean isHuntTarget(java.util.UUID id) { return huntTargets.contains(id); }
     void hitEnemy(LivingEntity enemy) {
+        if (job != Job.HUNT && !enemy.isAlive() && enemy instanceof net.minecraft.world.entity.Mob mob && CompanionCombat.hostile(mob)
+                && owner.level() instanceof ServerLevel level) hunting.killedUnasked(level);
         if (job == Job.HUNT && huntTargets.contains(enemy.getUUID())) {
             orderProgressTime = owner.level().getGameTime();
             if (!enemy.isAlive() && huntDead.add(enemy.getUUID())) huntKills++;
@@ -342,15 +330,16 @@ public final class CompanionWork {
     public CompanionWork(CompanionEntity owner) {
         this.owner = owner; foundation = new CompanionFoundation(this, owner); buildPlans = new CompanionBuildPlans(owner); house = new CompanionHouse(owner); templateHouse = new CompanionHouse(owner, true); breaking = new CompanionBlockBreaking(owner); expedition = new CompanionExpedition(this); obsidian = new CompanionObsidian(this); portal = new CompanionPortalBuild(this); cobbleGen = new CompanionCobbleGen(this); golem = new CompanionGolem(this);
         for (var kind : CompanionPet.values()) petOrders.put(kind, new CompanionPetWork(this, kind));
-
         pickaxeSense = new CompanionToolSense(owner, "pickaxe", ItemTags.PICKAXES, Blocks.STONE.defaultBlockState());
         shovelSense = new CompanionToolSense(owner, "shovel", ItemTags.SHOVELS, Blocks.DIRT.defaultBlockState());
     }
     public boolean isActive() { return job != null; }
     /** The errand's work walks to its portal itself: the goal that leads a walk to a portal on an order stays out of it. */
-    boolean leadsPortalWalk() { return job == Job.ERRAND; }
-
-
+    boolean leadsPortalWalk() { return job == Job.ERRAND || owner.portals.leg.walking(); }
+        boolean swinging() { return CompanionWorkWay.swinging(this); }
+        boolean allowsRouteRecovery() { return CompanionWorkWay.allowsRouteRecovery(this); }
+    /** The sight he leads the player to, in the accusative; null when no such walk. */
+    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.label() : null; }
     String currentDescription() { return CompanionWorkText.currentDescription(this, guide); }
     String taskDescription() { return CompanionWorkText.taskDescription(this); }
     String jobName() { return CompanionWorkText.jobName(this); }
@@ -377,7 +366,21 @@ public final class CompanionWork {
         else if (job != null) deadline += ticks;
     }
 
-
+    /**
+     * Stone materials this work still needs in the bag; an escape pillar must not use them (review 22.10, В8: the furnace stone
+     * of the iron chain went under his feet). A stone order keeps all its stone.
+     */
+    int stoneReserve() {
+        if (job == null) return 0;
+        if (job == Job.STONE) return Integer.MAX_VALUE;
+        int need = 0;
+        if (job == Job.SMELT || !ironTool.isEmpty() || "minecraft:furnace".equals(requestedItem)) {
+            need += CompanionCraftCosts.stoneCost("minecraft:furnace");
+            if (smelt != null && new ItemStack(smelt.input()).is(ItemTags.STONE_CRAFTING_MATERIALS)) need += smeltCount;
+        }
+        if (job == Job.CRAFT || job == Job.ORE || job == Job.PLACE_CHEST) need += CompanionCraftCosts.stoneCost(requestedItem) * Math.max(1, requestedCount);
+        return need;
+    }
 
     /** The species of logs the work cuts: named by a wood order, chosen by a building; null for any. */
     CompanionWoodKind woodKind() { return job == Job.WOOD ? CompanionWoodKind.of(requestedItem) : job == Job.HOUSE && templateJob ? templateHouse.logKind() : null; }
@@ -417,9 +420,6 @@ public final class CompanionWork {
     }
 
     BlockPos guideDiveTarget() { return guide == null ? null : guide.diveTarget(); }
-
-    /** The sight he leads the player to, in the accusative; null when no such walk. */
-    String guideLabel() { return job == Job.GUIDE && guide != null ? guide.label() : null; }
 
     CompanionActionResult beginGuide(CompanionLandmarkGuide destination) {
         if (CompanionEvents.guideBusy(owner))
@@ -487,10 +487,18 @@ public final class CompanionWork {
         if (chests.homeOnly) {
             // None, or only a guess: placeTarget knows whether the player's home is unknown or in another world.
             var home = owner.places.home();
-            String refusal = home == null || home.guessed() ? owner.placeTarget("дом").refusal() : "";
+            String refusal = home == null || home.guessed() ? CompanionPortalLeg.onFoot(owner.placeTarget("дом")) : "";
             if (!refusal.isEmpty()) return CompanionActionResult.failed(refusal);
             chests.homePos = home.pos(); if (item == null || item.isEmpty() || item.equals("resources")) item = SURPLUS;
         }
+        if ("store_items".equals(action) && location.startsWith(CompanionContainers.MARKER)) {
+            var refusal = chests.marker.select(this, level, location.substring(CompanionContainers.MARKER.length()));
+            if (refusal != null) return refusal;
+        }
+        if ("store_items".equals(action) && location.startsWith(CompanionMoving.PREFIX)) {
+            var refusal = chests.moving.begin(level, item, location);
+            if (refusal != null) return refusal;
+        } else if ("store_items".equals(action) || "give_items".equals(action)) chests.moving.forget();
         boolean aimedBlock = dev.aicompanion.client.CompanionBlockOrder.ACTION.equals(action);
         String containerCell = chests.raw.begin(cell) || aimedBlock ? "auto" : cell;
         if (!CompanionContainers.cellOk(chests.kind, containerCell, "take_items".equals(action))) return CompanionActionResult.failed("У этого блока нет такой ячейки.");
@@ -576,7 +584,7 @@ public final class CompanionWork {
             case "open_end_portal" -> { CompanionActionResult answer = endPortal.begin(); if (answer != null) return answer; job = Job.PORTAL; phase = Phase.PORTAL; }
             case "compost_items" -> { CompanionActionResult refusal = composting.begin(item, count); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
             case "compost_meal" -> { CompanionActionResult refusal = composting.begin(item, count, true); if (refusal != null) return refusal; job = Job.COMPOST; phase = Phase.COMPOST; }
-            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count, cell); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; }
+            case "disenchant_item" -> { CompanionActionResult refusal = grinding.begin(item, count, cell); if (refusal != null) return refusal; job = Job.GRIND; phase = Phase.GRIND; } case CompanionBrewing.ACTION -> { var refusal = brewing.begin(item, count); if (refusal != null) return refusal; job = Job.BREW; phase = Phase.BREW; startNote = brewing.note(); }
             case "give_items" -> {
                 if (!CompanionGiftKind.accepts(item))
                     return CompanionActionResult.failed("Не понял, какой предмет отдать.");
@@ -603,7 +611,7 @@ public final class CompanionWork {
                 whole = count == WHOLE_STOCK;
                 smeltAll = whole || count == ALL_CARRIED;
                 mixedMeat = smeltAll && CompanionGame.ANY_MEAT.equals(item);
-                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; lastRound = ownChain = false;
+                mixedCooked = mixedKinds = tookEarlier = goneEarlier = burntEarlier = 0; furnaces.woodless = false; furnaces.forgetSawn(); lastRound = ownChain = false;
                 mixedInputs.clear();
                 if (smeltAll) count = Math.min(64, carried);
                 smeltCount = Math.min(count, carried);
@@ -615,18 +623,6 @@ public final class CompanionWork {
                 job = Job.SMELT; phase = Phase.COOK;
             }
             case "farm_crops", "harvest_crops", "use_bone_meal" -> {
-                // A pumpkin or a melon hung in the air is no field: the block of the fruit lies about him, so it is taken as it
-                // lies before the field's own harvest — the one search answers first, as for every obtain (a stem's fruit is a
-                // block, and one the player set down himself is the order's too).
-                CompanionCrops.Kind fruit = "harvest_crops".equals(action) ? CompanionCrops.Kind.of(item) : null;
-                if (fruit != null && fruit.stem()) {
-                    var lying = CompanionWaySearch.available(owner, level, fruit.produce, CompanionPickingSearch.requested(owner, level, fruit.produce));
-                    if (lying.some()) {
-                        int wanted = count > 0 ? Math.min(count, lying.count()) : lying.count();
-                        CompanionActionResult started = picking.begin(BuiltInRegistries.ITEM.getKey(fruit.produce).toString(), Math.max(1, wanted));
-                        if (started == null) { job = Job.BLOCK; phase = Phase.BLOCK; break; }
-                    } else CompanionWaySearch.skipped(owner.diagnosticTrace(), fruit.produce, "плода рядом нет — своё дело поля (harvest_crops)");
-                }
                 String problem = farming.begin(action, item, count);
                 if (problem != null) return CompanionActionResult.failed(problem);
                 job = Job.FARM; phase = Phase.FARM;
@@ -643,8 +639,11 @@ public final class CompanionWork {
             case "scout_traders" -> { CompanionActionResult refusal = scouting.begin(); if (refusal != null) return refusal; job = Job.SCOUT; phase = Phase.SCOUT; }
             case "trade_items" -> { CompanionActionResult refusal = trading.begin(item); if (refusal != null) return refusal; job = Job.TRADE; phase = Phase.TRADE; }
             case "mine_ore" -> {
-                CompanionActionResult oreRefusal = CompanionWorkOre.begin(this, item, count, level);
-                if (oreRefusal != null) return oreRefusal;
+                ore = CompanionOre.Kind.of(item);
+                if (ore == null) return CompanionActionResult.failed("Не понял, какую руду добыть: уголь, железо, медь, лазурит, золото, редстоун, алмазы или изумруды.");
+                if (count > MAX_ORE) return CompanionActionResult.failed("За раз добываю до " + MAX_ORE + " блоков руды.");
+                job = Job.ORE; phase = Phase.ORE_PICK;
+                oreWanted = count <= 0 ? CompanionOreMining.wanted(count) : CompanionWorkOre.orePromise(this, item, count);
             }
             case "dig_for_diamonds" -> {
                 if (count > 16) return CompanionActionResult.failed("За раз ищу до 16 алмазов.");
@@ -660,8 +659,9 @@ public final class CompanionWork {
             case "go_to_place" -> {
                 CompanionEntity.PlaceTarget target = owner.placeTarget(item);
                 if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
-                placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
+                owner.portals.leg.started(target); placeGoal = target.pos(); placeName = target.name(); placeHome = target.home();
                 job = Job.PLACE; phase = Phase.PLACE;
+                escort.reset();
             }
             default -> { return CompanionActionResult.failed("Неизвестная работа."); }
         }
@@ -698,11 +698,11 @@ public final class CompanionWork {
         craftingStation = null; benchHere = false; shore = null; owner.allowNewBench(false); owner.places.lookAgainForTables(); cutter = "cutter_craft".equals(action) ? owner.cutterWalk(item, Math.max(1, count)) : null;
         progress.reset();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
-        oreOffFoot.clear(); oreNoTunnel.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
-        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false; oreLootWait = 0;
+        oreOffFoot.clear(); oreNoTunnel.clear(); oreNoReturn.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
+        oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
-            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn(); owner.beginObtain(dropId());
+            oreDropsBefore = items.countCarried(ore.drop); oreMining.carryOn();
             // A second vein must not turn the first descent into the next job's surface.
             oreExit = owner.autonomy().running() ? owner.autonomy().center() : null;
         }
@@ -720,7 +720,7 @@ public final class CompanionWork {
         }
         if (job == Job.EXPEDITION) expedition.begin(level);
         if ("collect_smelt".equals(action)) return CompanionActionResult.accepted(owner.batches().restore(item, this, level));
-        return CompanionActionResult.accepted(job == Job.ERRAND ? owner.errand.announce() : job == Job.CHORE && chores.fishes() ? "Пойду порыбачу." : job == Job.COURSE ? "Веду " + CompanionCourse.where(item) + "." : job == Job.STORE ? "Сейчас сложу вещи." : job == Job.PLACE_CHEST ? "Поставлю блок." : job == Job.BREAK ? "Сейчас сломаю." : startNote + "Сейчас подготовлюсь.");
+        return CompanionActionResult.accepted(roomEntry != null ? "Иду к тебе через дверь." : job == Job.ERRAND ? owner.errand.announce() : job == Job.CHORE && chores.fishes() ? "Пойду порыбачу." : job == Job.COURSE ? "Веду " + CompanionCourse.where(item) + "." : job == Job.STORE ? "Сейчас сложу вещи." : job == Job.PLACE_CHEST ? "Поставлю блок." : job == Job.BREAK ? "Сейчас сломаю." : startNote + "Сейчас подготовлюсь.");
     }
 
     /** Hand work back to a batch or a paused construction site without crediting completion. */
@@ -735,7 +735,7 @@ public final class CompanionWork {
         owner.batches().reclaim(job != null && results.lastId() == taskId);
         owner.allowNewBench(false); benchHere = false; packTarget = null;
         if (job != null && results.lastId() != taskId && reportsResult()) {
-            var cancelled = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.stopReason != null ? templateHouse.stopReason + houseNote() : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote());
+            var cancelled = CompanionActionResult.cancelled(job == Job.GUIDE ? "Остановился по дороге к знакомому месту." : job == Job.HOUSE && templateJob && templateHouse.stopReason != null ? templateHouse.stopReason + houseNote() : "Работа прервана. Уже полученные вещи сохранены." + sorting.stopNote(job == Job.SORT) + furnaces.furnaceNote() + houseNote() + expedition.leftOpen());
             owner.noteDeed("Прервал: " + jobName() + " — остановили или дали другое дело." + furnaces.furnaceNote(), false);
             // What already went into the chests of the home stays there: the diamond goal reads it from the evidence, as from a finished store.
             if (chests.homeOnly && job == Job.STORE && transferred > 0) cancelled = cancelled.withEvidence(homeStoreEvidence());
@@ -754,9 +754,9 @@ public final class CompanionWork {
         releaseHeld();
         clearCracks();
         closeChest();
-        if (job == Job.ERRAND) owner.errand.cancelled();
+        if (job == Job.ERRAND) owner.errand.cancelled(); if (job == Job.PLACE) owner.portals.leg.cancelled();
         if (job == Job.SLEEP) owner.sleep.cancelApproach();
-        foundation.cancel(); house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel(); dive.reset();
+        foundation.cancel(); house.cancel(); templateHouse.cancel(); route.abandon(); expedition.reset(); pen.cancel(); breeding.cancel(); scouting.cancel(); trading.cancel(); course.cancel(); trip.reset(); obsidian.cancel(); portal.cancel(); cobbleGen.cancel(); golem.cancel(); dive.reset(); brewing.cancel();
         // The chest he set down served this order only: a later store order goes the old way again.
         if (job == Job.STORE) owner.lastPlacedPosition = null;
         if (job == Job.HORSE) owner.horse.cancelWork();
@@ -781,18 +781,15 @@ public final class CompanionWork {
         if (activeHouse != null && activeHouse.pauseIfDismantled(level)) return;
         if (roomEntry != null) { roomEntry.tick(level); return; }
         if (job == Job.ROW && owner.isPassenger()) return;
+        escort.keepTime(level);
         if (job != Job.ROW && level.getGameTime() > deadline) { finish(CompanionActionResult.timeout(job == Job.GUIDE ?
                 "Не успел довести тебя до знакомого места. Остановился." : "Не успел закончить работу. Остановился, вещи у меня.")); return; }
         if (phase != Phase.SURVEY && phase != Phase.GUIDE && phase != Phase.CAVE_EXIT && phase != Phase.SAMPLE_CONFIRM && phase != Phase.ROW && stalled()) return;
         if (job != Job.HOUSE && owner.actionAnimation() != 0) return;
         // Breaking does not wait for the last drop: the next block goes while the drop is still on its way to him, and the
         // pickup settles after the breaking. Waiting per block is what made a crown one block at a time.
-        // The mine's own finish waits for its drop like any other work: a promise met in the blocks broken is no answer while
-        // the drop of those blocks still lies about him (the ore order ended «в сумке прибавилось 0» with its drop one step
-        // away). A drop below his own column is no wait at all (waitsBelowHisColumn): the column is the way down to it.
         if (sample == null && job != Job.BLOCK && job != Job.COME && job != Job.COURSE && job != Job.GUIDE && job != Job.CAVE_EXIT && job != Job.ROW && job != Job.HUNT && job != Job.PICK_UP && job != Job.PLACE
-                && owner.hasPendingLoot() && !foundation.onScaffold() && !owner.loot.waitsBelowHisColumn() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
-
+                && owner.hasPendingLoot() && !foundation.onScaffold() && !(job == Job.HOUSE && templateJob && templateHouse.scaffolding())) {
             // In the mine the wait for a pickup is still a fight when a foe is on him (CompanionLoot.foeOnHim holds the pickup, and nothing else would
             // turn him on it), and no wait at all once the fight has let the foe go for the climb or the climb has begun: a drop behind the mobs
             // would else leave him neither fighting nor leaving (series p 20261031 d1 descent: seven blows taken and none dealt). Nor at the cave's very low health: the trip's danger check must run (ticket 138).
@@ -813,7 +810,7 @@ public final class CompanionWork {
                 // A full bag is said as it is, not as «no wood».
                 if (CompanionEntity.FULL_BAG_FOR_LOGS.equals(owner.getLastTaskResult())) { finish(false, CompanionEntity.FULL_BAG_FOR_LOGS); return; }
                 if (job == Job.WOOD && CompanionWoodKind.of(requestedItem) != null) { finish(owner.gathering.woodEnd(true, owner.getLastTaskResult())); return; }
-                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : ""))); return;
+                finish(owner.gathering.woodEnd(job == Job.WOOD, (owner.gathering.noTreeFound ? "Не нашёл доступного дерева для подготовки. Вещи сохранил." : "Не хватило доступного дерева для подготовки. Вещи сохранил.") + (job == Job.HOUSE ? " Начатый дом можно достроить позже." : "") + owner.gathering.farNote())); return;
             }
             phase = afterWood; resetTarget();
         }
@@ -866,7 +863,7 @@ public final class CompanionWork {
             case GOLEM -> golem.tick(level);
             case PICKUP -> CompanionPickUp.tick(this, level);
             case PLACE -> walkToPlace(level);
-            case GRIND -> grinding.tick(level);
+            case GRIND -> grinding.tick(level); case BREW -> brewing.tick(level);
             case COMPOST -> composting.tick(level);
             case CHORE -> chores.tick(level);
             case ERRAND -> owner.errand.step(level);
@@ -877,14 +874,7 @@ public final class CompanionWork {
         }
     }
 
-
-    /** What the work has to show: the bag and hands item by item, and its own counters. */
-    long progressSignature() {
-        long hash = 17;
-        for (ItemStack stack : items.carriedItems()) hash = hash * 31 + (stack.isEmpty() ? 0 : BuiltInRegistries.ITEM.getId(stack.getItem()) * 131L + stack.getCount());
-        for (int counter : new int[]{gathered, transferred, newChests, huntKills, furnacesPlaced, owner.collectedStone(), oreMined, gameKills, expedition.progress(), obsidian.mined(), picking.due()}) hash = hash * 31 + counter;
-        return hash;
-    }
+    boolean stalled() { return CompanionWorkWay.stalled(this); }
 
     boolean orderHasStalled(ServerLevel level, int limit) {
         if (orderProgressPosition == null || owner.position().distanceToSqr(orderProgressPosition) > .25) {
@@ -908,10 +898,12 @@ public final class CompanionWork {
      * Arriving within a couple of blocks is the marker; no path at all is said as such.
      */
     void walkToPlace(ServerLevel level) {
+        if (owner.portals.leg.step(level)) return;
         if (placeGoal == null) { finish(false, "Не знаю, куда идти."); return; }
+        if (escort.holds(level, placeGoal)) return;
         String arrived = placeHome ? "Пришёл домой." : "Пришёл к метке «" + placeName + "»: " + placeGoal.toShortString() + ".";
         if (owner.blockPosition().distSqr(placeGoal) <= 4) {
-            finish(true, arrived);
+            owner.portals.leg.done(); finish(true, arrived);
             return;
         }
         owner.workStatus(placeHome ? "Иду домой." : "Иду к метке «" + placeName + "» на " + placeGoal.toShortString() + ".");
@@ -919,7 +911,7 @@ public final class CompanionWork {
         if (step == CompanionTravel.Step.WALKING) return;
         owner.travel().reset();
         if (step == CompanionTravel.Step.NEAR || owner.blockPosition().distSqr(placeGoal) <= 4)
-            finish(true, arrived);
+            { owner.portals.leg.done(); finish(true, arrived); }
         else finish(false, placeHome ? "Домой дойти не смог: нет пути." : "До метки «" + placeName + "» дойти не смог: нет пути.");
     }
 
@@ -977,7 +969,6 @@ public final class CompanionWork {
 
     boolean approach(ServerLevel level, BlockPos block, double reach, Predicate<BlockPos> stands, Predicate<Vec3> visibleFrom,
                              int radius, int horizontalStep) {
-
         double distance = owner.distanceToSqr(block.getCenter());
         if (distance + 0.05D < bestDistance) { bestDistance = distance; lastProgressTick = level.getGameTime(); }
         // A path up a slope or around a hill can lead away from the target for a while. Walking is progress too.
@@ -1012,9 +1003,30 @@ public final class CompanionWork {
         return true;
     }
 
+    /**
+     * How high above the cell's bottom he stands in it: on a low block in the cell itself (a carpet, snow), else on the floor below,
+     * which a dirt path, farmland, leaves or a bottom slab (he is in the cell above it then) is too, though none has a sturdy face; not
+     * the lid of a chest, it does not fill the cell, nor a cauldron or a hopper, hollow under his feet, nor a bed or anything that burns.
+     * NaN: nothing to stand on. Only a sturdy floor counted before, and a chest in a
+     * carpeted room was «Забрал 0» unless he already stood beside it (task 06).
+     */
+    private static double floorIn(ServerLevel level, BlockPos pos) {
+        var own = level.getBlockState(pos);
+        var shape = own.getCollisionShape(level, pos);
+        if (!shape.isEmpty()) return shape.max(Direction.Axis.Y) <= .5 && !net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock(own)
+                && !own.is(Blocks.TURTLE_EGG) ? shape.max(Direction.Axis.Y) : Double.NaN;
+        var below = level.getBlockState(pos.below());
+        if (below.isFaceSturdy(level, pos.below(), Direction.UP)) return 0;
+        if (below.is(net.minecraft.tags.BlockTags.BEDS) || net.minecraft.world.level.pathfinder.NodeEvaluator.isBurningBlock(below)) return Double.NaN;
+        var under = below.getCollisionShape(level, pos.below());
+        boolean fills = !under.isEmpty() && under.min(Direction.Axis.X) <= 0 && under.max(Direction.Axis.X) >= 1
+                && under.min(Direction.Axis.Z) <= 0 && under.max(Direction.Axis.Z) >= 1;
+        double floor = under.max(Direction.Axis.Y) - 1;
+        boolean held = !level.noBlockCollision(null, new AABB(pos.getX() + .2, pos.getY() + floor - .01, pos.getZ() + .2, pos.getX() + .8, pos.getY() + floor, pos.getZ() + .8));
+        return fills && held && floor >= -.5 && floor <= 0 ? floor : Double.NaN;
+    }
 
-
-    static String itemName(net.minecraft.world.item.Item item) { return CompanionItemLookup.GAME_NAMES.apply(item); }
+    static String itemName(net.minecraft.world.item.Item item) { return new ItemStack(item).getHoverName().getString(); }
     static String itemName(String id) {
         var key = ResourceLocation.tryParse(id);
         return key == null || !BuiltInRegistries.ITEM.containsKey(key) ? id : itemName(BuiltInRegistries.ITEM.get(key));
@@ -1100,7 +1112,7 @@ public final class CompanionWork {
         tag.putBoolean("WorkActive", isActive()); course.memory.save(tag);
         tag.putLong("WorkSequence", taskId);
         results.save(tag);
-        house.save(tag); templateHouse.save(tag); buildPlans.save(tag, templateHouse); pen.save(tag);
+        house.save(tag); templateHouse.save(tag); buildPlans.save(tag, templateHouse); pen.save(tag); brewing.save(tag); chests.moving.save(tag);
         // A stack held in a hand is the work's, not equipment: the save carries it, so the reload can return it.
         items.save(tag);
         if (rememberedChest != null) {
@@ -1114,24 +1126,12 @@ public final class CompanionWork {
         cancel(); rememberedChest = null; storageElsewhere = null;
         taskId = Math.max(taskId, tag.getLong("WorkSequence"));
         results.load(tag);
-        house.load(tag); templateHouse.load(tag); buildPlans.load(tag, templateHouse); pen.load(tag); course.memory.load(tag);
+        house.load(tag); templateHouse.load(tag); buildPlans.load(tag, templateHouse); pen.load(tag); course.memory.load(tag); brewing.load(tag); chests.moving.load(tag);
         if (tag.contains("StorageChest") && owner.level().dimension().location().toString().equals(tag.getString("StorageDimension"))) rememberedChest = BlockPos.of(tag.getLong("StorageChest"));
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
     }
-
-    // ---- the ore order's promise, kept apart in CompanionWorkOre ----
+    // ---- the ore order's promise (CompanionWorkOre) ----
     public int orePromise(String item, int count) { return CompanionWorkOre.orePromise(this, item, count); }
     public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
-    int oreHeld() { return CompanionWorkOre.oreHeld(this); }
-    String dropId() { return CompanionWorkOre.dropId(this); }
-    boolean orePromiseMet() { return CompanionWorkOre.orePromiseMet(this); }
-    int stoneReserve() { return CompanionWorkOre.stoneReserve(this); }
-    boolean holdsDropsForItsColumn() { return CompanionWorkOre.holdsDropsForItsColumn(this); }
-    static double floorIn(ServerLevel level, BlockPos pos) { return CompanionWorkOre.floorIn(null, level, pos); }
-
-    // ---- the work's gates, kept apart in CompanionWorkWay ----
-    boolean swinging() { return CompanionWorkWay.swinging(this); }
-    boolean allowsRouteRecovery() { return CompanionWorkWay.allowsRouteRecovery(this); }
-    boolean stalled() { return CompanionWorkWay.stalled(this); }
 }

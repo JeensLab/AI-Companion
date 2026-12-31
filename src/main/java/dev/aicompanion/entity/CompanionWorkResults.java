@@ -35,14 +35,16 @@ final class CompanionWorkResults {
     /** A null result tells the plan to keep waiting for this exact order. */
     CompanionActionResult lookup(long id, CompanionEntity owner, boolean current) {
         if (id == lastId) {
-            if (last == null || owner.temporaryPillar.isRecovering()) return null;
+            if (last == null || owner.temporaryPillar.isRecovering()
+                    || owner.temporaryBridge.isActive() || owner.temporaryBridge.isRecovering()
+                    || owner.temporaryDescent.isActive() || owner.temporaryDescent.isRecovering()) return null;
             String message = withWarning(id, last.message());
             if (message.equals(last.message())) return last;
             owner.workStatus(message);
             return new CompanionActionResult(last.success(), message, last.status(), last.evidence());
         }
         // A portal crossing is finished by the arriving entity on the next tick.
-        if (owner.errand.arriving(id)) return null;
+        if (owner.errand.arriving(id) || owner.portals.leg.arriving(id)) return null;
         CompanionActionResult parked = owner.batches().parkedResult(id);
         if (parked != null || current) return parked;
         return CompanionActionResult.cancelled("Работа была прервана другой командой.");

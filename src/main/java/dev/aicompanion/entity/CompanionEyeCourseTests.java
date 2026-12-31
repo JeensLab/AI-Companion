@@ -154,16 +154,21 @@ public final class CompanionEyeCourseTests {
 
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500)
     public static void hisEyeInTheWaterIsRecoveredBeforeHeWalksOn(GameTestHelper h) {
-        eyeByRiver(h, true);
+        eyeByRiver(h, true, false);
     }
 
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500)
     public static void hisEyeAcrossTheRiverIsRecoveredBeforeHeWalksOn(GameTestHelper h) {
-        eyeByRiver(h, false);
+        eyeByRiver(h, false, false);
+    }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 500)
+    public static void aPlayersFreshDropDoesNotReplaceHisEyeInTheRiver(GameTestHelper h) {
+        eyeByRiver(h, true, true);
     }
 
     /** His only eye lands on the riverbed or on the opposite bank. Keep the real throw, take the game's random break out of the scene. */
-    private static void eyeByRiver(GameTestHelper h, boolean submerged) {
+    private static void eyeByRiver(GameTestHelper h, boolean submerged, boolean otherEye) {
         CompanionEntity c = arena(h);
         ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
         for (int x = START_X - 6; x <= START_X + 18; x++) for (int z = LINE - 12; z <= LINE + 12; z++)
@@ -173,7 +178,7 @@ public final class CompanionEyeCourseTests {
         c.setItem(0, new ItemStack(Items.ENDER_EYE));
         h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
         long id = c.activeWorkId();
-        ItemEntity[] drop = {null};
+        ItemEntity[] drop = {null}, other = {null};
         boolean[] swam = {false};
         h.onEachTick(() -> {
             player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
@@ -181,6 +186,14 @@ public final class CompanionEyeCourseTests {
             if (drop[0] != null) return;
             for (EyeOfEnder eye : h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40), e -> e.tickCount > 20)) {
                 BlockPos at = h.absolutePos(new BlockPos(START_X + (submerged ? 10 : 13), submerged ? 2 : 5, LINE));
+                if (otherEye) {
+                    // The player's item is born first in the same tick. Keep the two drops from merging.
+                    other[0] = new ItemEntity(h.getLevel(), at.getX() + .5, at.getY() + .1, at.getZ() + 1.5,
+                            new ItemStack(Items.ENDER_EYE), 0, 0, 0);
+                    other[0].setThrower(player);
+                    other[0].setNeverPickUp();
+                    h.getLevel().addFreshEntity(other[0]);
+                }
                 eye.setPos(at.getX() + .5, at.getY() + .1, at.getZ() + .5);
                 drop[0] = new ItemEntity(h.getLevel(), eye.getX(), eye.getY(), eye.getZ(), eye.getItem().copyWithCount(1), 0, 0, 0);
                 h.getLevel().addFreshEntity(drop[0]);
@@ -190,6 +203,7 @@ public final class CompanionEyeCourseTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(drop[0] != null, "No throw");
+            if (otherEye && (CompanionLoot.harvestedBy(other[0], c) || other[0].isRemoved())) h.fail("Claimed the player's eye");
             if (c.workResult(id) != null) h.fail("Walk ended before pickup: " + c.workResult(id).message());
             h.assertTrue(swam[0] && drop[0].isRemoved() && c.work.items.countCarried(Items.ENDER_EYE) == 1,
                     "Eye not recovered by swimming: " + c.blockPosition() + " " + drop[0].position());
@@ -277,6 +291,71 @@ public final class CompanionEyeCourseTests {
             CompanionActionResult result = c.workResult(id[0]);
             h.assertTrue(result != null && !c.isWorking() && result.success(), "Still walking: " + c.getLastTaskResult());
             h.assertTrue(thrown.size() == 3, "Eyes thrown: " + thrown.size());
+        });
+    }
+
+    /**
+     * «Стой» after the first throw and «продолжай», the stronghold nearer to it than the second throw is taken (ticket 308): the
+     * second eye is thrown at the place, as without the stop, not past it.
+     */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void stoppedShortOfANearPlaceHeThrowsTheSecondEyeThere(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long[] id = {c.activeWorkId()};
+        Set<UUID> thrown = new HashSet<>();
+        int[] second = {0};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            int x = c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX();
+            for (EyeOfEnder eye : h.getLevel().getEntitiesOfClass(EyeOfEnder.class, c.getBoundingBox().inflate(40)))
+                if (thrown.add(eye.getUUID()) && thrown.size() == 2) second[0] = x;
+            if (stopped[0] || x < START_X + 8) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(again.success(), "«Продолжай»: " + again.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0], "Not stopped yet");
+            CompanionActionResult result = c.workResult(id[0]);
+            h.assertTrue(result != null && !c.isWorking() && result.success(), "Still walking: " + c.getLastTaskResult());
+            h.assertTrue(second[0] <= START_X + 28 && thrown.size() == 2, "Second eye at x " + second[0] + " of " + (START_X + 24) + ", thrown " + thrown.size());
+        });
+    }
+
+    /** The same stop with no eye left: he walks on past the place, or the spot he stops at would tell it by one eye. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 3000)
+    public static void withNoEyeLeftHeDoesNotStopAtANearPlace(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        c.work.course.under.place = h.absolutePos(new BlockPos(START_X + 24, 0, LINE));
+        c.setItem(0, new ItemStack(Items.ENDER_EYE, 8));
+        h.assertTrue(CompanionEvents.executeAction(player, "walk_heading", "stronghold", 0).success(), "Not accepted: " + c.getLastTaskResult());
+        long[] id = {c.activeWorkId()};
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            player.teleportTo(c.getX() - 3, c.getY(), c.getZ());
+            // He passes that line on his way to the fallen eye too: it is picked up first, then taken from him.
+            if (stopped[0] || c.work.course.eyes.flying != null || c.work.course.eyes.picking || c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX() < START_X + 8) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction(player, "stop", "", 1);
+            c.companionInventory.replaceAll(stack -> stack.is(Items.ENDER_EYE) ? ItemStack.EMPTY : stack);
+            if (c.getMainHandItem().is(Items.ENDER_EYE)) c.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND, ItemStack.EMPTY);
+            var again = CompanionEvents.executeAction(player, "goal_resume", "", 1);
+            h.assertTrue(again.success(), "«Продолжай»: " + again.message());
+            id[0] = c.activeWorkId();
+        });
+        h.succeedWhen(() -> {
+            CompanionActionResult result = stopped[0] ? c.workResult(id[0]) : null;
+            h.assertTrue(result != null && !c.isWorking() && !result.success() && result.message().contains("по одному броску не понять"), "Still walking: " + c.getLastTaskResult());
+            int x = c.blockPosition().getX() - h.absolutePos(BlockPos.ZERO).getX();
+            h.assertTrue(x > START_X + 32, "He stopped at x " + x + ", the place is at " + (START_X + 24));
         });
     }
 

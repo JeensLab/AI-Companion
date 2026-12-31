@@ -3,7 +3,6 @@ package dev.aicompanion.entity;
 import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.damagesource.DamageSource;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.level.ClipContext;
@@ -96,7 +95,7 @@ final class CompanionCover extends Goal {
     }
 
     @Override public boolean canUse() {
-        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || !canSearch()) return false;
+        if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || c.bodyguard.active() || !canSearch()) return false;
         long now = level.getGameTime();
         if (c.tickCount - c.waterBucket.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
         // By the shots noted when they hit: a fire tick or a burning floor has replaced the game's last damage source long before a way is found.

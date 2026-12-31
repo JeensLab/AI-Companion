@@ -61,9 +61,12 @@ final class CompanionCourseEye {
         if (thrown != 1 || from == null) return goal;
         BlockPos here = course.w.owner.blockPosition();
         double dx = goal.getX() - from.getX(), dz = goal.getZ() - from.getZ(), far = Math.max(1, Math.hypot(dx, dz));
-        if (Math.hypot(here.getX() - from.getX(), here.getZ() - from.getZ()) >= CompanionCourse.secondThrow)
+        // No farther than the place itself, as the first walk goes (ticket 308). With no eye to throw there he walks the whole
+        // way: stopping sooner would tell the place by one eye.
+        double out = course.w.items.countCarried(Items.ENDER_EYE) > 0 ? Math.min(CompanionCourse.secondThrow, far) : CompanionCourse.secondThrow;
+        if (Math.hypot(here.getX() - from.getX(), here.getZ() - from.getZ()) >= out)
             return here.offset((int) Math.round(dx / far * 2), 0, (int) Math.round(dz / far * 2));
-        return from.offset((int) Math.round(dx / far * CompanionCourse.secondThrow), 0, (int) Math.round(dz / far * CompanionCourse.secondThrow));
+        return from.offset((int) Math.round(dx / far * out), 0, (int) Math.round(dz / far * out));
     }
 
     /** Why the walk ends at one throw with no eye left. */
@@ -108,7 +111,10 @@ final class CompanionCourseEye {
         long now = level.getGameTime();
         if (flying != null && !flying.isAlive()) {
             // The one born this tick where his hung: not a player's own eye that lies by.
-            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2), item -> item.getItem().is(Items.ENDER_EYE) && item.getAge() <= 2).stream().findFirst().orElse(null);
+            lying = sinks ? null : level.getEntitiesOfClass(ItemEntity.class, flying.getBoundingBox().inflate(2),
+                    item -> item.isAlive() && item.getAge() <= 2 && item.getOwner() == null && item.getTarget() == null
+                            && ItemStack.isSameItemSameComponents(item.getItem(), flying.getItem()))
+                    .stream().min(java.util.Comparator.comparingDouble(flying::distanceToSqr)).orElse(null);
             flying = null; broke = lying == null; picking = !broke; claimed = false; fell = now;
         }
         if (lying == null) return;
@@ -154,4 +160,10 @@ final class CompanionCourseEye {
         String where = up > 1 ? "наверху, блоков на " + up + " выше меня" : up < -1 ? "внизу, блоков на " + -up + " ниже меня" : "вон там";
         owner.autonomySay("Моё око упало " + where + ": мне не достать. Подбери, пригодится.", false);
     }
+
+    /** «В 21 блоке», «в 1578 блоках». */
+    static String within(int blocks) { return blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блоке" : " блоках"); }
+
+    /** «Около 21 блока», «около 62 блоков». */
+    static String about(int blocks) { return "около " + blocks + (blocks % 10 == 1 && blocks % 100 != 11 ? " блока" : " блоков"); }
 }

@@ -58,9 +58,7 @@ public final class CompanionFacts {
         Map<EquipmentSlot, Item> worn = new EnumMap<>(EquipmentSlot.class);
         for (EquipmentSlot slot : ARMOR) if (usable(c.getItemBySlot(slot))) worn.put(slot, c.getItemBySlot(slot).getItem());
         if (usable(c.getOffhandItem())) worn.put(EquipmentSlot.OFFHAND, c.getOffhandItem().getItem());
-        var end = c.getServer() == null ? null : c.getServer().getLevel(Level.END);
-        // Dead now, not once: a dragon summoned again is alive, though one was killed before it.
-        boolean dragonDead = end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
+        boolean dragonDead = dragonDead(c.getServer());
         // The record of the mine keeps no dimension, and a mine is dug in the Overworld only.
         boolean belowMine = c.level().dimension() == Level.OVERWORLD && c.mineSite().exists() && !CompanionExpeditionRecord.underSky(c.level(), c.blockPosition().above())
                 && (c.getY() < c.mineSite().entrance().getY() - CompanionMineSite.UNDERGROUND_DEPTH || c.mineSite().buried())
@@ -143,6 +141,11 @@ public final class CompanionFacts {
     public Item worn(EquipmentSlot slot) { return worn.get(slot); }
 
     public boolean dragonDead() { return dragonDead; }
+    /** Dead now, not once: a dragon summoned again is alive, though one was killed before it. */
+    static boolean dragonDead(net.minecraft.server.MinecraftServer server) {
+        var end = server == null ? null : server.getLevel(Level.END);
+        return end != null && end.getDragonFight() != null && end.getDragonFight().saveData().dragonKilled();
+    }
 
     /** Cells his diamond mine has opened since it began (stairs and tunnels, none counted twice for a cut-back): what a step of the expedition leaves behind even without a diamond. */
     public int mineOpened() { return mineOpened; }
@@ -153,6 +156,9 @@ public final class CompanionFacts {
                 && CompanionPortalBuild.known(c, level, CompanionPortalBuild.center(c), Integer.MAX_VALUE) != null;
         return portal;
     }
+
+    /** Obsidian of the portal frame he has begun and not lit ({@link CompanionPortalBuild#standing}). */
+    int inFrame() { return c.level() instanceof ServerLevel level ? c.work.portal.standing(level) : 0; }
 
     private static void add(Map<Item, Integer> carried, ItemStack stack) {
         if (usable(stack)) carried.merge(stack.getItem(), stack.getCount(), Integer::sum);

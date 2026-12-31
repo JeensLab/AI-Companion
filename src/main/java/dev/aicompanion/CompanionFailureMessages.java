@@ -34,7 +34,7 @@ public final class CompanionFailureMessages {
         return text.contains("рядом лава") || text.contains("над лавой") || text.contains("лавопад");
     }
     public static Kind kind(String report) {
-        String text = TALLY.matcher(primary(report)).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
+        String text = TALLY.matcher(dev.aicompanion.entity.CompanionLookAround.without(primary(report))).replaceAll("").toLowerCase(Locale.ROOT).replace('ё','е');
         if (text.contains("нет места") || text.contains("сумка заполнена") || text.contains("сумка забита")) return Kind.BAG;
         // Not there to do it at all: no walk of his own is at fault, so no excuse for one.
         if (text.contains("не загружен рядом") || text.contains("выгружен из мира")) return Kind.NOT_LOADED;
@@ -150,9 +150,12 @@ public final class CompanionFailureMessages {
         if (text.startsWith("Я сейчас в другом измерении")) return text;
         int at = text.indexOf("в другом измерении");
         String who = at > 0 ? text.substring(0, at).strip() : "";
-        if (who.startsWith("Метка «")) return who + " в другом измерении — туда пешком не дойти.";
-        if (who.startsWith("Дом")) return "Дом в другом измерении — туда пешком не дойти.";
-        return "Это в другом измерении — туда пешком не дойти.";
+        // What can be done about it (CompanionPortalLeg), said after the refusal, is kept.
+        int end = text.indexOf("не дойти.", Math.max(0, at));
+        String advice = end < 0 ? "" : text.substring(end + "не дойти.".length());
+        if (who.startsWith("Метка «")) return who + " в другом измерении — туда пешком не дойти." + advice;
+        if (who.startsWith("Дом")) return "Дом в другом измерении — туда пешком не дойти." + advice;
+        return "Это в другом измерении — туда пешком не дойти." + advice;
     }
 
     /** «До метки «дача» дойти не смог: нет пути.»: no way at all, said as no way and without coordinates. */

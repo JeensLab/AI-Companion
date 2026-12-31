@@ -206,6 +206,11 @@ public final class CompanionExpeditionRecord {
         return mine.exists() && origin != null && here.getY() < origin.getY() - CompanionMineSite.UNDERGROUND_DEPTH && !underSky(level, here.above());
     }
 
+    /** Under the sky, or as high as the entrance of his mine, which may be under a ledge: the way up for supplies ends there. */
+    static boolean up(LevelReader level, CompanionMineSite mine, BlockPos here) {
+        return underSky(level, here.above()) || mine.exists() && mine.origin() != null && here.getY() >= mine.origin().getY() - CompanionMineSite.UNDERGROUND_DEPTH;
+    }
+
     /** Under the ground below {@code top}, the mine's entrance on the surface (or its first stand when that is unknown). */
     static boolean belowTop(ServerLevel level, CompanionMineSite mine, BlockPos here, BlockPos top) {
         return mine.exists() && here.getY() < top.getY() - CompanionMineSite.UNDERGROUND_DEPTH && !underSky(level, here.above());
@@ -225,17 +230,32 @@ public final class CompanionExpeditionRecord {
     /**
      * The side of the entrance on the surface that stairs were not begun to yet, for a mine with no side left under the ground: the
      * mine begins again there, a side that is not refused and whose first step is open, one needing nothing laid first preferred.
+     * Of equal sides the one pointing furthest from where his stairs got stuck, as the first step shows nothing of a cave far down;
+     * with no such place, or a tie, the compass order.
      * Null when the restarts are used up, the entrance is unknown or unloaded, or every side was tried or is shut.
      */
-    static Direction originSide(ServerLevel level, CompanionMineSite mine) {
+    public static Direction originSide(ServerLevel level, CompanionMineSite mine) {
         BlockPos origin = mine.origin();
         if (!mine.exists() || origin == null || mine.restarts() >= MAX_RESTARTS || !level.hasChunkAt(origin)) return null;
+        // Only the order of the dot products matters, so the sum of the offsets stands for their average.
+        int x = 0, z = 0;
+        for (BlockPos stuck : mine.deadEnds()) {
+            x += stuck.getX() - origin.getX();
+            z += stuck.getZ() - origin.getZ();
+        }
         Direction best = null;
+        boolean bestWhole = false;
+        int bestToward = 0;
         for (Direction d : Direction.Plane.HORIZONTAL) {
             if (mine.originTried(d) || mine.refused(origin, d)) continue;
             CompanionShaftPlan.Kind kind = CompanionShaftPlan.assessStep(level, origin, d, mine.seals(), mine.avoid()).kind();
-            if (kind == CompanionShaftPlan.Kind.OK) return d;
-            if (kind != CompanionShaftPlan.Kind.BLOCKED && best == null) best = d;
+            if (kind == CompanionShaftPlan.Kind.BLOCKED) continue;
+            boolean whole = kind == CompanionShaftPlan.Kind.OK;
+            int toward = d.getStepX() * x + d.getStepZ() * z;
+            if (best != null && (whole == bestWhole ? toward >= bestToward : bestWhole)) continue;
+            best = d;
+            bestWhole = whole;
+            bestToward = toward;
         }
         return best;
     }
@@ -288,13 +308,30 @@ public final class CompanionExpeditionRecord {
         return best;
     }
 
-    /** Standing in one of the dug tunnels, away from the stairs: the route's last stand leads on into it. */
-    static boolean atTunnel(CompanionMineSite mine, BlockPos here) {
+    /**
+     * Standing in one of the dug tunnels, away from the stairs: the index of {@code route} to go on from, -1 when in none. A tunnel off the foot
+     * hangs on the route's last stand. For one left at an older base the route is made to start with the sound walk back along it to that base.
+     */
+    static int atTunnel(CompanionMineSite mine, ServerLevel level, BlockPos here, List<BlockPos> route) {
         for (CompanionMineSite.Tunnel t : mine.tunnels()) {
             for (int k = 0; k <= t.length(); k++) {
-                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return true;
+                if (mine.foot().relative(t.direction(), k).distSqr(here) <= CompanionMineSite.NEAR_STAND) return route.size() - 1;
             }
         }
-        return false;
+        for (CompanionMineWay.Left one : mine.left) {
+            int base = route.indexOf(one.base());
+            // With the base cut back to the foot the walk would end the route and turn the way down round: the search brings him to the foot instead.
+            if (base < 0 || one.base().equals(mine.foot())) continue;
+            List<BlockPos> back = new ArrayList<>();
+            for (int k = one.tunnel().length(); k >= 1; k--) back.add(one.base().relative(one.tunnel().direction(), k));
+            int at = nearest(back, here);
+            if (at < 0) continue;
+            back = back.subList(at, back.size());
+            if (!back.stream().allMatch(cell -> CompanionMineWay.sound(level, mine, cell, false))) continue;
+            route.subList(0, base).clear();
+            route.addAll(0, back);
+            return 0;
+        }
+        return -1;
     }
 }
