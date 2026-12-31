@@ -180,7 +180,7 @@ public final class CompanionEndCrystals {
                         : "Отсюда до кристаллов не достать. Подойдём ближе — собью.");
             }
             long unreached = standing.stream().filter(one -> left.contains(one.getUUID())).count();
-            if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say(broke >= most ? "Кристаллы на колоннах сбил." : "Кристаллов на колоннах больше нет."); }
+            if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say(broke >= most ? "Кристаллы на колоннах сбил." : "Кристаллов на колоннах больше нет."); sayNext(); }
             if (unreached > 0 && !later && !toldLeft && !hand.waits(level, given)) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); sayWants(level, given); }
             if (!caged.isEmpty() && cage.take(level, caged)) {
                 if (!toldCage) { toldCage = true; say("Кристалл в клетке. Залезу и выломаю решётку."); }
@@ -231,6 +231,14 @@ public final class CompanionEndCrystals {
         if (later) { say(LATER); return; }
         say(broke == 0 ? "Нечем сбивать кристаллы: нужны лук и стрелы." : (open.size() == 1 ? "Последний кристалл" : "Остальные кристаллы") + " без лука не достану: дай лук и стрелы или бей сам.");
         if (!wants.isEmpty()) say(wants);
+    }
+
+    /** With no bow he waits for the dragon to sit, and goes at it only with the player about (CompanionDragonBlade): the player is told, or he looks idle. */
+    private void sayNext() {
+        if (c.archery.armed() || !dragon.on() && !blade.on()) return;
+        boolean sword = blade.on() && c.equipment.hasMeleeWeapon();
+        say(sword ? "Теперь дракон. Пойдём к порталу: сядет — порублю." + (dragon.on() ? " Дашь лук и стрелы — буду и стрелять." : "")
+                : "Бить дракона нечем: дай " + (dragon.on() ? "лук и стрелы." : "меч."));
     }
 
     private void sayWants(ServerLevel level, List<EndCrystal> open) {

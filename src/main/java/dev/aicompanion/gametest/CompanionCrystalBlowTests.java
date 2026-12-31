@@ -40,6 +40,7 @@ public final class CompanionCrystalBlowTests {
         crystals.forEach(EndCrystal::discard);
     }
     @AfterBatch(batch = "crystal_blow_bare") public static void afterBare(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_blow_next") public static void afterNext(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_wide") public static void afterWide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_too_wide") public static void afterTooWide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_blow_few") public static void afterFew(ServerLevel level) { clean(level); }
@@ -66,6 +67,16 @@ public final class CompanionCrystalBlowTests {
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_bare")
     public static void withNoBowHeBreaksItFromUnderAndLives(GameTestHelper h) { broken(h, 2, fighter(h, BLOCKS, false), tower(h, 2)); }
+
+    /** The last crystal gone and no bow: he says what is next, not to stand about in silence far from the portal (live, 31.12). */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_next")
+    public static void withTheLastOneGoneHeCallsThePlayerToThePortal(GameTestHelper h) {
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        CompanionDragonArrows.setOn(c, true);
+        EndCrystal crystal = tower(h, 2);
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && CompanionEndCrystals.said(c).stream().filter(line -> line.contains("Пойдём к порталу") && line.contains("Дашь лук")).count() == 1,
+                "Silent about the dragon: " + CompanionEndCrystals.said(c)));
+    }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "crystal_blow_three")
     public static void atAPillarOfRadiusThreeHeBreaksIt(GameTestHelper h) { broken(h, 3, fighter(h, BLOCKS, false), tower(h, 3)); }
