@@ -456,16 +456,8 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
-            if ("mine_ore".equals(action.type())) {
-                int count = action.count();
-                var kind = dev.aicompanion.entity.CompanionOre.Kind.of(action.item());
-                if (kind != null && count > 0) {
-                    int seen = dev.aicompanion.entity.CompanionOre.visibleCount((net.minecraft.server.level.ServerLevel) companion.level(),
-                            companion.blockPosition(), companion, companion.getSearchRadius(), kind);
-                    if (seen > 0) count = Math.min(count, Math.min(dev.aicompanion.entity.CompanionWork.MAX_ORE, seen));
-                }
-                return new CompanionPlanRunner.Expansion(java.util.List.of(new PlannedAction("mine_ore", action.seconds(), count, action.item())), null);
-            }
+            if ("mine_ore".equals(action.type()))
+                return new CompanionPlanRunner.Expansion(java.util.List.of(action), null);
             // The bag that meets the order is the answer whatever tree stands by: sixteen oak leaves beside a spruce are not cut
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
