@@ -5,6 +5,7 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.entity.CompanionAgendaData.Goal;
 import dev.aicompanion.entity.CompanionMilestones.Kind;
 import dev.aicompanion.entity.CompanionMilestones.Milestone;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.Level;
@@ -20,6 +21,8 @@ import java.util.UUID;
 final class CompanionLavaTrip {
     /** The goal's step and its counter (what the trips have cost; whether one is due), and the item of its dig step. */
     static final String STEP = "expedition:lava", ITEM = "lava";
+    /** The goal's counter: its portal found no place down in the mine. */
+    private static final String PORTAL_ABOVE = "portal:above";
     /**
      * Three trips with nothing heard down there, or six that led to a sound or never came to the height: a fight may drive him off on the way. Kept in the save up to {@link CompanionAgenda#MAX_ATTEMPTS}.
      */
@@ -71,6 +74,21 @@ final class CompanionLavaTrip {
         CompanionLavaByEar.of(c).tripBegins();
         CompanionAgenda.start(server, owner, goal, c, STEP, null, plan, mine);
         return true;
+    }
+
+    /** A goal's portal is due and he stands apart from the player: with no place by the player he may build it where he is himself. */
+    static boolean apart(CompanionEntity c, BlockPos player) { return c.getOwnerId() != null && CompanionAgenda.running(c.getOwnerId()) && !player.closerThan(c.blockPosition(), 2); }
+
+    /** The build found no place for the portal down there: from now on it is a thing of the surface, whether or not the player is below. */
+    static boolean noPortalBelow(Goal goal, Milestone stage, String report) {
+        if (stage.kind() != Kind.PORTAL || !report.contains(CompanionPortalBuild.NO_PLACE) && !report.contains(CompanionPortalBuild.NO_WAY) && !report.contains(CompanionPortalBuild.NO_PROP)) return false;
+        goal.counter(PORTAL_ABOVE)[0] = 1;
+        return true;
+    }
+
+    /** Refused below once, and the obsidian for it is with him or in the frame begun: up first. */
+    static boolean portalAbove(Goal goal, Milestone stage, CompanionFacts facts) {
+        return stage.kind() == Kind.PORTAL && goal.counter(PORTAL_ABOVE)[0] > 0 && facts.carried(Items.OBSIDIAN) + facts.inFrame() >= CompanionPortalBuild.OBSIDIAN;
     }
 
     /** A step is over that was the trip, or an obsidian one that found no lava: true when nothing of it counts against the goal's stage. */
