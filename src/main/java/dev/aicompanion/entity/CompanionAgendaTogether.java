@@ -16,6 +16,7 @@ import net.minecraft.tags.ItemTags;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.entity.monster.Blaze;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.levelgen.structure.BuiltinStructures;
@@ -141,9 +142,14 @@ final class CompanionAgendaTogether {
         if (!CompanionFacts.beside(player, c)) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         if (arrived(goal, c, facts) | CompanionAgendaDanger.enoughRods(goal, c, facts)) data.setDirty();
-        if (c.goals().outstanding() || !CompanionAgenda.calm(server, owner, c, player)) return false;
+        if (c.goals().outstanding()) return false;
         List<Milestone> all = goal.book().milestones();
         Milestone at = all.stream().filter(milestone -> !milestone.supported() && !milestone.satisfied(facts, goal.fallback, all)).findFirst().orElse(null);
+        if (!CompanionAgenda.calm(server, owner, c, player)) {
+            // Game 31.12: a blaze far over his head that he cannot reach held the pause for minutes, with not a word.
+            if (at != null && c.getTarget() instanceof Blaze blaze && blaze.getY() - c.getY() >= UP) tellOfTheBlazes(data, goal, c, at, facts);
+            return false;
+        }
         // Tried again for something new since it failed, not for what was there then: more string or wood in the bag, or a spider come about.
         // ponytail: a cell freed in a full bag is no news and arrows alone are not watched for, «продолжай» does it; a spider that comes and
         // goes out of sight is new each time, a try a minute at most.
