@@ -32,7 +32,7 @@ public final class CompanionJokeBank {
                 && text.codePoints().noneMatch(c -> Character.isISOControl(c) || Character.getType(c) == Character.FORMAT || c == 0x00a7);
     }
     public static List<Joke> defaults() {
-        try (var input = CompanionJokeBank.class.getResourceAsStream("/assets/aicompanion/jokes.txt")) {
+        try (var input = CompanionJokeBank.class.getResourceAsStream("/assets/" + AICompanionMod.MOD_ID + "/jokes.txt")) {
             if (input == null) throw new IOException("Missing bundled joke bank");
             var jokes = new ArrayList<Joke>();
             for (String line : new String(input.readAllBytes(), StandardCharsets.UTF_8).split("\\R")) {
