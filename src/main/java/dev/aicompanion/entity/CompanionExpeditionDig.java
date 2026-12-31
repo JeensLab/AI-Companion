@@ -311,19 +311,22 @@ final class CompanionExpeditionDig {
     /** {@code Items.AIR} is the bare hand: whatever he holds goes into the bag. */
     private boolean holdTool(Item tool) {
         if (tool == Items.AIR) return owner.unequipForSupport("mainhand").success();
-        return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success();
+        return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success() || fromLeftHand(tool, false);
+    }
+
+    /** {@link #tools} counts the left hand too, so what is chosen there can be taken from there: the hands change places, nothing is put away or lost. */
+    private boolean fromLeftHand(Item tool, boolean plain) {
+        ItemStack left = owner.getOffhandItem(), right = owner.getMainHandItem();
+        if (!left.is(tool) || plain && silk(left) || owner.carriedForPlayer(left) || w.handOver.reserved(left) >= left.getCount()) return false;
+        owner.setItemSlot(EquipmentSlot.MAINHAND, left);
+        owner.setItemSlot(EquipmentSlot.OFFHAND, right);
+        return true;
     }
 
     /** As {@link #holdTool}, but never the Silk Touch one of two pickaxes of a kind: the pick by id would take the better enchanted one. */
     private boolean holdPlain(Item tool) {
         ItemStack hand = owner.getMainHandItem();
         if (hand.is(tool) && !silk(hand)) return true;
-        ItemStack other = owner.getOffhandItem();
-        if (other.is(tool) && !silk(other) && !owner.carriedForPlayer(other) && w.handOver.reserved(other) == 0) {
-            owner.setItemSlot(EquipmentSlot.MAINHAND, other);
-            owner.setItemSlot(EquipmentSlot.OFFHAND, hand);
-            return true;
-        }
         for (int slot = 0; slot < owner.getContainerSize(); slot++) {
             ItemStack stack = owner.getItem(slot);
             if (!stack.is(tool) || silk(stack) || owner.carriedForPlayer(stack) || w.handOver.reserved(stack) > 0) continue;
@@ -331,7 +334,7 @@ final class CompanionExpeditionDig {
             owner.setItem(slot, hand);
             return true;
         }
-        return false;
+        return fromLeftHand(tool, true);
     }
 
     private boolean silk(ItemStack stack) {

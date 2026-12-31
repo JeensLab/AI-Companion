@@ -515,8 +515,24 @@ public final class CompanionExpeditionTests {
         h.succeedWhen(() -> {
             CompanionActionResult result = ended(h, c, id);
             h.assertTrue(count(c, Items.DIAMOND) >= 1, "No diamond: " + result + " | " + report(c));
-            int pickaxes = count(c, Items.IRON_PICKAXE) + (c.getMainHandItem().is(Items.IRON_PICKAXE) ? 1 : 0) + (c.getOffhandItem().is(Items.IRON_PICKAXE) ? 1 : 0);
-            h.assertTrue(pickaxes == 2, "Iron pickaxes: " + pickaxes);
+            h.assertTrue(count(c, Items.IRON_PICKAXE) == 2, "Iron pickaxes: " + count(c, Items.IRON_PICKAXE));
+        });
+    }
+
+    /** His only stone pickaxe went to the left hand in that exchange: it is taken back from there for the rock on the way to the second diamond. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 4200)
+    public static void goesOnWithTheStonePickaxeThatWentToHisLeftHand(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, silkPickaxe(h), new ItemStack(Items.BREAD, 8), new ItemStack(Items.TORCH, 16)).c();
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.setBlock(stand(6), Blocks.DEEPSLATE_DIAMOND_ORE);
+        h.setBlock(stand(10), Blocks.DEEPSLATE_DIAMOND_ORE);
+        long id = start(h, c, 2);
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.DIAMOND) >= 2, "No two diamonds: " + result + " | " + report(c));
+            h.assertTrue(count(c, Items.IRON_PICKAXE) == 2 && count(c, Items.STONE_PICKAXE) == 1 && count(c, Items.DEEPSLATE_DIAMOND_ORE) == 0,
+                    "Pickaxes: iron " + count(c, Items.IRON_PICKAXE) + ", stone " + count(c, Items.STONE_PICKAXE));
         });
     }
 
