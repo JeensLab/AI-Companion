@@ -146,7 +146,7 @@ final class CompanionExpeditionDig {
             reserved = true;
             return Status.NO_TOOL;
         }
-        if (!(state.is(BlockTags.DIAMOND_ORES) ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
+        if (!(state.is(BlockTags.DIAMOND_ORES) && diamondTrip() ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
@@ -332,10 +332,15 @@ final class CompanionExpeditionDig {
         return tools().stream().anyMatch(stack -> silk(stack) && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()));
     }
 
+    /** A trip after diamonds. Anywhere else (iron, lava, the way up, the stairs to a stronghold) a diamond ore in the way is dug with any pickaxe for it. */
+    private boolean diamondTrip() {
+        return w.job == CompanionWork.Job.EXPEDITION && !CompanionExpedition.SURFACE.equals(w.requestedItem)
+                && !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w);
+    }
+
     /** A trip for diamonds with no pickaxe for them but a Silk Touch one: it would bring ore blocks, which count as no diamond. */
     boolean silkOnly() {
-        return !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w)
-                && silkCarried() && toolFor(Blocks.DIAMOND_ORE.defaultBlockState()) == null;
+        return diamondTrip() && silkCarried() && toolFor(Blocks.DIAMOND_ORE.defaultBlockState()) == null;
     }
 
     /** What he may dig with: all he carries but what he is handing over to the player (a pickaxe asked for is not worn down on the way). */
@@ -350,7 +355,7 @@ final class CompanionExpeditionDig {
         int least = Integer.MAX_VALUE;
         for (ItemStack stack : tools()) {
             if (!stack.is(ItemTags.PICKAXES) || !stack.isCorrectToolForDrops(state) || stack.getMaxDamage() >= least) continue;
-            if (state.is(BlockTags.DIAMOND_ORES) && silk(stack)) continue;
+            if (state.is(BlockTags.DIAMOND_ORES) && silk(stack) && diamondTrip()) continue;
             best = stack.getItem();
             least = stack.getMaxDamage();
         }
