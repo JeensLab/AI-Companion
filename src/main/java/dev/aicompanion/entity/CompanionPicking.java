@@ -30,19 +30,9 @@ import java.util.Set;
 import java.util.function.Predicate;
 
 /**
- * gather_block: an item a block gives when broken (CompanionPickable), gathered like a player does it. The nearest such block
- * within his search radius is walked to, broken with the tool it wants and its drop picked up, until the bag holds as many as
- * ordered. Sugar cane, cactus and bamboo are cut at the block above the root: all that stands over the cut comes down with it and
- * the root is left to grow; cocoa is taken ripe; what only shears take (leaves, a vine, a cobweb) is cut with his shears, and a leaf
- * block someone set down (it does not fade) is left; nothing is taken where the player builds (his flower bed, his cane by the house),
- * but for a pumpkin or a melon at its stem there, his harvest (the stem stays to bear again), nor outside
- * the overworld, but for the Nether's own stone there (netherrack, basalt; never beside lava); the End is later work. Granite, tuff
- * and the other stone dug by name are taken where a face of them shows, not out of the ground. What grows on the bed of the water (kelp, seagrass, a sea pickle, a coral
- * block) he swims over and dives for, as for a foe under water (CompanionSwimming): under open water no deeper than his breath
- * takes him, never under a roof; clay on the bed is dug standing there (CompanionDiveDig). A crown above every
- * stand cell is no block out of reach: he builds up to it on his own soil (CompanionPillar) and cuts it from the top.
- * What a stand serves is cut from the stand first — the stair a player built is walked up, not built over — and a leaf no
- * stand he can walk to serves is climbed for, the soil dug first when the stair cannot be climbed (the owner, 18.11).
+ * gather_block: an item a block gives when broken (CompanionPickable), gathered like a player does it — the nearest such block
+ * in his search radius is walked to, broken with the tool it wants and its drop picked up, until the bag holds as many as ordered.
+ * Special cases (crops, water, builds, dimensions) are handled by the helpers in this class.
  */
 public final class CompanionPicking {
     static final String FULL_BAG = "Сумка забита — некуда класть.";
