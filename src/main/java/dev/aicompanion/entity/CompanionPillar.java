@@ -1,7 +1,6 @@
 package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -12,12 +11,10 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.Entity;
-import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.gameevent.GameEvent;
 import net.minecraft.world.level.pathfinder.Path;
@@ -55,8 +52,6 @@ public final class CompanionPillar {
     static final int STEP_INTERVAL = 10;
     /** A stand ({@link #tickUp}): how many times a mob in the cell of a support may stop its jump, and the pace of its supports. */
     static final int STAND_JUMPS = 4, STAND_INTERVAL = 2;
-    /** How often the way back to a column out of his reach is set while it is taken down. */
-    static final int WALK_BACK_EVERY = 10;
     static final double STAND_OFF_CENTRE_SQR = .25 * .25;
     /** How long in all the descent of a stand waits with mobs about that cannot get at him, and with one that can, before it goes on regardless; how often they are looked for. */
     static final int WAIT_ABOUT = 20 * 30, WAIT_SOUGHT = 20 * 120, WAIT_LOOK_EVERY = 20;
@@ -148,6 +143,12 @@ public final class CompanionPillar {
     public boolean isActive() { return base != null || jumpCell != null || !supports.isEmpty(); }
     /** Whether the column standing is the way up of PATH7, not a leaf crown's climb. */
     public boolean isWayActive() { return way && isActive(); }
+    /**
+     * Whether this column is only a plan: a foot is chosen and no block of it is in the world, no jump on the way.
+     */
+    public boolean plannedOnly() { return base != null && supports.isEmpty() && jumpCell == null && !recovering && !stand; }
+    /** The plan of a column is forgotten: the work found a walk to its block, so the column was not needed. */
+    public void forgetPlan() { if (plannedOnly()) clearColumn(); }
     public boolean hasSupports() { return !supports.isEmpty(); }
     /** Whether a body or a drop resting on the column is on it: its box may sit on a support's corner, not only in the cell above it. */
     public boolean carries(AABB box) {
@@ -337,7 +338,7 @@ public final class CompanionPillar {
         if (jumpCell != null) return tickJump(level);
         if (supports.size() >= height && owner.onGround()) return Outcome.READY;
         // Also with every support laid: knocked into water or onto a ladder he is not on the ground again, and the stand is given up.
-        if (++attemptTicks > MAX_ATTEMPT_TICKS) return fail("Не получилось подняться на опору");
+        if (++attemptTicks > MAX_ATTEMPT_TICKS + Math.max(0, height - MAX_SUPPORTS) * 20) return fail("Не получилось подняться на опору");
         if (supports.size() >= height) return Outcome.WORKING;
         if (cooldown > 0) cooldown--;
         int surfaceY = base.getY() + supports.size();
@@ -382,18 +383,6 @@ public final class CompanionPillar {
     /** His stand is left standing and he is off it: no climb is under way, so the pickup of a drop does not wait for it. */
     public boolean leftStanding() { return leftStanding; }
 
-    /**
-     * Whether this column is only a plan: a foot is chosen and no block of it is in the world, no jump on the way. Nothing of it
-     * is anybody's stand yet, so nothing of it has to be taken down.
-     */
-    public boolean plannedOnly() { return base != null && supports.isEmpty() && jumpCell == null && !recovering && !stand; }
-
-    /**
-     * The plan of a column is forgotten: the work found a walk to its block, so the column was not needed — no block of it was
-     * placed, and a plan nobody climbs must not stand in the pickup's way (the owner, 1.12: a column planned for a portal's
-     * corner it was not needed for held the drop on the ground for half a minute).
-     */
-    public void forgetPlan() { if (plannedOnly()) clearColumn(); }
     /** The supports stay in the world as blocks anybody may take, and the column is forgotten: he could not come back for them. Nothing is refunded. */
     public void abandon() {
         CompanionPillarPlan.clearSupports(this);
@@ -468,21 +457,6 @@ public final class CompanionPillar {
     public boolean onTop() {
         return !supports.isEmpty() && owner.onGround() && Math.abs(owner.getY() - (supports.getLast().pos().getY() + 1.0D)) < 0.2D && CompanionPillarPlan.overlapsColumn(owner.getBoundingBox(), supports.getLast().pos());
     }
-    /**
-     * Whether the column is his way right now: a jump of it is under way, he stands on its top, or he is in its column — the
-     * climb's own cell, the foot it was raised from and the supports over it. A column he walked off is no way to anything: it
-     * stands until the work takes it down, and holds no other work (the owner, 2.12: half a minute at the portal's corner while
-     * a column raised for another ore stood seven blocks behind him). The climb's cell is the foot's x and z with his feet at
-     * or over the foot: the work ticks the climb from there, and a chase that took him off it would leave the column half raised.
-     */
-    public boolean isUnderHim() {
-        if (jumpCell != null || onTop()) return true;
-        if (base == null) return false;
-        BlockPos at = owner.blockPosition();
-        if (at.getX() != base.getX() || at.getZ() != base.getZ()) return false;
-        return at.getY() >= base.getY() && at.getY() <= base.getY() + Math.max(1, supports.size());
-    }
-
     Outcome tickJump(ServerLevel level) {
         owner.getNavigation().stop();
         owner.getMoveControl().setWantedPosition(base.getX() + 0.5D, owner.getY(), base.getZ() + 0.5D, 0.35D);
@@ -598,7 +572,7 @@ public final class CompanionPillar {
     /** Called every tick by the recovery goal, including while falling between two supports. */
     public boolean tickCleanup() {
         if (!(owner.level() instanceof ServerLevel level)) return true;
-        if (!recovering) requestCleanup();
+        if (!recovering && isActive()) requestCleanup();
         if (!recovering) return true;
         cleanupTicks++;
         if (cooldown > 0) cooldown--;
@@ -775,7 +749,7 @@ public final class CompanionPillar {
         if (!owner.level().dimension().location().toString().equals(tag.getString("PillarDimension"))) return;
         base = BlockPos.of(tag.getLong("PillarBase"));
         ListTag saved = tag.getList("PillarSupports", Tag.TAG_COMPOUND);
-        for (int index = 0; index < saved.size() && supports.size() < WAY_CEILING; index++) {
+        for (int index = 0; index < saved.size() && base.getY() + supports.size() < owner.level().getMaxBuildHeight(); index++) {
             CompoundTag entry = saved.getCompound(index);
             BlockPos pos = BlockPos.of(entry.getLong("Pos"));
             ResourceLocation id = ResourceLocation.tryParse(entry.getString("Block"));
@@ -791,10 +765,7 @@ public final class CompanionPillar {
     static boolean isSoilBlock(Block block) { return CompanionPillarPlan.isSoilBlock(block); }
     static boolean blocksSupport(Entity entity) { return CompanionPillarPlan.blocksSupport(entity); }
     static boolean safeFoundation(ServerLevel level, BlockPos pos) { return CompanionPillarPlan.safeFoundation(level, pos); }
-    public Set<BlockPos> buildCells(BlockPos block) { return CompanionPillarPlan.buildCells(this, block); }
     public Set<BlockPos> buildCells(BlockPos block, int limit, int supply) { return CompanionPillarPlan.buildCells(this, block, limit, supply); }
-    public int leastStepsNear(BlockPos block, int limit) { return CompanionPillarPlan.leastStepsNear(this, block, limit); }
     public java.util.Map<BlockPos, Integer> feetFor(BlockPos block, int limit) { return CompanionPillarPlan.feetFor(this, block, limit); }
-    public int leastStepsNearCell(BlockPos cell, int limit) { return CompanionPillarPlan.leastStepsNearCell(this, cell, limit); }
     public int columnSteps(BlockPos block) { return CompanionPillarPlan.columnSteps(this, block); }
 }

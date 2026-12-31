@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.item.PrimedTnt;
+import net.minecraft.world.entity.projectile.EvokerFangs;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -33,16 +34,21 @@ public final class CompanionTntFlee {
     private static final float REACH_RANGE = 24;
 
     private final CompanionEntity owner;
+    /** The same turn against an evoker's fangs ({@link CompanionFangStep}). */
+    final CompanionFangStep fangs;
     private final List<PrimedTnt> lit = new ArrayList<>();
     private boolean active;
     private long begun, nextPlan;
     private Path route;
 
-    CompanionTntFlee(CompanionEntity owner) { this.owner = owner; }
+    CompanionTntFlee(CompanionEntity owner) { this.owner = owner; fangs = new CompanionFangStep(owner); }
 
-    /** A TNT lit within sight of a companion's neighbourhood: remembered by every companion within {@link #TRACK}. Any other entity costs one check. */
+    /** Fangs or a TNT lit within sight of a companion's neighbourhood: remembered by every companion within {@link #TRACK}. Any other entity costs one check. */
     public static void joined(EntityJoinLevelEvent event) {
-        if (!(event.getEntity() instanceof PrimedTnt tnt) || !(event.getLevel() instanceof ServerLevel level)) return;
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        if (event.getEntity() instanceof EvokerFangs fang)
+            for (var companion : level.getEntitiesOfClass(CompanionEntity.class, fang.getBoundingBox().inflate(TRACK))) companion.creeperGuard.tnt.fangs.fangs.add(fang);
+        if (!(event.getEntity() instanceof PrimedTnt tnt)) return;
         for (var companion : level.getEntitiesOfClass(CompanionEntity.class, tnt.getBoundingBox().inflate(TRACK),
                 companion -> companion.distanceToSqr(tnt) <= TRACK * TRACK)) companion.creeperGuard.tnt.lit.add(tnt);
     }
@@ -156,6 +162,11 @@ public final class CompanionTntFlee {
     private Path reach(Set<BlockPos> cells) {
         Path path = ((CompanionNavigation) owner.getNavigation()).search(cells, 0, REACH_RANGE, true);
         return path != null && path.canReach() ? path : null;
+    }
+
+    static void addGoals(CompanionEntity c, net.minecraft.world.entity.ai.goal.GoalSelector goals) {
+        goals.addGoal(0, new FleeGoal(c));
+        goals.addGoal(1, new CompanionFangStep.StepGoal(c.creeperGuard.tnt.fangs));
     }
 
     /** Priority 0 like the creeper guard, under the lava exit: no goal that moves him keeps him from the run. */

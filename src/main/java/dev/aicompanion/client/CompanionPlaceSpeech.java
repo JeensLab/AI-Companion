@@ -55,6 +55,10 @@ public final class CompanionPlaceSpeech {
     /** «домой», «иди домой», «давай домой», «вернись домой»: the walk home takes no preposition and needs no marker. */
     private static final Pattern HOME_GO = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
             + "|ступай|ступайте|веди|ведите|проводи|проводите|дойди|дойдите|вернись|вернитесь|возвращайся|возвращайтесь|пошли|пойдем|идем)\\b[\\s,!]+)?домой\\b(.*)$");
+    /** «Проводишь до дома?», «отведи домой», «пошли домой»: the walk home with the player, not his own («иди домой»). */
+    private static final Pattern HOME_LEAD = Pattern.compile("(?U)^(?:(?:ну|а|давай|слушай)\\b[\\s,]+)*(?:(?:можешь|сможешь)\\s+(?:(?:меня|нас)\\s+)?(?:проводить|отвести|довести|провести)"
+            + "|проводи(?:шь|ть|те)?|проведи(?:те)?|проведешь|отведи(?:те)?|отведешь|доведи(?:те)?|доведешь|веди(?:те)?|пошли|пойдем|идем)"
+            + "(?:\\s+(?:меня|нас))?\\s+(?:домой|(?:до|к)\\s+(?:дома|дому|дом))[\\s?.!]*$");
     /** The name the walk home is ordered by: a marker of that name comes first, and the home he knows otherwise. */
     private static final String HOME_NAME = "дом";
     private static final Pattern GO = Pattern.compile("(?U)^(?:иди|идите|пойди|пойдите|сходи|сходите|сбегай|беги|бегите|шагай|шагайте"
@@ -104,7 +108,18 @@ public final class CompanionPlaceSpeech {
     /** Polite or filler words that do not turn «забудь всё» into a compound order. */
     private static final Set<String> SOFTENERS = Set.of("давай", "ну", "и", "всё", "все");
 
+    private static final Pattern LEADS = Pattern.compile("(?U)\\b(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите|пошли|пойдем|идем)\\b");
+
+    /** «Отведи меня домой», «проведи нас домой»: the led forms of the walk home that {@link #HOME_GO} does not read. */
+    private static final Pattern HOME_LED = Pattern.compile("(?U)^(?:давай\\b[\\s,]+)?(?:веди|ведите|проведи|проведите|проводи|проводите|отведи|отведите|доведи|доведите)\\b"
+            + "(?:\\s+(?:меня|нас)\\b)?[\\s,!]+домой\\b(.*)$");
+    /** The slot of a go_to_place with more to do after it where the player is: no portal is taken (CompanionPortalLeg). */
+    public static final String SLOT_STAY = "stay";
+
     private CompanionPlaceSpeech() { }
+
+    /** «Веди», «проводи», «отведи меня», «пошли»: the player comes along and is waited for, on the way (CompanionHomeEscort) and at a portal (CompanionPortalLeg). */
+    static boolean leads(String text) { return LEADS.matcher(text.toLowerCase(java.util.Locale.ROOT).replace('ё', 'е')).find(); }
 
     /** The marker order of the phrase, or NONE when the phrase says nothing about a named place. */
     public static Result parse(String text, String companionName, List<String> knownNames, boolean enabled) {
@@ -113,15 +128,21 @@ public final class CompanionPlaceSpeech {
         if (said.isEmpty()) return Result.none();
         // «Забудь дачу» is a word about the list, not about walking: it works with the feature switched off.
         Result forgotten = forget(said, knownNames);
-        if (forgotten != null) return forgotten;
+        if (forgotten != null) {
+            // Check the original ending: plain() has already stripped «пожалуйста» from «забудь дачу, пожалуйста?».
+            if ((forgotten.kind() == Kind.FORGET || forgotten.kind() == Kind.FORGET_ALL) && said.contains("?")
+                    && !politeQuestion(text)) return Result.model();
+            return forgotten;
+        }
         // «Иди домой» is the walk home, not a named place: it works with the markers switched off, and a marker named
         // «дом» is taken first where there is one.
         var home = HOME_GO.matcher(said);
+        if (!home.matches()) home = HOME_LED.matcher(said);
         if (home.matches()) return new Result(Kind.GO, HOME_NAME, null, CompanionMarkerNames.clean(home.group(1)));
         // «Отвези меня к озеру» is a ride for the player, not things to carry (task 113), and «иди на север и добудь дерево» a
         // side of the world the heading did not take (task 112): the model's, with the markers on or off, so a tail «…, жди
         // там» never becomes a bare stay. With a marker of the name the boat ride is the heading grammar's, read before.
-        if (RIDE.matcher(said).find()) return Result.model();
+        if (RIDE.matcher(said).find() || CompanionHeadingCommands.rowsToPlace(said)) return Result.model();
         for (Pattern order : List.of(CARRY, GUARD, GO)) {
             var m = order.matcher(said);
             if (!m.matches()) continue;
@@ -138,6 +159,21 @@ public final class CompanionPlaceSpeech {
         var went = GO.matcher(said);
         if (went.matches()) return place(Kind.GO, went.group(1), knownNames, said);
         return Result.none();
+    }
+
+    private static final Pattern LAST_ASKED = Pattern.compile("(?sU)[^?]*[\\s,]+(\\p{L}+)\\s*!*\\?[?!]*");
+    /** Softeners of an order that are part of what is asked when the «?» hangs on them: «забудь всё?». */
+    private static final Set<String> ASKED_WORDS = Set.of("и", "все", "обратно");
+
+    /** «Забудь дачу, пожалуй?»: the «?» hangs on a word that only softens the order, the same words {@code oneStep} knows. */
+    private static boolean politeQuestion(String text) {
+        var asked = LAST_ASKED.matcher(text.toLowerCase(Locale.ROOT).replace('ё', 'е').strip());
+        return asked.matches() && !ASKED_WORDS.contains(asked.group(1)) && CompanionLocalCommands.oneStep(asked.group(1));
+    }
+
+    /** True when the whole phrase asks him to see the player home. A marker with a like name («до дома у реки») is no match. */
+    static boolean leadsHome(String text, String companionName) {
+        return text != null && HOME_LEAD.matcher(plain(text, companionName)).matches();
     }
 
     /** Only the remembering part of the phrase: used before the work grammar, so «запомни это дом2» keeps its digits. */
@@ -275,7 +311,7 @@ public final class CompanionPlaceSpeech {
     }
 
     /** True when the phrase names more than one leg: a comma or a step word («и», «потом», «обратно», «ещё раз»). */
-    private static boolean hasSteps(String said) {
+    static boolean hasSteps(String said) {
         if (said.contains(",")) return true;
         for (String word : CompanionMarkerNames.tokens(said)) if (STEPS.contains(word)) return true;
         return false;
@@ -341,7 +377,7 @@ public final class CompanionPlaceSpeech {
     }
 
     /** Lower case, ё as е, without «пожалуйста», his name in front or at the end and the full stop or «!» at the end. */
-    private static String plain(String text, String companionName) {
+    static String plain(String text, String companionName) {
         String value = text.toLowerCase(Locale.ROOT).replace('ё', 'е').strip();
         String name = companionName == null || companionName.isBlank() ? null : Pattern.quote(companionName.toLowerCase(Locale.ROOT).replace('ё', 'е'));
         if (name != null) value = value.replaceFirst("^" + name + "[,! ]+", "");

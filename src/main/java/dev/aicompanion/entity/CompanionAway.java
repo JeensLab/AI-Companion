@@ -14,10 +14,14 @@ public final class CompanionAway {
     /** Work done with his own hands: it needs his world to go on ticking with no player in it. */
     private static final Set<String> WORK = Set.of("gather_wood", "gather_dirt", "gather_loose", "gather_stone", "gather_block", "mine_ore",
             "dig_for_diamonds", "craft_item", "smelt_items", "collect_smelt", "goal_resume", "pick_up");
-    /** Words and looks into the bag: answered even where nothing ticks. */
-    private static final Set<String> WORDS = Set.of("verify_item", "stop", "wait", "goal_status", "goal_cancel", "goal_defer");
+    /** Words and looks into the bag: answered even where nothing ticks. A named place is the player's own spot, he needs nobody there. */
+    private static final Set<String> WORDS = Set.of("verify_item", "stop", "wait", "goal_status", "goal_cancel", "goal_defer",
+            "set_home", "remember_place");
 
     private CompanionAway() { }
+
+    /** Whether the order is taken from him while the player is in another dimension than he is. */
+    public static boolean runsAlone(String action) { return WORDS.contains(action) || WORK.contains(action); }
 
     /** What the answer depends on: whether he is in another dimension, there on the errand, and held there by chunk loading. */
     public record Reach(boolean apart, boolean errand, boolean held) {
@@ -46,7 +50,7 @@ public final class CompanionAway {
         if (WORDS.contains(action) || WORK.contains(action) && reach.held()) return null;
         if (WORK.contains(action)) return ELSEWHERE + ", а «Работа вдали от игрока» выключена: там без тебя ничего не сделаю. Позови через /companion summon.";
         boolean called = action.equals("come") || action.equals("follow") || action.equals("enter_room");
-        return ELSEWHERE + (called ? " и сам к тебе не приду." : ": без тебя этого не сделаю.") + " Позови через /companion summon.";
+        return ELSEWHERE + (called ? " и сам к тебе не приду." : ": без тебя этого не сделаю.") + " Скажи «тп ко мне» или позови через /companion summon.";
     }
 
     /** The answer to an order he cannot take where the player is not, or null when it goes on. */
@@ -70,6 +74,12 @@ public final class CompanionAway {
     static boolean playerElsewhere(CompanionEntity c) {
         ServerPlayer owner = online(c);
         return owner != null && owner.level() != c.level();
+    }
+
+    /** Farther from the player than he may fall behind on a walk he is led on: down in the mine, across the field. */
+    public static boolean apart(ServerPlayer player) {
+        CompanionEntity c = CompanionEvents.getOwnedCompanion(player);
+        return c != null && c.level() == player.level() && c.distanceTo(player) > CompanionCourse.LAG;
     }
 
     private static ServerPlayer online(CompanionEntity c) {

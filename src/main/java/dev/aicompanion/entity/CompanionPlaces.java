@@ -133,17 +133,20 @@ final class CompanionPlaces {
         }
     }
     /** The player's word: «это наш дом». Stands above anything he worked out himself. */
-    void nameHome(BlockPos pos) {
-        namedHome = new HomePlace(dimension(), pos.immutable());
+    void nameHome(BlockPos pos) { nameHome(net.minecraft.core.GlobalPos.of(owner.level().dimension(), pos)); }
+    void nameHome(net.minecraft.core.GlobalPos at) {
+        String dimension = at.dimension().location().toString();
+        BlockPos pos = at.pos();
+        namedHome = new HomePlace(dimension, pos.immutable());
         // His marker «дом» is asked before the named home, so it comes along, from another dimension or switched off too:
         // else «домой» would still lead to where he lived before.
         if (owner.getOwnerId() != null && owner.level() instanceof ServerLevel level) {
             var markers = CompanionMarkers.get(level.getServer());
             var marked = markers.matching(owner.getOwnerId(), "дом");
             var marker = marked.size() == 1 ? marked.getFirst() : markers.stored(owner.getOwnerId(), "дом");
-            if (marker != null) markers.addSaid(owner.getOwnerId(), marker.name(), level.dimension(), pos, level.getGameTime());
+            if (marker != null) markers.addSaid(owner.getOwnerId(), marker.name(), at.dimension(), pos, level.getGameTime());
         }
-        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension(), "position", pos);
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "home_named", "entity", owner.getUUID(), "dimension", dimension, "position", pos);
     }
     /** Home in this dimension: the player's marker «дом», else the home named by «это наш дом», else where the player builds, else the house he finished himself. Null when there is none. */
     Home home() {
@@ -162,6 +165,11 @@ final class CompanionPlaces {
         if (built != null) return new Home(built, PLAYER_BUILDS);
         BlockPos house = owner.work.house.finishedAnchor(level);
         return house == null ? null : new Home(house, OWN_HOUSE);
+    }
+    /** The home the player named, when it is in another dimension than he is; else null. */
+    net.minecraft.core.GlobalPos homeAway() {
+        ResourceLocation id = namedHome == null || namedHome.dimension.equals(dimension()) ? null : ResourceLocation.tryParse(namedHome.dimension);
+        return id == null ? null : net.minecraft.core.GlobalPos.of(ResourceKey.create(Registries.DIMENSION, id), namedHome.pos);
     }
     /**
      * The home the player named when it stands in another dimension, as he reads it («nether»), or "" when the home is

@@ -22,9 +22,9 @@ public final class CompanionPlanCodec {
     public static final int MAX_CRAFT = 640;
     public static final Set<String> ACTIONS = Set.of("follow", "wait", "come", "enter_room", "protect", "stop_protect", "wander", "stop", "enter_portal", "open_end_portal", "drop_items",
             "gather_wood", "gather_dirt", "gather_loose", "gather_stone", "store_items", "take_items", "sort_chests", "build_house", "craft_item", "place_block", "give_wood", "give_items", "equip_item", "unequip_item", "hunt_mobs", "smelt_items", "mine_ore", "hunt_animals", "build_pen", "breed_animals", "scout_traders", "trade_items", "farm_crops", "harvest_crops", "use_bone_meal", "obtain_item", "pursue_goal", "walk_heading", "survey_terrain", "recall_landmark", "guide_landmark", "recall_death", "guide_death", "set_home", "build_portal", "build_cobble_gen", "build_golem", "pick_up", "remember_place", "go_to_place", "repair_item", "disenchant_item", "compost_items", "campfire_song", "fish", "break_block", "sleep", "find_cave_exit", "row_boat", "eat_food",
-            "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
+            "tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat", "drink_potion",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
-            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location");
+            "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot", "tame_horse", "ride_horse", "dismount_horse", "pet_location", "brew_potions");
     private static final Set<String> PET_ORDERS = Set.of("tame_cat", "cat_status", "find_cat", "sit_cat", "follow_cat",
             "tame_dog", "dog_status", "find_dog", "sit_dog", "follow_dog",
             "tame_parrot", "parrot_status", "find_parrot", "sit_parrot", "follow_parrot");
@@ -264,6 +264,8 @@ public final class CompanionPlanCodec {
                 // A new portal («построй новый»), one here («построй здесь»), or none named: then a portal near or known is enough or led to.
                 if ("build_portal".equals(type) && !item.isEmpty() && !"new".equals(item) && !"here".equals(item) && !"light".equals(item)) throw invalid();
                 // Which portal, when the player named it; anything else written there is the nearest.
+                // The one item a guard takes: «shield» to cover with it, by whatever name the model calls it.
+                if ("protect".equals(type)) item = item.contains("shield") || item.contains("щит") ? "shield" : "";
                 if ("enter_portal".equals(type)) item = item.contains("nether") ? "nether" : item.contains("end") ? "end" : "";
                 // A long goal is a catalog id with a level of 1 or 2 (iron, diamond), for find_diamonds a count; the model cannot make one up.
                 if ("pursue_goal".equals(type) && (!dev.aicompanion.entity.CompanionPlaybooks.IDS.contains(item)
@@ -292,6 +294,8 @@ public final class CompanionPlanCodec {
                 // «Сделай костную муку в компостере»: plant scrap or one of its parts, or an item the player named.
                 if ("compost_items".equals(type) && !item.isEmpty() && !dev.aicompanion.entity.CompanionComposting.GROUPS.contains(item)
                         && !item.matches("[a-z0-9_.-]+:[a-z0-9/._-]+")) throw invalid();
+                // A potion by its effect's word; one he cannot brew is answered by the server.
+                if ("brew_potions".equals(type) && !item.matches("(?:minecraft:|potion:)?[a-z_]{1,40}")) throw invalid();
                 // fish: any fish, or one of the four the game's fishing gives.
                 if ("fish".equals(type) && item.isEmpty()) item = dev.aicompanion.entity.CompanionFishing.ANY;
                 if ("fish".equals(type) && !dev.aicompanion.entity.CompanionFishing.NAMES.contains(item)) throw invalid();
@@ -311,7 +315,9 @@ public final class CompanionPlanCodec {
                     boolean trip = tame != null && CompanionCourse.petSearchCourse(item, tame) != null;
                     if (count != 1 || !item.isEmpty() && !(type.startsWith("sit_") && item.equals("home")) && !trip) throw invalid();
                 }
-                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1 || !item.isEmpty())) throw invalid();
+                // The kind of animal to tame or ride, or none: a horse to tame, his own to ride.
+                if (Set.of("tame_horse", "ride_horse", "dismount_horse").contains(type) && (count != 1
+                        || !item.isEmpty() && (type.equals("dismount_horse") || dev.aicompanion.entity.CompanionMount.byItem(item) == null))) throw invalid();
                 if ("pet_location".equals(type) && (count != 1
                         || !"all".equals(item) && !"horse".equals(item) && CompanionPet.byId(item) == null)) throw invalid();
                 String slot = step.has("slot") ? step.get("slot").getAsString() : "auto";
@@ -341,6 +347,7 @@ public final class CompanionPlanCodec {
                 if (storage) slot = cell != null && dev.aicompanion.entity.CompanionContainers.cellOk(location, cell, "take_items".equals(type)) ? cell : "auto";
                 if ("sleep".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 if ("eat_food".equals(type) && (count != 1 || !item.isEmpty() || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
+                if ("drink_potion".equals(type) && (count != 1 || dev.aicompanion.entity.CompanionDrinking.Kind.byId(item) == null || !"auto".equals(slot) || !"near_player".equals(location))) throw invalid();
                 // A marker is named by the player's own word: 1..24 characters, never a coordinate triple.
                 if (("remember_place".equals(type) || "go_to_place".equals(type))
                         && (!dev.aicompanion.entity.CompanionMarkerNames.valid(item) || count != 1 || !"near_player".equals(location))) throw invalid();

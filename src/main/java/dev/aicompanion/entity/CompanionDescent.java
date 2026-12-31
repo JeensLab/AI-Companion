@@ -36,7 +36,7 @@ final class CompanionDescent {
     /** Ticks one step may stand without him on it, and the walks one cell may spend. */
     private static final int STEP_TICKS = 80, LEGS = 6;
     /** Ticks the way back may spend before his own stair is left standing (another player may need the ground). */
-    private static final int CLEANUP_TICKS = 8000;
+    private static final int CLEANUP_TICKS = 4000;
     private static final int DROP_WAIT = 60;
     private static final double REACH_SQR = 16.0D;
 
@@ -61,29 +61,31 @@ final class CompanionDescent {
     /** The cell of his stair he is stepping down onto: the walk is not read as «knocked off» halfway there. */
     private BlockPos stepping;
     private boolean recovering;
+    /** On cleanup from the top he first walks down the built steps, then climbs and takes them back. */
+    private boolean seekBottom;
+    private boolean pausedForFight;
+    private boolean fightNear;
+    private int fightLookedAt = -1, fightWaited;
     private String failureReason = "";
 
     CompanionDescent(CompanionEntity owner) { this.owner = owner; }
 
     boolean isActive() { return target != null || !placed.isEmpty(); }
     boolean isRecovering() { return recovering; }
+    boolean isFor(BlockPos cell) { return target != null && target.equals(cell); }
     int supportCount() { return placed.size(); }
     String failureReason() { return failureReason; }
-
-    /** The blocks the stair asks of him: the cells no floor already stands under. */
-    int plannedBlocks() {
-        int count = 0;
-        for (Step step : plan) if (step.lay()) count++;
-        return count;
-    }
 
     /**
      * One tick toward a drop below him: the stair planned from the cell he stands on, then cell by cell laid and stepped down,
      * until his body touches the drop. FAILED with the real reason — how much soil the stair asks and what he carries, or the
      * cell it cannot step into.
      */
-    Outcome tickTowardCell(BlockPos cell) {
-        if (!(owner.level() instanceof ServerLevel level) || recovering) return Outcome.FAILED;
+    Outcome tickTowardCell(net.minecraft.world.entity.item.ItemEntity drop) {
+        if (!(owner.level() instanceof ServerLevel level)) return Outcome.FAILED;
+        BlockPos cell = drop.blockPosition();
+        // Cleanup already stands on the stair: the pickup keeps waiting for it instead of giving the drop up.
+        if (recovering) return Outcome.WORKING;
         // The stair is a way of his own, so the player's switch holds it as it holds a column and a floor (PATH7, #105).
         if (!owner.buildWay()) return fail("спуск не строю: «Строить себе путь» выключен");
 
@@ -97,7 +99,15 @@ final class CompanionDescent {
             dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_planned", "entity", owner.getUUID(),
                     "drop", cell.toShortString(), "home", home.toShortString(), "cells", plan.size());
         }
-        if (next >= plan.size() && CompanionMiningNavigation.touchesCell(owner, owner.position(), cell)) { stalledTicks = 0; return Outcome.READY; }
+        if (next >= plan.size()) {
+            // The stair reaches the drop's level; READY means his own body reaches the item itself, not merely its cell.
+            if (owner.loot.touches(owner.position(), drop)) { stalledTicks = 0; return Outcome.READY; }
+            // The item lies at the far edge of its cell: lean the last step toward it, bounded, then give up and clean up.
+            if (++stalledTicks > 20) return fail("не дотянулся до выпавшего");
+            owner.getNavigation().stop();
+            owner.getMoveControl().setWantedPosition(drop.getX(), owner.getY(), drop.getZ(), .55D);
+            return Outcome.WORKING;
+        }
         if (++ticks > STEP_TICKS * (plan.size() + 2)) return fail("не успел спуститься");
         if (ticks % 20 == 0) dev.aicompanion.CompanionDiagnostics.event(owner.diagnosticTrace(), "descent_step", "entity", owner.getUUID(),
                 "drop", cell, "next", next, "cells", plan.size(), "placed", placed.size(), "at", owner.blockPosition(), "ground", owner.onGround());
@@ -105,26 +115,30 @@ final class CompanionDescent {
         if (next >= plan.size()) return fail("спуск пройден, а выпавшее не достаю");
         // A step down under way: he is between two cells of his own stair, and only his landing is looked for.
         if (stepping != null) {
-            if (at(stepping)) { next++; stepping = null; stalledTicks = 0; return Outcome.WORKING; }
+            if (at(stepping)) { next++; stepping = null; stalledTicks = 0; cooldown = LAY_INTERVAL; walking = null; return Outcome.WORKING; }
+            // The world may have changed since planning: the landing cell must still be free for his body and have its floor.
+            if (!CompanionMiningNavigation.standable(owner, stepping)
+                    || level.getBlockState(stepping.below()).getCollisionShape(level, stepping.below()).isEmpty())
+                return fail("ступень занята");
+            if (owner.distanceToSqr(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D) > 4.0D)
+                return walkByRoute(stepping, "не вернулся на свою клетку");
             if (++stalledTicks > STEP_TICKS) return fail("не шагнул вниз");
-            // The step down is one cell of his own stair: the game's move control or path can stop half a cell short of a
-            // one-wide diagonal cell and drop him past it, so his body is put on the cell's own centre. The cells under it
-            // were laid before he steps; no wall is crossed.
             owner.getNavigation().stop();
-            owner.setPos(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D);
-            owner.setDeltaMovement(0, Math.min(0, owner.getDeltaMovement().y), 0);
-            owner.setOnGround(true);
+            owner.getMoveControl().setWantedPosition(stepping.getX() + .5D, stepping.getY(), stepping.getZ() + .5D, .55D);
             return Outcome.WORKING;
         }
         Step step = plan.get(next);
         BlockPos from = next == 0 ? home : plan.get(next - 1).stand();
-        // Knocked off his own stair (a blow, a fall): back onto the cell he was on, then the step goes on.
-        if (!at(from)) {
-            if (!walkUp(from)) { if (++stalledTicks > STEP_TICKS) return fail("не вернулся на свою клетку"); }
-            return Outcome.WORKING;
-        }
+        // A fight or a blow can carry him off the stair: return to its cell by the game's own path, never a straight line.
+        if (!at(from)) return walkByRoute(from, "не вернулся на свою клетку");
         stalledTicks = 0;
-        if (step.lay() && level.getBlockState(step.block()).getCollisionShape(level, step.block()).isEmpty()) {
+        walking = null;
+        BlockPos stand = step.stand();
+        // The world may have changed since planning: a torch or a sign in the floor cell has no collision, but is not ours to
+        // replace (the review, 411). Check it before taking soil in hand.
+        BlockState floorNow = level.getBlockState(step.block());
+        if (floorNow.getCollisionShape(level, step.block()).isEmpty()) {
+            if (!floorNow.canBeReplaced()) return fail("место опоры занято: " + floorNow.getBlock().getName().getString());
             owner.getNavigation().stop();
             if (!prepareSoil()) return fail("Не могу взять землю в руку, проверь место в моей сумке");
             ItemStack hand = owner.getMainHandItem();
@@ -143,17 +157,13 @@ final class CompanionDescent {
                     (sound.getVolume() + 1.0F) * 0.5F, sound.getPitch() * 0.8F);
             level.gameEvent(GameEvent.BLOCK_PLACE, step.block(), GameEvent.Context.of(owner, state));
         }
-        // Step down onto the cell of his own stair, its centre: a diagonal one-wide cell is no walk of the game's, and the
-        // move control stopped at its edge and dropped him past the unlaid steps below (the review, 411). The cell under him
-        // is laid or was the world's own floor already; the body is where a player stepping down one block would stand.
+        // The landing cell can be occupied by now (a player's block): check it before he steps in.
+        if (!CompanionMiningNavigation.standable(owner, stand)) return fail("ступень занята");
+        // A real step down: the game's move control takes him over the edge; only his own landing ends the step.
         owner.getNavigation().stop();
         owner.workStatus("Спускаюсь к выпавшему.");
-        BlockPos stand = step.stand();
-        owner.setPos(stand.getX() + .5D, stand.getY(), stand.getZ() + .5D);
-        owner.setDeltaMovement(0, 0, 0);
-        owner.setOnGround(true);
-        next++;
-        cooldown = LAY_INTERVAL;
+        stepping = stand;
+        owner.getMoveControl().setWantedPosition(stand.getX() + .5D, stand.getY(), stand.getZ() + .5D, .55D);
         return Outcome.WORKING;
     }
 
@@ -173,7 +183,7 @@ final class CompanionDescent {
         // his floor has that floor over the cell below him, so no stair starts there): nearest first.
         List<BlockPos> starts = new ArrayList<>();
         starts.add(feet);
-        for (int dx = -3; dx <= 3; dx++) for (int dz = -3; dz <= 3; dz++) {
+        for (int dx = -10; dx <= 10; dx++) for (int dz = -10; dz <= 10; dz++) {
             if (dx == 0 && dz == 0) continue;
             BlockPos cell = feet.offset(dx, 0, dz);
             if (CompanionMiningNavigation.standable(owner, cell)) starts.add(cell.immutable());
@@ -293,6 +303,9 @@ final class CompanionDescent {
     /** The cells of the stair still standing, top to bottom: for the GameTest observer. */
     java.util.List<BlockPos> cells() { return List.copyOf(placed); }
 
+    /** Every floor cell of the plan, including the ready stone ones: for the GameTest observer. */
+    java.util.List<BlockPos> planCells() { return plan.stream().map(Step::block).toList(); }
+
     /** His feet are on this cell of his own stair (its middle, or near enough: a body on a cell's edge is on it). */
     private boolean at(BlockPos cell) {
         return owner.onGround() && Math.abs(owner.getY() - cell.getY()) < .5D
@@ -309,7 +322,24 @@ final class CompanionDescent {
         recovering = true;
         cooldown = cleanupTicks = stalledTicks = legs = 0;
         walking = null;
+        seekBottom = true;
+        fightNear = false; fightLookedAt = -1; fightWaited = 0;
         owner.getNavigation().stop();
+    }
+
+    /** The stair back waits for a fight as a column's descent does: the steps are his way out of the crowd's reach. */
+    boolean waitsForFight() {
+        if (!recovering) return false;
+        if (fightLookedAt < 0 || owner.tickCount - fightLookedAt >= 20) {
+            int near = CompanionHighGround.nearby(owner);
+            if (near == 0 && owner.getTarget() instanceof net.minecraft.world.entity.monster.Monster foe && foe.isAlive()
+                    && owner.distanceToSqr(foe) < 49) near = 2;
+            if (near != 0 && fightLookedAt >= 0) fightWaited += Math.min(owner.tickCount - fightLookedAt, 40);
+            fightLookedAt = owner.tickCount;
+            fightNear = near != 0 && fightWaited <= (near == 2 ? 20 * 120 : 20 * 30);
+        }
+        if (fightNear) pausedForFight = true;
+        return fightNear;
     }
 
     /** Called every tick by the recovery goal: true once the last of his stair is back in his bag or left standing. */
@@ -317,6 +347,7 @@ final class CompanionDescent {
         if (!(owner.level() instanceof ServerLevel level)) return true;
         if (!recovering) requestCleanup();
         if (!recovering) return true;
+        if (pausedForFight) { pausedForFight = false; seekBottom = true; }
         if (cooldown > 0) { cooldown--; return false; }
         if (awaitingDrop != null) {
             if (owner.loot.pendingNear(awaitingDrop, 1) && ++awaitingTicks <= DROP_WAIT) return false;
@@ -324,8 +355,17 @@ final class CompanionDescent {
             awaitingTicks = 0;
         }
         if (placed.isEmpty()) { clear(); return true; }
+        // A player's block or an old save's unproven cell is not his to take; drop it from the stair before any walk down.
+        placed.removeIf(cell -> {
+            boolean mine = stillMine(level, cell);
+            if (!mine) placedBlocks.remove(cell);
+            return !mine;
+        });
+        if (placed.isEmpty()) { clear(); return true; }
         if (++cleanupTicks > CLEANUP_TICKS && owner.onGround()) {
             failureReason = "Спуск оставил на месте: не успел разобрать";
+            owner.work.warnPillar(failureReason);
+            owner.workStatus(failureReason);
             clear();
             return true;
         }
@@ -333,6 +373,34 @@ final class CompanionDescent {
                 "at", owner.blockPosition(), "home", home.toShortString(), "left", placed.size(), "recovering", recovering, "ground", owner.onGround());
         BlockPos feet = owner.blockPosition();
         BlockPos support = feet.below();
+        // Cleanup from the top first walks down the built steps (one at a time, the way he came down), then climbs and takes
+        // them back: from the top the lower cells are out of reach, and a path search may think a one-wide stair is no walk.
+        if (seekBottom) {
+            BlockPos lowestStand = placed.stream().min(java.util.Comparator.comparingInt(BlockPos::getY))
+                    .map(BlockPos::above).orElse(null);
+            if (lowestStand == null || feet.getY() <= lowestStand.getY() || at(lowestStand)) seekBottom = false;
+            else if (!onStair(feet) && !at(home == null ? lowestStand : home)) {
+                // Off the stair (a fight, a blow): walk back to it by a real path, not a straight line through a wall.
+                if (walkByRoute(home == null ? lowestStand : home, "нижние ступени недосягаемы") == Outcome.FAILED) {
+                    leaveCleanup("Спуск оставил на месте: нижние ступени недосягаемы");
+                    return true;
+                }
+                return false;
+            } else {
+                BlockPos next = nextLowerStand(feet, lowestStand.getY());
+                if (next == null) seekBottom = false;
+                else {
+                    if (!next.equals(walking)) { walking = next; stalledTicks = 0; }
+                    owner.getNavigation().stop();
+                    owner.getMoveControl().setWantedPosition(next.getX() + .5D, next.getY(), next.getZ() + .5D, .55D);
+                    if (++stalledTicks > STEP_TICKS && owner.onGround()) {
+                        leaveCleanup("Спуск оставил на месте: нижние ступени недосягаемы");
+                        return true;
+                    }
+                    return false;
+                }
+            }
+        }
         // Up the way he came down: the stair is a walk of one-block steps, so the game's own path takes him home while he takes
         // his cells out from under him — the cell he stands on is never broken, only the ones he has already left. The next cell
         // is read only with his feet down: in the air over a step his feet are one above it, and the cell above that one is a step
@@ -340,36 +408,50 @@ final class CompanionDescent {
         boolean homeCell = owner.onGround() && owner.blockPosition().equals(home);
         if (!homeCell) {
             if (owner.onGround() && owner.getNavigation().isDone()) {
-                // No walk of the game's up the stair: it is his own cells, one up and one aside, and his feet take such a step
-                // only with a jump. Any stand cell just above him is the next step: one of his own, or a block the player put
-                // in its place that stays for good.
+                // No walk of the game's up the stair: it is his own cells, one up and one aside. Follow only those, never a
+                // cave ledge two blocks above that he cannot jump onto (the mine series' stuck stair, 16.12).
                 BlockPos upStand = null;
                 double bestUp = Double.MAX_VALUE;
-                for (int dx = -2; dx <= 2; dx++) for (int dz = -2; dz <= 2; dz++) for (int dy = 1; dy <= 2; dy++) {
-                    BlockPos candidate = feet.offset(dx, dy, dz);
+                // Follow the whole plan, including steps laid on a ready cave floor; own placed cells remain for a reloaded stair.
+                for (Step step : plan) {
+                    BlockPos candidate = step.stand();
+                    if (candidate.getY() != feet.getY() + 1) continue;
                     if (!CompanionMiningNavigation.standable(owner, candidate)) continue;
                     double distance = candidate.distSqr(feet);
                     if (distance > 9.0D || distance >= bestUp) continue;
                     bestUp = distance;
                     upStand = candidate;
                 }
-                if (upStand != null) walkUp(upStand);
-                else {
-                    // Nothing of his stair above him: home is the only cell left, or the route is walked as any cell.
+                if (upStand == null) for (BlockPos floor : placed) {
+                    BlockPos candidate = floor.above();
+                    if (candidate.getY() != feet.getY() + 1) continue;
+                    if (!CompanionMiningNavigation.standable(owner, candidate)) continue;
+                    double distance = candidate.distSqr(feet);
+                    if (distance > 9.0D || distance >= bestUp) continue;
+                    bestUp = distance;
+                    upStand = candidate;
+                }
+                if (upStand != null) {
+                    int busy = owner.work.route.busyAnswers(), notSearched = owner.work.route.notSearchedAnswers();
+                    Path up = owner.work.route.toCells(java.util.Set.of(upStand));
+                    if (up != null && up.canReach()) CompanionMiningNavigation.walk(owner, up);
+                    else if (owner.work.route.busyAnswers() == busy && owner.work.route.notSearchedAnswers() == notSearched) walkUp(upStand);
+                } else {
+                    int busy = owner.work.route.busyAnswers(), notSearched = owner.work.route.notSearchedAnswers();
                     Path wayHome = owner.work.route.toCells(java.util.Set.of(home));
                     if (wayHome != null && wayHome.canReach()) CompanionMiningNavigation.walk(owner, wayHome);
-                    else walkUp(home);
+                    else if (owner.work.route.busyAnswers() != busy || owner.work.route.notSearchedAnswers() != notSearched) {
+                        // The search is running or did not run this tick: no jump yet, home may still be found.
+                    } else if (!owner.blockPosition().equals(home)) {
+                        failureReason = "Спуск оставил на месте: не нашёл пути домой";
+                        owner.work.warnPillar(failureReason);
+                        owner.workStatus(failureReason);
+                        clear();
+                        return true;
+                    }
                 }
             }
-        } else if (!owner.getNavigation().isDone()) {
-            owner.getNavigation().stop();
         }
-        placed.removeIf(cell -> {
-            boolean mine = stillMine(level, cell);
-            if (!mine) placedBlocks.remove(cell);
-            return !mine;
-        });
-        if (placed.isEmpty()) { clear(); return true; }
         BlockPos pick = null;
         int lowest = Integer.MAX_VALUE;
         for (BlockPos cell : placed) {
@@ -384,7 +466,22 @@ final class CompanionDescent {
         // Nothing below him in reach: he still stands on a cell of his own stair, and the walk home lifts him off it.
         if (homeCell && placed.contains(support)) { take(level, support); return false; }
         if (placed.isEmpty()) { clear(); return true; }
+        // A fight or a blow can leave him above steps he can no longer reach: walk down to the lowest of them again, by
+        // the game's own path, rather than stand at the top (the review, 411).
+        BlockPos lowestStand = placed.stream().min(java.util.Comparator.comparingInt(BlockPos::getY)).map(BlockPos::above).orElse(null);
+        if (lowestStand != null && owner.blockPosition().getY() - lowestStand.getY() > 3 && !at(lowestStand)) {
+            seekBottom = true;
+            return false;
+        }
         return false;
+    }
+
+    /** Leave what is still standing, telling the player why, instead of waiting out the cleanup clock. */
+    private void leaveCleanup(String why) {
+        failureReason = why;
+        owner.work.warnPillar(why);
+        owner.workStatus(why);
+        clear();
     }
 
     /** One of his own cells taken back, its drop into the world for the pickup; false while the tool cannot take it. */
@@ -422,7 +519,46 @@ final class CompanionDescent {
         if (state.isAir()) return false;
         if (owner.getOwnerId() != null && CompanionPlayerBuilds.get(level.getServer()).placedNatural(owner.getOwnerId(), level).test(pos)) return false;
         net.minecraft.world.level.block.Block expected = placedBlocks.get(pos);
-        return expected == null || state.getBlock() == expected;
+        return expected != null && state.getBlock() == expected;
+    }
+
+    /** Whether his feet are on one of this stair's stands, or on its top cell. */
+    private boolean onStair(BlockPos feet) {
+        if (home != null && at(home)) return true;
+        for (BlockPos floor : placed) if (at(floor.above())) return true;
+        // A step laid on ready stone or a player's block is not in placed, but it is still a stand of the stair: without it
+        // he bounces between the stone and home after a fight (the review, 411).
+        for (Step step : plan) if (at(step.stand())) return true;
+        return false;
+    }
+
+    /** The next built stair stand below his feet, not below the lowest remaining own cell: to step down to before taking them. */
+    private BlockPos nextLowerStand(BlockPos feet, int minY) {
+        BlockPos best = null;
+        for (Step step : plan) {
+            BlockPos at = step.stand();
+            if (at.getY() >= feet.getY() || at.getY() < minY) continue;
+            if (!CompanionMiningNavigation.standable(owner, at)) continue;
+            if (best == null || at.getY() > best.getY()) best = at;
+        }
+        if (best == null) for (BlockPos floor : placed) {
+            BlockPos at = floor.above();
+            if (at.getY() >= feet.getY() || at.getY() < minY) continue;
+            if (!CompanionMiningNavigation.standable(owner, at)) continue;
+            if (best == null || at.getY() > best.getY()) best = at;
+        }
+        return best;
+    }
+
+    /** Walk back to a stair cell by a real path; false only when no way is there and the search is not busy. */
+    private Outcome walkByRoute(BlockPos cell, String failure) {
+        if (walking == null || !walking.equals(cell)) { walking = cell.immutable(); stalledTicks = 0; }
+        if (!owner.getNavigation().isDone()) return Outcome.WORKING;
+        int busy = owner.work.route.busyAnswers(), notSearched = owner.work.route.notSearchedAnswers();
+        Path way = owner.work.route.toCells(java.util.Set.of(cell));
+        if (way != null && way.canReach()) { CompanionMiningNavigation.walk(owner, way); stalledTicks = 0; return Outcome.WORKING; }
+        if (owner.work.route.busyAnswers() != busy || owner.work.route.notSearchedAnswers() != notSearched) return Outcome.WORKING;
+        return ++stalledTicks > STEP_TICKS ? fail(failure) : Outcome.WORKING;
     }
 
     /** A walk to the cell of his stair above him: a step up the way he came down, taken as the column's own jump is. */
@@ -543,5 +679,6 @@ final class CompanionDescent {
         walking = null;
         stepping = null;
         recovering = false;
+        seekBottom = false;
     }
 }

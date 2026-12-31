@@ -37,20 +37,30 @@ public final class CompanionHintPhraseTests {
      *  Possessive: a plain * over a group recurses once per character, and the longest prompt line overflowed the stack on CI. */
     private static final Pattern COMMENT = Pattern.compile("(\"(?:\\\\.|[^\"\\\\\n])*+\"|'(?:\\\\.|[^'\\\\\n])++')|//[^\n]*|/\\*(?s:.*?)\\*/");
     /** Hints that are no direct command on purpose, each with its reason. */
-    private static final Map<String, String> EXCEPTIONS = Map.of();
+    private static final Map<String, String> EXCEPTIONS = Map.of(
+            "обходим", "the answer to his question about the water, a direct command only while it is open (CompanionRoundTests)");
     /** What the code puts into a hint: each variable part of one, by its expression, with words it can hold. A new one fails the test. */
-    private static final Map<String, List<String>> PARTS = Map.of(
-            "count + \" \" + word", List.of("3 алмаза"),
-            "to", List.of("к крепости", "к адской крепости", "к порталу"),
-            "site.to", List.of("к адской крепости", "к порталу"),
-            "piece", List.of("шлем", "нагрудник", "поножи", "ботинки"),
-            "clean", List.of("дача"),
+    private static final Map<String, List<String>> PARTS = Map.ofEntries(
+            Map.entry("count + \" \" + word", List.of("3 алмаза")),
+            Map.entry("to", List.of("к крепости", "к адской крепости", "к порталу")),
+            Map.entry("project.command", java.util.Arrays.stream(dev.aicompanion.dream.DreamProject.values())
+                    .map(project -> project.command).toList()),
+            Map.entry("site.to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("result.site().to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("like.site().to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("askedSite.to", dev.aicompanion.entity.CompanionSites.ways()),
+            Map.entry("piece", List.of("шлем", "нагрудник", "поножи", "ботинки")),
+            Map.entry("clean", List.of("дача")),
             // CompanionGrinding: every item it can hold is walked in CompanionGrindingTests.
-            "phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов"),
-            "phrase(named)", List.of("сними чары с деревянной кирки"),
-            "CompanionMarkerNames.clean(said)", List.of("дача"));
+            Map.entry("phrase(item)", List.of("сними чары с алмазной кирки", "сними чары с кожаных штанов")),
+            Map.entry("phrase(named)", List.of("сними чары с деревянной кирки")),
+            // CompanionBrewing: the order said again when a long goal would take «продолжай».
+            Map.entry("goOnWords(kind, most)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости")),
+            Map.entry("goOnWords(potion, wanted)", List.of("продолжай", "свари 1 зелье лечения", "свари 3 зелья силы", "свари 2 зелья огнестойкости")),
+            Map.entry("CompanionMarkerNames.clean(said)", List.of("дача")));
     /** The goals of the catalog he names (CompanionRoad of «что дальше?» among others), and the same order in the player's other words. */
     private static final Map<String, String> GOALS = Map.of(
+            "Олег, продолжай, победи дракона", "defeat_ender_dragon", "давай победим дракона", "defeat_ender_dragon", "пошли убивать дракона!", "defeat_ender_dragon",
             "победи дракона", "defeat_ender_dragon", "убей дракона", "defeat_ender_dragon", "одолей дракона", "defeat_ender_dragon",
             "Олег, победи дракона Края!", "defeat_ender_dragon", "давай убей эндер-дракона, пожалуйста", "defeat_ender_dragon",
             "подготовься к Незеру", "prepare_nether", "Олег, подготовься к походу в ад.", "prepare_nether");
@@ -83,7 +93,7 @@ public final class CompanionHintPhraseTests {
         List<String> wrong = new ArrayList<>();
         for (String phrase : new String[] {"как победить дракона?", "как убить дракона", "победишь дракона?", "победи дракона?", "сможешь победить дракона",
                 "не надо побеждать дракона", "не убивай дракона", "не готовься к Незеру", "мы вчера победили дракона", "я убил дракона", "дракона победи сначала в мечтах",
-                "победи дракона и собери опыт", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
+                "победи дракона и собери опыт", "пошли убивать дракона?", "не продолжай убивать дракона", "продолжай копать, потом победи дракона", "идём к дракону", "продолжай, победи зомби", "подготовься к Незеру, а потом спать", "потом победи дракона", "победи дракона потом", "убей 2 дракона", "победи двух драконов",
                 "Боря, победи дракона", "победи дракона, Боря", "скажи, ты подготовился к Незеру?", "подготовься к Незеру без меня", "когда подготовишься, победи дракона"}) {
             String routed = routed(phrase);
             if (routed != null && routed.contains("pursue_goal")) wrong.add("«" + phrase + "» → " + routed);

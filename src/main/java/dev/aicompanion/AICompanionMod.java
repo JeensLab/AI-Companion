@@ -54,7 +54,13 @@ public final class AICompanionMod {
         modContainer.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT, OpenRouterConfig.SPEC);
         ENTITY_TYPES.register(modEventBus);
         MENUS.register(modEventBus);
+        dev.aicompanion.dream.DreamArtifacts.register(modEventBus);
         ITEMS.register(modEventBus);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::layout);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::login);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::respawn);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::protectGift);
+        NeoForge.EVENT_BUS.addListener(dev.aicompanion.dream.DreamRewards::pickedUp);
         modEventBus.addListener(CompanionEntity::createAttributes);
         modEventBus.addListener(dev.aicompanion.entity.CompanionChunkTicket::register);
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onPlayerLoggedIn);
@@ -67,6 +73,8 @@ public final class AICompanionMod {
         NeoForge.EVENT_BUS.addListener(CompanionEvents::onFarmlandTrample);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, CompanionEvents::onBlockPlaced);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, CompanionEvents::onBlockBroken);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionHomeOffer::onBlockBroken);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionHomeOffer::onBlockPlaced);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionGoals::pickedUp);
         NeoForge.EVENT_BUS.addListener(dev.aicompanion.entity.CompanionDragonArrows::onImpact);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, dev.aicompanion.entity.CompanionBuildPlans::onBlockPlaced);

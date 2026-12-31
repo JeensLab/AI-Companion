@@ -21,7 +21,7 @@ final class CompanionEquipment {
     private static final float SHIELD_WEARS_FROM = 3;
     final CompanionEntity c;
 
-    CompanionEquipment(CompanionEntity c) { this.c = c; }
+    CompanionEquipment(CompanionEntity c) { this.c = c; this.gifts = new CompanionToolGift(c); }
 
     public String getEquipmentForAi() {
         List<String> equipment = new java.util.ArrayList<>();
@@ -335,34 +335,52 @@ final class CompanionEquipment {
 
     /**
      * A piece that was on him when he died goes back on as he takes it up, that very stack (ticket 294: it lay in his bag for seven
-     * minutes), unless something as good is on him. Anything else he picks up stays in the bag.
+     * minutes), unless something as good is on him. So does armor the player threw to him; anything else he picks up stays in the bag.
      */
     void putBackOn(net.minecraft.world.entity.item.ItemEntity fell) {
+        gifts.received(fell);
         String was = fell.getPersistentData().getString(CompanionBag.WORN);
-        if (was.isEmpty() || c.inventoryViewers > 0 || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
+        if (was.isEmpty() || !fell.getPersistentData().hasUUID(CompanionBag.BELONGINGS)
                 || !fell.getPersistentData().getUUID(CompanionBag.BELONGINGS).equals(c.getOwnerId())) return;
-        EquipmentSlot slot = EquipmentSlot.byName(was);
+        wearTaken(fell.getItem(), EquipmentSlot.byName(was), "worn_at_death");
+    }
+
+    /** Armor the player threw to him, just taken into the bag: on him at once, in a fight too, unless something as good is on. Not a cursed piece he could not take off. */
+    boolean wearGift(ItemStack gift) {
+        if (!(gift.getItem() instanceof net.minecraft.world.item.ArmorItem) || c.carriedForPlayer(gift) || net.minecraft.world.item.enchantment.EnchantmentHelper.has(gift,
+                net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE)) return false;
+        EquipmentSlot slot = c.getEquipmentSlotForItem(gift);
+        return slot.getType() == EquipmentSlot.Type.HUMANOID_ARMOR && wearTaken(gift, slot, "gift");
+    }
+
+    private boolean wearTaken(ItemStack taken, EquipmentSlot slot, String why) {
+        if (c.inventoryViewers > 0) return false;
         ItemStack worn = c.getItemBySlot(slot);
-        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(fell.getItem(), slot)
-                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return;
+        if (!worn.isEmpty() && (!(worn.getItem() instanceof net.minecraft.world.item.ArmorItem) || equipmentScore(worn, slot) >= equipmentScore(taken, slot)
+                || net.minecraft.world.item.enchantment.EnchantmentHelper.has(worn, net.minecraft.world.item.enchantment.EnchantmentEffectComponents.PREVENT_ARMOR_CHANGE))) return false;
         for (int index = 0; index < c.companionInventory.size(); index++) {
             ItemStack kept = c.companionInventory.get(index);
-            if (!ItemStack.matches(kept, fell.getItem())) continue;
+            if (!ItemStack.matches(kept, taken)) continue;
             c.companionInventory.set(index, worn.copy()); // one for one: what he wore takes its cell
             c.setItemSlot(slot, kept);
             dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), "equipment_changed", "entity", c.getUUID(), "slot", slot.getName(),
                     "before", worn.isEmpty() ? "empty" : BuiltInRegistries.ITEM.getKey(worn.getItem()),
-                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", "worn_at_death");
+                    "after", BuiltInRegistries.ITEM.getKey(kept.getItem()), "requested", why);
             c.refreshInventorySummary();
-            return;
+            return true;
         }
+        return false;
     }
+
+    /** What the player threw to him, judged once a second with the hands' own upkeep. */
+    final CompanionToolGift gifts;
 
     /**
      * His own shield goes into his empty left hand and stays there, as a player keeps one (owner 03.12): ready for a blow out of
      * nowhere, and back after work that needed the hand. Not a shield he carries for the player, nor after «сними щит».
      */
     void wearOwnShield() {
+        gifts.tick();
         if (ownShieldOn && !c.ownShieldOff && c.getOffhandItem().isEmpty()) equipItemInternal("shield", "offhand");
     }
     /** The player's setting «Свой щит в левой руке» (not saved); off, a shield is worn only when he is told and none is made. */
@@ -380,13 +398,69 @@ final class CompanionEquipment {
             if (matchesEquipment(c.getMainHandItem(), c.preferredWeapon)) return;
             if (equipItemInternal(c.preferredWeapon, "mainhand").success()) return;
         }
+        ItemStack choice = betterThanHand();
+        if (!choice.isEmpty()) equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+    }
+
+    /** The bag's weapon that beats what he holds, or empty. */
+    private ItemStack betterThanHand() {
         ItemStack choice = bestWeapon(stack -> stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES));
         // No sword or axe in the bag or the hand: the hardest-hitting pickaxe, as a player would; a stone pickaxe against a zombie
         // is an even trade he can lose by one blow while an iron one lies in the bag. The hand is not in the bag: a held sword stays.
         ItemStack hand = c.getMainHandItem();
         if (choice.isEmpty() && !hand.is(ItemTags.SWORDS) && !hand.is(ItemTags.AXES)) choice = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
-        if (!choice.isEmpty() && meleeScore(choice) > meleeScore(c.getMainHandItem()))
-            equipItemInternal(BuiltInRegistries.ITEM.getKey(choice.getItem()).toString(), "mainhand");
+        return !choice.isEmpty() && meleeScore(choice) > meleeScore(hand) ? choice : ItemStack.EMPTY;
+    }
+
+    /**
+     * A blow with the weapon {@link #selectWeaponForCombat} would take (no bow) or a pickaxe over a bare hand, for a goal that must keep its tool: the two trade places for the blow alone and are
+     * back after it, the same stacks in the same cells. The game gives a new hand item its damage only on the next tick, so it is given and taken back here.
+     */
+    void blowWithWeapon(Runnable blow) {
+        ItemStack held = c.getMainHandItem(), weapon = ItemStack.EMPTY;
+        String chosen = c.preferredWeapon;
+        if (!chosen.isEmpty() && matchesEquipment(held, chosen)) weapon = held;
+        else if (!chosen.isEmpty()) weapon = bestWeapon(stack -> matchesEquipment(stack, chosen));
+        if (weapon.isEmpty()) weapon = betterThanHand();
+        // One blow, not a fight: a stone pickaxe loses to a fist by damage over time, yet its blow is three times the fist's.
+        if (weapon.isEmpty() && !isMelee(held) && !held.is(ItemTags.PICKAXES)) {
+            ItemStack pickaxe = bestWeapon(stack -> stack.is(ItemTags.PICKAXES));
+            if (!pickaxe.isEmpty() && equipmentScore(pickaxe, EquipmentSlot.MAINHAND) > equipmentScore(held, EquipmentSlot.MAINHAND)) weapon = pickaxe;
+        }
+        int slot = -1;
+        for (int i = 0; i < c.companionInventory.size(); i++) if (c.companionInventory.get(i) == weapon) slot = i;
+        if (weapon.isEmpty() || weapon == held || slot < 0) {
+            // The hand may have changed since the game last looked at it (a rescue takes its tool and the weapon comes back between ticks).
+            handAttributes(held, held);
+            boolean armed = !held.isEmpty();
+            blow.run();
+            if (armed && held.isEmpty()) c.refreshInventorySummary();
+            return;
+        }
+        ItemStack fresh = weapon.copy();
+        c.companionInventory.set(slot, held);
+        c.setItemSlot(EquipmentSlot.MAINHAND, weapon);
+        handAttributes(held, weapon);
+        blow.run();
+        // Dead of the blow (thorns): what he held has dropped where he fell.
+        if (!c.isAlive()) return;
+        ItemStack used = c.getMainHandItem();
+        c.setItemSlot(EquipmentSlot.MAINHAND, held);
+        c.companionInventory.set(slot, used);
+        handAttributes(fresh, held);
+        // Broken on the blow: gone from the bag he reads out.
+        if (used.isEmpty()) c.refreshInventorySummary();
+    }
+
+    private void handAttributes(ItemStack from, ItemStack to) {
+        from.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.removeModifier(modifier.id());
+        });
+        to.forEachModifier(EquipmentSlot.MAINHAND, (attribute, modifier) -> {
+            var instance = c.getAttribute(attribute);
+            if (instance != null) instance.addOrUpdateTransientModifier(modifier);
+        });
     }
 
     /**
@@ -404,7 +478,7 @@ final class CompanionEquipment {
     }
 
     /** Damage over time, not per blow: a wooden axe hits harder than a stone sword but twice as rarely, and loses a fight the sword wins. */
-    private double meleeScore(ItemStack stack) { return equipmentScore(stack, EquipmentSlot.MAINHAND) * CompanionCombat.attackSpeed(stack); }
+    double meleeScore(ItemStack stack) { return equipmentScore(stack, EquipmentSlot.MAINHAND) * CompanionCombat.attackSpeed(stack); }
 
     static boolean isMelee(ItemStack stack) { return stack.is(ItemTags.SWORDS) || stack.is(ItemTags.AXES); }
 
@@ -437,6 +511,7 @@ final class CompanionEquipment {
         if (broken) {
             c.setItemSlot(LivingEntity.getSlotForHand(hand), ItemStack.EMPTY);
             c.playSound(SoundEvents.SHIELD_BREAK, 0.8F, 0.8F + c.getRandom().nextFloat() * 0.4F);
+            if (hand == InteractionHand.OFF_HAND) c.bodyguard.broke();
         }
         dev.aicompanion.CompanionDiagnostics.event(c.diagnostics.trace(), broken ? "shield_broken" : "shield_wear", "entity", c.getUUID(), "damage", damage, "wear", wear,
                 "left", broken ? 0 : shield.getMaxDamage() - shield.getDamageValue());

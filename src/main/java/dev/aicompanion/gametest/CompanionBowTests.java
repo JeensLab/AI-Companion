@@ -104,6 +104,36 @@ public final class CompanionBowTests {
         }));
     }
 
+    /** A blaze hanging five blocks over his head: too high for the sword and nearer than the bow was taken for, so he stood under it with the sword. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void aBlazeRightOverheadIsShot(GameTestHelper h) {
+        ground(h);
+        var blaze = h.spawn(EntityType.BLAZE, 16, GROUND + 6, 16);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        CompanionEntity companion = spawn(h, 16, 16);
+        companion.setItem(0, new ItemStack(Items.BOW));
+        companion.setItem(1, new ItemStack(Items.ARROW, 16));
+        companion.setItem(2, new ItemStack(Items.IRON_SWORD));
+        companion.setTarget(blaze);
+        h.succeedWhen(() -> h.assertTrue(blaze.getHealth() < blaze.getMaxHealth(), "Not one hit; arrows left " + count(companion, Items.ARROW) + ", in hand " + companion.getMainHandItem()));
+    }
+
+    /** The player right before him, less than a block off: the arrow would begin its way inside the room kept round the player, and it went into the player's back. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
+    public static void noArrowIntoThePlayerRightBeforeHim(GameTestHelper h) {
+        ground(h);
+        CompanionEntity companion = spawn(h, 16, 8);
+        Zombie zombie = onTheGround(h, 16, 24);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
+        BlockPos at = h.absolutePos(new BlockPos(16, GROUND + 1, 8));
+        owner.teleportTo(at.getX() + .5, at.getY(), at.getZ() + 1.3);
+        companion.setItem(0, new ItemStack(Items.BOW));
+        companion.setItem(1, new ItemStack(Items.ARROW, 16));
+        companion.setTarget(zombie);
+        h.runAtTickTime(40, () -> h.succeedIf(() -> h.assertTrue(arrows(h).isEmpty() && count(companion, Items.ARROW) == 16, "An arrow left right behind the player")));
+    }
+
     /** A cow on the line is spared the same way. */
     @GameTest(template = "tall_tree", timeoutTicks = 300, batch = "bow")
     public static void noArrowPastACow(GameTestHelper h) {

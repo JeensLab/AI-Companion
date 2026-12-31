@@ -10,9 +10,11 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.Tags;
 
@@ -56,6 +58,8 @@ final class CompanionExpeditionDig {
     private String stuckWhy = "";
     private List<BlockPos> around = List.of();
     private BlockPos reaching;
+    /** Where the way was last looked for from under a step too high to jump ({@link #reach}). */
+    private BlockPos lookedFrom;
     private int aroundIndex;
     private boolean tried;
     /** Blocks broken so far: a counter the stall watchdog sees move. */
@@ -138,11 +142,22 @@ final class CompanionExpeditionDig {
         if (!holdTool(tool)) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
-        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !CompanionMiningNavigation.visible(owner, eye, pos)) {
+        if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
             w.breaking.reset();
             return ++unseen > UNSEEN_PATIENCE ? stuck(eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH ? "reach" : "unseen") : Status.WORKING;
         }
         return w.breaking.tick(level, pos) ? harvest(level, pos, state) : Status.WORKING;
+    }
+
+    /**
+     * The cell is in his sight, a cell over his eyes by the middle of its lower face too: from a tunnel two high the third cell of a landing shows
+     * nothing else, and the ray to its middle or its near edge ends in the ceiling over his head.
+     */
+    private boolean sees(Vec3 eye, BlockPos pos) {
+        if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
+        if (eye.y >= pos.getY()) return false;
+        var hit = owner.level().clip(new ClipContext(eye, Vec3.atBottomCenterOf(pos).add(0, .01, 0), ClipContext.Block.COLLIDER, ClipContext.Fluid.NONE, owner));
+        return hit.getType() == HitResult.Type.BLOCK && hit.getBlockPos().equals(pos);
     }
 
     private Status stuck(String why) {
@@ -170,6 +185,11 @@ final class CompanionExpeditionDig {
         int room = SEAL_RESERVE - CompanionSeal.available(owner) - w.mine.heldCount();
         int toolRoom = CompanionExpeditionSupply.STONE_RESERVE - CompanionTools.count(owner, ItemTags.STONE_TOOL_MATERIALS);
         for (ItemStack stack : drops) {
+            // The flint a goal's flint and steel is to be made of comes up at once, as ore does.
+            if (CompanionAgendaDetour.wanted(owner, stack) && w.items.canStore(List.of(stack))) {
+                owner.dropHarvest(lastBroken, List.of(stack));
+                continue;
+            }
             boolean forTools = w.expedition.active() && stack.is(ItemTags.STONE_TOOL_MATERIALS) && toolRoom > 0;
             if ((forTools || CompanionSeal.seals(stack) && room > 0) && w.items.canStore(List.of(stack))) {
                 kept.add(stack);
@@ -185,10 +205,12 @@ final class CompanionExpeditionDig {
     /** In the order of {@link CompanionSeal}'s preference, the best first. */
     static final List<Item> SEALING_ROCK = List.of(Items.TUFF, Items.ANDESITE, Items.DIORITE, Items.GRANITE);
 
-    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones. */
+    /** What he can do without when the bag is full, the most useless first: rubble, what mobs leave, raw copper, wooden tools worn out by the stone ones, gunpowder and what grass and caves leave. */
     static final List<Set<Item>> SPARE = List.of(
             Set.of(Items.DIRT, Items.COARSE_DIRT, Items.ROOTED_DIRT, Items.GRAVEL, Items.SAND, Items.NETHERRACK),
-            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL));
+            Set.of(Items.ROTTEN_FLESH, Items.BONE, Items.SPIDER_EYE), Set.of(Items.RAW_COPPER), Set.of(Items.WOODEN_PICKAXE, Items.WOODEN_SHOVEL),
+            Set.of(Items.GUNPOWDER, Items.WHEAT_SEEDS, Items.BEETROOT_SEEDS, Items.POISONOUS_POTATO, Items.BIG_DRIPLEAF, Items.SMALL_DRIPLEAF,
+                    Items.HANGING_ROOTS, Items.MOSS_CARPET));
 
     static boolean spare(ItemStack stack) { return SPARE.stream().anyMatch(items -> items.contains(stack.getItem())); }
 
@@ -208,7 +230,7 @@ final class CompanionExpeditionDig {
         int slot = -1, rank = SPARE.size();
         for (int i = 0; i < owner.getContainerSize(); i++) {
             for (int r = 0; r < rank; r++) {
-                if (!owner.carriedForPlayer(owner.getItem(i)) && !owner.freeCell.ordered(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
+                if (!owner.carriedForPlayer(owner.getItem(i)) && !owner.freeCell.ordered(owner.getItem(i)) && owner.work.handOver.reserved(owner.getItem(i)) == 0 && !CompanionAgendaDetour.keeps(owner, owner.getItem(i)) && (SPARE.get(r).contains(owner.getItem(i).getItem()) && !lastSeals(owner, owner.getItem(i)) || r == 0 && surplusRock(owner, owner.getItem(i)))) { slot = i; rank = r; break; }
             }
         }
         return slot;
@@ -344,7 +366,8 @@ final class CompanionExpeditionDig {
         BlockPos feet = owner.blockPosition();
         net.minecraft.world.phys.Vec3 eye = owner.getEyePosition();
         for (BlockPos pos : BlockPos.betweenClosed(feet.offset(-radius, -radius, -radius), feet.offset(radius, radius, radius))) {
-            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES)) continue;
+            // One under a step of his stairs is left there, so it is no reason to wear the pickaxe.
+            if (!level.hasChunkAt(pos) || !level.getBlockState(pos).is(BlockTags.DIAMOND_ORES) || w.mine.carriesStand(pos)) continue;
             for (Direction side : Direction.values()) {
                 if (CompanionShaftPlan.open(level, pos.relative(side))) {
                     if (CompanionMiningNavigation.visible(owner, eye, pos)) return true;
@@ -490,20 +513,30 @@ final class CompanionExpeditionDig {
     /**
      * {@link #walkTo}, and once the straight push has not brought him into the cell, the way round what blocks it (see
      * {@link CompanionExpeditionApproach}), walked cell by cell. No way found leaves the straight push to run out its patience.
+     * A cell two up is over his jump, and no push brings him into it: a blow threw him down a step on the way there (ticket 317). The way is
+     * looked for at once from where he landed, on the way round too, once for each such landing.
      */
     boolean reach(BlockPos to) {
-        if (!to.equals(reaching)) { reaching = to.immutable(); around = List.of(); aroundIndex = 0; tried = false; }
+        if (!to.equals(reaching)) { reaching = to.immutable(); around = List.of(); aroundIndex = 0; tried = false; lookedFrom = null; }
+        BlockPos next = aroundIndex < around.size() ? around.get(aroundIndex) : to, here = owner.blockPosition();
+        if (owner.onGround() && next.getY() > here.getY() + 1 && !here.equals(lookedFrom)) { lookedFrom = here; lookAround(to); }
         if (aroundIndex < around.size()) {
-            if (walkTo(around.get(aroundIndex)) && ++aroundIndex == around.size()) { reaching = null; return true; }
+            if (!walkTo(around.get(aroundIndex))) return false;
+            lookedFrom = null;
+            if (++aroundIndex == around.size()) { reaching = null; return true; }
             return false;
         }
         if (walkTo(to)) { reaching = null; return true; }
         if (!tried && walkTicks >= PATH_AFTER) {
             tried = true;
-            List<BlockPos> path = CompanionExpeditionApproach.path((ServerLevel) owner.level(), owner.blockPosition(), to);
-            if (path != null && path.size() > 1) { around = path; aroundIndex = 0; }
+            lookAround(to);
         }
         return false;
+    }
+
+    private void lookAround(BlockPos to) {
+        List<BlockPos> path = CompanionExpeditionApproach.path((ServerLevel) owner.level(), owner.blockPosition(), to);
+        if (path != null && path.size() > 1) { around = path; aroundIndex = 0; }
     }
 
     boolean walkStuck() { return walkTicks > WALK_PATIENCE; }

@@ -6,6 +6,7 @@ import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 
+import java.time.Duration;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -24,10 +25,20 @@ public final class CompanionSpeech {
     private static final CompanionFillerLines FILLERS = new CompanionFillerLines(System::currentTimeMillis,
             (reason, error) -> CompanionDiagnostics.event("", "filler_unavailable", "reason", reason, "error", error));
 
+    /** A request's own timeout ends at the response headers: a body that stalls would hold the voice queue and the recognition for ever. */
+    private static final Duration RECOGNITION_LIMIT = Duration.ofSeconds(60);
+    /** Longer: a slow line that is still arriving is worth hearing. */
+    private static final Duration VOICE_LIMIT = Duration.ofSeconds(120);
+
     private CompanionSpeech() {
     }
     static synchronized boolean isSpeaking() { return !playbackQueue.isDone(); }
     public static synchronized void resetPlaybackQueue() { playbackQueue = CompletableFuture.completedFuture(null); }
+
+    /** A cloud voice call with a limit on the whole answer; past it the call is dropped and a late answer is ignored. */
+    static <T> CompletableFuture<T> limited(CompletableFuture<T> call, Duration limit) {
+        return OpenRouterRetry.bounded(call, limit, "Голосовой сервис не ответил вовремя.");
+    }
 
     static CompletableFuture<String> transcribe(byte[] audio, SpeechListener listener, String key) {
         if (listener == SpeechListener.NONE || key.isBlank()) {
@@ -40,12 +51,12 @@ public final class CompanionSpeech {
             return CompletableFuture.failedFuture(new IllegalStateException(
                     "Запись слишком короткая. Удерживай клавишу микрофона, пока говоришь."));
         }
-        return switch (listener) {
+        return limited(switch (listener) {
             case INWORLD -> InworldSttClient.transcribe(audio, key);
             case ELEVENLABS -> ElevenLabsVoiceClient.transcribe(audio, key);
             case OPENROUTER -> OpenRouterSttClient.transcribe(audio, key);
             case NONE -> throw new IllegalStateException("No listener");
-        };
+        }, RECOGNITION_LIMIT);
     }
 
     /** How loud the recording was, in the journal: a silent microphone and a misheard phrase look alike in chat. */
@@ -132,7 +143,7 @@ public final class CompanionSpeech {
         if (playing != null) playbackQueue = playing.handle((unused, error) -> null);
     }
 
-    private static SpeechEngine engine(SpeechProvider provider, String key) {
+    static SpeechEngine engine(SpeechProvider provider, String key) {
         boolean macos = MacOsVoice.macos();
         boolean localVoiceOn = macos ? OpenRouterConfig.MACOS_VOICE.get() : OpenRouterConfig.WINDOWS_VOICE.get();
         return SpeechEngine.choose(provider, key, localVoiceOn, WindowsVoice.windows(), macos);
@@ -181,7 +192,7 @@ public final class CompanionSpeech {
                 // A creeper hissing right after «behind you»: the call behind, decoded later, must not cut the fuse warning.
                 // Asked again where the sound starts: two warnings ready before the next frame would both start in it, and an older
                 // one in the sound queue is not yet there to be cut (Oleg-Soroko, #391).
-                return CompanionVoiceAudio.play(() -> {
+                return CompanionVoiceAudio.playWarning(() -> {
                     VoicePcm.Pcm pcm = WARNINGS.ready(mine, wav);
                     if (pcm == null) CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_superseded");
                     return pcm;
@@ -205,8 +216,9 @@ public final class CompanionSpeech {
         playbackQueue = playbackQueue.handle((ignored, error) -> null)
                 .thenCompose(ignored -> synthesis.thenCompose(wav -> {
                     CompanionDiagnostics.event(trace, "speech_playback_queued", "audioBytes", wav.length);
-                    return CompanionVoiceAudio.play(() -> VoicePcm.decode(wav), speakerId, world, () -> {
+                    return CompanionVoiceAudio.playReply(() -> VoicePcm.decode(wav), speakerId, world, () -> {
                         CompanionSpeechBubble.sounding(trace, text);
+                        CompanionShoutClient.giveWay();
                         return true;
                     });
                 })).handle((unused, error) -> {
@@ -235,13 +247,13 @@ public final class CompanionSpeech {
                 Minecraft.getInstance().gui.getChat().addMessage(Component.literal(hint).withStyle(ChatFormatting.GRAY)));
     }
 
-    private static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+    static CompletableFuture<byte[]> synthesize(SpeechEngine engine, String line, String key, String voiceId, String trace) {
         // A local voice that hangs must not hold the queue: use the cloud request timeout.
         return switch (engine) {
             case WINDOWS -> WindowsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
             case MACOS -> MacOsVoice.synthesize(line).orTimeout(60, TimeUnit.SECONDS);
-            case INWORLD -> InworldTtsClient.synthesize(line, key, voiceId, trace);
-            case ELEVENLABS -> ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace);
+            case INWORLD -> limited(InworldTtsClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
+            case ELEVENLABS -> limited(ElevenLabsVoiceClient.synthesize(line, key, voiceId, trace), VOICE_LIMIT);
             case NONE -> throw new IllegalStateException("Speech is disabled");
         };
     }

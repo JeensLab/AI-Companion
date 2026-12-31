@@ -58,8 +58,12 @@ public final class CompanionDeathTrip {
     private static final int REPATH = 5;
     /** After an order of the player took the walk away, it waits this long before he sets out again. */
     private static final long ORDER_HOLD_TICKS = 20 * 120;
+    /** Hurt by somebody this lately and down to half his health, he gets his breath back before he goes; no longer, or with nothing to eat he would never go. */
+    private static final int BREATHER_TICKS = 20 * 30;
     /** A place that keeps something behind is not tried again for this long (his bag may be full). */
     private static final int RETRY_TICKS = 20 * 30;
+    /** No way to a place from where he stood: from within this many blocks of there it is asked for again only after so long. */
+    private static final int SAME_SPOT = 8, NO_WAY_TICKS = 20 * 120;
     /** A stack is struck off the manifest only after this many looks in a row that found nothing. */
     private static final int MISSES_BEFORE_GONE = 2;
     /** A step that brings him nearer is progress; a stack is given up only after walking this long without any. */
@@ -102,9 +106,21 @@ public final class CompanionDeathTrip {
     private int lastDropped = -1;
     /** When this place was last tried (the game clock), so a place that keeps refusing is not tried again at once. */
     private final Map<BlockPos, Long> triedAt = new HashMap<>();
+    /** Where he stood when there was no way to a place, and where he set out from this time. */
+    private final Map<BlockPos, BlockPos> noWayFrom = new HashMap<>();
+    private BlockPos setOutFrom = BlockPos.ZERO;
+    /** There was no way last time: not a word till there is one. */
+    private boolean quiet;
+    /** The answer to an order says it already ({@link #sentFor}). */
+    private boolean answered;
     private String lastLine = "";
 
+    /** The place a long goal sent him to ({@link #beginAt}), null once that walk gave way to an order. Not saved: after a reload the goal sends him again. */
+    private BlockPos sent;
+
     CompanionDeathTrip(CompanionEntity c) { this.c = c; }
+
+    boolean sentTo(BlockPos place) { return place.equals(sent); }
 
     public boolean active() { return spot != null; }
 
@@ -147,14 +163,50 @@ public final class CompanionDeathTrip {
         return "Иду за вещами №" + number() + (left > 0 ? ", осталось " + left + "." : ".");
     }
 
+    /**
+     * Not the moment to set out: he burns, or has just come out of a fight half dead. The full run of 30.12: hit by the blazes that had killed
+     * him, on fire, unarmoured, at nine health, he turned back to them for his armour and died there, three times in ten minutes. Once under way he
+     * grabs and runs as before.
+     */
+    boolean notYet() {
+        int since = c.tickCount - c.getLastHurtByMobTimestamp();
+        return c.isOnFire() || c.getHealth() <= c.getMaxHealth() / 2 && c.getLastHurtByMobTimestamp() > 0 && since >= 0 && since < BREATHER_TICKS;
+    }
+
+    /**
+     * The player asks for things that do not lie here but where he fell («забери свои вещи», «подбери меч»): no wait after an order or a vain try holds him.
+     * What he answers, or null when there is nothing of it to go for and the order is to say so.
+     */
+    String sentFor(java.util.function.Predicate<ItemStack> wanted) {
+        if (!c.deathRecovery() || c.getOwnerId() == null || c.level().getServer() == null) return null;
+        var mine = CompanionDeathSpots.get(c.level().getServer()).ranked(c.getOwnerId()).stream()
+                .filter(place -> place.manifest().stream().anyMatch(entry -> itemOf(entry) != null && wanted.test(new ItemStack(itemOf(entry))))).toList();
+        if (mine.isEmpty()) return null;
+        if (mine.stream().noneMatch(place -> place.dimension().equals(c.level().dimension())))
+            return "Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(mine.get(0).dimension(), mine.get(0).pos())) + ", пойдём — заберу.";
+        heldUntil = 0;
+        triedAt.clear();
+        noWayFrom.clear();
+        if (toldToStay()) c.setFollowing(true);
+        answered = true;
+        boolean off = begin();
+        answered = false;
+        return off ? "Тут их нет, они там, где я погиб. Иду за вещами №" + placeNumber + "." : null;
+    }
+
     /** Sets out for the dearest place with a stack still lying there; false when there is nothing worth or possible to walk to. */
-    public boolean begin() {
+    public boolean begin() { return begin(null); }
+
+    /** The walk of a long goal to the very place it remembers, however far; a walk an order put off earlier does not hold this one. */
+    boolean beginAt(BlockPos place) { return begin(place); }
+
+    private boolean begin(BlockPos only) {
         if (spot != null || !c.deathRecovery() || !(c.level() instanceof ServerLevel level) || c.getOwnerId() == null) return false;
         // Waiting for the player on the far side of a portal, he does not leave his place (CompanionFirstThrough).
         if (c.firstThrough.waiting()) return false;
         var server = level.getServer();
         // On his errand in the Nether he comes back when it is done: a walk from there would leave him too far from the portal.
-        if (server == null || level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
+        if (server == null || only == null && level.getGameTime() < heldUntil || c.errand.away() || toldToStay()) return false;
         CompanionDeathSpots data = CompanionDeathSpots.get(server);
         CompanionDeathSpots.Spot elsewhere = null;
         // The number he says is the place's position in the settings list: the same order, the dearest first. A place
@@ -165,6 +217,7 @@ public final class CompanionDeathTrip {
         while (index < places.size()) {
             CompanionDeathSpots.Spot place = places.get(index);
             int number = index + 1;
+            if (only != null && !(place.pos().equals(only) && place.dimension().equals(level.dimension()))) { index++; continue; }
             if (place.attempts() >= c.deathRecoveryAttempts() || place.deaths() >= c.deathRecoveryDeaths()) {
                 data.taken(c.getOwnerId(), place.id());
                 lastDropped = number;
@@ -173,6 +226,8 @@ public final class CompanionDeathTrip {
             }
             Long tried = triedAt.get(place.pos());
             if (tried != null && level.getGameTime() - tried < RETRY_TICKS) { index++; continue; }
+            BlockPos stood = noWayFrom.get(place.pos());
+            if (stood != null && tried != null && level.getGameTime() - tried < NO_WAY_TICKS && stood.closerThan(c.blockPosition(), SAME_SPOT)) { index++; continue; }
             // Only the stacks of the manifest that still lie there are walked to: a stack somebody took is struck off
             // before the walk starts, so a looted place costs no walk at all.
             List<CompanionDeathSpots.Entry> live = liveEntries(level, place);
@@ -198,8 +253,10 @@ public final class CompanionDeathTrip {
                 continue;
             }
             data.attempted(c.getOwnerId(), place.id());
+            if (only != null) sent = only;
             start(place, live, level, number);
-            say("Иду за вещами №" + number + ".");
+            quiet = stood != null;
+            if (!quiet && !answered) say("Иду за вещами №" + number + ".");
             return true;
         }
         // A drop is said once, at the end of the pass, whether or not another place was found.
@@ -276,6 +333,7 @@ public final class CompanionDeathTrip {
     private void start(CompanionDeathSpots.Spot place, List<CompanionDeathSpots.Entry> live, ServerLevel level, int number) {
         spot = place;
         placeNumber = number;
+        setOutFrom = c.blockPosition();
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
         original = List.copyOf(live);
         ledger.clear();
@@ -324,6 +382,7 @@ public final class CompanionDeathTrip {
         }
         // Not loaded yet: the walk goes to the coordinates and the chunk loads on the way; nothing can be judged before that.
         if (!level.hasChunkAt(spot.pos())) {
+            underWay();
             c.movementIntent(spot.pos());
             c.travel().toward(spot.pos(), NEAR);
             return true;
@@ -376,7 +435,7 @@ public final class CompanionDeathTrip {
                 // not look at, so the leg it did find is walked and the way is asked again from there. So is a way as long as
                 // one search goes: slantwise a stack within its range by the straight line is past it by the cells walked.
                 double range = c.getAttributeValue(net.minecraft.world.entity.ai.attributes.Attributes.FOLLOW_RANGE);
-                if (nav.lastSearchExhausted() || path.getEndNode() != null && path.getEndNode().walkedDistance > range - 2) { CompanionMiningNavigation.walk(c, path); return true; }
+                if (nav.lastSearchExhausted() || path.getEndNode() != null && path.getEndNode().walkedDistance > range - 2) { underWay(); CompanionMiningNavigation.walk(c, path); return true; }
                 if (item.distanceToSqr(c) <= range * range) {
                     dev.aicompanion.AICompanionMod.LOGGER.debug("[death] no route from {} to {} ({} cells)",
                             c.blockPosition(), item.blockPosition(), cells.size());
@@ -385,9 +444,17 @@ public final class CompanionDeathTrip {
                 }
                 // A stack farther than one search sees: walk the leg it does see, and search again from there.
             }
+            underWay();
             CompanionMiningNavigation.walk(c, path);
         }
         return true;
+    }
+
+    /** There is a way this time: now he says that he goes. */
+    private void underWay() {
+        if (!quiet) return;
+        quiet = false;
+        say("Иду за вещами №" + number() + ".");
     }
 
     /** Walking at one stack this long without getting any nearer gives it up: the patience covers the way's length too. */
@@ -607,32 +674,38 @@ public final class CompanionDeathTrip {
                 case PENDING -> anythingLeft = true;
             }
         }
+        if (taken > 0 && !anythingLeft) CompanionAgendaBelongings.fetched(c.level().getServer(), c.getOwnerId(), spot.dimension(), spot.pos());
         if (!original.isEmpty() && taken == original.size()) {
             forget(level);
             say("Забрал свои вещи.");
             return;
         }
+        boolean noWay = false;
         if (anythingLeft) {
             // A walk that turned back only because the bag was full costs no try: the place waits for room, not for a budget.
-            if (bagWasTheOnlyReason()) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
+            // Nor does one that never began, with no way from where he stands: the full run of 30.12, back beside the player far below the fortress he
+            // had died in, he spent five tries in three minutes without a step and left a whole diamond set there for good.
+            noWay = taken == 0 && setOutFrom.closerThan(c.blockPosition(), SAME_SPOT) && onlyReason("нет пути");
+            if (noWay) noWayFrom.put(spot.pos(), c.blockPosition()); else noWayFrom.remove(spot.pos());
+            if (noWay || onlyReason("сумка полна")) CompanionDeathSpots.get(level.getServer()).refundAttempt(c.getOwnerId(), spot.id());
             // Something of his is still lying there: the place waits, and is tried again in tens of seconds, not minutes.
             triedAt.put(spot.pos(), level.getGameTime());
             stop();
         } else {
             forget(level);
         }
-        say(taken > 0 ? "Забрал часть вещей." : "Не смог забрать вещи.");
+        if (taken > 0 || !quiet) say(taken > 0 ? "Забрал часть вещей." : noWay ? "К своим вещам отсюда не пройду. Подведи ближе — заберу." : "Не смог забрать вещи.");
     }
 
-    /** Whether every stack that stayed stayed because the bag was full: then the walk was not the place's fault. */
-    private boolean bagWasTheOnlyReason() {
+    /** Whether every stack that stayed stayed for this: the bag was full, or there was no way. */
+    private boolean onlyReason(String reason) {
         boolean anyLeft = false;
         for (CompanionDeathSpots.Entry entry : original) {
             Verdict verdict = ledger.get(entry.id());
             if (verdict == null) return false;
             if (verdict.fate() == Fate.TAKEN || verdict.fate() == Fate.GONE) continue;
             anyLeft = true;
-            if (!"сумка полна".equals(verdict.reason())) return false;
+            if (!reason.equals(verdict.reason())) return false;
         }
         return anyLeft;
     }
@@ -679,14 +752,25 @@ public final class CompanionDeathTrip {
         if (c.getOwnerId() != null && c.level().getServer() != null)
             CompanionDeathSpots.get(c.level().getServer()).refundAttempt(c.getOwnerId(), spot.id());
         stop();
+        sent = null;
         heldUntil = c.level().getGameTime() + ORDER_HOLD_TICKS;
         say("Ладно, за вещами схожу потом.");
     }
 
     /** A new fall at a place clears the wait that a previous walk there left behind. */
-    public void freshPlace(net.minecraft.core.BlockPos pos) { triedAt.remove(pos); }
+    public void freshPlace(net.minecraft.core.BlockPos pos) { triedAt.remove(pos); noWayFrom.remove(pos); }
 
-    /** Stops the walk but keeps the place: he died on the way, and his things are still there. */
+    /** He fell on the way: the death is charged to the place, and a long goal has had its one try for it (the body that comes back would not know). */
+    void died() {
+        var server = c.level().getServer();
+        if (spot != null && c.getOwnerId() != null && server != null) {
+            CompanionDeathSpots.get(server).deathOnTheWay(c.getOwnerId(), spot.id());
+            CompanionAgendaBelongings.fetched(server, c.getOwnerId(), spot.dimension(), spot.pos());
+        }
+        stop();
+    }
+
+    /** Stops the walk but keeps the place: his things are still there. */
     void stop() {
         spot = null;
         original = List.of();

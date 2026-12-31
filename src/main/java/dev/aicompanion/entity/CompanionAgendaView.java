@@ -57,6 +57,40 @@ public final class CompanionAgendaView {
 
     private CompanionAgendaView() { }
 
+    /** The answer to «что делаешь» and «как там цель». */
+    static String statusText(CompanionAgendaData data, UUID owner, CompanionEntity c) {
+        Goal goal = data.active(owner), deferred = data.deferred(owner);
+        if (goal == null) return deferred == null ? "Долгой цели нет." : "Отложена цель «" + deferred.book().title() + "».";
+        var book = goal.book();
+        CompanionFacts facts = CompanionFacts.of(c);
+        Milestone next = CompanionAgenda.next(goal, facts);
+        String title = "«" + goal.title() + "»";
+        StringBuilder text = new StringBuilder(switch (goal.state) {
+            case ACTIVE -> "Цель " + title + ". Сейчас: " + (next == null ? "проверяю" : next.label(goal.fallback)) + ".";
+            case INTERRUPTED -> "Цель " + title + ": отвлёкся на твою просьбу, потом сам вернусь к ней.";
+            case HELD -> "Цель " + title + " на паузе: скажи «продолжай».";
+            case PAUSED_DANGER -> "Цель " + title + ": сначала разберусь с опасностью.";
+            case BLOCKED -> "Цель " + title + " стоит: " + goal.reason;
+            case COMPLETED -> "Цель " + title + " выполнена.";
+            case CANCELLED -> "Цель " + title + " отменена.";
+            case TOGETHER -> "Цель " + title + ". " + (next == null ? "" : CompanionAgendaTogether.words(next, facts));
+        });
+        if (goal.state.outstanding()) {
+            List<String> done = new ArrayList<>(), later = new ArrayList<>(), together = new ArrayList<>();
+            for (Milestone milestone : book.milestones()) {
+                if (milestone.satisfied(facts, goal.fallback, book.milestones())) done.add(milestone.label(goal.fallback));
+                else if ((next == null || !milestone.key().equals(next.key())) && (facts.home() || !CompanionAgendaTogether.passes(goal, milestone, facts))) (milestone.supported() ? later : together).add(milestone.label(goal.fallback));
+            }
+            if (!done.isEmpty()) text.append(" Сделано: ").append(String.join(", ", done)).append('.');
+            if (!later.isEmpty()) text.append(CompanionAgendaTogether.before(goal, facts)).append(String.join(", ", later)).append('.');
+            if (!together.isEmpty()) text.append(" Вместе с тобой: ").append(String.join(", ", together)).append('.');
+        }
+        String aside = goal.state.outstanding() && goal.state != State.BLOCKED ? CompanionAgendaDetour.listed(goal, OBSTACLE_LIMIT) : "";
+        if (!aside.isEmpty()) text.append(" Отложил — ").append(aside);
+        if (deferred != null) text.append(" Отложена цель «").append(deferred.book().title()).append("».");
+        return text.toString();
+    }
+
     /** The goal a button of the screen or a phrase acts on: the working one, else the deferred one. Null when there is none. */
     static UUID target(CompanionEntity c) {
         Goal goal = shown(c);
@@ -91,7 +125,8 @@ public final class CompanionAgendaView {
                     : milestone.supported() ? Mark.LATER : Mark.TOGETHER;
             lines.add(new Line(milestone.label(goal.fallback), mark));
         }
-        String obstacle = hindered && !stage.isEmpty() ? goal.reason.strip() : "";
+        String aside = CompanionAgendaDetour.listed(goal, OBSTACLE_LIMIT - "отложено: ".length());
+        String obstacle = hindered && !stage.isEmpty() ? goal.reason.strip() : aside.isEmpty() ? "" : "отложено: " + aside;
         // The reason is the tail of a mechanics report: kept short, it goes into every prompt and into synced entity data.
         if (obstacle.length() > OBSTACLE_LIMIT) obstacle = obstacle.substring(0, OBSTACLE_LIMIT - 1) + "…";
         return new View(goal.id, goal.book().title(), goal.state, deferredOnly, now(goal.state, deferredOnly, stage),

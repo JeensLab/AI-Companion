@@ -198,23 +198,38 @@ public final class CompanionDanger {
 
     /**
      * A foe on him strikes him with its hand and no crowd twice his gear is the reason to go on: the blow is answered, dangerous or not (a loaf eaten between two blows
-     * ends the danger). Asked by a goal that holds his legs and outranks both the melee goal and the back-off, where a blow corners him ({@link #fallBack}): the steps cut up out of
-     * a pit (CompanionEntityGoals.RecoverRouteGoal), which lets go of him while this is true; neither of the two would get a turn, and nobody would ask whether he was struck
-     * (run y44on, seed 20261031: fifteen blows in 290 ticks, no stroke back). With the setting off or on a mine trip, never; unarmed on a task, not either: the steps go on there
-     * as before, since the melee goal would not fight it.
-     * Asked every other tick while the steps go: the cheap tests come first (a hand's blow within reach, the game's own record of it), a search for foes only when the blow
-     * is new and its giver was not seen at the last look, one such search for each blow, and the ordinary pace of looks otherwise.
+     * ends the danger). Asked before the steps cut up out of a pit begin (CompanionEntityGoals.RecoverRouteGoal): a fight already on goes first. Steps once begun are
+     * not dropped for a blow, he strikes from them (CompanionCombat.strikeWhileHeld). With the setting off or on a mine trip, never; unarmed on a task, not either,
+     * since the melee goal would not fight it.
+     * The cheap tests come first (a hand's blow within reach, the game's own record of it), a search for foes only when the blow is new and its giver was not seen at
+     * the last look, one such search for each blow, and the ordinary pace of looks otherwise.
      */
     boolean fights() {
         if (!on || c.work.expedition.active()) return false;
         var source = c.getLastDamageSource();
         var attacker = c.getLastHurtByMob();
         if (source == null || !source.is(DamageTypes.MOB_ATTACK) || attacker == null || !attacker.isAlive() || c.distanceToSqr(attacker) >= ON_HIM * ON_HIM) return false;
+        return !overwhelmedAfter(attacker) && struckByFoeOnHim() && !c.combat.unarmedOnTask();
+    }
+
+    /** Struck while he cuts steps, he would back off and there is room to: on a slope, not in a pit, where the steps are the only way from it. */
+    boolean leavesTheSteps() {
+        return fights() && holdsOff() && c.level() instanceof ServerLevel level && c.combat.footwork.roomFrom(level, c.getLastHurtByMob());
+    }
+
+    /**
+     * Whether the foe that struck him is one of a crowd not to be answered, for a blow dealt while a rescue holds his legs (CompanionCombat.strikeWhileHeld): there a foe
+     * on him is a corner for that one blow, whatever {@link #holdsOff} says, and nothing else of the danger changes. A hurt or a burn says as little as with the setting off.
+     */
+    boolean tooManyToStrike(LivingEntity attacker) { return on && overwhelmedAfter(attacker); }
+
+    /** A crowd twice his gear about him now, weighed with the one that struck him last. */
+    private boolean overwhelmedAfter(LivingEntity attacker) {
         // The foe that struck him came after the last look (the half second, the second with nothing in sight): looked at again, so that the crowd it belongs to is weighed too.
         int blow = c.getLastHurtByMobTimestamp();
         if (blow != lookedForBlow && !foes.contains(attacker)) { lookedForBlow = blow; looked = Long.MIN_VALUE / 2; }
         look(c.level().getGameTime());
-        return !overwhelming() && struckByFoeOnHim() && !c.combat.unarmedOnTask();
+        return !foes.isEmpty() && overwhelming();
     }
 
     /** A crowd twice his gear and more (the reserve at full health: wounds alone make no crowd overwhelming, they make him fight from a corner all the more) or a boss. */
@@ -225,6 +240,7 @@ public final class CompanionDanger {
      * long goal stood «in danger» with it (series w44on, seed 314159, come: skeletons in the shade of a wood, four and a half minutes by the player).
      */
     boolean letsGo(LivingEntity target) {
+        if (c.bodyguard.leaves(target)) return true;
         return target != null && c.distanceToSqr(target) >= START * START && holdsOff() && c.combat.leavesAlone(target) && !c.combat.provokes(target);
     }
 
@@ -342,7 +358,9 @@ public final class CompanionDanger {
         if (!on) return null;
         // An order that ends what he was ordered into (stop, wait, follow, come, leaving the guard) ends the obeying too, and the player's fight until he is struck again.
         if (STOPS.contains(kind)) { obeying = playerStruck = false; calledOff = c.level().getGameTime(); askedAt = Long.MIN_VALUE / 2; askedOrder = ""; return null; }
-        if (weighed || !ATTACKS.contains(kind)) return null;
+        // With a shield to hand the shield order is no attack and is not held off; without one it is the full guard.
+        // A post is a walk to a place, not an attack where he stands, and his caution stays on there: never held (a «да» could not repeat it either).
+        if (weighed || !ATTACKS.contains(kind) || CompanionPost.is(item) || CompanionBodyguard.SHIELD.equals(item) && c.bodyguard.canShield()) return null;
         long now = c.level().getGameTime();
         // On a mine trip an order is obeyed as with the setting off, also when it has ended the trip.
         if (c.work.expedition.active()) { obeying = true; lastFoe = now; return null; }
@@ -360,15 +378,14 @@ public final class CompanionDanger {
             return null;
         }
         askedAt = now; askedOrder = order; saidAtLine = saidNow;
-        CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER);
+        CompanionInstantLines.Event reason = reason(CompanionInstantLines.Event.DANGER, CompanionInstantLines.Event.DANGER_ARMOUR, CompanionInstantLines.Event.DANGER_HEALTH);
         CompanionDiagnostics.event("", "danger_held", "order", order, "weight", weight, "reserve", reserve, "reason", reason.name());
         return CompanionActionResult.blocked(c.social.quip(reason));
     }
 
     /** The line by what is wrong with him: health under half, then no armour at all, else {@code crowd}. */
-    private CompanionInstantLines.Event reason(CompanionInstantLines.Event crowd) {
-        return c.getHealth() < c.getMaxHealth() / 2 ? CompanionInstantLines.Event.DANGER_HEALTH
-                : c.getArmorValue() == 0 ? CompanionInstantLines.Event.DANGER_ARMOUR : crowd;
+    private CompanionInstantLines.Event reason(CompanionInstantLines.Event crowd, CompanionInstantLines.Event armour, CompanionInstantLines.Event health) {
+        return c.getHealth() < c.getMaxHealth() / 2 ? health : c.getArmorValue() == 0 ? armour : crowd;
     }
 
     /** The back-off begins (CompanionCombat.StepOffGoal.start): a word of his own about it, at most once in twenty seconds, if he is near enough to be heard. */
@@ -377,7 +394,7 @@ public final class CompanionDanger {
         pressedAt = null;
         backOffTick = c.tickCount;
         long now = c.level().getGameTime();
-        if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF))) saidBackOff = now;
+        if (now - saidBackOff >= BACK_OFF_PAUSE && c.social.shout(reason(CompanionInstantLines.Event.BACK_OFF, CompanionInstantLines.Event.BACK_OFF_ARMOUR, CompanionInstantLines.Event.BACK_OFF_HEALTH))) saidBackOff = now;
     }
 
     /** Guarding when a crowd comes: one proposal to leave in a fight, said aloud even with his own talk switched off, as the refusal of an order is (the player's yes ends the guard; silence or a no leaves him guarding). Tried again at the next look when the player was out of earshot. */

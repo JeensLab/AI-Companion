@@ -12,6 +12,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
+import java.util.regex.Pattern;
 
 /**
  * The word the player used for a thing, resolved against the game's own registry: the name the game shows for an item in
@@ -30,6 +31,8 @@ import java.util.function.Function;
  * lang files ({@link dev.aicompanion.client.CompanionClientNames}) and a tag rule that does not count words fix both.
  */
 public final class CompanionItemLookup {
+    private static final Pattern WORD_SEPARATOR = Pattern.compile("[^\\p{L}\\p{N}]+");
+
     private CompanionItemLookup() { }
 
     /** The names the game shows: the player's language on the client, en_us on the server. */
@@ -145,36 +148,6 @@ public final class CompanionItemLookup {
             if (score > best) { best = score; picked = item; }
         }
         return picked == null ? null : BuiltInRegistries.ITEM.getKey(picked).toString();
-    }
-
-    /**
-     * The block a bare word names when no item is named by that word itself: «аметист» is «Аметистовый блок», the block that
-     * stands in the world and gives its shards when broken — never the budding amethyst, whose name the word leaves half said
-     * and which gives nothing when broken, nor a shard («осколок аметиста» says its own whole name and stays the shard). A
-     * player who says a material's name means the material as it lies there, and the block of it is that material.
-     *
-     * Null for a word the game's names answer whole («тыква», «лазурит»), for a phrase of several words («осколок аметиста»),
-     * and for a word no block answers («кура»).
-     */
-    public static String blockOfWord(String phrase, Function<Item, String> names) {
-        if (words(phrase).size() != 1) return null;
-        if (namedWhole(phrase, names)) return null;
-        return blockFor(phrase, names);
-    }
-
-    /** Whether one of the game's names is exactly the phrase: «тыква» names the gourd itself, «аметист» no item at all. */
-    public static boolean namedWhole(String phrase, Function<Item, String> names) {
-        List<String> said = words(phrase);
-        if (said.isEmpty()) return false;
-        for (Item item : BuiltInRegistries.ITEM) {
-            if (item == Items.AIR) continue;
-            String name = names.apply(item);
-            if (name == null || name.isBlank()) continue;
-            List<String> parts = words(name);
-            // The same words, every one of them answered: «Тыква» is «тыква», «Семена тыквы» is not.
-            if (parts.size() == said.size() && whole(said, parts) >= 1 - 1e-9) return true;
-        }
-        return false;
     }
 
     /**
@@ -417,7 +390,7 @@ public final class CompanionItemLookup {
     static List<String> words(String phrase) {
         List<String> words = new ArrayList<>();
         if (phrase == null) return words;
-        for (String word : phrase.toLowerCase(Locale.ROOT).replace('ё', 'е').split("[^\\p{L}\\p{N}]+")) {
+        for (String word : WORD_SEPARATOR.split(phrase.toLowerCase(Locale.ROOT).replace('ё', 'е'))) {
             if (!word.isBlank()) words.add(word);
         }
         return words;

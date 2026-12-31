@@ -83,6 +83,39 @@ public final class CompanionWholePhraseTests {
         h.succeed();
     }
 
+    @GameTest(template = "empty")
+    public static void conditionalGoalsDoNotRunImmediately(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Если стемнеет, отложи цель", null}, {"Отложи пока нашу цель, когда начнётся дождь", null},
+                {"Когда рассветёт, вернись к цели", null}, {"Вернись к нашей цели, если останется еда", null},
+                {"Продолжай цель, если успеешь", null}, {"Когда вернёшься, возобнови работу", null},
+                {"Продолжай то, что ты делал, когда взойдёт солнце", null},
+                {"Как только стемнеет, отложи цель", null}, {"Возобнови работу, как только вернёшься", null},
+                {"Если стемнеет, отмени цель", null}, {"Когда рассветёт, забудь про дракона", null},
+                {"Отмени цель, как только пойдёт дождь", null}, {"Отмени цель, если что-то случится", null},
+                {"Продолжай работу, если можешь, когда взойдёт солнце", null},
+                {"Продолжай то, что ты делал, когда я тебя позову", null},
+                {"Продолжай работу, если что, я рядом", "companion goal resume"},
+                {"Продолжай работу, если что зови", "companion goal resume"},
+                {"Продолжай работу, если можешь", "companion goal resume"},
+                {"Если сможешь, продолжай цель", "companion goal resume long"},
+                {"Если что, отмени цель", null}, {"Отмени цель, если что", null}, {"Если что, отложи цель", null},
+                {"Стоп! Отмени цель, если что", "companion stop"}, {"Отмени цель, если что. Стоп!", "companion stop"},
+                {"Олег, стоп! Отмени цель, если стемнеет", "companion stop"}, {"Если я скажу стоп, отмени цель", null},
+                {"Продолжай работу, если хочешь", "companion goal resume"},
+                {"Продолжай работу, если можешь и хочешь", "companion goal resume"},
+                {"Вернись к цели, если не трудно", "companion goal resume long"},
+                {"Отложи цель, если не сложно", "companion goal defer"},
+                {"Продолжай то, что ты делал, когда я тебя позвал", "companion goal resume"},
+                {"Отмени цель", "companion goal cancel"},
+                {"Олег, отложи пока нашу цель", "companion goal defer"}, {"Вернись к цели", "companion goal resume long"},
+                {"Стоп! Продолжай работу, когда взойдёт солнце", "companion stop"},
+                {"Отмени и вернись к цели", "companion goal resume long"}});
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Стоп! Отмени цель, если что", "companion stop")),
+                "A conditional cancellation turned an immediate pause into a terminal cancellation");
+        h.succeed();
+    }
+
     /** An order with a condition waits for it: the order would run now and the condition be lost, so the model plans both. */
     @GameTest(template = "empty")
     public static void anOrderWithAConditionGoesToTheModel(GameTestHelper h) {
@@ -136,6 +169,43 @@ public final class CompanionWholePhraseTests {
                 {"стоп", "companion stop"}, {"Олег, стоп!", "companion stop"}, {"всё, остановись", "companion stop"},
                 {"Стоп! Копай камень, пока не скажу стоп", "companion stop"}, {"копай, пока не скажу. Стоп!", "companion stop"},
                 {"остановись, пока не скажу копать", "companion stop"}});
+        h.succeed();
+    }
+
+    /** Asking what a stop word means must not cancel work. A real «стоп» beside the question is still a pause. */
+    @GameTest(template = "empty")
+    public static void askingAboutCancellationLeavesWorkAlone(GameTestHelper h) {
+        assertRoutes(h, false, new String[][]{
+                {"Олег, что значит «отмена»?", null}, {"Олег, я не говорил „отмена“", null},
+                {"Если я скажу хватит, иди ко мне", null}, {"Если я скажу стоп, сразу иди ко мне", null},
+                {"Если я скажу отмена, защищай меня", null}, {"Если я скажу стой, иди за мной", null},
+                {"Если я тебе скажу стоп, сними шлем", null}, {"Что будет, если я тебе скажу стоп?", null},
+                {"Что значит „стоп“ и „отмена“?", null}, {"Как работает кнопка отмена?", null},
+                {"Что значит стоп, отмена и хватит?", null}, {"Что значит стоп и отмена?", null}, {"Олег, что значит стоп и отмена?", null},
+                {"Что значит стоп, иди ко мне", null}, {"Что значит отмена, иди ко мне", null},
+                {"Что значит стоп, защищай меня", null}, {"Что значит стоп, стой", null},
+                {"Что значит стоп, отмени цель", null},
+                {"Если я скажу тебе стоп, иди ко мне", null}, {"Когда я скажу стоп, иди ко мне", null},
+                {"Я этого не просил стоп", "companion stop"}, {"Если я скажу стоп, подожди. Стоп!", "companion stop"},
+                {"Что значит отмена?", null}, {"Олег, что означает слово стоп?", null},
+                {"Что такое команда «отмени задачу»?", null}, {"Как работает команда \"отмени цель\"?", null},
+                {"Олег, если я скажу стоп, что ты сделаешь?", null}, {"Олег, не отмени задачу", null},
+                {"Что будет, если сказать «отмена»?", null}, {"Что делает команда стоп?", null},
+                {"Не стоп", "companion stop"}, {"не не не стоп", "companion stop"}, {"нет не стоп", "companion stop"},
+                {"Не стоп там лава", "companion stop"}, {"не остановись там лава", "companion stop"},
+                {"Не хватит копать", "companion stop"}, {"не отмена", "companion stop"},
+                {"Стоп, ты что делаешь?", "companion stop"}, {"Я не говорил отмена. Стоп!", "companion stop"},
+                {"Стоп! Что значит «отмена»?", "companion stop"}, {"Олег, отмени задачу!", "companion stop"},
+                {"Отмена", "companion stop"}, {"Олег, отмени цель", "companion goal cancel"}});
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Стоп! Что значит «отмена»?", "companion stop")),
+                "A mention turned a pause into a cancellation");
+        h.assertTrue(CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Отмени задачу!", "companion stop")),
+                "Lost the explicit cancellation");
+        h.assertTrue(!CompanionLocalCommands.PLAYER_CANCEL.equals(CompanionLocalCommands.cancelReason("Что значит стоп и отмена?", "companion stop")),
+                "A question about two words cancelled the order");
+        h.assertTrue(CompanionAfterStop.split("Что значит «стоп»? Добудь камень", "Олег") == null, "A question stopped the order");
+        var next = CompanionAfterStop.split("Отмена! Добудь камень", "Олег");
+        h.assertTrue(next != null && next.order().equals("Добудь камень"), "The next order was lost");
         h.succeed();
     }
 
@@ -478,7 +548,7 @@ public final class CompanionWholePhraseTests {
                 // What was known before stays known.
                 {"дача", "иди на дачу"}, {"колодец", "иди к колодцу"}, {"замок", "иди к замку"}, {"вигвам", "иди к вигваму"}, {"башня", "иди к башне"},
                 {"станция", "сходи на станцию"}, {"железный рудник", "проведи меня до железного рудника"}, {"дом друга", "иди к дому друга"}};
-        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, List.of(row[0]), "companion place go " + row[0], row[at]);
+        for (String[] row : table) for (int at = 1; at < row.length; at++) routes(h, List.of(row[0]), "companion place " + (row[at].startsWith("проведи") || row[at].startsWith("отведи") ? "lead " : "go ") + row[0], row[at]);
         routes(h, List.of("старая шахта"), "companion place guard старая шахта", "охраняй старую шахту");
         routes(h, List.of("лесная поляна"), "companion place carry лесная поляна", "отнеси ресы на лесную поляну");
         // Another word that only begins or ends like the name is still asked about, never walked to.
@@ -573,7 +643,8 @@ public final class CompanionWholePhraseTests {
         h.assertTrue(CompanionLocalCommands.route("запомни, это наш дом", "Олег", RU, none, false) == null, "The markers are off: the home is the model's to name");
         // «Наш» in front of a known name is no second thing to do; «эта дача» may be the one he looks at, and «наша старая» another one.
         routes(h, List.of("дом", "дача"), "companion place go дом", "иди в наш дом", "иди к моему дому");
-        routes(h, List.of("дом", "дача"), "companion place go дача", "иди на нашу дачу", "проведи меня к моей даче");
+        routes(h, List.of("дом", "дача"), "companion place go дача", "иди на нашу дачу");
+        routes(h, List.of("дом", "дача"), "companion place lead дача", "проведи меня к моей даче");
         routes(h, List.of("дом", "дача"), "companion place carry дом", "отнеси ресы в наш дом");
         routes(h, List.of("дом", "дача"), null, "иди на эту дачу", "иди на нашу старую дачу", "иди в наш дом и жди там", "иди на нашу дачу, потом домой");
         h.succeed();

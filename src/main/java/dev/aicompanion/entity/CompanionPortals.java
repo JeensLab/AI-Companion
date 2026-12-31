@@ -53,7 +53,10 @@ final class CompanionPortals {
     /** The player lay dead here when he was last seen in this world. */
     private boolean diedHere;
 
-    CompanionPortals(CompanionEntity c) { this.c = c; }
+    /** The walk to a place in the other dimension. */
+    final CompanionPortalLeg leg;
+
+    CompanionPortals(CompanionEntity c) { this.c = c; leg = new CompanionPortalLeg(c); }
 
     boolean walking() { return portal != null; }
 
@@ -124,6 +127,7 @@ final class CompanionPortals {
     }
 
     void tick(ServerLevel level) {
+        leg.tick(level);
         ServerPlayer owner = c.ownerId == null ? null : level.getServer().getPlayerList().getPlayer(c.ownerId);
         // Through the End's exit for the first time he watches the credits: out of the world, though his player still says he is in it.
         boolean playerHere = owner != null && owner.level() == level && !owner.wonGame;
@@ -147,7 +151,7 @@ final class CompanionPortals {
             if (level.getGameTime() >= giveUpAt || !isPortal(level.getBlockState(portal))) giveUp(owner);
             return;
         }
-        if (playerHere || owner == null) return;
+        if (playerHere || owner == null || leg.walking() || leg.waitsBeyond()) return;
         if (playerSeen == null) { c.playersThings.fetch(level, owner); return; }
         BlockPos taken = portalNear(level, playerSeen);
         if (diedHere) c.playersThings.playerDied(playerSeen);
