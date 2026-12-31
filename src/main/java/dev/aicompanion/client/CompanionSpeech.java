@@ -177,7 +177,7 @@ public final class CompanionSpeech {
                 try { return VoicePcm.joinWithPause(first, second); }
                 catch (Exception error) { throw new CompletionException(error); }
             });
-        } else synthesis = synthesize(engine, line, key, voiceId, trace);
+        } else synthesis = warning ? warningAudio(engine, line, key, voiceId, trace) : synthesize(engine, line, key, voiceId, trace);
         if (engine == SpeechEngine.INWORLD || engine == SpeechEngine.ELEVENLABS) {
             synthesis.whenComplete((wav, error) -> tell(CLOUD_VOICE_HINT.take(error, provider + "|" + key + "|" + voiceId)));
         }
@@ -239,6 +239,16 @@ public final class CompanionSpeech {
                     return null;
                 });
         return playbackQueue;
+    }
+
+    /** The warnings are a few dozen ready lines: a cloud voice makes each once per game, so it is paid once and the next time sounds at once. */
+    private static final CompanionShoutAudio WARNING_AUDIO = new CompanionShoutAudio(System::currentTimeMillis);
+
+    private static CompletableFuture<byte[]> warningAudio(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+        if (engine != SpeechEngine.INWORLD && engine != SpeechEngine.ELEVENLABS) return synthesize(engine, line, key, voiceId, trace);
+        var kept = WARNING_AUDIO.get(engine + "|" + voiceId + "|" + line, () -> synthesize(engine, line, key, voiceId, trace));
+        // Null for ten minutes after a failure: a shout is dropped then, a warning is still asked for.
+        return kept != null ? kept : synthesize(engine, line, key, voiceId, trace);
     }
 
     /** Why he is not heard, in the game chat; nothing for null. */

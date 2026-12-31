@@ -48,6 +48,24 @@ public final class CompanionShoutTests {
         h.succeed();
     }
 
+    /** Ticket 391: a kill every eleven seconds all night was a word every eleven seconds. */
+    @GameTest(template = "empty")
+    public static void ordinaryKillsGetAWordHalfAMinuteApartAndASavedPlayerSooner(GameTestHelper h) {
+        var pace = pace();
+        var said = new ArrayList<Long>();
+        for (long t = 1000; t < 1000 + 20 * 60; t++) {
+            // Each far enough from the last one to be a fight of its own.
+            if ((t - 1000) % 220 == 0) pace.kill(t, Kind.SPIDER);
+            if (pace.step(t, false, false, true) != null) said.add(t);
+        }
+        h.assertTrue(said.equals(java.util.List.of(1010L, 1670L)), "Words in a minute of kills: " + said);
+        pace.kill(2210, Kind.KILL);
+        h.assertTrue(pace.step(2220, false, false, true) == null, "A kill soon after a shout");
+        pace.kill(2221, Kind.SAVED);
+        h.assertTrue(pace.step(2231, false, false, true) == Kind.SAVED, "The player saved waited as an ordinary kill does");
+        h.succeed();
+    }
+
     @GameTest(template = "empty")
     public static void severalAtOnceAreOneAndTheWeightierWordWins(GameTestHelper h) {
         var pace = pace();
