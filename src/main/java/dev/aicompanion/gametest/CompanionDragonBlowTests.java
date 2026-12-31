@@ -68,7 +68,7 @@ public final class CompanionDragonBlowTests {
         });
     }
 
-    /** It takes off alive: he shoots it down. */
+    /** It takes off alive, up past the height the game gives up the portal at: he shoots it down. */
     @GameTest(template = "tall_tree", timeoutTicks = 1500, batch = "blow_arrow")
     public static void takenOffAliveHeShootsItDown(GameTestHelper h) {
         Scene s = new Scene(h, true);
@@ -77,11 +77,12 @@ public final class CompanionDragonBlowTests {
             if (up[0] || !s.leftIt()) return;
             up[0] = true;
             s.phase = EnderDragonPhase.HOVERING;
-            s.dragon.moveTo(s.seat.x, s.seat.y + 10, s.seat.z, 180, 0);
+            s.dragon.moveTo(s.seat.x, s.seat.y + 16, s.seat.z, 180, 0);
         });
         h.succeedWhen(() -> {
-            h.assertTrue(up[0] && s.dragon.getPhaseManager().getCurrentPhase().getPhase() == EnderDragonPhase.DYING, "Not shot down: " + s.state() + ", arrows " + CompanionDragonBladeTests.arrowsLeft(s.c));
+            h.assertTrue(up[0] && s.dragon.getHealth() <= 0, "Not shot down: " + s.state() + ", arrows " + CompanionDragonBladeTests.arrowsLeft(s.c));
             h.assertTrue(CompanionDragonBladeTests.arrowsLeft(s.c) < 16, "Down with no arrow of his");
+            h.assertTrue(s.said() == 1, "Said " + CompanionEndCrystals.said(s.c));
         });
     }
 
