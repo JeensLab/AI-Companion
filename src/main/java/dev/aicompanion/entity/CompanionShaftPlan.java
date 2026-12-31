@@ -406,13 +406,13 @@ public final class CompanionShaftPlan {
 
     /**
      * Open cells under a floor to lay beyond which it is a bridge over a chasm: a fall from the step past them takes three quarters of his
-     * health. The hall under the start of 20261031/descent, thirteen deep, is crossed; the ravine of 24 there is not.
+     * health, and sixteen cells is that depth.
      */
     static final int CHASM = 16;
 
     /**
-     * A floor to lay over a chasm is no step: one block wide, a slip off it is the fall (run e54-s20261031/descent: stairs down a ravine
-     * open to the sky, a floor laid under each step, a fall of 24 blocks). A hollow a fall into which he lives through is still crossed.
+     * A floor to lay over a chasm is no step: one block wide, a slip off it is that fall. A hollow a fall into which he lives through is
+     * still crossed.
      */
     private static boolean overChasm(ServerLevel level, BlockPos floor) {
         for (int k = 1; k <= CHASM; k++) {

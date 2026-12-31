@@ -21,21 +21,9 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * The tune by the fire on this client: a built-in recording is a sound of the JAR's own sounds.json, a recording of the player's
- * folder one the game's sound engine knows only through the dynamic resource pack ({@link CompanionMusicPack}), and standard
- * Minecraft music ({@link dev.aicompanion.entity.CompanionTunes}) plays only when asked for by name; none is a registered sound
- * event. So the server sends no sound packet: it syncs the sound id and a start counter with his pose (CompanionEntity.campfireTune, campfireTuneStart) and this
- * plays that id from him while he sits and plays, starting it over when the counter moves — a recording asked for again is restarted,
- * not left sounding — and stopping when the tune changes, he stands up or the world goes. The «Jukebox/Note Blocks» volume and the
- * distance work as for any entity-bound sound, and the game's own background music is silenced for as long as the guitar sounds
- * (every music selection is refused while the tune does, not only the track sounding at its start), so the guitar is what is heard;
- * when the guitar stops, the game's music gets its normal countdown back instead of the twenty-minute cap a stop leaves behind.
- * An id this client cannot resolve is never started in place of the tune sounding: the tune that plays goes on and the chat says
- * why, so a change is not claimed when none can be heard.
- *
- * <p>Every step is said once in the log, never on every tick: what the client sees synced, what it decides, which id it hands the
- * sound engine, whether that engine knows the id and its volume, whether it began streaming the recording, and why a tune is skipped.
- * That is what tells a tune that never starts from one that never changes.
+ * Client-side playback of the campfire tune: starts, restarts and stops the recording
+ * synchronized by the companion (built-in, from the player's music folder, or standard
+ * Minecraft music) and silences the game's own background music while it sounds.
  */
 final class CompanionCampfireAudio {
     private static final Logger LOGGER = LogUtils.getLogger();

@@ -19,18 +19,8 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * trade_items: the trader is chosen among the live ones within {@link CompanionScouting#RADIUS} blocks (fixed in his trade
- * before fresh, cheaper, nearer), walked up to within a hand's reach, and the deal is made for real: the price (the deal's own, no
- * player's discounts) leaves the bag, the deal is used once, the villager gets his experience, and the goods are dropped at the
- * companion's own feet (a villager picks up food within four blocks) and picked up like a harvest. The price is taken only when the bag
- * has room for the goods. A fresh villager is traded with only on the player's word: the first deal fixes his goods.
- * The deal is repeated as the order counts (pieces of the goods; for a sale the pieces of what he gives; the last trade whole; no number
- * is one trade, or for a sale everything of it he has): with the same trader while his deal lasts, then with the next one with the same
- * deal. It stops when the count is reached, the price is gone, the bag will not take the goods, or no deal is left; the report says which.
- * When no live trader near has the deal, the memory is looked in: a remembered trader of this dimension with it, within
- * {@link CompanionScouting#FAR_RADIUS} blocks, is walked to ({@link CompanionFarWalk}) and traded with by his live offers as near;
- * one who is not there is forgotten and the next remembered one is tried. The same goes when the near ones have the deal but all are out of it.
- * The three minutes are for one approach to a trader, not for the whole order.
+ * trade_items: picks a live trader with the required deal — one already traded with first, then by price, then by distance —
+ * and makes the trade for real: the price leaves the bag, goods are dropped and picked up. The deal is repeated as the order counts.
  */
 final class CompanionTrading {
     /** Three minutes to get to a trader. */

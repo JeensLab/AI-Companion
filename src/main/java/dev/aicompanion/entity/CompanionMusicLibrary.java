@@ -25,21 +25,9 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * What he plays by the fire: the seven guitar recordings that ship in the JAR ({@link #BUILTIN}, so the evening has music with an
- * empty folder) and, added to them, every Ogg Vorbis recording in the player's config/aicompanion/music and its subfolders — the
- * game's sound engine reads Ogg Vorbis only. One list of both is what the requests choose from. A file of the folder named like a
- * built-in recording is the same melody and is left out: the built-in one stays, so the sound id is the same on a server and on a
- * client whether either of them has the folder. A recording's mood is the integer its file name starts with, 0 (the
- * saddest) to 999 (the happiest): the number is how sad or cheerful the recording is, and the requests move along that scale —
- * «самую грустную» takes the lowest number, «самую весёлую» the highest, «погрустнее» the nearest lower, «повеселее» the nearest
- * higher. A name that starts with no number, or with a number outside 0–999 (a year, say), carries no mood; with no recording of the
- * asked kind he honestly plays any other. Standard Minecraft music ({@link CompanionTunes}) is no part of the list: it plays only
- * when the player asks for it by name («из майнкрафта», {@code vanilla}).
- *
- * <p>No client classes here: the server reads the same JAR and folder to choose the tune. The client knows a built-in id from the
- * sounds.json in the JAR, and a folder id from its own resource pack (client/CompanionMusicPack), which serves the folder's files
- * to the game's sound engine by the sound ids made here. The length of a recording is read from its Ogg Vorbis pages, because the
- * evening goes on to the next tune by that length.
+ * The music catalog: the recordings bundled in the JAR ({@link #BUILTIN}) plus every Ogg Vorbis file in
+ * config/aicompanion/music, one list for the requests to choose from. A file's mood is the number (0–999)
+ * at the start of its name; standard Minecraft music ({@link CompanionTunes}) is not part of the catalog.
  */
 public final class CompanionMusicLibrary {
     private static final Logger LOGGER = LogUtils.getLogger();
