@@ -63,6 +63,9 @@ final class CompanionRecovery {
     private final double[] playerHeights = new double[20];
     { java.util.Arrays.fill(playerHeights, Double.NaN); }
     private boolean playerFell;
+    /** The cells of the columns he raised here under his own feet, the latest ones: his to come down through whatever stands beside (CompanionTreeDescent). */
+    private final java.util.LinkedHashSet<Long> raised = new java.util.LinkedHashSet<>();
+    private static final int RAISED = 256;
     CompanionRecovery(CompanionEntity owner) { this.owner = owner; breaking = new CompanionBlockBreaking(owner); span = new CompanionSpan(owner); }
     boolean active() { return active; }
     /** The cell he stands in: on soul sand, a path or farmland, a little lower than a block, his position is that block itself. */
@@ -90,8 +93,27 @@ final class CompanionRecovery {
         if (near(cells, owner.movementIntent)) owner.movementIntent(null);
         if (active && !exitingToPlayer && near(cells, destination)) cancel();
     }
-    void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); }
-    void load(CompoundTag tag) { playerFell = tag.getBoolean("PlayerFell"); } // absent in older saves: false
+    /** Farther aside than this from the player no column of his ends by him (CompanionSpan bridges as far). */
+    private static final int FAR = 24, LEFT = 8;
+    /** Where he took his column down last: none is raised there again to a player far off. */
+    private BlockPos left;
+    void leftColumn(BlockPos pos) { left = pos.immutable(); }
+    boolean farOff(Vec3 to) { return to.subtract(owner.position()).horizontalDistance() > FAR; }
+    /** On top of his column with the player far aside, and it goes no higher: something over it, or nothing to build of, and nothing to dig on through. */
+    boolean endsShortOf(net.minecraft.server.level.ServerPlayer player) {
+        if (!farOff(player.position()) || !raised(feet().below()) || !(owner.level() instanceof ServerLevel level) || canJump(level) && blocksCarried() > 0) return false;
+        if (destination == null) destination = player.blockPosition();
+        return findDigTarget(level) == null;
+    }
+    private boolean leftHere() { return left != null && farOff(destination.getCenter()) && feet().atY(0).closerThan(left.atY(0), LEFT); }
+    /** A block of a column he raised, still the one he set. */
+    boolean raised(BlockPos pos) { return raised.contains(pos.asLong()) && owner.placedByMe(pos); }
+    void save(CompoundTag tag) { tag.putBoolean("PlayerFell", playerFell); tag.putLongArray("RaisedColumn", java.util.List.copyOf(raised)); }
+    void load(CompoundTag tag) { // absent in older saves: false, none
+        playerFell = tag.getBoolean("PlayerFell");
+        raised.clear();
+        for (long cell : tag.getLongArray("RaisedColumn")) raised.add(cell);
+    }
     private boolean waitsForFallenPlayer(BlockPos intent) {
         var player = owner.getOwnerPlayer();
         return playerFell && player != null && intent.distSqr(player.blockPosition()) <= 9;
@@ -212,7 +234,7 @@ final class CompanionRecovery {
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
         if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
-        if (destination.getY() > owner.getY() + .5 && prepareBlock() && canJump(level)) {
+        if (destination.getY() > owner.getY() + .5 && !leftHere() && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
             if (horizontal > .0144) {
@@ -316,6 +338,8 @@ final class CompanionRecovery {
             BlockState state = ((BlockItem)owner.getMainHandItem().getItem()).getBlock().defaultBlockState();
             if (!state.canSurvive(level, jumpCell) || !level.setBlockAndUpdate(jumpCell, state)) { stop(false); return; }
             owner.rememberPlaced(jumpCell);
+            raised.remove(jumpCell.asLong()); raised.add(jumpCell.asLong());
+            if (raised.size() > RAISED) raised.removeFirst();
             owner.animateAction(1, jumpCell, owner.getMainHandItem());
             owner.getMainHandItem().shrink(1); owner.setChanged(); owner.swing(InteractionHand.MAIN_HAND); placed++;
             var sound = state.getSoundType(level, jumpCell, owner);

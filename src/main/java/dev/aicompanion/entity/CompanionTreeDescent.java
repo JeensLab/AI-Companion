@@ -21,7 +21,8 @@ import java.util.HashMap;
 /**
  * A fallback when following on foot fails from a tree: walk onto the trunk, then descend one safe drop at a time. A column of the
  * blocks he raises his own of (dirt, cobblestone, netherrack: CompanionPillar) standing free — 120 high under him, tester 02.12 — is
- * come down the same way, block by block into the bag. With no tool that gives it back (cobblestone and no pickaxe) he breaks it
+ * come down the same way, block by block into the bag; one he raised himself to get out (CompanionRecovery) against anything too: a
+ * crystal's tower, a cliff, an older column (the End, 31.12: left on top of it, into the void with all he had). With no tool that gives it back (cobblestone and no pickaxe) he breaks it
  * by hand all the same, slow and for nothing, and says so once: helpless on top for good is worse (the owner, 02.12).
  * Quicker than any of that, a column is stepped off: with a water bucket onto flat ground, from a height the bucket catches (one
  * block or two broken first if it does not), or into water at its foot. The column stays.
@@ -65,7 +66,7 @@ final class CompanionTreeDescent extends Goal {
     }
 
     boolean abovePlayerOnColumn(ServerPlayer player) {
-        if (c.getY() - player.getY() <= MAX_DROP) return false;
+        if (c.getY() - player.getY() <= MAX_DROP) return columnOn && c.recovery.endsShortOf(player);
         BlockPos below = c.blockPosition().below();
         BlockState support = c.level().getBlockState(below);
         boolean natural = support.is(BlockTags.LOGS) || naturalLeaves(support);
@@ -140,7 +141,7 @@ final class CompanionTreeDescent extends Goal {
         if (floor == null || !canDescend()) return false;
         ServerPlayer player = c.getOwnerPlayer();
         if (player == null || !player.isAlive() || c.getY() <= floor.getY() + 1) return false;
-        if (guardThreat == null) return c.getY() > player.getY();
+        if (guardThreat == null) return c.getY() > player.getY() || c.recovery.farOff(player.position());
         return columnOn && c.protecting && guardThreat.isAlive() && c.getTarget() == guardThreat
                 && c.getY() > guardThreat.getY();
     }
@@ -212,6 +213,7 @@ final class CompanionTreeDescent extends Goal {
         }
         if (breaking.tick(level, support)) {
             if (!mine(level, support)) floor = null;
+            else c.recovery.leftColumn(support);
             breaking.reset();
         }
     }
@@ -306,7 +308,8 @@ final class CompanionTreeDescent extends Goal {
 
     /**
      * A block of a column standing free: of the kind he raises his own columns of, open air on its four sides (no lava or water
-     * running by, no torch or button on it), nothing built by it. A player's column of anything else stays.
+     * running by, no torch or button on it), nothing built by it. A player's column of anything else stays. What he raised himself is
+     * known by the block, not by its looks: of any kind and with anything beside it but lava or water.
      */
     private boolean theirs(ServerLevel level, BlockPos pos) {
         if (c.getOwnerId() == null) return false;
@@ -315,7 +318,9 @@ final class CompanionTreeDescent extends Goal {
     }
 
     private boolean post(ServerLevel level, BlockPos pos) {
-        if (theirs(level, pos) || CompanionPicking.sites(c, level).test(pos) || !dryCell(level, pos)) return false;
+        if (theirs(level, pos) || !dryCell(level, pos)) return false;
+        if (c.recovery.raised(pos)) return Direction.Plane.HORIZONTAL.stream().allMatch(side -> dryCell(level, pos.relative(side)));
+        if (CompanionPicking.sites(c, level).test(pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
         for (Direction side : Direction.Plane.HORIZONTAL) {
