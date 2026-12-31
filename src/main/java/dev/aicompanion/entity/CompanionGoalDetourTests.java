@@ -447,6 +447,28 @@ public final class CompanionGoalDetourTests {
         });
     }
 
+    /** Game 31.12: «Дальше: …» for the same step was said every time the step was taken up again. */
+    @GameTest(template = "tall_tree", batch = "goal_detour", timeoutTicks = 600)
+    public static void aStepTakenUpAgainIsNotAnnouncedAgain(GameTestHelper h) {
+        var f = scene(h);
+        f.c.setItem(12, ItemStack.EMPTY);
+        f.c.setItem(3, ItemStack.EMPTY);
+        f.start("defeat_ender_dragon", 0);
+        // Cobblestone, food, cobblestone, food, cobblestone: the food stands before the cobblestone in the list.
+        for (int turn = 1; turn <= 4; turn++) {
+            boolean fed = turn % 2 == 0;
+            h.runAtTickTime(turn * 45L, () -> {
+                f.c.setItem(2, fed ? new ItemStack(Items.COOKED_BEEF, 16) : ItemStack.EMPTY);
+                CompanionAgenda.cancelRun(f.p.getUUID(), f.c);
+            });
+        }
+        h.runAtTickTime(230, () -> {
+            h.assertTrue(f.said("Дальше: запас") == 1 && f.said("Дальше: 64 булыжника") <= 1, "Announced: " + f.lines);
+            h.assertTrue(CompanionAgendaData.Goal.load(f.goal().save()).heard.equals(f.goal().heard), "Said again after a reload: " + f.goal().heard);
+            h.succeed();
+        });
+    }
+
     private static Scene scene(GameTestHelper h) {
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, 0, z), Blocks.BEDROCK);
         h.setBlock(new BlockPos(17, 1, 16), Blocks.CRAFTING_TABLE);

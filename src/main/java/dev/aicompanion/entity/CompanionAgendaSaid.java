@@ -12,6 +12,14 @@ final class CompanionAgendaSaid {
 
     private CompanionAgendaSaid() { }
 
+    /**
+     * A line that announces a step, said once for the goal: a step taken up again after another one (food, a stow, a trip for lava, the step
+     * once more) is no news to the player (game 31.12: «Дальше: …» five and seven times). The written status still names the step.
+     */
+    static void once(Goal goal, CompanionEntity c, String line) {
+        if (goal.heard.add(line)) c.autonomySay(line);
+    }
+
     static void keepStock(CompanionAgendaData data, Goal goal, CompanionFacts facts) {
         int have = facts.carried(Items.COBBLESTONE);
         if (have >= STOCK_FULL ? goal.reached.add(STOCKED) : have < STOCK_LEFT && goal.reached.remove(STOCKED)) data.setDirty();

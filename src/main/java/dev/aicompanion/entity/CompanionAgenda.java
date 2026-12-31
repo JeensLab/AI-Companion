@@ -495,8 +495,8 @@ public final class CompanionAgenda {
         }
         goal.mineAsIs = false;
         if (!pick.key().equals(goal.announced)) {
-            if (CompanionAgendaMine.own(pick)) c.autonomySay(CompanionAgendaMine.words(pick));
-            else if (!goal.announced.isEmpty()) c.autonomySay("Дальше: " + pick.label(goal.fallback) + ".");
+            if (CompanionAgendaMine.own(pick)) CompanionAgendaSaid.once(goal, c, CompanionAgendaMine.words(pick));
+            else if (!goal.announced.isEmpty()) CompanionAgendaSaid.once(goal, c, "Дальше: " + pick.label(goal.fallback) + ".");
             goal.announced = pick.key();
         }
         data.setDirty();
