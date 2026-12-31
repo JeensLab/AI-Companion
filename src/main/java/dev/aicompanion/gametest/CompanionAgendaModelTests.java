@@ -104,6 +104,9 @@ public final class CompanionAgendaModelTests {
                 h.assertTrue(spoken.contains(milestone.label(false)), "The spoken summary lost «" + milestone.label(false) + "»: " + spoken);
             }
             h.assertTrue(missing > 0, "The dragon goal has nothing to do together");
+            String voiced = CompanionDialogue.spokenGoal(spoken);
+            h.assertTrue(voiced.equals("Дело долгое: " + book.title() + ". Весь список в чате. Начинаю."), "He reads the list aloud: " + voiced);
+            h.assertTrue(CompanionDialogue.spokenGoal(voiced).equals(voiced), "A short answer changed: " + CompanionDialogue.spokenGoal(voiced));
             var goal = CompanionAgenda.goal(server, owner);
             h.assertTrue(goal != null && goal.playbook().equals("defeat_ender_dragon") && goal.state().outstanding(), "The agenda does not hold the goal: " + goal);
             h.assertTrue(CompanionEvents.executeAction(p, "goal_cancel", "", 1).success(), "The goal was not cancelled at the end");
