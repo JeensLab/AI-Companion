@@ -44,6 +44,22 @@ public final class CompanionHuntFartherTests {
         });
     }
 
+    /** The dragon's arrows lack only feathers, and the chickens are ninety blocks off (game 31.12: «куриц больше не нашёл», and the goal stood). */
+    @GameTest(template = "large_search", batch = "hunt_farther", skyAccess = true, timeoutTicks = 4800)
+    public static void chickensNinetyBlocksOffGiveTheFeathersForTheArrows(GameTestHelper h) {
+        CompanionEntity c = corridor(h, 16);
+        BlockPos start = c.blockPosition();
+        ItemStack[] dragonKit = {new ItemStack(Items.WATER_BUCKET), new ItemStack(Items.OBSIDIAN, 10), new ItemStack(Items.BOW),
+                new ItemStack(Items.ARROW, 64), new ItemStack(Items.ARROW, 16), new ItemStack(Items.FLINT, 4), new ItemStack(Items.STICK, 4), new ItemStack(Items.CRAFTING_TABLE)};
+        for (int i = 0; i < dragonKit.length; i++) c.setItem(7 + i, dragonKit[i]);
+        // A dozen: a chicken gives no feather to two.
+        for (int i = 0; i < 12; i++) h.spawn(EntityType.CHICKEN, START + 90 + i % 4, 1, 63 + i / 4).setNoAi(true);
+        ServerPlayer p = owner(h, c);
+        h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1).success(), "Goal not accepted");
+        h.succeedWhen(() -> h.assertTrue(CompanionAgendaTests.count(c, Items.ARROW) >= 96 && walked(c, start) < 45,
+                "Arrows " + CompanionAgendaTests.count(c, Items.ARROW) + " " + report(h, p, c)));
+    }
+
     /** No animal anywhere: he looks farther, comes back and says so once, instead of four tries in a second. */
     @GameTest(template = "large_search", batch = "hunt_farther", skyAccess = true, timeoutTicks = 6000)
     public static void aHuntThatFindsNothingFarOrNearStopsTheGoalOnce(GameTestHelper h) {
