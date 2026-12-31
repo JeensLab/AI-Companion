@@ -42,8 +42,8 @@ public final class CompanionCrystalCage {
     private EndCrystal crystal;
     private Direction side;
     private int worked;
-    /** Tries in a row that laid nothing, and no new one before this tick. */
-    private int barren, restUntil;
+    /** Tries in a row that laid nothing, no new one before this tick, and the side of the next: another after any that failed. */
+    private int barren, restUntil, turn;
     private boolean raising;
     private final Set<UUID> opened = new HashSet<>();
     private final Map<UUID, Integer> tries = new HashMap<>();
@@ -131,7 +131,7 @@ public final class CompanionCrystalCage {
         BlockPos at = crystal.blockPosition();
         List<Direction> sides = Direction.Plane.HORIZONTAL.stream().filter(way -> height(level, crystal, way) <= c.temporaryPillar.soilCarried())
                 .sorted(Comparator.comparingDouble(way -> c.position().multiply(1, 0, 1).distanceToSqr(at.relative(way, COLUMN).getBottomCenter().multiply(1, 0, 1)))).toList();
-        side = sides.isEmpty() ? Direction.NORTH : sides.get((tries.getOrDefault(crystal.getUUID(), 0) + barren) % sides.size());
+        side = sides.isEmpty() ? Direction.NORTH : sides.get(turn % sides.size());
     }
 
     void tick(ServerLevel level) {
@@ -166,15 +166,18 @@ public final class CompanionCrystalCage {
 
     private void open() {
         opened.add(crystal.getUUID());
+        barren = turn = 0;
         event("end_crystal_cage_open", "");
         c.endCrystals.say("Решётку выломал. Спущусь и собью.");
         release();
     }
 
     private void failed(String why) {
-        if (worked <= AT_ONCE && barren < FREE) { barren++; restUntil = c.tickCount + PAUSE; }
+        turn++;
+        boolean nothing = worked <= AT_ONCE && c.temporaryPillar.supportCount() == 0;
+        if (nothing && barren < FREE) { barren++; restUntil = c.tickCount + PAUSE; }
         else {
-            if (worked > AT_ONCE) barren = 0;
+            if (!nothing) barren = 0;
             tries.merge(crystal.getUUID(), 1, Integer::sum);
         }
         event("end_crystal_cage_failed", why);
@@ -192,7 +195,7 @@ public final class CompanionCrystalCage {
     }
 
     /** The player's order: every cage is tried anew. */
-    void ordered() { tries.clear(); barren = restUntil = 0; }
+    void ordered() { tries.clear(); barren = restUntil = turn = 0; }
 
     /** The fight is over. */
     void newFight() { release(); opened.clear(); ordered(); }
