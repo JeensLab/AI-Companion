@@ -28,19 +28,20 @@ final class CompanionAgendaWaits {
     private CompanionAgendaWaits() { }
 
     private static final int DAYLIGHT_WAIT_TICKS = 20 * 60;
-    private static final String NIGHT = "Дерева рядом нет, а ночью далеко не пойду: подожду утра.",
-            STORM = "Дерева рядом нет, а в грозу далеко не пойду: пережду.";
+    private static final String NIGHT = " рядом нет, а ночью далеко не пойду: подожду утра.", STORM = " рядом нет, а в грозу далеко не пойду: пережду.";
 
     /**
      * A step found no tree and the night (or a thunderstorm) kept him from looking farther: a step that moved nothing on is asked again in a
-     * minute, and by day he goes. No failure is counted.
+     * minute, and by day he goes. No failure is counted. So with gravel, water and lava, once nothing else is left to do meanwhile.
      */
     static boolean forDaylight(CompanionAgendaData data, Goal goal, Milestone milestone, CompanionEntity c, List<Integer> before, Throwable error) {
-        if (error != null || !c.level().isNight() || !c.gathering.range().heldByNight()) return false;
+        String what = error != null || !c.level().isNight() ? null : CompanionFarRange.heldByNight(c);
+        if (what == null) return false;
         CompanionFacts facts = CompanionFacts.of(c);
         var all = goal.book().milestones();
         if (before == null || milestone.satisfied(facts, goal.fallback, all) || !milestone.progress(facts, goal.fallback, all).equals(before)) return false;
-        String wait = c.level().isThundering() ? STORM : NIGHT;
+        if (!what.equals(CompanionFarRange.WOOD) && !CompanionAgendaDetour.alone(goal, milestone, facts)) return false;
+        String wait = what + (c.level().isThundering() ? STORM : NIGHT);
         if (!wait.equals(goal.reason)) c.autonomySay(wait);
         goal.reason = wait;
         goal.waitUntil = c.level().getGameTime() + DAYLIGHT_WAIT_TICKS;
@@ -247,10 +248,12 @@ final class CompanionAgendaWaits {
     }
 
     /** The goal's own hunt found no cell for what the animals drop: waiting changes nothing, so it is said at once (#270). */
-    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, Throwable error) {
+    static boolean forBag(CompanionAgendaData data, UUID owner, Goal goal, Milestone milestone, CompanionEntity c, Throwable error) {
         if (!c.freeCell.takeHuntShut() || error != null) return false;
         if (CompanionFacts.of(c).carried(Items.DIAMOND) > 0 && goal.playbook().equals("find_diamonds")) { goal.handOverShort = true; data.setDirty(); return true; }
-        CompanionAgenda.block(data, owner, goal, c, "сумка полна, добыче с охоты некуда лечь. Освободи ячейку, и я продолжу.");
+        String why = "сумка полна, добыче с охоты некуда лечь.";
+        if (CompanionAgendaTogether.arrowsWait(goal, milestone, c, why)) data.setDirty();
+        else CompanionAgenda.block(data, owner, goal, c, why + " Освободи ячейку, и я продолжу.");
         return true;
     }
 }

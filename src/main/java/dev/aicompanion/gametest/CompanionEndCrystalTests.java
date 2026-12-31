@@ -74,6 +74,7 @@ public final class CompanionEndCrystalTests {
     @AfterBatch(batch = "crystal_own") public static void afterOwn(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_quiet") public static void afterQuiet(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_shot") public static void afterShot(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "crystal_stands") public static void afterStands(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_stay") public static void afterStay(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_stay_next") public static void afterStayNext(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "crystal_stop") public static void afterStop(ServerLevel level) { clean(level); }
@@ -182,6 +183,21 @@ public final class CompanionEndCrystalTests {
             owner.teleportTo(away.x, away.y, away.z);
         });
         h.runAfterDelay(1001, () -> h.succeedWhen(() -> h.assertTrue(crystal.isRemoved(), "Not shot once the player was away")));
+    }
+
+    /** Penned inside the blast, the near stand within it too: he leaves the pen once he gave up, the crystal not tried. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "crystal_stands")
+    public static void noStandOutOfTheBlastKeepsTheCrystalForLater(GameTestHelper h) {
+        arena(h);
+        EndCrystal crystal = onPillar(h, 1, GROUND + 3);
+        dragon(h);
+        CompanionEntity companion = archer(h, 11, 18);
+        for (int x = 8; x <= 14; x++) for (int z = 13; z <= 21; z++) if (x % 6 == 2 || z % 8 == 5) for (int y = 1; y <= 3; y++) h.setBlock(x, GROUND + y, z, Blocks.OBSIDIAN);
+        var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId()); owner.teleportRelative(5, 0, -14); // gone at once; a step on once the pen is open, for the following that found no way
+        h.succeedWhen(() -> {
+            if (h.getBlockState(new BlockPos(11, GROUND + 1, 13)).is(Blocks.OBSIDIAN) && CompanionEndCrystals.said(companion).stream().anyMatch(line -> line.contains("достать"))) { for (int x = 9; x <= 13; x++) for (int y = 1; y <= 3; y++) h.setBlock(x, GROUND + y, 13, Blocks.AIR); owner.teleportRelative(-6, 0, 0); }
+            h.assertTrue(crystal.isRemoved(), "Given up for good: " + CompanionEndCrystals.state(companion) + CompanionEndCrystals.said(companion));
+        });
     }
 
     /** The player stands by the nearest crystal: he goes on to a free one instead of waiting under hers. */

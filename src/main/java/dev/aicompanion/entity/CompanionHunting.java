@@ -16,7 +16,7 @@ final class CompanionHunting {
 
     private CompanionFarRange range;
     CompanionFarRange range() {
-        if (range == null) range = new CompanionFarRange(w, () -> w.gameForFood, () -> true, () -> "", "Рядом никого — поищу подальше.",
+        if (range == null) range = new CompanionFarRange(w, CompanionFarRange.BOTH_WAYS, () -> w.gameForFood, () -> true, () -> "", "Рядом никого — поищу подальше.",
                 () -> "Ищу дичь подальше, добыл " + w.gameKills + " из " + w.gameWanted + ".", () -> "Возвращаюсь с охоты.");
         return range;
     }

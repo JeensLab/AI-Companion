@@ -309,6 +309,17 @@ public final class CompanionFurnaceBatches {
         return -1;
     }
 
+    /** What every batch {@link #readyOrphan} would send him for holds: whether the trip can wait is asked of all of them. */
+    List<Item> readyOutputs(ServerLevel level) {
+        List<Item> outputs = new ArrayList<>();
+        for (Batch batch : List.copyOf(batches.values())) {
+            if (!batch.orphan || batch.dimension != level.dimension() || batch.failures >= MAX_COLLECT_FAILURES) continue;
+            refresh(batch, level);
+            if (batch.status == Status.READY && fetchable(batch)) outputs.add(batch.recipe.result().getItem());
+        }
+        return outputs;
+    }
+
     /**
      * An orphan here, cooked first, then still cooking, that the player may send him for («продолжай», «забери своё железо»); {@code output}
      * the product he named («minecraft:iron_ingot»), empty for any. -1 when there is none.

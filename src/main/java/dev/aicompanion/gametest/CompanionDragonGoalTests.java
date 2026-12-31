@@ -58,16 +58,16 @@ public final class CompanionDragonGoalTests {
 
     @AfterBatch(batch = BATCH) public static void after(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
 
-    /** String, feathers, flint and wood in the bag: the bow and 64 arrows are made while the portal is still to be built, and stand before it in the list. */
+    /** String, feathers, flint and wood in the bag: the bow and 96 arrows are made while the portal is still to be built, and stand before it in the list. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
     public static void bowAndArrowsAreMadeBeforeThePortal(GameTestHelper h) {
         var s = scene(h); s.kitWithoutBow();
-        s.c.setItem(10, new ItemStack(Items.STRING, 3)); s.c.setItem(11, new ItemStack(Items.STICK, 19));
-        s.c.setItem(12, new ItemStack(Items.FEATHER, 16)); s.c.setItem(13, new ItemStack(Items.FLINT, 16));
+        s.c.setItem(10, new ItemStack(Items.STRING, 3)); s.c.setItem(11, new ItemStack(Items.STICK, 27));
+        s.c.setItem(12, new ItemStack(Items.FEATHER, 24)); s.c.setItem(13, new ItemStack(Items.FLINT, 24));
         s.start();
         var labels = CompanionAgendaView.of(s.c).lines().stream().map(CompanionAgendaView.Line::label).toList();
-        h.assertTrue(labels.indexOf("лук и 64 стрелы") < labels.indexOf("портал в Незер") && labels.contains("лук и 64 стрелы"), "The bow is not before the portal: " + labels);
-        h.succeedWhen(() -> h.assertTrue(s.count(Items.BOW) == 1 && s.count(Items.ARROW) == 64, "Bow " + s.count(Items.BOW) + ", arrows " + s.count(Items.ARROW) + ": " + s.told()));
+        h.assertTrue(labels.indexOf("лук и 96 стрел") < labels.indexOf("портал в Незер") && labels.contains("лук и 96 стрел"), "The bow is not before the portal: " + labels);
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.BOW) == 1 && s.count(Items.ARROW) == 96, "Bow " + s.count(Items.BOW) + ", arrows " + s.count(Items.ARROW) + ": " + s.told()));
     }
 
     /**
@@ -83,11 +83,11 @@ public final class CompanionDragonGoalTests {
         h.onEachTick(() -> {
             if (given[0] || !s.saved().getBoolean("BowPutOff")) return;
             h.assertTrue(s.c.autonomyLine().startsWith("Лук пока отложу"), "The bow was put off without a word: " + s.c.autonomyLine());
-            s.c.setItem(10, new ItemStack(Items.STICK, 19)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
+            s.c.setItem(10, new ItemStack(Items.STICK, 27)); s.c.setItem(11, new ItemStack(Items.FEATHER, 24)); s.c.setItem(12, new ItemStack(Items.FLINT, 24));
             given[0] = true;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(given[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
+            h.assertTrue(given[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 96, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
             CompanionPortalBuildTests.putOut(h);
         });
     }
@@ -102,14 +102,109 @@ public final class CompanionDragonGoalTests {
             if (asked[0] || !s.state().equals(TOGETHER)) return;
             String said = s.order("goal_status").message();
             h.assertTrue(said.contains("вставь очи") && said.contains("стрел нет"), "Called into the End in silence: " + said);
-            s.c.setItem(10, new ItemStack(Items.STICK, 19)); s.c.setItem(11, new ItemStack(Items.FEATHER, 16)); s.c.setItem(12, new ItemStack(Items.FLINT, 16));
+            s.c.setItem(10, new ItemStack(Items.STICK, 27)); s.c.setItem(11, new ItemStack(Items.FEATHER, 24)); s.c.setItem(12, new ItemStack(Items.FLINT, 24));
             s.order("goal_resume");
             asked[0] = true;
         });
         h.succeedWhen(() -> {
-            h.assertTrue(asked[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
+            h.assertTrue(asked[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 96, "Arrows " + s.count(Items.ARROW) + ": " + s.told());
             h.assertTrue(!s.order("goal_status").message().contains("стрел нет"), "Still said: " + s.order("goal_status").message());
         });
+    }
+
+    /** A bag with the 64 arrows the goal used to ask for is topped up to what the dragon takes: two a shot on average, some spent at the crystals. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
+    public static void aBagOf64ArrowsIsToppedUpForTheDragon(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FEATHER, 8)); s.c.setItem(12, new ItemStack(Items.FLINT, 8));
+        s.start();
+        h.succeedWhen(() -> h.assertTrue(s.count(Items.ARROW) == 96, "Arrows " + s.count(Items.ARROW) + ": " + s.told()));
+    }
+
+    /** With no feather to be had the 64 of an old save do not stop the goal: the rest is put off and the portal is passed. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void sixtyFourArrowsAndNoFeathersDoNotStopTheGoal(GameTestHelper h) {
+        // Ground he can dig, and no portal yet: with one lit the next step is the player's, and its words take the place of these in the same tick.
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FLINT, 8));
+        s.start();
+        boolean[] told = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (told[0] || !s.saved().getBoolean("BowPutOff")) return;
+            // He has a bow and arrows: what he says is how many, not that he puts the bow off.
+            h.assertTrue(s.c.autonomyLine().startsWith("Стрел у меня 64, больше пока не набрать"), "Said: " + s.c.autonomyLine());
+            told[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(told[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Not past the arrows: " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** A goal that set out with 64 arrows is not sent for more at home, though it has what they are made of: the next step is the player's. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void aGoalThatSetOutWith64ArrowsIsNotSentForMore(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FEATHER, 8)); s.c.setItem(12, new ItemStack(Items.FLINT, 8));
+        s.start();
+        s.restore("set_out");
+        h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
+    }
+
+    /** A full bag with a bow and 64 arrows: the hunt for feathers has nowhere to put its drop; the rest of the arrows waits, the goal does not stop. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2400)
+    public static void aFullBagPutsOffTheRestOfTheArrows(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FLINT, 8));
+        for (int slot = 0; slot < s.c.getContainerSize(); slot++) if (s.c.getItem(slot).isEmpty()) s.c.setItem(slot, new ItemStack(Items.COAL, 64));
+        h.spawn(EntityType.CHICKEN, 20, 1, 16).setNoAi(true);
+        s.start();
+        h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
+        h.succeedWhen(() -> h.assertTrue(s.saved().getBoolean("BowPutOff") && s.c.autonomyLine().startsWith("Стрел у меня 64, а сумка полна. "),
+                "Said: " + s.c.autonomyLine() + " | " + s.told()));
+    }
+
+    /** An hour with no headway while the arrows are the step: they are put off, and the steps after them are not stopped by the same hour. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
+    public static void anHourOverTheArrowsPutsThemOff(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
+        var s = scene(h, 4); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW));
+        s.c.setItem(8, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 16));
+        s.start();
+        // The steps already made count as seen: a higher count than before would start the hour anew.
+        set(s, "done", 99); set(s, "workTicks", 20L * 60 * 60);
+        boolean[] told = {false};
+        h.onEachTick(() -> {
+            h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told());
+            if (told[0] || !s.saved().getBoolean("BowPutOff")) return;
+            h.assertTrue(s.c.autonomyLine().startsWith("Стрел у меня 80, больше пока не набрать. "), "Said: " + s.c.autonomyLine());
+            told[0] = true;
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(told[0] && s.state().equals(TOGETHER) && s.count(Items.ARROW) == 80, "Not past the arrows: " + s.count(Items.ARROW) + " " + s.told());
+            CompanionPortalBuildTests.putOut(h);
+        });
+    }
+
+    /** At the End's door the arrows put off are not made after all while he has some to shoot. */
+    @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 600)
+    public static void atTheEndsDoorArrowsPutOffWaitWhileHeCanShoot(GameTestHelper h) {
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(7, new ItemStack(Items.BOW)); s.c.setItem(8, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.STICK, 8)); s.c.setItem(11, new ItemStack(Items.FEATHER, 8)); s.c.setItem(12, new ItemStack(Items.FLINT, 8));
+        s.start();
+        come(s, "set_out", "trip:nether", "trip:fortress", "eyes", "trip:stronghold");
+        set(s, "bowPutOff", true);
+        h.runAtTickTime(400, () -> h.succeedIf(() -> h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.ARROW) == 64, "Went for arrows: " + s.count(Items.ARROW) + " " + s.told())));
+    }
+
+    private static void set(Scene s, String name, Object value) {
+        try {
+            var field = CompanionAgendaData.Goal.class.getDeclaredField(name);
+            field.setAccessible(true);
+            field.set(s.goal(), value);
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
     }
 
     /** The places the two have come to, put into the goal as its record keeps them. */
@@ -128,12 +223,12 @@ public final class CompanionDragonGoalTests {
         // Ground he can dig: the bottom of the portal's frame goes into it.
         for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(x, y, z), Blocks.DIRT);
         var s = scene(h, 4); s.kitWithoutBow();
-        s.c.setItem(10, new ItemStack(Items.ARROW, 64));
+        s.c.setItem(10, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 32));
         s.start();
         h.onEachTick(() -> h.assertTrue(s.goal().state() != CompanionAgenda.State.BLOCKED, "The goal stopped: " + s.told()));
         h.succeedWhen(() -> {
             h.assertTrue(s.state().equals(TOGETHER) && s.count(Items.BOW) == 0, "Not past the portal: " + s.told());
-            h.assertTrue(s.mark("портал в Незер").equals("DONE") && !s.mark("лук и 64 стрелы").equals("DONE"), "Steps: " + CompanionAgendaView.of(s.c).lines());
+            h.assertTrue(s.mark("портал в Незер").equals("DONE") && !s.mark("лук и 96 стрел").equals("DONE"), "Steps: " + CompanionAgendaView.of(s.c).lines());
             CompanionPortalBuildTests.putOut(h);
         });
     }
@@ -317,6 +412,50 @@ public final class CompanionDragonGoalTests {
         });
     }
 
+    /** A blaze just killed is still his target for a while: the word about the rods is not said then, or the goal's next words take its place in the same tick. */
+    @GameTest(template = "empty", batch = BATCH, timeoutTicks = 3000)
+    public static void theWordAboutTheRodsIsNotTalkedOverByTheNextStep(GameTestHelper h) {
+        var nether = h.getLevel().getServer().getLevel(Level.NETHER);
+        BlockPos base = new BlockPos(4032 + 128 * BOXES.getAndIncrement(), 150, 3104);
+        box(nether, base);
+        var home = new ChunkPos(base);
+        for (int x = -2; x <= 2; x++) for (int z = -2; z <= 2; z++) nether.getChunk(home.x + x, home.z + z);
+        Scene[] made = {null};
+        Blaze[] blaze = {null};
+        long[] step = {0, 0};
+        h.onEachTick(() -> {
+            if (made[0] == null) {
+                if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
+                made[0] = in(h, nether, base);
+                made[0].gear();
+                made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
+                fortress(nether, base);
+                made[0].start();
+                return;
+            }
+            var s = made[0];
+            if (step[0] == 0) {
+                if (!s.state().equals(TOGETHER) || !s.mark("найти крепость Незера").equals("DONE")) return;
+                s.p.getInventory().add(new ItemStack(Items.BLAZE_ROD));
+                blaze[0] = EntityType.BLAZE.create(nether);
+                blaze[0].moveTo(base.getX() + 8.5, base.getY() + 1, base.getZ() + 8.5);
+                blaze[0].setHealth(0);
+                step[0] = 1; step[1] = h.getTick();
+            }
+            if (step[0] == 1 && h.getTick() >= step[1] + 60) {
+                blaze[0].setHealth(blaze[0].getMaxHealth());
+                step[0] = 2; step[1] = h.getTick();
+            }
+            s.c.setTarget(blaze[0]);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(step[0] == 2 && h.getTick() >= step[1] + 40, "Step " + step[0] + ": " + (made[0] == null ? "not loaded" : made[0].told()));
+            h.assertTrue(made[0].c.autonomyLine().startsWith("Стержней хватит"), "Not said: " + made[0].told() + " / " + made[0].c.autonomyLine());
+            made[0].leave(h);
+            nether.setChunkForced(home.x, home.z, false);
+        });
+    }
+
     /** What the goal of this player holds as reached once the world is saved and opened again. */
     private static List<String> reachedAfterReload(GameTestHelper h, net.minecraft.world.entity.player.Player player) {
         var registries = h.getLevel().registryAccess();
@@ -453,7 +592,7 @@ public final class CompanionDragonGoalTests {
     /** The bow put off stays so over a reload of the goal's record, and is made when the string is there. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 3000)
     public static void theBowPutOffIsTakenUpWithStringAfterAReload(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 32)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
         boolean[] reloaded = {false};
         h.onEachTick(() -> {
             if (reloaded[0] || !s.state().equals(TOGETHER)) return;
@@ -470,7 +609,7 @@ public final class CompanionDragonGoalTests {
     /** String in the bag and no wood: once the bow is put off the same bag is no reason to go for it again; sticks given are. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 4000)
     public static void theBowPutOffForWantOfWoodWaitsForWood(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 32)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         s.c.setItem(11, new ItemStack(Items.STRING, 3)); s.start();
         int[] waited = {0};
         h.onEachTick(() -> {
@@ -488,7 +627,7 @@ public final class CompanionDragonGoalTests {
     /** A spider he cannot get to is tried for once, not every minute; the next one to come about is tried for again. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 9000, skyAccess = true)
     public static void theSameSpiderIsNotHuntedForTheBowAgain(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 32)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2);
         for (int x = 23; x <= 27; x++) for (int z = 23; z <= 27; z++) for (int y = 1; y <= 5; y++)
             if (x == 23 || x == 27 || z == 23 || z == 27) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
         var spider = new Object() { net.minecraft.world.entity.Mob mob = h.spawnWithNoFreeWill(net.minecraft.world.entity.EntityType.SPIDER, 25, 1, 25); };
@@ -513,7 +652,7 @@ public final class CompanionDragonGoalTests {
     /** The bow put off, some food eaten, the string there: he goes back for the bow alone, and «за мной» does not hold the goal. */
     @GameTest(template = "tall_tree", batch = BATCH, timeoutTicks = 2600)
     public static void onTheRoadStringSendsHimForTheBowOnly(GameTestHelper h) {
-        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
+        var s = scene(h); s.kitWithoutBow(); s.c.setItem(10, new ItemStack(Items.ARROW, 64)); s.c.setItem(20, new ItemStack(Items.ARROW, 32)); CompanionPortalBuildTests.litPortal(h, 2, 1, 2); s.start();
         int[] step = {0};
         h.onEachTick(() -> {
             if (step[0] == 0 && s.state().equals(TOGETHER)) {
@@ -521,7 +660,7 @@ public final class CompanionDragonGoalTests {
                 s.order("follow");
                 step[0] = 1;
             } else if (step[0] == 1 && !s.state().equals(TOGETHER) && CompanionAgenda.running(s.p.getUUID())) {
-                h.assertTrue(s.mark("лук и 64 стрелы").equals("CURRENT") && !s.mark("запас готовой еды: 16").equals("CURRENT"), "Went not for the bow: " + CompanionAgendaView.of(s.c).lines());
+                h.assertTrue(s.mark("лук и 96 стрел").equals("CURRENT") && !s.mark("запас готовой еды: 16").equals("CURRENT"), "Went not for the bow: " + CompanionAgendaView.of(s.c).lines());
                 s.order("follow");
                 h.assertTrue(s.state().equals(TOGETHER), "«За мной» held the goal: " + s.told());
                 step[0] = 2;
@@ -737,7 +876,7 @@ public final class CompanionDragonGoalTests {
         chunk.addReferenceForStructure(structure, chunk.getPos().toLong());
     }
 
-    private static Scene in(GameTestHelper h, ServerLevel level, BlockPos base) {
+    static Scene in(GameTestHelper h, ServerLevel level, BlockPos base) {
         level.getEntities((Entity) null, new AABB(base).inflate(16, 0, 16).expandTowards(0, 12, 0), e -> !(e instanceof Player)).forEach(Entity::discard);
         var c = new CompanionEntity(AICompanionMod.COMPANION.get(), level);
         c.moveTo(base.getX() + 4.5, base.getY() + 1, base.getZ() + 8.5, 0, 0);
@@ -774,7 +913,7 @@ public final class CompanionDragonGoalTests {
         return p;
     }
 
-    private record Scene(GameTestHelper h, CompanionEntity c, ServerPlayer p) {
+    record Scene(GameTestHelper h, CompanionEntity c, ServerPlayer p) {
         /** Diamond gear in hand and on him: everything of the goal before the food. */
         void gear() {
             c.setItem(0, new ItemStack(Items.DIAMOND_PICKAXE)); c.setItem(1, new ItemStack(Items.DIAMOND_SWORD));
@@ -788,7 +927,7 @@ public final class CompanionDragonGoalTests {
             c.setItem(5, new ItemStack(Items.WATER_BUCKET)); c.setItem(6, new ItemStack(Items.OBSIDIAN, 10));
         }
 
-        void kit() { kitWithoutBow(); c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); }
+        void kit() { kitWithoutBow(); c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); c.setItem(20, new ItemStack(Items.ARROW, 32)); }
 
         String start() {
             var result = CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1);

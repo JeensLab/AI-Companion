@@ -62,6 +62,11 @@ public final class CompanionMineClimbOutTests {
     /** The slots of the two pickaxes and the torches of {@link #roofedPit}; restarts that leave no rescue to dig him out; how far up a step out of the pit's floor is no climb. */
     private static final int STONE_SLOT = 0, IRON_SLOT = 1, TORCH_SLOT = 3, SPENT_RESTARTS = 4, NO_CLIMB = 1;
 
+    /** The lowest layer of what lines caves, over the deepslate. */
+    private static final int LINING_FROM = 11;
+    /** The fifth stand of the staircase out of the deep pit, come to from the east. */
+    private static final BlockPos DEAD_END = new BlockPos(-3, 5, 2);
+
     private CompanionMineClimbOutTests() { }
 
     /** The pit, the record and a bag of a pickaxe with wear to spare: he cuts his way through the rock and the roof, and walks to the surface. */
@@ -93,6 +98,36 @@ public final class CompanionMineClimbOutTests {
         climb(h, c, stand, result -> {
             h.assertTrue(result.success() && c.getBlockY() == surface, "He said «" + result.message() + "» at height " + c.getBlockY() + ", not on the step out of his stairs at " + surface + " | " + report(c));
             h.assertTrue(!recorded.containsAll(c.mineSite().above()), "The staircase he cut is not in the record of the way up | " + report(c));
+        });
+    }
+
+    /** Game of 30.12, on the way to the dragon: a moss block over his head at the wall of a lush cave, and the climb and the whole goal ended there. What lines caves is cut like rock. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void cutsUpThroughWhatLinesTheCaves(GameTestHelper h) {
+        CompanionEntity c = deepPit(h);
+        var lining = List.of(Blocks.MOSS_BLOCK, Blocks.CLAY, Blocks.DRIPSTONE_BLOCK, Blocks.CALCITE, Blocks.SMOOTH_BASALT);
+        for (int layer = 0; layer < lining.size(); layer++) for (int x = 1; x < SIZE - 1; x++) for (int z = 1; z < SIZE - 1; z++)
+            h.setBlock(new BlockPos(x, LINING_FROM + layer, z), lining.get(layer));
+        climbsOut(h, c, null);
+    }
+
+    /** The first staircase runs into a pocket of bedrock, shut over his head and on three sides: he goes back a step and cuts another way. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 2 * TIMEOUT, skyAccess = true)
+    public static void goesBackAStepOutOfADeadEnd(GameTestHelper h) {
+        CompanionEntity c = deepPit(h);
+        BlockPos end = rel(h, c.mineSite().stands().get(0)).offset(DEAD_END);
+        for (int y = 0; y <= 2; y++) for (int dx = -1; dx <= 0; dx++) for (int dz = -1; dz <= 1; dz++)
+            if (y == 2 || dx < 0 || dz != 0) h.setBlock(end.offset(dx, y, dz), Blocks.BEDROCK);
+        climbsOut(h, c, h.absolutePos(end));
+    }
+
+    /** {@code through}: a cell his staircase must have led to, or the scene shows nothing; null when any will do. */
+    private static void climbsOut(GameTestHelper h, CompanionEntity c, BlockPos through) {
+        int surface = h.absolutePos(new BlockPos(0, GROUND + 1 - SURFACE_MARGIN, 0)).getY();
+        climb(h, c, c.mineSite().stands().get(0), result -> {
+            var way = c.mineSite().above();
+            h.assertTrue(result.success() && c.getBlockY() >= surface, "He said «" + result.message() + "» at " + rel(h, c.blockPosition()) + ", the surface is at " + (GROUND + 1) + " | " + report(c));
+            h.assertTrue(through == null || way.contains(through), "His stairs went by the dead end: " + way.stream().map(cell -> rel(h, cell).toShortString()).toList());
         });
     }
 

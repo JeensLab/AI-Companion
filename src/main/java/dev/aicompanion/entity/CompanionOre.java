@@ -96,9 +96,13 @@ public final class CompanionOre {
     }
 
 
-    /** Natural ground a tunnel may go through: stone of the world (netherrack and basalt too), soil and any ore. Built blocks are never dug. */
+    /** What lines lush and dripstone caves, and the shell of a geode: one moss block over his head shut the stairs up on every side, and the dragon goal with them (game 30.12). */
+    private static final java.util.Set<net.minecraft.world.level.block.Block> CAVE_LINING = java.util.Set.of(Blocks.MOSS_BLOCK, Blocks.MOSS_CARPET, Blocks.AZALEA,
+            Blocks.FLOWERING_AZALEA, Blocks.CLAY, Blocks.DRIPSTONE_BLOCK, Blocks.CALCITE, Blocks.SMOOTH_BASALT);
+
+    /** Natural ground a tunnel may go through: stone of the world (netherrack and basalt too), soil, the lining of caves and any ore. Built blocks are never dug. */
     static boolean tunnelable(BlockState state) {
-        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || CompanionQuarry.soil(state)
+        return state.is(BlockTags.BASE_STONE_OVERWORLD) || state.is(BlockTags.BASE_STONE_NETHER) || CompanionQuarry.soil(state) || CAVE_LINING.contains(state.getBlock())
                 || state.is(net.neoforged.neoforge.common.Tags.Blocks.ORES);
     }
 
@@ -344,10 +348,6 @@ public final class CompanionOre {
         /** The ore found in sight that is still there, nearest the start first. */
         List<BlockPos> results(ServerLevel level) {
             return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
-        }
-        /** The ore of the order in sight within its zone: the sight search counts only what it has seen. */
-        public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
-            return (int) found.stream().filter(within).filter(pos -> kind.is(level.getBlockState(pos))).count();
         }
         /** How far from the origin he looks: his sight is the limit of it. */
         int radius() { return Math.min(radius, SIGHT); }
