@@ -62,7 +62,8 @@ public final class CompanionMilestones {
      * five, and the one over the stronghold stays in the ground). Arrows for the dragon, and how many are made at a time: what one lot lacks does not take the others with it.
      */
     static final int FRAMES = 12;
-    private static final int EYES = FRAMES + 3, ARROWS = 64, ARROW_LOT = 16;
+    // In a live End (30.12) an arrow of his took 2.1-2.6 of the dragon's 200 health, misses counted; the crystals take some first.
+    private static final int EYES = FRAMES + 3, ARROWS = 96, ARROW_LOT = 16;
     /** Kept with the goal ({@link CompanionAgendaTogether}): the frames counted at the portal that the eyes of the two of them do not fill. */
     static final String FRAMES_LEFT = "frames:";
     /** Swords he goes down with; without one he fights the tunnel's monsters with his pickaxes (a wooden or golden one is no better). */
@@ -199,7 +200,7 @@ public final class CompanionMilestones {
                 case BOW -> {
                     least.accept(Items.ARROW, ARROWS);
                     if (satisfied(facts, fallback, List.of())) return;
-                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROW_LOT); least.accept(Items.FEATHER, ARROW_LOT); least.accept(Items.STICK, ARROW_LOT);
+                    least.accept(Items.STRING, 3); least.accept(Items.FLINT, ARROWS / 4); least.accept(Items.FEATHER, ARROWS / 4); least.accept(Items.STICK, ARROWS / 4);
                 }
                 case PORTAL -> { least.accept(Items.OBSIDIAN, 10); least.accept(Items.BUCKET, 1); }
                 case EYES -> {
@@ -496,7 +497,7 @@ public final class CompanionMilestones {
     }
 
     static Milestone bow() {
-        return new Milestone("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрелы", true);
+        return new Milestone("bow", Kind.BOW, null, null, null, ARROWS, "лук и " + ARROWS + " стрел", true);
     }
 
     /** A place he comes to only with the player; {@code prey}: what it is gone to for, null for a place that nothing in the bag stands in for. */

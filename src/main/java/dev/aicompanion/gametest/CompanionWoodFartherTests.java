@@ -75,7 +75,7 @@ public final class CompanionWoodFartherTests {
         });
     }
 
-    /** «За едой и деревом уходит дальше» off: the goal stops where it stands, as before. */
+    /** «За нужным для цели уходит дальше» off: the goal stops where it stands, as before. */
     @GameTest(template = "large_search", batch = "wood_none", skyAccess = true, timeoutTicks = 2400)
     public static void switchedOffHeDoesNotLookFarther(GameTestHelper h) {
         CompanionEntity c = meadow(h);

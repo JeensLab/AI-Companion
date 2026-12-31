@@ -822,8 +822,8 @@ public final class CompanionChatScreen extends Screen {
             CompanionSpeechBubble.said(text);
             return;
         }
-        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : text;
-        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace);
+        String spoken = "model".equals(source) ? CompanionDialogue.spokenModelReply(text) : CompanionDialogue.spokenGoal(text);
+        var voice = "joke".equals(source) ? CompanionSpeech.speakJoke(spoken, trace) : CompanionSpeech.speak(spoken, trace, source);
         CompanionSpeechBubble.said(text, spoken, trace, voice);
         voice.exceptionally(speechError -> {
             dev.aicompanion.AICompanionMod.LOGGER.warn("Speech could not be played: {}", speechError.getMessage());

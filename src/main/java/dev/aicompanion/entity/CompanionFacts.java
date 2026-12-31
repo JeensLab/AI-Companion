@@ -101,6 +101,8 @@ public final class CompanionFacts {
     /** One that drops the item is about him now ({@link CompanionMobDrops}). */
     boolean prey(Item item) { return c.level() instanceof ServerLevel level && CompanionMobDrops.near(c, level, item); }
 
+    CompanionEntity companion() { return c; }
+
     /** In the world where the gear, the food and the portal are made. */
     boolean home() { return c.level().dimension() == Level.OVERWORLD; }
 

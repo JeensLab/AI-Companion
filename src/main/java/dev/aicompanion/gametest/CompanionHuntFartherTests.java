@@ -71,7 +71,7 @@ public final class CompanionHuntFartherTests {
         h.succeedWhen(() -> h.assertTrue(state(h, p) == CompanionAgenda.State.COMPLETED && !cow.isAlive(), "Not fed: " + report(h, p, c)));
     }
 
-    /** «За едой и деревом уходит дальше» off: he does not leave. */
+    /** «За нужным для цели уходит дальше» off: he does not leave. */
     @GameTest(template = "large_search", batch = "hunt_farther", skyAccess = true, timeoutTicks = 2400)
     public static void switchedOffHeDoesNotLeave(GameTestHelper h) {
         CompanionEntity c = corridor(h, 15);

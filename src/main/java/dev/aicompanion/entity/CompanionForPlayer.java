@@ -39,6 +39,9 @@ final class CompanionForPlayer {
         own.put(itemId, c.carriedCount(itemId));
     }
 
+    /** The craft under way is of this thing and for the player. */
+    boolean ordered(String itemId) { return itemId.equals(ordered); }
+
     /** A craft done without a walk is over at once: the torches he makes next for his own way are his. */
     void orderOver() { ordered = null; }
 

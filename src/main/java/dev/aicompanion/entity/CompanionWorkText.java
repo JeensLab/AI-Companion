@@ -45,6 +45,7 @@ final class CompanionWorkText {
             case PICKUP -> "подбор";
             case PLACE -> work.placeHome ? "в пути домой" : "в пути к метке";
             case GRIND -> "у точила";
+            case SMITH -> "у кузнечного стола";
             case BREW -> "варка зелий";
             case COMPOST -> "у компостера";
             case CHORE -> "по хозяйству";
@@ -97,6 +98,7 @@ final class CompanionWorkText {
             case PICK_UP -> "подбор" + (work.pickUp == null ? " вещей" : " «" + work.pickUp.name() + "»");
             case PLACE -> work.placeHome ? "поход домой" : "поход к метке «" + work.placeName + "»";
             case GRIND -> work.grinding.jobName();
+            case SMITH -> work.smithing.jobName();
             case BREW -> work.brewing.jobName();
             case COMPOST -> work.composting.jobName();
             case CHORE -> work.chores.jobName();

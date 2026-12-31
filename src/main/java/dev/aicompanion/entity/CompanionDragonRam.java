@@ -60,6 +60,8 @@ final class CompanionDragonRam {
     private boolean flaming, leaving;
     /** The dragon's count of what it took sitting as last seen off its seat: what this landing began with (0: not seen). */
     private float carried;
+    /** The last tick it was seen off its seat. */
+    private int offSeatAt;
 
     CompanionDragonRam(CompanionEntity c) { this.c = c; }
 
@@ -84,7 +86,7 @@ final class CompanionDragonRam {
         else if (flame && !flaming) flames++;
         flaming = flame;
         // The game changes the count only while it sits, so any look at it off its seat tells what the next landing begins with.
-        if (!sits) carried = dragon.sittingDamageReceived;
+        if (!sits) { carried = dragon.sittingDamageReceived; offSeatAt = c.tickCount; }
         if (sits || phase.getPhase() == EnderDragonPhase.LANDING) {
             if (!on) { portal = c.level().getHeightmapPos(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, EndPodiumFeature.getLocation(dragon.getFightOrigin())); on = true; }
             sat = sits;
@@ -106,6 +108,7 @@ final class CompanionDragonRam {
     int flames() { return flames; }
     boolean flaming() { return flaming; }
     float carried() { return carried; }
+    int offSeatAt() { return offSeatAt; }
 
     /** How far x, z is from the portal's middle. Only while {@link #on}. */
     double fromPortal(double x, double z) { return Math.hypot(x - middleX(), z - middleZ()); }
