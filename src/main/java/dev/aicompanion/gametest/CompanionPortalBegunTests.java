@@ -133,7 +133,63 @@ public final class CompanionPortalBegunTests {
             h.assertTrue(obsidian.satisfied(facts, false, book) && !portal.satisfied(facts, false, book), "Ten set, unlit: he goes for ten more");
             owner.teleportTo(owner.getX(), owner.getY() + 60, owner.getZ());
             h.assertTrue(!obsidian.satisfied(CompanionFacts.of(c), false, book), "A frame left far behind still counts");
+            // With the goal under way he may build beside himself, far from the player: that frame is taken up again, so it counts.
+            var taken = CompanionEvents.executeAction(owner, "pursue_goal", "defeat_ender_dragon", 0);
+            h.assertTrue(taken.success() && obsidian.satisfied(CompanionFacts.of(c), false, book), "His frame beside him, the player far off, is not counted: " + taken);
+            CompanionEvents.executeAction(owner, "stop", "", 1);
             putOut(h);
         }).thenSucceed();
+    }
+
+    private static long clock;
+
+    @net.minecraft.gametest.framework.BeforeBatch(batch = PORTALS + "_night")
+    public static void night(net.minecraft.server.level.ServerLevel level) { clock = level.getDayTime(); level.setDayTime(18000); }
+
+    @net.minecraft.gametest.framework.AfterBatch(batch = PORTALS + "_night")
+    public static void day(net.minecraft.server.level.ServerLevel level) { level.setDayTime(clock); }
+
+    /** Dark, torches in his bag: the light he puts down for the way does not take a cell of the frame («Место под портал заняли»). */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = PORTALS + "_cave")
+    public static void inADarkCaveHisTorchStaysOutOfTheFrame(GameTestHelper h) {
+        ground(h);
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) h.setBlock(new BlockPos(x, GROUND + 6, z), Blocks.BEDROCK);
+        buildsInTheDark(h);
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = PORTALS + "_night")
+    public static void atNightHisTorchStaysOutOfTheFrame(GameTestHelper h) {
+        ground(h);
+        buildsInTheDark(h);
+    }
+
+    /**
+     * He stands before the frame's far column, a bottom of it set already: the first cell he would light from there is the foot of
+     * that column, and the light falls due while the near one goes up.
+     */
+    private static void buildsInTheDark(GameTestHelper h) {
+        h.setBlock(new BlockPos(10, GROUND, 11), Blocks.OBSIDIAN);
+        h.setBlock(new BlockPos(11, GROUND, 11), Blocks.OBSIDIAN);
+        CompanionEntity c = spawn(h);
+        BlockPos stand = h.absolutePos(new BlockPos(12, GROUND + 1, 12));
+        c.teleportTo(stand.getX() + .5, stand.getY(), stand.getZ() + .5);
+        c.setItem(0, new ItemStack(Items.OBSIDIAN, 8));
+        c.setItem(1, new ItemStack(Items.FLINT_AND_STEEL));
+        c.setItem(3, new ItemStack(Items.DIRT, 4));
+        // The light settles a few ticks after the roof or the hour: ordered once it is dark.
+        var future = new java.util.concurrent.atomic.AtomicReference<java.util.concurrent.CompletableFuture<dev.aicompanion.client.CompanionPlanRunner.Outcome>>();
+        h.runAfterDelay(20, () -> {
+            h.assertTrue(c.lighting().dark(h.getLevel()), "SETUP: not dark");
+            c.setItem(2, new ItemStack(Items.TORCH, 16));
+            c.tickCount = 15;
+            future.set(run(h, c, "[{\"action\":\"build_portal\",\"item\":\"here\"}]"));
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(future.get() != null && future.get().isDone(), "Plan still running: " + c.getLastTaskResult());
+            String report = future.get().join().report();
+            h.assertTrue(report.contains("Портал готов."), "Not built: " + report + " torches at " + blocks(h, Blocks.TORCH));
+            h.assertTrue(count(c, Items.TORCH) < 16, "SETUP: no torch of his went down");
+            putOut(h);
+        });
     }
 }

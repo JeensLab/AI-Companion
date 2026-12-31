@@ -137,6 +137,8 @@ final class CompanionCover extends Goal {
 
     @Override public boolean canContinueToUse() {
         if (c.level().getGameTime() >= until || !anyAlive()) return false;
+        // A fireball that missed him lit his cell: out of the fire first, a cover is looked for again from there.
+        if (c.level() instanceof ServerLevel level && extinguish.inFlames(level)) return false;
         // A blow of something at his side (a zombie that came after him) is the melee goal's: the cover gives way at once.
         // Goals are asked every second tick: a blow is told by its tick changing, not by being a tick or two old (it was missed half the time).
         if (c.lastHurtTick != hurtSeen) {
@@ -350,7 +352,8 @@ final class CompanionCover extends Goal {
             BlockPos cell = queue.poll();
             double distance = nearest(eyes, cell);
             // The nearest in steps among the farthest: the queue gives them in the order of steps.
-            if (distance >= most && (end == null || distance > most + 1) && !spoiledNear(cell) && c.leashAllows(cell)) { end = cell; most = distance; }
+            if (distance >= most && (end == null || distance > most + 1) && !spoiledNear(cell) && c.leashAllows(cell)
+                    && CompanionFootwork.shortage(level, cell.getBottomCenter(), from) == 0) { end = cell; most = distance; }
             for (net.minecraft.core.Direction side : net.minecraft.core.Direction.Plane.HORIZONTAL)
                 for (int dy = 1; dy >= -2; dy--) {
                     BlockPos next = cell.relative(side).above(dy);
@@ -410,17 +413,24 @@ final class CompanionCover extends Goal {
         return seen;
     }
 
-    /** From {@code standable} (the nearest first): those in {@code only}, if given, that no shooter sees; CELLS at most, CAST_CELLS looked at. */
+    /**
+     * From {@code standable} (the nearest first): those in {@code only}, if given, that no shooter sees; CELLS at most, CAST_CELLS looked at. One where
+     * a shot would throw him into lava or down a deep drop is taken only when there is no other, the farthest from the edge then: the shooter moves, and it finds him there.
+     */
     private Set<BlockPos> hiddenAmong(ServerLevel level, List<LivingEntity> from, List<Vec3> eyes, List<BlockPos> standable, Set<BlockPos> only) {
         double eyeHeight = c.getEyeHeight(), half = c.getBbWidth() / 2;
         Set<BlockPos> cells = new HashSet<>();
+        double least = Double.MAX_VALUE;
         // The sight lines of the far ones are not cast. A cell seen by the first shooter ends its test at once, so the shooters beyond the
         // first cost only where the first does not see.
         int looked = 0;
         for (BlockPos cell : standable) {
             if (only != null && !only.contains(cell)) continue;
-            if (cells.size() >= CELLS || ++looked > CAST_CELLS) break;
-            if (!spoiledNear(cell) && hiddenIn(level, eyes, from, cell, eyeHeight, half)) cells.add(cell);
+            if (least == 0 && cells.size() >= CELLS || ++looked > CAST_CELLS) break;
+            if (spoiledNear(cell) || !hiddenIn(level, eyes, from, cell, eyeHeight, half)) continue;
+            double shortage = CompanionFootwork.shortage(level, cell.getBottomCenter(), from);
+            if (shortage < least) { cells.clear(); least = shortage; }
+            if (shortage == least && cells.size() < CELLS) cells.add(cell);
         }
         return cells;
     }

@@ -150,8 +150,14 @@ final class CompanionPortalBuild {
 
     /** Obsidian he set for a frame still being built: not his to mine for it. */
     boolean laid(BlockPos pos) { return laid.contains(pos); }
-    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again: the goal does not get it twice. */
-    int standing(ServerLevel level) { return begun == null ? 0 : (int) begun.obsidian().stream().filter(at -> laid.contains(at) && level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN) && at.closerThan(center(c), SITE + 2)).count(); }
+    /** A cell of the frame he is building, or left unfinished with his obsidian in it: no torch of his goes there. */
+    boolean holds(BlockPos pos) {
+        Frame f = frame != null ? frame : begun != null && begun.obsidian().stream().anyMatch(laid::contains) ? begun : null;
+        return f != null && f.box().contains(Vec3.atCenterOf(pos));
+    }
+    /** Obsidian standing in his unfinished frame near enough for build_portal to take it up again (for a goal also beside himself, {@link CompanionLavaTrip#apart}): the goal does not get it twice. */
+    int standing(ServerLevel level) { return begun == null ? 0 : (int) begun.obsidian().stream().filter(at -> laid.contains(at) && level.hasChunkAt(at) && level.getBlockState(at).is(Blocks.OBSIDIAN)
+            && (at.closerThan(center(c), SITE + 2) || c.getOwnerId() != null && CompanionAgenda.goal(level.getServer(), c.getOwnerId()) != null && at.closerThan(c.blockPosition(), SITE + 2))).count(); }
 
     /**
      * build_portal: null when the work may start (a build, or the walk to a portal he knows), else the answer: a portal near already
@@ -167,7 +173,7 @@ final class CompanionPortalBuild {
         if (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER) return CompanionActionResult.failed(ELSEWHERE);
         BlockPos center = center(c);
         boolean light = "light".equals(item);
-        Frame standing = CompanionPortalFrames.standing(c, level, center, SITE);
+        Frame standing = CompanionPortalFrames.standing(c, level, center, SITE); if (standing == null && CompanionLavaTrip.apart(c, center)) standing = CompanionPortalFrames.standing(c, level, c.blockPosition(), SITE);
         if (!"new".equals(item)) {
             boolean lead = standing == null && !"here".equals(item) && !light && !item.contains(":");
             BlockPos portal = known(c, level, center, !lead ? NEAR : level.dimension() == Level.NETHER ? Integer.MAX_VALUE : FAR);
@@ -177,7 +183,7 @@ final class CompanionPortalBuild {
                 while (level.hasChunkAt(portal) && level.getBlockState(portal.below()).is(Blocks.NETHER_PORTAL)) portal = portal.below();
                 leadTo = portal;
                 int far = (int) Math.round(Math.sqrt(portal.distSqr(center)));
-                c.autonomySay("Портал уже есть — " + CompanionWorkItems.blocks(far) + " " + where(center, portal)
+                c.autonomySay("Портал уже есть — " + CompanionWorkItems.blocks(far) + " " + CompanionPortalFrames.where(center, portal)
                         + ". Пойдём, отведу. Нужен здесь — скажи «построй новый портал».", true);
                 event("portal_lead", "portal", portal.toShortString(), "far", far);
                 return null;
@@ -185,10 +191,10 @@ final class CompanionPortalBuild {
         }
         ServerPlayer player = c.getOwnerPlayer();
         long started = System.nanoTime();
-        List<BlockPos> chests = w.chests.blockEntitiesNear(level, center, SITE + 4 + CHESTS).stream()
-                .filter(pos -> level.getBlockEntity(pos) instanceof net.minecraft.world.Container).toList();
+        List<BlockPos> chests = CompanionPortalFrames.keptClear(c, level, center, SITE + 4 + CHESTS);
         Predicate<BlockPos> site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
         frame = standing != null ? standing : choose(level, center, chests, site, player == null || player.level() != level ? null : player.getBoundingBox());
+        if (frame == null && CompanionLavaTrip.apart(c, center)) frame = choose(level, c.blockPosition(), chests, site, player == null ? null : player.getBoundingBox());
         if (frame == null) return CompanionActionResult.failed(light ? NO_FRAME : NO_PLACE);
         int need = (int) frame.obsidian().stream().filter(cell -> !level.getBlockState(cell).is(Blocks.OBSIDIAN)).count();
         if (light && need > OBSIDIAN / 2) return CompanionActionResult.failed(NO_FRAME);
@@ -226,13 +232,6 @@ final class CompanionPortalBuild {
     void cancel() { if (fetchOpen != null) w.closeChest(); reset(); }
 
     private void reset() { frame = null; leadTo = null; leadWait = 0; stands = walkingTo = Set.of(); path = null; legs = 0; waitingSince = pickingSince = 0; retried = false; fetchOpen = null; triedCharges.clear(); triedObsidian.clear(); }
-
-    /** «На север», «на юго-запад»: where the cell lies from the other, as he says it (north is −z). */
-    private static String where(BlockPos from, BlockPos to) {
-        String[] names = {"на юг", "на юго-запад", "на запад", "на северо-запад", "на север", "на северо-восток", "на восток", "на юго-восток"};
-        double angle = Math.toDegrees(Math.atan2(-(to.getX() - from.getX()), to.getZ() - from.getZ()));
-        return names[Math.floorMod(Math.round(angle / 45), 8)];
-    }
 
     /** One tick: to the portal he knows, or the next thing the frame lacks from where he can reach it; lit once whole. */
     void tick(ServerLevel level) {

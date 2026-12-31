@@ -63,7 +63,7 @@ public final class CompanionAgenda {
      * by itself within minutes, so only a stuck one reaches the limit.
      */
     private static final long IDLE_SAY_TICKS = 20L * 60 * 5, IDLE_BLOCK_TICKS = 20L * 60 * 30;
-    private static final String COLLECT = "collect", SHIELD = "shield", ASCEND = "ascend";
+    static final String COLLECT = "collect", SHIELD = "shield", ASCEND = "ascend";
     /** The last step of find_diamonds, outside the playbook: the bag no longer holds the diamonds after it, so only the goal's own record says it was made. */
     static final String HAND_OVER = "handover:diamond";
     /** The walk to the home chest with the diamonds, when the hand-over ran out of time or tries (CompanionAgendaDiamonds): its tries are saved with the goal. */
@@ -239,7 +239,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
-            CompanionAgendaMine.anew(goal);
+            CompanionAgendaMine.anew(goal); goal.counter(CompanionLavaTrip.STEP)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -435,11 +435,12 @@ public final class CompanionAgenda {
         if (goal.handedOver()) { data.setDirty(); if (!CompanionAgendaDiamonds.endedShort(data, owner, goal, c)) complete(data, owner, goal, c); return; }
         if ((next == null || mined || goal.handOverShort) && goal.playbook().equals("find_diamonds") && facts.carried(Items.DIAMOND) > 0) { CompanionAgendaDiamonds.handOver(server, data, owner, goal, c, facts.carried(Items.DIAMOND)); return; }
         if (next == null || last.kind() == Kind.DRAGON && last.satisfied(facts, goal.fallback, all)) { complete(data, owner, goal, c); return; }
+        if (CompanionAgendaTogether.shield(server, owner, goal, c, next, facts)) return;
         if (!next.supported()) { if (!CompanionAgendaTogether.bowOnceMore(goal, next, facts)) CompanionAgendaTogether.meet(server, data, owner, goal, c, next, facts); return; }
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
-        if (goal.ascendForWood || facts.belowMine() && pick.doneAbove(facts, goal.fallback)) {
+        if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
@@ -451,7 +452,7 @@ public final class CompanionAgenda {
             if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig) || dig.foodShort(facts) && CompanionAgendaWaits.shutFromGame(c); } // an iron trip has its kit, until that failed, or hungry in a cave with no way up
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
-        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
+        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c) || CompanionLavaTrip.begin(server, owner, goal, c, pick, facts)) return;
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) {
             if (!CompanionAgendaDetour.setAside(goal, c, pick, goal.reason.isEmpty() ? "попытки исчерпаны." : goal.reason))
@@ -565,7 +566,7 @@ public final class CompanionAgenda {
         start(server, owner, goal, c, milestone, progress, plan, null);
     }
 
-    private static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
+    static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
                               List<PlannedAction> plan, Milestone mined) {
         Run run = new Run(goal.id, c.getUUID(), c.getId(), milestone, progress);
         run.mined = mined;
@@ -611,6 +612,7 @@ public final class CompanionAgenda {
         if (!neutral && CompanionAgendaStow.STOW.equals(run.milestone)) { CompanionAgendaStow.ended(goal, c); return; }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
+        if (CompanionLavaTrip.ended(data, owner, goal, c, run.milestone, outcome, error)) return;
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);
@@ -662,7 +664,7 @@ public final class CompanionAgenda {
             return;
         }
         // The tunnels of a mine have no room for a bench or a furnace: up his own stairs, and the step again (CompanionPlacement's refusals).
-        if (error == null && facts.belowMine() && outcome.report().contains("безопасное место для")) { goal.ascendForWood = true; counter[1] = 0; return; }
+        if (error == null && facts.belowMine() && (outcome.report().contains("безопасное место для") || CompanionLavaTrip.noPortalBelow(goal, milestone, outcome.report()))) { goal.ascendForWood = true; counter[1] = 0; return; }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (CompanionAgendaTogether.rests(goal, milestone, c, progressed, why)) return;
