@@ -75,6 +75,32 @@ public final class CompanionFortressEdgeTests {
         });
     }
 
+    /** «Жди» comes while he is on his way in from the edge: he stays where he was told it, not where he was going. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void toldToWaitOnTheWayInHeStops(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 14, 3, 15, 4);
+        Blaze blaze = h.spawn(EntityType.BLAZE, 14, FLOOR + 2, 24);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        blaze.setTarget(c);
+        ServerPlayer player = (ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        Vec3 began = c.position();
+        Vec3[] told = {null};
+        long[] at = {0};
+        h.onEachTick(() -> {
+            if (told[0] == null) {
+                if (c.position().subtract(began).horizontalDistance() < .3) return;
+                CompanionEvents.executeAction(player, "wait", "", 1);
+                h.assertTrue(!c.isFollowing(), "The order was not taken");
+                told[0] = c.position();
+                at[0] = h.getTick();
+            }
+            double off = c.position().subtract(told[0]).horizontalDistance();
+            h.assertTrue(off <= 2, "Went on after the order: " + off);
+            if (h.getTick() - at[0] >= 150) h.succeed();
+        });
+    }
+
     private static void shotAtByTheEdge(GameTestHelper h, boolean bow) {
         CompanionEntity c = bridge(h, 14, 3, 15, 4);
         if (bow) {

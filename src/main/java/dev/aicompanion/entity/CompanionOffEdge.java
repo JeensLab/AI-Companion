@@ -31,6 +31,9 @@ final class CompanionOffEdge extends Goal {
     private long lookedAt = Long.MIN_VALUE / 2, until;
     private Path path;
     private BlockPos end;
+    /** The order and the task the steps were begun under: a new one ends them. */
+    private Object order;
+    private long task;
 
     CompanionOffEdge(CompanionEntity c, boolean shooting) { this.c = c; this.shooting = shooting; setFlags(EnumSet.of(Flag.MOVE)); }
 
@@ -81,7 +84,10 @@ final class CompanionOffEdge extends Goal {
         return best.isEmpty() ? null : c.work.route.toCells(best);
     }
 
-    @Override public boolean canContinueToUse() { return c.level().getGameTime() < until && !c.blockPosition().equals(end); }
+    /** Not past a new order: «жди» on the way means the place where it was said. */
+    @Override public boolean canContinueToUse() {
+        return c.level().getGameTime() < until && !c.blockPosition().equals(end) && order == c.combat.post.order() && task == c.work.activeTaskId();
+    }
 
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
@@ -91,6 +97,8 @@ final class CompanionOffEdge extends Goal {
     @Override public void start() {
         until = c.level().getGameTime() + 60;
         end = path.getTarget();
+        order = c.combat.post.order();
+        task = c.work.activeTaskId();
         dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "off_edge", "at", c.blockPosition().toShortString(), "to", end.toShortString());
         c.work.route.walk(path);
         c.movementIntent(null);

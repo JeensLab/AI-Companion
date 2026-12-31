@@ -138,6 +138,9 @@ public final class CompanionPost {
         return stood;
     }
 
+    /** The last order to follow, to stay or to guard, the same object until the next one: what moves him about by itself lets go at a new one. */
+    Object order() { return stood; }
+
     /** «Продолжай» after «стоп» ({@code ended} false) or after «хватит», or null when no post was left that way. */
     CompanionActionResult resume(boolean ended) {
         if (!c.markersEnabled()) kept = null;
