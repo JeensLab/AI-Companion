@@ -30,19 +30,9 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * hunt_drop: an item a monster drops (string of a spider, a bone of a skeleton, gunpowder of a creeper, an ender pearl, a slime
- * ball), from the game's own loot tables (the player 12.11: he should get everything a player gets). The monsters of that kind
- * within his search radius are fought one after another, their drops picked up, until the bag holds as many as ordered. By this
- * order he strikes first at a spider or an enderman he otherwise leaves alone. With none about he says so before anything starts:
- * he does not wait for the night nor go down a cave for them. By a spawner of theirs in his sight he waits for its next ones: a wave
- * of blazes is two or three, a rod falls from every second. Badly hurt, he steps out to eat and comes back (CompanionHunting.retreat).
- *
- * Only what falls often enough to count on (a witch's odds and ends are not), his kill being his player's (CompanionKillCredit:
- * a spider's eye, a blaze's rod); on land; never a named mob (somebody's), a piglin (the whole group rises), a ghast or
- * the warden; not in the End, over the void (what he carries would be lost with him). Under the Nether's roof no surface is
- * known, so there only one in his sight is about. Of what lives in the water only
- * a fish and a squid (cod, salmon, ink): fought in the water, as for a drowned (CompanionSwimming dives with a blade in hand); a
- * dolphin, an axolotl, a turtle and a guardian never.
+ * Mob drops (hunt_drop): an item a monster drops, from the game's own loot tables. He fights
+ * the monsters of that kind and picks up their drops until the bag holds as many as ordered;
+ * by a spawner in his sight he waits for its next ones.
  */
 final class CompanionMobDrops {
     /** Kills tried with fixed seeds, so the list is the same every time; an item is counted on when a third of them give it. */
