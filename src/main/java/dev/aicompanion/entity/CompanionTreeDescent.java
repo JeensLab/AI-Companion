@@ -8,10 +8,17 @@ import net.minecraft.tags.BlockTags;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.goal.Goal;
+import net.minecraft.world.entity.decoration.HangingEntity;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.AmethystClusterBlock;
+import net.minecraft.world.level.block.BellBlock;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LeavesBlock;
+import net.minecraft.world.level.block.PipeBlock;
 import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.state.properties.AttachFace;
+import net.minecraft.world.level.block.state.properties.BellAttachType;
+import net.minecraft.world.level.block.state.properties.BlockStateProperties;
 import net.minecraft.world.level.pathfinder.Path;
 import net.minecraft.world.phys.AABB;
 
@@ -309,17 +316,41 @@ final class CompanionTreeDescent extends Goal {
     /**
      * A block of a column standing free: of the kind he raises his own columns of, open air on its four sides (no lava or water
      * running by, no torch or button on it), nothing built by it. A player's column of anything else stays. What he raised himself is
-     * known by the block, not by its looks: of any kind and with anything beside it but lava or water.
+     * known by the block, not by its looks: of any kind and with anything beside it but lava, water or a thing hung on it.
      */
     private boolean theirs(ServerLevel level, BlockPos pos) {
-        if (c.getOwnerId() == null) return false;
+        if (c.getOwnerId() == null || level.getBlockState(pos).isAir()) return false;
         var builds = CompanionPlayerBuilds.get(level.getServer());
-        return builds.placedNatural(c.getOwnerId(), level).test(pos) || builds.placedStone(c.getOwnerId(), level).test(pos);
+        return builds.anyonesPlaced(level).test(pos) || builds.placedStone(c.getOwnerId(), level).test(pos);
+    }
+
+    /** Something set on this block that comes off with it: a sign, a torch, a ladder, a lever, a vine, a carpet, a frame or a painting. */
+    private static boolean holds(ServerLevel level, BlockPos pos) {
+        BlockState over = level.getBlockState(pos.above());
+        if (!over.isAir() && !over.is(Blocks.SNOW) && !over.isCollisionShapeFullBlock(level, pos.above())) return true;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            BlockPos near = pos.relative(side);
+            BlockState state = level.getBlockState(near);
+            if (state.isAir()) continue;
+            if (state.is(Blocks.BELL)) {
+                if (state.getValue(BellBlock.ATTACHMENT) != BellAttachType.FLOOR && state.getValue(BellBlock.ATTACHMENT) != BellAttachType.CEILING
+                        && state.getValue(BellBlock.FACING).getAxis() == side.getAxis()) return true;
+                continue;
+            }
+            if (!state.getCollisionShape(level, near).isEmpty() && !state.is(Blocks.LADDER) && !(state.getBlock() instanceof AmethystClusterBlock)) continue;
+            // A lever or a button on the floor beside faces some way too, and stands on its own.
+            if (state.hasProperty(BlockStateProperties.ATTACH_FACE) && state.getValue(BlockStateProperties.ATTACH_FACE) != AttachFace.WALL) continue;
+            if (state.hasProperty(BlockStateProperties.HORIZONTAL_FACING) && state.getValue(BlockStateProperties.HORIZONTAL_FACING) == side
+                    || state.hasProperty(BlockStateProperties.FACING) && state.getValue(BlockStateProperties.FACING) == side) return true;
+            var face = PipeBlock.PROPERTY_BY_DIRECTION.get(side.getOpposite());
+            if (state.hasProperty(face) && state.getValue(face)) return true;
+        }
+        return !level.getEntitiesOfClass(HangingEntity.class, new AABB(pos).inflate(.05)).isEmpty();
     }
 
     private boolean post(ServerLevel level, BlockPos pos) {
         if (theirs(level, pos) || !dryCell(level, pos)) return false;
-        if (c.recovery.raised(pos)) return Direction.Plane.HORIZONTAL.stream().allMatch(side -> dryCell(level, pos.relative(side)));
+        if (c.recovery.raised(pos)) return Direction.Plane.HORIZONTAL.stream().allMatch(side -> dryCell(level, pos.relative(side))) && !holds(level, pos);
         if (CompanionPicking.sites(c, level).test(pos)) return false;
         BlockState state = level.getBlockState(pos);
         if (!CompanionPillar.isSoilBlock(state.getBlock()) || CompanionBuildings.nearCrafted(level, pos)) return false;
