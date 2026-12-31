@@ -66,6 +66,11 @@ final class CompanionArchery {
     final CompanionBowDistance distance;
     private boolean aiming;
     private int pause, held, bladeUntil, asideUntil;
+    /** Arrows in a row that took no health of one foe: from one spot he sent fifty at one blaze (game 31.12), and with the blade had its rod in half a minute. */
+    private static final int VAIN = 6, VAIN_TICKS = 200;
+    private LivingEntity shotAt;
+    private float shotHealth;
+    private int vain, vainUntil;
     /** The cell he steps aside to, and the foe he last put the bow down for with someone on the line. */
     private BlockPos aside;
     private LivingEntity blocked;
@@ -101,7 +106,7 @@ final class CompanionArchery {
     boolean takes(LivingEntity target) { return aiming(target); }
 
     private boolean aiming(LivingEntity target) {
-        if (target == null || c.meals.drinking.active() || !target.isAlive() || !(target instanceof Enemy) || c.tickCount < bladeUntil || !armed() || CompanionCombat.wakesLava(target)) return false;
+        if (target == null || c.meals.drinking.active() || !target.isAlive() || !(target instanceof Enemy) || c.tickCount < bladeUntil || target == shotAt && c.tickCount < vainUntil || c.work.drops.byBlade(target) || !armed() || CompanionCombat.wakesLava(target)) return false;
         // An enderman teleports away from every arrow and takes none of it (EnderMan.hurt): the sword, however far off it is.
         if (target instanceof net.minecraft.world.entity.monster.EnderMan) return false;
         double range = c.distanceTo(target);
@@ -145,8 +150,16 @@ final class CompanionArchery {
         }
         if (!drawn() || CompanionCombat.wakesLava(target)) return;
         Vec3 aim = aim(target);
-        if (!friendBehind(c.getEyePosition(), aim) && loose(target, aim, List.of(c.getEyePosition(), aim))) held = 0;
+        if (!friendBehind(c.getEyePosition(), aim) && loose(target, aim, List.of(c.getEyePosition(), aim))) { held = 0; count(target); }
         else if (!steppingAside() && ++held >= ASIDE_AFTER && !(held == ASIDE_AFTER && blocked == target && stepAside(target)) && held >= HOLD_FIRE_TICKS) blade(target);
+    }
+
+    /** An arrow is off at it: the sixth in a row to no effect, and it is the blade's for ten seconds. What only flies the blade does not get to. */
+    private void count(LivingEntity target) {
+        if (target != shotAt || target.getHealth() < shotHealth) vain = 0;
+        shotAt = target; shotHealth = target.getHealth();
+        if (++vain <= VAIN || target instanceof FlyingMob) return;
+        vain = 0; vainUntil = c.tickCount + VAIN_TICKS;
     }
 
     private void blade(LivingEntity target) {

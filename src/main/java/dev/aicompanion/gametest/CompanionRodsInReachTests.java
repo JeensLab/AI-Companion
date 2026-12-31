@@ -74,6 +74,20 @@ public final class CompanionRodsInReachTests {
         });
     }
 
+    /** His arrows do one blaze across the gap no harm, as in game 31.12, where fifty went at one from one spot: he does not shoot the bag empty at it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 900)
+    public static void arrowsThatDoNothingAreSpared(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 16);
+        Blaze blaze = h.spawn(EntityType.BLAZE, 14, FLOOR + 1, 17);
+        blaze.setNoAi(true); blaze.setNoGravity(true); blaze.setInvulnerable(true);
+        h.onEachTick(() -> c.setTarget(blaze));
+        h.runAtTickTime(600, () -> {
+            int spent = 64 - c.getItem(1).getCount();
+            h.assertTrue(spent >= 4 && spent <= 18, "Arrows spent: " + spent);
+            h.succeed();
+        });
+    }
+
     /** His rod lies on a ledge three blocks across the gap: he lays the way to it and takes it up. */
     @GameTest(template = "tall_tree", timeoutTicks = 900)
     public static void aRodAcrossTheGapIsFetched(GameTestHelper h) {

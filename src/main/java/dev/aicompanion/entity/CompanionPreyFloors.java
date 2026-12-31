@@ -42,7 +42,8 @@ final class CompanionPreyFloors {
     private Look look;
     /** Rods with no way over. */
     private final Set<UUID> given = new HashSet<>();
-    private UUID chosen;
+    /** The one he goes for; {@code last} stays while the next look is on. */
+    private UUID chosen, last;
     private boolean walking, beyond, underFire;
     private int tries, still, held, spent;
     private long chosenTill, noWayTill;
@@ -50,7 +51,10 @@ final class CompanionPreyFloors {
 
     CompanionPreyFloors(CompanionWork w) { this.w = w; }
 
-    void begin() { look = null; chosen = null; given.clear(); walking = beyond = underFire = false; tries = held = 0; noWayTill = 0; }
+    void begin() { look = null; chosen = last = null; given.clear(); walking = beyond = underFire = false; tries = held = 0; noWayTill = 0; }
+
+    /** This hunt has a blaze to go for over a floor he walks to. */
+    boolean found() { return last != null; }
 
     /** The last hunt saw blazes, none of them over a floor he gets to. */
     boolean beyond() { return beyond; }
@@ -87,7 +91,7 @@ final class CompanionPreyFloors {
             // In the air nothing is searched, and that is no answer.
             if (way == CompanionNavigation.BUSY || way == null && nav.lastNotSearched()) return null;
             if (way != null && way.canReach()) {
-                chosen = asked.get(way.getTarget());
+                chosen = last = asked.get(way.getTarget());
                 chosenTill = now + KNOWN; look = null;
                 return null;
             }
@@ -105,7 +109,7 @@ final class CompanionPreyFloors {
     /** No way to any of them, for a while. */
     private List<Mob> none(List<Mob> alive, long now) {
         if (look == Look.RODS) given.addAll(asked.values());
-        look = null; noWayTill = now + KNOWN; beyond = !alive.isEmpty();
+        look = null; last = null; noWayTill = now + KNOWN; beyond = !alive.isEmpty();
         return List.of();
     }
 
