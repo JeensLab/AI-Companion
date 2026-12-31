@@ -283,7 +283,7 @@ public final class CompanionDragonGoalTests {
                 if (!nether.areEntitiesLoaded(new ChunkPos(base).toLong())) return;
                 made[0] = in(h, nether, base);
                 // Not the whole kit: he has eaten on the way, and the water boiled away.
-                made[0].gear();
+                made[0].gear(); made[0].forBlazes();
                 made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
                 made[0].start();
                 return;
@@ -329,7 +329,7 @@ public final class CompanionDragonGoalTests {
             if (made[0] == null) {
                 if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
                 made[0] = in(h, nether, base);
-                made[0].gear();
+                made[0].gear(); made[0].forBlazes();
                 made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 15)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 5));
                 made[0].start();
                 return;
@@ -379,7 +379,7 @@ public final class CompanionDragonGoalTests {
             if (made[0] == null) {
                 if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
                 made[0] = in(h, nether, base);
-                made[0].gear();
+                made[0].gear(); made[0].forBlazes();
                 made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
                 fortress(nether, base);
                 made[0].start();
@@ -427,7 +427,7 @@ public final class CompanionDragonGoalTests {
             if (made[0] == null) {
                 if (!nether.isPositionEntityTicking(base) || !nether.areEntitiesLoaded(home.toLong())) return;
                 made[0] = in(h, nether, base);
-                made[0].gear();
+                made[0].gear(); made[0].forBlazes();
                 made[0].c.setItem(5, new ItemStack(Items.ENDER_PEARL, 3)); made[0].c.setItem(6, new ItemStack(Items.BLAZE_ROD, 7));
                 fortress(nether, base);
                 made[0].start();
@@ -849,7 +849,7 @@ public final class CompanionDragonGoalTests {
         return frames;
     }
 
-    private static void box(ServerLevel nether, BlockPos base) {
+    static void box(ServerLevel nether, BlockPos base) {
         var chunk = new ChunkPos(base);
         nether.setChunkForced(chunk.x, chunk.z, true);
         // The test world outlives the run, and the fortress of the last one with it.
@@ -860,7 +860,7 @@ public final class CompanionDragonGoalTests {
         }
     }
 
-    private static void blaze(ServerLevel nether, BlockPos base, int i) {
+    static void blaze(ServerLevel nether, BlockPos base, int i) {
         var blaze = EntityType.BLAZE.create(nether);
         blaze.moveTo(base.getX() + 9.5 + i % 3 * 2, base.getY() + 1, base.getZ() + 4.5 + i / 3 * 7, 0, 0);
         blaze.removeFreeWill();
@@ -869,7 +869,7 @@ public final class CompanionDragonGoalTests {
     }
 
     /** A start of the structure whose one piece is under his feet, as the game's own chunks name it. */
-    private static void fortress(ServerLevel level, BlockPos base) {
+    static void fortress(ServerLevel level, BlockPos base) {
         Structure structure = level.registryAccess().registryOrThrow(Registries.STRUCTURE).getOrThrow(BuiltinStructures.FORTRESS);
         var chunk = level.getChunkAt(base);
         chunk.setStartForStructure(structure, new StructureStart(structure, chunk.getPos(), 0, new PiecesContainer(List.of(new BuriedTreasurePieces.BuriedTreasurePiece(base.offset(6, 1, 8))))));
@@ -927,7 +927,7 @@ public final class CompanionDragonGoalTests {
             c.setItem(5, new ItemStack(Items.WATER_BUCKET)); c.setItem(6, new ItemStack(Items.OBSIDIAN, 10));
         }
 
-        void kit() { kitWithoutBow(); c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); c.setItem(20, new ItemStack(Items.ARROW, 32)); }
+        void forBlazes() { c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); c.setItem(3, new ItemStack(Items.COOKED_BEEF, 24)); } void kit() { kitWithoutBow(); c.setItem(7, new ItemStack(Items.BOW)); c.setItem(8, new ItemStack(Items.ARROW, 64)); c.setItem(20, new ItemStack(Items.ARROW, 32)); }
 
         String start() {
             var result = CompanionEvents.executeAction(p, "pursue_goal", "defeat_ender_dragon", 1);
