@@ -94,6 +94,11 @@ final class CompanionExpeditionDig {
 
     boolean hasTool(BlockState state) { return toolFor(state) != null; }
 
+    /** Ore he goes for: on a trip after diamonds a diamond ore needs a plain pickaxe. One in the way of his digging goes with any ({@link #hasTool}). */
+    boolean takes(BlockState state) {
+        return hasTool(state) && (!state.is(BlockTags.DIAMOND_ORES) || !diamondTrip() || cheapest(state, true) != null);
+    }
+
     /** The air that is his and no cave: the mine of the record, the cells of the advance under way, the holes of the ores and the niches. */
     Set<BlockPos> mineAir(List<BlockPos> advance) {
         Set<BlockPos> mine = CompanionMineSite.mineCells(w.mine);
@@ -146,7 +151,7 @@ final class CompanionExpeditionDig {
             reserved = true;
             return Status.NO_TOOL;
         }
-        if (!(state.is(BlockTags.DIAMOND_ORES) && diamondTrip() ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
+        if (!(state.is(BlockTags.DIAMOND_ORES) && cheapest(state, true) != null ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
@@ -313,6 +318,12 @@ final class CompanionExpeditionDig {
     private boolean holdPlain(Item tool) {
         ItemStack hand = owner.getMainHandItem();
         if (hand.is(tool) && !silk(hand)) return true;
+        ItemStack other = owner.getOffhandItem();
+        if (other.is(tool) && !silk(other) && !owner.carriedForPlayer(other) && w.handOver.reserved(other) == 0) {
+            owner.setItemSlot(EquipmentSlot.MAINHAND, other);
+            owner.setItemSlot(EquipmentSlot.OFFHAND, hand);
+            return true;
+        }
         for (int slot = 0; slot < owner.getContainerSize(); slot++) {
             ItemStack stack = owner.getItem(slot);
             if (!stack.is(tool) || silk(stack) || owner.carriedForPlayer(stack) || w.handOver.reserved(stack) > 0) continue;
@@ -332,7 +343,7 @@ final class CompanionExpeditionDig {
         return tools().stream().anyMatch(stack -> silk(stack) && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()));
     }
 
-    /** A trip after diamonds. Anywhere else (iron, lava, the way up, the stairs to a stronghold) a diamond ore in the way is dug with any pickaxe for it. */
+    /** A trip after diamonds. Elsewhere (iron, lava, the way up, the stairs to a stronghold) no ore is worth a refusal. */
     private boolean diamondTrip() {
         return w.job == CompanionWork.Job.EXPEDITION && !CompanionExpedition.SURFACE.equals(w.requestedItem)
                 && !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w);
@@ -340,7 +351,7 @@ final class CompanionExpeditionDig {
 
     /** A trip for diamonds with no pickaxe for them but a Silk Touch one: it would bring ore blocks, which count as no diamond. */
     boolean silkOnly() {
-        return diamondTrip() && silkCarried() && toolFor(Blocks.DIAMOND_ORE.defaultBlockState()) == null;
+        return silkCarried() && !takes(Blocks.DIAMOND_ORE.defaultBlockState());
     }
 
     /** What he may dig with: all he carries but what he is handing over to the player (a pickaxe asked for is not worn down on the way). */
@@ -348,14 +359,19 @@ final class CompanionExpeditionDig {
 
     private int count(Item item) { return tools().stream().filter(stack -> stack.is(item)).mapToInt(stack -> stack.getCount() - w.handOver.reserved(stack)).sum(); }
 
-    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop. */
+    /** Rock and soil with {@link #rockTool}; ore with the cheapest pickaxe that gets its drop, diamond ore with a plain one if he has it. */
     private Item toolFor(BlockState state) {
         if (!state.is(Tags.Blocks.ORES)) return rockTool();
+        Item plain = state.is(BlockTags.DIAMOND_ORES) ? cheapest(state, true) : null;
+        return plain != null ? plain : cheapest(state, false);
+    }
+
+    private Item cheapest(BlockState state, boolean plain) {
         Item best = null;
         int least = Integer.MAX_VALUE;
         for (ItemStack stack : tools()) {
             if (!stack.is(ItemTags.PICKAXES) || !stack.isCorrectToolForDrops(state) || stack.getMaxDamage() >= least) continue;
-            if (state.is(BlockTags.DIAMOND_ORES) && silk(stack) && diamondTrip()) continue;
+            if (plain && silk(stack)) continue;
             best = stack.getItem();
             least = stack.getMaxDamage();
         }

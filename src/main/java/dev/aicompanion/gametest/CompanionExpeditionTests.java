@@ -504,6 +504,22 @@ public final class CompanionExpeditionTests {
         });
     }
 
+    /** The plain pickaxe in his left hand counts as well: the two change places, neither is lost. */
+    @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 3000)
+    public static void takesTheDiamondWithThePlainPickaxeOfHisLeftHand(GameTestHelper h) {
+        CompanionEntity c = rig(h, NO_RING, new ItemStack(Items.STONE_PICKAXE), silkPickaxe(h), new ItemStack(Items.BREAD, 8), new ItemStack(Items.TORCH, 16)).c();
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.OFFHAND, new ItemStack(Items.IRON_PICKAXE));
+        h.setBlock(stand(FIRST_ORE_STAND), Blocks.DEEPSLATE_DIAMOND_ORE);
+        long id = start(h, c, 1);
+        h.onEachTick(() -> h.assertTrue(count(c, Items.DEEPSLATE_DIAMOND_ORE) == 0, "Silk Touch took the ore block | " + report(c)));
+        h.succeedWhen(() -> {
+            CompanionActionResult result = ended(h, c, id);
+            h.assertTrue(count(c, Items.DIAMOND) >= 1, "No diamond: " + result + " | " + report(c));
+            int pickaxes = count(c, Items.IRON_PICKAXE) + (c.getMainHandItem().is(Items.IRON_PICKAXE) ? 1 : 0) + (c.getOffhandItem().is(Items.IRON_PICKAXE) ? 1 : 0);
+            h.assertTrue(pickaxes == 2, "Iron pickaxes: " + pickaxes);
+        });
+    }
+
     /** With only a Silk Touch pickaxe for diamonds the trip says so at once, instead of filling the bag with ore and counting none. */
     @GameTest(batch = "mine_core", template = "marathon_cave", timeoutTicks = 200)
     public static void asksForAPlainPickaxeWhenTheOnlyOneHasSilkTouch(GameTestHelper h) {
