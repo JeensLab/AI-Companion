@@ -24,6 +24,8 @@ import net.neoforged.neoforge.event.entity.living.LivingDeathEvent;
 public final class CompanionShouts {
     /** At most one in ten seconds, whatever happens. */
     static final int GAP = 200;
+    /** A word on an ordinary kill, one or several at once, waits half a minute after any shout: a night of fighting is not a stream of them. */
+    static final int PLAIN_GAP = 600;
 
     /** The limits, without a world. Times are game ticks. */
     public static final class Pace {
@@ -82,13 +84,15 @@ public final class CompanionShouts {
             }
             // The turn of mood goes ahead of a kill: it tells more.
             if (mood != null) due = mood;
-            if (due == null || !on || !quiet || now - lastShout < GAP) return null;
+            if (due == null || !on || !quiet || now - lastShout < (plain(due) ? PLAIN_GAP : GAP)) return null;
             lastShout = now;
             if (due == Kind.ALARM) lastAlarm = now;
             else if (due == Kind.RELIEF) lastRelief = now;
             else if (due != Kind.FIGHT_OVER && rank(due) <= 1) plainSaid++;
             return due;
         }
+
+        private static boolean plain(Kind due) { return due != Kind.FIGHT_OVER && due != Kind.ALARM && due != Kind.RELIEF && rank(due) <= 2; }
 
         private Kind mood(long now, boolean peril) {
             // The first look only remembers: a world entered with him hurt is no sharp change.

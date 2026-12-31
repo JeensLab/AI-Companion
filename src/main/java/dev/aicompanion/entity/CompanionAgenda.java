@@ -357,6 +357,7 @@ public final class CompanionAgenda {
     public static void stop() {
         RUNS.values().forEach(run -> run.cancelled = true);
         RUNS.clear(); LEASES.clear(); REQUESTS.clear();
+        CompanionAgendaData.forgetPublished();
     }
 
     private static void step(MinecraftServer server, CompanionAgendaData data, UUID owner, Goal goal, ServerPlayer player, CompanionEntity c) {
@@ -457,6 +458,8 @@ public final class CompanionAgenda {
                 block(data, owner, goal, c, pick.label(goal.fallback) + " — попытки исчерпаны. " + goal.reason);
             return;
         }
+        // The arrows put off, the steps after them have an hour of their own.
+        if (goal.workTicks >= STALL_TICKS && CompanionAgendaTogether.arrowsWait(goal, pick, c, "давно нет продвижения.")) { goal.workTicks = 0; data.setDirty(); return; }
         if (goal.workTicks >= STALL_TICKS) { block(data, owner, goal, c, "давно нет продвижения: " + pick.label(goal.fallback) + "."); return; }
         if (CompanionAgendaStow.begin(server, owner, goal, c, facts)) return;
         // Dusk on the surface with the least the mine needs: the rest of the top-up waits for the day, and the night is spent below, as a miner
@@ -568,7 +571,7 @@ public final class CompanionAgenda {
         run.mined = mined;
         run.foodTrip = plan.stream().anyMatch(step -> "hunt_animals".equals(step.type()));
         goal.idleTicks = 0; goal.idleSaid = false;
-        c.gathering.range().newStep();
+        CompanionFarRange.newStep(c);
         String trace = CompanionDiagnostics.newTrace();
         run.port = CompanionAgendaWaits.holdDig(CompanionServerPlanPort.forGoal(server, owner, trace, () -> run.cancelled || !server.isRunning()), mined != null ? mined : goal.book().milestone(milestone), plan);
         RUNS.put(owner, run);
@@ -630,7 +633,7 @@ public final class CompanionAgenda {
                 return;
             }
         }
-        if (CompanionAgendaWaits.forBag(data, owner, goal, c, error)) return;
+        if (CompanionAgendaWaits.forBag(data, owner, goal, milestone, c, error)) return;
         if (CompanionAgendaWaits.forGame(data, owner, goal, milestone, c, outcome, error)) return;
         if (CompanionAgendaWaits.forFood(data, goal, milestone, c, outcome, error)) return;
         goal.hungryWaits = 0;
@@ -772,6 +775,9 @@ public final class CompanionAgenda {
     }
     /** For GameTests: the goal of the player as the engine sees it. */
     public static Goal goal(MinecraftServer server, UUID owner) { return CompanionAgendaData.get(server).active(owner); }
+    /** Whether the long goal under way, or else the one put aside, is the dragon's. Any thread. */
+    public static boolean dragonGoal(UUID owner) { return CompanionAgendaData.DRAGON.contains(owner); }
+
     /** For GameTests: whether a step of the goal is running for the player. */
     public static boolean running(UUID owner) { return RUNS.containsKey(owner); }
     static boolean stowing(UUID owner) { Run run = RUNS.get(owner); return run != null && CompanionAgendaStow.STOW.equals(run.milestone); }

@@ -1,6 +1,7 @@
 package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.CompanionDiagnostics;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -17,8 +18,12 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+import java.nio.file.Files;
+import java.util.List;
 
 /** Digging on the bed of a pool, like a player with Shift held: stone, ore, sand and clay under water (ticket 76). */
 @GameTestHolder(AICompanionMod.MOD_ID)
@@ -515,6 +520,49 @@ public final class CompanionDiveDigTests {
             done(h, c);
             h.assertTrue(c.didLastTaskSucceed() && count(c, Items.COBBLESTONE) >= 2 && watch.air > 0, report(c));
         });
+    }
+
+    /**
+     * While he dives after a drop his status is the dive's, not «Подбираю добытые вещи.» and the dive's again each tick: the journal has
+     * one line for each time he went down after one. The last status of a tick is all a player sees, so only the journal shows the other.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void aDiveAfterADropIsOneLineOfTheJournal(GameTestHelper h) {
+        CompanionEntity c = pool(h, 5);
+        box(h, 12, 1, 12, 20, 1, 20, Blocks.STONE);
+        c.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_PICKAXE));
+        int[] ticks = {0}, dives = {0}, lines = {-1};
+        boolean[] diving = {false};
+        h.onEachTick(() -> {
+            boolean now = c.getLastTaskResult().startsWith(DIVES);
+            if (now) ticks[0]++;
+            if (now && !diving[0]) dives[0]++;
+            diving[0] = now;
+        });
+        h.runAfterDelay(10, () -> h.assertTrue(c.startWork("gather_stone", "", 2).success(), "Stone order not accepted"));
+        h.succeedWhen(() -> {
+            done(h, c);
+            if (lines[0] < 0) lines[0] = diveLines(c);
+            h.assertTrue(ticks[0] >= dives[0] + 5, "Too short a dive to tell: " + ticks[0] + " ticks, " + dives[0] + " dives, " + report(c));
+            h.assertTrue(lines[0] >= 1 && lines[0] <= dives[0], lines[0] + " lines of the journal for " + dives[0] + " dives, " + ticks[0] + " ticks");
+        });
+    }
+
+    private static final String DIVES = "Ныряю за выпавшим";
+
+    /** The journal's work_status lines of this companion about a dive after a drop. */
+    private static int diveLines(CompanionEntity c) {
+        CompanionDiagnostics.flush();
+        var directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
+        int lines = 0;
+        for (String name : List.of("companion-1.jsonl", "companion-latest.jsonl")) {
+            try {
+                for (String line : Files.readAllLines(directory.resolve(name))) {
+                    if (line.contains("\"work_status\"") && line.contains(c.getUUID().toString()) && line.contains("\"message\":\"" + DIVES)) lines++;
+                }
+            } catch (java.io.IOException ignored) { }
+        }
+        return lines;
     }
 
     /** A pool nine by nine, {@code depth} blocks of water over a bedrock bed, in ground of stone bricks; Oleg and the player on the bank. */

@@ -245,7 +245,7 @@ final class CompanionObsidian {
         if (ending != null) { if (takeWaterBack(level)) end(ending); return; }
         site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
         int got = got();
-        if (got >= wanted) { if (takeWaterBack(level)) end(true, "Накопал обсидиана: " + got + "."); return; }
+        if (got >= wanted) { if (takeWaterBack(level) && !seen.home()) end(true, "Накопал обсидиана: " + got + "."); return; }
         if (refusal(level, w.items.carriedItems()) != null) { end(false, NO_PICKAXE + short_(got)); return; }
         // A block of his own buckets is being made: the hole, his lava, his water, the block waited for.
         if (madeStep != 0) { make(level, got); return; }
@@ -525,12 +525,17 @@ final class CompanionObsidian {
         w.resetApproach();
     }
 
+    /** The nearest lava about him with air over it that he may pour over, or null. */
+    private BlockPos lava(ServerLevel level) {
+        return pours >= POURS ? null
+                : nearest(c, level, DEPTH, state -> state.is(Blocks.LAVA), pos -> !passed.contains(pos) && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir() && !site.test(pos));
+    }
+
     /** To the nearest lava with air over it and his water poured there; the lava under the water is his from now on. With no lava about, his own bucket of it makes the block (see {@link #make}). */
     private void pour(ServerLevel level, int got) {
         if (aim == null) {
-            if (seen.walking()) return;   // a goal on its way to lava seen before: looked for only once there
-            BlockPos lava = pours >= POURS ? null
-                    : nearest(c, level, DEPTH, state -> state.is(Blocks.LAVA), pos -> !passed.contains(pos) && level.getFluidState(pos).isSource() && level.getBlockState(pos.above()).isAir() && !site.test(pos));
+            if (seen.walking(level, () -> lava(level) != null)) return;   // a goal on its way to lava seen before or to look for some: looked for only once there
+            BlockPos lava = lava(level);
             if (lava == null) {
                 // What he mined and has not picked up yet is picked up before he says how far he got.
                 if (mined > got) { collect(level, got); return; }
@@ -547,7 +552,7 @@ final class CompanionObsidian {
                 // A bucket he needs lies there with no way to it: named plainly, never «Не нашёл лавы рядом» over it.
                 boolean lavaLeft = leftBehind(level, Items.LAVA_BUCKET), waterLeft = leftBehind(level, Items.WATER_BUCKET);
                 if (lavaLeft || waterLeft) { end(false, unreached(lavaLeft, waterLeft) + short_(got)); return; }
-                end(false, pours == 0 && got == 0 && fromBuckets == 0 ? NO_LAVA
+                end(false, pours == 0 && got == 0 && fromBuckets == 0 ? NO_LAVA + seen.range().farNote(level)
                         : "Накопал " + got + " из " + wanted + (fromBuckets > 0 ? ": вёдра лавы кончились." : ": лава рядом кончилась."));
                 return;
             }

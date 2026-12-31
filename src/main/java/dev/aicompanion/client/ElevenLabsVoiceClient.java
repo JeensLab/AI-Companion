@@ -23,7 +23,14 @@ final class ElevenLabsVoiceClient {
             .connectTimeout(Duration.ofSeconds(15))
             .build();
 
+    private static final String MODEL = "eleven_flash_v2_5", LANGUAGE = "ru", OUTPUT = "pcm_24000";
+
     private ElevenLabsVoiceClient() { }
+
+    /** All that changes the sound of a line besides its text: the key of the kept audio. */
+    static String sound(String voiceId) {
+        return voiceId + "|" + MODEL + "|" + LANGUAGE + "|" + OUTPUT;
+    }
 
     static CompletableFuture<String> transcribe(byte[] audio, String key) {
         if (!ProviderKey.valid(key)) return CompletableFuture.failedFuture(ProviderKey.refused("ElevenLabs"));
@@ -69,9 +76,9 @@ final class ElevenLabsVoiceClient {
     static HttpRequest synthesisRequest(String text, String key, String voiceId) {
         JsonObject body = new JsonObject();
         body.addProperty("text", text);
-        body.addProperty("model_id", "eleven_flash_v2_5");
-        body.addProperty("language_code", "ru");
-        return request("text-to-speech/" + voiceId + "?output_format=pcm_24000", key)
+        body.addProperty("model_id", MODEL);
+        body.addProperty("language_code", LANGUAGE);
+        return request("text-to-speech/" + voiceId + "?output_format=" + OUTPUT, key)
                 .header("Content-Type", "application/json")
                 .POST(BodyPublishers.ofString(body.toString()))
                 .build();

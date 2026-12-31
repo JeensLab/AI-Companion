@@ -812,6 +812,8 @@ public final class OpenRouterClient {
                 + "item — точный ID (minecraft:iron_pickaxe) или вид без материала: pickaxe, axe, sword, shovel, hoe, helmet, chestplate, leggings, boots. "
                 + "disenchant_item — «сними чары»: снять чары на точиле рядом (или на своём, сделанном из сумки), опыт выпадает у точила; item — как у repair_item и как назвал игрок: без материала — вид, материал сам не выбирай; "
                 + "count — сколько вещей (1 — названную; «со всех» — 64); подходят разные — тебе вернётся вопрос, какую. Проклятия точило не снимает. Обе — только со своими вещами; вещь игрока («мой меч») — попроси положить тебе в сумку. "
+                + "upgrade_gear — «улучши броню до незерита»: на кузнечном столе рядом (или на своём, сделанном из сумки) делает из алмазных вещей незеритовые, чары и износ остаются; item — armor (броня), all (всё снаряжение), вид без материала, как у repair_item, или точный ID; "
+                + "на каждую вещь нужны незеритовый слиток и шаблон улучшения в сумке — чего не хватает, скажет сам. Одна незеритовая вещь через craft_item — то же самое. Вещь игрока — попроси положить тебе в сумку. "
                 + "brew_potions — «свари зелье»: сварить на зельеварке; item — healing (лечения), fire_resistance (огнестойкости) или strength (силы), другое зелье назови по-английски — он скажет, что пока не умеет; count — сколько зелий, за заказ не больше 3. Стойку, воду, склянки, нарост, вещь зелья и огненный порошок берёт и крафтит сам из сумки и домашних сундуков; отдельные шаги для этого не нужны. Отдать зелье — give_items с item=potion:healing, potion:fire_resistance или potion:strength, не minecraft:potion. "
                 + "compost_items — костная мука в компостере рядом (или в своём, сделанном из сумки): кладёт растения из своей сумки по одному, готовую муку забирает себе. "
                 + "item — scrap (растительный хлам: саженцы, семена, листва, трава, цветы; еду и урожай не трогает, по 4 саженца и 16 семян каждого вида бережёт), saplings, seeds, leaves или точный ID того, что назвал игрок (названное кладёт как сказано, без запаса, хоть еду; группы saplings, seeds, leaves тоже без запаса: на «лишние саженцы» укажи saplings и count = сколько их в сумке минус 4). "
@@ -893,10 +895,15 @@ public final class OpenRouterClient {
         return postAdapted(endpoint, body, withTools, trace);
     }
 
+    /** OpenRouter slugs, see {@link #openRouterRouting}. */
+    public static final List<String> COUNT_DROPPERS = List.of("wafer", "relace", "alibaba", "coreweave", "inference-net", "modal", "siliconflow",
+            "anyscale", "confidential-ai", "particle-ai", "sail-research");
+
     /**
-     * Where OpenRouter may send a plan request. Wafer and Relace serve DeepSeek cheapest, so they get it often, and drop the count of
-     * every step that names an item: 0 of 18 and 0 of 12 kept it on this prompt and schema, DeepInfra 20 of 20 (16.12.2026). With no count
-     * «скрафти 128 досок» is one plank. Measured on DeepSeek only, so the other models keep all their providers.
+     * Where OpenRouter may send a plan request. Some vendors of DeepSeek drop the count of a step that names an item, and with no count
+     * «скрафти 128 досок» is one plank. Measured on this prompt and schema: Wafer kept 0 of 18 and Relace 0 of 12, DeepInfra 20 of 20
+     * (16.12.2026); on 31.12.2026 the next five lost all 4 of 4 on the default model, the last four on its 1214 release (2 to 6 asked
+     * each). Measured on DeepSeek only, so the other models keep all their providers.
      * Public so that a GameTest can check the fields without a request.
      */
     public static JsonObject openRouterRouting(String model) {
@@ -905,8 +912,7 @@ public final class OpenRouterClient {
         provider.addProperty("allow_fallbacks", true);
         if (model.toLowerCase(Locale.ROOT).matches("~?deepseek/.*")) { // «~deepseek/…-latest» is an alias of theirs
             JsonArray ignore = new JsonArray();
-            ignore.add("wafer");
-            ignore.add("relace");
+            for (String vendor : COUNT_DROPPERS) ignore.add(vendor);
             provider.add("ignore", ignore);
         }
         return provider;
