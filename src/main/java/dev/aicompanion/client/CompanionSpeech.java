@@ -2,14 +2,12 @@ package dev.aicompanion.client;
 
 import dev.aicompanion.OpenRouterConfig;
 import dev.aicompanion.CompanionDiagnostics;
-import dev.aicompanion.CompanionJokeBank;
 import net.minecraft.ChatFormatting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.time.Duration;
-import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
@@ -175,10 +173,8 @@ public final class CompanionSpeech {
         CompletableFuture<byte[]> synthesis;
         if (joke) {
             String intro = "Внимание, анекдот. ";
-            var announcement = ready(source, engine, intro.strip(), key, voiceId, trace);
-            // A story of the bundled bank only: the player's own file is his text.
-            String told = line.substring(intro.length());
-            var story = bankStory(told) ? stored(engine, told, key, voiceId, trace) : synthesize(engine, told, key, voiceId, trace);
+            var announcement = stored(engine, intro.strip(), key, voiceId, trace, Long.MAX_VALUE);
+            var story = synthesize(engine, line.substring(intro.length()), key, voiceId, trace);
             synthesis = announcement.thenCombine(story, (first, second) -> {
                 try { return VoicePcm.joinWithPause(first, second); }
                 catch (Exception error) { throw new CompletionException(error); }
@@ -191,7 +187,7 @@ public final class CompanionSpeech {
             long asked = System.currentTimeMillis();
             int mine = WARNINGS.ask();
             return synthesis.thenCompose(wav -> {
-                if (System.currentTimeMillis() - asked > 3000) {
+                if (System.currentTimeMillis() - asked > WARNING_LATE_MS) {
                     CompanionDiagnostics.event(trace, "speech_skipped", "reason", "warning_late");
                     return CompletableFuture.<Void>completedFuture(null);
                 }
@@ -247,12 +243,18 @@ public final class CompanionSpeech {
         return playbackQueue;
     }
 
-    /** The warnings are a few dozen ready lines, held in memory too, so the next time one sounds at once. */
+    /** A warning whose audio comes later than this is dropped, and an order older than this is not joined. */
+    private static final long WARNING_LATE_MS = 3000;
+    /** The warning lines heard in this voice (with the monsters' names there are over a hundred), in memory: the next time at once. */
     private static final CompanionShoutAudio WARNING_AUDIO = new CompanionShoutAudio(System::currentTimeMillis);
+    private static String warningVoice;
 
     private static CompletableFuture<byte[]> warningAudio(SpeechEngine engine, String line, String key, String voiceId, String trace) {
         if (engine != SpeechEngine.INWORLD && engine != SpeechEngine.ELEVENLABS) return synthesize(engine, line, key, voiceId, trace);
-        var kept = WARNING_AUDIO.get(engine + "|" + voiceId + "|" + line, () -> ready("warning", engine, line, key, voiceId, trace));
+        String voice = engine + "|" + voiceId + "|";
+        if (!voice.equals(warningVoice)) WARNING_AUDIO.clear();
+        warningVoice = voice;
+        var kept = WARNING_AUDIO.get(voice + line, () -> ready("warning", engine, line, key, voiceId, trace), WARNING_LATE_MS);
         // Null for ten minutes after a failure: a shout is dropped then, a warning is still asked for.
         return kept != null ? kept : ready("warning", engine, line, key, voiceId, trace);
     }
@@ -263,10 +265,11 @@ public final class CompanionSpeech {
 
     /** {@link #synthesize}, but a ready line of a paid voice is taken from the disk, or kept there once made. */
     static CompletableFuture<byte[]> ready(String source, SpeechEngine engine, String line, String key, String voiceId, String trace) {
-        return CompanionVoiceStore.keeps(source, line) ? stored(engine, line, key, voiceId, trace) : synthesize(engine, line, key, voiceId, trace);
+        if (!CompanionVoiceStore.keeps(source, line)) return synthesize(engine, line, key, voiceId, trace);
+        return stored(engine, line, key, voiceId, trace, "warning".equals(source) ? WARNING_LATE_MS : Long.MAX_VALUE);
     }
 
-    private static CompletableFuture<byte[]> stored(SpeechEngine engine, String line, String key, String voiceId, String trace) {
+    private static CompletableFuture<byte[]> stored(SpeechEngine engine, String line, String key, String voiceId, String trace, long joinMs) {
         // The voices of Windows and macOS are free.
         String sound = switch (engine) {
             case INWORLD -> InworldTtsClient.sound(voiceId);
@@ -274,16 +277,7 @@ public final class CompanionSpeech {
             case WINDOWS, MACOS, NONE -> null;
         };
         if (sound == null) return synthesize(engine, line, key, voiceId, trace);
-        return STORE.get(engine + "|" + sound + "|" + line, () -> synthesize(engine, line, key, voiceId, trace));
-    }
-
-    private static List<CompanionJokeBank.Joke> bundledJokes;
-
-    private static synchronized boolean bankStory(String story) {
-        if (bundledJokes == null) bundledJokes = CompanionJokeBank.defaults();
-        // As said: with swearing off the bank's text comes softened.
-        return bundledJokes.stream().anyMatch(joke -> joke.text().equals(story))
-                || bundledJokes.stream().anyMatch(joke -> CompanionDecency.clean(joke.text()).equals(story));
+        return STORE.get(engine + "|" + sound + "|" + line, () -> synthesize(engine, line, key, voiceId, trace), joinMs);
     }
 
     /** Why he is not heard, in the game chat; nothing for null. */

@@ -66,6 +66,39 @@ public final class CompanionShoutTests {
         h.succeed();
     }
 
+    /** Ticket 391: «отхожу» once a minute, and not right after a monster's name, which it would cut. */
+    @GameTest(template = "tall_tree", batch = "shout_back_off", timeoutTicks = 1500)
+    public static void backingOffIsSaidOnceAMinuteAndNotOverAMonstersName(GameTestHelper h) {
+        var c = rig(h).companion();
+        h.runAtTickTime(5, () -> {
+            h.assertTrue(c.social.shout(CompanionInstantLines.Event.FOE, "зомби"), "No monster's name");
+            c.combat.danger.backOffBegan();
+            h.assertTrue(!backsOff(c), "«Отхожу» over a monster's name: " + c.socialObservation());
+        });
+        h.runAtTickTime(70, () -> {
+            c.combat.danger.backOffBegan();
+            h.assertTrue(backsOff(c), "Nothing said of backing off: " + c.socialObservation());
+        });
+        var serial = new int[1];
+        h.runAtTickTime(1200, () -> {
+            serial[0] = c.socialSequence();
+            c.combat.danger.backOffBegan();
+            h.assertTrue(c.socialSequence() == serial[0], "Said again within a minute: " + c.socialObservation());
+        });
+        h.runAtTickTime(1280, () -> {
+            serial[0] = c.socialSequence();
+            c.combat.danger.backOffBegan();
+            h.assertTrue(c.socialSequence() > serial[0] && backsOff(c), "Never said again");
+            h.succeed();
+        });
+    }
+
+    private static boolean backsOff(CompanionEntity c) {
+        String said = dev.aicompanion.CompanionConversation.stripLine(c.socialObservation());
+        return java.util.stream.Stream.of(CompanionInstantLines.Event.BACK_OFF, CompanionInstantLines.Event.BACK_OFF_ARMOUR,
+                CompanionInstantLines.Event.BACK_OFF_HEALTH).anyMatch(event -> event.lines().contains(said));
+    }
+
     @GameTest(template = "empty")
     public static void severalAtOnceAreOneAndTheWeightierWordWins(GameTestHelper h) {
         var pace = pace();
