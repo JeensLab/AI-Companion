@@ -298,7 +298,15 @@ public final class CompanionPlanRunner {
             }
             run.plan.remove(index);
             run.plan.addAll(index, expansion.steps());
-            run.obtain = action; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null; run.lastFailed = false;
+            // The chain's own promise is what the world really gives (a portal frame's ten from one block above him is one):
+            // the replan after each of its steps asks for that part only, so a shortage the world cannot fill is not asked
+            // again and the order ends with the honest count (PATH7).
+            PlannedAction promised = action;
+            for (int at = expansion.steps().size() - 1; at >= 0; at--) {
+                PlannedAction step = expansion.steps().get(at);
+                if ("verify_item".equals(step.type())) { promised = new PlannedAction(action.type(), action.seconds(), step.count(), action.item(), action.slot(), action.location()); break; }
+            }
+            run.obtain = promised; run.obtainEnd = index + expansion.steps().size(); run.obtainSteps = 0; run.noGain = 0; run.noGainFailure = null; run.lastFailed = false;
             run.gathered.clear(); run.barren.clear();
             return port.carried(action.item()).thenCompose(have -> {
                 run.obtainBag = have;
@@ -307,6 +315,19 @@ public final class CompanionPlanRunner {
                 });
             });
         }
+        // An ore order's number is the promise the world really gives, not the wish: the step is resolved once against the world
+        // before it runs, so the task line, the promise and the report say one count (the owner, 27.11: sixteen on the line over
+        // ten blocks, and «накопал только 3 из 10»).
+        if ("mine_ore".equals(action.type()) && run.oreResolved.add(index)) return port.expand(action).thenCompose(expansion -> {
+            // A port that does not know ore orders (a test stub) leaves the step as the plan has it.
+            if (expansion.refusal() != null || expansion.steps().size() != 1 || !"mine_ore".equals(expansion.steps().getFirst().type()))
+                return step(run, index, action, retried);
+            PlannedAction resolved = expansion.steps().getFirst();
+            CompanionDiagnostics.event(port.trace(), "ore_promise", "step", number, "asked", action.count(), "promise", resolved.count());
+            if (resolved.count() == action.count()) return step(run, index, action, retried);
+            run.plan.set(index, resolved);
+            return step(run, index, resolved, retried);
+        });
         // A craft the bag cannot make first takes what it lacks from the chests; each step is asked once.
         // Asked once more after a take: the craft runs at the chest, where the bench counted on beside him may be out of reach.
         if ("craft_item".equals(action.type()) && action.count() > 0 && !retried && !(run.obtain != null && index < run.obtainEnd)
@@ -457,6 +478,10 @@ public final class CompanionPlanRunner {
                 // The wood stood in for what had just failed (charcoal for coal none was found of): both are said, not the tree alone.
                 return giveUpObtain(run, index, run.lastFailed ? run.lastMessage + " " + result.message() : result.message());
             }
+            // No tree to be had is the end of the chain: its replan would ask the same search again (a mine's own pickaxe for the
+            // ore, its sticks for the craft), and the goal blocks on that reason at once.
+            if (inObtain && !result.success() && result.message() != null && result.message().contains(NO_TREE))
+                return giveUpObtain(run, index, result.message());
             // A step of an obtain chain that did not succeed is planned around, even a partial gather the plan would go on after:
             // the stop comes only if the new plan is the same as before the step (nothing was gained).
             if (inObtain && !result.success() && verdict.decision() != Decision.RETRY && !"cancelled".equals(verdict.reason())) {
@@ -915,6 +940,8 @@ public final class CompanionPlanRunner {
         /** The build_portal step put back after the obtain_item inserted for it, and the item it lacked. */
         PlannedAction builtAfter;
         String builtFor;
+        /** The ore steps whose count was already resolved against the world: asked once each, not again at every retry. */
+        final java.util.Set<Integer> oreResolved = new java.util.HashSet<>();
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
         /** The crafts already asked about the chests and the takes put before them, each by itself. */

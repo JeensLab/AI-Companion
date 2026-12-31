@@ -93,7 +93,8 @@ final class CompanionPickable {
             ItemStack given = sure(level, state, anyTool(state), breaker);
             boolean silk = false;
             if (given.isEmpty()) { given = sure(level, state, silkTool(level, state), breaker); silk = !given.isEmpty(); }
-            if (given.isEmpty() || given.getItem() != item) continue;
+            if (given.isEmpty()) { all.add(new Source(block, 1, false, false)); continue; }
+            if (given.getItem() != item) continue;
             all.add(new Source(block, given.getCount(), false, silk));
         }
         return all;
@@ -267,7 +268,7 @@ final class CompanionPickable {
      * merely ARE the item: a chest is no source of chests (the review, 409).
      */
     static boolean banned(BlockState state) {
-        if (state.isAir() || state.hasBlockEntity() || state.getBlock().defaultDestroyTime() < 0) return true;
+        if (state.isAir() || state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock || state.getBlock().defaultDestroyTime() < 0) return true;
         // A bench stands where it is used: «добудь верстак» is a recipe of planks (CompanionObtain), not the table of the base taken up.
         if (state.is(Blocks.CRAFTING_TABLE)) return true;
         // Water is no source (it gives nothing), what grows in it is; lava and any other fluid are no place of his.
