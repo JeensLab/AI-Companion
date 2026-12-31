@@ -42,7 +42,15 @@ public final class CompanionOwnColumnTests {
         if (bucket) c.setItem(2, new ItemStack(Items.WATER_BUCKET));
         h.startSequence()
                 .thenWaitUntil(() -> up(h, c))
-                .thenExecute(() -> move(h, c, BELOW))
+                .thenExecute(() -> {
+                    // The world left and entered again on top of it: still his.
+                    var saved = new net.minecraft.nbt.CompoundTag();
+                    c.recovery.save(saved);
+                    c.recovery.load(new net.minecraft.nbt.CompoundTag());
+                    h.assertTrue(!c.recovery.raised(c.blockPosition().below()), "Known without the save");
+                    c.recovery.load(saved);
+                    move(h, c, BELOW);
+                })
                 .thenWaitUntil(() -> h.assertTrue(c.onGround() && y(h, c) == GROUND && c.distanceToSqr(player(h, c)) <= 20,
                         "Not with the player: " + at(h, c) + " | " + c.watchDetail()))
                 // Down for good, not up again.
