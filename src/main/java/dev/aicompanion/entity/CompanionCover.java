@@ -83,8 +83,8 @@ final class CompanionCover extends Goal {
     private static final float SPENT = 10, FIT = 16;
     /** How far about him such blazes count and how many of them, food lying this near is fetched, the pause before the word about it is said again (ticks). */
     private static final int BLAZES = 16, BLAZES_MAX = 8, FOOD = 5, TOLD_AGAIN = CompanionEating.HUNGRY_PAUSE;
-    /** Following the player: this far from him he leaves the cover to go after him, and hides again only this near; a place to hide in, and one to step back to, is no farther from him than these. */
-    private static final double LEFT_BEHIND = 18, CAUGHT_UP = 8, HIDE_NEAR = 14, BACK_NEAR = 8;
+    /** Following the player: this far from him he leaves the cover to go after him, and hides again only this near; a place to hide in, and one to step back to, is no farther from him than {@link #HIDE_NEAR}. */
+    private static final double LEFT_BEHIND = 18, CAUGHT_UP = 8, HIDE_NEAR = 14;
     private boolean spent;
     private long toldAt = Long.MIN_VALUE / 2, nextSpent;
     /** Going after the player, who has gone on; nothing hides him from all of them, the nearer half is asked next; the search is not over, it is asked again at once. */
@@ -198,7 +198,7 @@ final class CompanionCover extends Goal {
             if (path == null && c.work.route.busyAnswers() != busy) { unanswered = true; retrySoon(now); return false; }
             if (path == null && !half && from.size() > 1) { half = unanswered = true; lookedAt = now - AGAIN; return false; }
             half = false;
-            if (path == null) steppingBack = (path = back(level, from, follows() ? BACK_NEAR : Double.MAX_VALUE)) != null;
+            if (path == null) steppingBack = (path = back(level, from, follows() ? HIDE_NEAR : Double.MAX_VALUE)) != null;
         }
         // Nothing found: not looked for again for a second and a half.
         if (path == null) { lookedAt = now + 2 * AGAIN; return false; }
