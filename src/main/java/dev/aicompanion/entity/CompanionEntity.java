@@ -850,7 +850,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
     /** Whether a cell has a floor under the body's own footprint (the stand rule of mining, pickup and portals). */
     public boolean canStand(BlockPos pos) { return CompanionMiningNavigation.standable(this, pos); }
     /** On again: the drops given up for want of a way are looked at once more (a bridge or a column may reach them now). */
-    public void setBuildWay(boolean on) { if (on && !buildWayOn) loot.beginCollection(); buildWayOn = on; }
+    public void setBuildWay(boolean on) { if (on && !buildWayOn) loot.reconsider(); buildWayOn = on; }
     /** Whether «подбери» takes what lies on the ground around him, and how far the scan goes (the player's setting). */
     public boolean pickUpNearby() { return pickUpNearby; }
     public int pickUpRadius() { return pickUpRadius; }
