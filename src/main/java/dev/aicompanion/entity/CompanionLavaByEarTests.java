@@ -268,6 +268,34 @@ public final class CompanionLavaByEarTests {
         h.succeedWhen(() -> h.assertTrue(CompanionPortalBuild.known(f.c, h.getLevel(), f.p.blockPosition(), 16) != null, "No portal by the player: " + state(h, f)));
     }
 
+    /** In a two-high tunnel with the player beside him there is no place for the portal (game 31.12): up once, and it is built above though the player stays below. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void withNoPlaceBesideThePlayerBelowThePortalIsBuiltAbove(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        bow(f);
+        pursue(h, f);
+        int[] climbs = {0};
+        boolean[] seen = {false, false};
+        h.onEachTick(() -> {
+            if (!seen[0] && below(h, f)) {
+                seen[0] = true;
+                f.p.teleportTo(f.c.getX(), f.c.getY(), f.c.getZ());
+                f.c.setItem(6, new ItemStack(Items.OBSIDIAN, 10));
+                CompanionEvents.executeAction(f.p, "stop", "", 1);
+                CompanionEvents.executeAction(f.p, "goal_resume", "", 1);
+            }
+            if (climbs(f) && !seen[1]) climbs[0]++;
+            seen[1] = climbs(f);
+        });
+        h.succeedWhen(() -> {
+            BlockPos portal = seen[0] ? CompanionPortalBuild.known(f.c, h.getLevel(), f.c.blockPosition(), 16) : null;
+            h.assertTrue(portal != null && portal.getY() >= h.absolutePos(new BlockPos(0, TOP - 1, 0)).getY() && f.p.getY() < h.absolutePos(new BlockPos(0, TOP - 4, 0)).getY(),
+                    "Below " + seen[0] + ", climbs " + climbs[0] + ", portal " + portal + ": " + state(h, f));
+            h.assertTrue(climbs[0] == 1, "Climbed " + climbs[0] + " times");
+        });
+    }
+
     /** Cut short on the stairs, a trip has not looked for lava at all: there is another for it. */
     @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
     public static void aTripCutShortOnTheStairsIsNotTheLast(GameTestHelper h) {

@@ -94,4 +94,17 @@ final class CompanionPortalFrames {
         for (int i = 1; i <= 2; i++) if (!level.hasChunkAt(f.cell(i, 0)) || !level.getBlockState(f.cell(i, 0)).is(Blocks.OBSIDIAN)) return false;
         return CompanionPortalBuild.free(level, f.cell(1, 0).relative(f.front())) && CompanionPortalBuild.free(level, f.cell(2, 0).relative(f.front()));
     }
+
+    /**
+     * What a new frame keeps two blocks off: the chests about the cell and about him, and his own stairs — a frame set over their head shut him in the mine
+     * (GameTest 31.12: two obsidian in the ground over the third step, and no way up to set the rest).
+     */
+    static List<BlockPos> keptClear(CompanionEntity c, ServerLevel level, BlockPos center, int reach) {
+        List<BlockPos> cells = new ArrayList<>();
+        for (BlockPos about : new HashSet<>(List.of(center, c.blockPosition()))) {
+            for (BlockPos pos : c.work.chests.blockEntitiesNear(level, about, reach)) if (level.getBlockEntity(pos) instanceof net.minecraft.world.Container) cells.add(pos);
+            if (level.dimension() == net.minecraft.world.level.Level.OVERWORLD) for (BlockPos stand : c.mineSite().stands()) if (stand.closerThan(about, reach + 4)) cells.add(stand);
+        }
+        return cells;
+    }
 }

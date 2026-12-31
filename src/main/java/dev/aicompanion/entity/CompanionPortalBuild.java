@@ -167,7 +167,7 @@ final class CompanionPortalBuild {
         if (level.dimension() != Level.OVERWORLD && level.dimension() != Level.NETHER) return CompanionActionResult.failed(ELSEWHERE);
         BlockPos center = center(c);
         boolean light = "light".equals(item);
-        Frame standing = CompanionPortalFrames.standing(c, level, center, SITE);
+        Frame standing = CompanionPortalFrames.standing(c, level, center, SITE); if (standing == null && CompanionLavaTrip.apart(c, center)) standing = CompanionPortalFrames.standing(c, level, c.blockPosition(), SITE);
         if (!"new".equals(item)) {
             boolean lead = standing == null && !"here".equals(item) && !light && !item.contains(":");
             BlockPos portal = known(c, level, center, !lead ? NEAR : level.dimension() == Level.NETHER ? Integer.MAX_VALUE : FAR);
@@ -185,10 +185,10 @@ final class CompanionPortalBuild {
         }
         ServerPlayer player = c.getOwnerPlayer();
         long started = System.nanoTime();
-        List<BlockPos> chests = w.chests.blockEntitiesNear(level, center, SITE + 4 + CHESTS).stream()
-                .filter(pos -> level.getBlockEntity(pos) instanceof net.minecraft.world.Container).toList();
+        List<BlockPos> chests = CompanionPortalFrames.keptClear(c, level, center, SITE + 4 + CHESTS);
         Predicate<BlockPos> site = c.getOwnerId() == null ? pos -> false : CompanionPlayerBuilds.get(level.getServer()).sites(c.getOwnerId(), level);
         frame = standing != null ? standing : choose(level, center, chests, site, player == null || player.level() != level ? null : player.getBoundingBox());
+        if (frame == null && CompanionLavaTrip.apart(c, center)) frame = choose(level, c.blockPosition(), chests, site, player == null ? null : player.getBoundingBox());
         if (frame == null) return CompanionActionResult.failed(light ? NO_FRAME : NO_PLACE);
         int need = (int) frame.obsidian().stream().filter(cell -> !level.getBlockState(cell).is(Blocks.OBSIDIAN)).count();
         if (light && need > OBSIDIAN / 2) return CompanionActionResult.failed(NO_FRAME);

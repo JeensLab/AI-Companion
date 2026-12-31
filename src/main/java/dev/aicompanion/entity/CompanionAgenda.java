@@ -439,7 +439,7 @@ public final class CompanionAgenda {
         Milestone pick = pick(goal, facts, c);
         if (pick == null) { waiting(data, owner, goal, c, "жду, пока в печи доготовится партия"); return; }
         if (CompanionAgendaWaits.hungryBelow(data, owner, goal, c, pick, facts)) return;
-        if (goal.ascendForWood || facts.belowMine() && pick.doneAbove(facts, goal.fallback)) {
+        if (goal.ascendForWood || facts.belowMine() && (pick.doneAbove(facts, goal.fallback) || CompanionLavaTrip.portalAbove(goal, pick, facts))) {
             goal.ascendForWood = false;
             if (facts.belowMine()) { start(server, owner, goal, c, ASCEND, null, List.of(new PlannedAction("dig_for_diamonds", 0, 1, CompanionExpedition.SURFACE))); return; }
         }
@@ -663,7 +663,7 @@ public final class CompanionAgenda {
             return;
         }
         // The tunnels of a mine have no room for a bench or a furnace: up his own stairs, and the step again (CompanionPlacement's refusals).
-        if (error == null && facts.belowMine() && outcome.report().contains("безопасное место для")) { goal.ascendForWood = true; counter[1] = 0; return; }
+        if (error == null && facts.belowMine() && (outcome.report().contains("безопасное место для") || CompanionLavaTrip.noPortalBelow(goal, milestone, outcome.report()))) { goal.ascendForWood = true; counter[1] = 0; return; }
         // A step that moved the bag (ingots smelted, ore mined, meat hunted) is progress, not a failure.
         boolean progressed = run.progress != null && !run.progress.equals(milestone.progress(facts, goal.fallback, book.milestones()));
         if (CompanionAgendaTogether.rests(goal, milestone, c, progressed, why)) return;
