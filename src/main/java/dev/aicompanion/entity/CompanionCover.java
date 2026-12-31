@@ -27,6 +27,7 @@ import java.util.Set;
  * Once a shooter comes within reach, the fight is the melee goal's again. Eating goes on meanwhile, as in any fight. Of several shooters
  * (blazes about a spawner) he hides from all that hit him lately (CompanionShooters), not from the last one only. With nothing to
  * hide behind he steps back, farther from them; a hunt that stays under such fire is given up (CompanionHunting.underFire).
+ * Hurt by blazes that keep coming, with nothing left to eat, he hides from those in his reach as well, till he is fit or fed ({@link #spent}).
  */
 final class CompanionCover extends Goal {
     /** How far about him cover is looked for (blocks across, blocks up and down). */
@@ -78,6 +79,12 @@ final class CompanionCover extends Goal {
     private final Map<BlockPos, Long> spoiled = new HashMap<>();
     private BlockPos end;
     private long until;
+    /** Out of the fight for want of food: down to this health he goes, at this one he is back in it (as a hunt's retreat, CompanionHunting). */
+    private static final float SPENT = 10, FIT = 16;
+    /** How far about him such blazes count, how far from the player he still hides, the pause before the word about it is said again (ticks). */
+    private static final int BLAZES = 16, BLAZES_MAX = 8, FROM_PLAYER = 16, TOLD_AGAIN = CompanionEating.HUNGRY_PAUSE;
+    private boolean spent;
+    private long toldAt = Long.MIN_VALUE / 2;
 
     CompanionCover(CompanionEntity c, CompanionExtinguish extinguish) {
         this.c = c; this.extinguish = extinguish;
@@ -97,6 +104,7 @@ final class CompanionCover extends Goal {
     @Override public boolean canUse() {
         if (!(c.level() instanceof ServerLevel level) || c.isPassenger() || c.isInWater() || c.bodyguard.active() || !canSearch()) return false;
         long now = level.getGameTime();
+        if (now - lookedAt >= AGAIN && (spent = spent(level))) return hides(level, now);
         if (c.tickCount - c.waterBucket.shooters.tick() > HIT_FRESH || now - lookedAt < AGAIN) return false;
         // By the shots noted when they hit: a fire tick or a burning floor has replaced the game's last damage source long before a way is found.
         List<LivingEntity> fresh = c.waterBucket.shooters.within(HIT_FRESH);
@@ -126,6 +134,47 @@ final class CompanionCover extends Goal {
     }
 
     /**
+     * Badly hurt, nothing to eat, and blazes that keep coming (a spawner by, or two of them and more): he fought them to his death once the
+     * meat was gone (ticket 413). Not from a single blaze with no spawner by, not on a mine trip or at an order, and not from a player who is struck and badly hurt himself.
+     */
+    private boolean spent(ServerLevel level) {
+        if (c.getHealth() > (spent ? FIT - .5F : SPENT) || c.work.isActive() && !c.work.fightsByOrder() || CompanionEating.hasMeal(c)) return false;
+        var player = c.getOwnerPlayer();
+        if (player != null && (player.level() != level || c.distanceToSqr(player) > FROM_PLAYER * FROM_PLAYER
+                || player.getHealth() <= player.getMaxHealth() / 2 && player.getLastHurtByMob() != null && player.tickCount - player.getLastHurtByMobTimestamp() <= HOLD)) return false;
+        int blazes = blazes(level).size();
+        return blazes > 1 || blazes == 1 && c.work.hunting.bySpawner();
+    }
+
+    /** The blazes about him, the nearest first. */
+    private List<LivingEntity> blazes(ServerLevel level) {
+        List<LivingEntity> found = new ArrayList<>(level.getEntitiesOfClass(net.minecraft.world.entity.monster.Blaze.class, c.getBoundingBox().inflate(BLAZES), LivingEntity::isAlive));
+        found.sort(Comparator.comparingDouble(c::distanceToSqr));
+        return found.size() > BLAZES_MAX ? found.subList(0, BLAZES_MAX) : found;
+    }
+
+    /** Out of the sight of them all, or of the nearer half; with nothing to hide behind, farther from them; with neither he fights on. */
+    private boolean hides(ServerLevel level, long now) {
+        lookedAt = now;
+        List<LivingEntity> from = blazes(level);
+        Set<BlockPos> cells = hidden(level, from);
+        if (cells.isEmpty()) cells = hidden(level, from = from.subList(0, (from.size() + 1) / 2));
+        int busy = c.work.route.busyAnswers();
+        path = cells.isEmpty() ? null : c.work.route.toCells(cells);
+        steppingBack = false;
+        if (path == null && c.work.route.busyAnswers() != busy) { retrySoon(now); return false; }
+        if (path == null) steppingBack = (path = back(level, from)) != null;
+        if (path == null) return false;
+        hiding = List.copyOf(from);
+        if (now - toldAt >= TOLD_AGAIN && c.talksOnOwn()) {
+            toldAt = now;
+            c.meals.toldHungry(level);
+            c.autonomySay(c.work.hunting.bySpawner() ? "Еда кончилась, отхожу от ифритов. Дай поесть или сломай спавнер." : "Еда кончилась, отхожу от ифритов. Дай поесть.");
+        }
+        return true;
+    }
+
+    /**
      * A blaze beside the one that shoots has not hit him yet, and a hunt would walk at it under the fire of both: held back too, till
      * asked whether he gets to it. Not asked here: several way searches in one tick are a lag.
      */
@@ -139,6 +188,7 @@ final class CompanionCover extends Goal {
         if (c.level().getGameTime() >= until || !anyAlive()) return false;
         // A fireball that missed him lit his cell: out of the fire first, a cover is looked for again from there.
         if (c.level() instanceof ServerLevel level && extinguish.inFlames(level)) return false;
+        if (spent) return staysHidden();
         // A blow of something at his side (a zombie that came after him) is the melee goal's: the cover gives way at once.
         // Goals are asked every second tick: a blow is told by its tick changing, not by being a tick or two old (it was missed half the time).
         if (c.lastHurtTick != hurtSeen) {
@@ -174,6 +224,26 @@ final class CompanionCover extends Goal {
         return c.tickCount - shotAt < HOLD;
     }
 
+    /** Fit, fed or needed, he comes out; found by one of them (or a newcomer), he looks for another place. */
+    private boolean staysHidden() {
+        long now = c.level().getGameTime();
+        if (now < nextCheck || !(c.level() instanceof ServerLevel level)) return true;
+        nextCheck = now + 20;
+        if (extinguish.wouldRun(level) || !(spent = spent(level))) return false;
+        until = now + RUN + HOLD;
+        if (!c.work.route.legOver()) return true;
+        for (LivingEntity blaze : blazes(level)) if (c.hasLineOfSight(blaze)) {
+            if (c.waterBucket.shooters.tick() != shotSeen) spoil(true);
+            shotSeen = c.waterBucket.shooters.tick();
+            // Straight on to the next place: let go of, his legs would take him to the player among them.
+            if (!hides(level, now)) return false;
+            end = path.getTarget();
+            c.work.route.walk(path);
+            return true;
+        }
+        return true;
+    }
+
     @Override public boolean requiresUpdateEveryTick() { return true; }
 
     @Override public void start() {
@@ -192,6 +262,9 @@ final class CompanionCover extends Goal {
 
     @Override public void tick() {
         if (c.work.route.legOver() && !c.blockPosition().equals(end)) c.getMoveControl().setWantedPosition(end.getX() + .5, end.getY(), end.getZ() + .5, 1);
+        // One that has come after him is struck from where he is, not gone for.
+        LivingEntity onHim = spent && c.level() instanceof ServerLevel level ? c.combat.footwork.inReach(level) : null;
+        if (onHim != null) { c.getLookControl().setLookAt(onHim); c.selectWeaponForCombat(); c.combat.strike(onHim); return; }
         for (LivingEntity from : hiding) if (from.isAlive()) { c.getLookControl().setLookAt(from); break; }
     }
 

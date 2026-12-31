@@ -238,6 +238,77 @@ public final class CompanionCoverTests {
         });
     }
 
+    /**
+     * Ticket 413: by a spawner with nothing left to eat he fought blaze after blaze to his death. Badly hurt, he goes out of the sight of one in his
+     * reach as well and says why once; given bread, he comes out and strikes the one that comes at him.
+     */
+    @GameTest(template = "empty", timeoutTicks = 900)
+    public static void hungryByASpawnerHeHidesTillHeIsFed(GameTestHelper h) {
+        CompanionEntity c = hungry(h);
+        h.setBlock(new BlockPos(8, GROUND + 1, 20), Blocks.SPAWNER);
+        Blaze blaze = onTheFloor(h, c);
+        int[] hidden = {0};
+        int[] said = {-1};
+        float[] health = {0};
+        boolean[] met = {false};
+        h.onEachTick(() -> {
+            if (hidden[0] < 200) {
+                // The blow already on its way as he turned is no fight.
+                if (h.getTick() <= 20) health[0] = blaze.getHealth();
+                h.assertTrue(blaze.getHealth() == health[0], "He fought on, hungry, with " + c.getHealth() + " at " + h.getTick());
+                hidden[0] = covering(c) && !sees(h, blaze, c) ? hidden[0] + 1 : 0;
+                if (hidden[0] == 200) {
+                    h.assertTrue(c.autonomyLine().startsWith("Еда кончилась") && c.autonomyLine().contains("спавнер"), "Not a word of it: " + c.autonomyLine());
+                    said[0] = c.autonomyLineSerial();
+                    c.setItem(0, new ItemStack(Items.BREAD, 8));
+                }
+                h.assertTrue(h.getTick() < 500, "Never hidden: at " + c.blockPosition().toShortString() + ", " + c.getHealth());
+            } else if (blaze.getHealth() < health[0]) {
+                h.assertTrue(c.autonomyLineSerial() == said[0] || !c.autonomyLine().startsWith("Еда кончилась"), "Said it twice");
+                h.succeed();
+            } else if (!covering(c) && !met[0]) {
+                // It comes at him where he has eaten: struck as ever.
+                met[0] = true;
+                blaze.teleportTo(c.getX() + 2, c.getY(), c.getZ());
+                c.setLastHurtByMob(blaze);
+            }
+        });
+    }
+
+    /** A single blaze with no spawner by is fought as ever. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void hungryBeforeASingleBlazeHeFights(GameTestHelper h) { fights(h, false); }
+
+    /** So is one by its spawner while the player is struck and badly hurt himself. */
+    @GameTest(template = "empty", timeoutTicks = 400)
+    public static void hungryHeStandsUpForAPlayerInTrouble(GameTestHelper h) { fights(h, true); }
+
+    private static void fights(GameTestHelper h, boolean trouble) {
+        CompanionEntity c = hungry(h);
+        if (trouble) h.setBlock(new BlockPos(8, GROUND + 1, 20), Blocks.SPAWNER);
+        Blaze blaze = onTheFloor(h, c);
+        var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+        h.onEachTick(() -> {
+            if (trouble) { player.setHealth(8); player.setLastHurtByMob(blaze); }
+            h.assertTrue(!covering(c), "He hides");
+            if (blaze.getHealth() < blaze.getMaxHealth()) h.succeed();
+        });
+    }
+
+    private static CompanionEntity hungry(GameTestHelper h) {
+        CompanionEntity c = arena(h);
+        c.setItem(0, ItemStack.EMPTY);
+        c.setHealth(9);
+        return c;
+    }
+
+    private static Blaze onTheFloor(GameTestHelper h, CompanionEntity c) {
+        Blaze blaze = h.spawn(EntityType.BLAZE, 8, GROUND + 1, 10);
+        blaze.setNoAi(true);
+        c.setLastHurtByMob(blaze);
+        return blaze;
+    }
+
     /** Whether his cover goal is running. */
     private static boolean covering(CompanionEntity c) {
         for (var goal : c.goalSelector.getAvailableGoals()) if (goal.isRunning() && goal.getGoal().getClass().getSimpleName().equals("CompanionCover")) return true;
