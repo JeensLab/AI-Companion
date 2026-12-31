@@ -893,10 +893,15 @@ public final class OpenRouterClient {
         return postAdapted(endpoint, body, withTools, trace);
     }
 
+    /** OpenRouter slugs, see {@link #openRouterRouting}. */
+    public static final List<String> COUNT_DROPPERS = List.of("wafer", "relace", "alibaba", "coreweave", "inference-net", "modal", "siliconflow",
+            "anyscale", "confidential-ai", "particle-ai", "sail-research");
+
     /**
-     * Where OpenRouter may send a plan request. Wafer and Relace serve DeepSeek cheapest, so they get it often, and drop the count of
-     * every step that names an item: 0 of 18 and 0 of 12 kept it on this prompt and schema, DeepInfra 20 of 20 (16.12.2026). With no count
-     * «скрафти 128 досок» is one plank. Measured on DeepSeek only, so the other models keep all their providers.
+     * Where OpenRouter may send a plan request. Some vendors of DeepSeek drop the count of a step that names an item, and with no count
+     * «скрафти 128 досок» is one plank. Measured on this prompt and schema: Wafer kept 0 of 18 and Relace 0 of 12, DeepInfra 20 of 20
+     * (16.12.2026); on 31.12.2026 the next five lost all 4 of 4 on the default model, the last four on its 1214 release (2 to 6 asked
+     * each). Measured on DeepSeek only, so the other models keep all their providers.
      * Public so that a GameTest can check the fields without a request.
      */
     public static JsonObject openRouterRouting(String model) {
@@ -905,8 +910,7 @@ public final class OpenRouterClient {
         provider.addProperty("allow_fallbacks", true);
         if (model.toLowerCase(Locale.ROOT).matches("~?deepseek/.*")) { // «~deepseek/…-latest» is an alias of theirs
             JsonArray ignore = new JsonArray();
-            ignore.add("wafer");
-            ignore.add("relace");
+            for (String vendor : COUNT_DROPPERS) ignore.add(vendor);
             provider.add("ignore", ignore);
         }
         return provider;
