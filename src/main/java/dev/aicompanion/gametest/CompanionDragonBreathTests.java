@@ -291,7 +291,81 @@ public final class CompanionDragonBreathTests {
         });
     }
 
+    /**
+     * The End's entry platform as in the live world (31.12): 5 by 5 of obsidian set into a cliff over the void, the breath over all of it,
+     * and one ledge three blocks under its corner to get off to, narrower than the rays round him are apart. He stood there till he
+     * died: the ways out along the rays were ledges up the cliff he cannot get to. He is off it at once, and not into the void.
+     */
+    @GameTest(template = "tall_tree", batch = "breath", timeoutTicks = 200)
+    public static void heGetsOffThePlatformOverTheVoidByTheLedgeUnderIt(GameTestHelper h) { offThePlatform(h, 15, 16, 1); }
+
+    /** The same from its far corner, a longer way than the second before the first blow: thrown by the blows on his way, he still comes to the ledge. */
+    @GameTest(template = "tall_tree", batch = "breath", timeoutTicks = 200)
+    public static void heGetsOffThePlatformFromItsFarCorner(GameTestHelper h) { offThePlatform(h, 17, 17, 2); }
+
+    private static void offThePlatform(GameTestHelper h, int x, int z, int blows) {
+        platform(h);
+        // The ledge and the steps on down from it, as at (101,46,-3) by the platform at (100,49,0).
+        for (BlockPos step : new BlockPos[]{new BlockPos(16, 5, 12), new BlockPos(16, 5, 11), new BlockPos(16, 4, 10), new BlockPos(16, 4, 9)}) h.setBlock(step, Blocks.END_STONE);
+        CompanionEntity c = onPlatform(h, x, z);
+        float[] lowest = {c.getHealth()};
+        int[] low = {Integer.MAX_VALUE};
+        h.onEachTick(() -> { lowest[0] = Math.min(lowest[0], c.getHealth()); low[0] = Math.min(low[0], h.relativePos(c.blockPosition()).getY()); });
+        AreaEffectCloud[] cloud = new AreaEffectCloud[1];
+        h.runAfterDelay(20, () -> cloud[0] = fireballCloud(h, h.absolutePos(new BlockPos(15, 9, 15)).getBottomCenter()));
+        h.runAfterDelay(20 + 2 * OUT_IN, () -> h.assertTrue(c.isAlive() && c.getY() < cloud[0].getY() - 1, "Still on the platform: " + where(h, c, cloud[0]) + ", health " + c.getHealth()));
+        h.runAfterDelay(20 + 120, () -> {
+            // A blow at the edge throws him up a block: the drop of three takes half a heart more.
+            h.assertTrue(c.isAlive() && c.getMaxHealth() - lowest[0] <= blows * ONE_HIT + 1, "Hurt by the breath: lowest health " + lowest[0]);
+            h.assertTrue(low[0] >= 5, "Fell off the ledge, down to y " + low[0]);
+            h.succeed();
+        });
+    }
+
+    /** The same platform with nothing to get off to: he does not jump into the void, and stays on it. */
+    @GameTest(template = "tall_tree", batch = "breath", timeoutTicks = 200)
+    public static void withNowhereToGoHeStaysOnThePlatformOverTheVoid(GameTestHelper h) {
+        platform(h);
+        CompanionEntity c = onPlatform(h, 15, 16);
+        int[] low = {Integer.MAX_VALUE};
+        // The cloud only lies there: what is looked at is that he does not step off.
+        h.onEachTick(() -> low[0] = Math.min(low[0], h.relativePos(c.blockPosition()).getY()));
+        h.runAfterDelay(20, () -> {
+            AreaEffectCloud cloud = new AreaEffectCloud(h.getLevel(), c.getX(), c.getY(), c.getZ());
+            cloud.setParticle(ParticleTypes.DRAGON_BREATH);
+            cloud.setRadius(5.0F);
+            cloud.setDuration(600);
+            h.getLevel().addFreshEntity(cloud);
+        });
+        h.runAfterDelay(160, () -> {
+            h.assertTrue(c.isAlive() && low[0] >= 9, "Stepped off into the void, down to y " + low[0]);
+            h.succeed();
+        });
+    }
+
     // ---- Fixture ----
+
+    /** The platform's floor on y 8 over x, z 13 to 17, the cliff round it but on the east, where the void is (y 0 is only the floor of the arena), with ledges up the cliff. */
+    private static void platform(GameTestHelper h) {
+        box(h, 0, 0, 0, 31, 16, 31, Blocks.AIR);
+        box(h, 0, 0, 0, 31, 0, 31, Blocks.BEDROCK);
+        box(h, 9, 1, 6, 12, 13, 24, Blocks.END_STONE);
+        box(h, 13, 1, 6, 15, 10, 12, Blocks.END_STONE);
+        box(h, 13, 1, 18, 18, 13, 24, Blocks.END_STONE);
+        box(h, 13, 11, 9, 15, 13, 12, Blocks.END_STONE);
+        box(h, 13, 1, 13, 15, 7, 17, Blocks.END_STONE);
+        box(h, 13, 8, 13, 17, 8, 17, Blocks.OBSIDIAN);
+    }
+
+    /** Oleg on the platform at x, z, his player at its corner; told to stay, so that only the breath moves him. */
+    private static CompanionEntity onPlatform(GameTestHelper h, int x, int z) {
+        CompanionEntity c = companion(h, x, z, 13, 13);
+        c.teleportTo(c.getX(), c.getY() + 7, c.getZ());
+        ServerPlayer player = h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId());
+        player.teleportTo(player.getX(), player.getY() + 7, player.getZ());
+        c.setFollowing(false);
+        return c;
+    }
 
     /** The cloud a dragon's fireball leaves where it lands (DragonFireball.onHit): 3 blocks growing to 7 over its 30 seconds. */
     private static AreaEffectCloud fireballCloud(GameTestHelper h, Vec3 at) {
