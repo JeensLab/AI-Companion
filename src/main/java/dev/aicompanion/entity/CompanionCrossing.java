@@ -214,7 +214,7 @@ final class CompanionCrossing {
     }
 
     /** The blocks still to be laid along a way. */
-    private static int take(ServerLevel level, Path path) {
+    static int take(ServerLevel level, Path path) {
         int take = 0;
         for (int i = 0; i < path.getNodeCount(); i++) if (path.getNode(i) instanceof CompanionNodeEvaluator.Laid && CompanionBridge.missing(level, path.getNode(i).asBlockPos().below())) take++;
         return take;

@@ -32,6 +32,8 @@ final class CompanionLavaExit extends Goal {
     private static final double SPEED = 1.3, REACHED = .36;
     /** One block of the step in this many ticks, and the lowest block over the lava it can hang from: a bridge of his own lies one or two up. */
     private static final int BLOCK_EVERY = 4, HANG = 3;
+    /** What a cell his own body is in costs as the step, against the squared distance: he draws off it first. */
+    private static final int BODY_PENALTY = 4;
 
     private final CompanionEntity c;
     private BlockPos target, step;
@@ -110,19 +112,37 @@ final class CompanionLavaExit extends Goal {
     /**
      * Game 30.12: a ghast knocked him off his own bridge, laid a block over the lava as a bridge is, and he burned two cells from it for
      * twenty seconds with a bag of cobblestone: the bridge was two blocks up. The nearest cell on top of the lava that a block holds in (it has
-     * a solid side or floor, or hangs from the block over a cell beside it) and that he can stand on then; not the one he floats in.
+     * a solid side or floor, or hangs from the block over a cell beside it) and that he can stand on then. One his body is in is taken too, a little
+     * dearer: off the very end of his bridge it is the only one, and he draws back half a step to set it (game 30.12: a minute in the lava, and dead).
      */
     BlockPos stepCell() {
         if (CompanionSeal.available(c) == 0) return null;
         ServerLevel level = (ServerLevel) c.level();
         BlockPos from = c.blockPosition(), best = null;
+        double bestScore = Double.MAX_VALUE;
         for (BlockPos at : BlockPos.betweenClosed(from.offset(-RADIUS, 0, -RADIUS), from.offset(RADIUS, 1, RADIUS))) {
-            if (best != null && at.distSqr(from) >= best.distSqr(from) || !level.hasChunkAt(at) || !level.getFluidState(at).is(FluidTags.LAVA)
-                    || !clear(level, at.above()) || !clear(level, at.above(2)) || c.getBoundingBox().intersects(new AABB(at))) continue;
+            double score = at.distSqr(from) + (inside(at) ? BODY_PENALTY : 0);
+            if (score >= bestScore || !level.hasChunkAt(at) || !level.getFluidState(at).is(FluidTags.LAVA)
+                    || !clear(level, at.above()) || !clear(level, at.above(2))) continue;
             BlockPos cell = at.immutable(), first = firstBlock(level, cell);
-            if (first != null && open(c, from, cell.above())) best = cell;
+            if (first != null && open(c, from, cell.above())) { best = cell; bestScore = score; }
         }
         return best;
+    }
+
+    private boolean inside(BlockPos cell) { return c.getBoundingBox().intersects(new AABB(cell)); }
+
+    /** Off the cell the step goes into, to the side he is on or, that one shut, to any open one: a block is not set where he floats. */
+    private void drawOff(ServerLevel level) {
+        Vec3 off = c.position().subtract(Vec3.atBottomCenterOf(step));
+        BlockPos to = null;
+        double best = -Double.MAX_VALUE;
+        for (Direction side : Direction.Plane.HORIZONTAL) {
+            double along = off.x * side.getStepX() + off.z * side.getStepZ();
+            BlockPos cell = step.relative(side);
+            if (along > best && !solid(level, cell) && !solid(level, cell.above())) { best = along; to = cell; }
+        }
+        if (to != null) c.getMoveControl().setWantedPosition(to.getX() + .5, c.getY(), to.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
     }
 
     private static boolean clear(ServerLevel level, BlockPos cell) {
@@ -149,6 +169,7 @@ final class CompanionLavaExit extends Goal {
         c.getNavigation().stop();
         BlockPos next = firstBlock(level, step);
         if (next == null) { step = null; return; }
+        if (inside(step)) { drawOff(level); return; }
         if (c.getEyePosition().distanceTo(next.getCenter()) > CompanionSeal.REACH) {
             c.getMoveControl().setWantedPosition(step.getX() + .5, step.getY() + 1, step.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
             return;

@@ -1,0 +1,147 @@
+package dev.aicompanion.gametest;
+
+import dev.aicompanion.AICompanionMod;
+import dev.aicompanion.entity.CompanionCrystalCage;
+import dev.aicompanion.entity.CompanionDragonArrows;
+import dev.aicompanion.entity.CompanionEndCrystals;
+import dev.aicompanion.entity.CompanionEntity;
+import dev.aicompanion.entity.CompanionEvents;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.GameTest;
+import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
+import net.minecraft.world.phys.Vec3;
+import net.neoforged.neoforge.gametest.GameTestHolder;
+import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
+
+/** Issue 368: a crystal in iron bars is no longer the player's alone: he climbs up beside the pillar, breaks the bars, comes down and shoots it. */
+@GameTestHolder(AICompanionMod.MOD_ID)
+@PrefixGameTestTemplate(false)
+public final class CompanionCrystalCageTests {
+    private static final int GROUND = 0, TOP = 14, X = 16, Z = 24, BLOCKS = 40;
+
+    private CompanionCrystalCageTests() { }
+
+    /** One dragon and one crystal at a time, as in CompanionEndCrystalTests: he looks for them farther than the next test stands. */
+    private static void clean(ServerLevel level) {
+        CompanionFixtureCleanup.afterAtomicTests(level);
+        for (EnderDragon dragon : level.getDragons()) dragon.discard();
+        java.util.List<EndCrystal> crystals = new java.util.ArrayList<>();
+        for (var entity : level.getAllEntities()) if (entity instanceof EndCrystal crystal) crystals.add(crystal);
+        crystals.forEach(EndCrystal::discard);
+    }
+    @AfterBatch(batch = "cage_open") public static void afterOpen(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_off") public static void afterOff(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_bare") public static void afterBare(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_stop") public static void afterStop(ServerLevel level) { clean(level); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "cage_open")
+    public static void heOpensTheCageAndShootsTheCrystal(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = fighter(h, true);
+        int[] near = {0};
+        h.onEachTick(() -> { if (crystal.isAlive() && c.getY() > crystal.getY() - 3) near[0]++; });
+        h.succeedWhen(() -> {
+            h.assertTrue(crystal.isRemoved(), "The caged crystal stands; " + CompanionEndCrystals.state(c) + "; said " + CompanionEndCrystals.said(c));
+            h.assertTrue(near[0] > 0 && c.isAlive() && c.getHealth() > 10, "Not from his column, or hurt by the blast: " + near[0] + ", health " + c.getHealth());
+            h.assertTrue(count(c, Items.COBBLESTONE) >= BLOCKS - 2, "The column's blocks were left: " + count(c, Items.COBBLESTONE));
+        });
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_off")
+    public static void switchedOffTheCageIsThePlayers(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = fighter(h, true);
+        CompanionCrystalCage.setOn(c, false);
+        h.runAtTickTime(300, () -> h.succeedIf(() -> {
+            h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS, "At the cage all the same: " + CompanionEndCrystals.state(c));
+            h.assertTrue(CompanionEndCrystals.said(c).contains("Кристалл в клетке — его только ты: залезть и разбить."), "Said " + CompanionEndCrystals.said(c));
+        }));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 400, batch = "cage_bare")
+    public static void withNoPickaxeAndNoBlocksHeSaysWhatHeLacks(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = fighter(h, false);
+        h.runAtTickTime(300, () -> h.succeedIf(() -> {
+            h.assertTrue(crystal.isAlive(), "The crystal is gone");
+            h.assertTrue(CompanionEndCrystals.said(c).stream().anyMatch(line -> line.matches("Кристалл в клетке — его только ты: залезть и разбить\\. Или дай кирку и блоки на столб: \\d+ — залезу сам\\.")),
+                    "Said " + CompanionEndCrystals.said(c));
+        }));
+    }
+
+    /** «Стоп» half way up: the column comes down with him, the blocks are back in the bag and the crystal is let be. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "cage_stop")
+    public static void toldToStopOnTheColumnHeComesDown(GameTestHelper h) {
+        EndCrystal crystal = caged(h);
+        CompanionEntity c = fighter(h, true);
+        double floor = h.absolutePos(new BlockPos(0, GROUND + 1, 0)).getY();
+        boolean[] stopped = {false};
+        h.onEachTick(() -> {
+            if (stopped[0] || c.getY() < floor + 5) return;
+            stopped[0] = true;
+            CompanionEvents.executeAction((net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId()), "stop", "", 1);
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(stopped[0], "He never climbed; " + CompanionEndCrystals.state(c));
+            h.assertTrue(c.onGround() && c.getY() < floor + .5 && count(c, Items.COBBLESTONE) >= BLOCKS - 1, "Still up, or the column left: " + c.getY() + ", " + count(c, Items.COBBLESTONE));
+            h.assertTrue(crystal.isAlive(), "The crystal is gone");
+        });
+    }
+
+    /** A pillar as the game makes the two guarded ones (SpikeFeature, radius 2), the crystal on bedrock in the bars, and a dragon with no mind overhead. */
+    private static EndCrystal caged(GameTestHelper h) {
+        for (int x = 0; x < 32; x++) for (int z = 0; z < 32; z++) for (int y = 0; y < 48; y++) h.setBlock(new BlockPos(x, y, z), y <= GROUND ? Blocks.BEDROCK : Blocks.AIR);
+        for (int k = -2; k <= 2; k++) for (int l = -2; l <= 2; l++) {
+            if (k * k + l * l <= 5) for (int y = GROUND + 1; y <= TOP; y++) h.setBlock(new BlockPos(X + k, y, Z + l), Blocks.OBSIDIAN);
+            for (int up = 0; up <= 3; up++) {
+                boolean roof = up == 3, alongZ = Mth.abs(k) == 2 || roof, alongX = Mth.abs(l) == 2 || roof;
+                if (alongZ || alongX) h.setBlock(new BlockPos(X + k, TOP + 1 + up, Z + l), Blocks.IRON_BARS.defaultBlockState().setValue(IronBarsBlock.NORTH, alongZ && l != -2)
+                        .setValue(IronBarsBlock.SOUTH, alongZ && l != 2).setValue(IronBarsBlock.WEST, alongX && k != -2).setValue(IronBarsBlock.EAST, alongX && k != 2));
+            }
+        }
+        h.setBlock(new BlockPos(X, TOP + 1, Z), Blocks.BEDROCK);
+        Vec3 at = h.absoluteVec(new Vec3(X + .5, TOP + 2, Z + .5)), over = h.absoluteVec(new Vec3(16.5, GROUND + 44, 16.5));
+        EndCrystal crystal = new EndCrystal(h.getLevel(), at.x, at.y, at.z);
+        h.getLevel().addFreshEntity(crystal);
+        EnderDragon dragon = EntityType.ENDER_DRAGON.create(h.getLevel());
+        dragon.setNoAi(true);
+        dragon.moveTo(over.x, over.y, over.z, 0, 0);
+        h.getLevel().addFreshEntity(dragon);
+        return crystal;
+    }
+
+    private static CompanionEntity fighter(GameTestHelper h, boolean kit) {
+        CompanionEntity c = h.spawn(AICompanionMod.COMPANION.get(), X, GROUND + 1, 4);
+        var owner = h.makeMockServerPlayerInLevel();
+        Vec3 beside = h.absoluteVec(new Vec3(X - 2.5, GROUND + 1, 4.5));
+        owner.teleportTo(beside.x, beside.y, beside.z);
+        c.setOwnerId(owner.getUUID());
+        owner.getPersistentData().putUUID("aicompanion:canonical_companion", c.getUUID());
+        CompanionEvents.getOwnedCompanion(owner);
+        c.setItem(0, new ItemStack(Items.BOW));
+        c.setItem(1, new ItemStack(Items.ARROW, 16));
+        if (kit) {
+            c.setItem(2, new ItemStack(Items.IRON_PICKAXE));
+            c.setItem(3, new ItemStack(Items.COBBLESTONE, BLOCKS));
+        }
+        CompanionDragonArrows.setOn(c, false);
+        return c;
+    }
+
+    private static int count(CompanionEntity c, Item item) {
+        int count = c.getMainHandItem().is(item) ? c.getMainHandItem().getCount() : 0;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).is(item)) count += c.getItem(slot).getCount();
+        return count;
+    }
+}
