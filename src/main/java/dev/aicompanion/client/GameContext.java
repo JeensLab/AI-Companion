@@ -28,10 +28,11 @@ public final class GameContext {
         if (client.level == null || client.player == null) return "";
         String activity = speaker.getActivityForAi().split(";", 2)[0];
         String remembered = PromptMemory.ambient(CompanionMemoryView.current());
-        return SnapshotLines.sky(client.level)
+        return SnapshotLines.sky(client.level, net.minecraft.core.BlockPos.containing(speaker.getEyePosition()))
                 + "; здоровье игрока=" + Math.round(client.player.getHealth()) + "/" + Math.round(client.player.getMaxHealth())
-                + "; в его руке=" + client.player.getMainHandItem().getHoverName().getString()
+                + "; в руке у товарища=" + client.player.getMainHandItem().getHoverName().getString()
                 + "; я=" + activity + "; здоровье=" + Math.round(speaker.getHealth()) + "/" + Math.round(speaker.getMaxHealth())
+                + SnapshotLines.alreadyMined(speaker.getStoredItemsForAi() + ", " + speaker.getEquipmentForAi())
                 + (remembered.isEmpty() ? "" : "; " + remembered);
     }
 

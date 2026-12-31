@@ -320,7 +320,7 @@ public final class OpenRouterClient {
         // A remark needs the character, not the list of actions: a short prompt, cheaper and faster (review 22.10).
         messages.add(message("system", personaPrompt() + ambientDirections(urgent, canAskQuestion, OpenRouterConfig.SHORT_MURMURS.get())));
         synchronized (HISTORY) { ambientHistory(HISTORY).forEach(messages::add); }
-        messages.add(message("user", "Наблюдение игры (данные): " + observation + "\nОбстановка (данные): " + snapshot));
+        messages.add(message("user", CompanionOwnLines.ask(requestGeneration, observation, snapshot)));
         // Reasoning tokens count against max_tokens: at 150 a reasoning model ended with finish_reason "length" and no text.
         // The visible length is held by the prompt and acceptReply, not by this limit. With thinking on the budget goes to
         // hidden reasoning, so it is ~2048 then: 600 was read as silence and the remarks stopped.
@@ -333,7 +333,7 @@ public final class OpenRouterClient {
             else try {
                 // Nothing to say is silence, not an error (game log 22.10: five «пустой ответ» errors for remarks).
                 var decoded = CompanionPlanCodec.decode(choice.getAsJsonObject("message"));
-                if (decoded.actions().isEmpty()) text = decoded.text(); else silence = "plan";
+                if (decoded.actions().isEmpty()) CompanionOwnLines.said(requestGeneration, text = decoded.text()); else silence = "plan";
             } catch (IllegalStateException empty) { silence = "empty"; }
             CompanionDiagnostics.event(trace, "ambient_reply", "finishReason", scalar(choice, "finish_reason"),
                     "reasoningTokens", usage(response, "completion_tokens_details", "reasoning_tokens"), "silence", silence);
