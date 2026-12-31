@@ -462,7 +462,7 @@ public final class CompanionCourse {
     }
 
     /** The player is far and not ahead of him: he waits. */
-    private boolean lags(double x, double z, double along) {
+    boolean lags(double x, double z, double along) {
         if (Math.hypot(x - w.owner.getX(), z - w.owner.getZ()) <= LAG) return false;
         // On the way aside he is led along the shore, not along the course.
         return round.sideways ? (lateral(x, z) - lateral(w.owner.getX(), w.owner.getZ())) * Integer.signum(round.side) < 0 : along(x, z) < along;
