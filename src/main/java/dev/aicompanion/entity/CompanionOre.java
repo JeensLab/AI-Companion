@@ -349,10 +349,6 @@ public final class CompanionOre {
         List<BlockPos> results(ServerLevel level) {
             return found.stream().filter(pos -> kind.is(level.getBlockState(pos))).sorted(Comparator.comparingDouble(pos -> pos.distSqr(origin))).limit(512).toList();
         }
-        /** The ore of the order in sight within its zone: the sight search counts only what it has seen. */
-        public int visibleCount(ServerLevel level, java.util.function.Predicate<BlockPos> within) {
-            return (int) found.stream().filter(within).filter(pos -> kind.is(level.getBlockState(pos))).count();
-        }
         /** How far from the origin he looks: his sight is the limit of it. */
         int radius() { return Math.min(radius, SIGHT); }
         int depth() { return origin.getY() - minY; }

@@ -1130,7 +1130,4 @@ public final class CompanionWork {
         else if (tag.contains("StorageChest")) { storageElsewhere = new CompoundTag(); storageElsewhere.putLong("StorageChest", tag.getLong("StorageChest")); storageElsewhere.putString("StorageDimension", tag.getString("StorageDimension")); }
         owner.storageStatus(storageForAi());
     }
-    // ---- the ore order's promise (CompanionWorkOre) ----
-    public int orePromise(String item, int count) { return CompanionWorkOre.orePromise(this, item, count); }
-    public static int orePromise(int count, int held, int onGround, int available) { return CompanionWorkOre.orePromise(null, count, held, onGround, available); }
 }
