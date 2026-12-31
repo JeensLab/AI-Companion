@@ -636,6 +636,7 @@ public final class CompanionNavigation extends net.minecraft.world.entity.ai.nav
         own.setCanFloat(evaluator.canFloat()); own.setCanWalkOverFences(evaluator.canWalkOverFences());
         own.prepare(new net.minecraft.world.level.PathNavigationRegion(level, at.offset(-i, -i, -i), at.offset(i, i, i)), mob);
         own.keepOffBreath(CompanionDragonBreath.clouds(level, new net.minecraft.world.phys.AABB(at).inflate(i)));
+        own.shut = watch.shut(level.getGameTime());
         return own;
     }
 

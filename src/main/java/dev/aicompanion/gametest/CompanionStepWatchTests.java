@@ -46,6 +46,116 @@ public final class CompanionStepWatchTests {
         h.succeedWhen(() -> h.assertTrue(c.blockPosition().equals(goal), "Not in the house, at " + c.position().subtract(h.absoluteVec(Vec3.ZERO))));
     }
 
+    /**
+     * A flooded passage one wide (live game 31.12): the current comes down it at him and turns off beside the corner he goes round. It pressed
+     * him out of the middle of his cell, his side met the corner's block, and he pushed into it for sixteen minutes. Both sides, four ways.
+     */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageNorth(GameTestHelper h) { passage(h, Direction.NORTH, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageEast(GameTestHelper h) { passage(h, Direction.EAST, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageSouth(GameTestHelper h) { passage(h, Direction.SOUTH, false); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void goesUpAFloodedPassageWest(GameTestHelper h) { passage(h, Direction.WEST, false); }
+
+    /** The current runs straight across the passage, the way on begins between two corners. */
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageNorth(GameTestHelper h) { passage(h, Direction.NORTH, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageEast(GameTestHelper h) { passage(h, Direction.EAST, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageSouth(GameTestHelper h) { passage(h, Direction.SOUTH, true); }
+    @GameTest(template = "tall_tree", timeoutTicks = 600)
+    public static void crossesACurrentIntoAPassageWest(GameTestHelper h) { passage(h, Direction.WEST, true); }
+
+    /** Two of them side by side, one the mirror of the other. Cells are counted along the way and to the side the current runs off to; 0, 0 is the one before the corner. */
+    private static void passage(GameTestHelper h, Direction way, boolean across) {
+        box(h, 0, 0, 0, 31, FEET + 4, 31, Blocks.BEDROCK);
+        int[][] cells = across ? new int[][]{{-3, 0}, {-2, 0}, {-1, 0}, {0, -2}, {0, -1}, {0, 0}, {0, 1}, {0, 2}, {0, 3}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}}
+                : new int[][]{{-2, 1}, {-1, -1}, {-1, 0}, {-1, 1}, {-1, 2}, {0, 0}, {0, 1}, {1, 0}, {2, 0}, {3, 0}, {4, 0}, {5, 0}, {6, 0}, {7, 0}};
+        int[] source = across ? new int[]{0, -2} : new int[]{4, 0}, from = across ? new int[]{-3, 0} : new int[]{-1, 2}, to = {across ? 5 : 7, 0};
+        List<CompanionEntity> walkers = new ArrayList<>();
+        List<BlockPos> goals = new ArrayList<>();
+        for (int side : new int[]{1, -1}) {
+            Direction off = side > 0 ? way.getClockWise() : way.getCounterClockWise();
+            java.util.function.Function<int[], BlockPos> at = cell -> new BlockPos(MIDDLE, FEET, MIDDLE).relative(off, 8 + cell[1]).relative(way, cell[0] - 2);
+            for (int[] cell : cells) for (int up = 0; up < 2; up++) h.setBlock(at.apply(cell).above(up), Blocks.AIR);
+            h.setBlock(at.apply(source), Blocks.WATER);
+            walkers.add(spawn(h, at.apply(from).getBottomCenter()));
+            goals.add(h.absolutePos(at.apply(to)));
+        }
+        h.onEachTick(() -> {
+            // The water has run its way by then.
+            if (h.getTick() >= 80) for (int i = 0; i < 2; i++) walk(walkers.get(i), goals.get(i));
+        });
+        h.succeedWhen(() -> { for (int i = 0; i < 2; i++) h.assertTrue(walkers.get(i).blockPosition().equals(goals.get(i)),
+                (i == 0 ? "Right" : "Left") + " one not there, at " + at(h, walkers.get(i))); });
+    }
+
+    /** Something no search sees stops him in the short lane (as the current did in the live game): half a minute of it, and he goes round by the long one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 1600)
+    public static void goesAnotherWayAfterHalfAMinuteOfTheSameJam(GameTestHelper h) {
+        lane(h, 0);
+        box(h, 5, FEET, MIDDLE - 6, 5, FEET + 3, MIDDLE, Blocks.AIR);
+        box(h, 5, FEET, MIDDLE - 6, 20, FEET + 3, MIDDLE - 6, Blocks.AIR);
+        box(h, 20, FEET, MIDDLE - 6, 20, FEET + 3, MIDDLE, Blocks.AIR);
+        CompanionEntity c = spawn(h, new Vec3(3.5, FEET, MIDDLE + .5));
+        c.setFollowing(false);
+        BlockPos goal = h.absolutePos(new BlockPos(24, FEET, MIDDLE));
+        h.onEachTick(() -> { stopAt(h, c, 12.7); walk(c, goal); });
+        h.succeedWhen(() -> {
+            h.assertTrue(c.blockPosition().equals(goal), "Not there, at " + at(h, c));
+            h.assertTrue(!c.autonomyLine().startsWith("Застрял"), "Called for help though there was a way");
+        });
+    }
+
+    /** The same with no other way, the player waiting beyond it: after a minute, and not much later, he says so, and once. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void saysHeIsStuckAfterAMinute(GameTestHelper h) {
+        lane(h, 0);
+        CompanionEntity c = spawn(h, new Vec3(3.5, FEET, MIDDLE + .5));
+        var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+        Vec3 there = h.absoluteVec(new Vec3(26.5, FEET, MIDDLE + .5));
+        player.teleportTo(there.x, there.y, there.z);
+        c.setFollowing(true);
+        long[] stopped = {0}, said = {0, 0};
+        h.onEachTick(() -> {
+            if (stopAt(h, c, 12.7) && stopped[0] == 0) stopped[0] = h.getTick();
+            if (c.autonomyLine().startsWith("Застрял") && c.autonomyLineSerial() != said[1]) {
+                h.assertTrue(said[0] == 0, "Said it again after " + (h.getTick() - said[0]) + " ticks");
+                said[0] = h.getTick(); said[1] = c.autonomyLineSerial();
+            }
+            if (stopped[0] == 0 || h.getTick() < stopped[0] + 2000) return;
+            h.assertTrue(said[0] > 0 && said[0] - stopped[0] >= 1100 && said[0] - stopped[0] <= 1400, "Stopped at " + stopped[0] + ", said at " + said[0] + ", at " + at(h, c) + ", " + c.getLastTaskResult());
+            h.succeed();
+        });
+    }
+
+    /** The same in rock he can dig: he does not stand there, he cuts his way out past it and comes to the player. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3000)
+    public static void digsRoundWhatJamsHim(GameTestHelper h) {
+        lane(h, 0);
+        box(h, 9, FEET, MIDDLE - 3, 17, FEET + 3, MIDDLE - 1, Blocks.STONE);
+        box(h, 9, FEET, MIDDLE + 1, 17, FEET + 3, MIDDLE + 3, Blocks.STONE);
+        CompanionEntity c = spawn(h, new Vec3(3.5, FEET, MIDDLE + .5));
+        c.setItemSlot(net.minecraft.world.entity.EquipmentSlot.MAINHAND, new net.minecraft.world.item.ItemStack(net.minecraft.world.item.Items.IRON_PICKAXE));
+        var player = h.getLevel().getPlayerByUUID(c.getOwnerId());
+        Vec3 there = h.absoluteVec(new Vec3(26.5, FEET, MIDDLE + .5));
+        player.teleportTo(there.x, there.y, there.z);
+        c.setFollowing(true);
+        h.onEachTick(() -> stopAt(h, c, 12.7));
+        h.succeedWhen(() -> h.assertTrue(c.distanceTo(player) < 5, "Not by the player, at " + at(h, c) + ", " + c.getLastTaskResult()));
+    }
+
+    /** No farther than this along the lane in the middle, as by a block in the next cell. */
+    private static boolean stopAt(GameTestHelper h, CompanionEntity c, double x) {
+        Vec3 at = c.position().subtract(h.absoluteVec(Vec3.ZERO));
+        if (at.x <= x || at.x > x + 1 || Math.abs(at.z - MIDDLE - .5) > .5) return false;
+        c.setPos(h.absoluteVec(new Vec3(x, at.y, at.z)));
+        return true;
+    }
+
     /** Put behind a wall in the middle of a walk, as by a blow: the next node is straight through it. He still gets there. */
     @GameTest(template = "tall_tree", timeoutTicks = 500)
     public static void getsThereFromBehindAWall(GameTestHelper h) {
