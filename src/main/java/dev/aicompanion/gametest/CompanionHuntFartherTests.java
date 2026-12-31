@@ -2,6 +2,7 @@ package dev.aicompanion.gametest;
 
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.entity.CompanionAgenda;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import dev.aicompanion.entity.CompanionFarRange;
@@ -87,7 +88,7 @@ public final class CompanionHuntFartherTests {
         CompanionEntity c = corridor(h, 15);
         cow(h, START + 90, 64);
         ServerPlayer p = owner(h, c);
-        p.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        p.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, false);
         h.assertTrue(CompanionEvents.executeAction(p, "pursue_goal", "prepare_nether", 1).success(), "Goal not accepted");
         stays(h, c, p);
     }
