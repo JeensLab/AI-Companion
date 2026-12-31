@@ -662,6 +662,7 @@ final class CompanionChests {
         if (CompanionHaulHome.haul(w)) CompanionHaulHome.keepMore(w.owner, keeps);
         else if (leftovers()) CompanionHaulHome.keepForGoal(w.owner, keeps);
         if (CompanionWork.SURPLUS.equals(w.requestedItem)) CompanionDreamSupplies.keepForDream(w.owner, keeps);
+        if (CompanionWork.SURPLUS.equals(w.requestedItem) && CompanionAgendaStow.running(w.owner)) CompanionAgendaStow.keepMore(w.owner, keeps);
         return keeps;
     }
     /** A store of what is left over, not of a thing named or of «всё»: the long goal's things are not part of it. */
@@ -678,6 +679,8 @@ final class CompanionChests {
     }
     /** How much of this stack stays, counting the reserves down. */
     private static int kept(ItemStack stack, int[] reserves, boolean surplus) {
+        // He drinks them himself, and a totem saves him: no surplus.
+        if (surplus && (stack.has(DataComponents.POTION_CONTENTS) || stack.is(Items.TOTEM_OF_UNDYING))) return stack.getCount();
         int kind = CompanionTools.soilItem(stack) ? 0 : !surplus ? -1 : stack.is(ItemTags.LOGS) ? 1 : stack.is(ItemTags.STONE_TOOL_MATERIALS) ? 2
                 : stack.is(ItemTags.COALS) ? 3 : stack.is(Items.TORCH) ? 4 : stack.is(Items.IRON_INGOT) ? 5 : stack.is(Items.RAW_IRON) ? 6 : -1;
         if (kind < 0) return 0;
@@ -691,7 +694,7 @@ final class CompanionChests {
                 && !stack.is(Items.CRAFTING_TABLE) && !stack.is(Items.CHEST);
     }
     /** What stays in each slot of the bag when what is left over is put away, before there is an order for it. */
-    private static int[] leftoverKeeps(CompanionEntity owner, String requested) {
+    static int[] leftoverKeeps(CompanionEntity owner, String requested) {
         int[] reserves = reserves(requested), keeps = new int[owner.getContainerSize()];
         for (int slot = 0; slot < keeps.length; slot++) if (resource(owner.getItem(slot))) keeps[slot] = kept(owner.getItem(slot), reserves, CompanionWork.SURPLUS.equals(requested));
         CompanionHaulHome.keepForGoal(owner, keeps);

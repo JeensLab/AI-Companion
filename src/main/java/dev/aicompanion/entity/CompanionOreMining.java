@@ -122,6 +122,7 @@ final class CompanionOreMining {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
         homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null; opened = bagFull = false;
+        w.oreWaitAnswers = 0;
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
@@ -204,7 +205,7 @@ final class CompanionOreMining {
             w.goalOre = w.ore; w.goalOreWanted = w.oreWanted; w.goalOreMined = w.oreMined; w.goalOreDropsBefore = w.oreDropsBefore; w.goalOreExit = w.oreExit;
         }
         w.ore = CompanionOre.Kind.IRON; w.oreWanted = missing; w.oreMined = w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0;
-        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreTunnel.clear(); w.oreExit = null;
+        w.oreDone = w.oreChoosing = w.oreLootRetried = false; w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = null;
         w.oreDropsBefore = w.items.countCarried(Items.RAW_IRON);
         w.ironPrep = true; w.phase = CompanionWork.Phase.ORE_PICK; w.resetTarget();
         w.owner.workStatus("Для " + tool + " нужно " + w.ironNeeded + " железных слитков. Иду за железной рудой.");
@@ -216,7 +217,7 @@ final class CompanionOreMining {
         if (w.goalOre != null) {
             w.ore = w.goalOre; w.oreWanted = w.goalOreWanted; w.oreMined = w.goalOreMined; w.oreDropsBefore = w.goalOreDropsBefore;
             w.oreFound = w.oreUnreachable = w.orePickaxeAttempts = 0; w.oreDone = w.oreChoosing = w.oreLootRetried = false;
-            w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreTunnel.clear(); w.oreExit = w.goalOreExit; w.goalOre = null;
+            w.oreSearch = null; w.oreCandidates = null; w.oreRejected.clear(); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear(); w.oreTunnel.clear(); w.oreExit = w.goalOreExit; w.goalOre = null;
         }
         w.phase = CompanionWork.Phase.IRON; w.resetTarget();
     }
@@ -301,8 +302,9 @@ final class CompanionOreMining {
                     || w.owner.autonomy().running() && candidate.getY() < w.owner.autonomy().center().getY() - CompanionOre.MAX_DROP
                     || !level.hasChunkAt(candidate) || !w.ore.is(level.getBlockState(candidate))) { iterator.remove(); continue; }
             if (!opensSafely(level, candidate, false)) { w.oreRejected.add(candidate); iterator.remove(); continue; }
-            // Neither on foot nor by a tunnel from here (an ore already reported for lack of plugs is not counted again).
-            if (w.oreOffFoot.contains(candidate) && w.oreNoTunnel.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); iterator.remove(); }
+            // Neither on foot nor by a tunnel from here is no refusal yet: a block in the air still has a way of its own — a
+            // column of his soil up to it or a floor across the gap before it (PATH7, #105). The last answer below asks it, and
+            // the ore it reaches is handed to the route, which builds that way.
         }
         // What he can hit from here first, wet or dry; then dry ore; what lies under water is dived for after it (CompanionDiveDig).
         List<BlockPos> all = w.oreCandidates.stream().sorted(Comparator.comparingDouble(pos -> w.owner.distanceToSqr(pos.getCenter()))).toList();
@@ -317,7 +319,7 @@ final class CompanionOreMining {
         CompanionRoute.Reach walk = group.isEmpty() ? null : w.route.nearest(group, APPROACH);
         if (walk != null && walk.busy()) { w.oreChoosing = true; return null; }
         if (walk != null && !walk.found()) walk = null;
-        if (walk != null && !safeOreApproach(walk.path())) { w.oreOffFoot.add(walk.block()); walk = null; }
+        if (walk != null && !safeOreApproach(walk.path())) { w.oreOffFoot.add(walk.block()); w.oreNoReturn.add(walk.block()); walk = null; }
         int budget = 2;
         for (BlockPos candidate : sorted) {
             if (walk != null && Math.sqrt(w.owner.distanceToSqr(candidate.getCenter())) >= walk.length()) break;
@@ -330,7 +332,10 @@ final class CompanionOreMining {
                 if (own.busy()) { if (walk != null) break; w.oreChoosing = true; return null; }
                 boolean safe = safeOreApproach(own.path());
                 if (safe && (walk == null || own.length() < walk.length())) return chosenOre(candidate, own.path());
-                if (!safe) w.oreOffFoot.add(candidate);
+                if (!safe) {
+                    w.oreOffFoot.add(candidate);
+                    if (own.path() != null) w.oreNoReturn.add(candidate);
+                }
             }
             int tries = 0;
             boolean lacked = false, fall = false;
@@ -364,7 +369,26 @@ final class CompanionOreMining {
             w.oreNoTunnel.add(candidate);
             if (lacked) lackedPlugs.add(candidate.immutable());
             if (fall) lavaFalls.add(candidate.immutable());
-            if (w.oreOffFoot.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+            boolean offFoot = w.oreOffFoot.contains(candidate);
+            if (offFoot || exposedOre(candidate)) {
+                // Neither on foot nor by a tunnel: a block in the air is still a way of its own — a column of his soil up to it
+                // or a floor across the gap before it, the same geometry answer as for any block (PATH7, #105). The ore is then
+                // handed to the route with no path of its own, and the route builds the way to it (CompanionRoute#approach).
+                // An ore closed in stone keeps the mine's own answer: a column would stand beside stone that hides it.
+                CompanionReach.How way = CompanionReach.how(w.owner, level, candidate, CompanionReach.WORK_REACH, true, true, w.owner.temporaryPillar.waySpan());
+                CompanionReach.decision(w.owner, candidate, way);
+                if (way.up() || way.bridge() || offFoot && way.yes() && !w.oreNoReturn.contains(candidate)) return chosenOre(candidate, null);
+                // A search still running is no answer yet: keep the order going, or use a walk already found for another ore.
+                if (way.way() == CompanionReach.Way.WAIT) {
+                    w.oreNoTunnel.remove(candidate);
+                    w.oreWaitAnswers++;
+                    if (walk != null) break;
+                    w.oreChoosing = true;
+                    return null;
+                }
+                // Off his feet a plain walk is taken when he can return (a ceiling ore included); one he cannot return from is refused.
+                if (!way.yes() || w.oreNoReturn.contains(candidate)) { unreachable(candidate); w.oreRejected.add(candidate); w.oreCandidates.remove(candidate); }
+            }
         }
         if (walk != null) return chosenOre(walk.block(), walk.path());
         BlockPos below = w.dive.choose(level, byWater.get(true));
@@ -377,8 +401,13 @@ final class CompanionOreMining {
         return !w.owner.autonomy().running() || w.oreExit == null
                 || CompanionMiningNavigation.canWalkBackUp(w.owner, route.getEndNode().asBlockPos(), w.oreExit.getY());
     }
+    private boolean exposedOre(BlockPos pos) {
+        for (Direction side : Direction.values())
+            if (w.owner.level().getBlockState(pos.relative(side)).getCollisionShape(w.owner.level(), pos.relative(side)).isEmpty()) return true;
+        return false;
+    }
     private BlockPos chosenOre(BlockPos candidate, Path route) {
-        w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear();
+        w.oreCandidates.remove(candidate); w.oreOffFoot.clear(); w.oreNoTunnel.clear(); w.oreNoReturn.clear();
         w.resetApproach(); w.path = route;
         return candidate;
     }

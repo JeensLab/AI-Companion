@@ -9,7 +9,6 @@ import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.boss.enderdragon.EndCrystal;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.enderdragon.phases.EnderDragonPhase;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.levelgen.Heightmap;
 import net.minecraft.world.phys.Vec3;
 
@@ -68,6 +67,8 @@ public final class CompanionEndCrystals {
     final CompanionDragonArrows dragon;
     /** And its blade, once it sits. */
     final CompanionDragonBlade blade;
+    /** The crystals in iron bars: he opens the cage, then it is shot like the others. */
+    final CompanionCrystalCage cage;
     private EndCrystal crystal;
     /** The stand he walks to for this crystal, its number in STANDS, and where it is once worked out. */
     private int standIndex;
@@ -78,7 +79,7 @@ public final class CompanionEndCrystals {
     private boolean crystalsLeft;
     /** The living dragons of his world, as last looked for. */
     List<EnderDragon> dragons = List.of();
-    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldCutOff, toldNoBow, toldHeld;
+    private boolean fight, shooting, chosenTold, toldStart, toldDone, toldCaged, toldLeft, toldCutOff, toldNoBow, toldHeld, toldCage;
     /** He came to a stand of this crystal: it was tried from there, and not only out of his way. */
     private boolean reached;
     /** The player's «стоп» in this fight: no crystal until his next order, or the next fight. */
@@ -97,7 +98,7 @@ public final class CompanionEndCrystals {
     private BlockPos tried;
     private final List<String> said = new ArrayList<>();
 
-    CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); blade = new CompanionDragonBlade(c); }
+    CompanionEndCrystals(CompanionEntity c) { this.c = c; dragon = new CompanionDragonArrows(c); blade = new CompanionDragonBlade(c); cage = new CompanionCrystalCage(c); }
 
     /** The lines this reflex said, last ones kept. */
     public static List<String> said(CompanionEntity c) { return List.copyOf(c.endCrystals.said); }
@@ -109,7 +110,7 @@ public final class CompanionEndCrystals {
         return "fight=" + fight + ", stopped=" + stopped + ", crystal=" + (crystal == null ? "-" : crystal.blockPosition().toShortString())
                 + ", stand=" + standIndex + "/" + (stand == null ? "-" : stand.toShortString())
                 + ", flight=" + (flight != null) + ", worked=" + worked + ", spent=" + spent
-                + ", left=" + left.size() + ", cutOff=" + cutOff + ", notFromHere=" + notFromHere.size();
+                + ", left=" + left.size() + ", cutOff=" + cutOff + ", notFromHere=" + notFromHere.size() + ", cage=" + cage.state();
     }
 
     /** He is at a crystal or the dragon now: the bow is his weapon, whatever blade the player chose (CompanionEquipment.selectWeaponForCombat). */
@@ -129,17 +130,17 @@ public final class CompanionEndCrystals {
      * can try stands. Not following the player (told to stay or to guard), only while an arrow gets to it from where he is.
      */
     boolean wanted() {
-        if (!hisFight()) return false;
+        if (!hisFight()) { cage.release(); return false; }
         ServerLevel level = (ServerLevel) c.level();
         // The crystals are looked over with the flight, not every tick: the box is some four hundred chunks wide, and a flight that
         // fails flies all its pitches. So also with no crystal at hand (guarding a walking player, none to be hit from here).
-        if (c.tickCount - scannedAt < FLIGHT_EVERY) return crystal != null && crystal.isAlive() && (c.following || flight != null) && c.archery.armed();
+        if (c.tickCount - scannedAt < FLIGHT_EVERY) return cage.working() || crystal != null && crystal.isAlive() && (c.following || flight != null) && c.archery.armed();
         scannedAt = c.tickCount;
         if (crystal != null && !crystal.isAlive()) { if (spent > 0) broke++; crystal = null; }
         if (c.following || !c.blockPosition().equals(tried)) { notFromHere.clear(); tried = c.blockPosition(); }
         List<EndCrystal> standing = standing(level);
         crystalsLeft = !standing.isEmpty();
-        List<EndCrystal> caged = standing.stream().filter(one -> caged(level, one)).toList();
+        List<EndCrystal> caged = standing.stream().filter(one -> cage.shut(level, one)).toList();
         EndCrystal next = standing.stream().filter(one -> !caged.contains(one) && !left.contains(one.getUUID()) && !notFromHere.contains(one.getUUID()) && !cutOff(one))
                 .sorted(Comparator.comparingDouble(c::distanceToSqr)).filter(one -> !friendBy(one)).findFirst().orElse(null);
         if (next == null) next = reachedSince(level, standing, caged);
@@ -158,9 +159,14 @@ public final class CompanionEndCrystals {
             long unreached = standing.stream().filter(one -> left.contains(one.getUUID())).count();
             if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say("Кристаллы на колоннах сбил."); }
             if (unreached > 0 && !later && !toldLeft) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); }
-            if (!caged.isEmpty() && !toldCaged) { toldCaged = true; say(cagedLine(caged.size())); }
+            if (!caged.isEmpty() && cage.take(level, caged)) {
+                if (!toldCage) { toldCage = true; say("Кристалл в клетке. Залезу и выломаю решётку."); }
+                return true;
+            }
+            if (!caged.isEmpty() && !toldCaged && !cage.can(level, caged)) { toldCaged = true; say(cagedLine(caged.size()) + cageWants(level, caged)); }
             return false;
         }
+        cage.release();
         if (!c.archery.armed()) {
             if (!toldNoBow) { toldNoBow = true; say("Нечем сбивать кристаллы: нужны лук и стрелы."); }
             return false;
@@ -189,11 +195,12 @@ public final class CompanionEndCrystals {
      */
     CompanionActionResult ordered(ServerPlayer player) {
         CompanionAgenda.playerOrder(player, c, "follow"); c.goals().playerOrder("follow"); c.autonomy().playerOrder("follow");
-        left.clear(); cutOff.clear(); crystal = null;
+        left.clear(); cutOff.clear(); crystal = null; cage.ordered();
         toldLeft = toldCutOff = toldHeld = false;
         ServerLevel level = (ServerLevel) c.level();
         List<EndCrystal> standing = standing(level);
-        int caged = (int) standing.stream().filter(one -> caged(level, one)).count();
+        List<EndCrystal> shut = standing.stream().filter(one -> cage.shut(level, one)).toList();
+        int caged = shut.size();
         boolean open = standing.size() > caged, bow = c.archery.armed(), sword = blade.on() && c.equipment.hasMeleeWeapon();
         boolean forDragon = dragon.on() && bow || sword;
         // A guard holds him from walking to a stand or to the dragon: dropped, with a word of it, only for a fight he can join.
@@ -209,6 +216,7 @@ public final class CompanionEndCrystals {
             return bow ? CompanionActionResult.ok((after.isEmpty() ? "Бью: сначала кристаллы, потом дракона." : "Сбиваю кристаллы.") + after + guard)
                     : CompanionActionResult.blocked("Дай лук и стрелы: кристаллы сбивать нечем.");
         }
+        if (caged > 0 && cage.can(level, shut)) { toldCage = true; return CompanionActionResult.ok("Остались в клетках: залезу, выломаю решётку и собью." + after + guard); }
         if (caged > 0) { toldCaged = true; return CompanionActionResult.blocked(cagedLine(caged) + (after.isEmpty() ? " Потом возьмусь за дракона." : after) + guard); }
         if (!off.isEmpty()) return CompanionActionResult.blocked(off.strip());
         if (dragon.on() && bow) return CompanionActionResult.ok("Бью дракона!" + guard);
@@ -218,7 +226,7 @@ public final class CompanionEndCrystals {
 
     /** What he is at in the fight, in the words of the model's snapshot, or null. */
     String doing() {
-        return !fight ? null : shooting ? "сбивает кристаллы из лука" : dragon.shooting() ? "стреляет из лука по дракону" : blade.engaged() ? "рубит дракона, севшего на портал" : null;
+        return !fight ? null : cage.working() ? "лезет ломать решётку вокруг кристалла" : shooting ? "сбивает кристаллы из лука" : dragon.shooting() ? "стреляет из лука по дракону" : blade.engaged() ? "рубит дракона, севшего на портал" : null;
     }
 
     /** The fight for the model's snapshot, once a second: the dragon, which the client's list of monsters has not, and the crystals left. */
@@ -227,7 +235,7 @@ public final class CompanionEndCrystals {
         if (near == null || !(c.level() instanceof ServerLevel level)) return "";
         List<EndCrystal> standing = standing(level);
         return "; дракон Края: здоровье " + Math.round(near.getHealth()) + "/" + Math.round(near.getMaxHealth()) + (CompanionDragonArrows.flies(near) ? ", летает" : ", сел на портал")
-                + "; кристаллов на колоннах " + standing.size() + ", из них в клетках " + standing.stream().filter(one -> caged(level, one)).count()
+                + "; кристаллов на колоннах " + standing.size() + ", из них в клетках " + standing.stream().filter(one -> cage.shut(level, one)).count()
                 + (stopped ? "; в бой не лезет: игрок сказал «стоп»" : "");
     }
 
@@ -236,7 +244,7 @@ public final class CompanionEndCrystals {
     boolean bladeIn() { return hisFight() && !crystalsLeft && blade.wanted((ServerLevel) c.level()); }
 
     /** The fight is on and no order of the player, nor his «стоп», keeps him out of it. The fight looked at first: its end lifts the «стоп». */
-    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && !c.hasActiveWorkOrder() && !c.firstThrough.waiting(); }
+    private boolean hisFight() { return c.level() instanceof ServerLevel level && c.inventoryViewers == 0 && fightOn(level) && !stopped && (cage.climbing() || !c.hasActiveWorkOrder()) && !c.firstThrough.waiting(); }
 
     static boolean dragonNear(ServerLevel level, LivingEntity observer) { return near(level.getDragons(), observer); }
 
@@ -258,7 +266,7 @@ public final class CompanionEndCrystals {
         // By those he fought: one beaten over the portal is dead at once and no longer among the living.
         if (fight && !on && fought.stream().anyMatch(CompanionEndCrystals::dying)) { said.add(WON); c.autonomySay(WON); }
         // A fight over: the next one is told about again from the start.
-        if (!on) { dragon.newFight(); blade.newFight(); toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldNoBow = toldHeld = stopped = false; broke = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
+        if (!on) { dragon.newFight(); blade.newFight(); cage.newFight(); toldCage = toldStart = toldDone = toldCaged = toldLeft = toldCutOff = toldNoBow = toldHeld = stopped = false; broke = 0; left.clear(); cutOff.clear(); notFromHere.clear(); crystal = null; }
         return fight = on;
     }
 
@@ -292,11 +300,10 @@ public final class CompanionEndCrystals {
         return crystal.isAlive() && crystal.showsBottom() && !crystal.isInvulnerable();
     }
 
-    /** Iron bars round it, as the game guards two of the ten (SpikeFeature): from its base up three blocks, two to each side. */
-    private static boolean caged(ServerLevel level, EndCrystal crystal) {
-        BlockPos at = crystal.blockPosition();
-        for (BlockPos pos : BlockPos.betweenClosed(at.offset(-2, -1, -2), at.offset(2, 2, 2))) if (level.getBlockState(pos).is(Blocks.IRON_BARS)) return true;
-        return false;
+    /** « Дашь кирку и блоки на столб: 12 — залезу сам.»: only what he lacks, and nothing when it is not his to do. */
+    private String cageWants(ServerLevel level, List<EndCrystal> caged) {
+        String wants = cage.wants(level, caged);
+        return wants == null || wants.isEmpty() ? "" : " Или дай " + wants + " — залезу сам.";
     }
 
     private static String cagedLine(int count) {
@@ -316,6 +323,7 @@ public final class CompanionEndCrystals {
     }
 
     void tick() {
+        if (cage.working()) { shooting = false; c.archery.lowerBow(); cage.tick((ServerLevel) c.level()); return; }
         if (crystal == null || !crystal.isAlive()) return;
         shooting = true;
         if (!chosenTold) { chosenTold = true; event("end_crystal_chosen", ""); }
