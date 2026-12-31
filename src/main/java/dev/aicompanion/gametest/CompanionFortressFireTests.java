@@ -44,6 +44,29 @@ public final class CompanionFortressFireTests {
         });
     }
 
+    /** A fire at his head only, on a log by him, and the player walks off: he comes out from under it and after the player, not into the middle of the same cell. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void aFireAtHisHeadHeStepsOutOfItToo(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 14, 6, 15, 7);
+        BlockPos[] fire = {null};
+        h.onEachTick(() -> {
+            long tick = h.getTick();
+            if (tick == 20) {
+                fire[0] = c.blockPosition().above();
+                h.getLevel().setBlockAndUpdate(fire[0].north(), Blocks.OAK_LOG.defaultBlockState());
+                h.getLevel().setBlockAndUpdate(fire[0], Blocks.FIRE.defaultBlockState().setValue(net.minecraft.world.level.block.FireBlock.NORTH, true));
+            }
+            if (tick == 21) {
+                BlockPos off = h.absolutePos(new BlockPos(25, FLOOR + 1, 7));
+                h.getLevel().getServer().getPlayerList().getPlayer(c.getOwnerId()).teleportTo(off.getX() + .5, off.getY(), off.getZ() + .5);
+            }
+            if (tick == 60) {
+                h.assertTrue(!new AABB(fire[0]).intersects(c.getBoundingBox()), "Stands with his head in the fire, health " + c.getHealth());
+                h.succeed();
+            }
+        });
+    }
+
     /** A bridge of nether brick seven wide with no parapet over a lake of lava, he in diamond on it and following the player who stands there. */
     private static CompanionEntity bridge(GameTestHelper h, int x, int z, int playerX, int playerZ) {
         for (int bx = 0; bx < 32; bx++) for (int bz = 0; bz < 32; bz++) for (int y = 0; y < 24; y++) {

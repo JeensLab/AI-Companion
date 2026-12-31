@@ -70,13 +70,16 @@ final class CompanionExtinguish extends Goal {
                 && level.getBlockStatesIfLoaded(c.getBoundingBox().deflate(1.0E-6)).anyMatch(state -> state.is(net.minecraft.tags.BlockTags.FIRE));
     }
 
+    /** One to stand in with no fire at his head either: a fire is no obstacle, and is not asked about there by {@link #standable}. */
+    private static boolean clear(ServerLevel level, BlockPos cell) { return standable(level, cell) && !level.getBlockState(cell.above()).is(net.minecraft.tags.BlockTags.FIRE); }
+
     /** To the middle of the nearest cell with no fire in it, his own when only his shoulder is in the fire; not one on the edge over lava while there is another. */
     private Path outOfFlames(ServerLevel level) {
         BlockPos at = c.blockPosition();
-        if (standable(level, at)) return new Path(List.of(new net.minecraft.world.level.pathfinder.Node(at.getX(), at.getY(), at.getZ())), at, true);
+        if (clear(level, at)) return new Path(List.of(new net.minecraft.world.level.pathfinder.Node(at.getX(), at.getY(), at.getZ())), at, true);
         Set<BlockPos> cells = new HashSet<>(), edge = new HashSet<>();
         for (BlockPos cell : BlockPos.betweenClosed(at.offset(-CLEAR, -1, -CLEAR), at.offset(CLEAR, 1, CLEAR)))
-            if (standable(level, cell)) (CompanionFootwork.byTheBrink(level, cell.getBottomCenter()) ? edge : cells).add(cell.immutable());
+            if (clear(level, cell)) (CompanionFootwork.byTheBrink(level, cell.getBottomCenter()) ? edge : cells).add(cell.immutable());
         Path way = cells.isEmpty() ? null : c.work.route.toCells(cells);
         return way != null || edge.isEmpty() ? way : c.work.route.toCells(edge);
     }
