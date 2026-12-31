@@ -182,6 +182,8 @@ public final class CompanionCrystalCage {
         }
         event("end_crystal_cage_failed", why);
         release();
+        // A foot looked for and not found is kept for the same cell (CompanionPillarPlan.planCellColumn): from the ground it is another matter.
+        if (nothing && !c.temporaryPillar.isRecovering()) c.temporaryPillar.requestCleanup();
     }
 
     /** Leaves the cage: his column comes down with him, the crystal waits for the next look. */

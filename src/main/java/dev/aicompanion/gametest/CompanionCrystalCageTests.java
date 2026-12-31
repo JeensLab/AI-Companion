@@ -45,6 +45,7 @@ public final class CompanionCrystalCageTests {
     @AfterBatch(batch = "cage_off") public static void afterOff(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_bare") public static void afterBare(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stranded") public static void afterStranded(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "cage_one_side") public static void afterOneSide(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "cage_stop") public static void afterStop(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "cage_open")
@@ -83,9 +84,19 @@ public final class CompanionCrystalCageTests {
 
     /** Live, 01.01: up on what was left of a failed column he had no way to start another, and spent every try there in three seconds. */
     @GameTest(template = "tall_tree", timeoutTicks = 3400, batch = "cage_stranded")
-    public static void strandedOnHighHeKeepsHisTriesForTheGround(GameTestHelper h) {
+    public static void strandedOnHighHeKeepsHisTriesForTheGround(GameTestHelper h) { stranded(h, caged(h), fighter(h, true)); }
+
+    /** Blocks for the column up one side alone (review #857): the same side again once he is down, its failed search for a foot forgotten. */
+    @GameTest(template = "tall_tree", timeoutTicks = 3400, batch = "cage_one_side")
+    public static void strandedWithBlocksForOneSideHeStillOpensIt(GameTestHelper h) {
         EndCrystal crystal = caged(h);
+        for (BlockPos hole : new BlockPos[] {new BlockPos(X + 3, GROUND, Z), new BlockPos(X - 3, GROUND, Z), new BlockPos(X, GROUND, Z + 3)}) h.setBlock(hole, Blocks.AIR);
         CompanionEntity c = fighter(h, true);
+        c.setItem(3, new ItemStack(Items.COBBLESTONE, TOP));
+        stranded(h, crystal, c);
+    }
+
+    private static void stranded(GameTestHelper h, EndCrystal crystal, CompanionEntity c) {
         for (int y = GROUND + 1; y <= GROUND + 12; y++) h.setBlock(new BlockPos(X, y, 4), Blocks.BEDROCK);
         Vec3 top = h.absoluteVec(new Vec3(X + .5, GROUND + 13, 4.5));
         c.teleportTo(top.x, top.y, top.z);
