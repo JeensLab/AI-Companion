@@ -252,11 +252,11 @@ public final class CompanionDragonBladeTests {
     public static void atEachLandingHeHitsItAgain(GameTestHelper h) { landings(h, false); }
 
     /**
-     * The same with the player by the portal: at the second landing, full from the start, he strikes no blow and does not send it off. The
-     * player does (as the game has it: the count zeroed, it takes off), and at the third he is at it again.
+     * The same with the player by the portal: a blow that only sends it off is not the last one, he strikes it all the same and does not
+     * call on the player to finish a dragon that has most of its health.
      */
     @GameTest(template = "tall_tree", timeoutTicks = 2800, batch = "blade_landings_near")
-    public static void atAFullLandingWithThePlayerByHeLeavesItToThem(GameTestHelper h) { landings(h, true); }
+    public static void atAFullLandingWithThePlayerByHeStrikesToo(GameTestHelper h) { landings(h, true); }
 
     private static void landings(GameTestHelper h, boolean near) {
         arena(h);
@@ -270,13 +270,11 @@ public final class CompanionDragonBladeTests {
         int[] landing = {1}, off = {-1}, full = {-1};
         boolean[] done = {false};
         float[] from = {dragon.getHealth()};
-        // The tick the second landing began at (the player by: he is watched not to strike for a while).
-        int[] sat = {0};
         h.onEachTick(() -> {
             int t = (int) h.getTick();
             if (c.getHealth() < c.getMaxHealth()) h.fail("Hurt by " + c.getLastDamageSource() + " at tick " + t + ", landing " + landing[0] + ", at " + c.position() + ", the dragon at " + dragon.position());
             if (off[0] < 0 && !dragon.getPhaseManager().getCurrentPhase().isSitting()) {
-                if (near || landing[0] != 2) h.fail("His blow sent it off at landing " + landing[0] + ", tick " + t + ": it has " + dragon.getHealth() + ", was " + from[0]);
+                if (landing[0] != 2) h.fail("His blow sent it off at landing " + landing[0] + ", tick " + t + ": it has " + dragon.getHealth() + ", was " + from[0]);
                 // Sent off by his blow, not by itself: health taken off, and the count started anew.
                 if (dragon.getHealth() >= from[0] || dragon.sittingDamageReceived != 0) h.fail("Left the seat at landing 2 not by his blow: it has " + dragon.getHealth() + ", was " + from[0] + ", the count " + dragon.sittingDamageReceived);
                 off[0] = t;
@@ -287,15 +285,7 @@ public final class CompanionDragonBladeTests {
                     dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
                 }
                 // Full: no room for another blow at the head (6); at the neck he deals on up to 47.5.
-                if (near && landing[0] == 2) {
-                    if (dragon.getHealth() < from[0]) h.fail("Struck it at a full landing with the player by: " + from[0] + " to " + dragon.getHealth());
-                    if (t == sat[0] + 300) {
-                        if (away(h, c) < 17) h.fail("Still by the portal, its blow left to the player: " + away(h, c));
-                        off[0] = t;
-                        dragon.sittingDamageReceived = 0;
-                        dragon.getPhaseManager().setPhase(EnderDragonPhase.TAKEOFF);
-                    }
-                } else if (landing[0] != 2 && dragon.sittingDamageReceived > 43F) {
+                if (landing[0] != 2 && dragon.sittingDamageReceived > 43F) {
                     if (full[0] < 0) {
                         full[0] = t;
                         stood[0] = c.position();
@@ -319,13 +309,13 @@ public final class CompanionDragonBladeTests {
                 dragon.yRotA = 0;
                 dragon.getPhaseManager().setPhase(EnderDragonPhase.SITTING_SCANNING);
                 landing[0]++;
-                sat[0] = t;
                 off[0] = full[0] = -1;
                 from[0] = dragon.getHealth();
             }
         });
         h.succeedWhen(() -> {
             h.assertTrue(done[0], "Landing " + landing[0] + ": the dragon has " + dragon.getHealth() + " (" + from[0] + " as it sat down), the count " + dragon.sittingDamageReceived + ", " + away(h, c) + " from the portal");
+            h.assertTrue(CompanionEndCrystals.said(c).stream().noneMatch(line -> line.contains("Добивай")), "Left a dragon with much health to the player");
             h.assertTrue(dragon.getHealth() <= from[0] - 40, "Little taken at the third landing: " + from[0] + " to " + dragon.getHealth());
         });
     }
