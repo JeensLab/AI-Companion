@@ -4,6 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.AreaEffectCloud;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.pathfinder.Path;
@@ -33,6 +34,10 @@ final class CompanionDragonBreath {
     private static final double CLEAR = MARGIN + 1.5;
     /** How far out a way out is looked for, along each of the rays round him. */
     private static final int OUT = 14, RAYS = 16;
+    /** With no way to those, every cell this near is looked at: the rays pass by a ledge a block wide (31.12: he died on the End's entry platform by one). */
+    private static final int NEAR = 8;
+    /** Thrown off his way this near the place it leads to, he steers to it in the air. */
+    private static final double STEERS = 4;
     /** The widest a cloud gets from its middle: a fireball's at the end of its 30 seconds. */
     private static final double WIDEST = 7;
     /** How far from a player in the breath its edge is looked for, on his side. */
@@ -45,6 +50,10 @@ final class CompanionDragonBreath {
     private final CompanionEntity c;
     final CompanionDragonRam ram;
     private Set<BlockPos> out = Set.of();
+    /** The cells to walk out to are every one near him, not those along the rays. */
+    private boolean every;
+    /** Where the way he walks out leads (null: none yet). */
+    private BlockPos to;
     private long lookedAt, caughtAt;
     /** Where he waits while the dragon is at the portal, and when that was worked out. */
     private BlockPos wait;
@@ -97,7 +106,7 @@ final class CompanionDragonBreath {
         return !ram.hits(margin);
     }
 
-    void begin() { c.getNavigation().stop(); out = Set.of(); lookedAt = Long.MIN_VALUE / 2; caughtAt = c.level().getGameTime(); if (ram.hits(0)) ram.tell(); event("dragon_breath_caught"); }
+    void begin() { c.getNavigation().stop(); out = Set.of(); to = null; lookedAt = Long.MIN_VALUE / 2; caughtAt = c.level().getGameTime(); if (ram.hits(0)) ram.tell(); event("dragon_breath_caught"); }
     void end() { c.getNavigation().stop(); out = Set.of(); event("dragon_breath_out"); }
 
     /** The journal's line: where he is, how far the nearest breath's edge is (negative: in it), his health, the ticks since caught. */
@@ -111,12 +120,25 @@ final class CompanionDragonBreath {
     }
 
     void tick() {
+        // A blow at the edge throws him past the ledge he is dropping to, over the void: he steers back to it in the fall, as a player does
+        // (the full push of a player's step, as CompanionLavaExit). The walk pushes a tenth of that in the air, so it lets go of him.
+        if (!c.onGround() && to != null && to.getY() < c.getY() - 1 && c.distanceToSqr(to.getX() + .5, c.getY(), to.getZ() + .5) < STEERS * STEERS) {
+            c.getNavigation().stop();
+            c.getMoveControl().setWantedPosition(to.getX() + .5, to.getY(), to.getZ() + .5, 1 / c.getAttributeValue(Attributes.MOVEMENT_SPEED));
+            return;
+        }
         if (!c.getNavigation().isDone() && !c.getNavigation().isStuck()) return;
         long now = c.level().getGameTime();
-        if (now - lookedAt >= AGAIN) { out = cellsOut(); lookedAt = now; }
-        if (out.isEmpty()) return;
-        Path path = c.work.route.toCells(out);
-        if (path != null) c.work.route.walk(path);
+        if (now - lookedAt >= AGAIN) { out = cellsOut(); lookedAt = now; every = false; }
+        int unknown = c.work.route.busyAnswers() + c.work.route.notSearchedAnswers();
+        Path path = out.isEmpty() ? null : c.work.route.toCells(out);
+        // No way to any of them, and that is known: the same tick to any cell near him, each blow counts.
+        if (path == null && !every && c.work.route.busyAnswers() + c.work.route.notSearchedAnswers() == unknown) {
+            every = true;
+            out = cellsNear();
+            path = out.isEmpty() ? null : c.work.route.toCells(out);
+        }
+        if (path != null) { to = path.getTarget(); c.work.route.walk(path); }
     }
 
     /**
@@ -205,6 +227,18 @@ final class CompanionDragonBreath {
             }
         }
         cells.removeIf(cell -> near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5));
+        return cells;
+    }
+
+    /** Every cell near him he can stand in that is clear of all the breath, and of the dragon at the portal. */
+    private Set<BlockPos> cellsNear() {
+        List<AreaEffectCloud> clouds = around(c.getX(), c.getY(), c.getZ(), WIDEST + CLEAR + NEAR + 1, 3);
+        boolean dragon = ram.hits(CompanionDragonRam.WALL);
+        Set<BlockPos> cells = new HashSet<>();
+        for (int dx = -NEAR; dx <= NEAR; dx++) for (int dz = -NEAR; dz <= NEAR; dz++) {
+            BlockPos cell = standAt(c.getX() + dx, c.getBlockY(), c.getZ() + dz);
+            if (cell != null && !near(clouds, cell.getX() + .5, cell.getY(), cell.getZ() + .5, CLEAR + .5) && !(dragon && !ram.clear(cell))) cells.add(cell);
+        }
         return cells;
     }
 
