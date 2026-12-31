@@ -92,7 +92,7 @@ final class CompanionAgendaWaits {
             if (goal.foodClimb) { goal.foodClimbs++; goal.reason = ""; }
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : CompanionAgenda.reason(outcome.report());
+        String why = error != null ? CompanionAgenda.MECHANICS_FAILURE : CompanionAgenda.reason(outcome.report());
         if (goal.foodClimb) {
             if (handsOverShort(data, goal, c)) return;
             int at = why.indexOf(CLIMB_FAILED);

@@ -55,6 +55,8 @@ public final class CompanionAgenda {
     public static final String MINE_STEPS = "mine:steps";
     /** The empty trips for iron are counted apart: the diamond trips already made are not held against the first of them. */
     public static final String MINE_IRON = "mine:iron";
+    /** The reason of a goal whose step ended with an error; the details are in the diagnostics log. */
+    static final String MECHANICS_FAILURE = "сбой механики, подробности в журнале диагностики.";
     private static final int LEASE_TICKS = 100;
     /** Working time without a single milestone met: the goal stops and says so rather than going round in circles. */
     private static final long STALL_TICKS = 20L * 60 * 60;
@@ -648,7 +650,7 @@ public final class CompanionAgenda {
             data.setDirty();
             return;
         }
-        String why = error != null ? "сбой механики, подробности в журнале диагностики." : reason(outcome.report());
+        String why = error != null ? MECHANICS_FAILURE : reason(outcome.report());
         goal.reason = why;
         data.setDirty();
         // Past the cap the mine is not started again, whether the steps found new cells or not; the bag stays as it is.
