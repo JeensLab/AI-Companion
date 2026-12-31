@@ -314,8 +314,8 @@ final class CompanionExpedition {
     private void locate(ServerLevel level) {
         CompanionMineSite mine = w.mine;
         if (level.dimension() != Level.OVERWORLD || mine.exists() && !mine.buried() && CompanionShaftPlan.noDepth(level, mine.entrance())) { end(Ending.BLOCKED, level.dimension() != Level.OVERWORLD ? "Шахту копаю только в Верхнем мире." : CompanionShaftPlan.NO_DEPTH); return; }
-        BlockPos here = owner.blockPosition();
-        joining = joinedBelow = false;
+        if (dig.silkOnly()) { end(Ending.BLOCKED, CompanionExpeditionDig.SILK_ONLY); return; }
+        BlockPos here = owner.blockPosition(); joining = joinedBelow = false;
         CompanionExpeditionIron.begin(w, surfaceOnly);
         if (CompanionExpeditionIron.entranceTooDeep(w) && leaveForSurface(level, CompanionExpeditionIron.tooDeep(w), false)) return;
         // Nothing to dig with and nothing to make a pickaxe of: the walk down his stairs would end at their foot with the climb back.
@@ -777,7 +777,7 @@ final class CompanionExpedition {
         dig.flush();
         if (ending == Ending.FOUND) w.mine.retreatsForgotten();
         String text = CompanionExpeditionReport.of(w, gained(), stairSteps) + (cave.notes().isEmpty() ? "" : " " + cave.notes()) + " " + why + rememberStop(ending);
-        if (ore.missedDiamond && gained() == 0) text += " Видел алмазную руду, но взять её нечем: нужна железная кирка.";
+        if (ore.missedDiamond && gained() == 0) text += " Видел алмазную руду, но взять её нечем: " + (dig.silkCarried() ? "на кирке «Шёлковое касание», дай обычную железную." : "нужна железная кирка.");
         if (unheld) text += " Чанки вокруг шахты удержать не удалось.";
         text = text.strip();
         w.finish(switch (ending) {

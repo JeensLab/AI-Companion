@@ -6,10 +6,13 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.ItemTags;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
@@ -87,6 +90,8 @@ final class CompanionExpeditionDig {
         this.owner = w.owner;
     }
 
+    static final String SILK_ONLY = "На моей кирке «Шёлковое касание»: она даст руду, а не алмазы. Дай обычную железную кирку.";
+
     boolean hasTool(BlockState state) { return toolFor(state) != null; }
 
     /** The air that is his and no cave: the mine of the record, the cells of the advance under way, the holes of the ores and the niches. */
@@ -141,7 +146,7 @@ final class CompanionExpeditionDig {
             reserved = true;
             return Status.NO_TOOL;
         }
-        if (!holdTool(tool)) return Status.NO_HAND;
+        if (!(state.is(BlockTags.DIAMOND_ORES) ? holdPlain(tool) : holdTool(tool))) return Status.NO_HAND;
         Vec3 eye = owner.getEyePosition();
         owner.getLookControl().setLookAt(pos.getX() + .5, pos.getY() + .5, pos.getZ() + .5);
         if (eye.distanceTo(pos.getCenter()) > CompanionSeal.REACH || !sees(eye, pos)) {
@@ -304,6 +309,35 @@ final class CompanionExpeditionDig {
         return owner.getMainHandItem().is(tool) || owner.equipForWork(BuiltInRegistries.ITEM.getKey(tool).toString()).success();
     }
 
+    /** As {@link #holdTool}, but never the Silk Touch one of two pickaxes of a kind: the pick by id would take the better enchanted one. */
+    private boolean holdPlain(Item tool) {
+        ItemStack hand = owner.getMainHandItem();
+        if (hand.is(tool) && !silk(hand)) return true;
+        for (int slot = 0; slot < owner.getContainerSize(); slot++) {
+            ItemStack stack = owner.getItem(slot);
+            if (!stack.is(tool) || silk(stack) || owner.carriedForPlayer(stack) || w.handOver.reserved(stack) > 0) continue;
+            owner.setItemSlot(EquipmentSlot.MAINHAND, stack);
+            owner.setItem(slot, hand);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean silk(ItemStack stack) {
+        return !stack.isEmpty() && EnchantmentHelper.getItemEnchantmentLevel(owner.level().registryAccess().holderOrThrow(Enchantments.SILK_TOUCH), stack) > 0;
+    }
+
+    /** A Silk Touch pickaxe that could take diamond ore is in the bag. */
+    boolean silkCarried() {
+        return tools().stream().anyMatch(stack -> silk(stack) && stack.isCorrectToolForDrops(Blocks.DIAMOND_ORE.defaultBlockState()));
+    }
+
+    /** A trip for diamonds with no pickaxe for them but a Silk Touch one: it would bring ore blocks, which count as no diamond. */
+    boolean silkOnly() {
+        return !w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY) && !CompanionLavaTrip.trip(w)
+                && silkCarried() && toolFor(Blocks.DIAMOND_ORE.defaultBlockState()) == null;
+    }
+
     /** What he may dig with: all he carries but what he is handing over to the player (a pickaxe asked for is not worn down on the way). */
     private List<ItemStack> tools() { return w.items.carriedItems().stream().filter(stack -> stack.getCount() > w.handOver.reserved(stack)).toList(); }
 
@@ -316,6 +350,7 @@ final class CompanionExpeditionDig {
         int least = Integer.MAX_VALUE;
         for (ItemStack stack : tools()) {
             if (!stack.is(ItemTags.PICKAXES) || !stack.isCorrectToolForDrops(state) || stack.getMaxDamage() >= least) continue;
+            if (state.is(BlockTags.DIAMOND_ORES) && silk(stack)) continue;
             best = stack.getItem();
             least = stack.getMaxDamage();
         }
