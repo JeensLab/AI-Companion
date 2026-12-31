@@ -20,7 +20,7 @@ import java.util.Set;
  * waited at beside the player. In a melee the footwork sees to it (CompanionFootwork.offTheBrink), in a cover the choice of the cell (CompanionCover).
  */
 final class CompanionOffEdge extends Goal {
-    /** How far a shooter is minded, how far about him a better cell is looked for (told to wait he stays by his place), how many of them the way is searched to, and how often he looks (ticks). */
+    /** How far a shooter is minded, how far about him a better cell is looked for (told to wait he stays this near his place, the slide past the middle of the last cell counted in), how many of them the way is searched to, and how often he looks (ticks). */
     private static final int SIGHT = 32, ACROSS = 5, WAITING = 2, CELLS = 8, AGAIN = 10;
     /** A better cell is better by this many blocks of floor behind him. Following or guarding the player he stays this near him, short of the distance he walks after him at. */
     private static final double BETTER = .7, NEAR_PLAYER = 7.8, GUARDING = 3.8;
@@ -64,9 +64,11 @@ final class CompanionOffEdge extends Goal {
         var player = c.following || c.protecting ? c.getOwnerPlayer() : null;
         double near = c.protecting ? GUARDING : NEAR_PLAYER;
         int across = player == null ? WAITING : ACROSS;
+        var stood = player == null ? c.combat.post.stood(WAITING + 1) : null;
         List<BlockPos> cells = new ArrayList<>();
         for (BlockPos cell : BlockPos.betweenClosed(at.offset(-across, -1, -across), at.offset(across, 1, across)))
-            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (player == null || player.distanceToSqr(cell.getBottomCenter()) < near * near)) cells.add(cell.immutable());
+            if (CompanionExtinguish.standable(level, cell) && c.leashAllows(cell) && (stood == null || stood.subtract(cell.getBottomCenter()).horizontalDistance() <= WAITING - .5)
+                    && (player == null || player.distanceToSqr(cell.getBottomCenter()) < near * near)) cells.add(cell.immutable());
         cells.sort(Comparator.comparingDouble(cell -> cell.distSqr(at)));
         Set<BlockPos> best = new HashSet<>();
         for (BlockPos cell : cells) {

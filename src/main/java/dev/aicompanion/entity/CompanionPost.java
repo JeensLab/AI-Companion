@@ -34,6 +34,7 @@ public final class CompanionPost {
 
     private final CompanionEntity c;
     private Post post, kept;
+    private Vec3 stood;
     /** The kept post was ended by «хватит», not held by «стоп». */
     private boolean over;
     private boolean arrived;
@@ -126,7 +127,16 @@ public final class CompanionPost {
     }
 
     /** Something else moved him on (a follow, a stay, a guard of the player). */
-    void leave() { post = null; }
+    void leave() { post = null; stood = c.position(); }
+
+    /**
+     * Where he was told to wait, for what moves him about there by itself ({@link CompanionOffEdge}): so far from it and no farther, however often.
+     * Taken off by more than that (work done elsewhere, a blow), he waits where he is now.
+     */
+    Vec3 stood(double strayed) {
+        if (stood == null || stood.subtract(c.position()).horizontalDistance() > strayed) stood = c.position();
+        return stood;
+    }
 
     /** «Продолжай» after «стоп» ({@code ended} false) or after «хватит», or null when no post was left that way. */
     CompanionActionResult resume(boolean ended) {

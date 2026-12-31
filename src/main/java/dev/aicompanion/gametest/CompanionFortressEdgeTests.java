@@ -55,6 +55,26 @@ public final class CompanionFortressEdgeTests {
     @GameTest(template = "tall_tree", timeoutTicks = 300)
     public static void norDoesHeShootFromTheEdge(GameTestHelper h) { shotAtByTheEdge(h, true); }
 
+    /** Told to wait at the edge, a blaze aiming at him: a step in, and never farther from the place, however often he looks for a better one. */
+    @GameTest(template = "tall_tree", timeoutTicks = 300)
+    public static void toldToWaitHeKeepsByHisPlace(GameTestHelper h) {
+        CompanionEntity c = bridge(h, 14, 3, 15, 4);
+        c.setFollowing(false);
+        Vec3 told = c.position();
+        Blaze blaze = h.spawn(EntityType.BLAZE, 14, FLOOR + 2, 24);
+        blaze.setNoAi(true);
+        blaze.setNoGravity(true);
+        blaze.setTarget(c);
+        double[] most = {0};
+        h.onEachTick(() -> {
+            most[0] = Math.max(most[0], c.position().subtract(told).horizontalDistance());
+            h.assertTrue(most[0] <= 2, "Off from where he was told to wait: " + most[0]);
+            if (h.getTick() < 200) return;
+            h.assertTrue(most[0] >= .7, "Still on the very edge: " + most[0]);
+            h.succeed();
+        });
+    }
+
     private static void shotAtByTheEdge(GameTestHelper h, boolean bow) {
         CompanionEntity c = bridge(h, 14, 3, 15, 4);
         if (bow) {
