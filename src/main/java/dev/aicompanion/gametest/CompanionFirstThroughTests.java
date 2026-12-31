@@ -5,6 +5,7 @@ import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.client.CompanionLocalCommands;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionWorkCommands;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -202,7 +203,7 @@ public final class CompanionFirstThroughTests {
     public static void withNoWorkFarAwayHeDoesNotGoFirst(GameTestHelper h) {
         Scene s = scene(h, 6, 16);
         netherPortal(h);
-        s.owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        s.owner.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, false);
         var answer = CompanionEvents.executeAction(s.owner, "enter_portal", "", 1);
         h.succeedIf(() -> h.assertTrue(!answer.success() && answer.message().contains("«Работа вдали от игрока» выключена"), "Answered " + answer.message()));
     }

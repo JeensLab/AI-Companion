@@ -7,6 +7,7 @@ import dev.aicompanion.client.PlannedAction;
 import dev.aicompanion.client.CompanionPlanCodec;
 import dev.aicompanion.client.CompanionPlanRequirements;
 import dev.aicompanion.client.CompanionReply;
+import dev.aicompanion.entity.CompanionChunks;
 import dev.aicompanion.entity.CompanionEntity;
 import dev.aicompanion.entity.CompanionEvents;
 import net.minecraft.core.BlockPos;
@@ -409,7 +410,7 @@ public final class CompanionPortalTests {
         Heard heard = heard(h);
         CompanionEntity companion = heard.companion;
         var owner = heard.owner;
-        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", worksAway);
+        owner.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, worksAway);
         h.setBlock(new BlockPos(6, GROUND + 1, 20), Blocks.FURNACE);
         companion.setItem(0, new ItemStack(Items.RAW_IRON, 2));
         companion.setItem(1, new ItemStack(Items.COAL, 1));
@@ -638,7 +639,7 @@ public final class CompanionPortalTests {
         h.setBlock(new BlockPos(9, GROUND + 1, 14), Blocks.DIRT);
         CompanionEntity companion = spawn(h, 6, 16);
         var owner = h.getLevel().getServer().getPlayerList().getPlayer(companion.getOwnerId());
-        owner.getPersistentData().putBoolean("aicompanion:chunk_loading_enabled", false);
+        owner.getPersistentData().putBoolean(CompanionChunks.CHUNK_LOADING_ENABLED, false);
         leaveFor(h, owner, h.getLevel().getServer().getLevel(Level.NETHER), 0, 100, 0);
         h.runAtTickTime(5, () -> {
             var dig = CompanionEvents.executeAction(owner, "gather_dirt", "", 1);

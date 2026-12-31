@@ -70,6 +70,7 @@ public final class CompanionDeathTrip {
     private static final int APPROACH_PER_BLOCK = 8;
     /** Things in another dimension are spoken of only when they are really dear: cheaper ones are left there. */
     private static final double TELL_WORTH = 20;
+    private static final String LOST = "Мои вещи упали в пустоту, их не вернуть.";
     /** Standing within this of the place itself is close enough to start judging it on foot. */
     private static final double NEAR = 1.2;
 
@@ -179,9 +180,10 @@ public final class CompanionDeathTrip {
      */
     String sentFor(java.util.function.Predicate<ItemStack> wanted) {
         if (!c.deathRecovery() || c.getOwnerId() == null || c.level().getServer() == null) return null;
-        var mine = CompanionDeathSpots.get(c.level().getServer()).ranked(c.getOwnerId()).stream()
-                .filter(place -> place.manifest().stream().anyMatch(entry -> itemOf(entry) != null && wanted.test(new ItemStack(itemOf(entry))))).toList();
+        var mine = new ArrayList<>(CompanionDeathSpots.get(c.level().getServer()).ranked(c.getOwnerId()).stream()
+                .filter(place -> place.manifest().stream().anyMatch(entry -> itemOf(entry) != null && wanted.test(new ItemStack(itemOf(entry))))).toList());
         if (mine.isEmpty()) return null;
+        if (mine.removeIf(this::lost) && mine.isEmpty()) return LOST;
         if (mine.stream().noneMatch(place -> place.dimension().equals(c.level().dimension())))
             return "Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(mine.get(0).dimension(), mine.get(0).pos())) + ", пойдём — заберу.";
         heldUntil = 0;
@@ -230,8 +232,9 @@ public final class CompanionDeathTrip {
             if (stood != null && tried != null && level.getGameTime() - tried < NO_WAY_TICKS && stood.closerThan(c.blockPosition(), SAME_SPOT)) { index++; continue; }
             // Only the stacks of the manifest that still lie there are walked to: a stack somebody took is struck off
             // before the walk starts, so a looted place costs no walk at all.
-            List<CompanionDeathSpots.Entry> live = liveEntries(level, place);
-            if (live.isEmpty()) {
+            boolean lost = lost(place);
+            List<CompanionDeathSpots.Entry> live = lost ? place.manifest() : liveEntries(level, place);
+            if (!lost && live.isEmpty()) {
                 // A stack looked for once and not found may still be on its way into the world: the place is asked
                 // again in a moment instead of being struck off on that one look.
                 if (missedOnce(level, place)) { index++; continue; }
@@ -240,7 +243,7 @@ public final class CompanionDeathTrip {
                 places = data.ranked(c.getOwnerId());
                 continue;
             }
-            if (!place.dimension().equals(level.dimension())) {
+            if (lost || !place.dimension().equals(level.dimension())) {
                 if (place.worth() < TELL_WORTH) {
                     data.taken(c.getOwnerId(), place.id());
                     places = data.ranked(c.getOwnerId());
@@ -263,8 +266,8 @@ public final class CompanionDeathTrip {
         if (lastDropped >= 0) { say("№" + lastDropped + " — бросил."); lastDropped = -1; }
         // One line at a time: the client shows only the last of a tick, so this one waits for a pass with nothing else to say.
         else if (elsewhere != null) {
-            data.tell(elsewhere.id());
-            say("Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(elsewhere.dimension(), elsewhere.pos())) + ", пойдём — заберу.");
+            if (lost(elsewhere)) data.taken(c.getOwnerId(), elsewhere.id()); else data.tell(elsewhere.id());
+            say(lost(elsewhere) ? LOST : "Мои вещи остались " + CompanionPlayerDeaths.dimensionName(GlobalPos.of(elsewhere.dimension(), elsewhere.pos())) + ", пойдём — заберу.");
         }
         return false;
     }
@@ -274,6 +277,9 @@ public final class CompanionDeathTrip {
      * order («возьми меч» leaves him at his post). «Стоп» does not hold him, he follows on after it; nor does a goal's work under way.
      */
     private boolean toldToStay() { return c.isProtecting() || !c.isFollowing() && !c.isRoaming() && !c.hasActiveWorkOrder(); }
+
+    /** Fallen out of the bottom of the world: gone for good. */
+    private boolean lost(CompanionDeathSpots.Spot place) { return c.level().getServer().getLevel(place.dimension()) instanceof ServerLevel there && place.pos().getY() < there.getMinBuildHeight(); }
 
     private boolean inEarshot(ServerLevel level) {
         var owner = c.getOwnerPlayer();

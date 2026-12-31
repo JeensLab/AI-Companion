@@ -275,7 +275,8 @@ final class CompanionStoneMining {
 
     private boolean alignWithTarget(ServerLevel level, boolean soil) {
         w.owner.getLookControl().setLookAt(w.target.getX() + 0.5D, w.target.getY() + 0.5D, w.target.getZ() + 0.5D);
-        if (w.owner.distanceToSqr(w.target.getCenter()) > 3.8D * 3.8D || !CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), w.target)
+        // The same gate as the walk's «arrived»: two different ones left him looking at the stone for two minutes.
+        if (!CompanionMiningNavigation.swingReach(w.owner.getEyePosition(), w.owner.position(), w.target) || !CompanionMiningNavigation.visible(w.owner, w.owner.getEyePosition(), w.target)
                 || !soil && !CompanionMiningNavigation.dropCollectable(level, w.target, w.owner.blockPosition())) {
             // A grazing view from a corner can alternate every tick as he centres himself. Once a real swing loses
             // its approach, choose another face instead of restarting the same cracks dozens of times.

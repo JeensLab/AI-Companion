@@ -99,7 +99,7 @@ public final class CompanionPortalLeg {
 
     /** Why the place cannot be reached without crossing, or "": for work that does not go through portals (a haul home). */
     static String onFoot(CompanionEntity.PlaceTarget target) {
-        if (target.across() != null) return "Дом в другом измерении (" + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.";
+        if (target.across() != null) return "Дом в другом измерении (" + CompanionWorldNames.worldName(target.across()) + "), пешком отсюда туда не дойти.";
         // The advice about a portal is for a walk: no other work goes through it.
         int end = target.refusal().indexOf("не дойти.");
         return end < 0 ? target.refusal() : target.refusal().substring(0, end + "не дойти.".length());
@@ -267,7 +267,7 @@ public final class CompanionPortalLeg {
     /** «Продолжай»: the walk that was broken off, or null when there is none. */
     CompanionActionResult resume() {
         if (name == null || c.level().getGameTime() - at > KEPT) return null;
-        if (c.hasActiveWorkOrder()) return CompanionActionResult.blocked("Сначала закончу текущую работу.");
+        if (c.hasActiveWorkOrder()) return CompanionActionResult.blocked(CompanionActionResult.BUSY);
         asked = led;
         if (last != null && c.level() instanceof ServerLevel level && level.hasChunkAt(last) && level.getBlockState(last).is(Blocks.NETHER_PORTAL)) c.rememberObserved(last);
         CompanionActionResult result = c.goToPlace(name);
