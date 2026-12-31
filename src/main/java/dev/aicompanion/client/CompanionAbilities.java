@@ -68,6 +68,13 @@ public final class CompanionAbilities {
     /** The player's switch «Бить Дракона Края мечом», noted before an answer: off, the sword at the sitting dragon leaves the list. */
     public static void swordAtDragon(boolean on) { swordAtDragon = on; }
 
+    private static final String CRYSTAL_CAGE_PHRASE = "выламываю решётку вокруг кристалла Края";
+    private static final String CRYSTAL_BLOW_PHRASE = "без лука разбиваю кристаллы Края мечом со столба";
+    private static volatile boolean crystalCages = true, crystalsByHand = true;
+
+    /** The player's switches «Ломать клетки кристаллов» and «Разбивать кристаллы вплотную», noted before an answer; both ways also need the column («Строить себе путь»). */
+    public static void crystals(boolean cages, boolean byHand) { crystalCages = cages; crystalsByHand = byHand; }
+
     /**
      * Headline order: what a player asks about first comes first. An action may serve two phrases (obtain_item is both the
      * gathering of a named thing and the chores a tool in hand does), and every action of the codec and every deed of the
@@ -159,7 +166,9 @@ public final class CompanionAbilities {
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("подсказываю, что дальше по дороге к дракону и чего не хватает", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
-            new Ability("сбиваю кристаллы Края: стрелой, из клетки или мечом со столба", List.of("pursue_goal"), List.of()),
+            new Ability("сбиваю кристаллы Края стрелами", List.of("pursue_goal"), List.of()),
+            new Ability(CRYSTAL_CAGE_PHRASE, List.of("pursue_goal"), List.of()),
+            new Ability(CRYSTAL_BLOW_PHRASE, List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(FACTS_PHRASE, List.of(FACT_ACTION), List.of()),
@@ -277,6 +286,8 @@ public final class CompanionAbilities {
                 .filter(ability -> findsBuildings || !ability.phrase().equals(FORTRESS_PHRASE))
                 .filter(ability -> leadsToBuildings || !ability.phrase().equals(BUILDINGS_PHRASE))
                 .filter(ability -> swordAtDragon || !ability.phrase().equals(DRAGON_BLADE_PHRASE))
+                .filter(ability -> buildWayEnabled && crystalCages || !ability.phrase().equals(CRYSTAL_CAGE_PHRASE))
+                .filter(ability -> buildWayEnabled && crystalsByHand || !ability.phrase().equals(CRYSTAL_BLOW_PHRASE))
                 .filter(ability -> CompanionFactCommands.on.getAsBoolean() || !ability.phrase().equals(FACTS_PHRASE))
                 .filter(ability -> breakTargetEnabled || !ability.actions().contains(CompanionBlockOrder.ACTION))
                 .filter(ability -> caveExitEnabled || !ability.actions().contains("find_cave_exit"))

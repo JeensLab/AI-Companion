@@ -320,11 +320,19 @@ final class CompanionCrystalBlow {
         return true;
     }
 
-    /** From his column's top into the tower's edge: the blocks on the way out one by one, then along them. True once he stands there. */
+    /**
+     * From his column's top into the tower's edge: the blocks on the way out one by one, then along them. True once he stands there. Only the
+     * tower's own obsidian comes out: anything else is new since the way was chosen (a player's), and he goes down and takes another side.
+     */
     private boolean steppedIn(ServerLevel level) {
         Direction way = Direction.getNearest(stand.getX() - cell.getX(), 0, stand.getZ() - cell.getZ());
         for (BlockPos pos = cell.relative(way); !aside; pos = pos.relative(way)) {
-            if (!clear(level, pos)) { dig(level, pos); return false; }
+            if (!clear(level, pos)) {
+                if (edge(level, pos) && !CompanionPlayerBuilds.get(level.getServer()).anyonesPlaced(level).test(pos)) { dig(level, pos); return false; }
+                noWay.put(cell, new From(c.blockPosition(), c.tickCount));
+                failed("changed");
+                return false;
+            }
             if (pos.equals(stand)) aside = true;
         }
         Vec3 there = stand.getBottomCenter();
