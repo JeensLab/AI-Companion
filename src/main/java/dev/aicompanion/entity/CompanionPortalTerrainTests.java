@@ -61,6 +61,46 @@ public final class CompanionPortalTerrainTests {
         });
     }
 
+    /** A stair one cell wide wound round a tower to the portal: walked to its end, though the search gives the way in parts (review, 31.12). */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 4000, batch = "portal_stair_a")
+    public static void upALongStairOnFoot(GameTestHelper h) { stair(h, 24); }
+
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 4000, batch = "portal_stair_b")
+    public static void upALongerStairOnFoot(GameTestHelper h) { stair(h, 32); }
+
+    private static void stair(GameTestHelper h, int up) {
+        final int l = 64;
+        for (int x = 30; x < 98; x++) for (int z = 30; z < 98; z++) h.setBlock(new BlockPos(x, 1, z), Blocks.BEDROCK);
+        for (int x = 54; x <= 66; x++) for (int z = l - 6; z <= l + 6; z++) for (int y = 2; y <= 1 + up; y++) h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+        int x = 53, z = l - 7, dx = 1, dz = 0, y = 1;
+        for (int i = 0; i < 400 && y < 1 + up; i++) {
+            if (i % 4 == 0) y++;
+            h.setBlock(new BlockPos(x, y, z), Blocks.BEDROCK);
+            int nx = x + dx, nz = z + dz;
+            if (nx > 67 || nx < 53 || nz > l + 7 || nz < l - 7) { int turn = dx; dx = -dz; dz = turn; nx = x + dx; nz = z + dz; }
+            x = nx; z = nz;
+        }
+        for (int k = 53; k <= 67; k++) for (int m = l - 7; m <= l + 7; m++)
+            if ((k == x || m == z) && Math.abs(k - x) + Math.abs(m - z) <= 2) h.setBlock(new BlockPos(k, 1 + up, m), Blocks.BEDROCK);
+        BlockPos portal = new BlockPos(60, 2 + up, l);
+        for (int w = -1; w <= 2; w++) for (int v = -1; v <= 3; v++) if (w == -1 || w == 2 || v == -1 || v == 3) h.setBlock(portal.offset(0, v, w), Blocks.OBSIDIAN);
+        for (int w = 0; w <= 1; w++) for (int v = 0; v <= 2; v++) h.getLevel().setBlock(h.absolutePos(portal.offset(0, v, w)),
+                Blocks.NETHER_PORTAL.defaultBlockState().setValue(NetherPortalBlock.AXIS, Direction.Axis.Z), 18);
+        CompanionEntity c = withPlayer(h, new BlockPos(44, 2, l), new BlockPos(43, 2, l));
+        c.setSearchRadius(60);
+        c.rememberObserved(h.absolutePos(portal));
+        var player = owner(h, c);
+        player.setInvulnerable(true);
+        long[] id = {0};
+        h.runAfterDelay(20, () -> { CompanionEvents.executeAction(player, "walk_heading", "portal", 0); id[0] = c.activeWorkId(); });
+        h.onEachTick(() -> player.teleportTo(c.getX() - 3, c.getY(), c.getZ()));
+        h.succeedWhen(() -> {
+            h.assertTrue(id[0] != 0, "Not ordered yet");
+            CompanionActionResult result = finished(h, c, id[0]);
+            h.assertTrue(result.success(), result.message() + " at " + h.relativePos(c.blockPosition()).toShortString());
+        });
+    }
+
     /** {@code on}: once eight blocks off, the player is put right into his cell, as the follower of the game's check did, and is off it five seconds later. */
     private static void led(GameTestHelper h, BlockPos from, boolean on) {
         CompanionEntity c = withPlayer(h, from, from.offset(1, 0, 0));

@@ -99,7 +99,12 @@ final class CompanionPortalClimb {
         top = Math.max(top, c.getY());
         if (!c.getNavigation().isDone()) return;
         if (c.recovery.begun() == rescues) {
-            if (++waited > WAIT) stop(); else c.movementIntent(to);
+            // On a long stair the search gives the way in parts, and he may stand half up it with the rest of it in reach: no rescue starts there.
+            if (++waited % 20 == 0 && c.onGround()) {
+                var way = c.work.route.toCells(java.util.Set.of(to), 1);
+                if (way != null) { waited = 0; CompanionMiningNavigation.walk(c, way); return; }
+            }
+            if (waited > WAIT) stop(); else c.movementIntent(to);
             return;
         }
         if (!c.onGround()) return;
