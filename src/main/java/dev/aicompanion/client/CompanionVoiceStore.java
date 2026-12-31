@@ -158,7 +158,8 @@ public final class CompanionVoiceStore {
         if (wav.length < 12 || bytes.getInt(0) != 0x46464952 || bytes.getInt(8) != 0x45564157) return false;
         for (long at = 12; at + 8 <= wav.length; ) {
             long size = Integer.toUnsignedLong(bytes.getInt((int) at + 4));
-            if (bytes.getInt((int) at) == 0x61746164) return size <= wav.length - at - 8;
+            // A streamed WAV may leave its size unknown (all ones): nothing to compare with.
+            if (bytes.getInt((int) at) == 0x61746164) return size == 0xFFFFFFFFL || size <= wav.length - at - 8;
             at += 8 + size + (size & 1);
         }
         return false;
