@@ -258,6 +258,9 @@ public final class CompanionPlaceSpeech {
                 || words.size() == 1 && (words.getFirst().equals("край") || words.getFirst().equals("энд")))) return Result.none();
         // «Сходи в лес, наруби дров», «иди в дом, жди там»: more than one leg, so the model plans it all and no rule below takes a part.
         if (hasSteps(target)) return Result.model();
+        // «Веди к спавнеру» (game 31.12, after his own request to be led there): he keeps no spawner in mind, and «запомни это место» is no answer.
+        if (words.stream().anyMatch(word -> word.startsWith("спавнер")))
+            return new Result(Kind.UNKNOWN, target, "Где этот спавнер, я не знаю — сам не поведу. Иди первым, а я за тобой; если стою, скажи «за мной».");
         // No marker: «дом» and «домик» are the home he knows, not an unknown name to ask about.
         if (HOME_WORDS.contains(stemOfFirstHomeWord(words))) return Result.none();
         // A trade errand («сходи купи шлем у кузнеца», «сходи в деревню, проверь торговцев») or the village itself, with no marker of

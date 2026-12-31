@@ -67,6 +67,24 @@ public final class CompanionFortressTests {
         h.succeed();
     }
 
+    /**
+     * Game 31.12: at the fortress he asked «Веди к спавнеру ифритов…», the player read it as a phrase to give him, and was told to mark a place.
+     * His request now says who leads, and «веди к спавнеру» with no such mark gets the truth: he does not know the way.
+     */
+    @GameTest(template = "empty")
+    public static void theSpawnerIsLedToByThePlayer(GameTestHelper h) {
+        h.assertTrue(CompanionPreyFloors.LEAD.contains("Отведи меня") && CompanionPreyFloors.LEAD.contains("я за тобой") && !CompanionPreyFloors.LEAD.contains("Веди"),
+                "Who leads: " + CompanionPreyFloors.LEAD);
+        for (String phrase : new String[]{"веди к спавнеру ифритов", "Олег, отведи меня к спавнеру", "веди к спавнеру"}) {
+            var answer = CompanionPlaceSpeech.parse(phrase, "Олег", List.of(), true);
+            h.assertTrue(answer.question() != null && answer.question().contains("не знаю") && answer.question().contains("я за тобой") && !answer.question().contains("запомни"),
+                    "«" + phrase + "» answered: " + answer.kind() + " " + answer.question());
+        }
+        var marked = CompanionPlaceSpeech.parse("веди к спавнеру", "Олег", List.of("спавнер"), true);
+        h.assertTrue("спавнер".equals(marked.name()) && marked.question() == null, "Past the marker: " + marked);
+        h.succeed();
+    }
+
     /** «Крепость» is the one of the world they are in; the other is refused with where it is, no eye thrown; so is a world with no buildings and the switch off. */
     @GameTest(template = "empty")
     public static void theFortressOfAnotherWorldIsRefusedHonestly(GameTestHelper h) {
