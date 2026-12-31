@@ -667,15 +667,15 @@ public final class CompanionPicking {
             // Some gathered: obtain_item plans the rest again (red dye goes on with the tulips once the poppies are out). None: it ends here.
             if (got > 0) { release(); w.finish(CompanionActionResult.failed("Собрал «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lava)); return; }
             // The stone's ask in one line short enough to be spoken whole with the longest name (CompanionDialogue).
-            if (stone) end(false, (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
-                    : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру.");
+            if (stone) end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), (!passed.isEmpty() ? "«" + name() + "» вижу, но подойти не смог" : !lavaKept.isEmpty() ? "«" + name() + "» вижу только у лавы, не трогал"
+                    : "Рядом не нашёл, где взять «" + name() + "»") + ": отведи меня к склону или в пещеру."));
             else {
                 String why = (passed.isEmpty() ? "Рядом не нашёл, где взять «" + name() + "»." : "Вижу, где взять «" + name() + "», но подойти не смог.") + lava;
                 // Leaves he saw but could not come at, with the soil for a column lying about him: the chain is planned again and
                 // digs that soil first (the plan made from where he stood could not see the way to the stair). A blocked end would
                 // give the order up on the spot (the stair he cannot climb, 18.11).
                 if (!passed.isEmpty() && soilAbout(level)) { release(); w.finish(CompanionActionResult.failed(why)); return; }
-                end(false, why);
+                end(false, CompanionLookAround.told(c, BuiltInRegistries.ITEM.getKey(item).toString(), why));
             }
             return;
         }

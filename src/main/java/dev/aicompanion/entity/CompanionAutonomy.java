@@ -127,8 +127,9 @@ public final class CompanionAutonomy {
     public boolean running() { return starting || deed != null || dream.busy(); }
     boolean buildingDream() { return dream.busy(); }
     java.util.function.Predicate<BlockPos> outsideReadingRoom() { return dream.outsideReadingRoom(); }
-    // Starting a second trip at the last stump would miss trees on the opposite edge of the same site.
-    BlockPos woodSearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
+    // Start each dream supply trip from the same reference point. The last stump can be far from
+    // the other trees, and using the last hole as the digging level deepens it on every trip.
+    BlockPos supplySearchOrigin() { return deed == Deed.DREAM ? center() : owner.blockPosition(); }
     boolean storesInPlayersChests() { return playersChests; }
     public void setStoresInPlayersChests(boolean on) { playersChests = on; }
     /** «Помогает рубить» in the settings. Not saved: the client gives it anew. */
@@ -371,7 +372,8 @@ public final class CompanionAutonomy {
         if (available(Deed.SWORD, now) && logs() >= 1 && (ironSwordDue() || !hasBlade() && stone() >= 2)) return Deed.SWORD;
         if (available(Deed.SHIELD, now) && !owner.ownShieldOff() && owner.equipment.ownShieldOn && logs() >= 2 && hasIronPickaxe() && !carriesShield()
                 && count(Items.IRON_INGOT) >= 2) return Deed.SHIELD;
-        if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE && animalsNear(level)) return Deed.HUNT;
+        if (available(Deed.HUNT, now) && reserve(stack -> stack.is(ItemTags.MEAT)) < FOOD_RESERVE
+                && !dream.protectingHerd() && animalsNear(level)) return Deed.HUNT;
         if (iron && hasPickaxe()) return Deed.IRON;
         if (coal && hasPickaxe()) return Deed.COAL;
         if (stone && hasPickaxe() && stone() < STONE_STOCK) return Deed.STONE;
@@ -443,7 +445,7 @@ public final class CompanionAutonomy {
     private boolean animalsNear(ServerLevel level) {
         return !level.getEntitiesOfClass(net.minecraft.world.entity.animal.Animal.class, new net.minecraft.world.phys.AABB(center()).inflate(LEASH,12,LEASH),
                 animal -> CompanionGame.Kind.of(animal) != null && inArea(animal.blockPosition())
-                        && CompanionGame.huntable(animal, CompanionGame.Kind.of(animal))).isEmpty();
+                        && !owner.combat.kept(animal) && CompanionGame.huntable(animal, CompanionGame.Kind.of(animal))).isEmpty();
     }
     private int count(net.minecraft.world.item.Item item) { return carried().stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private boolean inArea(BlockPos pos) { return Math.hypot(pos.getX() - center().getX(), pos.getZ() - center().getZ()) <= LEASH; }
