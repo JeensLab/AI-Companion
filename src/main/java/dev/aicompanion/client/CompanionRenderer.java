@@ -222,9 +222,9 @@ public final class CompanionRenderer extends HumanoidMobRenderer<CompanionEntity
         var font = client.font;
         float textScale = 0.85F;
         matrix.scale(textScale, textScale, 1.0F);
-        font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale, 0xFFFFFFFF, true,
-                matrix, buffers, net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0,
-                net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
+        font.drawInBatch(numbers, -font.width(numbers) / 2.0F, (barHeight - 8.0F * textScale) / 2.0F / textScale,
+                CompanionHealth.NUMBER_COLOR, CompanionHealth.NUMBER_SHADOW, matrix, buffers,
+                net.minecraft.client.gui.Font.DisplayMode.SEE_THROUGH, 0, net.minecraft.client.renderer.LightTexture.FULL_BRIGHT);
         buffers.endBatch();
     }
 
