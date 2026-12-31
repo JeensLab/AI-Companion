@@ -515,7 +515,12 @@ public final class OpenRouterClient {
         if (CompanionDoneClaim.without(userText, reply.text(), name)) return true;
         if (userText.contains("?") || reply.text().contains("?")) return false;
         String said = reply.text().toLowerCase(java.util.Locale.ROOT).replace('ё', 'е');
-        return !CompanionDoneClaim.takenBack(userText, name) && !said.matches(PUT_OFF_PROMISE) && PROMISE.matcher(said).find();
+        if (CompanionDoneClaim.takenBack(userText, name) || said.matches(PUT_OFF_PROMISE)) return false;
+        if (PROMISE.matcher(said).find()) return true;
+        // «Я прикрою» can be tactical advice. Only retry it in response to a call for help.
+        return said.matches("(?sU).*(?<!\\bне\\s)\\b(?:прикрою|защищу|спасу)\\b.*")
+                && CompanionWorkCommands.plain(userText, name).matches("(?sU)(?:(?:срочно|скорее|быстрее|давай)[\\s,]+)?"
+                + "(?:помоги|помогай|прикрой|прикрывай|защити|защищай|спаси|спасай|на помощь)\\b.*");
     }
 
     private static String scalar(JsonObject object, String key) {

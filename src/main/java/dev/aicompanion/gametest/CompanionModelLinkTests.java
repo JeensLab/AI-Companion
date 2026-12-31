@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import com.sun.net.httpserver.HttpServer;
 import dev.aicompanion.AICompanionMod;
 import dev.aicompanion.OpenRouterConfig;
+import dev.aicompanion.client.CompanionDialogue;
 import dev.aicompanion.client.CompanionMemoryFlow;
 import dev.aicompanion.client.CompanionPlanGenerations;
 import dev.aicompanion.client.CompanionReply;
@@ -189,6 +190,26 @@ public final class CompanionModelLinkTests {
         for (String[] pair : empty)
             if (!OpenRouterClient.requiresAction(pair[0]) || !OpenRouterClient.wordsRefused(pair[0], true, new CompanionReply(pair[1], List.of()))) wrong.add("passed: " + pair[1]);
         h.assertTrue(wrong.isEmpty(), "Words to an order: " + wrong);
+        h.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void aCryForHelpNeedsMoreThanAPromiseOfCover(GameTestHelper h) {
+        String request = "Олег, помоги!";
+        for (String promise : List.of("Держись рядом, я прикрою.", "Сейчас защищу тебя.", "Спасу, держись!"))
+            h.assertTrue(OpenRouterClient.promiseWithoutPlan(request, false, new CompanionReply(promise, List.of()), "Олег"),
+                    "Empty combat promise: " + promise);
+        for (String answer : List.of("Я не прикрою, я далеко.", "Прикрою, когда спущусь.", "Прикрою?", "Прячься за стеной!"))
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(request, false, new CompanionReply(answer, List.of()), "Олег"), answer);
+        var guard = new CompanionReply("Я прикрою.", List.of(new PlannedAction("protect", 0, 1)));
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan(request, false, guard, "Олег"), "Valid guard asked twice");
+        h.assertTrue(!OpenRouterClient.promiseWithoutPlan("Кто что делает в бою?", false,
+                new CompanionReply("Я прикрою.", List.of()), "Олег"), "A tactical answer became an order");
+        String accepted = CompanionDialogue.acknowledge(guard.actions());
+        h.assertTrue(accepted.contains("если") && accepted.contains("прикрою"), "Guaranteed cover before reaching the player: " + accepted);
+        for (String words : List.of("Обсудим тактику", "Не помогай мне", "Олег, не прикрывай", "Он сказал помоги"))
+            h.assertTrue(!OpenRouterClient.promiseWithoutPlan(words, false, new CompanionReply("Я прикрою.", List.of()), "Олег"),
+                    "Not a request for help: " + words);
         h.succeed();
     }
 
