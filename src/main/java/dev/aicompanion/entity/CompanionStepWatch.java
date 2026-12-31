@@ -28,20 +28,6 @@ final class CompanionStepWatch {
     private int x, y, z, still, wait = WAIT;
     private double best;
     private BlockPos jammed;
-    /** Jammed about one spot again and again: since when, the last time, and whether the player was told of it. */
-    private Vec3 spot;
-    private long spotSince, spotLast;
-    private boolean told;
-    private BlockPos shut;
-    private long shutUntil;
-    /** As long as this at one spot, the cell that jams him is a wall to the searches for a while: another way, or his own way out, has its turn. */
-    private static final int OTHER_WAY = 600, SHUT = 1200;
-    /** As long as this, and the player hears of it, once a spot. */
-    private static final int TELL = 1200;
-    /** The walk is given up after half a minute and begun again a while later: a jam at the same spot within this is the same one. */
-    private static final int SAME = 1200;
-    /** The current tosses him a block or two about the spot; past this he is away from it. */
-    private static final double SPOT = 4;
 
     CompanionStepWatch(Mob mob) { this.mob = mob; }
 
@@ -65,7 +51,6 @@ final class CompanionStepWatch {
         // Ticks he dug, laid a bridge or stood at an iron door did not come here: the count begins anew after them.
         if (now - seen > 1) afresh();
         seen = now;
-        if (spot != null) watchSpot(now);
         if (path == null || path.isDone() || speed <= 0 || mob.isPassenger() || mob.getTarget() != null || mob.isUsingItem()) {
             afresh();
             return false;
@@ -91,9 +76,6 @@ final class CompanionStepWatch {
         searchedAt = now;
         jammed = node.asBlockPos();
         report(path);
-        if (spot == null || now - spotLast >= SAME) { spot = mob.position(); spotSince = now; told = false; }
-        spotLast = now;
-        if (now - spotSince >= OTHER_WAY) { shut = jammed; shutUntil = now + SHUT; }
         wait = Math.min(wait * 2, LONGEST);
         return true;
     }
@@ -102,21 +84,6 @@ final class CompanionStepWatch {
     private void afresh() {
         still = 0;
         best = Double.MAX_VALUE;
-    }
-
-    /** The cell no way leads through for now; null: none. */
-    BlockPos shut(long now) { return now < shutUntil ? shut : null; }
-
-    private void watchSpot(long now) {
-        if (mob.position().distanceToSqr(spot) > SPOT * SPOT) { spot = null; return; }
-        if (told || now - spotSince < TELL || now - spotLast >= SAME || !(mob instanceof CompanionEntity c)) return;
-        // Come to where he was going, or at work beside it: nothing to tell.
-        BlockPos goal = c.recoveryDestination();
-        if (goal == null || c.isMiningAnimation() || goal.distToCenterSqr(mob.position()) <= 9) return;
-        told = true;
-        c.autonomySay(c.isInWater() ? "Застрял: течение прижимает меня к блоку, сам не пройду. Перекрой воду или сломай блок рядом со мной."
-                : "Застрял: упираюсь и не могу пройти дальше. Помоги, сломай блок рядом со мной.", false);
-        dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "step_jam_told", "entity", c.getUUID(), "feet", c.position(), "goal", goal, "ticks", now - spotSince);
     }
 
     private void report(Path path) {

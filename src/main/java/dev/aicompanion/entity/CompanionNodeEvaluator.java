@@ -12,8 +12,6 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
         breath = clouds.stream().filter(cloud -> !CompanionDragonBreath.near(cloud, mob.getX(), mob.getY(), mob.getZ(), CompanionDragonBreath.MARGIN)).toList();
         ram = mob instanceof CompanionEntity c && c.dragonBreath.ram.on() && !c.dragonBreath.ram.hits(0) ? c.dragonBreath.ram : null;
     }
-    /** The step into this cell has jammed him for long (CompanionStepWatch): a wall for a while; null: none. */
-    net.minecraft.core.BlockPos shut;
     /** The ground by the dragon at the portal, walls likewise while he is out of it; null: none. */
     private CompanionDragonRam ram;
     /**
@@ -126,7 +124,6 @@ final class CompanionNodeEvaluator extends WalkNodeEvaluator {
     net.minecraft.world.level.pathfinder.PathType typeAt(int x, int y, int z) { return getCachedPathType(x, y, z); }
     /** The mob's malus for the cell's type, flames a wall; by a lava lake that stands still (and nothing else hot) the game's malus of «fire near» is cut to a wall's. */
     float malusAt(net.minecraft.world.level.pathfinder.PathType type, int x, int y, int z) {
-        if (shut != null && shut.getX() == x && shut.getY() == y && shut.getZ() == z) return -1;
         if (!breath.isEmpty() && CompanionDragonBreath.near(breath, x + .5, y, z + .5, CompanionDragonBreath.WALL)) return -1;
         if (ram != null && ram.hits(x + .5, y, z + .5, CompanionDragonRam.WALL)) return -1;
         if (type == net.minecraft.world.level.pathfinder.PathType.DAMAGE_FIRE && !inFlames) {
