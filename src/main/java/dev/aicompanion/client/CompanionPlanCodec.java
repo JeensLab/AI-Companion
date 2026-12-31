@@ -59,7 +59,7 @@ public final class CompanionPlanCodec {
         if (message.has("tool_calls") && message.get("tool_calls").isJsonArray()) {
             for (JsonElement element : message.getAsJsonArray("tool_calls")) {
                 JsonObject function = element.getAsJsonObject().getAsJsonObject("function");
-                if (!"queue_companion_plan".equals(function.get("name").getAsString())) throw invalid();
+                if (!"queue_companion_plan".equals(function.getAsJsonPrimitive("name").getAsString())) throw invalid();
                 JsonElement args = function.get("arguments");
                 DecodedPlan plan = parsePlanWithRepeat(args.isJsonPrimitive() ? JsonParser.parseString(args.getAsString()) : args);
                 actions.addAll(plan.actions());
@@ -138,7 +138,7 @@ public final class CompanionPlanCodec {
 
     private static int repeatValue(JsonElement value) {
         int repeat;
-        try { repeat = value.getAsBigDecimal().intValueExact(); }
+        try { repeat = value.getAsJsonPrimitive().getAsBigDecimal().intValueExact(); }
         catch (RuntimeException exception) { throw invalid(); }
         if (repeat < 1 || repeat > MAX_REPEAT) throw invalid();
         return repeat;
@@ -187,6 +187,8 @@ public final class CompanionPlanCodec {
                 at = "step " + (index + 1) + " " + clipped(element.toString());
                 JsonObject step = element.getAsJsonObject();
                 step.entrySet().removeIf(field -> field.getValue().isJsonNull()); // "count": null is a missing count, not a broken plan
+                // Gson reads a single-element array like ["give_items"] as a scalar. No step field takes a list or object.
+                if (step.entrySet().stream().anyMatch(field -> !field.getValue().isJsonPrimitive())) throw invalid();
                 String type = step.get("action").getAsString();
                 if (!ACTIONS.contains(type)) throw invalid();
                 // No number from the model: what the prompt promises it (ore 4, stone 8), not a single block (game log 22.10).
