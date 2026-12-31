@@ -202,14 +202,12 @@ final class CompanionPlaces {
                 || BuiltInRegistries.BLOCK.getKey(owner.level().getBlockState(pos).getBlock()).toString().equals(place.block));
     }
     /** Where he set down blocks of this kind himself, in this dimension. */
-    List<BlockPos> placed(String block) {
-        validateLoaded();
-        return places.values().stream().filter(place -> place.placed && place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
-    }
+    List<BlockPos> placed(String block) { return placesWhere(block, true); }
     /** Where blocks of this kind are, set down by him or seen, in this dimension. */
-    List<BlockPos> known(String block) {
+    List<BlockPos> known(String block) { return placesWhere(block, false); }
+    private List<BlockPos> placesWhere(String block, boolean onlyPlaced) {
         validateLoaded();
-        return places.values().stream().filter(place -> place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
+        return places.values().stream().filter(place -> (!onlyPlaced || place.placed) && place.dimension.equals(dimension()) && place.block.equals(block)).map(Place::pos).toList();
     }
     String summary() {
         validateLoaded();
