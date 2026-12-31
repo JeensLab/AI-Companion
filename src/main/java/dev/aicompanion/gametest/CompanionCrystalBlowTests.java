@@ -18,6 +18,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.IronBarsBlock;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -49,6 +50,12 @@ public final class CompanionCrystalBlowTests {
     @AfterBatch(batch = "blow_high") public static void afterHigh(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_top") public static void afterTop(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_dragon") public static void afterDragon(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_wait") public static void afterWait(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_guard") public static void afterGuard(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_off") public static void afterOff(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_no_way") public static void afterNoWay(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_cage") public static void afterCage(ServerLevel level) { clean(level); }
+    @AfterBatch(batch = "blow_hurt") public static void afterHurt(ServerLevel level) { clean(level); }
     @AfterBatch(batch = "blow_penned") public static void afterPenned(ServerLevel level) { clean(level); }
 
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_bare")
@@ -112,6 +119,107 @@ public final class CompanionCrystalBlowTests {
                 && CompanionEndCrystals.said(c).contains("Дракон рядом — слезаю, пережду."), "Phase " + phase[0] + " " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
     }
 
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blow_wait")
+    public static void toldToWaitOnTheWayToTheTowerHeStays(GameTestHelper h) { orderedOff(h, "wait"); }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 900, batch = "blow_guard")
+    public static void toldToGuardOnTheWayToTheTowerHeStays(GameTestHelper h) { orderedOff(h, "protect"); }
+
+    /** «Жди», «охраняй» before the first block: no column after it, nothing of his spent. */
+    private static void orderedOff(GameTestHelper h, String order) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        double floor = c.getY();
+        long[] told = {0};
+        double[] highest = {floor};
+        h.onEachTick(() -> {
+            if (told[0] > 0) highest[0] = Math.max(highest[0], c.getY());
+            else if (CompanionEndCrystals.said(c).stream().anyMatch(line -> line.contains("залезу рядом"))) {
+                told[0] = h.getTick();
+                CompanionEvents.executeAction((net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId()), order, "", 1);
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(told[0] > 0 && h.getTick() > told[0] + 400 && highest[0] < floor + 1.5 && crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS,
+                "Went on after «" + order + "»: " + (highest[0] - floor) + " " + CompanionEndCrystals.state(c)));
+    }
+
+    @GameTest(template = "tall_tree", timeoutTicks = 1600, batch = "blow_off")
+    public static void switchedOffMidClimbHeComesDown(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        double floor = c.getY();
+        long[] off = {0};
+        h.onEachTick(() -> {
+            if (off[0] == 0 && c.getY() > floor + 5) { off[0] = h.getTick(); CompanionEndCrystals.setByHand(c, false); }
+        });
+        h.succeedWhen(() -> h.assertTrue(off[0] > 0 && h.getTick() > off[0] + 200 && crystal.isAlive() && c.onGround() && c.getY() < floor + .5 && count(c, Items.COBBLESTONE) == BLOCKS,
+                "Went on with it off: " + (c.getY() - floor) + " " + CompanionEndCrystals.state(c)));
+    }
+
+    /** Penned away from the tower: no way to the column's foot is no try, and one word of it; once out, he breaks it. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_no_way")
+    public static void withNoWayToTheFootTheCrystalIsNotSpent(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        pen(h, Blocks.OBSIDIAN);
+        var owner = (net.minecraft.server.level.ServerPlayer) h.getLevel().getPlayerByUUID(c.getOwnerId());
+        h.runAtTickTime(300, () -> {
+            h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == BLOCKS, "Built in the pen: " + CompanionEndCrystals.state(c));
+            pen(h, Blocks.AIR);
+            Vec3 beside = h.absoluteVec(new Vec3(2.5, GROUND + 1, 30.5));
+            owner.teleportTo(beside.x, beside.y, beside.z);
+        });
+        h.succeedWhen(() -> h.assertTrue(crystal.isRemoved() && CompanionEndCrystals.said(c).stream().filter(line -> line.contains("залезу рядом")).count() == 1,
+                "Spent, or said again: " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
+    }
+
+    private static void pen(GameTestHelper h, net.minecraft.world.level.block.Block block) {
+        for (int k = -5; k <= 5; k++) for (int l = -5; l <= 5; l++)
+            if (Math.abs(k) == 5 || Math.abs(l) == 5) for (int y = 1; y <= 3; y++) h.setBlock(new BlockPos(X + k, GROUND + y, 8 + l), block);
+    }
+
+    /** A cage he has opened still has its corner bars: with the arrows gone he does not reach through them. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_cage")
+    public static void anOpenedCageIsNotStruckThrough(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        cage(h);
+        CompanionEntity c = fighter(h, BLOCKS, true);
+        armour(c);
+        long[] opened = {0};
+        h.onEachTick(() -> {
+            if (opened[0] == 0 && CompanionEndCrystals.said(c).contains("Решётку выломал. Спущусь и собью.")) { opened[0] = h.getTick(); c.setItem(4, ItemStack.EMPTY); }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(opened[0] > 0, "The cage is shut: " + CompanionEndCrystals.state(c));
+            h.assertTrue(CompanionEndCrystals.said(c).stream().noneMatch(line -> line.contains("залезу рядом")), "To it through the bars: " + CompanionEndCrystals.said(c));
+            h.assertTrue(h.getTick() > opened[0] + 600 && crystal.isAlive(), "Waiting");
+        });
+    }
+
+    /** The bars of the game's guarded pillars (SpikeFeature), as in CompanionCrystalCageTests. */
+    private static void cage(GameTestHelper h) {
+        for (int k = -2; k <= 2; k++) for (int l = -2; l <= 2; l++) for (int up = 0; up <= 3; up++) {
+            boolean roof = up == 3, alongZ = Math.abs(k) == 2 || roof, alongX = Math.abs(l) == 2 || roof;
+            if (alongZ || alongX) h.setBlock(new BlockPos(X + k, TOP + 1 + up, Z + l), Blocks.IRON_BARS.defaultBlockState().setValue(IronBarsBlock.NORTH, alongZ && l != -2)
+                    .setValue(IronBarsBlock.SOUTH, alongZ && l != 2).setValue(IronBarsBlock.WEST, alongX && k != -2).setValue(IronBarsBlock.EAST, alongX && k != 2));
+        }
+        h.setBlock(new BlockPos(X, TOP + 1, Z), Blocks.BEDROCK);
+    }
+
+    /** Hurt on the way up past what the column allows: down, and up again once he is better, with no try spent. */
+    @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_hurt")
+    public static void woundedMidClimbHeComesDownAndGoesAgain(GameTestHelper h) {
+        EndCrystal crystal = tower(h, 2);
+        CompanionEntity c = fighter(h, BLOCKS, false);
+        double floor = c.getY();
+        int[] phase = {0};
+        h.onEachTick(() -> {
+            if (phase[0] == 0 && c.getY() > floor + 5) { phase[0] = 1; c.setHealth(8); }
+            else if (phase[0] == 1 && crystal.isAlive() && c.onGround() && c.getY() < floor + .5 && !c.temporaryPillar().isActive()) { phase[0] = 2; c.setHealth(c.getMaxHealth()); }
+        });
+        h.succeedWhen(() -> h.assertTrue(phase[0] == 2 && crystal.isRemoved(), "Phase " + phase[0] + " " + CompanionEndCrystals.state(c) + CompanionEndCrystals.said(c)));
+    }
+
     /** The widest pillar a blow gets past: only its corner cell is out of the pillar and within reach. */
     @GameTest(template = "tall_tree", timeoutTicks = 2400, batch = "blow_wide")
     public static void atAWidePillarHeTakesTheCorner(GameTestHelper h) { broken(h, 4, fighter(h, BLOCKS, false), tower(h, 4)); }
@@ -131,7 +239,7 @@ public final class CompanionCrystalBlowTests {
         double floor = c.getY();
         h.runAtTickTime(300, () -> h.succeedIf(() -> {
             h.assertTrue(crystal.isAlive() && count(c, Items.COBBLESTONE) == 5 && c.getY() < floor + .5, "Started: " + CompanionEndCrystals.state(c));
-            h.assertTrue(CompanionEndCrystals.said(c).stream().anyMatch(line -> line.matches("А дашь блоки на столб: \\d+ \\(камень Края сойдёт\\) — разобью вплотную\\.")),
+            h.assertTrue(CompanionEndCrystals.said(c).stream().anyMatch(line -> line.matches("А дашь ещё блоки на столб: \\d+ \\(камень Края сойдёт\\) — разобью вплотную\\.")),
                     "Said " + CompanionEndCrystals.said(c));
         }));
     }
