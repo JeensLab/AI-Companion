@@ -30,6 +30,9 @@ import net.minecraft.world.phys.Vec3;
 public final class CompanionPillarPlan {
     private CompanionPillarPlan() { }
 
+    /** A fall the bucket is sure to catch: to here he comes down at two blocks a tick, and it reaches the ground from nearly three over it. */
+    static final int FALL_CAUGHT = 48;
+
     /**
      * How far below his feet a column's foot may be planned: the way's own span, so a foot on the ground under a column he
      * already stands on is found (the owner, 27.11: an ore twenty-three across and four up was refused as «no column he can walk
@@ -97,13 +100,15 @@ public final class CompanionPillarPlan {
      * body touches the drop there. -1 when the feet are too far to the side or above the cell.
      */
     static int stepsToCell(CompanionPillar pillar, BlockPos cell, BlockPos footCell) {
-        if (Math.abs(cell.getX() - footCell.getX()) > 1 || Math.abs(cell.getZ() - footCell.getZ()) > 1) return -1;
+        int across = pillar.under ? 0 : 1;
+        if (Math.abs(cell.getX() - footCell.getX()) > across || Math.abs(cell.getZ() - footCell.getZ()) > across) return -1;
         int steps = cell.getY() - footCell.getY();
         return steps < 0 ? -1 : steps;
     }
 
     /** Whether a swing from where he stands reaches the block — or his body the drop's cell. */
     static boolean reached(CompanionPillar pillar, BlockPos targetPos) {
+        if (pillar.under) return pillar.owner.blockPosition().equals(targetPos);
         if (pillar.cellWay) return CompanionMiningNavigation.touchesCell(pillar.owner, pillar.owner.position(), targetPos);
         // A log is chopped from the eyes' reach, as a player chops it (TREE5, #384); any other block from where he stands.
         return (pillar.wood ? pillar.owner.getEyePosition() : pillar.owner.position()).distanceToSqr(targetPos.getCenter()) <= REACH_SQR;
@@ -549,7 +554,7 @@ public final class CompanionPillarPlan {
 
     /** Stone goes under his feet only with a pickaxe at hand: broken by hand it would drop nothing, and the support would be lost. */
     static boolean isSoil(CompanionPillar pillar, ItemStack stack) {
-        return !stack.isEmpty() && stack.getItem() instanceof BlockItem item && CompanionPillarPlan.isSoilBlock(item.getBlock())
+        return !stack.isEmpty() && stack.getItem() instanceof BlockItem item && (CompanionPillarPlan.isSoilBlock(item.getBlock()) || pillar.under && item.getBlock() == Blocks.END_STONE)
                 && (item.getBlock() == Blocks.DIRT || item.getBlock() == Blocks.COARSE_DIRT || item.getBlock() == Blocks.ROOTED_DIRT || CompanionPillarPlan.hasPickaxe(pillar));
     }
 
@@ -632,6 +637,20 @@ public final class CompanionPillarPlan {
             if (level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) return pos.getY() + 1;
         }
         return Integer.MIN_VALUE;
+    }
+
+    /**
+     * Ground under a gap in his column (the dragon flies through one of cobblestone and takes blocks out of it), and a water bucket in the bag
+     * for the fall: he goes on down, and does not stay up there for good.
+     */
+    static boolean fallIsCaught(CompanionPillar pillar, ServerLevel level, BlockPos top) {
+        if (!pillar.owner.waterBucket.hasBucketFor(level)) return false;
+        for (int below = 1; below <= FALL_CAUGHT; below++) {
+            BlockPos pos = top.below(below);
+            if (!level.getFluidState(pos).isEmpty()) return false;
+            if (level.getBlockState(pos).isFaceSturdy(level, pos, Direction.UP)) return true;
+        }
+        return false;
     }
 
     static double horizontalDistanceSqr(CompanionPillar pillar, BlockPos pos) {
