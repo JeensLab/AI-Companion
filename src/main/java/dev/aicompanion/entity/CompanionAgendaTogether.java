@@ -403,6 +403,7 @@ final class CompanionAgendaTogether {
         // His hunt found no floor he can get to under any of them: asked once to be led where there is one.
         if (c.work.drops.floors.beyond() && (goal.blazesSaid & LEAD) == 0) {
             goal.blazesSaid |= LEAD;
+            c.work.drops.floors.begin();
             data.setDirty();
             c.autonomySay("Ифриты тут там, куда мне не пройти: стержни с них не подобрать." + CompanionPreyFloors.LEAD);
             return;

@@ -269,7 +269,7 @@ final class CompanionMobDrops {
         if (alive.isEmpty()) {
             if (back != null && w.route.follow(back, 2) == CompanionTravel.Step.WALKING) { c.workStatus("Поел, возвращаюсь за «" + name() + "»."); return; }
             if (back != null) { back = null; c.travel().reset(); }
-            if (waitsBySpawner(level, got)) return;
+            if (!floors.beyond() && waitsBySpawner(level, got)) return;
             boolean left = !passed.isEmpty() || floors.beyond();
             String rest = left ? "до остальных не добрался" : "больше рядом не с кого", lead = floors.beyond() ? CompanionPreyFloors.LEAD : "";
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
