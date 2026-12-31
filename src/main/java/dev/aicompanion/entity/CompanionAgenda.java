@@ -565,7 +565,7 @@ public final class CompanionAgenda {
         start(server, owner, goal, c, milestone, progress, plan, null);
     }
 
-    private static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
+    static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
                               List<PlannedAction> plan, Milestone mined) {
         Run run = new Run(goal.id, c.getUUID(), c.getId(), milestone, progress);
         run.mined = mined;
@@ -611,7 +611,7 @@ public final class CompanionAgenda {
         if (!neutral && CompanionAgendaStow.STOW.equals(run.milestone)) { CompanionAgendaStow.ended(goal, c); return; }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
-        if (CompanionLavaTrip.ended(data, goal, c, run.milestone, outcome, error)) return;
+        if (CompanionLavaTrip.ended(data, owner, goal, c, run.milestone, outcome, error)) return;
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);

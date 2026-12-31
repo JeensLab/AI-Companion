@@ -33,12 +33,14 @@ final class CompanionExpeditionIron {
         return leveled(w) && fromAbove ? Math.max(deepest, feet(w)) : deepest;
     }
 
-    /** The whole mine lies under iron, and there is a higher ground it was begun from: up, for a mine of iron's own. */
+    /** The whole mine lies under iron, or under where lava is dug to from above, and there is a higher ground it was begun from: up, for a mine of its own. */
     static boolean entranceTooDeep(CompanionWork w) {
         CompanionMineSite mine = w.mine;
-        int low = mine.deep().ironFeet - TOO_DEEP;
-        return trip(w) && mine.exists() && mine.origin() != null && mine.entrance().getY() < low && mine.origin().getY() >= low;
+        int low = trip(w) ? feet(w) - TOO_DEEP : feet(w) - 1;
+        return leveled(w) && mine.exists() && mine.origin() != null && mine.entrance().getY() < low && mine.origin().getY() >= low;
     }
+
+    static String tooDeep(CompanionWork w) { return trip(w) ? "Железа так глубоко почти нет." : "Моя шахта ниже лавы, к ней отсюда не выйти."; }
 
     /** A step after diamonds gets the stairs put aside below back. */
     static void begin(CompanionWork w, boolean surfaceOnly) {

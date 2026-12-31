@@ -18,9 +18,14 @@ import java.util.UUID;
  * lava's height, over as soon as he hears some. A few trips, then he looks for it on the surface as before.
  */
 final class CompanionLavaTrip {
-    /** The goal's step and its counter (trips made; whether one is due), and the item of its dig step. */
+    /** The goal's step and its counter (what the trips have cost; whether one is due), and the item of its dig step. */
     static final String STEP = "expedition:lava", ITEM = "lava";
-    private static final int TRIPS = 3, DUE = 1, AS_IS = 2;
+    /**
+     * Three trips with nothing heard, or six that led to a sound: a fight may drive him off on the way to it. Kept in the save up to {@link CompanionAgenda#MAX_ATTEMPTS}.
+     */
+    static final int LIMIT = CompanionAgenda.MAX_ATTEMPTS, SILENT = LIMIT / 3, HEARD = LIMIT / 6;
+    /** One is due; due without the whole kit; none is left and he has been sent up from down there. */
+    private static final int DUE = 1, AS_IS = 2, UP = 3;
     private static final int TORCHES = 8, SEALS = 16;
     /** The obsidian work ends with this when the way to lava is down. */
     static final String BELOW = "Лавы рядом нет — поищу её под землёй, по звуку.";
@@ -29,52 +34,81 @@ final class CompanionLavaTrip {
 
     static boolean trip(CompanionWork w) { return ITEM.equals(w.requestedItem); }
 
-    /** A goal's step is under way that may go down for lava: trips are left, and he is above its height or has a mine from there. */
+    /** A goal's step is under way that may go down for lava. */
     static boolean possible(CompanionEntity c) {
-        CompanionLavaByEar ear = CompanionLavaByEar.of(c);
-        if (!ear.on() || !c.diamondMine() || c.level().dimension() != Level.OVERWORLD || c.getServer() == null || c.getOwnerId() == null || !CompanionAgenda.running(c.getOwnerId())) return false;
+        if (c.getServer() == null || c.getOwnerId() == null || !CompanionAgenda.running(c.getOwnerId())) return false;
         Goal goal = CompanionAgenda.goal(c.getServer(), c.getOwnerId());
-        int top = c.mineSite().exists() ? c.mineSite().entrance().getY() : c.blockPosition().getY();
-        return goal != null && goal.counter(STEP)[0] < TRIPS && top > ear.feet + CompanionMineSite.UNDERGROUND_DEPTH;
+        return goal != null && left(goal, c);
+    }
+
+    /** Trips are left and allowed, and he is above the lava's height or has a mine from there (begun again deeper, it is the first entrance that counts). */
+    private static boolean left(Goal goal, CompanionEntity c) {
+        CompanionLavaByEar ear = CompanionLavaByEar.of(c);
+        CompanionMineSite mine = c.mineSite();
+        int top = !mine.exists() ? c.blockPosition().getY() : mine.origin() != null ? mine.origin().getY() : mine.entrance().getY();
+        return ear.on() && c.diamondMine() && c.level().dimension() == Level.OVERWORLD && goal.counter(STEP)[0] < LIMIT && top > ear.feet + CompanionMineSite.UNDERGROUND_DEPTH;
     }
 
     private static boolean wants(Milestone stage) { return stage.kind() == Kind.PORTAL || stage.kind() == Kind.STOCK && stage.item() == Items.OBSIDIAN; }
 
+    private static Milestone mine() { return new Milestone(STEP, Kind.EXPEDITION, null, null, Items.OBSIDIAN, 1, "лава под землёй", true); }
+
     /** The step of the goal that goes down, when one is due. */
     static boolean begin(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, Milestone pick, CompanionFacts facts) {
         int[] trips = goal.counter(STEP);
-        if (trips[1] == 0) return false;
-        if (!wants(pick) || trips[0] >= TRIPS) { trips[1] = 0; return false; }
-        Milestone mine = new Milestone(STEP, Kind.EXPEDITION, null, null, Items.OBSIDIAN, 1, "лава под землёй", true);
-        boolean kit = facts.carried(Items.TORCH) + 4 * facts.carried(Items.COAL) >= TORCHES && CompanionSeal.available(c) >= SEALS && !mine.foodShort(facts);
-        List<CompanionMilestones.Step> steps = trips[1] == AS_IS || kit ? mine.nightSteps(facts) : mine.method(facts, goal.fallback, goal.book().milestones());
+        if (trips[1] != DUE && trips[1] != AS_IS) return false;
+        if (!wants(pick) || !left(goal, c)) { trips[1] = 0; return false; }
+        Milestone mine = mine();
+        boolean fed = !mine.foodShort(facts);
+        boolean kit = facts.carried(Items.TORCH) + 4 * facts.carried(Items.COAL) >= TORCHES && CompanionSeal.available(c) >= SEALS;
+        List<CompanionMilestones.Step> steps = fed && (trips[1] == AS_IS || kit) ? mine.nightSteps(facts) : mine.method(facts, goal.fallback, goal.book().milestones());
         List<PlannedAction> plan = new ArrayList<>(steps.subList(0, steps.size() - 1).stream().map(step -> new PlannedAction(step.type(), 0, step.count(), step.item(), step.slot())).toList());
         plan.add(new PlannedAction("dig_for_diamonds", 0, 1, ITEM));
         if (!STEP.equals(goal.announced)) c.autonomySay("Поищу лаву под землёй, по звуку.");
         goal.announced = STEP;
-        CompanionAgenda.start(server, owner, goal, c, STEP, null, plan);
+        CompanionAgenda.start(server, owner, goal, c, STEP, null, plan, mine);
         return true;
     }
 
-    /** A step is over that was the trip, or an obsidian one that ended with {@link #BELOW}: true when nothing of it counts against the goal's stage. */
-    static boolean ended(CompanionAgendaData data, Goal goal, CompanionEntity c, String step, CompanionPlanRunner.Outcome outcome, Throwable error) {
+    /** A step is over that was the trip, or an obsidian one that found no lava: true when nothing of it counts against the goal's stage. */
+    static boolean ended(CompanionAgendaData data, UUID owner, Goal goal, CompanionEntity c, String step, CompanionPlanRunner.Outcome outcome, Throwable error) {
         int[] trips = goal.counter(STEP);
+        CompanionFacts facts = CompanionFacts.of(c);
         if (!STEP.equals(step)) {
-            if (outcome == null || !outcome.report().contains(BELOW) || goal.book().milestone(step) == null || !wants(goal.book().milestone(step))) return false;
-            trips[1] = DUE;
+            Milestone stage = goal.book().milestone(step);
+            if (outcome == null || stage == null || !wants(stage)) return false;
+            if (outcome.report().contains(BELOW)) trips[1] = DUE;
+            // Down there with no trip left: nothing is looked for from the bottom of a mine, so up first, once.
+            else if (outcome.failed() && trips[0] > 0 && trips[1] != UP && facts.belowMine() && !left(goal, c)) { trips[1] = UP; goal.ascendForWood = true; }
+            else return false;
             data.setDirty();
             return true;
         }
         data.setDirty();
-        // The kit did not come together: down with what he has, once.
-        if (error == null && outcome != null && trips[1] != AS_IS && outcome.skipped().stream().anyMatch(skipped -> "dig_for_diamonds".equals(skipped.type()))) { trips[1] = AS_IS; return true; }
-        trips[0]++;
-        goal.workTicks = 0;
+        if (error == null && outcome != null) {
+            Milestone mine = mine();
+            if (CompanionAgendaWaits.forBag(data, owner, goal, mine, c, null)) return true;
+            if (outcome.report().contains(CompanionExpeditionDig.BAG_FULL)) {
+                CompanionAgenda.block(data, owner, goal, c, mine.label() + ": " + CompanionAgenda.reason(outcome.report()) + " Забери у меня лишнее или скажи сложить вещи в сундук.");
+                return true;
+            }
+            // Its waits are the diamond mine's; the way down after them is this trip's own.
+            boolean descends = goal.descendForOre, waits = CompanionAgendaWaits.forFood(data, goal, mine, c, outcome, null);
+            goal.descendForOre = descends;
+            if (waits) return true;
+            boolean refused = CompanionAgendaWaits.digRefused(outcome) || outcome.skipped().stream().anyMatch(skipped -> "dig_for_diamonds".equals(skipped.type()));
+            // The kit did not come together: down with what he has, once; but not hungry, that hunt is tried again in a while.
+            if (refused && mine.foodShort(facts)) goal.waitUntil = c.level().getGameTime() + CompanionAgendaWaits.HUNGRY_WAIT_TICKS;
+            else if (refused && trips[1] != AS_IS) { trips[1] = AS_IS; return true; }
+        }
+        goal.hungryWaits = 0;
         boolean heard = CompanionLavaByEar.of(c).ready();
-        if (!heard && trips[0] < TRIPS) return true;
+        trips[0] = Math.min(LIMIT, trips[0] + (heard ? HEARD : SILENT));
+        goal.workTicks = 0;
+        if (!heard && left(goal, c)) return true;
         trips[1] = 0;
         // Nothing heard on any of them: the surface is next, up his own stairs.
-        if (!heard && CompanionFacts.of(c).belowMine()) goal.ascendForWood = true;
+        if (!heard && facts.belowMine()) goal.ascendForWood = true;
         return true;
     }
 }

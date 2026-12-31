@@ -99,9 +99,11 @@ public final class CompanionMilestones {
 
         /**
          * Below his entrance he climbs before this one: a furnace set down in the tunnels would be taken up by the mine with what cooks in it, and
-         * cobblestone is not to be had from the deepslate down there. The iron of {@code MATERIALS} is smelted where he stands all the same.
+         * cobblestone is not to be had from the deepslate down there; the makings of arrows and the portal's place are up there too. The iron of {@code MATERIALS} is smelted where he stands all the same.
          */
-        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback); }
+        boolean doneAbove(CompanionFacts facts, boolean fallback) { return kind == Kind.STOCK && item == Items.COBBLESTONE || smeltsRaw(facts, fallback) || kind == Kind.BOW
+                // Short of obsidian the portal stage has to get it first, and that may be down here (CompanionLavaTrip).
+                || kind == Kind.PORTAL && facts.carried(Items.OBSIDIAN) + facts.inFrame() >= CompanionPortalBuild.OBSIDIAN; }
 
         /** The iron of a piece, a bucket or a flint and steel is in the bag only as ore. */
         private boolean smeltsRaw(CompanionFacts facts, boolean fallback) {

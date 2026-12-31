@@ -38,8 +38,8 @@ public final class CompanionLavaByEar {
     private static final int ROUGH = 4, KEPT = 32;
     /** Heard no more than this far above or below {@link #FEET}: from the stairs higher up the lava of a cave there is not one he could come to. */
     private static final int ABOVE = 2, BELOW = 6;
-    /** As far as he digs to a place, how near a place that came to nothing others are taken for the same, and the most time for one way (ticks). */
-    private static final int FAR = 48, SAME = 8, DIG_TICKS = 20 * 60 * 5;
+    /** As far as he digs to a place, how near a place that came to nothing others are taken for the same, and the most time for one way: so much and so much a block (ticks). */
+    private static final int FAR = 48, SAME = 8, DIG_TICKS = 20 * 30, BLOCK_TICKS = 20 * 5;
     /** How far off the lava seen through the opening is his to go to, and how far when the way there failed once. */
     private static final int SIGHT = 8, CLOSE = 4;
     /** The goal looks for its next step within a second or two (ticks). */
@@ -74,6 +74,7 @@ public final class CompanionLavaByEar {
 
     /** Every tick while he mines or makes obsidian down there: a few random cells, the ones the game would sound for a player in his place. */
     void listen(ServerLevel level) {
+        stay(level);
         if (!on || w.job != CompanionWork.Job.EXPEDITION && w.job != CompanionWork.Job.OBSIDIAN || level.dimension() != Level.OVERWORLD) return;
         BlockPos at = w.owner.blockPosition();
         if (at.getY() > feet + ABOVE || at.getY() < feet - BELOW) return;
@@ -105,8 +106,27 @@ public final class CompanionLavaByEar {
         return true;
     }
 
-    /** The trip is over and the goal's next step not begun: he does not go back up after the player meanwhile, or every trip would end so. */
-    boolean stays() { return w.owner.level().getGameTime() < stays && CompanionAgenda.suppressesDeeds(w.owner); }
+    /** He is on his way to a sound; for GameTests. */
+    boolean onTheWay() { return way != null; }
+
+    /** Down there between the goal's steps, and in a fight that broke one off: he does not go back up after the player, or every trip would end so. */
+    boolean stays() {
+        CompanionEntity c = w.owner;
+        if (c.level().getGameTime() >= stays || !CompanionAgenda.suppressesDeeds(c)) return false;
+        var player = c.getOwnerPlayer();
+        return player == null || !CompanionGoals.playerHurtNear(c, player);
+    }
+
+    /** While he digs to it or makes the obsidian there, and while a fight goes on after that, the time runs from now. */
+    private void stay(ServerLevel level) {
+        long now = level.getGameTime();
+        if (way != null || w.job == CompanionWork.Job.OBSIDIAN && ready() || now < stays && paused(level)) stays = now + STAY;
+    }
+
+    private boolean paused(ServerLevel level) {
+        var goal = CompanionAgenda.goal(level.getServer(), w.owner.getOwnerId());
+        return goal != null && goal.state() == CompanionAgenda.State.PAUSED_DANGER;
+    }
 
     /** Lava heard, and he is under the ground near the height he digs to it at. */
     boolean ready() {
@@ -124,7 +144,7 @@ public final class CompanionLavaByEar {
         way = new CompanionStairsDown(w, level, from, Direction.getNearest(goal.getX() - from.getX(), 0, goal.getZ() - from.getZ()), goal, List.of(), List.of());
         // Not over the stairs of his own mine: a floor laid there would shut them.
         way.keepOff(CompanionMineSite.mineCells(w.mine));
-        until = level.getGameTime() + DIG_TICKS;
+        until = level.getGameTime() + DIG_TICKS + (long) BLOCK_TICKS * goal.distManhattan(from);
         broken = -1; foot = null;
         w.resetApproach();
         var goalNow = CompanionAgenda.goal(level.getServer(), w.owner.getOwnerId());
