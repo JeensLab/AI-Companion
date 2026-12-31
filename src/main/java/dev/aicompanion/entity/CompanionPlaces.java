@@ -53,7 +53,7 @@ final class CompanionPlaces {
     }
 
     void tick() {
-        if (owner.level() instanceof ServerLevel level) caveTrail.sample(owner, level);
+        if (owner.level() instanceof ServerLevel level) { caveTrail.sample(owner, level); owner.work.obsidian.seen.ear.listen(level); }
         if (landscapeUnderstanding && owner.getOwnerId() != null && owner.canCollectItems() && owner.getTarget() == null && !owner.isSelfRescuing())
             observer.tick(owner, this::observeLandmark);
         String kinds = landscapeKinds();
@@ -240,6 +240,7 @@ final class CompanionPlaces {
         return structures + (kinds.isEmpty() ? ", дорожных находок в этом измерении пока не записано" : ", по пути в этом измерении видел " + kinds);
     }
     void save(CompoundTag tag) {
+        owner.work.obsidian.seen.ear.save(tag);
         tag.putBoolean("LandscapeUnderstanding", landscapeUnderstanding);
         ListTag list = new ListTag();
         for (Place place : places.values()) {
@@ -253,6 +254,7 @@ final class CompanionPlaces {
         }
     }
     void load(CompoundTag tag) {
+        owner.work.obsidian.seen.ear.load(tag);
         landscapeUnderstanding = !tag.contains("LandscapeUnderstanding") || tag.getBoolean("LandscapeUnderstanding");
         observer.reset();
         places.clear(); nextDiscovery = 0;

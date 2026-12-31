@@ -239,7 +239,7 @@ public final class CompanionAgenda {
             // A final stop of the mine blocks the goal on the first failure after the resume, whatever the counters say.
             c.mineSite().stopForgotten();
             goal.hungryWaits = 0; goal.foodClimbs = 0; goal.waitUntil = 0; goal.descendForOre = false;
-            CompanionAgendaMine.anew(goal);
+            CompanionAgendaMine.anew(goal); goal.counter(CompanionLavaTrip.STEP)[0] = 0;
         }
         if (explicit || goal.state == State.BLOCKED) {
             goal.counters.values().forEach(counter -> counter[1] = 0);
@@ -451,7 +451,7 @@ public final class CompanionAgenda {
             if (dig != null && !dig.key().equals(pick.key())) { pick = dig; goal.mineAsIs |= !CompanionAgendaMine.ironTrip(dig) || dig.foodShort(facts) && CompanionAgendaWaits.shutFromGame(c); } // an iron trip has its kit, until that failed, or hungry in a cave with no way up
         }
         pick = CompanionAgendaMine.form(goal, c, pick, facts);
-        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c)) return;
+        if (CompanionAgendaFood.fromHome(server, data, owner, goal, pick, facts, c) || CompanionLavaTrip.begin(server, owner, goal, c, pick, facts)) return;
         int[] counter = goal.counter(pick.key());
         if (counter[0] >= MAX_ATTEMPTS) {
             if (!CompanionAgendaDetour.setAside(goal, c, pick, goal.reason.isEmpty() ? "попытки исчерпаны." : goal.reason))
@@ -565,7 +565,7 @@ public final class CompanionAgenda {
         start(server, owner, goal, c, milestone, progress, plan, null);
     }
 
-    private static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
+    static void start(MinecraftServer server, UUID owner, Goal goal, CompanionEntity c, String milestone, List<Integer> progress,
                               List<PlannedAction> plan, Milestone mined) {
         Run run = new Run(goal.id, c.getUUID(), c.getId(), milestone, progress);
         run.mined = mined;
@@ -611,6 +611,7 @@ public final class CompanionAgenda {
         if (!neutral && CompanionAgendaStow.STOW.equals(run.milestone)) { CompanionAgendaStow.ended(goal, c); return; }
         if (neutral || COLLECT.equals(run.milestone) || SHIELD.equals(run.milestone)) return;
         if (ASCEND.equals(run.milestone)) { CompanionAgendaWaits.climbed(data, owner, goal, c, outcome, error); return; }
+        if (CompanionLavaTrip.ended(data, owner, goal, c, run.milestone, outcome, error)) return;
         var book = goal.book();
         Milestone milestone = run.mined != null ? run.mined : book.milestone(run.milestone);
         if (milestone == null) return; else CompanionAgendaMine.brought(goal, milestone, run.progress, c);

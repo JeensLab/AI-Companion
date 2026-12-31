@@ -909,7 +909,7 @@ public final class CompanionEntity extends PathfinderMob implements Container {
         if (portals.walking()) return portals.entryCell();
         var player = getOwnerPlayer();
         // The player in the dragon's breath: its edge, not the player, or the breath's walls would look like a trap.
-        if (!autonomy.staysAtWork() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
+        if (!autonomy.staysAtWork() && !work.obsidian.seen.ear.stays() && (following || protecting) && player != null && (distanceToSqr(player) > 16 || player.getY() - getY() > 1.25)) return dragonBreath.meetingPoint(player, false);
         if (movementIntent != null && (gatheringLogs || gatheringDirt || work.isActive() || loot.hasPending())) return movementIntent;
         var path = getNavigation().getPath();
         return path == null || getNavigation().isDone() ? null : path.getTarget();

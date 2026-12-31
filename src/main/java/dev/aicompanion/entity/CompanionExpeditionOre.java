@@ -46,6 +46,7 @@ final class CompanionExpeditionOre {
 
     /** The step has what it went for. */
     static boolean enough(CompanionWork w, int diamondsGained) {
+        if (CompanionLavaTrip.trip(w)) return !w.obsidian.seen.ear.on() || w.obsidian.seen.ear.found();
         return w.requestedItem.startsWith(IRON_ONLY) ? !ironShort(w) : diamondsGained >= w.requestedCount;
     }
 

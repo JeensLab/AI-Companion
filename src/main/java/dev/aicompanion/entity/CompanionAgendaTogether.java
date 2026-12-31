@@ -82,11 +82,13 @@ final class CompanionAgendaTogether {
 
     /**
      * An unmet milestone the goal goes past: the bow put off till there is something to make it of; and in the dragon goal what is made at
-     * home, away from home and once the goal has set out.
+     * home, away from home and once the goal has set out. Down in his mine with the obsidian still to get, food and cobblestone he has the mine's
+     * own ration of are topped up when he is above again: a steak eaten after a fight is no reason to climb out and come back.
      */
     static boolean passes(Goal goal, Milestone milestone, CompanionFacts facts) {
         if (!milestone.supported() || !goal.playbook().equals("defeat_ender_dragon")) return false;
         if (!facts.home()) return true;
+        if (milestone.rationBelow(facts) && !goal.book().milestone("stock:obsidian").satisfied(facts, goal.fallback, goal.book().milestones())) return true;
         if (milestone.kind() == Kind.BOW) return goal.bowPutOff || goal.reached.contains(SET_OUT) && !goal.reached.contains(BOW_AGAIN);
         return goal.reached.contains(SET_OUT);
     }

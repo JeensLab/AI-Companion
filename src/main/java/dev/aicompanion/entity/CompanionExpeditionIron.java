@@ -20,20 +20,27 @@ final class CompanionExpeditionIron {
 
     private static boolean trip(CompanionWork w) { return w.requestedItem.startsWith(CompanionExpeditionOre.IRON_ONLY); }
 
+    /** The height a trip of its own level works at: iron's, or the one lava is looked for at ({@link CompanionLavaTrip}, the same way there). */
+    private static int feet(CompanionWork w) { return trip(w) ? w.mine.deep().ironFeet : w.obsidian.seen.ear.feet; }
+
+    private static boolean leveled(CompanionWork w) { return trip(w) || CompanionLavaTrip.trip(w); }
+
     /** The height of the tunnels of this step. */
     static int depth(CompanionWork w, ServerLevel level) {
         int deepest = CompanionShaftPlan.targetFeetY(level.getMinBuildHeight());
         // A mine begun far under iron has no way up to it by itself (entranceTooDeep sends him up first): it goes on as for diamonds.
-        boolean fromAbove = w.mine.exists() && w.mine.entrance().getY() >= w.mine.deep().ironFeet - TOO_DEEP;
-        return trip(w) && fromAbove ? Math.max(deepest, w.mine.deep().ironFeet) : deepest;
+        boolean fromAbove = w.mine.exists() && w.mine.entrance().getY() >= feet(w) - TOO_DEEP;
+        return leveled(w) && fromAbove ? Math.max(deepest, feet(w)) : deepest;
     }
 
-    /** The whole mine lies under iron, and there is a higher ground it was begun from: up, for a mine of iron's own. */
+    /** The whole mine lies under iron, or under where lava is dug to from above, and there is a higher ground it was begun from: up, for a mine of its own. */
     static boolean entranceTooDeep(CompanionWork w) {
         CompanionMineSite mine = w.mine;
-        int low = mine.deep().ironFeet - TOO_DEEP;
-        return trip(w) && mine.exists() && mine.origin() != null && mine.entrance().getY() < low && mine.origin().getY() >= low;
+        int low = trip(w) ? feet(w) - TOO_DEEP : feet(w) - 1;
+        return leveled(w) && mine.exists() && mine.origin() != null && mine.entrance().getY() < low && mine.origin().getY() >= low;
     }
+
+    static String tooDeep(CompanionWork w) { return trip(w) ? "Железа так глубоко почти нет." : "Моя шахта ниже лавы, к ней отсюда не выйти."; }
 
     /** A step after diamonds gets the stairs put aside below back. */
     static void begin(CompanionWork w, boolean surfaceOnly) {
@@ -43,7 +50,7 @@ final class CompanionExpeditionIron {
     /** The first stand of the mine at iron's level or below with stairs going down from it (not the flat of a base moved on); -1 when none. */
     private static int cut(CompanionWork w, ServerLevel level) {
         List<BlockPos> stands = w.mine.stands();
-        if (!trip(w)) return -1;
+        if (!leveled(w)) return -1;
         for (int i = 0; i + 1 < stands.size(); i++) if (stands.get(i).getY() <= depth(w, level) && stands.get(i + 1).getY() < stands.get(i).getY()) return i;
         return -1;
     }
