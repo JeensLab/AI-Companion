@@ -52,7 +52,10 @@ final class CompanionExtinguish extends Goal {
         long now = level.getGameTime();
         if (now - lookedAt < AGAIN) return false;
         lookedAt = now;
+        int unanswered = c.work.route.busyAnswers() + c.work.route.notSearchedAnswers();
         path = leaving ? outOfFlames(level) : plan(level);
+        // The search was busy, or he is in the air of the blow: in the flames that is asked again at once, half a second more sets him alight.
+        if (path == null && leaving && c.work.route.busyAnswers() + c.work.route.notSearchedAnswers() != unanswered) lookedAt = now - AGAIN;
         return path != null;
     }
 
