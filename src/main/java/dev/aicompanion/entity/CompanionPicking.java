@@ -753,7 +753,7 @@ public final class CompanionPicking {
             var drops = CompanionTools.drops(broken, level, pos, null, c, tool);
             if (!level.destroyBlock(pos, false, c, 512)) { passed.add(pos); continue; }
             // A cut leaf can land on a leaf or trunk top out of reach: drop it at his feet, picked on the spot (review, 408).
-            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops);
+            c.dropHarvest(leafOrder ? c.blockPosition() : pos, drops); dev.aicompanion.CompanionDiagnostics.event(c.diagnosticTrace(), "block_taken", "entity", c.getUUID(), "pos", pos.toShortString(), "block", net.minecraft.core.registries.BuiltInRegistries.BLOCK.getKey(broken.getBlock()), "for", name());
             for (ItemStack drop : drops) if (leafOrder ? drop.is(ItemTags.LEAVES) : drop.is(item)) due += drop.getCount();
         }
         CompanionTools.wearOnBreak(tool, level, state, target, c);

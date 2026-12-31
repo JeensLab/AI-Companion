@@ -426,9 +426,14 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return newOnly;
             // A resumed order keeps the starting bag and counting mode of the interrupted one: the baseline is still in the bag.
-            boolean keep = resumed && companion.hasObtainBaseline(action.item());
+            String item = action.item();
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, action.count());
+                if (member != null) item = member;
+            }
+            boolean keep = resumed && companion.hasObtainBaseline(item);
             boolean mode = resumed ? keep : newOnly;
-            companion.beginObtain(action.item(), mode, keep);
+            companion.beginObtain(item, mode, keep);
             return mode;
         });
     }
@@ -467,6 +472,11 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
             if (item == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), dev.aicompanion.entity.CompanionLeaves.refusal(companion, level, action.count()));
             // «Кровать» of no colour is the bed the bag makes or holds, rather than a sheep sought for white wool (BEDCR).
             item = dev.aicompanion.entity.CompanionBeds.forBag(companion, item, action.count());
+            if (item != null && item.startsWith("#")) {
+                String member = dev.aicompanion.entity.CompanionGroupLookup.memberOf(companion, item, Math.max(1, action.count()));
+                if (member == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не понял, какой предмет нужен.");
+                item = member;
+            }
             // A bag of several kinds meets the leaf order as one count: the check counts them all, and no tree is cut for it.
             if (byTheBag && dev.aicompanion.entity.CompanionLeaves.isFamily(item))
                 return new CompanionPlanRunner.Expansion(java.util.List.of(

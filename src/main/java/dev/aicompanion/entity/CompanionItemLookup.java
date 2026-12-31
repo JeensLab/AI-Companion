@@ -356,6 +356,21 @@ public final class CompanionItemLookup {
         return null;
     }
 
+    /** The member of a tag group that really stands about him (most seen), else its first member; null for an unknown tag. */
+    public static String memberForGroup(String group, List<ItemStack> carried, java.util.function.Function<Item, CompanionReach.Available> reachable) {
+        List<Item> list = members(group);
+        if (list.isEmpty()) return null;
+        for (Item member : list) for (ItemStack stack : carried) if (stack.is(member) && stack.getCount() > 0)
+            return BuiltInRegistries.ITEM.getKey(member).toString();
+        String best = null; int most = -1;
+        for (Item member : list) {
+            CompanionReach.Available seen = reachable == null ? null : reachable.apply(member);
+            int countSeen = seen == null ? 0 : seen.count();
+            if (countSeen > most) { most = countSeen; best = BuiltInRegistries.ITEM.getKey(member).toString(); }
+        }
+        return best;
+    }
+
     public static List<Item> members(String tag) {
         ResourceLocation id = ResourceLocation.tryParse(tag.startsWith("#") ? tag.substring(1) : tag);
         if (id == null) return List.of();
