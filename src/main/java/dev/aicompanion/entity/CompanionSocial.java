@@ -249,10 +249,11 @@ final class CompanionSocial {
             if (activity.length() > 180) activity = activity.substring(0, 180);
             if (owner.hasActiveWorkOrder() && offer("company:work", "Товарищ рядом, я продолжаю работу: " + activity
                     + ". Можно перекинуться словом о занятии, не отчитываясь о каждой партии; завершение дела не подтверждено.", topicGap)) return;
-            if (!player.getMainHandItem().isEmpty() && offer("company:equipment", "Товарищ рядом, в его руке сейчас: "
-                    + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", topicGap)) return;
+            // By the item: a crafting table held for hours was remarked on every four minutes (game 31.12).
+            if (!player.getMainHandItem().isEmpty() && offer("company:equipment:" + player.getMainHandItem().getItem(), "Товарищ рядом, в его руке сейчас: "
+                    + player.getMainHandItem().getHoverName().getString() + ". Можно высказать отношение к этому предмету, без выдуманной истории его получения.", 20 * 60 * 20)) return;
             // A world loaded in the rain has it in the Nether and the End as well, for good.
-            if (world.on() && owner.level().isRaining() && owner.level().dimensionType().hasSkyLight() && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
+            if (world.on() && owner.level().isRaining() && owner.level().getBrightness(net.minecraft.world.level.LightLayer.SKY, BlockPos.containing(owner.getEyePosition())) > 0 && offer("company:weather", "Мы рядом, сейчас идёт дождь. Начался ли он только что и есть ли у нас крыша — неизвестно.", topicGap)) return;
             String memory = owner.deeds.conversationMemory(now);
             if (!memory.isEmpty() && offer("company:memory", "Мы рядом. Можно вспомнить подтверждённое прошлое дело из журнала, "
                     + "если оно связано с разговором; не повторяй жалобы и перечень добычи. Прошлые записи: "
