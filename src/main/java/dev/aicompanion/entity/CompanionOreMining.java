@@ -120,7 +120,7 @@ final class CompanionOreMining {
         return true;
     }
 
-    private void beginOrder() {
+    void beginOrder() {
         long order = w.owner.activeWorkId();
         if (order == homeWork) return;
         homeWork = order; home = w.owner.blockPosition(); pitStand = lastPitStand = null; pitSteps = dugCells = 0; noWalkHome = null; opened = bagFull = false;
@@ -128,53 +128,6 @@ final class CompanionOreMining {
     }
 
     /** The pickaxe this ore needs: the best carried one that really drops it, otherwise made the usual way. */
-    void prepareOrePickaxe() {
-        beginOrder();
-        if (w.pickaxeSense.tick()) return;
-        BlockState sample = w.ore.sampleIn(w.owner.level()).defaultBlockState();
-        ItemStack best = ItemStack.EMPTY;
-        float speed = -1;
-        for (ItemStack stack : w.items.carriedItems())
-            if (stack.is(ItemTags.PICKAXES) && stack.isCorrectToolForDrops(sample) && stack.getDestroySpeed(sample) > speed) { best = stack; speed = stack.getDestroySpeed(sample); }
-        if (!best.isEmpty()) {
-            if (w.owner.getOffhandItem() == best) w.owner.unequipForSupport("offhand");
-            CompanionActionResult equipped = w.owner.equipForWork(BuiltInRegistries.ITEM.getKey(best.getItem()).toString());
-            if (!equipped.success()) { w.finish(false, equipped.message()); return; }
-            // The limit is on tries in a row: a long order for all wears out more than one pickaxe.
-            w.orePickaxeAttempts = 0;
-            if ((w.goalOre != null ? w.goalOreWanted : w.oreWanted) == ALL) w.woodAttempts = 0;
-            w.owner.workStatus("Кирка готова, ищу «" + w.ore.oreName + "».");
-            w.phase = CompanionWork.Phase.ORE; w.resetTarget();
-            return;
-        }
-        if (nothingToMine((ServerLevel) w.owner.level())) return;
-        if (++w.orePickaxeAttempts > 3) { w.finish(false, "Не получилось подготовить кирку для «" + w.ore.oreName + "». Вещи у меня."); return; }
-        if (w.ore.pickaxeIn(w.owner.level()) == Items.IRON_PICKAXE && w.items.countCarried(Items.IRON_INGOT) < CompanionCraftCosts.ingotCost("minecraft:iron_pickaxe")) {
-            // Like a player: iron first, smelted, then the pickaxe, then back to this ore.
-            if (w.ironPrep || w.ironMines > 0) { w.finish(false, "Не получилось подготовить железную кирку для «" + w.ore.oreName + "». Вещи у меня."); return; }
-            w.owner.workStatus("Для «" + w.ore.oreName + "» нужна железная кирка. Сначала добуду и переплавлю железо.");
-            w.ironTool = "minecraft:iron_pickaxe"; w.ironToolCount = 1; w.ironNeeded = CompanionCraftCosts.ingotCost(w.ironTool); w.phase = CompanionWork.Phase.IRON;
-            return;
-        }
-        w.owner.workStatus("Для «" + w.ore.oreName + "» нужна " + CompanionWork.itemName(w.ore.pickaxeIn(w.owner.level())).toLowerCase(java.util.Locale.ROOT) + ", сначала сделаю её.");
-        w.requestedItem = BuiltInRegistries.ITEM.getKey(w.ore.pickaxeIn(w.owner.level())).toString(); w.requestedCount = 1; w.craftAttempts = 0;
-        w.phase = CompanionWork.Phase.CRAFT;
-    }
-
-    /**
-     * «Всю руду» is an order for every kind: no pickaxe is made, nor iron got for one, for a kind that is not in sight as the order
-     * starts. True while the look is still going; a look that saw none leaves the order to end as any that found nothing.
-     */
-    private boolean nothingToMine(ServerLevel level) {
-        if (w.oreWanted != ALL || w.goalOre != null || w.ironPrep || w.oreMined > 0 || w.oreCandidates != null) return false;
-        if (w.oreSearch == null) w.oreSearch = new CompanionOre.Search(level, w.owner.blockPosition(), w.owner, w.owner.getSearchRadius(), w.ore);
-        if (!w.oreSearch.scan(level)) return true;
-        if (!w.oreSearch.results(level).isEmpty()) { w.oreSearch = null; return false; } // the mining takes its own look
-        w.oreCandidates = new ArrayList<>();
-        w.phase = CompanionWork.Phase.ORE; w.resetTarget();
-        return true;
-    }
-
     /**
      * Iron for a tool, recounted from the bag at every step: enough ingots — the tool; raw iron — the furnace;
      * nothing — iron ore first. Each stage reports back here instead of ending the work.
@@ -255,7 +208,7 @@ final class CompanionOreMining {
         // The drop of the block just broken fell below the column that was the way to it: nothing brings it up to him where he
         // stands, so the column comes down now and the drop is taken from the ground (the owner, 27.11: half a minute on top of
         // the column over a drop below it, then the column broken by hand).
-        if (!w.oreDone && w.owner.loot.waitsBelowHisColumn()) { w.owner.temporaryPillar.requestCleanup(); return; }
+        if (!w.oreDone && CompanionLootWatches.waitsBelowHisColumn(w.owner.loot)) { w.owner.temporaryPillar.requestCleanup(); return; }
         // His own way down is being walked: no next ore and no walk until it is down (the pickup waits for the same descent).
         if (w.owner.temporaryPillar.isRecovering() || w.owner.temporaryBridge.isRecovering()) return;
         // The bag answers, not the blocks broken: the drop it gained in the promise met is the order done (the owner, 26.11:
@@ -264,7 +217,7 @@ final class CompanionOreMining {
         // The drop of the ore just broken is taken first: a player picks up what he cut free before the next swing, and the
         // pickup has its own priority — the mine waits for it here rather than starting the next block over the drop (the
         // owner, 1.12: «должен как сломает сразу идти подбирать а не тупить»). A drop the pickup gave up is no wait.
-        if (!brokenDrop.isEmpty() && w.owner.loot.stillLies(brokenDrop)) return;
+        if (!brokenDrop.isEmpty() && CompanionLootWatches.stillLies(w.owner.loot, brokenDrop)) return;
         // The way's own climb is ticked every tick of its arc, the jump included: a body in the air is no reason to skip it.
         if (!w.owner.onGround() && !w.owner.isInWater()
                 && !w.owner.temporaryPillar.isWayActive() && !w.owner.temporaryBridge.isActive()) return;

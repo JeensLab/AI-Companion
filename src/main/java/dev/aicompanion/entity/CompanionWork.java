@@ -843,7 +843,7 @@ public final class CompanionWork {
             case WOOD_DONE -> finish(owner.didLastTaskSucceed(), owner.getLastTaskResult());
             case FURNACE -> furnaces.prepareFurnace(level);
             case COOK -> furnaces.cook(level);
-            case ORE_PICK -> oreMining.prepareOrePickaxe();
+            case ORE_PICK -> CompanionWorkOre.prepareOrePickaxe(this);
             case ORE -> oreMining.mineOre(level);
             case IRON -> oreMining.ironStep(level);
             case EXPEDITION -> expedition.tick(level);
