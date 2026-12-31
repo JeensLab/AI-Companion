@@ -34,7 +34,7 @@ final class CompanionThrowOrder {
     /** «Лишние кирки», «ненужные мечи»: which of them are spare is not told by the word. */
     private static final Pattern SPARE_ONES = Pattern.compile("(?U)\\b(?:лишн|ненужн|запасн)(?:ые|ие)\\b");
     private static final Pattern NOUN = Pattern.compile("(?U)\\p{L}+(?:[ -]\\p{L}+)*");
-    private static final int MOST = 640;
+    private static final int MOST = CompanionPlanCodec.MAX_CRAFT;
 
     private CompanionThrowOrder() { }
 

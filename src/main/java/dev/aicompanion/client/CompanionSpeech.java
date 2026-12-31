@@ -16,6 +16,8 @@ import java.util.function.BooleanSupplier;
 
 /** Routes cloud speech and plays replies through the shared positional audio queue. */
 public final class CompanionSpeech {
+    /** Announcement ChatScreen adds to a joke and speech synthesis strips before voicing the story. */
+    public static final String JOKE_INTRO = "Внимание, анекдот. ";
     private static final WindowsVoiceHint WINDOWS_VOICE_HINT = new WindowsVoiceHint();
     private static final MacOsVoiceHint MACOS_VOICE_HINT = new MacOsVoiceHint();
     private static final CloudVoiceHint CLOUD_VOICE_HINT = new CloudVoiceHint();
@@ -172,9 +174,8 @@ public final class CompanionSpeech {
         String voiceId = OpenRouterConfig.speechVoiceId(provider).get().trim();
         CompletableFuture<byte[]> synthesis;
         if (joke) {
-            String intro = "Внимание, анекдот. ";
-            var announcement = stored(engine, intro.strip(), key, voiceId, trace, Long.MAX_VALUE);
-            var story = synthesize(engine, line.substring(intro.length()), key, voiceId, trace);
+            var announcement = stored(engine, JOKE_INTRO.strip(), key, voiceId, trace, Long.MAX_VALUE);
+            var story = synthesize(engine, line.substring(JOKE_INTRO.length()), key, voiceId, trace);
             synthesis = announcement.thenCombine(story, (first, second) -> {
                 try { return VoicePcm.joinWithPause(first, second); }
                 catch (Exception error) { throw new CompletionException(error); }
