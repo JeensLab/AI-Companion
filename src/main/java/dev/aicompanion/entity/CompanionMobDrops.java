@@ -293,6 +293,16 @@ final class CompanionMobDrops {
         else if ((swims(target) ? wade(w, level, target) : w.route.follow(target.blockPosition(), 2)) != CompanionTravel.Step.WALKING) c.travel().reset();
     }
 
+    /**
+     * With blazes over a floor he walks to and a shield on his arm this hunt strikes with the blade. The bow keeps the shield down; with the
+     * blade he lost a fifth of the health in the same three minutes, and no arrows. One high over his head, or with no way to it, is the bow's.
+     */
+    boolean byBlade(net.minecraft.world.entity.LivingEntity target) {
+        return w.job == CompanionWork.Job.HUNT && w.phase == CompanionWork.Phase.DROPS && target instanceof net.minecraft.world.entity.monster.Blaze && floors.found()
+                && target.getY() - w.owner.getY() <= 3 && !w.owner.waterBucket.shooters.beyondReach(target)
+                && w.owner.getOffhandItem().canPerformAction(net.neoforged.neoforge.common.ItemAbilities.SHIELD_BLOCK);
+    }
+
     /** The goal has what it hunts for, part of it in the player's bag: {@link #got} counts his own only and would fight on. */
     void enough() { end(CompanionActionResult.ok("Хватит: «" + name() + "» у нас с тобой уже достаточно.")); }
 
