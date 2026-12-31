@@ -87,7 +87,10 @@ final class CompanionMobDrops {
     /** Where he stood when he chose the last one, and that spot once he has stepped out of the fight to eat: from where he ate nobody may be in sight. */
     private BlockPos chosenAt, back;
 
-    CompanionMobDrops(CompanionWork w) { this.w = w; }
+    /** What flies is struck where its drop can be fetched. */
+    final CompanionPreyFloors floors;
+
+    CompanionMobDrops(CompanionWork w) { this.w = w; floors = new CompanionPreyFloors(w); }
 
     /** The monsters that drop the item; empty for an item none drops so. */
     static synchronized List<EntityType<?>> sources(ServerLevel level, Item item) {
@@ -238,7 +241,7 @@ final class CompanionMobDrops {
         if (kinds.isEmpty()) return CompanionActionResult.failed("Такое я с монстров не добываю: " + id + ".");
         if (spent()) return CompanionActionResult.blocked("Я ранен: в бой за «" + new ItemStack(asked).getHoverName().getString() + "» сейчас не пойду. Поем — тогда.");
         item = asked; wanted = count; before = w.items.countCarried(item);
-        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null;
+        passed.clear(); chased = null; spawner = null; looked = 0; waited = 0; chosenAt = c.blockPosition(); back = null; floors.begin();
         return null;
     }
 
@@ -259,15 +262,20 @@ final class CompanionMobDrops {
         if (c.hasPendingLoot()) { c.setTarget(null); return; }
         if (!c.freeCell.forDrops(List.of(new ItemStack(item)))) { end(CompanionActionResult.blocked(CompanionPicking.FULL_BAG + (got == 0 ? "" : " Добыл " + got + " из " + wanted + "."))); return; }
         if (spawner == null && level.getGameTime() - looked >= SPAWNER_LOOK) { looked = level.getGameTime(); spawner = spawner(c, level, kinds); }
+        if (kinds.contains(EntityType.BLAZE)) {
+            alive = floors.reached(level, alive, item);
+            if (alive == null) return;
+        }
         if (alive.isEmpty()) {
             if (back != null && w.route.follow(back, 2) == CompanionTravel.Step.WALKING) { c.workStatus("Поел, возвращаюсь за «" + name() + "»."); return; }
             if (back != null) { back = null; c.travel().reset(); }
             if (waitsBySpawner(level, got)) return;
-            String rest = passed.isEmpty() ? "больше рядом не с кого" : "до остальных не добрался";
+            boolean left = !passed.isEmpty() || floors.beyond();
+            String rest = left ? "до остальных не добрался" : "больше рядом не с кого", lead = floors.beyond() ? CompanionPreyFloors.LEAD : "";
             // Some got: obtain_item plans the rest again and says what is missing. None: it ends here.
-            if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "."));
-            else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "."));
-            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, passed.isEmpty() ? "Рядом не нашёл, с кого добыть «" + name() + "»." : "Вижу, с кого добыть «" + name() + "», но добраться не смог.")));
+            if (got > 0) end(CompanionActionResult.failed("Добыл «" + name() + "»: " + got + " из " + wanted + ", " + rest + "." + lead));
+            else if (w.huntKills > 0) end(CompanionActionResult.blocked("Убил " + w.huntKills + ", но «" + name() + "» не выпало, а " + rest + "." + lead));
+            else end(CompanionActionResult.blocked(CompanionLookAround.told(c, null, floors.beyond() ? "Вижу, с кого добыть «" + name() + "», но упадёт оно там, куда мне не дойти и не достать." + lead : left ? "Вижу, с кого добыть «" + name() + "», но добраться не смог." : "Рядом не нашёл, с кого добыть «" + name() + "».")));
             return;
         }
         waited = 0; chosenAt = c.blockPosition(); back = null;
