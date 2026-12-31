@@ -2,6 +2,7 @@ package dev.aicompanion.entity;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
@@ -17,7 +18,9 @@ import net.minecraft.world.phys.Vec3;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * The one answer to «how does he get to this block and work it», asked by every place that chooses a target. The answer is a
@@ -75,6 +78,12 @@ public final class CompanionReach {
     }
 
     private CompanionReach() { }
+
+    /** The last decision line said for a companion: a way asked again every tick is one decision, not sixty lines. */
+    private static final java.util.Map<UUID, String> SAID = java.util.Collections.synchronizedMap(
+            new java.util.LinkedHashMap<UUID, String>(64, .75F, true) {
+                @Override protected boolean removeEldestEntry(java.util.Map.Entry<UUID, String> eldest) { return size() > 64; }
+            });
 
     /**
      * How he gets to this block and works it. {@code reach}: how close a stand cell must be; {@code forTheDrop}: the drop must
@@ -322,7 +331,7 @@ public final class CompanionReach {
                         BlockPos floor = cell.below();
                         BlockState floorState = level.getBlockState(floor);
                         if (!floorState.getCollisionShape(level, floor).isEmpty()) continue;   // a ledge or his own floor: nothing to lay
-                        if (!level.getFluidState(floor).isEmpty()) { free = false; break; }
+                        if (!floorState.canBeReplaced() || !level.getFluidState(floor).isEmpty()) { free = false; break; }
                         cells.add(floor.immutable());
                     }
                     if (!free) continue;
@@ -351,15 +360,15 @@ public final class CompanionReach {
         return fallback;
     }
 
-    /** How many cells of floor he carries: any full block item in the bag or hands is a cell of a bridge. */
+    /** How many cells of floor he carries: a full block he can also break again (one needing a pickaxe he lacks is no floor). */
     public static int bridgeBlocks(CompanionEntity c) {
         int count = 0;
         for (int slot = 0; slot < c.getContainerSize(); slot++) {
             ItemStack stack = c.getItem(slot);
-            if (placeable(stack)) count += stack.getCount();
+            if (placeable(c, stack)) count += stack.getCount();
         }
-        if (placeable(c.getMainHandItem())) count += c.getMainHandItem().getCount();
-        if (placeable(c.getOffhandItem())) count += c.getOffhandItem().getCount();
+        if (placeable(c, c.getMainHandItem())) count += c.getMainHandItem().getCount();
+        if (placeable(c, c.getOffhandItem())) count += c.getOffhandItem().getCount();
         return count;
     }
 
@@ -370,7 +379,48 @@ public final class CompanionReach {
      */
     public static boolean placeable(ItemStack stack) {
         return !stack.isEmpty() && stack.getItem() instanceof BlockItem item
+                && CompanionPillar.isSoilBlock(item.getBlock())
                 && item.getBlock().defaultBlockState().isCollisionShapeFullBlock(EmptyBlockGetter.INSTANCE, BlockPos.ZERO);
+    }
+
+    /** The same and he can break that block again with a tool he carries: cobblestone needs his pickaxe to come back. */
+    public static boolean placeable(CompanionEntity c, ItemStack stack) {
+        if (!placeable(stack)) return false;
+        net.minecraft.world.level.block.state.BlockState state = ((BlockItem) stack.getItem()).getBlock().defaultBlockState();
+        if (!state.requiresCorrectToolForDrops()) return true;
+        if (c.getMainHandItem().isCorrectToolForDrops(state) || c.getOffhandItem().isCorrectToolForDrops(state)) return true;
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (c.getItem(slot).isCorrectToolForDrops(state)) return true;
+        return false;
+    }
+
+    /** The material for a bridge in his hand: the first full block of the hands or the bag that he can also break later. */
+    public static ItemStack bridgeMaterial(CompanionEntity c) {
+        if (placeable(c, c.getMainHandItem())) return c.getMainHandItem();
+        if (placeable(c, c.getOffhandItem())) return c.getOffhandItem();
+        for (int slot = 0; slot < c.getContainerSize(); slot++) if (placeable(c, c.getItem(slot))) return c.getItem(slot);
+        return ItemStack.EMPTY;
+    }
+
+    /** One line per decision, in the game log as well as the journal: the block, where it is, how far up and across, the answer, the shape, and why not. */
+    public static void decision(CompanionEntity c, BlockPos block, How how) {
+        if (!(c.level() instanceof ServerLevel level) || !level.hasChunkAt(block)) return;
+        BlockPos feet = c.blockPosition();
+        double across = Math.hypot(block.getX() + .5D - c.getX(), block.getZ() + .5D - c.getZ());
+        String answer = how.way().name().toLowerCase(Locale.ROOT);
+        String line = block.toShortString() + "|" + answer + "|" + how.steps() + "|" + how.gap() + "|" + how.why();
+        if (line.equals(SAID.get(c.getUUID()))) return;
+        SAID.put(c.getUUID(), line);
+        int rise = block.getY() - feet.getY();
+        String id = BuiltInRegistries.BLOCK.getKey(level.getBlockState(block).getBlock()).toString();
+        String text = block.toShortString() + " «" + id + "»: " + (rise >= 0 ? "+" + rise : String.valueOf(rise)) + " вверх/"
+                + Math.round(across * 10) / 10D + " вбок → " + answer + " (" + how.shape() + ")"
+                + (how.steps() > 0 ? ", " + how.steps() + " шагов земли" : how.gap() > 0 ? ", " + how.gap() + " клеток пола" : "")
+                + (how.why().isEmpty() ? "" : "; почему: " + how.why());
+        dev.aicompanion.CompanionDiagnostics.say(c.diagnosticTrace(), "way_decision", text, "entity", c.getUUID(),
+                "block", block.toShortString(), "id", id,
+                "rise", rise, "across", Math.round(across * 100) / 100D,
+                "answer", answer, "shape", how.shape(),
+                "steps", how.steps(), "gap", how.gap(), "why", how.why());
     }
 
     /** Air for a body at this cell: nothing solid there or over it, no fluid, inside the border and the loaded world. */

@@ -12,6 +12,7 @@ import dev.aicompanion.entity.CompanionMineSite;
 import dev.aicompanion.entity.CompanionPlaybooks;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.AfterBatch;
+import net.minecraft.gametest.framework.BeforeBatch;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
@@ -52,7 +53,10 @@ public final class CompanionDiamondGoalTests {
 
     @AfterBatch(batch = "diamond_goal_ends") public static void afterEnds(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_underfoot") public static void afterUnderfoot(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
-    @AfterBatch(batch = "diamond_goal_top_up") public static void afterTopUp(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
+    private static long topUpClock;
+    /** The top-up of the kit is a daylight scene: at dusk the night rule sends him down with what he has, and this test is about the full kit. */
+    @BeforeBatch(batch = "diamond_goal_top_up") public static void dayForTopUp(ServerLevel level) { topUpClock = level.getDayTime(); level.setDayTime(1000); }
+    @AfterBatch(batch = "diamond_goal_top_up") public static void afterTopUp(ServerLevel level) { level.setDayTime(topUpClock); CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_progress") public static void afterProgress(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_save") public static void afterSave(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
     @AfterBatch(batch = "diamond_goal_switch") public static void afterSwitch(ServerLevel level) { CompanionFixtureCleanup.afterAtomicTests(level); }
