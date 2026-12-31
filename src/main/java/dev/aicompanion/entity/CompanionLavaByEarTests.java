@@ -52,7 +52,7 @@ public final class CompanionLavaByEarTests {
         int[] phase = {0, 0};
         h.onEachTick(() -> {
             boolean trip = f.c.work.job == CompanionWork.Job.EXPEDITION && CompanionLavaTrip.trip(f.c.work) && f.c.getY() < h.absolutePos(new BlockPos(0, TOP - 4, 0)).getY();
-            boolean dig = f.c.work.job == CompanionWork.Job.OBSIDIAN && f.c.getLastTaskResult().contains("на звук");
+            boolean dig = CompanionLavaByEar.of(f.c).onTheWay();
             if (phase[0] == 0 && trip || phase[0] == 2 && dig) {
                 CompanionEvents.executeAction(f.p, "stop", "", 1);
                 phase[0]++;
@@ -102,7 +102,7 @@ public final class CompanionLavaByEarTests {
         Fixture f = fixture(h);
         CompanionFarRange.setOn(f.c, false);
         pursue(h, f);
-        goal(h, f).counter(CompanionLavaTrip.STEP)[0] = 2;
+        goal(h, f).counter(CompanionLavaTrip.STEP)[0] = CompanionLavaTrip.LIMIT - CompanionLavaTrip.SILENT;
         int[] below = {0};
         h.onEachTick(() -> {
             if (f.c.work.job == CompanionWork.Job.EXPEDITION && CompanionLavaTrip.trip(f.c.work) && !f.c.mineSite().tunnels().isEmpty() && ++below[0] == 100)
@@ -110,7 +110,7 @@ public final class CompanionLavaByEarTests {
         });
         h.succeedWhen(() -> {
             h.assertTrue(below[0] >= 100 && goal(h, f).state() == CompanionAgenda.State.BLOCKED, "Not asked yet: " + below[0] + " " + state(h, f));
-            h.assertTrue(goal(h, f).counter(CompanionLavaTrip.STEP)[0] == 3 && !CompanionFacts.of(f.c).belowMine(), "Not up after the last trip: " + state(h, f));
+            h.assertTrue(goal(h, f).counter(CompanionLavaTrip.STEP)[0] == CompanionLavaTrip.LIMIT && !CompanionFacts.of(f.c).belowMine(), "Not up after the last trip: " + state(h, f));
             h.assertTrue(goal(h, f).reason().contains("лавы"), "Not asked for the lava: " + state(h, f));
         });
     }
@@ -125,6 +125,121 @@ public final class CompanionLavaByEarTests {
         pursue(h, f);
         h.onEachTick(() -> h.assertTrue(!CompanionLavaTrip.trip(f.c.work), "Went down for lava: " + state(h, f)));
         h.succeedWhen(() -> h.assertTrue(goal(h, f).state() == CompanionAgenda.State.BLOCKED, "Not asked yet: " + state(h, f)));
+    }
+
+    /** A monster in his way at the starts of the dig, long to kill: after the fight he digs on from there, with no trip down made anew. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void foughtOnTheWayHeDigsOn(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        pursue(h, f);
+        int[] fights = {0}, paused = {0}, trips = {0};
+        boolean[] dug = {false}, down = {false};
+        net.minecraft.world.entity.monster.Husk[] foe = {null};
+        h.onEachTick(() -> {
+            boolean dig = below(h, f);
+            if (dig && !dug[0] && fights[0] < 3) {
+                fights[0]++;
+                var husk = net.minecraft.world.entity.EntityType.HUSK.create(h.getLevel());
+                husk.moveTo(f.c.getX(), f.c.getY(), f.c.getZ(), 0, 0);
+                husk.setNoAi(true);
+                husk.getAttribute(net.minecraft.world.entity.ai.attributes.Attributes.MAX_HEALTH).setBaseValue(100);
+                husk.setHealth(100);
+                h.getLevel().addFreshEntity(husk);
+                foe[0] = husk;
+            }
+            if (foe[0] != null && foe[0].isAlive() && f.c.getTarget() == null) f.c.setTarget(foe[0]);
+            if (goal(h, f).state() == CompanionAgenda.State.PAUSED_DANGER) paused[0]++;
+            boolean trip = f.c.work.job == CompanionWork.Job.EXPEDITION && CompanionLavaTrip.trip(f.c.work);
+            if (trip && !down[0]) trips[0]++;
+            down[0] = trip; dug[0] = dig;
+            h.assertTrue(trips[0] < 2, "Down anew after a fight: " + state(h, f));
+        });
+        h.succeedWhen(() -> h.assertTrue(paused[0] > 0 && count(f.c, Items.OBSIDIAN) >= 10, "Fights " + fights[0] + ", paused " + paused[0] + ", " + state(h, f)));
+    }
+
+    /** Heard on the last trip, and no way to it (bedrock about the lake): up and on the surface again, not left standing at the bottom. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = 20000)
+    public static void heardOnTheLastTripAndNotReachedHeComesUp(GameTestHelper h) {
+        Fixture f = fixture(h);
+        for (int x = 5; x <= 15; x++) for (int z = 15; z <= 26; z++) for (int y = LEVEL - 3; y <= LEVEL + 3; y++) set(h, x, y, z, Blocks.BEDROCK);
+        lake(h, 6, 16, true);
+        CompanionFarRange.setOn(f.c, false);
+        bow(f);
+        pursue(h, f);
+        goal(h, f).counter(CompanionLavaTrip.STEP)[0] = CompanionLavaTrip.LIMIT - CompanionLavaTrip.HEARD;
+        int[] dug = {0};
+        h.onEachTick(() -> {
+            if (CompanionLavaByEar.of(f.c).onTheWay()) dug[0]++;
+            // A goal that stops down there has him follow the player up afterwards: the place it stopped at counts.
+            h.assertTrue(goal(h, f).state() != CompanionAgenda.State.BLOCKED || !CompanionFacts.of(f.c).belowMine(), "Stopped at the bottom: " + state(h, f));
+        });
+        h.succeedWhen(() -> h.assertTrue(dug[0] > 0 && goal(h, f).state() == CompanionAgenda.State.BLOCKED && !CompanionFacts.of(f.c).belowMine() && goal(h, f).reason().contains("лавы"),
+                "Dug " + dug[0] + ", not up and asking: " + state(h, f)));
+    }
+
+    /** With the obsidian of the lake in the bag he comes up and lights the portal by the player. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = 14000)
+    public static void fromTheLakeUpToALitPortal(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        bow(f);
+        pursue(h, f);
+        boolean[] ten = {false};
+        h.onEachTick(() -> ten[0] |= count(f.c, Items.OBSIDIAN) >= 10 && CompanionFacts.of(f.c).belowMine());
+        h.succeedWhen(() -> h.assertTrue(ten[0] && CompanionPortalBuild.known(f.c, h.getLevel(), f.p.blockPosition(), 16) != null, "No portal by the player, ten below " + ten[0] + ": " + state(h, f)));
+    }
+
+    /** His mine was begun again under the lava's height: he starts one from the surface for the trip. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = 14000)
+    public static void aMineBegunAgainTooDeepIsNoEnd(GameTestHelper h) {
+        Fixture f = fixture(h);
+        lake(h, 6, 16, true);
+        f.c.mineSite().restart(f.c.mineSite().foot(), Direction.WEST);
+        f.c.mineSite().buried(true);
+        CompanionFarRange.setOn(f.c, false);
+        pursue(h, f);
+        h.succeedWhen(() -> h.assertTrue(count(f.c, Items.OBSIDIAN) >= 10, "No obsidian from the lake: " + state(h, f)));
+    }
+
+    /** The world is left and loaded again on his way to the sound: he still gets there. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void loadedAgainOnTheWayHeStillGetsThere(GameTestHelper h) {
+        Fixture[] f = {fixture(h)};
+        lake(h, 6, 16, true);
+        pursue(h, f[0]);
+        CompoundTag saved = new CompoundTag();
+        int[] phase = {0};
+        h.onEachTick(() -> {
+            if (phase[0] == 0 && below(h, f[0])) {
+                f[0].c.saveWithoutId(saved);
+                f[0].c.remove(net.minecraft.world.entity.Entity.RemovalReason.UNLOADED_TO_CHUNK);
+                phase[0] = 1;
+            } else if (phase[0] > 0 && phase[0] < 20 && ++phase[0] == 20) {
+                CompanionEntity again = AICompanionMod.COMPANION.get().create(h.getLevel());
+                again.load(saved);
+                CompanionLavaByEar.of(again).feet = f[0].c.work.obsidian.seen.ear.feet;
+                h.assertTrue(CompanionLavaByEar.of(again).heard() > 0, "What he heard is not kept");
+                h.assertTrue(h.getLevel().addFreshEntity(again), "Not loaded again");
+                f[0] = new Fixture(again, f[0].p);
+            }
+        });
+        h.succeedWhen(() -> h.assertTrue(phase[0] == 20 && count(f[0].c, Items.OBSIDIAN) >= 10, "Loaded " + phase[0] + ", " + state(h, f[0])));
+    }
+
+    /** Switched off with him on the stairs: the trip is over and the lava asked for from the surface. */
+    @GameTest(template = "marathon_cave", batch = "lava_by_ear", skyAccess = true, timeoutTicks = TIMEOUT)
+    public static void switchedOffOnTheTripHeComesUp(GameTestHelper h) {
+        Fixture f = fixture(h);
+        CompanionFarRange.setOn(f.c, false);
+        pursue(h, f);
+        boolean[] off = {false};
+        h.onEachTick(() -> {
+            if (off[0] || !CompanionLavaTrip.trip(f.c.work) || f.c.work.job != CompanionWork.Job.EXPEDITION || f.c.getY() > h.absolutePos(new BlockPos(0, TOP - 4, 0)).getY()) return;
+            CompanionLavaByEar.of(f.c).setOn(false);
+            off[0] = true;
+        });
+        h.succeedWhen(() -> h.assertTrue(off[0] && goal(h, f).state() == CompanionAgenda.State.BLOCKED && !CompanionFacts.of(f.c).belowMine(), "Off " + off[0] + ", not up and asking: " + state(h, f)));
     }
 
     private record Fixture(CompanionEntity c, ServerPlayer p) { }
@@ -177,12 +292,22 @@ public final class CompanionLavaByEarTests {
         h.assertTrue(taken.status() == CompanionActionResult.Status.ACCEPTED, "Goal not accepted: " + taken.message());
     }
 
+    /** Nothing is left for the goal to do meanwhile but the obsidian and the portal. */
+    private static void bow(Fixture f) {
+        f.c.setItem(8, new ItemStack(Items.BOW));
+        f.c.setItem(9, new ItemStack(Items.ARROW, 64));
+        f.c.setItem(10, new ItemStack(Items.ARROW, 32));
+    }
+
+    /** At the obsidian work at the lava's height: on his way to the lake, dug to its sound or, near enough, straight to it. */
+    private static boolean below(GameTestHelper h, Fixture f) { return f.c.work.job == CompanionWork.Job.OBSIDIAN && f.c.getY() < h.absolutePos(new BlockPos(0, LEVEL + 2, 0)).getY(); }
+
     private static Goal goal(GameTestHelper h, Fixture f) { return CompanionAgenda.goal(h.getLevel().getServer(), f.p.getUUID()); }
 
     private static int count(CompanionEntity c, Item item) { return CompanionFacts.of(c).carried(item); }
 
     private static String state(GameTestHelper h, Fixture f) {
         return goal(h, f).state() + " " + goal(h, f).reason() + " / " + f.c.getLastTaskResult() + " / " + f.c.blockPosition().subtract(h.absolutePos(BlockPos.ZERO)).toShortString()
-                + " / heard " + CompanionLavaByEar.of(f.c).heard() + " / " + f.c.getStoredItemsSummary();
+                + " / trips " + goal(h, f).counter(CompanionLavaTrip.STEP)[0] + " heard " + CompanionLavaByEar.of(f.c).heard() + " / " + f.c.getStoredItemsSummary();
     }
 }
