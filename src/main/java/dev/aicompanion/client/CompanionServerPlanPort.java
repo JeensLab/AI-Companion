@@ -456,17 +456,23 @@ public final class CompanionServerPlanPort implements CompanionPlanRunner.Port {
         return onServer(player -> {
             CompanionEntity companion = CompanionEvents.getOwnedCompanion(player);
             if (companion == null) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Компаньон выгружен из мира.");
-            if ("mine_ore".equals(action.type()))
-                return new CompanionPlanRunner.Expansion(java.util.List.of(action), null);
             // The bag that meets the order is the answer whatever tree stands by: sixteen oak leaves beside a spruce are not cut
             // from the spruce (the owner, 17.11). «Листва» is no item of its own: else the leaf block of a tree he can really
             // gather from, whatever species grows here (CompanionLeaves).
             net.minecraft.server.level.ServerLevel level = (net.minecraft.server.level.ServerLevel) companion.level();
-            int asked = action.count();
-            if ("obtain_item".equals(action.type()) && asked == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
-                asked = dev.aicompanion.entity.CompanionGroupLookup.visibleCount(companion, action.item());
-                if (asked <= 0) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не нашёл рядом подходящих блоков.");
+            if ("obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE) {
+                var counts = dev.aicompanion.entity.CompanionGroupLookup.visibleCounts(companion, action.item());
+                counts.entrySet().removeIf(entry -> entry.getValue() <= 0);
+                if (counts.isEmpty()) return new CompanionPlanRunner.Expansion(java.util.List.of(), "Не нашёл рядом подходящих блоков.");
+                // «Все такие блоки»: only the blocks that stand, of every member of the kind, with no craft ahead of them.
+                java.util.List<PlannedAction> all = new java.util.ArrayList<>();
+                for (var entry : counts.entrySet()) {
+                    all.add(new PlannedAction("gather_block", 0, entry.getValue(), entry.getKey()));
+                    all.add(new PlannedAction("verify_item", 0, entry.getValue(), entry.getKey()));
+                }
+                return new CompanionPlanRunner.Expansion(java.util.List.copyOf(all), null);
             }
+            int asked = action.count();
             boolean family = dev.aicompanion.entity.CompanionLeaves.isFamily(action.item());
             // A leaf order is leaves of any kind, whatever species the order named: the bag that meets it answers, else the
             // species named when its leaves can be come at, else the leaves of any other tree or hedge about (any #minecraft:leaves).

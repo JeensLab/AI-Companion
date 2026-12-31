@@ -411,6 +411,92 @@ public final class CompanionOrderWorldFirstTests {
         h.succeed();
     }
 
+    /** «Добудь забор», потом «собери всё»: no «все такие блоки» without the demonstrative word. */
+    @GameTest(template = "empty")
+    public static void collectAllAfterFenceOrderDoesNotTakeFences(GameTestHelper h) {
+        String first = CompanionLocalCommands.route("добудь забор", "Олег", RU);
+        h.assertTrue(first != null, "«добудь забор» went to the model");
+        String second = CompanionLocalCommands.route("собери всё", "Олег", RU);
+        h.assertTrue(second == null || !second.contains("obtain_item -1"), "«собери всё» ordered all of the last kind: " + second);
+        h.succeed();
+    }
+
+    /** «Сломай все заборы» with planks in the bag breaks the standing ones, never crafts new ones. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void allStandingFencesWithPlanksAreBrokenNotCrafted(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.OAK_PLANKS, 16));
+        c.setItem(2, new ItemStack(Items.STICK, 8));
+        c.setItem(3, new ItemStack(Items.CRAFTING_TABLE));
+        List<BlockPos> fences = List.of(new BlockPos(HOME_X + 3, FEET, HOME_Z + 2), new BlockPos(HOME_X + 4, FEET, HOME_Z + 2),
+                new BlockPos(HOME_X + 5, FEET, HOME_Z + 2));
+        for (BlockPos pos : fences) placedByPlayer(h, c, pos, Blocks.OAK_FENCE);
+        var future = say(h, c, "сломай все заборы");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            for (BlockPos pos : fences) h.assertTrue(h.getBlockState(pos).isAir(), "A standing fence was left: " + report);
+            h.assertTrue(count(c, Items.OAK_FENCE) >= 3, "The standing fences are not in the bag: " + report);
+        });
+    }
+
+    /** «Сломай все заборы» with two species and no materials takes all five and names no missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 20000)
+    public static void allStandingFencesOfTwoSpeciesAreAllBroken(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        List<BlockPos> fences = new ArrayList<>();
+        for (int i = 0; i < 3; i++) { BlockPos pos = new BlockPos(HOME_X + 3 + i, FEET, HOME_Z + 2); placedByPlayer(h, c, pos, Blocks.OAK_FENCE); fences.add(pos); }
+        for (int i = 0; i < 2; i++) { BlockPos pos = new BlockPos(HOME_X + 6 + i, FEET, HOME_Z + 2); placedByPlayer(h, c, pos, Blocks.SPRUCE_FENCE); fences.add(pos); }
+        var future = say(h, c, "сломай все заборы");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            for (BlockPos pos : fences) h.assertTrue(h.getBlockState(pos).isAir(), "A fence of the kind still stands: " + report);
+            h.assertTrue(count(c, Items.OAK_FENCE) + count(c, Items.SPRUCE_FENCE) >= 5, "Not all five fences are in the bag: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
+        });
+    }
+
+    /** «Сделай забор» with cherry planks in the bag makes a cherry fence, not a missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void makeFenceUsesPlanksInBag(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.CHERRY_PLANKS, 16));
+        c.setItem(2, new ItemStack(Items.STICK, 8));
+        BlockPos bench = new BlockPos(HOME_X + 3, FEET, HOME_Z + 3);
+        h.setBlock(bench, Blocks.CRAFTING_TABLE);
+        c.rememberPlaced(h.absolutePos(bench));
+        var future = say(h, c, "сделай забор");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.CHERRY_FENCE) >= 1, "No cherry fence was made: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
+        });
+    }
+
+    /** «Добудь доски» with birch logs in the bag makes birch planks, not a missing oak. */
+    @GameTest(template = "way_wide", timeoutTicks = 16000)
+    public static void plankOrderUsesLogsInBag(GameTestHelper h) {
+        flat(h, Blocks.GRASS_BLOCK);
+        CompanionEntity c = spawn(h);
+        c.setItem(0, new ItemStack(Items.DIAMOND_AXE));
+        c.setItem(1, new ItemStack(Items.BIRCH_LOG, 8));
+        var future = say(h, c, "добудь доски");
+        h.succeedWhen(() -> {
+            h.assertTrue(future.isDone() && !future.isCompletedExceptionally(), "Still running: " + c.getLastTaskResult());
+            String report = future.join().report();
+            h.assertTrue(count(c, Items.BIRCH_PLANKS) >= 1, "No birch planks were made: " + report);
+            h.assertTrue(!report.contains("Дуба рядом не нашёл"), "The report names a missing oak: " + report);
+        });
+    }
+
     /** No fence anywhere and planks and sticks in the bag: the fallback survives — he really crafts one. */
     @GameTest(template = "way_wide", timeoutTicks = 12000)
     public static void aFenceNowhereAboutIsCraftedForReal(GameTestHelper h) {
@@ -515,7 +601,10 @@ public final class CompanionOrderWorldFirstTests {
             Map.entry("budding_amethyst", "Цветущий аметист"),
             Map.entry("amethyst_shard", "Осколок аметиста"),
             Map.entry("purple_shulker_box", "Фиолетовый шалкер"),
-            Map.entry("barrel", "Бочка"));
+            Map.entry("barrel", "Бочка"),
+            Map.entry("birch_planks", "Берёзовые доски"),
+            Map.entry("birch_log", "Берёзовое бревно"),
+            Map.entry("spruce_planks", "Еловые доски"));
 
     private static final Function<Item, String> RU = CompanionOrderWorldFirstTests::russianName;
 

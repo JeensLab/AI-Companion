@@ -302,7 +302,8 @@ public final class CompanionPlanRunner {
             // the replan after each of its steps asks for that part only, so a shortage the world cannot fill is not asked
             // again and the order ends with the honest count (PATH7).
             PlannedAction promised = action;
-            for (int at = expansion.steps().size() - 1; at >= 0; at--) {
+            boolean allVisible = "obtain_item".equals(action.type()) && action.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
+            for (int at = expansion.steps().size() - 1; at >= 0 && !allVisible; at--) {
                 PlannedAction step = expansion.steps().get(at);
                 if ("verify_item".equals(step.type())) { promised = new PlannedAction(action.type(), action.seconds(), step.count(), action.item(), action.slot(), action.location()); break; }
             }
@@ -315,19 +316,6 @@ public final class CompanionPlanRunner {
                 });
             });
         }
-        // An ore order's number is the promise the world really gives, not the wish: the step is resolved once against the world
-        // before it runs, so the task line, the promise and the report say one count (the owner, 27.11: sixteen on the line over
-        // ten blocks, and «накопал только 3 из 10»).
-        if ("mine_ore".equals(action.type()) && run.oreResolved.add(index)) return port.expand(action).thenCompose(expansion -> {
-            // A port that does not know ore orders (a test stub) leaves the step as the plan has it.
-            if (expansion.refusal() != null || expansion.steps().size() != 1 || !"mine_ore".equals(expansion.steps().getFirst().type()))
-                return step(run, index, action, retried);
-            PlannedAction resolved = expansion.steps().getFirst();
-            CompanionDiagnostics.event(port.trace(), "ore_promise", "step", number, "asked", action.count(), "promise", resolved.count());
-            if (resolved.count() == action.count()) return step(run, index, action, retried);
-            run.plan.set(index, resolved);
-            return step(run, index, resolved, retried);
-        });
         // A craft the bag cannot make first takes what it lacks from the chests; each step is asked once.
         // Asked once more after a take: the craft runs at the chest, where the bench counted on beside him may be out of reach.
         if ("craft_item".equals(action.type()) && action.count() > 0 && !retried && !(run.obtain != null && index < run.obtainEnd)
@@ -499,7 +487,11 @@ public final class CompanionPlanRunner {
                     run.reports.add(supplied ? result.success() ? CompanionCraftStock.took(action) : null
                             : run.cameShort == null ? CompanionStepReport.goneOn(action, verdict.reason(), result.message()) : CompanionShortOrder.CAME_SHORT + result.message());
                     if (inObtain) {
-                        if (index + 1 < run.obtainEnd) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
+                        if (index + 1 < run.obtainEnd) {
+                            // «Все такие блоки» gathers every member of the kind it counted, with no mid-chain replan that would lose the rest.
+                            boolean allVisible = "obtain_item".equals(run.obtain.type()) && run.obtain.count() == dev.aicompanion.entity.CompanionWork.ALL_VISIBLE;
+                            if (!allVisible) { run.replan = true; run.before = layout; run.lastFailed = false; run.lastMessage = result.message(); }
+                        }
                         else {
                             PlannedAction finished = run.obtain;
                             PlannedAction next = index + 1 < run.plan.size() ? run.plan.get(index + 1) : null;
@@ -940,8 +932,6 @@ public final class CompanionPlanRunner {
         /** The build_portal step put back after the obtain_item inserted for it, and the item it lacked. */
         PlannedAction builtAfter;
         String builtFor;
-        /** The ore steps whose count was already resolved against the world: asked once each, not again at every retry. */
-        final java.util.Set<Integer> oreResolved = new java.util.HashSet<>();
         /** The shortage line of a fish step whose rod is being got: said if the rod cannot be got either. */
         String builtBecause;
         /** The crafts already asked about the chests and the takes put before them, each by itself. */
