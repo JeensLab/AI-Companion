@@ -231,10 +231,11 @@ public final class CompanionWork {
     int gameTravels;
     final java.util.Map<net.minecraft.world.item.Item, Integer> gameBagBefore = new java.util.HashMap<>();
     /** While choosing the next ore: those no walk from here reaches, and those no tunnel from here reaches. */
-    final Set<BlockPos> oreOffFoot = new HashSet<>(), oreNoTunnel = new HashSet<>();
+    final Set<BlockPos> oreOffFoot = new HashSet<>(), oreNoTunnel = new HashSet<>(), oreNoReturn = new HashSet<>();
     /** Cells of the own tunnel still to dig, in order; the top of its stairs is the way back out. */
     final java.util.Deque<BlockPos> oreTunnel = new java.util.ArrayDeque<>();
     BlockPos oreExit;
+    int oreWaitAnswers;
     /**
      * Iron for a tool, inside one work: ingots needed, the tool, and whether the running ore or furnace stage is only
      * this preparation. The ore the order itself is about waits in the saved fields until the tool is made.
@@ -696,7 +697,7 @@ public final class CompanionWork {
         craftingStation = null; benchHere = false; shore = null; owner.allowNewBench(false); owner.places.lookAgainForTables(); cutter = "cutter_craft".equals(action) ? owner.cutterWalk(item, Math.max(1, count)) : null;
         progress.reset();
         dryTicks = dryGathered = dryWalkTicks = 0; dryAnchor = null; dug.clear(); offFoot.clear(); stoneMining.endStoneChoice(); stoneTravel = null; stoneTravels = 0; travelFailed.clear(); owner.travel().reset(); trip.reset();
-        oreOffFoot.clear(); oreNoTunnel.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
+        oreOffFoot.clear(); oreNoTunnel.clear(); oreNoReturn.clear(); oreBlockedCells.clear(); pickaxeSense.reset(); shovelSense.reset();
         oreMined = oreFound = oreUnreachable = orePickaxeAttempts = 0; oreDone = oreChoosing = oreLootRetried = false;
         oreSearch = null; oreCandidates = null; oreRejected.clear(); oreTunnel.clear(); oreExit = null;
         if (job == Job.ORE) {
