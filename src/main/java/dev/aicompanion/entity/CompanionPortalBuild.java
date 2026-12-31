@@ -44,6 +44,7 @@ import java.util.function.Predicate;
  * Builds a Nether portal for the «Построй портал» order — an obsidian frame without corners on a
  * free level site near the player — and lights it with flint and steel or a fire charge.
  * The frame is read from the world, so an interrupted build resumes where it stopped.
+ * The player's blocks stay; obsidian in a chest by the frame is taken from it; he never steps into the portal.
  */
 final class CompanionPortalBuild {
     static final String THERE = "Рядом уже есть портал.";
