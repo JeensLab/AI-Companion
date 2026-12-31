@@ -137,6 +137,7 @@ public final class CompanionPreferences {
                 dev.aicompanion.entity.CompanionDragonBlade.setOn(companion, OpenRouterConfig.DRAGON_BLADE.get());
                 dev.aicompanion.entity.CompanionDragonArrows.setOn(companion, OpenRouterConfig.DRAGON_ARROWS.get());
                 dev.aicompanion.entity.CompanionCrystalCage.setOn(companion, OpenRouterConfig.CRYSTAL_CAGES.get());
+                dev.aicompanion.entity.CompanionEndCrystals.setByHand(companion, OpenRouterConfig.CRYSTAL_BY_HAND.get());
                 dev.aicompanion.entity.CompanionInstantLines.setWorldComments(companion, OpenRouterConfig.WORLD_COMMENTS.get());
                 dev.aicompanion.entity.CompanionInstantLines.setFoeCalls(companion, OpenRouterConfig.FOE_CALL.get(), OpenRouterConfig.FOE_CALL_SECONDS.get());
                 dev.aicompanion.entity.CompanionGrumble.configure(companion, OpenRouterConfig.HIT_GRUMBLE.get());

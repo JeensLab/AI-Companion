@@ -47,6 +47,9 @@ public final class CompanionCrystalCage {
     /** The player's switch, sent by the client like the others. */
     public static void setOn(CompanionEntity c, boolean on) { c.endCrystals.cage.on = on; }
 
+    /** The player's switch: off, no bar of a cage is his to break. */
+    boolean on() { return on; }
+
     /** Iron bars still keep the arrows out: none he has opened on his side. */
     boolean shut(ServerLevel level, EndCrystal one) { return !opened.contains(one.getUUID()) && caged(level, one); }
 
