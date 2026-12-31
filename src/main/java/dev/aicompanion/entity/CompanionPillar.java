@@ -114,6 +114,8 @@ public final class CompanionPillar {
     boolean way;
     /** Whether the climb is toward a cell a drop lies in rather than a block (PATH7: a drop is the same question). */
     boolean cellWay;
+    /** This tick's climb is {@link #tickUnder}'s. */
+    boolean under;
     /** The last planning of a drop's column found no foot with soil enough for its steps: the refusal says so on later ticks too. */
     boolean cellWayNoSoil;
     /** Whether this climb is a log's: its reach is measured from the eyes, as a player chops (TREE5, #384). */
@@ -201,6 +203,12 @@ public final class CompanionPillar {
      */
     public Outcome tickTowardCell(BlockPos cell, int maxSupports) {
         return tickToward(cell, false, maxSupports, true, true);
+    }
+
+    /** The same, for a column standing right under the cell: READY only with his feet in that very cell (CompanionCrystalBlow). */
+    Outcome tickUnder(BlockPos cell, int maxSupports) {
+        under = true;
+        try { return tickToward(cell, false, maxSupports, true, true); } finally { under = false; }
     }
 
     /** The way to a block no walk reaches: the switch applies, but the block itself is not the air cell a drop lies in. */

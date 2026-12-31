@@ -97,13 +97,15 @@ public final class CompanionPillarPlan {
      * body touches the drop there. -1 when the feet are too far to the side or above the cell.
      */
     static int stepsToCell(CompanionPillar pillar, BlockPos cell, BlockPos footCell) {
-        if (Math.abs(cell.getX() - footCell.getX()) > 1 || Math.abs(cell.getZ() - footCell.getZ()) > 1) return -1;
+        int across = pillar.under ? 0 : 1;
+        if (Math.abs(cell.getX() - footCell.getX()) > across || Math.abs(cell.getZ() - footCell.getZ()) > across) return -1;
         int steps = cell.getY() - footCell.getY();
         return steps < 0 ? -1 : steps;
     }
 
     /** Whether a swing from where he stands reaches the block — or his body the drop's cell. */
     static boolean reached(CompanionPillar pillar, BlockPos targetPos) {
+        if (pillar.under) return pillar.owner.blockPosition().equals(targetPos);
         if (pillar.cellWay) return CompanionMiningNavigation.touchesCell(pillar.owner, pillar.owner.position(), targetPos);
         // A log is chopped from the eyes' reach, as a player chops it (TREE5, #384); any other block from where he stands.
         return (pillar.wood ? pillar.owner.getEyePosition() : pillar.owner.position()).distanceToSqr(targetPos.getCenter()) <= REACH_SQR;

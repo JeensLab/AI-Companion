@@ -158,7 +158,7 @@ public final class CompanionAbilities {
             new Ability("берусь за долгую цель — броня, Незер, дракон — иду, докуда смогу", List.of("pursue_goal"), List.of()),
             new Ability("подсказываю, что дальше по дороге к дракону и чего не хватает", List.of("pursue_goal"), List.of()),
             new Ability("спускаюсь в шахту за алмазами и приношу их тебе", List.of("pursue_goal"), List.of()),
-            new Ability("сбиваю кристаллы дракона Края, решётку вокруг ломаю киркой", List.of("pursue_goal"), List.of()),
+            new Ability("сбиваю кристаллы Края: стрелой, из клетки или мечом со столба", List.of("pursue_goal"), List.of()),
             new Ability(DANGER_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(BOW_DISTANCE_PHRASE, List.of("hunt_mobs", "protect"), List.of()),
             new Ability(FACTS_PHRASE, List.of(FACT_ACTION), List.of()),

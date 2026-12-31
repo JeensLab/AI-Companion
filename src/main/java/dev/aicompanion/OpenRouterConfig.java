@@ -480,6 +480,12 @@ public final class OpenRouterConfig {
             .translation("config.aicompanion.crystal_cages")
             .define("crystalCages", true);
 
+    /** Whether he breaks by hand a crystal of the End he cannot shoot. On unless the player turns it off. */
+    public static final ModConfigSpec.BooleanValue CRYSTAL_BY_HAND = BUILDER
+            .comment("In the fight with the Ender Dragon, a crystal he cannot shoot (no bow or arrows, or no place to shoot from outside its blast) he breaks with a blow from a column of his own blocks two blocks under it, where its pillar shields him from the blast. Off: such crystals are left to the player.")
+            .translation("config.aicompanion.crystal_by_hand")
+            .define("crystalByHand", true);
+
     /** Whether he goes at the End's dragon with his sword once it sits on the portal. On unless the player turns it off. */
     public static final ModConfigSpec.BooleanValue DRAGON_BLADE = BUILDER
             .comment("In the fight with the Ender Dragon, with no crystal left standing, he hits the dragon sitting on the portal with his sword or axe; he may kill it. Off: he does not go to the sitting dragon, the finishing blow there is left to the player.")
