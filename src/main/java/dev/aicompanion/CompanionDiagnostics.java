@@ -109,7 +109,7 @@ public final class CompanionDiagnostics {
 
     private static void write(String line) {
         try {
-            Path directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve("aicompanion");
+            Path directory = FMLPaths.GAMEDIR.get().resolve("logs").resolve(AICompanionMod.MOD_ID);
             Files.createDirectories(directory);
             Path latest = directory.resolve("companion-latest.jsonl");
             if (Files.exists(latest) && Files.size(latest) >= MAX_BYTES) {

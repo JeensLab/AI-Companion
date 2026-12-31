@@ -544,7 +544,7 @@ final class CompanionHouse {
     private Block block(String suffix) { return CompanionPlankHouse.block(wood, suffix); }
 
     private String chooseWood() {
-        List<ItemStack> carried = inventory();
+        List<ItemStack> carried = CompanionTools.snapshot(owner);
         carried.add(owner.getMainHandItem()); carried.add(owner.getOffhandItem());
         return CompanionPlankHouse.chooseWood(carried, wood);
     }
@@ -559,7 +559,7 @@ final class CompanionHouse {
             }
         }
         Map<Item, Integer> required = order.shipment();
-        List<ItemStack> trial = inventory();
+        List<ItemStack> trial = CompanionTools.snapshot(owner);
         boolean tableNearby = owner.hasCraftingTableNearby();
         boolean needsStation = false;
         for (var entry : required.entrySet()) if (!planks(entry.getKey()) && count(trial, entry.getKey()) < entry.getValue()) needsStation = true;
@@ -591,7 +591,7 @@ final class CompanionHouse {
                             + ((required.getOrDefault(block("stairs").asItem(), 0) + 3) / 4) * 6
                             + ((required.getOrDefault(block("door").asItem(), 0) + 2) / 3) * 6 + (tableNearby ? 0 : 4);
                     int available = 0;
-                    for (ItemStack stack : inventory()) {
+                    for (ItemStack stack : CompanionTools.snapshot(owner)) {
                         String id = BuiltInRegistries.ITEM.getKey(stack.getItem()).getPath();
                         if (stack.is(block("planks").asItem())) available += stack.getCount();
                         if (stack.is(ItemTags.LOGS) && (id.startsWith(wood + "_") || id.startsWith("stripped_" + wood + "_"))) available += stack.getCount() * 4;
@@ -656,11 +656,6 @@ final class CompanionHouse {
 
     boolean multiLoad() { return template && building != null && building.upperFloor() > 1; }
 
-    private List<ItemStack> inventory() {
-        List<ItemStack> result = new ArrayList<>();
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) result.add(owner.getItem(slot).copy());
-        return result;
-    }
     private static int count(List<ItemStack> bag, Item item) { return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private ItemStack heldMaterial(Item item) {
         if (!owner.getMainHandItem().is(item)) {

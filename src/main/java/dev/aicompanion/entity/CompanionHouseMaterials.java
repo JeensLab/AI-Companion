@@ -129,7 +129,7 @@ final class CompanionHouseMaterials {
         // By species, then by the name of the part without it.
         Map<String, Map<String, Integer>> need = new LinkedHashMap<>(), stock = new HashMap<>();
         for (var cell : cells) if (!cell.state().is(BlockTags.LEAVES)) count(need, cell.state().getBlock().asItem(), 1);
-        List<ItemStack> carried = bag();
+        List<ItemStack> carried = CompanionTools.snapshot(owner);
         carried.add(owner.getMainHandItem()); carried.add(owner.getOffhandItem());
         for (ItemStack stack : carried) count(stock, stack.getItem(), stack.getCount());
         // Each serves its own parts first; what is left of it is there for the others.
@@ -231,7 +231,7 @@ final class CompanionHouseMaterials {
 
     /** Inspect the current bag and failed gathering attempts without starting another round. */
     Round plan(ServerLevel level, Map<Item, Integer> required) {
-        List<ItemStack> virtual = bag();
+        List<ItemStack> virtual = CompanionTools.snapshot(owner);
         boolean table = owner.hasCraftingTableNearby();
         String main = mainWood(required);
         Map<String, Integer> raws = new LinkedHashMap<>();
@@ -345,7 +345,7 @@ final class CompanionHouseMaterials {
         work.deadline = level.getGameTime() + 20 * 600;
         last = gather; lastBefore = have(gather); logKind = null;
         if (gather.raw().equals(SMELT)) {
-            var smelt = CompanionSmelting.resolve(level, GLASS, bag());
+            var smelt = CompanionSmelting.resolve(level, GLASS, CompanionTools.snapshot(owner));
             int count = smelt == null ? 0 : Math.min(Math.min(64, gather.count()), CompanionSmelting.count(work.items.carriedItems(), smelt.input()));
             if (count == 0) { exhausted.add(gather.raw()); last = null; return CompanionHouse.Result.working(); }
             owner.workStatus("Плавлю песок на стекло для окон.");
@@ -389,7 +389,7 @@ final class CompanionHouseMaterials {
 
     private int have(Gather gather) {
         if (gather.raw().equals("stone")) return owner.collectedStone();
-        return count(bag(), rawItem(gather));
+        return count(CompanionTools.snapshot(owner), rawItem(gather));
     }
 
     /** What a round of nothing to gather says: the items, counted, and what stands so far. */
@@ -420,11 +420,6 @@ final class CompanionHouseMaterials {
         return best;
     }
 
-    private List<ItemStack> bag() {
-        List<ItemStack> result = new ArrayList<>();
-        for (int slot = 0; slot < owner.getContainerSize(); slot++) result.add(owner.getItem(slot).copy());
-        return result;
-    }
     private static int count(List<ItemStack> bag, Item item) { return bag.stream().filter(stack -> stack.is(item)).mapToInt(ItemStack::getCount).sum(); }
     private static List<ItemStack> without(List<ItemStack> bag, Item item, int count) {
         List<ItemStack> result = new ArrayList<>();
