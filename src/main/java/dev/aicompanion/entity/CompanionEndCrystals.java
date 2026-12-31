@@ -155,7 +155,13 @@ public final class CompanionEndCrystals {
             if (standing.stream().anyMatch(one -> notFromHere.contains(one.getUUID()))) return false;
             // Told how many are the player's once all have been tried from where a way leads to them.
             boolean later = standing.stream().anyMatch(this::cutOff);
-            if (later && !toldCutOff) { toldCutOff = true; say("Отсюда до кристаллов не достать. Подойдём ближе — собью."); }
+            if (later && !toldCutOff) {
+                toldCutOff = true;
+                // «Come closer» would be nonsense right under it.
+                say(standing.stream().anyMatch(one -> cutOff(one) && c.distanceTo(one) < BLAST)
+                        ? "Отсюда кристалл не достать: меня взрывом накроет. Отойдём — собью."
+                        : "Отсюда до кристаллов не достать. Подойдём ближе — собью.");
+            }
             long unreached = standing.stream().filter(one -> left.contains(one.getUUID())).count();
             if (broke > 0 && unreached == 0 && !later && !toldLeft && !toldDone) { toldDone = true; say("Кристаллы на колоннах сбил."); }
             if (unreached > 0 && !later && !toldLeft) { toldLeft = true; say(count((int) unreached) + " стрелой не достать — " + (unreached == 1 ? "он" : "они") + " на тебе."); }
