@@ -427,7 +427,6 @@ final class CompanionLoot {
         boolean once = target.isInWater() && !CompanionLootRubble.ofDeath(target) && owner.work.job != CompanionWork.Job.PICK_UP;
         owner.movementIntent(once && (path == null || !path.canReach()) ? null : target.blockPosition());
         if (leaf != null) { clearLeaf(level); return; }
-        owner.workStatus("Подбираю добытые вещи.");
         owner.getLookControl().setLookAt(target.getX(), target.getY(), target.getZ());
         double distance = owner.distanceToSqr(target);
         if (distance + .05 < bestDistance || CompanionLootPatience.underway(target)) { bestDistance = Math.min(bestDistance, distance); lastProgress = level.getGameTime(); }
@@ -443,9 +442,11 @@ final class CompanionLoot {
             retryAt.put(id, level.getGameTime() + 20);
             target = null; owner.work.route.stop(); return;
         }
-        if (touches(owner.position(), target)) { owner.work.route.stop(); return; }
-        // A drop in a hole on the bed: the float holds him over it, he dives (CompanionDiveDig).
-        if (owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
+        boolean touching = touches(owner.position(), target);
+        // A drop in a hole on the bed: the float holds him over it, he dives and says so himself (CompanionDiveDig).
+        if (!touching && owner.work.dive.fetch(target)) { lastProgress = level.getGameTime(); path = null; return; }
+        owner.workStatus("Подбираю добытые вещи.");
+        if (touching) { owner.work.route.stop(); return; }
         // Swimming after a drop in the water is walking too; only in the air no route is made.
         if (!owner.onGround() && !owner.isInWater()) return;
         // A drop floating on the water drifts with the current (and one under it rises to the surface): the chase follows
