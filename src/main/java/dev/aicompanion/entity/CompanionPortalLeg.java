@@ -99,7 +99,7 @@ public final class CompanionPortalLeg {
 
     /** Why the place cannot be reached without crossing, or "": for work that does not go through portals (a haul home). */
     static String onFoot(CompanionEntity.PlaceTarget target) {
-        if (target.across() != null) return "Дом в другом измерении (" + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.";
+        if (target.across() != null) return "Дом в другом измерении (" + CompanionWorldNames.worldName(target.across()) + "), пешком отсюда туда не дойти.";
         // The advice about a portal is for a walk: no other work goes through it.
         int end = target.refusal().indexOf("не дойти.");
         return end < 0 ? target.refusal() : target.refusal().substring(0, end + "не дойти.".length());

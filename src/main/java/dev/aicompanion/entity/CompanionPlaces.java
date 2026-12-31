@@ -178,7 +178,7 @@ final class CompanionPlaces {
     String homeElsewhere() {
         if (namedHome == null || namedHome.dimension.equals(dimension())) return "";
         ResourceLocation id = ResourceLocation.tryParse(namedHome.dimension);
-        return id == null ? namedHome.dimension : CompanionMarkers.worldName(ResourceKey.create(Registries.DIMENSION, id));
+        return id == null ? namedHome.dimension : CompanionWorldNames.worldName(ResourceKey.create(Registries.DIMENSION, id));
     }
     /** Remembered blocks of this kind in this dimension, nearest first; the player's own chests count without a visit. */
     List<BlockPos> stations(String block) {
@@ -232,7 +232,7 @@ final class CompanionPlaces {
         if (owner.markersEnabled() && owner.getOwnerId() != null && owner.level() instanceof ServerLevel level && level.getServer().isSameThread()) {
             var marks = CompanionMarkers.get(level.getServer()).all(owner.getOwnerId());
             if (!marks.isEmpty()) entries.add("метки: " + String.join("; ", marks.stream()
-                    .map(mark -> "«" + mark.name() + "» на " + mark.pos().toShortString() + " в " + CompanionMarkers.worldName(mark.dimension())).toList()));
+                    .map(mark -> "«" + mark.name() + "» на " + mark.pos().toShortString() + " в " + CompanionWorldNames.worldName(mark.dimension())).toList()));
         }
         String structures = entries.isEmpty() ? "известных рабочих мест нет" : "Известные места: " + String.join("; ", entries);
         if (!landscapeUnderstanding) return structures + ", понимание ландшафта выключено";

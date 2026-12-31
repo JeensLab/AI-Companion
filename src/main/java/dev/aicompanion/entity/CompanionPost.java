@@ -79,7 +79,7 @@ public final class CompanionPost {
         var target = c.placeTarget(item.substring((sweep ? SWEEP : GUARD).length()));
         if (!target.refusal().isEmpty()) return CompanionActionResult.failed(target.refusal());
         if (target.across() != null) return CompanionActionResult.failed("Метка «" + target.name() + "» в другом измерении ("
-                + CompanionMarkers.worldName(target.across()) + "), пешком отсюда туда не дойти.");
+                + CompanionWorldNames.worldName(target.across()) + "), пешком отсюда туда не дойти.");
         stand(new Post(c.level().dimension().location().toString(), target.pos(), target.name(), sweep));
         String line = sweep ? "Иду гонять мобов от метки «" + post.name + "», потом вернусь." : "Иду сторожить метку «" + post.name + "».";
         if (c.level() instanceof ServerLevel level && !CompanionErrand.holdsChunks(c, level)) {
