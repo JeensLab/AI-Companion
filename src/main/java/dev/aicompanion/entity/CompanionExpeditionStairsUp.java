@@ -5,6 +5,7 @@ import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.tags.FluidTags;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -26,7 +27,7 @@ import java.util.function.Predicate;
 final class CompanionExpeditionStairsUp {
     enum Result { WORKING, ARRIVED, STUCK, NO_TOOL }
 
-    private static final int MAX_STEPS = 256, STEP_PATIENCE = 20 * 40, MAX_SEALS = 32, MAX_STUCK = 6, BOB = 2;
+    private static final int MAX_STEPS = 256, STEP_PATIENCE = 20 * 40, MAX_SEALS = 32, MAX_STUCK = 6, MAX_BACK = 16, BOB = 2;
     /**
      * A step is shut when a block of a player's making lies this close to a cell it cuts (a box): a staircase never comes up in a house or a dugout through
      * its plain floor or roof. Three, because a hut of seven by seven outside, the commonest small build, has no floor cell farther than three from one of
@@ -52,6 +53,12 @@ final class CompanionExpeditionStairsUp {
     private Set<BlockPos> kept = Set.of();
     /** The stands this climb has stood on: a level step back onto one goes round a chamber with no way out, not up (a pit in bedrock). */
     private final Set<BlockPos> stood = new HashSet<>();
+    /** The steps taken, the last one on top: out of a dead end he goes back down them. */
+    private final ArrayDeque<Step> trail = new ArrayDeque<>();
+    private record Step(BlockPos from, Direction dir) { }
+    /** The stand he goes back to out of a dead end. */
+    private BlockPos back;
+    private int backs;
     private BlockPos goal, from, to;
     private Direction dir;
     private List<BlockPos> cells = List.of();
@@ -95,11 +102,16 @@ final class CompanionExpeditionStairsUp {
     String why() { return why; }
 
     Result tick(ServerLevel level) {
+        if (back != null) {
+            if (!dig.reach(back) && !dig.walkStuck()) return Result.WORKING;
+            back = null;
+            dig.forget();
+        }
         if (to == null) {
             BlockPos here = stand(level);
             // Level or higher than the goal and next to it on the ground: the height is no part of the distance (a goal below him is reached from above).
             if (here.getY() >= goal.getY() && Math.abs(here.getX() - goal.getX()) + Math.abs(here.getZ() - goal.getZ()) <= 1) return Result.ARRIVED;
-            if (!plan(level, here)) return Result.STUCK;
+            if (!plan(level, here)) return goBack() ? Result.WORKING : Result.STUCK;
             // A seal placed this tick is no step: the side is looked at again next tick.
             if (to == null) return Result.WORKING;
         }
@@ -121,6 +133,7 @@ final class CompanionExpeditionStairsUp {
         if (record != null) record.accept(to);
         stood.add(from);
         stood.add(to);
+        trail.addLast(new Step(from, dir));
         steps++;
         stuck = 0;
         owner.workStatus(status != null ? status : "Своей лестницы наверх нет, прокапываю новую: ступень " + steps + ", ноги на высоте " + to.getY() + ".");
@@ -138,6 +151,22 @@ final class CompanionExpeditionStairsUp {
         dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_shut", "entity", owner.getUUID(), "from", here, "goal", goal, "sides", shutBy);
         why = closed();
         return false;
+    }
+
+    /**
+     * No side is left at this stand (the wall of a cave, bedrock): a step back, and another way from there, as a player digs. Want of a floor block is
+     * another matter: every way needs one, and the climb says so.
+     */
+    private boolean goBack() {
+        if (keepsStairs || noFloor || trail.isEmpty() || backs >= MAX_BACK) return false;
+        Step last = trail.removeLast();
+        refused.add(key(last.from(), last.dir()));
+        back = last.from();
+        dir = null;
+        backs++;
+        dev.aicompanion.CompanionDiagnostics.event(owner.diagnostics.trace(), "stairs_up_back", "entity", owner.getUUID(), "to", back, "direction", last.dir(), "backs", backs);
+        owner.workStatus("Тупик. Вернусь на ступень и прокопаю в другую сторону.");
+        return true;
     }
 
     private boolean step(ServerLevel level, BlockPos here, boolean up, boolean sideways) {
@@ -288,6 +317,9 @@ final class CompanionExpeditionStairsUp {
         kept = Set.of();
         refused.clear();
         stood.clear();
+        trail.clear();
+        back = null;
+        backs = 0;
         goal = from = to = null;
         dir = null;
         cells = List.of();
