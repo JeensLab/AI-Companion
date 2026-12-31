@@ -398,12 +398,12 @@ public final class CompanionSites {
             course.waitingSince = -1;
             climb.tick(level);
             course.lastAdvance = level.getGameTime();
-            if (climb.endedHigher()) closed(level);
+            if (climb.ended()) closed(level);
             return true;
         }
         var step = course.w.route.legs(portal, SHORT_OF);
         if (step == CompanionTravel.Step.NEAR) { course.w.route.legsEnd(true); course.w.finish(true, CompanionPortalBuild.LED); }
-        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal); }
+        else if (step == CompanionTravel.Step.FAILED) { course.w.route.legsEnd(false); noWay = !climb.begin(level, portal, false); }
         return true;
     }
 
@@ -724,6 +724,7 @@ public final class CompanionSites {
     /** No way is left: what is in the way, on which side it is and how far about. Not remembered: ordered again, he looks for a way anew. */
     void closed(ServerLevel level) {
         var owner = course.w.owner;
+        if (portal != null && far(owner.getX(), owner.getZ()) <= LAST_STEPS && climb.begin(level, portal, true)) { course.w.route.stop(); noWay = false; return; }
         // Over the water or the rock he could not come right over it: from this near it he is there all the same.
         if (portal == null && (site.under || site.biome != null) && far(owner.getX(), owner.getZ()) <= BESIDE) { arrive(); return; }
         if (portal == null && site.biome != null && within(level, far(owner.getX(), owner.getZ()))) { arrive(); return; }

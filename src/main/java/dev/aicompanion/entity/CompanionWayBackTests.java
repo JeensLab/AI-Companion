@@ -175,6 +175,60 @@ public final class CompanionWayBackTests {
         });
     }
 
+    /** «Стоп» four blocks short of the portal's height, then the order again: from the top of his own column he goes on up. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 6000, batch = "way_back_again")
+    public static void stoppedHighOnHisColumnHeGoesOnWhenLedAgain(GameTestHelper h) { again(h, false, false); }
+
+    /** The same with the world loaded anew in between. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 6000, batch = "way_back_again_loaded")
+    public static void stoppedHighAndLoadedAnewHeGoesOn(GameTestHelper h) { again(h, false, true); }
+
+    /** The same on the steps he has cut up a rock. */
+    @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 8000, batch = "way_back_again_steps")
+    public static void stoppedHighOnHisStepsHeGoesOnWhenLedAgain(GameTestHelper h) { again(h, true, false); }
+
+    private static void again(GameTestHelper h, boolean rock, boolean loaded) {
+        int up = rock ? 12 : 20;
+        CompanionEntity first = arena(h);
+        BlockPos portal = shelf(h, up);
+        if (rock) for (int x = 50; x <= 66; x++) for (int z = LINE - 8; z <= LINE + 9; z++) for (int y = 2; y <= 13; y++)
+            if (y < 13 || h.getBlockState(new BlockPos(x, y, z)).isAir()) h.setBlock(new BlockPos(x, y, z), Blocks.NETHERRACK);
+        first.moveTo(portal.getX() - 12, h.absolutePos(new BlockPos(0, 2, 0)).getY(), portal.getZ() + .5);
+        first.rememberObserved(portal);
+        give(first, rock ? 0 : 128);
+        CompanionEntity[] c = {first};
+        var player = owner(h, first);
+        h.onEachTick(() -> player.teleportTo(c[0].getX() - 3, c[0].getY(), c[0].getZ()));
+        long[] id = {order(h, first)}, stopped = {0};
+        boolean[] ordered = {false};
+        h.onEachTick(() -> {
+            if (stopped[0] == 0 && c[0].onGround() && portal.getY() - c[0].getY() <= 4) {
+                h.assertTrue(CompanionEvents.executeAction(player, "stop", "", 1).success(), "Not stopped");
+                stopped[0] = h.getTick();
+            }
+            if (loaded && stopped[0] != 0 && h.getTick() == stopped[0] + 30) {
+                CompoundTag saved = new CompoundTag();
+                c[0].saveWithoutId(saved);
+                c[0].discard();
+                c[0] = AICompanionMod.COMPANION.get().create(h.getLevel());
+                c[0].load(saved);
+                h.assertTrue(h.getLevel().addFreshEntity(c[0]), "Not loaded");
+            }
+            if (!ordered[0] && stopped[0] != 0 && h.getTick() == stopped[0] + 60) {
+                double left = portal.getY() - c[0].getY();
+                h.assertTrue(left >= 2 && left < 6, "The scene: he is " + left + " below it");
+                ordered[0] = true; id[0] = order(h, c[0]);
+            }
+        });
+        h.succeedWhen(() -> {
+            h.assertTrue(ordered[0], "Not ordered again yet: " + c[0].getLastTaskResult());
+            CompanionActionResult result = finished(h, c[0], id[0]);
+            h.assertTrue(result.success() && result.message().equals(CompanionPortalBuild.LED), result.message());
+            h.assertTrue(Math.abs(c[0].getY() - portal.getY()) <= 2, "Not at its height: " + h.relativePos(c[0].blockPosition()).toShortString());
+            System.out.println("WAY_BACK_AGAIN rock=" + rock + " loaded=" + loaded + " tick=" + h.getTick() + " health=" + c[0].getHealth());
+        });
+    }
+
     /** The player left behind: he does not go up without them; once they are by him, he does. */
     @GameTest(template = "large_search", skyAccess = true, timeoutTicks = 4000, batch = "way_back_climb_lag")
     public static void heWaitsForThePlayerBeforeTheClimb(GameTestHelper h) {

@@ -238,7 +238,7 @@ final class CompanionRecovery {
         // Up a wall like a player (game log 23.10: a ravine, nothing to build a column from): dig the cell over the head and the
         // two in front one higher, step up, again — a staircase cut into the wall, then the ordinary way once there is one.
         if (destination.getY() > owner.getY() + 1.5 && !span.outside() && stairStep(level)) return;
-        // To the portal no column is begun that ends in the air for want of blocks.
+        // To the portal no column is begun with fewer blocks than its height takes; what a bridge from its top would take is not counted.
         if (destination.getY() > owner.getY() + .5 && !leftHere() && !(toPortal && blocksCarried() < destination.getY() - owner.getY() - .5) && prepareBlock() && canJump(level)) {
             BlockPos cell = feet();
             double horizontal = Math.pow(owner.getX() - cell.getX() - .5, 2) + Math.pow(owner.getZ() - cell.getZ() - .5, 2);
